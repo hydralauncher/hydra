@@ -13,12 +13,12 @@ import { vars } from "@renderer/theme.css";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import * as styles from "./catalogue.css";
+import * as styles from "./home.css";
 
 export function SearchResults() {
   const dispatch = useAppDispatch();
 
-  const { t } = useTranslation("catalogue");
+  const { t } = useTranslation("home");
   const [searchParams] = useSearchParams();
 
   const [searchResults, setSearchResults] = useState<CatalogueEntry[]>([]);
@@ -54,7 +54,7 @@ export function SearchResults() {
   return (
     <SkeletonTheme baseColor={vars.color.background} highlightColor="#444">
       <section className={styles.content}>
-        <section className={styles.cards({ searching: false })}>
+        <section className={styles.cards}>
           {isLoading &&
             Array.from({ length: 12 }).map((_, index) => (
               <Skeleton key={index} className={styles.cardSkeleton} />

@@ -1,6 +1,6 @@
 import { style } from "@vanilla-extract/css";
 import { recipe } from "@vanilla-extract/recipes";
-import { SPACING_UNIT, vars } from "../../theme.css";
+import { SPACING_UNIT } from "@renderer/theme.css";
 
 export const catalogueCategories = style({
   display: "flex",
@@ -22,13 +22,5 @@ export const cards = recipe({
     gridTemplateColumns: "repeat(2, 1fr)",
     gap: `${SPACING_UNIT * 2}px`,
     transition: "all ease 0.2s",
-  },
-  variants: {
-    searching: {
-      true: {
-        pointerEvents: "none",
-        opacity: vars.opacity.disabled,
-      },
-    },
   },
 });

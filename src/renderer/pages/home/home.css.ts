@@ -1,13 +1,12 @@
 import { style } from "@vanilla-extract/css";
-import { recipe } from "@vanilla-extract/recipes";
-import { SPACING_UNIT, vars } from "../../theme.css";
+import { SPACING_UNIT, vars } from "@renderer/theme.css";
 
-export const catalogueCategories = style({
+export const homeCategories = style({
   display: "flex",
   gap: `${SPACING_UNIT}px`,
 });
 
-export const catalogueHeader = style({
+export const homeHeader = style({
   display: "flex",
   gap: `${SPACING_UNIT}px`,
   justifyContent: "space-between",
@@ -24,30 +23,20 @@ export const content = style({
   overflowY: "auto",
 });
 
-export const cards = recipe({
-  base: {
-    display: "grid",
-    gridTemplateColumns: "repeat(1, 1fr)",
-    gap: `${SPACING_UNIT * 2}px`,
-    transition: "all ease 0.2s",
-    "@media": {
-      "(min-width: 768px)": {
-        gridTemplateColumns: "repeat(2, 1fr)",
-      },
-      "(min-width: 1250px)": {
-        gridTemplateColumns: "repeat(3, 1fr)",
-      },
-      "(min-width: 1600px)": {
-        gridTemplateColumns: "repeat(4, 1fr)",
-      },
+export const cards = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(1, 1fr)",
+  gap: `${SPACING_UNIT * 2}px`,
+  transition: "all ease 0.2s",
+  "@media": {
+    "(min-width: 768px)": {
+      gridTemplateColumns: "repeat(2, 1fr)",
     },
-  },
-  variants: {
-    searching: {
-      true: {
-        pointerEvents: "none",
-        opacity: vars.opacity.disabled,
-      },
+    "(min-width: 1250px)": {
+      gridTemplateColumns: "repeat(3, 1fr)",
+    },
+    "(min-width: 1600px)": {
+      gridTemplateColumns: "repeat(4, 1fr)",
     },
   },
 });
