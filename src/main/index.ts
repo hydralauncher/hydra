@@ -5,7 +5,7 @@ import {
   getNewRepacksFromCPG,
   getNewRepacksFromUser,
   getNewRepacksFromsourceThree,
-  getNewRepacksFromsourceSix,
+  // getNewRepacksFromsourceSix,
   readPipe,
   startProcessWatcher,
   writePipe,
@@ -79,9 +79,9 @@ const checkForNewRepacks = async () => {
     getNewRepacksFromCPG(
       existingRepacks.filter((repack) => repack.repacker === "CPG")
     ),
-    getNewRepacksFromsourceSix(
-      existingRepacks.filter((repack) => repack.repacker === "sourceSix")
-    ),
+    // getNewRepacksFromsourceSix(
+    //   existingRepacks.filter((repack) => repack.repacker === "sourceSix")
+    // ),
     tracksourceFourUsers(existingRepacks),
   ]).then(() => {
     repackRepository.count().then((count) => {
