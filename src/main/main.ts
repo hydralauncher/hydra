@@ -4,7 +4,7 @@ import {
   getNewGOGGames,
   getNewRepacksFromCPG,
   getNewRepacksFromUser,
-  getNewRepacksFromsourceThree,
+  // getNewRepacksFromsourceThree,
   // getNewRepacksFromsourceSix,
   readPipe,
   startProcessWatcher,
@@ -73,9 +73,9 @@ const checkForNewRepacks = async () => {
     getNewGOGGames(
       existingRepacks.filter((repack) => repack.repacker === "GOG")
     ),
-    getNewRepacksFromsourceThree(
-      existingRepacks.filter((repack) => repack.repacker === "sourceThree")
-    ),
+    // getNewRepacksFromsourceThree(
+    //   existingRepacks.filter((repack) => repack.repacker === "sourceThree")
+    // ),
     getNewRepacksFromCPG(
       existingRepacks.filter((repack) => repack.repacker === "CPG")
     ),
