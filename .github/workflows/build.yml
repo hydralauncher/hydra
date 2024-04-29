@@ -45,6 +45,7 @@ jobs:
           RENDERER_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           MAIN_VITE_sourceSix_USERNAME: ${{ secrets.sourceSix_USERNAME }}
           MAIN_VITE_sourceSix_PASSWORD: ${{ secrets.sourceSix_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Windows
         if: matrix.os == 'windows-latest'
@@ -56,6 +57,7 @@ jobs:
           RENDERER_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           MAIN_VITE_sourceSix_USERNAME: ${{ secrets.sourceSix_USERNAME }}
           MAIN_VITE_sourceSix_PASSWORD: ${{ secrets.sourceSix_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create artifact
         uses: actions/upload-artifact@v4
