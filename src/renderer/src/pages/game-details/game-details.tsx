@@ -5,6 +5,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import type {
   Game,
+  GameRepack,
   GameShop,
   HowLongToBeatCategory,
   ShopDetails,
@@ -18,24 +19,30 @@ import { useAppDispatch, useDownload } from "@renderer/hooks";
 
 import starsAnimation from "@renderer/assets/lottie/stars.json";
 
-import { vars } from "../../theme.css";
 import Lottie from "lottie-react";
 import { useTranslation } from "react-i18next";
 import { SkeletonTheme } from "react-loading-skeleton";
 import { DescriptionHeader } from "./description-header";
 import { GameDetailsSkeleton } from "./game-details-skeleton";
 import * as styles from "./game-details.css";
-import { HeroPanel } from "./hero-panel";
+import { HeroPanel } from "./hero";
 import { HowLongToBeatSection } from "./how-long-to-beat-section";
 import { RepacksModal } from "./repacks-modal";
-import { sourceSixInstallationGuide } from "./sourceSix-installation-guide";
+
+import { vars } from "../../theme.css";
+import {
+  sourceTwoInstallationGuide,
+  DONT_SHOW_sourceTwo_INSTRUCTIONS_KEY,
+  DONT_SHOW_ONLINE_FIX_INSTRUCTIONS_KEY,
+  sourceSixInstallationGuide,
+} from "./installation-guides";
 
 export function GameDetails() {
   const { objectID, shop } = useParams();
 
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingRandomGame, setIsLoadingRandomGame] = useState(false);
-  const [color, setColor] = useState("");
+  const [color, setColor] = useState({ dark: "", light: "" });
   const [gameDetails, setGameDetails] = useState<ShopDetails | null>(null);
   const [howLongToBeat, setHowLongToBeat] = useState<{
     isLoading: boolean;
@@ -44,6 +51,10 @@ export function GameDetails() {
 
   const [game, setGame] = useState<Game | null>(null);
   const [isGamePlaying, setIsGamePlaying] = useState(false);
+  const [showInstructionsModal, setShowInstructionsModal] = useState<
+    null | "sourceSix" | "sourceTwo"
+  >(null);
+
   const [activeRequirement, setActiveRequirement] =
     useState<keyof SteamAppDetails["pc_requirements"]>("minimum");
 
@@ -53,7 +64,6 @@ export function GameDetails() {
   const { t, i18n } = useTranslation("game_details");
 
   const [showRepacksModal, setShowRepacksModal] = useState(false);
-  const [showSelectFolderModal, setShowSelectFolderModal] = useState(false);
 
   const dispatch = useAppDispatch();
 
@@ -62,7 +72,8 @@ export function GameDetails() {
   const handleImageSettled = useCallback((url: string) => {
     average(url, { amount: 1, format: "hex" })
       .then((color) => {
-        setColor(new Color(color).darken(0.6).toString() as string);
+        const darkColor = new Color(color).darken(0.6).toString() as string;
+        setColor({ light: color as string, dark: darkColor });
       })
       .catch(() => {});
   }, []);
@@ -113,7 +124,10 @@ export function GameDetails() {
 
   useEffect(() => {
     if (isGameDownloading)
-      setGame((prev) => ({ ...prev, status: gameDownloading?.status }));
+      setGame((prev) => {
+        if (prev === null || !gameDownloading?.status) return prev;
+        return { ...prev, status: gameDownloading?.status };
+      });
   }, [isGameDownloading, gameDownloading?.status]);
 
   useEffect(() => {
@@ -135,12 +149,12 @@ export function GameDetails() {
   }, [game?.id, isGamePlaying, getGame]);
 
   const handleStartDownload = async (
-    repackId: number,
+    repack: GameRepack,
     downloadPath: string
   ) => {
     if (gameDetails) {
       return startDownload(
-        repackId,
+        repack.id,
         gameDetails.objectID,
         gameDetails.name,
         shop as GameShop,
@@ -148,7 +162,18 @@ export function GameDetails() {
       ).then(() => {
         getGame();
         setShowRepacksModal(false);
-        setShowSelectFolderModal(false);
+
+        if (
+          repack.repacker === "sourceSix" &&
+          !window.localStorage.getItem(DONT_SHOW_ONLINE_FIX_INSTRUCTIONS_KEY)
+        ) {
+          setShowInstructionsModal("sourceSix");
+        } else if (
+          repack.repacker === "sourceTwo" &&
+          !window.localStorage.getItem(DONT_SHOW_sourceTwo_INSTRUCTIONS_KEY)
+        ) {
+          setShowInstructionsModal("sourceTwo");
+        }
       });
     }
   };
@@ -168,18 +193,25 @@ export function GameDetails() {
 
   return (
     <SkeletonTheme baseColor={vars.color.background} highlightColor="#444">
-      {/* <sourceSixInstallationGuide /> */}
-
       {gameDetails && (
         <RepacksModal
           visible={showRepacksModal}
           gameDetails={gameDetails}
           startDownload={handleStartDownload}
-          showSelectFolderModal={showSelectFolderModal}
-          setShowSelectFolderModal={setShowSelectFolderModal}
           onClose={() => setShowRepacksModal(false)}
         />
       )}
+
+      <sourceSixInstallationGuide
+        visible={showInstructionsModal === "sourceSix"}
+        onClose={() => setShowInstructionsModal(null)}
+      />
+
+      <sourceTwoInstallationGuide
+        windowColor={color.light}
+        visible={showInstructionsModal === "sourceTwo"}
+        onClose={() => setShowInstructionsModal(null)}
+      />
 
       {isLoading ? (
         <GameDetailsSkeleton />
@@ -204,7 +236,7 @@ export function GameDetails() {
 
           <HeroPanel
             game={game}
-            color={color}
+            color={color.dark}
             gameDetails={gameDetails}
             openRepacksModal={() => setShowRepacksModal(true)}
             getGame={getGame}
