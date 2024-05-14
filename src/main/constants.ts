@@ -12,8 +12,8 @@ export const repackersOnsourceFour = [
 export const repackers = [
   ...repackersOnsourceFour,
   "sourceThree",
-  "CPG",
   "TinyRepacks",
+  "CPG",
   "GOG",
   "sourceSix",
 ] as const;
