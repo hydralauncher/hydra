@@ -22,7 +22,9 @@ export class FixRepackUploadDate1715900413313 implements MigrationInterface {
       `INSERT INTO repack_temp (title, old_id) SELECT title, id FROM repack WHERE repacker IN ('sourceSix', 'sourceThree');`
     );
 
-    await queryRunner.query(`DELETE FROM repack WHERE repacker = 'sourceSix';`);
+    await queryRunner.query(
+      `DELETE FROM repack WHERE repacker IN ('sourceSix', 'sourceThree');`
+    );
 
     const updateDataSource = createDataSource({
       database: app.isPackaged
