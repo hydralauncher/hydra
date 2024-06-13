@@ -3,46 +3,30 @@ import { useParams, useSearchParams } from "react-router-dom";
 
 import { setHeaderTitle } from "@renderer/features";
 import { getSteamLanguage } from "@renderer/helpers";
-import { useAppDispatch, useDownload } from "@renderer/hooks";
+import { useAppDispatch, useAppSelector, useDownload } from "@renderer/hooks";
 
 import type { Game, GameRepack, GameShop, ShopDetails } from "@types";
 
 import { useTranslation } from "react-i18next";
-import {
-  sourceTwoInstallationGuide,
-  DONT_SHOW_sourceTwo_INSTRUCTIONS_KEY,
-  DONT_SHOW_ONLINE_FIX_INSTRUCTIONS_KEY,
-  sourceSixInstallationGuide,
-  RepacksModal,
-} from "./modals";
-import { Downloader } from "@shared";
-
-export interface GameDetailsContext {
-  game: Game | null;
-  shopDetails: ShopDetails | null;
-  repacks: GameRepack[];
-  gameTitle: string;
-  isGameRunning: boolean;
-  isLoading: boolean;
-  objectID: string | undefined;
-  gameColor: string;
-  setGameColor: React.Dispatch<React.SetStateAction<string>>;
-  openRepacksModal: () => void;
-  updateGame: () => Promise<void>;
-}
+import { GameDetailsContext } from "./game-details.context.types";
 
 export const gameDetailsContext = createContext<GameDetailsContext>({
   game: null,
   shopDetails: null,
   repacks: [],
+  shop: "steam",
   gameTitle: "",
   isGameRunning: false,
   isLoading: false,
   objectID: undefined,
   gameColor: "",
+  showRepacksModal: false,
+  showGameOptionsModal: false,
   setGameColor: () => {},
-  openRepacksModal: () => {},
+  selectGameExecutable: async () => null,
   updateGame: async () => {},
+  setShowGameOptionsModal: () => {},
+  setShowRepacksModal: () => {},
 });
 
 const { Provider } = gameDetailsContext;
@@ -63,11 +47,9 @@ export function GameDetailsContextProvider({
 
   const [isLoading, setIsLoading] = useState(false);
   const [gameColor, setGameColor] = useState("");
-  const [showInstructionsModal, setShowInstructionsModal] = useState<
-    null | "sourceSix" | "sourceTwo"
-  >(null);
   const [isGameRunning, setisGameRunning] = useState(false);
   const [showRepacksModal, setShowRepacksModal] = useState(false);
+  const [showGameOptionsModal, setShowGameOptionsModal] = useState(false);
 
   const [searchParams] = useSearchParams();
 
@@ -77,7 +59,11 @@ export function GameDetailsContextProvider({
 
   const dispatch = useAppDispatch();
 
-  const { startDownload, lastPacket } = useDownload();
+  const { lastPacket } = useDownload();
+
+  const userPreferences = useAppSelector(
+    (state) => state.userPreferences.value
+  );
 
   const updateGame = useCallback(async () => {
     return window.electron
@@ -92,7 +78,7 @@ export function GameDetailsContextProvider({
   }, [updateGame, isGameDownloading, lastPacket?.game.status]);
 
   useEffect(() => {
-    Promise.all([
+    Promise.allSettled([
       window.electron.getGameShopDetails(
         objectID!,
         shop as GameShop,
@@ -100,9 +86,12 @@ export function GameDetailsContextProvider({
       ),
       window.electron.searchGameRepacks(gameTitle),
     ])
-      .then(([appDetails, repacks]) => {
-        if (appDetails) setGameDetails(appDetails);
-        setRepacks(repacks);
+      .then(([appDetailsResult, repacksResult]) => {
+        if (appDetailsResult.status === "fulfilled")
+          setGameDetails(appDetailsResult.value);
+
+        if (repacksResult.status === "fulfilled")
+          setRepacks(repacksResult.value);
       })
       .finally(() => {
         setIsLoading(false);
@@ -137,73 +126,56 @@ export function GameDetailsContextProvider({
     };
   }, [game?.id, isGameRunning, updateGame]);
 
-  const handleStartDownload = async (
-    repack: GameRepack,
-    downloader: Downloader,
-    downloadPath: string
-  ) => {
-    await startDownload({
-      repackId: repack.id,
-      objectID: objectID!,
-      title: gameTitle,
-      downloader,
-      shop: shop as GameShop,
-      downloadPath,
-    });
-
-    await updateGame();
-    setShowRepacksModal(false);
-
-    if (
-      repack.repacker === "sourceSix" &&
-      !window.localStorage.getItem(DONT_SHOW_ONLINE_FIX_INSTRUCTIONS_KEY)
-    ) {
-      setShowInstructionsModal("sourceSix");
-    } else if (
-      repack.repacker === "sourceTwo" &&
-      !window.localStorage.getItem(DONT_SHOW_sourceTwo_INSTRUCTIONS_KEY)
-    ) {
-      setShowInstructionsModal("sourceTwo");
-    }
+  const getDownloadsPath = async () => {
+    if (userPreferences?.downloadsPath) return userPreferences.downloadsPath;
+    return window.electron.getDefaultDownloadsPath();
   };
 
-  const openRepacksModal = () => setShowRepacksModal(true);
+  const selectGameExecutable = async () => {
+    const downloadsPath = await getDownloadsPath();
+
+    return window.electron
+      .showOpenDialog({
+        properties: ["openFile"],
+        defaultPath: downloadsPath,
+        filters: [
+          {
+            name: "Game executable",
+            extensions: ["exe"],
+          },
+        ],
+      })
+      .then(({ filePaths }) => {
+        if (filePaths && filePaths.length > 0) {
+          return filePaths[0];
+        }
+
+        return null;
+      });
+  };
 
   return (
     <Provider
       value={{
         game,
         shopDetails,
+        shop: shop as GameShop,
         repacks,
         gameTitle,
         isGameRunning,
         isLoading,
         objectID,
         gameColor,
+        showGameOptionsModal,
+        showRepacksModal,
         setGameColor,
-        openRepacksModal,
+        selectGameExecutable,
         updateGame,
+        setShowRepacksModal,
+        setShowGameOptionsModal,
       }}
     >
-      <>
-        <RepacksModal
-          visible={showRepacksModal}
-          startDownload={handleStartDownload}
-          onClose={() => setShowRepacksModal(false)}
-        />
-
-        <sourceSixInstallationGuide
-          visible={showInstructionsModal === "sourceSix"}
-          onClose={() => setShowInstructionsModal(null)}
-        />
-
-        <sourceTwoInstallationGuide
-          visible={showInstructionsModal === "sourceTwo"}
-          onClose={() => setShowInstructionsModal(null)}
-        />
-
-        {children}
-      </>
+      {children}
     </Provider>
   );
 }

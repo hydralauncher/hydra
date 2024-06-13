@@ -1,23 +1,6 @@
 import { app } from "electron";
 import path from "node:path";
 
-export const repackersOnsourceFour = [
-  "sourceTwo",
-  "sourceOne",
-  "sourceNine",
-  "sourceFive",
-  "TinyRepacks",
-] as const;
-
-export const repackers = [
-  ...repackersOnsourceFour,
-  "sourceThree",
-  "TinyRepacks",
-  "CPG",
-  "GOG",
-  "sourceSix",
-] as const;
-
 export const defaultDownloadsPath = app.getPath("downloads");
 
 export const databasePath = path.join(

@@ -1,6 +1,7 @@
-import { SPACING_UNIT, vars } from "../../theme.css";
 import { style } from "@vanilla-extract/css";
 import { recipe } from "@vanilla-extract/recipes";
+
+import { SPACING_UNIT, vars } from "../../theme.css";
 
 export const select = recipe({
   base: {
@@ -49,9 +50,6 @@ export const option = style({
   fontSize: vars.size.body,
   textOverflow: "ellipsis",
   padding: `${SPACING_UNIT}px`,
-  ":focus": {
-    cursor: "text",
-  },
 });
 
 export const label = style({
