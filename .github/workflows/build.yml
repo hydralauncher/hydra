@@ -40,6 +40,8 @@ jobs:
           MAIN_VITE_sourceSix_USERNAME: ${{ secrets.sourceSix_USERNAME }}
           MAIN_VITE_sourceSix_PASSWORD: ${{ secrets.sourceSix_PASSWORD }}
           MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          MAIN_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Windows
@@ -49,6 +51,8 @@ jobs:
           MAIN_VITE_sourceSix_USERNAME: ${{ secrets.sourceSix_USERNAME }}
           MAIN_VITE_sourceSix_PASSWORD: ${{ secrets.sourceSix_PASSWORD }}
           MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          MAIN_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create artifact
