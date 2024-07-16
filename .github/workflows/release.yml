@@ -37,7 +37,10 @@ jobs:
 
       - name: Build Linux
         if: matrix.os == 'ubuntu-latest'
-        run: yarn build:linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
+          yarn build:linux
         env:
           MAIN_VITE_sourceSix_USERNAME: ${{ secrets.sourceSix_USERNAME }}
           MAIN_VITE_sourceSix_PASSWORD: ${{ secrets.sourceSix_PASSWORD }}
