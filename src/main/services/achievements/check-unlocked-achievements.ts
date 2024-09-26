@@ -1,4 +1,5 @@
-import { AchievementSource, UnlockedAchievement } from "../types";
+import { AchievementSource } from "@shared";
+import type { UnlockedAchievement } from "@types";
 
 export const checkUnlockedAchievements = (
   type: AchievementSource,
