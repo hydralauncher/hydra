@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { app } from "electron";
 import type { AchievementFile } from "@types";
 import { AchievementSource } from "@shared";
+import { Game } from "@main/entity";
 
 //TODO: change to a automatized method
 const publicDir = path.join("C:", "Users", "Public", "Documents");
@@ -16,6 +17,8 @@ const addGame = (
   type: AchievementSource
 ) => {
   const filePath = path.join(achievementPath, objectId, ...fileLocation);
+
+  if (!fs.existsSync(filePath)) return;
 
   const achivementFile = {
     type,
@@ -35,12 +38,13 @@ const getObjectIdsInFolder = (path: string) => {
   return [];
 };
 
-export const findSteamGameAchievementFiles = (objectId: string) => {
+export const findSteamGameAchievementFiles = (game: Game) => {
   const sources = [
     AchievementSource.codex,
     AchievementSource.goldberg,
     AchievementSource.rune,
     AchievementSource.onlineFix,
+    AchievementSource.generic,
   ];
 
   const achievementFiles: AchievementFile[] = [];
@@ -54,18 +58,49 @@ export const findSteamGameAchievementFiles = (objectId: string) => {
     } else if (source === AchievementSource.goldberg) {
       achievementPath = path.join(appData, "Goldberg SteamEmu Saves");
       fileLocation = ["achievements.json"];
+    } else if (source === AchievementSource.generic) {
+      achievementPath = path.join(publicDir, AchievementSource.generic);
+      fileLocation = ["user_stats.ini"];
     } else {
       achievementPath = path.join(publicDir, "Steam", source);
       fileLocation = ["achievements.ini"];
     }
 
-    achievementFiles.push({
-      type: source,
-      filePath: path.join(achievementPath, objectId, ...fileLocation),
-    });
+    const filePath = path.join(achievementPath, game.objectID, ...fileLocation);
+
+    if (fs.existsSync(filePath)) {
+      achievementFiles.push({
+        type: source,
+        filePath: path.join(achievementPath, game.objectID, ...fileLocation),
+      });
+    }
   }
 
   return achievementFiles;
+};
+
+export const findAchievementFileInExecutableDirectory = (
+  game: Game
+): AchievementFile | null => {
+  if (!game.executablePath) {
+    return null;
+  }
+
+  const steamDataPath = path.join(
+    game.executablePath,
+    "..",
+    "SteamData",
+    "user_stats.ini"
+  );
+
+  if (fs.existsSync(steamDataPath)) {
+    return {
+      type: AchievementSource.generic,
+      filePath: steamDataPath,
+    };
+  }
+
+  return null;
 };
 
 export const findAllSteamGameAchievementFiles = () => {

@@ -29,4 +29,5 @@ export enum AchievementSource {
   rune = "RUNE",
   onlineFix = "OnlineFix",
   goldberg = "Goldberg",
+  generic = "Generic",
 }
