@@ -35,7 +35,40 @@ const getObjectIdsInFolder = (path: string) => {
   return [];
 };
 
-export const findSteamGameAchievementFiles = (objectId?: string) => {
+export const findSteamGameAchievementFiles = (objectId: string) => {
+  const sources = [
+    AchievementSource.codex,
+    AchievementSource.goldberg,
+    AchievementSource.rune,
+    AchievementSource.onlineFix,
+  ];
+
+  const achievementFiles: AchievementFile[] = [];
+  for (const source of sources) {
+    let achievementPath: string;
+    let fileLocation: string[];
+
+    if (source === AchievementSource.onlineFix) {
+      achievementPath = path.join(publicDir, AchievementSource.onlineFix);
+      fileLocation = ["Stats", "Achievements.ini"];
+    } else if (source === AchievementSource.goldberg) {
+      achievementPath = path.join(appData, "Goldberg SteamEmu Saves");
+      fileLocation = ["achievements.json"];
+    } else {
+      achievementPath = path.join(publicDir, "Steam", source);
+      fileLocation = ["achievements.ini"];
+    }
+
+    achievementFiles.push({
+      type: source,
+      filePath: path.join(achievementPath, objectId, ...fileLocation),
+    });
+  }
+
+  return achievementFiles;
+};
+
+export const findAllSteamGameAchievementFiles = () => {
   const gameAchievementFiles = new Map<string, AchievementFile[]>();
 
   const sources = [
@@ -60,9 +93,7 @@ export const findSteamGameAchievementFiles = (objectId?: string) => {
       fileLocation = ["achievements.ini"];
     }
 
-    const objectIds = objectId
-      ? [objectId]
-      : getObjectIdsInFolder(achievementPath);
+    const objectIds = getObjectIdsInFolder(achievementPath);
 
     for (const objectId of objectIds) {
       addGame(
