@@ -93,14 +93,10 @@ export const findAchievementFileInExecutableDirectory = (
     "user_stats.ini"
   );
 
-  if (fs.existsSync(steamDataPath)) {
-    return {
-      type: AchievementSource.generic,
-      filePath: steamDataPath,
-    };
-  }
-
-  return null;
+  return {
+    type: AchievementSource.generic,
+    filePath: steamDataPath,
+  };
 };
 
 export const findAllSteamGameAchievementFiles = () => {
