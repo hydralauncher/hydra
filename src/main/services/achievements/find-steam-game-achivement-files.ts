@@ -9,6 +9,15 @@ import { Game } from "@main/entity";
 const publicDir = path.join("C:", "Users", "Public", "Documents");
 const appData = app.getPath("appData");
 
+const sources = [
+  AchievementSource.codex,
+  AchievementSource.goldberg,
+  AchievementSource.goldberg2,
+  AchievementSource.rune,
+  AchievementSource.onlineFix,
+  AchievementSource.generic,
+];
+
 const addGame = (
   achievementFiles: Map<string, AchievementFile[]>,
   achievementPath: string,
@@ -39,14 +48,6 @@ const getObjectIdsInFolder = (path: string) => {
 };
 
 export const findSteamGameAchievementFiles = (game: Game) => {
-  const sources = [
-    AchievementSource.codex,
-    AchievementSource.goldberg,
-    AchievementSource.rune,
-    AchievementSource.onlineFix,
-    AchievementSource.generic,
-  ];
-
   const achievementFiles: AchievementFile[] = [];
   for (const source of sources) {
     let achievementPath: string;
@@ -58,9 +59,9 @@ export const findSteamGameAchievementFiles = (game: Game) => {
     } else if (source === AchievementSource.goldberg) {
       achievementPath = path.join(appData, "Goldberg SteamEmu Saves");
       fileLocation = ["achievements.json"];
-    } else if (source === AchievementSource.generic) {
-      achievementPath = path.join(publicDir, AchievementSource.generic);
-      fileLocation = ["user_stats.ini"];
+    } else if (source === AchievementSource.goldberg2) {
+      achievementPath = path.join(appData, "GSE Saves");
+      fileLocation = ["achievements.json"];
     } else {
       achievementPath = path.join(publicDir, "Steam", source);
       fileLocation = ["achievements.ini"];
@@ -102,13 +103,6 @@ export const findAchievementFileInExecutableDirectory = (
 export const findAllSteamGameAchievementFiles = () => {
   const gameAchievementFiles = new Map<string, AchievementFile[]>();
 
-  const sources = [
-    AchievementSource.codex,
-    AchievementSource.goldberg,
-    AchievementSource.rune,
-    AchievementSource.onlineFix,
-  ];
-
   for (const source of sources) {
     let achievementPath: string;
     let fileLocation: string[];
@@ -116,6 +110,9 @@ export const findAllSteamGameAchievementFiles = () => {
     if (source === AchievementSource.onlineFix) {
       achievementPath = path.join(publicDir, AchievementSource.onlineFix);
       fileLocation = ["Stats", "Achievements.ini"];
+    } else if (source === AchievementSource.goldberg2) {
+      achievementPath = path.join(appData, "GSE Saves");
+      fileLocation = ["achievements.json"];
     } else if (source === AchievementSource.goldberg) {
       achievementPath = path.join(appData, "Goldberg SteamEmu Saves");
       fileLocation = ["achievements.json"];
