@@ -6,7 +6,7 @@ export const checkUnlockedAchievements = (
   unlockedAchievements: any
 ): UnlockedAchievement[] => {
   if (type === AchievementSource.onlineFix) return onlineFixMerge(unlockedAchievements);
-  if (type === AchievementSource.goldberg)
+  if (type === AchievementSource.goldberg || type === AchievementSource.goldberg2)
     return goldbergUnlockedAchievements(unlockedAchievements);
   if (type == AchievementSource.generic) return genericMerge(unlockedAchievements);
   return defaultMerge(unlockedAchievements);
