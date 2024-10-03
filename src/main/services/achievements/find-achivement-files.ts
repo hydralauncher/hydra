@@ -9,54 +9,120 @@ import { Game } from "@main/entity";
 const publicDir = path.join("C:", "Users", "Public", "Documents");
 const programData = path.join("C:", "ProgramData");
 const appData = app.getPath("appData");
+const documents = app.getPath("documents");
 
 const sources = [
   AchievementSource.codex,
   AchievementSource.goldberg,
-  AchievementSource.goldberg2,
   AchievementSource.rune,
   AchievementSource.onlineFix,
   AchievementSource.userstats,
   AchievementSource.rld,
+  AchievementSource.creamAPI,
+  AchievementSource.skidrow,
+  AchievementSource.smartSteamEmu,
+  AchievementSource.empress,
 ];
 
-const getPathFromCracker = (source: AchievementSource) => {
-  let folderPath: string;
-  let fileLocation: string[];
-
-  if (source === AchievementSource.onlineFix) {
-    folderPath = path.join(publicDir, AchievementSource.onlineFix);
-    fileLocation = ["Stats", "Achievements.ini"];
-  } else if (source === AchievementSource.goldberg) {
-    folderPath = path.join(appData, "Goldberg SteamEmu Saves");
-    fileLocation = ["achievements.json"];
-  } else if (source === AchievementSource.goldberg2) {
-    folderPath = path.join(appData, "GSE Saves");
-    fileLocation = ["achievements.json"];
-  } else if (source === AchievementSource.rld) {
-    folderPath = path.join(programData, AchievementSource.rld);
-    fileLocation = ["achievements.ini"];
-  } else {
-    folderPath = path.join(publicDir, "Steam", source);
-    fileLocation = ["achievements.ini"];
+const getPathFromCracker = async (source: AchievementSource) => {
+  if (source === AchievementSource.smartSteamEmu) {
+    return [
+      {
+        folderPath: path.join(appData, "SmartSteamEmu"),
+        fileLocation: ["User", "Achievements"],
+      },
+    ];
   }
 
-  return { folderPath, fileLocation };
+  if (source === AchievementSource.onlineFix) {
+    return [
+      {
+        folderPath: path.join(publicDir, AchievementSource.onlineFix),
+        fileLocation: ["Stats", "Achievements.ini"],
+      },
+    ];
+  }
+
+  if (source === AchievementSource.goldberg) {
+    return [
+      {
+        folderPath: path.join(appData, "Goldberg SteamEmu Saves"),
+        fileLocation: ["achievements.json"],
+      },
+      {
+        folderPath: path.join(appData, "GSE Saves"),
+        fileLocation: ["achievements.json"],
+      },
+    ];
+  }
+
+  if (source === AchievementSource.rld) {
+    return [
+      {
+        folderPath: path.join(programData, "RLD!"),
+        fileLocation: ["achievements.ini"],
+      },
+    ];
+  }
+
+  if (source === AchievementSource.creamAPI) {
+    return [
+      {
+        folderPath: path.join(appData, "CreamAPI"),
+        fileLocation: ["achievements.ini"],
+      },
+    ];
+  }
+
+  if (source === AchievementSource.skidrow) {
+    return [
+      {
+        folderPath: path.join(documents, "SKIDROW"),
+        fileLocation: ["SteamEmu", "UserStats", "achiev.ini"],
+      },
+      {
+        folderPath: path.join(documents, "Player"),
+        fileLocation: ["SteamEmu", "UserStats", "achiev.ini"],
+      },
+    ];
+  }
+
+  if (source === AchievementSource.codex) {
+    return [
+      {
+        folderPath: path.join(publicDir, "Steam", "CODEX"),
+        fileLocation: ["achievements.ini"],
+      },
+      {
+        folderPath: path.join(appData, "Steam", "CODEX"),
+        fileLocation: ["achievements.ini"],
+      },
+    ];
+  }
+
+  return [
+    {
+      folderPath: path.join(publicDir, "Steam", source),
+      fileLocation: ["achievements.ini"],
+    },
+  ];
 };
 
-export const findAchievementFiles = (game: Game) => {
+export const findAchievementFiles = async (game: Game) => {
   const achievementFiles: AchievementFile[] = [];
 
   for (const source of sources) {
-    const { folderPath, fileLocation } = getPathFromCracker(source);
+    for (const { folderPath, fileLocation } of await getPathFromCracker(
+      source
+    )) {
+      const filePath = path.join(folderPath, game.objectID, ...fileLocation);
 
-    const filePath = path.join(folderPath, game.objectID, ...fileLocation);
-
-    if (fs.existsSync(filePath)) {
-      achievementFiles.push({
-        type: source,
-        filePath: path.join(folderPath, game.objectID, ...fileLocation),
-      });
+      if (fs.existsSync(filePath)) {
+        achievementFiles.push({
+          type: source,
+          filePath,
+        });
+      }
     }
   }
 
@@ -83,31 +149,33 @@ export const findAchievementFileInExecutableDirectory = (
   };
 };
 
-export const findAllAchievementFiles = () => {
+export const findAllAchievementFiles = async () => {
   const gameAchievementFiles = new Map<string, AchievementFile[]>();
 
   for (const source of sources) {
-    const { folderPath, fileLocation } = getPathFromCracker(source);
+    for (const { folderPath, fileLocation } of await getPathFromCracker(
+      source
+    )) {
+      if (!fs.existsSync(folderPath)) {
+        continue;
+      }
 
-    if (!fs.existsSync(folderPath)) {
-      return gameAchievementFiles;
-    }
+      const objectIds = fs.readdirSync(folderPath);
 
-    const objectIds = fs.readdirSync(folderPath);
+      for (const objectId of objectIds) {
+        const filePath = path.join(folderPath, objectId, ...fileLocation);
 
-    for (const objectId of objectIds) {
-      const filePath = path.join(folderPath, objectId, ...fileLocation);
+        if (!fs.existsSync(filePath)) continue;
 
-      if (!fs.existsSync(filePath)) continue;
+        const achivementFile = {
+          type: source,
+          filePath,
+        };
 
-      const achivementFile = {
-        type: source,
-        filePath,
-      };
-
-      gameAchievementFiles.get(objectId)
-        ? gameAchievementFiles.get(objectId)!.push(achivementFile)
-        : gameAchievementFiles.set(objectId, [achivementFile]);
+        gameAchievementFiles.get(objectId)
+          ? gameAchievementFiles.get(objectId)!.push(achivementFile)
+          : gameAchievementFiles.set(objectId, [achivementFile]);
+      }
     }
   }
 
