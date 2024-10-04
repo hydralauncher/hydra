@@ -83,7 +83,7 @@ const getPathFromCracker = async (source: AchievementSource) => {
       },
       {
         folderPath: path.join(programData, "Steam", "Player"),
-        fileLocation: ["achievements.ini"],
+        fileLocation: ["stats", "achievements.ini"],
       },
     ];
   }
