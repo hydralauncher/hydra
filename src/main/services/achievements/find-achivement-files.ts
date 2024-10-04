@@ -136,6 +136,10 @@ const getPathFromCracker = async (source: AchievementSource) => {
     ];
   }
 
+  if (source === AchievementSource._3dm) {
+    return [];
+  }
+
   achievementsLogger.error(`AchievementSource ${source} not implemented`);
   throw new Error(`AchievementSource ${source} not implemented`);
 };
@@ -163,22 +167,33 @@ export const findAchievementFiles = async (game: Game) => {
 
 export const findAchievementFileInExecutableDirectory = (
   game: Game
-): AchievementFile | null => {
+): AchievementFile[] => {
   if (!game.executablePath) {
-    return null;
+    return [];
   }
 
-  const steamDataPath = path.join(
-    game.executablePath,
-    "..",
-    "SteamData",
-    "user_stats.ini"
-  );
-
-  return {
-    type: AchievementSource.userstats,
-    filePath: steamDataPath,
-  };
+  return [
+    {
+      type: AchievementSource.userstats,
+      filePath: path.join(
+        game.executablePath,
+        "..",
+        "SteamData",
+        "user_stats.ini"
+      ),
+    },
+    {
+      type: AchievementSource._3dm,
+      filePath: path.join(
+        game.executablePath,
+        "..",
+        "3DMGAME",
+        "Player",
+        "stats",
+        "achievements.ini"
+      ),
+    },
+  ];
 };
 
 export const findAllAchievementFiles = async () => {
