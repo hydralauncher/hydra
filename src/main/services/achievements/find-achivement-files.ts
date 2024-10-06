@@ -24,6 +24,7 @@ const sources = [
   AchievementSource.skidrow,
   AchievementSource.smartSteamEmu,
   AchievementSource.empress,
+  AchievementSource.flt,
 ];
 
 const getPathFromCracker = async (source: AchievementSource) => {
@@ -131,13 +132,22 @@ const getPathFromCracker = async (source: AchievementSource) => {
     return [
       {
         folderPath: path.join(appData, "SmartSteamEmu"),
-        fileLocation: ["User", "Achievements"],
+        fileLocation: ["User", "Achievements.ini"],
       },
     ];
   }
 
   if (source === AchievementSource._3dm) {
     return [];
+  }
+
+  if (source === AchievementSource.flt) {
+    return [
+      {
+        folderPath: path.join(appData, "FLT"),
+        fileLocation: ["stats"],
+      },
+    ];
   }
 
   achievementsLogger.error(`AchievementSource ${source} not implemented`);
