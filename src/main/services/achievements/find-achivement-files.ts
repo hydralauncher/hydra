@@ -27,7 +27,7 @@ const sources = [
   AchievementSource.flt,
 ];
 
-const getPathFromCracker = async (source: AchievementSource) => {
+const getPathFromCracker = (source: AchievementSource) => {
   if (source === AchievementSource.codex) {
     return [
       {
@@ -167,7 +167,7 @@ const getPathFromCracker = async (source: AchievementSource) => {
   throw new Error(`AchievementSource ${source} not implemented`);
 };
 
-const getAlternativeObjectIds = (objectId: string) => {
+export const getAlternativeObjectIds = (objectId: string) => {
   if (objectId === "205100") {
     return ["205100", "217980", "31292"];
   }
@@ -175,13 +175,11 @@ const getAlternativeObjectIds = (objectId: string) => {
   return [objectId];
 };
 
-export const findAchievementFiles = async (game: Game) => {
+export const findAchievementFiles = (game: Game) => {
   const achievementFiles: AchievementFile[] = [];
 
   for (const source of sources) {
-    for (const { folderPath, fileLocation } of await getPathFromCracker(
-      source
-    )) {
+    for (const { folderPath, fileLocation } of getPathFromCracker(source)) {
       for (const objectId of getAlternativeObjectIds(game.objectID)) {
         const filePath = path.join(folderPath, objectId, ...fileLocation);
 
@@ -229,13 +227,11 @@ export const findAchievementFileInExecutableDirectory = (
   ];
 };
 
-export const findAllAchievementFiles = async () => {
+export const findAllAchievementFiles = () => {
   const gameAchievementFiles = new Map<string, AchievementFile[]>();
 
   for (const source of sources) {
-    for (const { folderPath, fileLocation } of await getPathFromCracker(
-      source
-    )) {
+    for (const { folderPath, fileLocation } of getPathFromCracker(source)) {
       if (!fs.existsSync(folderPath)) {
         continue;
       }
