@@ -150,6 +150,19 @@ const getPathFromCracker = async (source: AchievementSource) => {
     ];
   }
 
+  if (source == AchievementSource.rle) {
+    return [
+      {
+        folderPath: path.join(appData, "RLE"),
+        fileLocation: ["achievements.ini"],
+      },
+      {
+        folderPath: path.join(appData, "RLE"),
+        fileLocation: ["Achievements.ini"],
+      },
+    ];
+  }
+
   achievementsLogger.error(`AchievementSource ${source} not implemented`);
   throw new Error(`AchievementSource ${source} not implemented`);
 };

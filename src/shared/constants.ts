@@ -37,4 +37,5 @@ export enum AchievementSource {
   smartSteamEmu = "SmartSteamEmu",
   _3dm = "3dm",
   flt = "FLT",
+  rle = "RLE",
 }
