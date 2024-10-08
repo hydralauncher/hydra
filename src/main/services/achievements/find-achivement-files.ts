@@ -24,9 +24,10 @@ const sources = [
   AchievementSource.skidrow,
   AchievementSource.smartSteamEmu,
   AchievementSource.empress,
+  AchievementSource.flt,
 ];
 
-const getPathFromCracker = async (source: AchievementSource) => {
+const getPathFromCracker = (source: AchievementSource) => {
   if (source === AchievementSource.codex) {
     return [
       {
@@ -85,6 +86,10 @@ const getPathFromCracker = async (source: AchievementSource) => {
         folderPath: path.join(programData, "Steam", "Player"),
         fileLocation: ["stats", "achievements.ini"],
       },
+      {
+        folderPath: path.join(programData, "Steam", "dodi"),
+        fileLocation: ["stats", "achievements.ini"],
+      },
     ];
   }
 
@@ -131,7 +136,33 @@ const getPathFromCracker = async (source: AchievementSource) => {
     return [
       {
         folderPath: path.join(appData, "SmartSteamEmu"),
-        fileLocation: ["User", "Achievements"],
+        fileLocation: ["User", "Achievements.ini"],
+      },
+    ];
+  }
+
+  if (source === AchievementSource._3dm) {
+    return [];
+  }
+
+  if (source === AchievementSource.flt) {
+    return [
+      {
+        folderPath: path.join(appData, "FLT"),
+        fileLocation: ["stats"],
+      },
+    ];
+  }
+
+  if (source == AchievementSource.rle) {
+    return [
+      {
+        folderPath: path.join(appData, "RLE"),
+        fileLocation: ["achievements.ini"],
+      },
+      {
+        folderPath: path.join(appData, "RLE"),
+        fileLocation: ["Achievements.ini"],
       },
     ];
   }
@@ -140,20 +171,29 @@ const getPathFromCracker = async (source: AchievementSource) => {
   throw new Error(`AchievementSource ${source} not implemented`);
 };
 
-export const findAchievementFiles = async (game: Game) => {
+export const getAlternativeObjectIds = (objectId: string) => {
+  // Dishonored
+  if (objectId === "205100") {
+    return ["205100", "217980", "31292"];
+  }
+
+  return [objectId];
+};
+
+export const findAchievementFiles = (game: Game) => {
   const achievementFiles: AchievementFile[] = [];
 
   for (const source of sources) {
-    for (const { folderPath, fileLocation } of await getPathFromCracker(
-      source
-    )) {
-      const filePath = path.join(folderPath, game.objectID, ...fileLocation);
+    for (const { folderPath, fileLocation } of getPathFromCracker(source)) {
+      for (const objectId of getAlternativeObjectIds(game.objectID)) {
+        const filePath = path.join(folderPath, objectId, ...fileLocation);
 
-      if (fs.existsSync(filePath)) {
-        achievementFiles.push({
-          type: source,
-          filePath,
-        });
+        if (fs.existsSync(filePath)) {
+          achievementFiles.push({
+            type: source,
+            filePath,
+          });
+        }
       }
     }
   }
@@ -163,31 +203,40 @@ export const findAchievementFiles = async (game: Game) => {
 
 export const findAchievementFileInExecutableDirectory = (
   game: Game
-): AchievementFile | null => {
+): AchievementFile[] => {
   if (!game.executablePath) {
-    return null;
+    return [];
   }
 
-  const steamDataPath = path.join(
-    game.executablePath,
-    "..",
-    "SteamData",
-    "user_stats.ini"
-  );
-
-  return {
-    type: AchievementSource.userstats,
-    filePath: steamDataPath,
-  };
+  return [
+    {
+      type: AchievementSource.userstats,
+      filePath: path.join(
+        game.executablePath,
+        "..",
+        "SteamData",
+        "user_stats.ini"
+      ),
+    },
+    {
+      type: AchievementSource._3dm,
+      filePath: path.join(
+        game.executablePath,
+        "..",
+        "3DMGAME",
+        "Player",
+        "stats",
+        "achievements.ini"
+      ),
+    },
+  ];
 };
 
-export const findAllAchievementFiles = async () => {
+export const findAllAchievementFiles = () => {
   const gameAchievementFiles = new Map<string, AchievementFile[]>();
 
   for (const source of sources) {
-    for (const { folderPath, fileLocation } of await getPathFromCracker(
-      source
-    )) {
+    for (const { folderPath, fileLocation } of getPathFromCracker(source)) {
       if (!fs.existsSync(folderPath)) {
         continue;
       }

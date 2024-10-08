@@ -35,4 +35,7 @@ export enum AchievementSource {
   skidrow = "SKIDROW",
   creamAPI = "CreamAPI",
   smartSteamEmu = "SmartSteamEmu",
+  _3dm = "3dm",
+  flt = "FLT",
+  rle = "RLE",
 }
