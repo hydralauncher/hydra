@@ -53,7 +53,7 @@ const getPathFromCracker = (source: AchievementSource) => {
   if (source === AchievementSource.onlineFix) {
     return [
       {
-        folderPath: path.join(publicDocuments, AchievementSource.onlineFix),
+        folderPath: path.join(publicDocuments, "OnlineFix"),
         fileLocation: ["Stats", "Achievements.ini"],
       },
     ];
