@@ -201,10 +201,10 @@ const getPathFromCracker = (source: AchievementSource) => {
 
   if (source === AchievementSource.flt) {
     return [
-      {
-        folderPath: path.join(appData, "FLT"),
-        fileLocation: ["stats"],
-      },
+      // {
+      //   folderPath: path.join(appData, "FLT"),
+      //   fileLocation: ["stats"],
+      // },
     ];
   }
 
