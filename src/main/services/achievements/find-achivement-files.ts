@@ -71,6 +71,7 @@ const sources = [
   AchievementSource.smartSteamEmu,
   AchievementSource.empress,
   AchievementSource.flt,
+  AchievementSource.razor1911,
 ];
 
 const getPathFromCracker = (source: AchievementSource) => {
@@ -217,6 +218,15 @@ const getPathFromCracker = (source: AchievementSource) => {
       {
         folderPath: path.join(appData, "RLE"),
         fileLocation: ["Achievements.ini"],
+      },
+    ];
+  }
+
+  if (source == AchievementSource.razor1911) {
+    return [
+      {
+        folderPath: path.join(appData, ".1911"),
+        fileLocation: ["achievement"],
       },
     ];
   }
