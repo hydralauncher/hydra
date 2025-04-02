@@ -124,6 +124,7 @@ export class GameFilesManager {
       {
         filePath,
         outputPath: extractionPath,
+        passwords: [],
       },
       async (success) => {
         if (success) {
