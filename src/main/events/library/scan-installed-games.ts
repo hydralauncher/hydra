@@ -10,13 +10,14 @@ import {
   logger,
   WindowManager,
 } from "@main/services";
+import { runAutomaticCloudSaveSync } from "@main/services/cloud-save";
 
 const SCAN_DIRECTORIES = [
   String.raw`C:\Games`,
   String.raw`D:\Games`,
   String.raw`C:\Program Files (x86)\Steam\steamapps\common`,
   String.raw`C:\Program Files\Steam\steamapps\common`,
-  String.raw`C:\Program Files (x86)\DODI-Repacks`,
+  String.raw`C:\Program Files (x86)\sourceTwo-Repacks`,
 ];
 
 interface FoundGame {
@@ -105,6 +106,11 @@ const scanInstalledGames = async (
 
     if (foundPath) {
       await gamesSublevel.put(key, updateGameExecutablePath(game, foundPath));
+      void runAutomaticCloudSaveSync(
+        game.objectId,
+        game.shop,
+        "environment-changed"
+      );
 
       logger.info(
         `[ScanInstalledGames] Found executable for ${game.objectId}: ${foundPath}`
