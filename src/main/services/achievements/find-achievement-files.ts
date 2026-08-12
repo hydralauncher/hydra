@@ -53,6 +53,12 @@ const getProgramDataPath = () => {
   return path.join("drive_c", "ProgramData");
 };
 
+const GAME_DIRECTORY_ONLY_CRACKERS = new Set([
+  AchievementSource.userstats,
+  AchievementSource._3dm,
+  AchievementSource.ali213,
+]);
+
 //TODO: change to a automatized method
 const publicDocuments = getPublicDocumentsPath();
 const programData = getProgramDataPath();
@@ -124,7 +130,7 @@ const getPathFromCracker = (source: AchievementSource) => {
     ];
   }
 
-  if (source === AchievementSource.userstats) {
+  if (GAME_DIRECTORY_ONLY_CRACKERS.has(source)) {
     return [];
   }
 
@@ -200,14 +206,6 @@ const getPathFromCracker = (source: AchievementSource) => {
         fileLocation: ["<objectId>", "User", "Achievements.ini"],
       },
     ];
-  }
-
-  if (source === AchievementSource._3dm) {
-    return [];
-  }
-
-  if (source === AchievementSource.ali213) {
-    return [];
   }
 
   if (source === AchievementSource.flt) {

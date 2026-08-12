@@ -875,7 +875,7 @@
     "no_blocked_users": "Jūs neesat bloķējis nevienu lietotāju",
     "friend_code_copied": "Drauga kods kopēts",
     "undo_friendship_modal_text": "Tas atcels jūsu draudzību ar {{displayName}}.",
-    "privacy_hint": "Lai norādītu, kurš to var redzēt, sourceTwoeties uz <0>Iestatījumiem</0>.",
+    "privacy_hint": "Lai norādītu, kurš to var redzēt, dodieties uz <0>Iestatījumiem</0>.",
     "locked_profile": "Šis profils ir privāts",
     "image_process_failure": "Attēlu apstrādes kļūme",
     "required_field": "Šis lauks ir obligāts",
@@ -1030,10 +1030,7 @@
     "preflight_checking": "Checking dependencies",
     "preflight_downloading": "Downloading dependencies",
     "preflight_installing": "Installing dependencies",
-    "preflight_installing_detail": "{{detail}}",
-    "generating_achievements": "Generating achievements file",
-    "downloading_achievement_icons": "Downloading achievement icons",
-    "downloading_achievement_icons_detail": "Downloading achievement icons ({{detail}})"
+    "preflight_installing_detail": "{{detail}}"
   },
   "notifications_page": {
     "title": "Notifications",
