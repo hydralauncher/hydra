@@ -576,6 +576,10 @@
     "move_down": "Move down"
   },
   "settings": {
+    "integration_connect": "Savienot",
+    "integration_disconnect": "Atvienot",
+    "integration_reconnect": "Savienot atkārtoti",
+    "integration_sync": "Sinhronizēt",
     "downloads_path": "Lejupielāžu ceļš",
     "change": "Mainīt",
     "notifications": "Paziņojumi",
@@ -875,7 +879,7 @@
     "no_blocked_users": "Jūs neesat bloķējis nevienu lietotāju",
     "friend_code_copied": "Drauga kods kopēts",
     "undo_friendship_modal_text": "Tas atcels jūsu draudzību ar {{displayName}}.",
-    "privacy_hint": "Lai norādītu, kurš to var redzēt, dodieties uz <0>Iestatījumiem</0>.",
+    "privacy_hint": "Lai norādītu, kurš to var redzēt, sourceTwoeties uz <0>Iestatījumiem</0>.",
     "locked_profile": "Šis profils ir privāts",
     "image_process_failure": "Attēlu apstrādes kļūme",
     "required_field": "Šis lauks ir obligāts",
