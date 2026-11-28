@@ -1,9 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import { logger } from "../logger";
 
 const FILEKEEPER_ORIGIN = "https://filekeeper.net";
-const USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0";
 const MAX_REDIRECTS = 5;
 const MAX_COUNTDOWN_SECONDS = 30;
 
@@ -30,7 +29,7 @@ export class FileKeeperApi {
         redirect: "manual",
         headers: {
           ...init.headers,
-          "User-Agent": USER_AGENT,
+          "User-Agent": browserUserAgent,
           Cookie: [...cookies]
             .map(([name, value]) => `${name}=${value}`)
             .join("; "),

@@ -69,7 +69,6 @@ import { AllDebridClient } from "./all-debrid";
 import { getDebridRootFolderName, isZipDownloadUrl } from "./debrid-files";
 import { getRangeSizeForRequestBudget } from "./parallel-range-download";
 import {
-  DEFAULT_DOWNLOAD_USER_AGENT,
   JsHttpDownloader,
   type JsHttpDownloaderOptions,
   type JsHttpDownloaderStatus,
@@ -93,6 +92,7 @@ import {
 } from "./download-parts";
 import { assertMultipartHosterDownloadsEnabled } from "./multipart-hoster-feature";
 import { describeErrorCause } from "@main/helpers/download-error-handler";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import {
   DISK_SPACE_CHECK_INTERVAL_MS,
   getDownloadDiskSpace,
@@ -2656,7 +2656,7 @@ export class DownloadManager {
       (key) => key.toLowerCase() === "user-agent"
     );
     if (!hasUserAgentHeader) {
-      headers["User-Agent"] = DEFAULT_DOWNLOAD_USER_AGENT;
+      headers["User-Agent"] = browserUserAgent;
     }
 
     const hasAcceptEncoding = Object.keys(headers).some(
