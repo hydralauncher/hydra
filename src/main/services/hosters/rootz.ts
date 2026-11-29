@@ -1,4 +1,5 @@
 import axios, { AxiosError } from "axios";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import { logger } from "../logger";
 
 interface RootzApiResponse {
@@ -30,9 +31,6 @@ interface RootzApiResponse {
 
 export class RootzApi {
   private static readonly baseUrl = "https://www.rootz.so";
-  private static readonly userAgent =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-
   private static extractPageToken(html: string) {
     const match = /\\?"pageToken\\?"\s*:\s*\\?"([^"\\]+)/.exec(html);
 
@@ -58,7 +56,7 @@ export class RootzApi {
 
       const pageResponse = await axios.get<string>(pageUrl, {
         headers: {
-          "User-Agent": this.userAgent,
+          "User-Agent": browserUserAgent,
           Accept: "text/html",
         },
       });
@@ -67,7 +65,7 @@ export class RootzApi {
 
       const response = await axios.get<RootzApiResponse>(apiUrl, {
         headers: {
-          "User-Agent": this.userAgent,
+          "User-Agent": browserUserAgent,
           Accept: "application/json",
           Referer: pageUrl,
           "X-Page-Token": pageToken,
