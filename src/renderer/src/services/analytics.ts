@@ -24,7 +24,8 @@ const SECONDARY_WINDOW_ROUTES = [
 export const initAnalytics = async (isStaging: boolean) => {
   if (import.meta.env.DEV || isStaging) return;
 
-  const route = globalThis.location.hash.replace(/^#/, "") || "/";
+  // Remote windows load "#/auth-window", local fallbacks load "#auth-window".
+  const route = "/" + globalThis.location.hash.replace(/^#\/?/, "");
   if (SECONDARY_WINDOW_ROUTES.some((path) => route.startsWith(path))) return;
 
   posthog.init(POSTHOG_TOKEN, {
