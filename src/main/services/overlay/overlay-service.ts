@@ -722,7 +722,7 @@ export class OverlayService {
     if (
       !panelWindow ||
       panelWindow.isDestroyed() ||
-      !this.state.isOpen ||
+      (!this.state.isOpen && !runtime.isPinned) ||
       this.state.isClosing ||
       (this.state.mode === "bigPicture" && panel !== "browser")
     ) {
@@ -955,13 +955,13 @@ export class OverlayService {
   }
 
   private static warmWindow() {
-    if (!this.enabled) return;
+    if (process.platform !== "win32" || !this.enabled) return;
     void this.ensureWindow();
     this.startWarmBoundsWatch();
   }
 
   private static startWarmBoundsWatch() {
-    if (this.warmBoundsTimer) return;
+    if (process.platform !== "win32" || this.warmBoundsTimer) return;
 
     this.warmBoundsTimer = setInterval(
       () => this.syncWarmBounds(),
@@ -976,7 +976,14 @@ export class OverlayService {
   }
 
   private static syncWarmBounds() {
-    if (!this.enabled || this.state.isOpen || this.state.isClosing) return;
+    if (
+      process.platform !== "win32" ||
+      !this.enabled ||
+      this.state.isOpen ||
+      this.state.isClosing
+    ) {
+      return;
+    }
 
     const overlayWindow = this.overlayWindow;
     if (
