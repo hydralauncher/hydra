@@ -3,7 +3,7 @@ import { sampleByDistinctId } from "posthog-js/customizations";
 
 // The project token is public: the website sends with the same one.
 const POSTHOG_HOST = "https://posthog.hydralauncher.gg";
-const POSTHOG_TOKEN = "phc_A8PFzdYNeunEyx8y66GeL59aakkWWPvGGqmM7R5rJBuL";
+const POSTHOG_TOKEN = "phc_A8PFzdYNeunEyx8y66GeL59aakkWWPvGGqmM7R5rJBuL"; // NOSONAR - public project key
 
 // Share of installs that send analytics. An install sends all of its events or
 // none. Start small and raise this once the event volume is known.
