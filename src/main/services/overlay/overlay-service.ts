@@ -665,7 +665,7 @@ export class OverlayService {
     this.broadcastPanelStates();
     overlayWindow.show();
     overlayWindow.focus();
-    if (needsReveal) this.revealOverlay(overlayWindow, revealToken);
+    if (needsReveal) void this.revealOverlay(overlayWindow, revealToken);
     this.syncForegroundWatch();
 
     if (mode === "bigPicture") {
