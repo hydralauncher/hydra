@@ -28,6 +28,8 @@ import { clearStateFromPreviousSession } from "./session-state";
 import * as Sentry from "@sentry/react";
 import { ErrorBoundary } from "./components/error-boundary/error-boundary";
 import { levelDBService } from "./services/leveldb.service";
+import { initAnalytics } from "./services/analytics";
+import { AnalyticsPageviews } from "./components/analytics-pageviews/analytics-pageviews";
 import Catalogue from "./pages/catalogue/catalogue";
 import Home from "./pages/home/home";
 import Downloads from "./pages/downloads/downloads";
@@ -84,6 +86,10 @@ globalThis.addEventListener("error", (event) => {
 const isStaging = await globalThis.electron.isStaging();
 addCookieInterceptor(isStaging);
 
+await initAnalytics(isStaging).catch((error) => {
+  logger.error("Failed to start analytics", error);
+});
+
 await clearStateFromPreviousSession();
 
 const syncDocumentLanguage = (language: string) => {
@@ -134,6 +140,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <Provider store={store}>
       <ErrorBoundary>
         <HashRouter>
+          <AnalyticsPageviews />
           <CollectionContextMenuProvider>
             <GameOptionsModalProvider>
               <AchievementNotificationOverlay />
