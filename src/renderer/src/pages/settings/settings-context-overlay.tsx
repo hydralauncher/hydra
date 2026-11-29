@@ -56,11 +56,15 @@ const resolveOverlayForm = (
 
 const getHotkeyError = (
   binding: OverlayHotkeyBinding,
-  screenshotHotkey: ReturnType<typeof normalizeScreenshotHotkey>
+  screenshotHotkey: ReturnType<typeof normalizeScreenshotHotkey>,
+  screenshotsEnabled: boolean
 ): OverlayHotkeyFormError | null => {
   const validation = validateOverlayHotkey(binding);
   if (!validation.valid) return validation.error;
-  if (isOverlaySameAsScreenshotHotkey(binding, screenshotHotkey)) {
+  if (
+    screenshotsEnabled &&
+    isOverlaySameAsScreenshotHotkey(binding, screenshotHotkey)
+  ) {
     return "hotkey_conflict";
   }
   return null;
@@ -90,10 +94,11 @@ export function SettingsContextOverlay() {
     () => normalizeScreenshotHotkey(userPreferences?.screenshotHotkey),
     [userPreferences?.screenshotHotkey]
   );
+  const screenshotsEnabled = userPreferences?.screenshotsEnabled ?? true;
 
   useEffect(() => {
-    setError(getHotkeyError(form.hotkey, screenshotHotkey));
-  }, [form.hotkey, screenshotHotkey]);
+    setError(getHotkeyError(form.hotkey, screenshotHotkey, screenshotsEnabled));
+  }, [form.hotkey, screenshotHotkey, screenshotsEnabled]);
 
   const persist = useCallback(
     (preferences: Partial<UserPreferences>) => {
@@ -106,13 +111,17 @@ export function SettingsContextOverlay() {
     (hotkey: OverlayHotkeyBinding) => {
       setForm((previous) => ({ ...previous, hotkey }));
 
-      const nextError = getHotkeyError(hotkey, screenshotHotkey);
+      const nextError = getHotkeyError(
+        hotkey,
+        screenshotHotkey,
+        screenshotsEnabled
+      );
       setError(nextError);
       if (nextError) return;
 
       persist({ overlayHotkey: hotkey });
     },
-    [persist, screenshotHotkey]
+    [persist, screenshotHotkey, screenshotsEnabled]
   );
 
   useEffect(() => {

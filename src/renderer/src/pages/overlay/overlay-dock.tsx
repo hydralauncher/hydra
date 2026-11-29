@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   GlobeIcon,
@@ -12,10 +11,9 @@ import cn from "classnames";
 import { formatOverlayHotkey, normalizeOverlayHotkey } from "@shared";
 
 import { Avatar } from "@renderer/components";
-import { setUserPreferences } from "@renderer/features";
-import { useAppDispatch, useAppSelector } from "@renderer/hooks";
 import type { OverlayPanel, OverlayState } from "@types";
 import { isLeaderboardShop } from "../game-details/leaderboard/game-leaderboard";
+import { useOverlayPreferences } from "./use-overlay-preferences";
 
 const electron = globalThis.electron as Electron;
 
@@ -28,25 +26,7 @@ const panelStatus = (state: OverlayState, panel: OverlayPanel) =>
 
 export function OverlayDock({ state }: Readonly<OverlayDockProps>) {
   const { t } = useTranslation("overlay");
-  const dispatch = useAppDispatch();
-  const preferences = useAppSelector((state) => state.userPreferences.value);
-
-  useEffect(() => {
-    if (preferences) return;
-
-    let cancelled = false;
-
-    void electron
-      .getUserPreferences()
-      .then((value) => {
-        if (!cancelled) dispatch(setUserPreferences(value));
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [dispatch, preferences]);
+  const preferences = useOverlayPreferences();
 
   if (!state.game) return null;
 

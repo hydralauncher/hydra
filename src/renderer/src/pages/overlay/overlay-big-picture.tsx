@@ -11,18 +11,14 @@ import cn from "classnames";
 import { AuthPage, formatOverlayHotkey, normalizeOverlayHotkey } from "@shared";
 
 import { Avatar, Button } from "@renderer/components";
-import { setUserPreferences } from "@renderer/features";
-import {
-  useAppDispatch,
-  useAppSelector,
-  useUserDetails,
-} from "@renderer/hooks";
+import { useUserDetails } from "@renderer/hooks";
 import { useActiveTheme } from "@renderer/hooks/use-active-theme";
 import type { OverlayGameInfo, OverlayPanelStatus } from "@types";
 
 import { OverlayAchievements } from "./overlay-achievements";
 import { OverlayChat } from "./overlay-chat";
 import { useOverlayAchievements } from "./use-overlay-achievements";
+import { useOverlayPreferences } from "./use-overlay-preferences";
 import { LeaderboardSection } from "../game-details/leaderboard/leaderboard-section";
 import { isLeaderboardShop } from "../game-details/leaderboard/game-leaderboard";
 
@@ -44,9 +40,9 @@ export function OverlayBigPicture({
   panels,
 }: Readonly<OverlayBigPictureProps>) {
   const { t } = useTranslation("overlay");
-  const dispatch = useAppDispatch();
-  const preferences = useAppSelector((state) => state.userPreferences.value);
-  const { userDetails, fetchUserDetails, updateUserDetails } = useUserDetails();
+  const preferences = useOverlayPreferences();
+  const { userDetails, fetchUserDetails, updateUserDetails, clearUserDetails } =
+    useUserDetails();
 
   const [activeTab, setActiveTab] = useState<OverlayTab>("friends");
   const [hasResolvedUser, setHasResolvedUser] = useState(() =>
@@ -58,23 +54,6 @@ export function OverlayBigPicture({
     game,
     preferences?.retroAchievementsWebApiKey
   );
-
-  useEffect(() => {
-    if (preferences) return;
-
-    let cancelled = false;
-
-    void electron
-      .getUserPreferences()
-      .then((value) => {
-        if (!cancelled) dispatch(setUserPreferences(value));
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [dispatch, preferences]);
 
   useEffect(() => {
     if (userDetails) {
@@ -98,6 +77,25 @@ export function OverlayBigPicture({
       cancelled = true;
     };
   }, [fetchUserDetails, updateUserDetails, userDetails]);
+
+  useEffect(() => {
+    const unsubscribeSignIn = electron.onSignIn(() => {
+      void fetchUserDetails()
+        .then((details) => {
+          if (!details) return;
+          void updateUserDetails(details).catch(() => undefined);
+        })
+        .catch(() => undefined);
+    });
+    const unsubscribeSignOut = electron.onSignOut(() => {
+      void clearUserDetails();
+    });
+
+    return () => {
+      unsubscribeSignIn();
+      unsubscribeSignOut();
+    };
+  }, [clearUserDetails, fetchUserDetails, updateUserDetails]);
 
   useEffect(() => {
     if (activeTab === "achievements" && achievements.length === 0) {
@@ -216,6 +214,7 @@ export function OverlayBigPicture({
             ) : userDetails ? (
               <OverlayChat
                 onClose={() => void electron.closeOverlay()}
+                isVisible={activeTab === "friends"}
                 syncOverlayWindowState={
                   activeTab === "friends" ? "bigPicture" : undefined
                 }

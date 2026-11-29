@@ -10,6 +10,7 @@ interface OverlayChatProps {
   showHeader?: boolean;
   className?: string;
   syncOverlayWindowState?: OverlayChatWindowKind;
+  isVisible?: boolean;
 }
 
 export function OverlayChat({
@@ -17,6 +18,7 @@ export function OverlayChat({
   showHeader = true,
   className,
   syncOverlayWindowState,
+  isVisible = true,
 }: Readonly<OverlayChatProps>) {
   const { t } = useTranslation("overlay");
   const controller = useChatWindowController({
@@ -25,6 +27,7 @@ export function OverlayChat({
     syncOverlayWindowState,
     updateDocumentTitle: false,
     consumePendingChatFriends: false,
+    isVisible,
   });
 
   return (

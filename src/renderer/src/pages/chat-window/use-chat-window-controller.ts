@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   fetchAllProfileFriends,
+  OFFICIAL_CHAT_FRIEND_ID,
   OFFICIAL_MESSAGES_PATH,
   PROFILE_FRIENDS_PATH,
 } from "@shared";
@@ -63,6 +64,8 @@ export interface UseChatWindowControllerOptions {
   updateDocumentTitle?: boolean;
   /** Only the dedicated window should claim conversations waiting for it. */
   consumePendingChatFriends?: boolean;
+  /** False while the chat is mounted in a hidden overlay pane. */
+  isVisible?: boolean;
 }
 
 export interface ChatWindowController {
@@ -90,6 +93,7 @@ export const useChatWindowController = ({
   syncOverlayWindowState,
   updateDocumentTitle = true,
   consumePendingChatFriends = true,
+  isVisible = true,
 }: UseChatWindowControllerOptions = {}): ChatWindowController => {
   const { t, i18n } = useTranslation("chat_window");
 
@@ -228,6 +232,7 @@ export const useChatWindowController = ({
     updateConversation,
     syncWindowState,
     syncOverlayWindowState,
+    isVisible,
   });
 
   // Images that finish preparing after their conversation closed are freed,
@@ -391,7 +396,16 @@ export const useChatWindowController = ({
       void loadConversations();
     });
     const unsubscribeUnread = electron.onChatUnreadUpdated(
-      ({ officialRevision }) => {
+      ({ officialRevision, byFriend }) => {
+        const hasUnknownConversation =
+          !consumePendingChatFriends &&
+          Object.keys(byFriend).some(
+            (friendId) =>
+              friendId !== OFFICIAL_CHAT_FRIEND_ID &&
+              !openIdsRef.current.has(friendId)
+          );
+        if (hasUnknownConversation) void loadConversations();
+
         if (
           officialRevisionRef.current === null ||
           officialRevision === undefined ||

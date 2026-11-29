@@ -241,6 +241,10 @@ const updateUserPreferences = async (
     "on-user-preferences-updated",
     updatedPreferences
   );
+  WindowManager.sendToOverlayWindows(
+    "on-user-preferences-updated",
+    updatedPreferences
+  );
 
   await applyDownloadManagerPreferences(preferences);
 };

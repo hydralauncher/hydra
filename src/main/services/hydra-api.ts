@@ -302,7 +302,7 @@ export class HydraApi {
     void startEpicSyncOnStartup();
 
     if (WindowManager.mainWindow) {
-      WindowManager.mainWindow.webContents.send("on-signin");
+      WindowManager.sendToAppWindows("on-signin");
       void uploadGamesBatch();
 
       SSEClient.close();

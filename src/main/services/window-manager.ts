@@ -295,6 +295,28 @@ export class WindowManager {
     this.overlayBigPictureWindowProvider = bigPictureProvider;
   }
 
+  private static overlayWindowsProvider:
+    | (() => (BrowserWindow | null)[])
+    | null = null;
+
+  public static registerOverlayWindowsProvider(
+    provider: () => (BrowserWindow | null)[]
+  ) {
+    this.overlayWindowsProvider = provider;
+  }
+
+  public static sendToOverlayWindows(channel: string, ...args: unknown[]) {
+    const windows = new Set([
+      ...(this.overlayWindowsProvider?.() ?? []),
+      ...this.overlayChatWindows(),
+    ]);
+
+    for (const window of windows) {
+      if (!window || window.isDestroyed()) continue;
+      window.webContents.send(channel, ...args);
+    }
+  }
+
   public static setOverlayChatWindowState(
     state: ChatWindowState,
     target: OverlayChatWindowKind

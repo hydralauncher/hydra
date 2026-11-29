@@ -77,10 +77,12 @@ export const getScreenshotInputSettings = (
 ): ScreenshotInputSettings => {
   const hotkey = normalizeScreenshotHotkey(preferences?.screenshotHotkey);
   const overlayHotkey = normalizeOverlayHotkey(preferences?.overlayHotkey);
+  const screenshotsEnabled = preferences?.screenshotsEnabled ?? true;
   let overlayEnabled = preferences?.overlayEnabled ?? true;
 
   if (
     overlayEnabled &&
+    screenshotsEnabled &&
     isOverlaySameAsScreenshotHotkey(overlayHotkey, hotkey)
   ) {
     logger.warn(
@@ -91,7 +93,7 @@ export const getScreenshotInputSettings = (
   }
 
   return {
-    enabled: preferences?.screenshotsEnabled ?? true,
+    enabled: screenshotsEnabled,
     hotkey,
     gamepadEnabled: preferences?.screenshotGamepadEnabled ?? true,
     gamepadCombo: normalizeScreenshotGamepadCombo(

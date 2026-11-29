@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BrowserWindow, WebContentsView, screen, shell } from "electron";
+import { app, BrowserWindow, WebContentsView, screen, shell } from "electron";
 import type {
   Game,
   OverlayBrowserState,
@@ -25,6 +25,7 @@ import {
   onTrackedGamesRunningChange,
 } from "../game-running-state";
 import { logger } from "../logger";
+import { launchedGamePids } from "../launched-game-pids";
 import { NativeAddon } from "../native-addon";
 import { ScreenshotInputService } from "../screenshot-input";
 import { WindowManager } from "../window-manager";
@@ -35,6 +36,11 @@ const OVERLAY_PANEL_STATE_CHANNEL = "on-overlay-panel-state";
 const OVERLAY_BROWSER_STATE_CHANNEL = "on-overlay-browser-state";
 const OVERLAY_FADE_MS = 200;
 const OVERLAY_FOCUS_RETRY_MS = 50;
+const OVERLAY_FOREGROUND_POLL_MS = 250;
+const OVERLAY_FOREGROUND_GRACE_MS = 1_500;
+const OVERLAY_FOCUS_TRANSITION_GRACE_MS = 750;
+const OVERLAY_REVEAL_TIMEOUT_MS = 500;
+const OVERLAY_WARM_BOUNDS_POLL_MS = 1_000;
 const PANEL_PRELOAD_STAGGER_MS = 400;
 const PANEL_BOUNDS_SAVE_DEBOUNCE_MS = 150;
 const PANEL_MARGIN = 24;
@@ -116,6 +122,7 @@ export class OverlayService {
     normalizeOverlayHotkey(null);
   private static overlayWindow: BrowserWindow | null = null;
   private static gameWindowHandle: string | null = null;
+  private static gameProcessId: number | null = null;
   private static state: InternalOverlayState = { ...CLOSED_STATE };
   private static initialized = false;
   private static unsubscribeTrigger: (() => void) | null = null;
@@ -126,6 +133,12 @@ export class OverlayService {
   private static openToken = 0;
   private static closeTimer: NodeJS.Timeout | null = null;
   private static closePanelsOnFinish = false;
+  private static foregroundWatchTimer: NodeJS.Timeout | null = null;
+  private static warmBoundsTimer: NodeJS.Timeout | null = null;
+  private static foregroundGraceUntil = 0;
+  private static suspended = false;
+  private static suspendedOverlayVisible = false;
+  private static suspendedPanelVisibility = new Set<OverlayPanel>();
   private static browserSessionConfigured = false;
   private static panels: Record<OverlayPanel, PanelRuntime> = {
     chat: createPanelRuntime(),
@@ -145,6 +158,10 @@ export class OverlayService {
       () => this.panels.chat.window,
       () => (this.state.mode === "bigPicture" ? this.overlayWindow : null)
     );
+    WindowManager.registerOverlayWindowsProvider(() => [
+      this.overlayWindow,
+      ...this.panelWindows(),
+    ]);
 
     this.unsubscribeTrigger?.();
     this.unsubscribeGamesRunning?.();
@@ -155,14 +172,19 @@ export class OverlayService {
     });
     this.unsubscribeGamesRunning = onTrackedGamesRunningChange(() => {
       if (hasTrackedGamesRunning()) {
+        this.warmWindow();
         this.preloadPanels();
       } else {
         this.gameWindowHandle = null;
+        this.gameProcessId = null;
+        this.stopForegroundWatch();
+        this.stopWarmBoundsWatch();
         this.close();
       }
     });
 
     if (hasTrackedGamesRunning()) {
+      this.warmWindow();
       this.preloadPanels();
     }
   }
@@ -178,7 +200,10 @@ export class OverlayService {
     ) {
       this.closePanel("browser");
     }
-    if (!this.enabled) this.close();
+    if (!this.enabled) {
+      this.stopWarmBoundsWatch();
+      this.close();
+    } else if (hasTrackedGamesRunning()) this.warmWindow();
   }
 
   public static getState(): OverlayState {
@@ -238,8 +263,7 @@ export class OverlayService {
         const lastGame = this.state.game;
         const canReuseLastGame =
           Boolean(lastGame) &&
-          (this.hasVisiblePanels() ||
-            this.isOwnOverlayForeground(resolved.foreground?.processId));
+          (this.hasVisiblePanels() || this.isOverlayUiFocused());
 
         if (canReuseLastGame && lastGame) {
           const overlayWindow = await this.ensureWindow();
@@ -267,6 +291,7 @@ export class OverlayService {
       const windowHandle = resolved.foreground?.windowHandle;
       if (!windowHandle) return;
       this.gameWindowHandle = windowHandle;
+      this.gameProcessId = resolved.foreground?.processId ?? null;
 
       const bounds = NativeAddon.getWindowsWindowBounds(windowHandle);
       if (!bounds) return;
@@ -439,13 +464,19 @@ export class OverlayService {
     const panelWindow = runtime.window;
 
     if (runtime.browserView) {
-      if (!runtime.browserView.webContents.isDestroyed()) return;
+      if (!runtime.browserView.webContents.isDestroyed()) {
+        this.updateBrowserViewBounds(panel);
+        return;
+      }
 
       if (panelWindow && !panelWindow.isDestroyed()) {
         try {
           panelWindow.contentView.removeChildView(runtime.browserView);
         } catch {
-          // The view may already be detached.
+          logger.debug(
+            "Failed to remove destroyed browser view from panel window",
+            { panel }
+          );
         }
       }
       runtime.browserView = null;
@@ -519,7 +550,7 @@ export class OverlayService {
       const url = view.webContents.getURL();
       if (url) runtime.browserUrl = url;
     } catch {
-      // The web contents may already be gone.
+      logger.debug("Failed to get browser view URL", { panel });
     }
 
     const panelWindow = runtime.window;
@@ -527,7 +558,9 @@ export class OverlayService {
       try {
         panelWindow.contentView.removeChildView(view);
       } catch {
-        // The view may already be detached.
+        logger.debug("Failed to remove browser view from panel window", {
+          panel,
+        });
       }
     }
 
@@ -568,10 +601,14 @@ export class OverlayService {
     const overlayWindow = this.overlayWindow;
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.hide();
+      overlayWindow.setOpacity(1);
     }
 
     if (this.closePanelsOnFinish) {
       this.closeAllPanels();
+      this.suspended = false;
+      this.suspendedOverlayVisible = false;
+      this.suspendedPanelVisibility.clear();
       this.state = {
         ...this.state,
         isOpen: false,
@@ -586,7 +623,6 @@ export class OverlayService {
         runtime.isVisible = false;
         this.capturePanelBounds(panel);
         runtime.window?.hide();
-        if (panel === "browser") this.destroyBrowserView(panel);
       }
       this.state = { ...this.state, isOpen: false, isClosing: false };
       this.broadcastPanelStates();
@@ -595,6 +631,7 @@ export class OverlayService {
     this.closePanelsOnFinish = false;
     this.broadcastState();
     this.restoreGameFocus();
+    this.syncForegroundWatch();
   }
 
   private static openWindow(
@@ -609,6 +646,14 @@ export class OverlayService {
     }
     this.closing = false;
 
+    const currentBounds = overlayWindow.getBounds();
+    const needsReveal =
+      !overlayWindow.isVisible() &&
+      (currentBounds.width !== rect.width ||
+        currentBounds.height !== rect.height);
+    const revealToken = this.openToken;
+    overlayWindow.setOpacity(needsReveal ? 0 : 1);
+
     overlayWindow.setBounds(rect);
     this.state = {
       isOpen: true,
@@ -620,6 +665,8 @@ export class OverlayService {
     this.broadcastPanelStates();
     overlayWindow.show();
     overlayWindow.focus();
+    if (needsReveal) this.revealOverlay(overlayWindow, revealToken);
+    this.syncForegroundWatch();
 
     if (mode === "bigPicture") {
       this.closeAllPanels();
@@ -709,6 +756,7 @@ export class OverlayService {
     }
 
     this.sendPanelState(panel);
+    this.syncForegroundWatch();
   }
 
   private static capturePanelBounds(panel: OverlayPanel) {
@@ -749,7 +797,13 @@ export class OverlayService {
 
     if (!this.state.isOpen) {
       this.restoreGameFocus();
+    } else if (!this.state.isClosing) {
+      this.foregroundGraceUntil =
+        Date.now() + OVERLAY_FOCUS_TRANSITION_GRACE_MS;
+      this.overlayWindow?.focus();
     }
+
+    this.syncForegroundWatch();
   }
 
   private static closeAllPanels() {
@@ -841,17 +895,48 @@ export class OverlayService {
     return OVERLAY_PANELS.some((panel) => this.panels[panel].isVisible);
   }
 
-  private static isOwnOverlayForeground(processId: number | null | undefined) {
-    if (!processId) return false;
+  private static async revealOverlay(
+    overlayWindow: BrowserWindow,
+    token: number
+  ) {
+    const timeout = new Promise<void>((resolve) =>
+      setTimeout(resolve, OVERLAY_REVEAL_TIMEOUT_MS)
+    );
 
-    const windows = [this.overlayWindow, ...this.panelWindows()];
-    return windows.some((window) => {
-      return (
-        window &&
-        !window.isDestroyed() &&
-        window.webContents.getOSProcessId() === processId
-      );
-    });
+    try {
+      await Promise.race([
+        overlayWindow.webContents
+          .executeJavaScript(
+            `
+            new Promise((resolve) => {
+              const deadline = performance.now() + ${OVERLAY_REVEAL_TIMEOUT_MS};
+              const waitForSurface = () => {
+                if (
+                  document.querySelector(".overlay-surface") ||
+                  performance.now() > deadline
+                ) {
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => resolve(true))
+                  );
+                  return;
+                }
+                requestAnimationFrame(waitForSurface);
+              };
+              waitForSurface();
+            })
+          `
+          )
+          .catch(() => timeout),
+        timeout,
+      ]);
+    } catch {
+      logger.debug("Overlay reveal failed; revealing anyway", {
+        token,
+      });
+    }
+
+    if (token !== this.openToken || overlayWindow.isDestroyed()) return;
+    overlayWindow.setOpacity(1);
   }
 
   private static preloadPanels() {
@@ -866,6 +951,272 @@ export class OverlayService {
         if (!this.enabled || !hasTrackedGamesRunning()) return;
         void this.ensurePanelWindow(panel);
       }, index * PANEL_PRELOAD_STAGGER_MS);
+    });
+  }
+
+  private static warmWindow() {
+    if (!this.enabled) return;
+    void this.ensureWindow();
+    this.startWarmBoundsWatch();
+  }
+
+  private static startWarmBoundsWatch() {
+    if (this.warmBoundsTimer) return;
+
+    this.warmBoundsTimer = setInterval(
+      () => this.syncWarmBounds(),
+      OVERLAY_WARM_BOUNDS_POLL_MS
+    );
+  }
+
+  private static stopWarmBoundsWatch() {
+    if (!this.warmBoundsTimer) return;
+    clearInterval(this.warmBoundsTimer);
+    this.warmBoundsTimer = null;
+  }
+
+  private static syncWarmBounds() {
+    if (!this.enabled || this.state.isOpen || this.state.isClosing) return;
+
+    const overlayWindow = this.overlayWindow;
+    if (
+      !overlayWindow ||
+      overlayWindow.isDestroyed() ||
+      overlayWindow.isVisible()
+    ) {
+      return;
+    }
+
+    const foreground = NativeAddon.getWindowsForegroundWindow();
+    if (!foreground || !this.isRunningGameProcess(foreground.processId)) {
+      return;
+    }
+
+    const bounds = NativeAddon.getWindowsWindowBounds(foreground.windowHandle);
+    if (!bounds) return;
+
+    const { left, top, right, bottom } = bounds.client;
+    const width = Math.round(right - left);
+    const height = Math.round(bottom - top);
+    if (width <= 0 || height <= 0) return;
+
+    const nextBounds = screen.screenToDipRect(null, {
+      x: Math.round(left),
+      y: Math.round(top),
+      width,
+      height,
+    });
+    const currentBounds = overlayWindow.getBounds();
+    if (
+      currentBounds.x === nextBounds.x &&
+      currentBounds.y === nextBounds.y &&
+      currentBounds.width === nextBounds.width &&
+      currentBounds.height === nextBounds.height
+    ) {
+      return;
+    }
+
+    overlayWindow.setBounds(nextBounds);
+  }
+
+  private static isRunningGameProcess(processId: number) {
+    if (this.gameProcessId !== null && processId === this.gameProcessId) {
+      return true;
+    }
+
+    for (const gameProcessId of launchedGamePids.values()) {
+      if (gameProcessId === processId) return true;
+    }
+
+    return false;
+  }
+
+  private static startForegroundWatch() {
+    this.stopForegroundWatch();
+    this.foregroundGraceUntil = Date.now() + OVERLAY_FOREGROUND_GRACE_MS;
+    this.foregroundWatchTimer = setInterval(
+      () => this.checkForeground(),
+      OVERLAY_FOREGROUND_POLL_MS
+    );
+  }
+
+  private static syncForegroundWatch() {
+    if (!this.shouldWatchForeground()) {
+      this.stopForegroundWatch();
+      return;
+    }
+
+    if (this.foregroundWatchTimer) return;
+    this.startForegroundWatch();
+  }
+
+  private static shouldWatchForeground() {
+    const overlayVisible = Boolean(
+      this.overlayWindow &&
+        !this.overlayWindow.isDestroyed() &&
+        this.overlayWindow.isVisible()
+    );
+
+    return (
+      this.suspended ||
+      this.state.isOpen ||
+      overlayVisible ||
+      this.hasVisiblePanels()
+    );
+  }
+
+  private static stopForegroundWatch() {
+    if (this.foregroundWatchTimer) {
+      clearInterval(this.foregroundWatchTimer);
+      this.foregroundWatchTimer = null;
+    }
+
+    this.suspended = false;
+    this.suspendedOverlayVisible = false;
+    this.suspendedPanelVisibility.clear();
+  }
+
+  private static checkForeground() {
+    if (this.state.isClosing || !this.shouldWatchForeground()) {
+      this.stopForegroundWatch();
+      return;
+    }
+
+    if (Date.now() < this.foregroundGraceUntil) return;
+
+    const foreground = NativeAddon.getWindowsForegroundWindow();
+    if (!foreground) return;
+
+    const keepVisible =
+      this.isGameForeground(foreground) ||
+      this.isOverlayUiFocused() ||
+      this.isBigPictureFocused() ||
+      this.isDevToolsFocused();
+
+    if (keepVisible) {
+      if (this.suspended) this.resumeOverlay();
+      return;
+    }
+
+    if (!this.suspended) this.suspendOverlay();
+  }
+
+  private static isGameForeground(foreground: {
+    windowHandle: string;
+    processId: number;
+  }) {
+    if (
+      this.gameWindowHandle &&
+      foreground.windowHandle === this.gameWindowHandle
+    ) {
+      return true;
+    }
+
+    return (
+      this.gameProcessId !== null && foreground.processId === this.gameProcessId
+    );
+  }
+
+  private static isOverlayUiFocused() {
+    const windows = [this.overlayWindow, ...this.panelWindows()];
+
+    return windows.some(
+      (window) => window && !window.isDestroyed() && window.isFocused()
+    );
+  }
+
+  private static isBigPictureFocused() {
+    if (this.state.mode !== "bigPicture") return false;
+
+    const window = WindowManager.bigPictureWindow;
+    return Boolean(window && !window.isDestroyed() && window.isFocused());
+  }
+
+  private static isDevToolsFocused() {
+    const windows = [this.overlayWindow, ...this.panelWindows()];
+
+    return windows.some(
+      (window) =>
+        window &&
+        !window.isDestroyed() &&
+        window.webContents.isDevToolsFocused()
+    );
+  }
+
+  private static suspendOverlay() {
+    if (this.suspended || this.state.isClosing) return;
+
+    this.suspended = true;
+    this.suspendedOverlayVisible = this.overlayWindow?.isVisible() ?? false;
+    this.suspendedPanelVisibility.clear();
+
+    this.overlayWindow?.hide();
+
+    for (const panel of OVERLAY_PANELS) {
+      const runtime = this.panels[panel];
+      if (!runtime.isVisible) continue;
+
+      this.suspendedPanelVisibility.add(panel);
+      this.capturePanelBounds(panel);
+      runtime.isVisible = false;
+      runtime.window?.hide();
+    }
+
+    this.broadcastPanelStates();
+    logger.debug("Overlay hidden because the game is no longer foreground");
+  }
+
+  private static resumeOverlay() {
+    if (!this.suspended) return;
+
+    this.suspended = false;
+
+    if (this.state.isClosing) {
+      this.suspendedOverlayVisible = false;
+      this.suspendedPanelVisibility.clear();
+      return;
+    }
+
+    const overlayWindow = this.overlayWindow;
+    if (
+      overlayWindow &&
+      !overlayWindow.isDestroyed() &&
+      this.suspendedOverlayVisible
+    ) {
+      overlayWindow.show();
+      overlayWindow.focus();
+    }
+
+    for (const panel of this.suspendedPanelVisibility) {
+      void this.showPanel(panel, false);
+    }
+
+    this.suspendedOverlayVisible = false;
+    this.suspendedPanelVisibility.clear();
+    this.syncForegroundWatch();
+  }
+
+  private static enableDevToolsShortcut(window: BrowserWindow) {
+    if (app.isPackaged) return;
+
+    window.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown") return;
+
+      const isShortcut =
+        input.key === "F12" ||
+        (input.control && input.shift && input.key.toLowerCase() === "i");
+      if (!isShortcut) return;
+
+      event.preventDefault();
+
+      if (window.webContents.isDevToolsOpened()) {
+        window.webContents.closeDevTools();
+        return;
+      }
+
+      this.foregroundGraceUntil =
+        Date.now() + OVERLAY_FOCUS_TRANSITION_GRACE_MS;
+      window.webContents.openDevTools({ mode: "right", activate: true });
     });
   }
 
@@ -992,6 +1343,7 @@ export class OverlayService {
         webPreferences: {
           preload: path.join(__dirname, "../preload/index.mjs"),
           sandbox: false,
+          backgroundThrottling: false,
         },
       });
 
@@ -1006,6 +1358,7 @@ export class OverlayService {
             clearTimeout(this.closeTimer);
             this.closeTimer = null;
           }
+          this.stopForegroundWatch();
           this.closing = false;
           this.overlayWindow = null;
           this.state = { ...CLOSED_STATE };
@@ -1014,6 +1367,7 @@ export class OverlayService {
       });
 
       this.overlayWindow = overlayWindow;
+      this.enableDevToolsShortcut(overlayWindow);
       await WindowManager.loadWindowURL(overlayWindow, "overlay");
 
       return overlayWindow;
@@ -1096,6 +1450,7 @@ export class OverlayService {
       });
 
       runtime.window = panelWindow;
+      this.enableDevToolsShortcut(panelWindow);
       await WindowManager.loadWindowURL(panelWindow, `overlay/${panel}`);
 
       if (!this.enabled || !hasTrackedGamesRunning()) {

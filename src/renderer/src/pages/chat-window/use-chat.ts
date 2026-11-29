@@ -273,6 +273,7 @@ interface UseChatOptions {
   ) => void;
   syncWindowState?: boolean;
   syncOverlayWindowState?: OverlayChatWindowKind;
+  isVisible?: boolean;
 }
 
 const EMPTY_OVERLAY_CHAT_STATE: ChatWindowState = {
@@ -287,8 +288,10 @@ export function useChat({
   updateConversation,
   syncWindowState = true,
   syncOverlayWindowState,
+  isVisible = true,
 }: UseChatOptions) {
-  const isFocused = useWindowFocus();
+  const isWindowFocused = useWindowFocus();
+  const isFocused = isVisible && isWindowFocused;
 
   const conversationsRef = useRef(conversations);
   const activeIdRef = useRef(activeId);
