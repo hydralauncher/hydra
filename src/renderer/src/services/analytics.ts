@@ -19,6 +19,15 @@ const analyticsSample = sampleByDistinctId(ANALYTICS_SAMPLE_RATE);
 const RECORDING_SAMPLE_RATE = 0.01;
 const RECORDING_MAX_DURATION_MS = 5 * 60 * 1000;
 
+// Recordings mask typed input by default. Settings pages and dialogs also show
+// the account email and local file paths as text, so mask all text inside them.
+const RECORDING_MASKED_TEXT_SELECTOR = [
+  ".settings__container",
+  ".settings-page",
+  ".modal",
+  ".file-explorer-modal",
+].join(", ");
+
 // These routes open their own BrowserWindow (notification overlays, chat,
 // sign-in). Only the main window and Big Picture send analytics.
 const SECONDARY_WINDOW_ROUTES = [
@@ -52,6 +61,10 @@ export const initAnalytics = async (isStaging: boolean) => {
     capture_performance: false,
     capture_exceptions: false,
     disable_session_recording: true,
+    session_recording: {
+      maskAllInputs: true,
+      maskTextSelector: RECORDING_MASKED_TEXT_SELECTOR,
+    },
     disable_surveys: true,
     // Everything above runs from the bundled SDK. The renderer's CSP allows
     // scripts only from known hosts, so never load SDK extensions remotely.
@@ -72,7 +85,10 @@ export const initAnalytics = async (isStaging: boolean) => {
   };
   const sendsAnalytics = analyticsSample(sampleCheck) !== null;
 
-  if (sendsAnalytics && Math.random() < RECORDING_SAMPLE_RATE) {
+  // Math.random only picks which launches record; nothing depends on it.
+  const recordsLaunch = Math.random() < RECORDING_SAMPLE_RATE; // NOSONAR
+
+  if (sendsAnalytics && recordsLaunch) {
     // The launch was already sampled here, so skip PostHog's own controls.
     posthog.startSessionRecording(true);
     setTimeout(() => posthog.stopSessionRecording(), RECORDING_MAX_DURATION_MS);
