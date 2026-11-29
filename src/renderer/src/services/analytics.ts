@@ -1,5 +1,8 @@
-import posthog from "posthog-js";
+import posthog, { type CaptureResult } from "posthog-js";
 import { sampleByDistinctId } from "posthog-js/customizations";
+// Bundles the session recorder: disable_external_dependency_loading keeps the
+// SDK from fetching it.
+import "posthog-js/dist/lazy-recorder";
 
 // The project token is public: the website sends with the same one.
 const POSTHOG_HOST = "https://posthog.hydralauncher.gg";
@@ -8,6 +11,13 @@ const POSTHOG_TOKEN = "phc_A8PFzdYNeunEyx8y66GeL59aakkWWPvGGqmM7R5rJBuL"; // NOS
 // Share of installs that send analytics. An install sends all of its events or
 // none. Start small and raise this once the event volume is known.
 const ANALYTICS_SAMPLE_RATE = 0.1;
+const analyticsSample = sampleByDistinctId(ANALYTICS_SAMPLE_RATE);
+
+// PostHog draws launcher heatmaps over session replays, because its screenshot
+// service cannot render the launcher without the Electron bridge. Record this
+// share of launches from installs that send analytics, for a few minutes each.
+const RECORDING_SAMPLE_RATE = 0.01;
+const RECORDING_MAX_DURATION_MS = 5 * 60 * 1000;
 
 // These routes open their own BrowserWindow (notification overlays, chat,
 // sign-in). Only the main window and Big Picture send analytics.
@@ -46,13 +56,27 @@ export const initAnalytics = async (isStaging: boolean) => {
     // Everything above runs from the bundled SDK. The renderer's CSP allows
     // scripts only from known hosts, so never load SDK extensions remotely.
     disable_external_dependency_loading: true,
-    before_send: sampleByDistinctId(ANALYTICS_SAMPLE_RATE),
+    before_send: analyticsSample,
   });
 
   posthog.register({
     app_version: await globalThis.electron.getVersion(),
     window: route.startsWith("/big-picture") ? "big-picture" : "main",
   });
+
+  // Ask the sampling hook about this install with a stand-in event.
+  const sampleCheck: CaptureResult = {
+    uuid: "",
+    event: "sample_check",
+    properties: { distinct_id: posthog.get_distinct_id() },
+  };
+  const sendsAnalytics = analyticsSample(sampleCheck) !== null;
+
+  if (sendsAnalytics && Math.random() < RECORDING_SAMPLE_RATE) {
+    // The launch was already sampled here, so skip PostHog's own controls.
+    posthog.startSessionRecording(true);
+    setTimeout(() => posthog.stopSessionRecording(), RECORDING_MAX_DURATION_MS);
+  }
 };
 
 // Sends a pageview for a route of the HashRouter. $pathname carries the route,
