@@ -4,7 +4,7 @@ import { XIcon } from "@primer/octicons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@renderer/components";
 import type { HydraCloudFeature } from "@types";
-import { withAnalyticsHandoff } from "@renderer/analytics";
+import { useAnalyticsHandoff, withAnalyticsHandoff } from "@renderer/analytics";
 import "./cloud-subscription-modal.scss";
 
 // The remote page is a fixed 1536x836 design: below that width its right-hand
@@ -36,6 +36,10 @@ export function CloudSubscriptionModal({
     ? new URL(cloudIframeUrl).origin
     : "";
 
+  // This modal outlives a sign-out and a sign-in: when the PostHog user
+  // changes, so does the iframe's address, and the paywall loads again as them.
+  const analyticsHandoff = useAnalyticsHandoff();
+
   const seedRef = useRef({ lang, feature });
   seedRef.current = { lang, feature };
 
@@ -48,9 +52,10 @@ export function CloudSubscriptionModal({
     return withAnalyticsHandoff(
       `${cloudIframeUrl}?lng=${seedLang}${
         seedFeature ? `&feature=${seedFeature}` : ""
-      }`
+      }`,
+      analyticsHandoff
     );
-  }, [cloudIframeUrl]);
+  }, [cloudIframeUrl, analyticsHandoff]);
 
   useEffect(() => {
     let isMounted = true;

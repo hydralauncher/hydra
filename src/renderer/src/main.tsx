@@ -87,7 +87,8 @@ addCookieInterceptor(isStaging);
 
 await clearStateFromPreviousSession();
 
-await initAnalytics();
+// Not awaited: the launcher does not wait for analytics to load.
+void initAnalytics();
 
 const syncDocumentLanguage = (language: string) => {
   document.documentElement.lang = language;

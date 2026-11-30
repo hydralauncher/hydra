@@ -1,5 +1,7 @@
+import { useSyncExternalStore } from "react";
 import type { PostHog } from "posthog-js";
 import type { AnalyticsHandoff } from "@types";
+import { appendAnalyticsHandoffParams, isAnalyticsId } from "@shared";
 
 /**
  * Product analytics for the launcher, sent to Hydra's self-hosted PostHog, in
@@ -13,47 +15,92 @@ import type { AnalyticsHandoff } from "@types";
  *
  * Without a token, in development, in staging builds and outside the packaged
  * app nothing loads and every call here does nothing. Analytics never gets in
- * the way: failures are swallowed.
+ * the way: the page does not wait for it and failures are swallowed.
  */
 const POSTHOG_HOST = "https://posthog.hydralauncher.gg";
 
-// The names auth, checkout and hydralauncher.gg read the handoff from.
-const HANDOFF_ID_PARAM = "ph_device_id";
-/** `1` when the id is an identified user's, left out when anonymous. */
-const HANDOFF_IDENTIFIED_PARAM = "ph_identified";
-// An anonymous id is a UUID and a user id a hashid: anything else (an email,
-// above all) is not used.
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
-
 // Loaded by initAnalytics, and only when analytics is on.
 let posthog: PostHog | null = null;
+let hasInitStarted = false;
 
-const currentHandoff = (): AnalyticsHandoff | null => {
+// Who the app last said the user is: a user id, null once signed out, and
+// undefined until it says. PostHog loads after the page, so this is kept and
+// applied when it is ready.
+let requestedUserId: string | null | undefined;
+
+// What the main process and the paywall were last told. Only replaced when it
+// changes, so it can be compared by reference.
+let publishedHandoff: AnalyticsHandoff | null = null;
+const handoffListeners = new Set<() => void>();
+
+const readHandoff = (): AnalyticsHandoff | null => {
   if (!posthog) return null;
 
   const distinctId = posthog.get_distinct_id();
-  if (!ID_PATTERN.test(distinctId)) return null;
+  if (!isAnalyticsId(distinctId)) return null;
 
   return { distinctId, isIdentified: posthog._isIdentified() };
 };
 
+const isSameHandoff = (
+  first: AnalyticsHandoff | null,
+  second: AnalyticsHandoff | null
+) =>
+  first?.distinctId === second?.distinctId &&
+  first?.isIdentified === second?.isIdentified;
+
 /**
- * Tells the main process who this is in PostHog: it builds the auth window's
- * and the checkout's addresses (open-auth-window.ts, open-checkout.ts).
+ * Tells everyone who this is in PostHog: the main process, which builds the
+ * auth window's and the checkout's addresses (open-auth-window.ts,
+ * open-checkout.ts), and the pages the renderer loads by itself
+ * (useAnalyticsHandoff).
  */
 const publishHandoff = () => {
   try {
+    const handoff = readHandoff();
     // An installed app can be older than the renderer it loads.
-    void globalThis.window.electron.setAnalyticsHandoff?.(currentHandoff());
+    void globalThis.window.electron.setAnalyticsHandoff?.(handoff);
+
+    if (isSameHandoff(publishedHandoff, handoff)) return;
+
+    publishedHandoff = handoff;
+    for (const listener of handoffListeners) listener();
   } catch {
     // Analytics never gets in the way.
   }
 };
 
+/** Makes PostHog's user the one last asked for, once PostHog is there. */
+const applyRequestedIdentity = () => {
+  if (!posthog) return;
+
+  try {
+    if (requestedUserId) {
+      if (posthog.get_distinct_id() !== requestedUserId) {
+        posthog.identify(requestedUserId);
+      }
+    } else if (requestedUserId === null && posthog._isIdentified()) {
+      // Signed-out users are cleared on every start: only a user is forgotten.
+      posthog.reset();
+    }
+  } catch {
+    // Analytics never gets in the way.
+  }
+
+  publishHandoff();
+};
+
+/**
+ * Loads PostHog. Not to be awaited before rendering: installed apps load the
+ * renderer remotely, and the launcher must not wait for an optional chunk.
+ * Whoever identifyUser and resetAnalytics name in the meantime is applied
+ * once it is loaded.
+ */
 export async function initAnalytics() {
   const token = import.meta.env.RENDERER_VITE_POSTHOG_TOKEN;
 
-  if (posthog || !token || !import.meta.env.PROD) return;
+  if (hasInitStarted || !token || !import.meta.env.PROD) return;
+  hasInitStarted = true;
 
   try {
     // Missing in a browser (the renderer is also served from the web) and in
@@ -93,7 +140,7 @@ export async function initAnalytics() {
     client.register({ app: "launcher" });
 
     posthog = client;
-    publishHandoff();
+    applyRequestedIdentity();
   } catch {
     posthog = null;
   }
@@ -105,43 +152,49 @@ export async function initAnalytics() {
  * never an email.
  */
 export function identifyUser(userId: string) {
-  if (!posthog || !ID_PATTERN.test(userId)) return;
+  if (!isAnalyticsId(userId)) return;
 
-  try {
-    if (posthog.get_distinct_id() !== userId) posthog.identify(userId);
-    publishHandoff();
-  } catch {
-    // Analytics never gets in the way.
-  }
+  requestedUserId = userId;
+  applyRequestedIdentity();
 }
 
 /** After sign-out: what comes next belongs to a new anonymous visitor. */
 export function resetAnalytics() {
-  if (!posthog) return;
+  requestedUserId = null;
+  applyRequestedIdentity();
+}
 
-  try {
-    // Signed-out users are cleared on every start: only a user is forgotten.
-    if (posthog._isIdentified()) posthog.reset();
-    publishHandoff();
-  } catch {
-    // Analytics never gets in the way.
-  }
+const subscribeToHandoff = (listener: () => void) => {
+  handoffListeners.add(listener);
+  return () => {
+    handoffListeners.delete(listener);
+  };
+};
+
+const getPublishedHandoff = () => publishedHandoff;
+
+/**
+ * Who this is in PostHog right now, null when analytics is off or not loaded
+ * yet. Changes when the user signs in, out or switches account, so a page
+ * that carries the handoff in its address can be loaded again.
+ */
+export function useAnalyticsHandoff(): AnalyticsHandoff | null {
+  return useSyncExternalStore(subscribeToHandoff, getPublishedHandoff);
 }
 
 /**
  * The URL with this user's PostHog id, for a Hydra page the renderer loads by
  * itself (the Hydra Cloud paywall is checkout in an iframe).
  */
-export function withAnalyticsHandoff(value: string): string {
-  try {
-    const handoff = currentHandoff();
-    if (!handoff) return value;
+export function withAnalyticsHandoff(
+  value: string,
+  handoff: AnalyticsHandoff | null = publishedHandoff
+): string {
+  if (!handoff) return value;
 
+  try {
     const url = new URL(value);
-    url.searchParams.set(HANDOFF_ID_PARAM, handoff.distinctId);
-    if (handoff.isIdentified) {
-      url.searchParams.set(HANDOFF_IDENTIFIED_PARAM, "1");
-    }
+    appendAnalyticsHandoffParams(url.searchParams, handoff);
 
     return url.toString();
   } catch {
