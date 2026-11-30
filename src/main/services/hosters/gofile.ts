@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import vm from "node:vm";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import { logger } from "../logger";
 import { SystemPath } from "../system-path";
 import { GofileUnexpectedResponseError } from "./gofile-errors";
@@ -54,8 +55,6 @@ const RATE_LIMIT_MESSAGE =
   "RATE_LIMIT:Gofile rate limit reached. Please enable a VPN and try again in a few minutes.";
 
 export class GofileApi {
-  private static readonly defaultUserAgent =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
   private static readonly language = "en-US";
   private static readonly timeoutMs = 15000;
   private static readonly websiteUrl = "https://gofile.io/";
@@ -81,7 +80,7 @@ export class GofileApi {
     return (
       process.env.GOFILE_USER_AGENT ??
       process.env.GF_USERAGENT ??
-      this.defaultUserAgent
+      browserUserAgent
     );
   }
 

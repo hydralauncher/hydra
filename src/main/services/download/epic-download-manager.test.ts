@@ -209,6 +209,7 @@ function fixture() {
     "./js-http-downloader-helpers",
     "@main/events/helpers/get-directory-size",
     "@main/helpers/download-error-handler",
+    "@main/helpers/browser-user-agent",
   ])
     modules[module] = {};
   modules["./js-http-downloader"] = {
