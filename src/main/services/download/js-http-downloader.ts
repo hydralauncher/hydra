@@ -1,3 +1,4 @@
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import { DownloadThrottle } from "./download-throttle";
 import { getContentDispositionFilename } from "./download-filename";
 import { ensureDirectorySync } from "./ensure-directory";
@@ -93,8 +94,6 @@ const STALL_TIMEOUT_MS = 30000;
 const STALL_CHECK_INTERVAL_MS = 2000;
 const RECONNECT_RETRY_DELAY_MS = 500;
 const RESUME_OVERLAP_BYTES = 64 * 1024;
-export const DEFAULT_DOWNLOAD_USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0";
 
 class HttpDownloadStatusError extends Error {
   constructor(
@@ -591,7 +590,7 @@ export class JsHttpDownloader {
     );
 
     if (!hasUserAgentHeader) {
-      requestHeaders["User-Agent"] = DEFAULT_DOWNLOAD_USER_AGENT;
+      requestHeaders["User-Agent"] = browserUserAgent;
     }
 
     const hasAcceptEncoding = Object.keys(requestHeaders).some(
