@@ -231,7 +231,7 @@ export function CloudSubscriptionModal({
             {t("hydra_cloud_feature_found")}
             <Button onClick={handleClickOpenCheckout}>{t("learn_more")}</Button>
           </div>
-        ) : (
+        ) : iframeSrc ? (
           <iframe
             ref={iframeRef}
             title="Hydra Cloud"
@@ -248,7 +248,7 @@ export function CloudSubscriptionModal({
               }
             }}
           />
-        )}
+        ) : null}
       </div>
     </div>,
     document.body
