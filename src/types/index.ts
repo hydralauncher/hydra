@@ -760,6 +760,13 @@ export interface UpdateProfileRequest {
   allowLeaderboardNotifications?: boolean;
 }
 
+/** Who the launcher is in PostHog, for the pages it opens (auth, checkout). */
+export interface AnalyticsHandoff {
+  distinctId: string;
+  /** Whether `distinctId` is a user's id rather than an anonymous one. */
+  isIdentified: boolean;
+}
+
 export interface OpenCheckoutOptions {
   path?: "/" | "/gift" | `/gifts/${string}`;
   recipientId?: string;

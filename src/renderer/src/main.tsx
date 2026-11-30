@@ -24,6 +24,7 @@ import resources from "@locales";
 
 import { logger } from "./logger";
 import { addCookieInterceptor } from "./cookies";
+import { initAnalytics } from "./analytics";
 import { clearStateFromPreviousSession } from "./session-state";
 import * as Sentry from "@sentry/react";
 import { ErrorBoundary } from "./components/error-boundary/error-boundary";
@@ -85,6 +86,8 @@ const isStaging = await globalThis.electron.isStaging();
 addCookieInterceptor(isStaging);
 
 await clearStateFromPreviousSession();
+
+await initAnalytics();
 
 const syncDocumentLanguage = (language: string) => {
   document.documentElement.lang = language;

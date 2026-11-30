@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "./redux";
+import { identifyUser, resetAnalytics } from "@renderer/analytics";
 import {
   setProfileBackground,
   setUserDetails,
@@ -26,6 +27,7 @@ export function useUserDetails() {
 
     globalThis.window.localStorage.removeItem("userDetails");
     window["userDetails"] = null;
+    resetAnalytics();
   }, [dispatch]);
 
   const signOut = useCallback(async () => {
@@ -41,6 +43,7 @@ export function useUserDetails() {
         "userDetails",
         JSON.stringify(userDetails)
       );
+      identifyUser(userDetails.id);
     },
     [dispatch]
   );

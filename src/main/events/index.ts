@@ -1,5 +1,5 @@
 import { appVersion, defaultDownloadsPath, isStaging } from "@main/constants";
-import { ipcMain } from "electron";
+import { app, ipcMain } from "electron";
 import { ScreenshotService } from "@main/services/screenshot";
 import {
   cleanupAchievementSouvenirSync,
@@ -39,6 +39,7 @@ import "./screenshot-input";
 ipcMain.handle("ping", () => "pong");
 ipcMain.handle("getVersion", () => appVersion);
 ipcMain.handle("isStaging", () => isStaging);
+ipcMain.handle("isPackaged", () => app.isPackaged);
 ipcMain.handle("getDefaultDownloadsPath", () => defaultDownloadsPath);
 ipcMain.handle("getScreenshotsPath", () =>
   ScreenshotService.getScreenshotsPath()

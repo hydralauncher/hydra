@@ -4,6 +4,7 @@ import { XIcon } from "@primer/octicons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@renderer/components";
 import type { HydraCloudFeature } from "@types";
+import { withAnalyticsHandoff } from "@renderer/analytics";
 import "./cloud-subscription-modal.scss";
 
 // The remote page is a fixed 1536x836 design: below that width its right-hand
@@ -43,9 +44,12 @@ export function CloudSubscriptionModal({
 
     const { lang: seedLang, feature: seedFeature } = seedRef.current;
 
-    return `${cloudIframeUrl}?lng=${seedLang}${
-      seedFeature ? `&feature=${seedFeature}` : ""
-    }`;
+    // The paywall is checkout: it carries on as the launcher's PostHog user.
+    return withAnalyticsHandoff(
+      `${cloudIframeUrl}?lng=${seedLang}${
+        seedFeature ? `&feature=${seedFeature}` : ""
+      }`
+    );
   }, [cloudIframeUrl]);
 
   useEffect(() => {

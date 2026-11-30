@@ -80,6 +80,7 @@ import type {
   LegacySaveExportProgress,
   LegacySaveExportResult,
   OpenCheckoutOptions,
+  AnalyticsHandoff,
   AchievementSouvenirSyncStatus,
   SteamSyncState,
   SteamSyncFinishedPayload,
@@ -1725,6 +1726,9 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("openFolder", folderPath),
   getAppSessionId: () => ipcRenderer.invoke("getAppSessionId"),
   isStaging: () => ipcRenderer.invoke("isStaging"),
+  isPackaged: () => ipcRenderer.invoke("isPackaged"),
+  setAnalyticsHandoff: (handoff: AnalyticsHandoff | null) =>
+    ipcRenderer.invoke("setAnalyticsHandoff", handoff),
   isPortableVersion: Boolean(process.env.PORTABLE_EXECUTABLE_FILE),
   openExternal: (src: string) => ipcRenderer.invoke("openExternal", src),
   openCheckout: (options?: OpenCheckoutOptions) =>

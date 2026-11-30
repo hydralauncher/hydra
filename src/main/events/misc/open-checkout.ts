@@ -3,6 +3,7 @@ import { registerEvent } from "../register-event";
 import { HydraApi } from "@main/services";
 import { db, levelKeys } from "@main/level";
 import type { Auth, OpenCheckoutOptions } from "@types";
+import { appendAnalyticsHandoff } from "@main/helpers/analytics-handoff";
 
 const isAllowedPath = (path: string) =>
   path === "/" || path === "/gift" || /^\/gifts\/[A-Za-z0-9]{8}$/.test(path);
@@ -36,6 +37,8 @@ const openCheckout = async (
   }
 
   checkoutUrl.searchParams.set("token", paymentToken);
+  // Checkout opens in the browser: it carries on as the launcher's PostHog user.
+  appendAnalyticsHandoff(checkoutUrl.searchParams);
 
   shell.openExternal(checkoutUrl.toString());
 };

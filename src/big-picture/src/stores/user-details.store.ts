@@ -1,5 +1,6 @@
 import type { UserDetails } from "@types";
 import { create } from "zustand";
+import { identifyUser, resetAnalytics } from "@renderer/analytics";
 
 const USER_DETAILS_STORAGE_KEY = "userDetails";
 
@@ -42,10 +43,13 @@ export const useBigPictureUserDetailsStore = create<BigPictureUserDetailsState>(
     setUserDetails: (userDetails) => {
       persistUserDetails(userDetails);
       set({ userDetails });
+      if (userDetails) identifyUser(userDetails.id);
+      else resetAnalytics();
     },
     clearUserDetails: () => {
       persistUserDetails(null);
       set({ userDetails: null });
+      resetAnalytics();
     },
     loadCachedUserDetails: () => {
       const userDetails = getCachedUserDetails();

@@ -19,6 +19,7 @@ import type {
   UserProfile,
   UpdateProfileRequest,
   OpenCheckoutOptions,
+  AnalyticsHandoff,
   GameStats,
   UserDetails,
   FriendRequestSync,
@@ -1231,6 +1232,8 @@ declare global {
     getVersion: () => Promise<string>;
     getAppSessionId: () => Promise<string>;
     isStaging: () => Promise<boolean>;
+    isPackaged: () => Promise<boolean>;
+    setAnalyticsHandoff: (handoff: AnalyticsHandoff | null) => Promise<void>;
     ping: () => string;
     getDefaultDownloadsPath: () => Promise<string>;
     getScreenshotsPath: () => Promise<string>;
