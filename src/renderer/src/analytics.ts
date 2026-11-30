@@ -31,6 +31,9 @@ const POSTHOG_HOST = "https://posthog.hydralauncher.gg";
 let posthog: PostHog | null = null;
 let hasInitStarted = false;
 
+// The installed app's version, known once PostHog is loaded.
+let installedAppVersion: string | null = null;
+
 // Who the app last said the user is: a user id, null once signed out, and
 // undefined until it says. PostHog loads after the page, so this is kept and
 // applied when it is ready.
@@ -82,6 +85,24 @@ const publishHandoff = () => {
 const readLocale = () =>
   toAnalyticsLocale(i18n.resolvedLanguage ?? i18n.language);
 
+/**
+ * What every Hydra product sends with everything. Registered before anything
+ * is sent, and again after a sign-out, which forgets it along with the user.
+ */
+const registerStandardProperties = () => {
+  if (!posthog || !installedAppVersion) return;
+
+  posthog.register({
+    app: "launcher",
+    // Nothing loads outside a packaged production build (see initAnalytics),
+    // so this is the only environment the launcher ever sends.
+    environment: "production",
+    platform: "electron",
+    locale: readLocale(),
+    app_version: installedAppVersion,
+  });
+};
+
 /** Keeps `locale` the language in use, for whatever is sent from now on. */
 const registerLocale = () => {
   try {
@@ -103,6 +124,7 @@ const applyRequestedIdentity = () => {
     } else if (requestedUserId === null && posthog._isIdentified()) {
       // Signed-out users are cleared on every start: only a user is forgotten.
       posthog.reset();
+      registerStandardProperties();
     }
   } catch {
     // Analytics never gets in the way.
@@ -161,23 +183,16 @@ export async function initAnalytics() {
       // security policy would not let them load.
       disable_external_dependency_loading: true,
     });
-    // Before anything is sent, so identifying the user carries them too.
-    client.register({
-      app: "launcher",
-      // Nothing loads outside a packaged production build (see above), so
-      // this is the only environment the launcher ever sends.
-      environment: "production",
-      platform: "electron",
-      locale: readLocale(),
-      app_version: appVersion,
-    });
-
     posthog = client;
+    installedAppVersion = appVersion;
+    // Before anything is sent, so identifying the user carries them too.
+    registerStandardProperties();
     // Also fires when i18n finishes starting, should PostHog load first.
     i18n.on("languageChanged", registerLocale);
     applyRequestedIdentity();
   } catch {
     posthog = null;
+    installedAppVersion = null;
   }
 }
 
