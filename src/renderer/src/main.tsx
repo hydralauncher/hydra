@@ -87,9 +87,6 @@ addCookieInterceptor(isStaging);
 
 await clearStateFromPreviousSession();
 
-// Not awaited: the launcher does not wait for analytics to load.
-void initAnalytics();
-
 const syncDocumentLanguage = (language: string) => {
   document.documentElement.lang = language;
   document.documentElement.dir = i18n.dir(language);
@@ -120,6 +117,10 @@ if (userPreferences?.language) {
 
 syncDocumentLanguage(i18n.language);
 i18n.on("languageChanged", syncDocumentLanguage);
+
+// After the language is settled, so what analytics sends says which one from
+// the start. Not awaited: the launcher does not wait for analytics to load.
+void initAnalytics();
 
 // Every BrowserWindow runs its own renderer with its own i18n instance, so a
 // language change must be applied per-window. Subscribe here (the shared entry

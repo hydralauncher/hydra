@@ -1,7 +1,12 @@
 import { useSyncExternalStore } from "react";
+import i18n from "i18next";
 import type { PostHog } from "posthog-js";
 import type { AnalyticsHandoff } from "@types";
-import { appendAnalyticsHandoffParams, isAnalyticsId } from "@shared";
+import {
+  appendAnalyticsHandoffParams,
+  isAnalyticsId,
+  toAnalyticsLocale,
+} from "@shared";
 
 /**
  * Product analytics for the launcher, sent to Hydra's self-hosted PostHog, in
@@ -12,6 +17,9 @@ import { appendAnalyticsHandoffParams, isAnalyticsId } from "@shared";
  * user id and hands its PostHog id to auth and checkout when it opens them,
  * so one person is the same person in all four. It captures nothing by
  * itself (no pageviews, clicks, recordings or heatmaps).
+ *
+ * Whatever is sent carries the properties every Hydra product sends: `app`,
+ * `environment`, `platform`, `locale` and `app_version`.
  *
  * Without a token, in development, in staging builds and outside the packaged
  * app nothing loads and every call here does nothing. Analytics never gets in
@@ -70,6 +78,19 @@ const publishHandoff = () => {
   }
 };
 
+// The language the app is shown in, as the other products send it.
+const readLocale = () =>
+  toAnalyticsLocale(i18n.resolvedLanguage ?? i18n.language);
+
+/** Keeps `locale` the language in use, for whatever is sent from now on. */
+const registerLocale = () => {
+  try {
+    posthog?.register({ locale: readLocale() });
+  } catch {
+    // Analytics never gets in the way.
+  }
+};
+
 /** Makes PostHog's user the one last asked for, once PostHog is there. */
 const applyRequestedIdentity = () => {
   if (!posthog) return;
@@ -108,9 +129,12 @@ export async function initAnalytics() {
     const bridge = globalThis.window.electron;
     if (typeof bridge?.isPackaged !== "function") return;
 
-    const [isPackaged, isStaging] = await Promise.all([
+    const [isPackaged, isStaging, appVersion] = await Promise.all([
       bridge.isPackaged(),
       bridge.isStaging(),
+      // The installed app's version, not the renderer's: installed apps load
+      // the renderer remotely, and the two can differ.
+      bridge.getVersion(),
     ]);
     if (!isPackaged || isStaging) return;
 
@@ -137,9 +161,20 @@ export async function initAnalytics() {
       // security policy would not let them load.
       disable_external_dependency_loading: true,
     });
-    client.register({ app: "launcher" });
+    // Before anything is sent, so identifying the user carries them too.
+    client.register({
+      app: "launcher",
+      // Nothing loads outside a packaged production build (see above), so
+      // this is the only environment the launcher ever sends.
+      environment: "production",
+      platform: "electron",
+      locale: readLocale(),
+      app_version: appVersion,
+    });
 
     posthog = client;
+    // Also fires when i18n finishes starting, should PostHog load first.
+    i18n.on("languageChanged", registerLocale);
     applyRequestedIdentity();
   } catch {
     posthog = null;
