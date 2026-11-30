@@ -153,6 +153,8 @@ export function CloudSubscriptionModal({
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const wasVisibleRef = useRef(false);
+  const iframeLoadedRef = useRef(false);
+  const openSentRef = useRef(false);
 
   const syncIframeState = useCallback(
     (messageType: "open" | "sync" = "sync") => {
@@ -176,9 +178,17 @@ export function CloudSubscriptionModal({
     if (visible) {
       const opened = !wasVisibleRef.current;
       wasVisibleRef.current = true;
-      syncIframeState(opened ? "open" : "sync");
+      // Wait for onLoad if the iframe is still loading, so open is sent once.
+      if (!iframeLoadedRef.current) return;
+      if (opened && !openSentRef.current) {
+        openSentRef.current = true;
+        syncIframeState("open");
+      } else if (!opened) {
+        syncIframeState("sync");
+      }
     } else {
       wasVisibleRef.current = false;
+      openSentRef.current = false;
     }
   }, [visible, lang, feature, syncIframeState]);
 
@@ -230,7 +240,12 @@ export function CloudSubscriptionModal({
             width={CLOUD_DESIGN_WIDTH}
             height={CLOUD_DESIGN_HEIGHT}
             onLoad={() => {
-              if (visibleRef.current) syncIframeState("open");
+              iframeLoadedRef.current = true;
+              if (visibleRef.current && !openSentRef.current) {
+                openSentRef.current = true;
+                wasVisibleRef.current = true;
+                syncIframeState("open");
+              }
             }}
           />
         )}
