@@ -584,10 +584,7 @@ class SteamSyncOrchestrator {
       );
       return games;
     } catch (error) {
-      if (
-        error instanceof SteamWebApiHttpError &&
-        (error.status === 401 || error.status === 403)
-      ) {
+      if (error instanceof SteamWebApiHttpError && error.status === 401) {
         throw new SteamSessionRequiredError();
       }
 
@@ -680,8 +677,15 @@ class SteamSyncOrchestrator {
         }
       }
     } catch (error) {
-      if (isSteamSyncAbortError(error)) throw error;
-      steamSyncLogger.log("Steam family library unavailable", error);
+      if (
+        isSteamSyncAbortError(error) ||
+        getSteamSourceHttpStatus(error) === 401 ||
+        isSteamSourceRateLimited(error)
+      ) {
+        throw error;
+      }
+      steamSyncLogger.error("Steam family library unavailable", error);
+      throw new Error("steam-sync-failed");
     }
 
     const playtimeByAppId = mergeSteamFamilyPlaytimeMaps(...playtimeSources);
