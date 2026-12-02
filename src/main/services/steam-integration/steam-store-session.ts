@@ -15,7 +15,6 @@ import {
   parseSteamStoreSessionConfig,
   resolveSteamCommunityLogin,
   type SteamCommunityLogin,
-  type SteamWebApiToken,
 } from "./steam-store-session-config";
 import { parseSteamTimezoneOffsetSeconds } from "./steam-community-achievements";
 import { isSteamSyncAbortError } from "./steam-sync-errors";
@@ -23,7 +22,7 @@ import { isSteamSyncAbortError } from "./steam-sync-errors";
 export { isSteamOpenIdSuccessUrl } from "./steam-openid-return";
 export { STEAM_CONNECTED_DEEP_LINK } from "./steam-openid-return";
 export { parseSteamStoreSessionConfig } from "./steam-store-session-config";
-export type { SteamWebApiToken } from "./steam-store-session-config";
+import type { SteamStoreSession } from "./steam-web-api";
 
 export const STEAM_SESSION_PARTITION = "persist:steam";
 export const STEAM_STORE_EXPLORE_URL =
@@ -383,26 +382,76 @@ export const readSteamCommunitySession = async (
   };
 };
 
-export const getSteamWebApiToken = (
-  signal?: AbortSignal
-): Promise<SteamWebApiToken> =>
-  loadHiddenSteamPage(STEAM_STORE_EXPLORE_URL, signal, async (window) => {
-    const currentUrl = window.webContents.getURL();
-    const config = (await window.webContents.executeJavaScript(`
-      (() => {
-        const el = document.getElementById("application_config");
-        if (!el) {
-          return { userInfoRaw: null, storeConfigRaw: null };
-        }
+const fetchSteamStoreInPage = (
+  url: URL,
+  signal: AbortSignal | undefined
+): Promise<Response> =>
+  loadHiddenSteamPage(
+    new URL("/robots.txt", url).href,
+    signal,
+    async (window) => {
+      const reply = (await window.webContents.executeJavaScript(`
+      (async () => {
+        const url = new URL(${JSON.stringify(url.href)});
+        if (location.origin !== url.origin) return { status: 401, headers: [], bytes: [] };
+        const response = await fetch(url, {
+          credentials: "same-origin",
+          redirect: "manual",
+          headers: { Accept: "application/octet-stream" },
+          signal: AbortSignal.timeout(60_000),
+        });
         return {
-          userInfoRaw: el.getAttribute("data-userinfo"),
-          storeConfigRaw: el.getAttribute("data-store_user_config"),
+          status: response.status || 401,
+          headers: [...response.headers],
+          bytes: Array.from(new Uint8Array(await response.arrayBuffer())),
         };
       })()
-    `)) as { userInfoRaw: string | null; storeConfigRaw: string | null };
+    `)) as { status: number; headers: [string, string][]; bytes: number[] };
+      return new Response(
+        [204, 205, 304].includes(reply.status)
+          ? null
+          : Uint8Array.from(reply.bytes),
+        reply
+      );
+    }
+  );
 
-    return parseSteamStoreSessionConfig({
-      ...config,
-      currentUrl,
-    });
+export const getSteamStoreSession = (
+  signal?: AbortSignal
+): Promise<SteamStoreSession> =>
+  loadHiddenSteamPage(STEAM_STORE_EXPLORE_URL, signal, async (window) => {
+    const userInfoRaw = (await window.webContents.executeJavaScript(
+      'document.getElementById("application_config")?.getAttribute("data-userinfo") ?? null'
+    )) as string | null;
+    const currentUrl = window.webContents.getURL();
+    const identity = parseSteamStoreSessionConfig({ userInfoRaw, currentUrl });
+    const steamPartition = window.webContents.session;
+
+    let useSteamPage = false;
+    return {
+      ...identity,
+      fetch: async (input, options) => {
+        if (
+          !(input instanceof URL) ||
+          input.origin !== "https://store.steampowered.com"
+        ) {
+          throw new Error("Invalid Steam Store request");
+        }
+
+        if (!useSteamPage) {
+          const response = await steamPartition.fetch(input.href, options);
+          if (
+            response.status !== 401 &&
+            response.status !== 403 &&
+            response.headers.get("x-eresult") !== "8" &&
+            response.headers.get("x-eresult") !== "21"
+          ) {
+            return response;
+          }
+          await response.body?.cancel();
+          useSteamPage = true;
+        }
+        return fetchSteamStoreInPage(input, options?.signal ?? undefined);
+      },
+    };
   });
