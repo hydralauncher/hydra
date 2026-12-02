@@ -632,50 +632,56 @@ class SteamSyncOrchestrator {
     ];
     let familyApps: SteamFamilySharedApp[] = [];
 
-    steamSyncLogger.log("GET Steam GetFamilyGroupForUser");
-    const groupPayload = await fetchWithRetry(
-      "family group",
-      () => fetchSteamFamilyGroupForUser(storeSession, signal),
-      signal
-    );
-    const familyGroupId = parseSteamFamilyGroupId(groupPayload);
-    if (!familyGroupId) {
-      steamSyncLogger.log("Steam family group not found");
-    } else {
-      steamSyncLogger.log("GET Steam GetSharedLibraryApps");
-      const sharedPayload = await fetchWithRetry(
-        "family library",
-        () => fetchSteamSharedLibraryApps(storeSession, familyGroupId, signal),
+    try {
+      steamSyncLogger.log("GET Steam GetFamilyGroupForUser");
+      const groupPayload = await fetchWithRetry(
+        "family group",
+        () => fetchSteamFamilyGroupForUser(storeSession, signal),
         signal
       );
-      familyApps = parseSteamSharedLibraryApps(sharedPayload);
-      playtimeSources.push(playtimeMapFromSharedApps(familyApps));
-
-      try {
-        steamSyncLogger.log("GET Steam GetPlaytimeSummary");
-        const playtimePayload = await fetchWithRetry(
-          "family playtime",
+      const familyGroupId = parseSteamFamilyGroupId(groupPayload);
+      if (!familyGroupId) {
+        steamSyncLogger.log("Steam family group not found");
+      } else {
+        steamSyncLogger.log("GET Steam GetSharedLibraryApps");
+        const sharedPayload = await fetchWithRetry(
+          "family library",
           () =>
-            fetchSteamFamilyPlaytimeSummary(
-              storeSession,
-              familyGroupId,
-              signal
-            ),
+            fetchSteamSharedLibraryApps(storeSession, familyGroupId, signal),
           signal
         );
-        playtimeSources.push(
-          parseSteamFamilyPlaytimeByAppId(
-            playtimePayload,
-            storeSession.steamId64
-          )
-        );
-      } catch (error) {
-        if (isSteamSyncAbortError(error)) {
-          throw error;
-        }
+        familyApps = parseSteamSharedLibraryApps(sharedPayload);
+        playtimeSources.push(playtimeMapFromSharedApps(familyApps));
 
-        steamSyncLogger.log("Steam family playtime unavailable", error);
+        try {
+          steamSyncLogger.log("GET Steam GetPlaytimeSummary");
+          const playtimePayload = await fetchWithRetry(
+            "family playtime",
+            () =>
+              fetchSteamFamilyPlaytimeSummary(
+                storeSession,
+                familyGroupId,
+                signal
+              ),
+            signal
+          );
+          playtimeSources.push(
+            parseSteamFamilyPlaytimeByAppId(
+              playtimePayload,
+              storeSession.steamId64
+            )
+          );
+        } catch (error) {
+          if (isSteamSyncAbortError(error)) {
+            throw error;
+          }
+
+          steamSyncLogger.log("Steam family playtime unavailable", error);
+        }
       }
+    } catch (error) {
+      if (isSteamSyncAbortError(error)) throw error;
+      steamSyncLogger.log("Steam family library unavailable", error);
     }
 
     const playtimeByAppId = mergeSteamFamilyPlaytimeMaps(...playtimeSources);
