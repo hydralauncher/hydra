@@ -119,7 +119,7 @@ describe("parseSteamOpenIdErrorBody", () => {
 });
 
 describe("parseSteamStoreSessionConfig", () => {
-  it("reads steamid and webapi_token from application_config", () => {
+  it("accepts a logged-in Store identity without a web API token", () => {
     assert.deepEqual(
       parseSteamStoreSessionConfig({
         currentUrl: "https://store.steampowered.com/explore/",
@@ -127,11 +127,9 @@ describe("parseSteamStoreSessionConfig", () => {
           logged_in: true,
           steamid: "76561199208012825",
         }),
-        storeConfigRaw: JSON.stringify({ webapi_token: "store-token" }),
       }),
       {
         steamId64: "76561199208012825",
-        accessToken: "store-token",
       }
     );
   });
@@ -145,7 +143,6 @@ describe("parseSteamStoreSessionConfig", () => {
             logged_in: true,
             steamid: "76561199208012825",
           }),
-          storeConfigRaw: JSON.stringify({ webapi_token: "store-token" }),
         }),
       SteamSessionRequiredError
     );
@@ -157,7 +154,6 @@ describe("parseSteamStoreSessionConfig", () => {
         parseSteamStoreSessionConfig({
           currentUrl: "https://store.steampowered.com/explore/",
           userInfoRaw: JSON.stringify({ logged_in: false }),
-          storeConfigRaw: JSON.stringify({ webapi_token: "store-token" }),
         }),
       SteamSessionRequiredError
     );
