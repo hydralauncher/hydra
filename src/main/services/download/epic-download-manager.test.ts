@@ -66,6 +66,12 @@ function fixture() {
     layout: structuredClone(downloadContract.DEFAULT_DOWNLOAD_LAYOUT_STATE),
     completed: new Set<string>(),
     torrentCalls: [] as string[],
+    torrentReply: async (
+      _method: string,
+      _action?: string
+    ): Promise<{ data: unknown }> => {
+      throw new Error("Unexpected torrent dispatch");
+    },
     httpStarted: [] as string[],
     httpPaused: 0,
     writes: [] as Download[],
@@ -176,9 +182,9 @@ function fixture() {
     },
     "../torrent-service": {
       TorrentService: {
-        call: async (method: string) => {
+        call: async (method: string, params?: { action?: string }) => {
           state.torrentCalls.push(method);
-          throw new Error("Unexpected torrent dispatch");
+          return state.torrentReply(method, params?.action);
         },
       },
     },
@@ -306,6 +312,89 @@ function fixture() {
     prepareHttp,
   };
 }
+
+test("a torrent stays active during startup verification and can be paused and resumed", async () => {
+  const f = fixture();
+  const download: Download = {
+    ...epic("torrent-fixture"),
+    shop: "steam",
+    downloader: Downloader.Torrent,
+    uri: "magnet:?xt=urn:btih:0000000000000000000000000000000000000001",
+    status: "active",
+    epic: undefined,
+  };
+  f.add(download);
+  const queued = await f.orchestrator.bootstrapDownloadsOnStartup();
+  assert.equal(queued?.queued, true);
+
+  const torrentStart = deferred<void>();
+  const actions: string[] = [];
+  f.state.torrentReply = async (method, action) => {
+    if (method === "status") {
+      return {
+        data: {
+          status: downloaderTypes.LibtorrentStatus.CheckingFiles,
+          progress: 0,
+          bytesDownloaded: 0,
+          fileSize: download.fileSize,
+        },
+      };
+    }
+    actions.push(action!);
+    if (action === "start") await torrentStart.promise;
+    return { data: null };
+  };
+
+  const startup = f.orchestrator.resumeTorrentOnStartup(queued!);
+  await settle();
+  assert.equal(f.downloads.get(key(download))?.status, "active");
+  assert.equal(f.downloads.get(key(download))?.queued, false);
+  torrentStart.resolve();
+  await startup;
+
+  await f.manager.watchDownloads();
+  assert.equal(
+    f.downloads.get(key(download))?.bytesDownloaded,
+    download.bytesDownloaded
+  );
+  assert.equal(f.downloads.get(key(download))?.status, "active");
+
+  const statusStarted = deferred<void>();
+  const lateStatus = deferred<{ data: unknown }>();
+  const torrentReply = f.state.torrentReply;
+  f.state.torrentReply = (method, action) => {
+    if (method !== "status") return torrentReply(method, action);
+    statusStarted.resolve();
+    return lateStatus.promise;
+  };
+  const watching = f.manager.watchDownloads();
+  await statusStarted.promise;
+
+  assert.equal(
+    await f.orchestrator.pauseDownloadById(download.shop, download.objectId),
+    true
+  );
+  lateStatus.resolve({
+    data: {
+      status: downloaderTypes.LibtorrentStatus.Downloading,
+      progress: 0.5,
+      bytesDownloaded: 500,
+      fileSize: download.fileSize,
+    },
+  });
+  await watching;
+  assert.equal(f.downloads.get(key(download))?.status, "paused");
+  assert.equal(
+    f.downloads.get(key(download))?.bytesDownloaded,
+    download.bytesDownloaded
+  );
+  assert.equal(
+    await f.orchestrator.resumeDownload(download.shop, download.objectId),
+    true
+  );
+  assert.equal(f.downloads.get(key(download))?.status, "active");
+  assert.deepEqual(actions, ["start", "pause", "start"]);
+});
 
 test("Epic acceptance returns before preparation and concurrent clicks keep one active slot", async () => {
   const f = fixture();
