@@ -7,14 +7,12 @@ export class SteamSessionRequiredError extends Error {
   }
 }
 
-export type SteamWebApiToken = {
+export type SteamStoreIdentity = {
   steamId64: string;
-  accessToken: string;
 };
 
 export type SteamStoreConfigAttributes = {
   userInfoRaw: string | null;
-  storeConfigRaw: string | null;
   currentUrl: string;
 };
 
@@ -31,41 +29,38 @@ const asTrimmedString = (value: unknown): string => {
 
 export const parseSteamStoreSessionConfig = (
   input: SteamStoreConfigAttributes
-): SteamWebApiToken => {
-  if (input.currentUrl.includes("/login")) {
-    throw new SteamSessionRequiredError();
-  }
-
-  if (!input.userInfoRaw || !input.storeConfigRaw) {
-    throw new SteamSessionRequiredError();
-  }
-
-  let userInfo: unknown;
-  let storeConfig: unknown;
-
-  try {
-    userInfo = JSON.parse(input.userInfoRaw);
-    storeConfig = JSON.parse(input.storeConfigRaw);
-  } catch {
-    throw new SteamSessionRequiredError();
-  }
-
+): SteamStoreIdentity => {
+  const url = URL.parse(input.currentUrl);
   if (
-    !isRecord(userInfo) ||
-    !isRecord(storeConfig) ||
-    userInfo.logged_in !== true
+    url?.origin !== "https://store.steampowered.com" ||
+    url.pathname.startsWith("/login")
   ) {
     throw new SteamSessionRequiredError();
   }
 
-  const steamId64 = asTrimmedString(userInfo.steamid);
-  const accessToken = asTrimmedString(storeConfig.webapi_token);
-
-  if (!STEAM_ID_64_PATTERN.test(steamId64) || !accessToken) {
+  if (!input.userInfoRaw) {
     throw new SteamSessionRequiredError();
   }
 
-  return { steamId64, accessToken };
+  let userInfo: unknown;
+
+  try {
+    userInfo = JSON.parse(input.userInfoRaw);
+  } catch {
+    throw new SteamSessionRequiredError();
+  }
+
+  if (!isRecord(userInfo) || userInfo.logged_in !== true) {
+    throw new SteamSessionRequiredError();
+  }
+
+  const steamId64 = asTrimmedString(userInfo.steamid);
+
+  if (!STEAM_ID_64_PATTERN.test(steamId64)) {
+    throw new SteamSessionRequiredError();
+  }
+
+  return { steamId64 };
 };
 
 export type SteamCommunityPageState = {
