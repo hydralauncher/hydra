@@ -1,224 +1,269 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-
-// @ts-ignore The Node ESM test runner requires the source extension.
+import { BinaryReader, BinaryWriter, WireType } from "@bufbuild/protobuf/wire";
 import {
-  SteamWebApiHttpError,
   fetchSteamFamilyGroupForUser,
   fetchSteamFamilyPlaytimeSummary,
   fetchSteamGameAchievementSchema,
   fetchSteamLastPlayedTimes,
-  fetchSteamOwnedGames,
   fetchSteamOwnedGame,
+  fetchSteamOwnedGames,
   fetchSteamSharedLibraryApps,
+  SteamWebApiHttpError,
+  type SteamStoreSession,
 } from "./steam-web-api.ts";
 
-const token = {
-  steamId64: "76561199208012825",
-  accessToken: "store-token",
+const steamId64 = "76561198000000001";
+
+const storeResponse = (writer: BinaryWriter, result = "1") =>
+  new Response(writer.finish(), {
+    headers: {
+      "content-type": "application/octet-stream",
+      "x-eresult": result,
+    },
+  });
+
+const session = (request: SteamStoreSession["request"]): SteamStoreSession => ({
+  steamId64,
+  request,
+});
+
+const readRequest = (input: RequestInfo | URL, path: string) => {
+  assert.ok(input instanceof URL);
+  assert.equal(input.origin, "https://store.steampowered.com");
+  assert.equal(input.pathname, `/um/${path}/`);
+  assert.equal(input.searchParams.has("access_token"), false);
+  const encoded = input.searchParams.get("input_protobuf_encoded");
+  assert.notEqual(encoded, null);
+  return new BinaryReader(Buffer.from(encoded!, "base64"));
 };
 
-const jsonResponse = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
+describe("Steam Store library requests", () => {
+  it("uses the authenticated Store session and preserves the Steam ID", async () => {
+    const response = await fetchSteamOwnedGames(
+      session(async (input) => {
+        const reader = readRequest(input, "Player/GetOwnedGames");
+        assert.deepEqual(reader.tag(), [1, WireType.Varint]);
+        assert.equal(String(reader.uint64()), steamId64);
+        const game = new BinaryWriter()
+          .tag(1, WireType.Varint)
+          .int32(620)
+          .tag(2, WireType.LengthDelimited)
+          .string("Portal 2")
+          .tag(4, WireType.Varint)
+          .int32(48)
+          .tag(11, WireType.Varint)
+          .uint32(1700000000);
+        return storeResponse(
+          new BinaryWriter()
+            .tag(1, WireType.Varint)
+            .uint32(1)
+            .tag(2, WireType.LengthDelimited)
+            .bytes(game.finish())
+        );
+      })
+    );
 
-describe("Steam Web API client", () => {
-  it("calls GetOwnedGames with the store access token", async () => {
-    const envelope = {
-      response: {
-        game_count: 1,
-        games: [{ appid: 620, name: "Portal 2", playtime_forever: 60 }],
+    assert.deepEqual(response.games, [
+      {
+        appid: 620,
+        name: "Portal 2",
+        playtime_forever: 48,
+        rtime_last_played: 1700000000,
       },
-    };
-
-    const response = await fetchSteamOwnedGames(token, undefined, (input) => {
-      const url = new URL(String(input));
-      assert.equal(
-        url.origin + url.pathname,
-        "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
-      );
-      assert.equal(url.searchParams.get("access_token"), token.accessToken);
-      assert.equal(url.searchParams.get("steamid"), token.steamId64);
-      assert.equal(url.searchParams.get("include_appinfo"), "1");
-      assert.equal(url.searchParams.get("key"), null);
-      return Promise.resolve(jsonResponse(200, envelope));
-    });
-
-    assert.deepEqual(response, envelope);
+    ]);
   });
 
-  it("filters GetOwnedGames to one app for incremental sync", async () => {
-    await fetchSteamOwnedGame(token, "620", undefined, (input) => {
-      const url = new URL(String(input));
-      assert.deepEqual(JSON.parse(url.searchParams.get("input_json")!), {
-        include_appinfo: true,
-        include_played_free_games: true,
-        appids_filter: [620],
-      });
-      return Promise.resolve(jsonResponse(200, { response: { games: [] } }));
-    });
-  });
-
-  it("calls GetGameAchievements with the store access token and no steamid", async () => {
-    const envelope = {
-      response: {
-        achievements: [
-          {
-            internal_name: "NEW_ACHIEVEMENT_1_1",
-            localized_name: "Welcome to the City of the Dead",
-          },
-        ],
-      },
-    };
-
-    const response = await fetchSteamGameAchievementSchema(
-      token,
-      "883710",
-      undefined,
-      (input) => {
-        const url = new URL(String(input));
-        assert.equal(
-          url.origin + url.pathname,
-          "https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/"
-        );
-        assert.equal(url.searchParams.get("access_token"), token.accessToken);
-        assert.equal(url.searchParams.get("appid"), "883710");
-        assert.equal(url.searchParams.get("language"), "english");
-        assert.equal(url.searchParams.get("steamid"), null);
-        assert.equal(url.searchParams.get("key"), null);
-        return Promise.resolve(jsonResponse(200, envelope));
-      }
+  it("uses the app filter for individual game syncs", async () => {
+    await fetchSteamOwnedGame(
+      session(async (input) => {
+        const reader = readRequest(input, "Player/GetOwnedGames");
+        for (let i = 0; i < 3; i++) {
+          const [field, wireType] = reader.tag();
+          reader.skip(wireType, field);
+        }
+        assert.deepEqual(reader.tag(), [4, WireType.Varint]);
+        assert.equal(reader.uint32(), 620);
+        return storeResponse(new BinaryWriter());
+      }),
+      "620"
     );
-
-    assert.deepEqual(response, envelope);
   });
 
-  it("calls GetFamilyGroupForUser with the store access token and no steamid", async () => {
-    const envelope = { response: { family_groupid: "12345" } };
-
-    const response = await fetchSteamFamilyGroupForUser(
-      token,
-      undefined,
-      (input) => {
-        const url = new URL(String(input));
-        assert.equal(
-          url.origin + url.pathname,
-          "https://api.steampowered.com/IFamilyGroupsService/GetFamilyGroupForUser/v1/"
+  it("keeps the full family ID across the varint response and fixed64 request", async () => {
+    const familyId = "9007199254740993";
+    const group = await fetchSteamFamilyGroupForUser(
+      session(async (input) => {
+        const reader = readRequest(input, "FamilyGroups/GetFamilyGroupForUser");
+        assert.deepEqual(reader.tag(), [1, WireType.Varint]);
+        assert.equal(String(reader.uint64()), steamId64);
+        return storeResponse(
+          new BinaryWriter().tag(1, WireType.Varint).uint64(familyId)
         );
-        assert.equal(url.searchParams.get("access_token"), token.accessToken);
-        assert.equal(url.searchParams.get("steamid"), null);
-        assert.equal(url.searchParams.get("key"), null);
-        return Promise.resolve(jsonResponse(200, envelope));
-      }
+      })
     );
-
-    assert.deepEqual(response, envelope);
-  });
-
-  it("calls GetSharedLibraryApps with the family group and no steamid", async () => {
-    const envelope = {
-      response: { apps: [{ appid: 2947610, name: "SILENT HILL 2" }] },
-    };
-
-    const response = await fetchSteamSharedLibraryApps(
-      token,
-      "12345",
-      undefined,
-      (input) => {
-        const url = new URL(String(input));
-        assert.equal(
-          url.origin + url.pathname,
-          "https://api.steampowered.com/IFamilyGroupsService/GetSharedLibraryApps/v1/"
-        );
-        assert.equal(url.searchParams.get("access_token"), token.accessToken);
-        assert.equal(url.searchParams.get("family_groupid"), "12345");
-        assert.equal(url.searchParams.get("include_own"), "0");
-        assert.equal(url.searchParams.get("include_excluded"), "0");
-        assert.equal(url.searchParams.get("include_free"), "0");
-        assert.equal(url.searchParams.get("include_non_games"), "0");
-        assert.equal(url.searchParams.get("language"), "english");
-        assert.equal(url.searchParams.get("steamid"), null);
-        assert.equal(url.searchParams.get("key"), null);
-        return Promise.resolve(jsonResponse(200, envelope));
-      }
+    assert.equal(group.family_groupid, familyId);
+    await fetchSteamSharedLibraryApps(
+      session(async (input) => {
+        const reader = readRequest(input, "FamilyGroups/GetSharedLibraryApps");
+        assert.deepEqual(reader.tag(), [5, WireType.LengthDelimited]);
+        assert.equal(reader.string(), "english");
+        assert.deepEqual(reader.tag(), [1, WireType.Bit64]);
+        assert.equal(String(reader.fixed64()), familyId);
+        return storeResponse(new BinaryWriter());
+      }),
+      familyId
     );
-
-    assert.deepEqual(response, envelope);
   });
 
-  it("calls GetPlaytimeSummary with the family group and no steamid", async () => {
-    const envelope = { response: { entries: [] } };
-
-    const response = await fetchSteamFamilyPlaytimeSummary(
-      token,
-      "12345",
-      undefined,
-      (input) => {
-        const url = new URL(String(input));
-        assert.equal(
-          url.origin + url.pathname,
-          "https://api.steampowered.com/IFamilyGroupsService/GetPlaytimeSummary/v1/"
-        );
-        assert.equal(url.searchParams.get("access_token"), token.accessToken);
-        assert.equal(url.searchParams.get("family_groupid"), "12345");
-        assert.equal(
-          url.searchParams.get("input_json"),
-          JSON.stringify({ family_groupid: "12345" })
-        );
-        assert.equal(url.searchParams.get("steamid"), null);
-        assert.equal(url.searchParams.get("key"), null);
-        return Promise.resolve(jsonResponse(200, envelope));
-      }
-    );
-
-    assert.deepEqual(response, envelope);
-  });
-
-  it("calls ClientGetLastPlayedTimes with the store access token and no steamid", async () => {
-    const envelope = {
-      response: {
-        games: [
-          {
-            appid: 2947610,
-            playtime_forever: 60,
-            last_playtime: 1_694_196_000,
-          },
-        ],
-      },
-    };
-
-    const response = await fetchSteamLastPlayedTimes(
-      token,
-      undefined,
-      (input) => {
-        const url = new URL(String(input));
-        assert.equal(
-          url.origin + url.pathname,
-          "https://api.steampowered.com/IPlayerService/ClientGetLastPlayedTimes/v1/"
-        );
-        assert.equal(url.searchParams.get("access_token"), token.accessToken);
-        assert.equal(url.searchParams.get("steamid"), null);
-        assert.equal(url.searchParams.get("key"), null);
-        return Promise.resolve(jsonResponse(200, envelope));
-      }
-    );
-
-    assert.deepEqual(response, envelope);
-  });
-
-  it("throws SteamWebApiHttpError on non-2xx", async () => {
+  it("rejects an incomplete full library instead of publishing an empty snapshot", async () => {
     await assert.rejects(
-      () =>
-        fetchSteamOwnedGames(token, undefined, () =>
-          Promise.resolve(jsonResponse(429, { message: "rate" }))
-        ),
-      (error: unknown) => {
-        assert.ok(error instanceof SteamWebApiHttpError);
-        assert.equal(error.status, 429);
-        return true;
-      }
+      fetchSteamOwnedGames(
+        session(async () =>
+          storeResponse(new BinaryWriter().tag(1, WireType.Varint).uint32(1))
+        )
+      ),
+      /Incomplete Steam library response/
+    );
+  });
+
+  it("accepts a successful empty library when Steam omits the zero count", async () => {
+    assert.deepEqual(
+      await fetchSteamOwnedGames(
+        session(async () => storeResponse(new BinaryWriter()))
+      ),
+      { games: [] }
+    );
+  });
+
+  it("does not send an already-cancelled request", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(
+      fetchSteamOwnedGames(
+        session(async () => assert.fail("unexpected Store request")),
+        controller.signal
+      ),
+      { name: "AbortError" }
+    );
+  });
+
+  it("decodes account playtime and Family playtime without rounding Steam IDs", async () => {
+    const playtime = await fetchSteamLastPlayedTimes(
+      session(async (input) => {
+        const reader = readRequest(input, "Player/ClientGetLastPlayedTimes");
+        assert.equal(reader.len, 0);
+        const game = new BinaryWriter()
+          .tag(1, WireType.Varint)
+          .int32(620)
+          .tag(2, WireType.Varint)
+          .uint32(1700000000)
+          .tag(4, WireType.Varint)
+          .int32(48);
+        return storeResponse(
+          new BinaryWriter()
+            .tag(1, WireType.LengthDelimited)
+            .bytes(game.finish())
+        );
+      })
+    );
+    assert.deepEqual(playtime, {
+      games: [{ appid: 620, last_playtime: 1700000000, playtime_forever: 48 }],
+    });
+
+    const family = await fetchSteamFamilyPlaytimeSummary(
+      session(async (input) => {
+        const reader = readRequest(input, "FamilyGroups/GetPlaytimeSummary");
+        assert.deepEqual(reader.tag(), [1, WireType.Bit64]);
+        assert.equal(String(reader.fixed64()), "9007199254740993");
+        const entry = new BinaryWriter()
+          .tag(1, WireType.Bit64)
+          .fixed64(steamId64)
+          .tag(2, WireType.Varint)
+          .uint32(620)
+          .tag(5, WireType.Varint)
+          .uint32(70);
+        return storeResponse(
+          new BinaryWriter()
+            .tag(2, WireType.LengthDelimited)
+            .bytes(entry.finish())
+        );
+      }),
+      "9007199254740993"
+    );
+    assert.deepEqual(family, {
+      entries_by_owner: [
+        { steamid: steamId64, appid: 620, seconds_played: 70 },
+      ],
+    });
+  });
+
+  it("decodes the schema used to map achievement names", async () => {
+    const schema = await fetchSteamGameAchievementSchema(
+      session(async (input) => {
+        const reader = readRequest(input, "Player/GetGameAchievements");
+        assert.deepEqual(reader.tag(), [1, WireType.Varint]);
+        assert.equal(reader.uint32(), 620);
+        assert.deepEqual(reader.tag(), [2, WireType.LengthDelimited]);
+        assert.equal(reader.string(), "english");
+        const achievement = new BinaryWriter()
+          .tag(1, WireType.LengthDelimited)
+          .string("PORTAL_MASTER")
+          .tag(2, WireType.LengthDelimited)
+          .string("Portal Master")
+          .tag(6, WireType.Varint)
+          .bool(true);
+        return storeResponse(
+          new BinaryWriter()
+            .tag(1, WireType.LengthDelimited)
+            .bytes(achievement.finish())
+        );
+      }),
+      "620"
+    );
+    assert.deepEqual(schema, {
+      achievements: [
+        {
+          internal_name: "PORTAL_MASTER",
+          localized_name: "Portal Master",
+          hidden: true,
+        },
+      ],
+    });
+  });
+
+  it("treats login HTML and Steam errors independently of HTTP success", async () => {
+    await assert.rejects(
+      fetchSteamOwnedGames(
+        session(
+          async () =>
+            new Response("<html>Login</html>", {
+              headers: { "content-type": "text/html" },
+            })
+        )
+      ),
+      /Steam Store request failed/
+    );
+    await assert.rejects(
+      fetchSteamOwnedGames(
+        session(async () => storeResponse(new BinaryWriter(), "21"))
+      ),
+      (error) => error instanceof SteamWebApiHttpError && error.status === 401
+    );
+    await assert.rejects(
+      fetchSteamOwnedGames(
+        session(
+          async () =>
+            new Response(null, {
+              status: 429,
+              headers: { "retry-after": "12" },
+            })
+        )
+      ),
+      (error) =>
+        error instanceof SteamWebApiHttpError &&
+        error.status === 429 &&
+        error.retryAfterSeconds === 12
     );
   });
 });
