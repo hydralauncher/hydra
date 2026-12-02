@@ -29,6 +29,7 @@ export const STEAM_STORE_EXPLORE_URL =
   "https://store.steampowered.com/explore/";
 export const STEAM_COMMUNITY_REFRESH_URL = "https://steamcommunity.com/my/";
 export const STEAM_STORE_MAX_REDIRECTS = 5;
+const STEAM_STORE_REQUEST_TIMEOUT_MS = 60_000;
 
 const STEAM_CHROME_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -391,7 +392,7 @@ const fetchSteamStoreInPage = async (window: BrowserWindow, url: URL) => {
         credentials: "same-origin",
         redirect: "manual",
         headers: { Accept: "application/octet-stream" },
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(${STEAM_STORE_REQUEST_TIMEOUT_MS}),
       });
       return {
         status: response.status || 401,
@@ -421,11 +422,8 @@ export const withSteamStoreSession = <T>(
 
     return run({
       ...identity,
-      fetch: (input) => {
-        if (
-          !(input instanceof URL) ||
-          input.origin !== "https://store.steampowered.com"
-        ) {
+      request: (input) => {
+        if (input.origin !== "https://store.steampowered.com") {
           throw new Error("Invalid Steam Store request");
         }
         return fetchSteamStoreInPage(window, input);

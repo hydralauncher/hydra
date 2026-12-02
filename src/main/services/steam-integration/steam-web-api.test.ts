@@ -23,9 +23,9 @@ const storeResponse = (writer: BinaryWriter, result = "1") =>
     },
   });
 
-const session = (fetch: typeof globalThis.fetch): SteamStoreSession => ({
+const session = (request: SteamStoreSession["request"]): SteamStoreSession => ({
   steamId64,
-  fetch,
+  request,
 });
 
 const readRequest = (input: RequestInfo | URL, path: string) => {
@@ -41,10 +41,8 @@ const readRequest = (input: RequestInfo | URL, path: string) => {
 describe("Steam Store library requests", () => {
   it("uses the authenticated Store session and preserves the Steam ID", async () => {
     const response = await fetchSteamOwnedGames(
-      session(async (input, options) => {
+      session(async (input) => {
         const reader = readRequest(input, "Player/GetOwnedGames");
-        assert.equal(options?.credentials, "include");
-        assert.equal(options?.redirect, "manual");
         assert.deepEqual(reader.tag(), [1, WireType.Varint]);
         assert.equal(String(reader.uint64()), steamId64);
         const game = new BinaryWriter()
@@ -126,6 +124,27 @@ describe("Steam Store library requests", () => {
         )
       ),
       /Incomplete Steam library response/
+    );
+  });
+
+  it("accepts a successful empty library when Steam omits the zero count", async () => {
+    assert.deepEqual(
+      await fetchSteamOwnedGames(
+        session(async () => storeResponse(new BinaryWriter()))
+      ),
+      { games: [] }
+    );
+  });
+
+  it("does not send an already-cancelled request", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(
+      fetchSteamOwnedGames(
+        session(async () => assert.fail("unexpected Store request")),
+        controller.signal
+      ),
+      { name: "AbortError" }
     );
   });
 
