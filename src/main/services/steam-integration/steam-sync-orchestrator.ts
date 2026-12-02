@@ -45,7 +45,7 @@ import {
 } from "./steam-sync-errors";
 import type { SteamStoreSession } from "./steam-web-api";
 import {
-  getSteamStoreSession,
+  withSteamStoreSession,
   readSteamCommunitySession,
   type SteamCommunitySession,
 } from "./steam-store-session";
@@ -354,7 +354,16 @@ class SteamSyncOrchestrator {
     steamAppId: string,
     signal: AbortSignal
   ): Promise<SteamGameSyncPayload> {
-    const storeSession = await this.resolveSteamSession(signal);
+    return this.withResolvedSteamSession(signal, (storeSession) =>
+      this.collectGameSyncPayloadFromStore(steamAppId, storeSession, signal)
+    );
+  }
+
+  private async collectGameSyncPayloadFromStore(
+    steamAppId: string,
+    storeSession: SteamStoreSession,
+    signal: AbortSignal
+  ): Promise<SteamGameSyncPayload> {
     throwIfAborted(signal);
 
     const ownedPayload = await fetchWithRetry(
@@ -508,28 +517,30 @@ class SteamSyncOrchestrator {
     }
   }
 
-  private async resolveSteamSession(signal: AbortSignal) {
+  private async withResolvedSteamSession<T>(
+    signal: AbortSignal,
+    run: (session: SteamStoreSession) => Promise<T>
+  ) {
     const status = await HydraApi.get<SteamIntegrationStatus>(
       INTEGRATION_ENDPOINT,
       undefined,
       { signal }
     );
-
     if (!status.connected) {
       throw new SteamSessionRequiredError();
     }
 
-    const storeSession = await getSteamStoreSession(signal);
-    if (storeSession.steamId64 !== status.steamId64) {
-      steamSyncLogger.error(
-        "Steam store session does not match linked SteamID64",
-        storeSession.steamId64,
-        status.steamId64
-      );
-      throw new SteamAccountMismatchError();
-    }
-
-    return storeSession;
+    return withSteamStoreSession(signal, (storeSession) => {
+      if (storeSession.steamId64 !== status.steamId64) {
+        steamSyncLogger.error(
+          "Steam store session does not match linked SteamID64",
+          storeSession.steamId64,
+          status.steamId64
+        );
+        throw new SteamAccountMismatchError();
+      }
+      return run(storeSession);
+    });
   }
 
   private async fetchLibrary(
@@ -1002,47 +1013,50 @@ class SteamSyncOrchestrator {
         gamesProcessed: 0,
       });
 
-      const storeSession = await this.resolveSteamSession(signal);
-      throwIfAborted(signal);
+      const snapshot = await this.withResolvedSteamSession(
+        signal,
+        async (storeSession) => {
+          throwIfAborted(signal);
 
-      const communitySession = await readSteamCommunitySession(signal);
-      const communityLogin = communitySession.login;
-      if (communityLogin.status === "logged-out") {
-        throw new SteamSessionRequiredError();
-      }
-      if (
-        communityLogin.status === "logged-in" &&
-        communityLogin.steamId64 !== storeSession.steamId64
-      ) {
-        steamSyncLogger.error(
-          "Steam Community session does not match linked SteamID64",
-          communityLogin.steamId64,
-          storeSession.steamId64
-        );
-        throw new SteamAccountMismatchError();
-      }
+          const communitySession = await readSteamCommunitySession(signal);
+          const communityLogin = communitySession.login;
+          if (communityLogin.status === "logged-out") {
+            throw new SteamSessionRequiredError();
+          }
+          if (
+            communityLogin.status === "logged-in" &&
+            communityLogin.steamId64 !== storeSession.steamId64
+          ) {
+            steamSyncLogger.error(
+              "Steam Community session does not match linked SteamID64",
+              communityLogin.steamId64,
+              storeSession.steamId64
+            );
+            throw new SteamAccountMismatchError();
+          }
 
-      const games = await this.fetchLibrary(storeSession, signal);
-      throwIfAborted(signal);
+          const games = await this.fetchLibrary(storeSession, signal);
+          throwIfAborted(signal);
 
-      this.setState({
-        status: "running",
-        syncRunId,
-        phase: "achievements",
-        gamesFound: games.length,
-        gamesProcessed: 0,
-      });
+          this.setState({
+            status: "running",
+            syncRunId,
+            phase: "achievements",
+            gamesFound: games.length,
+            gamesProcessed: 0,
+          });
 
-      const achievementsByAppId = await this.fetchAchievements(
-        storeSession,
-        communitySession,
-        games,
-        signal
+          const achievementsByAppId = await this.fetchAchievements(
+            storeSession,
+            communitySession,
+            games,
+            signal
+          );
+          throwIfAborted(signal);
+
+          return buildSteamSnapshot(games, achievementsByAppId);
+        }
       );
-      throwIfAborted(signal);
-
-      const snapshot = buildSteamSnapshot(games, achievementsByAppId);
-
       await this.publishSnapshot(syncRunId, snapshot, signal);
       snapshotPublished = true;
 

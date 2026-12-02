@@ -382,76 +382,53 @@ export const readSteamCommunitySession = async (
   };
 };
 
-const fetchSteamStoreInPage = (
-  url: URL,
-  signal: AbortSignal | undefined
-): Promise<Response> =>
-  loadHiddenSteamPage(
-    new URL("/robots.txt", url).href,
-    signal,
-    async (window) => {
-      const reply = (await window.webContents.executeJavaScript(`
-      (async () => {
-        const url = new URL(${JSON.stringify(url.href)});
-        if (location.origin !== url.origin) return { status: 401, headers: [], bytes: [] };
-        const response = await fetch(url, {
-          credentials: "same-origin",
-          redirect: "manual",
-          headers: { Accept: "application/octet-stream" },
-          signal: AbortSignal.timeout(60_000),
-        });
-        return {
-          status: response.status || 401,
-          headers: [...response.headers],
-          bytes: Array.from(new Uint8Array(await response.arrayBuffer())),
-        };
-      })()
-    `)) as { status: number; headers: [string, string][]; bytes: number[] };
-      return new Response(
-        [204, 205, 304].includes(reply.status)
-          ? null
-          : Uint8Array.from(reply.bytes),
-        reply
-      );
-    }
+const fetchSteamStoreInPage = async (window: BrowserWindow, url: URL) => {
+  const reply = (await window.webContents.executeJavaScript(`
+    (async () => {
+      const url = new URL(${JSON.stringify(url.href)});
+      if (location.origin !== url.origin) return { status: 401, headers: [], bytes: [] };
+      const response = await fetch(url, {
+        credentials: "same-origin",
+        redirect: "manual",
+        headers: { Accept: "application/octet-stream" },
+        signal: AbortSignal.timeout(60_000),
+      });
+      return {
+        status: response.status || 401,
+        headers: [...response.headers],
+        bytes: Array.from(new Uint8Array(await response.arrayBuffer())),
+      };
+    })()
+  `)) as { status: number; headers: [string, string][]; bytes: number[] };
+  return new Response(
+    [204, 205, 304].includes(reply.status)
+      ? null
+      : Uint8Array.from(reply.bytes),
+    reply
   );
+};
 
-export const getSteamStoreSession = (
-  signal?: AbortSignal
-): Promise<SteamStoreSession> =>
+export const withSteamStoreSession = <T>(
+  signal: AbortSignal,
+  run: (session: SteamStoreSession) => Promise<T>
+): Promise<T> =>
   loadHiddenSteamPage(STEAM_STORE_EXPLORE_URL, signal, async (window) => {
     const userInfoRaw = (await window.webContents.executeJavaScript(
       'document.getElementById("application_config")?.getAttribute("data-userinfo") ?? null'
     )) as string | null;
     const currentUrl = window.webContents.getURL();
     const identity = parseSteamStoreSessionConfig({ userInfoRaw, currentUrl });
-    const steamPartition = window.webContents.session;
 
-    let useSteamPage = false;
-    return {
+    return run({
       ...identity,
-      fetch: async (input, options) => {
+      fetch: (input) => {
         if (
           !(input instanceof URL) ||
           input.origin !== "https://store.steampowered.com"
         ) {
           throw new Error("Invalid Steam Store request");
         }
-
-        if (!useSteamPage) {
-          const response = await steamPartition.fetch(input.href, options);
-          if (
-            response.status !== 401 &&
-            response.status !== 403 &&
-            response.headers.get("x-eresult") !== "8" &&
-            response.headers.get("x-eresult") !== "21"
-          ) {
-            return response;
-          }
-          await response.body?.cancel();
-          useSteamPage = true;
-        }
-        return fetchSteamStoreInPage(input, options?.signal ?? undefined);
+        return fetchSteamStoreInPage(window, input);
       },
-    };
+    });
   });
