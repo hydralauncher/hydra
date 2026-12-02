@@ -1,4 +1,19 @@
-import type { SteamWebApiToken } from "./steam-store-session-config";
+import { WireType } from "@bufbuild/protobuf/wire";
+import {
+  achievementsMessage,
+  familyGroupMessage,
+  familyPlaytimeMessage,
+  lastPlayedMessage,
+  ownedGamesMessage,
+  readSteamMessage,
+  sharedLibraryMessage,
+  writeSteamMessage,
+} from "./steam-store-protobuf.js";
+
+export type SteamStoreSession = {
+  steamId64: string;
+  fetch: typeof fetch;
+};
 
 export class SteamWebApiHttpError extends Error {
   constructor(
@@ -11,179 +26,164 @@ export class SteamWebApiHttpError extends Error {
   }
 }
 
-export const STEAM_WEB_API_BASE_URL = "https://api.steampowered.com";
+const STEAM_STORE_ORIGIN = "https://store.steampowered.com";
 
-type SteamGetOptions = {
-  path: string;
-  token: SteamWebApiToken;
-  params?: Record<string, string>;
-  signal?: AbortSignal;
-  fetchImpl?: typeof fetch;
-  includeSteamId?: boolean;
-};
+const callSteamStore = async (
+  session: SteamStoreSession,
+  path: string,
+  schema: Parameters<typeof readSteamMessage>[1],
+  request: ReturnType<typeof writeSteamMessage>,
+  signal?: AbortSignal
+) => {
+  const url = new URL(`/um/${path}/`, STEAM_STORE_ORIGIN);
+  url.searchParams.set(
+    "input_protobuf_encoded",
+    Buffer.from(request.finish()).toString("base64")
+  );
 
-const readJsonBody = async (response: Response): Promise<unknown> => {
-  const text = await response.text();
-  if (!text) return null;
-
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-};
-
-export const steamWebApiGet = async ({
-  path,
-  token,
-  params,
-  signal,
-  fetchImpl = fetch,
-  includeSteamId = true,
-}: SteamGetOptions): Promise<unknown> => {
-  const url = new URL(path, STEAM_WEB_API_BASE_URL);
-  url.searchParams.set("access_token", token.accessToken);
-  if (includeSteamId) {
-    url.searchParams.set("steamid", token.steamId64);
-  }
-  url.searchParams.set("format", "json");
-
-  for (const [key, value] of Object.entries(params ?? {})) {
-    url.searchParams.set(key, value);
-  }
-
-  const response = await fetchImpl(url, { signal });
-  const body = await readJsonBody(response);
-
-  if (!response.ok) {
-    const retryAfter = response.headers.get("retry-after")?.trim();
-    const retryAfterSeconds =
-      retryAfter && /^\d+$/.test(retryAfter)
-        ? Number.parseInt(retryAfter, 10)
-        : null;
-
-    throw new SteamWebApiHttpError(response.status, body, retryAfterSeconds);
-  }
-
-  return body;
-};
-
-export const fetchSteamOwnedGames = (
-  token: SteamWebApiToken,
-  signal?: AbortSignal,
-  fetchImpl?: typeof fetch
-) =>
-  steamWebApiGet({
-    path: "IPlayerService/GetOwnedGames/v1/",
-    token,
-    params: {
-      include_appinfo: "1",
-      include_played_free_games: "1",
-    },
+  const response = await session.fetch(url, {
     signal,
-    fetchImpl,
+    credentials: "include",
+    redirect: "manual",
+    headers: { Accept: "application/octet-stream" },
   });
+  const result = response.headers.get("x-eresult");
+  const errorMessage = response.headers.get("x-error_message");
+  const retryAfter = response.headers.get("retry-after")?.trim();
+  const retryAfterSeconds =
+    retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : null;
+
+  if (
+    response.status === 0 ||
+    (response.status >= 300 && response.status < 400) ||
+    result === "21" ||
+    (result === "8" && errorMessage === "Token is required but was not set.")
+  ) {
+    throw new SteamWebApiHttpError(401);
+  }
+  if (!response.ok)
+    throw new SteamWebApiHttpError(response.status, null, retryAfterSeconds);
+  if (result === "15") throw new SteamWebApiHttpError(403);
+  if (result === "84")
+    throw new SteamWebApiHttpError(429, null, retryAfterSeconds);
+  if (
+    result !== "1" ||
+    response.headers.get("content-type")?.split(";")[0] !==
+      "application/octet-stream"
+  ) {
+    throw new Error(
+      `Steam Store request failed (${path}, result ${result ?? "missing"})`
+    );
+  }
+
+  return readSteamMessage(new Uint8Array(await response.arrayBuffer()), schema);
+};
+
+const ownedGamesRequest = (steamId64: string, steamAppId?: string) => {
+  const request = writeSteamMessage([
+    [1, BigInt(steamId64)],
+    [2, 1],
+    [3, 1],
+  ]);
+  if (steamAppId !== undefined)
+    request.tag(4, WireType.Varint).uint32(Number(steamAppId));
+  return request;
+};
+
+export const fetchSteamOwnedGames = async (
+  session: SteamStoreSession,
+  signal?: AbortSignal
+) => {
+  const response = await callSteamStore(
+    session,
+    "Player/GetOwnedGames",
+    ownedGamesMessage,
+    ownedGamesRequest(session.steamId64),
+    signal
+  );
+  const games = Array.isArray(response.games) ? response.games : [];
+  if (response.game_count !== games.length)
+    throw new Error("Incomplete Steam library response");
+  return { games };
+};
 
 export const fetchSteamOwnedGame = (
-  token: SteamWebApiToken,
+  session: SteamStoreSession,
   steamAppId: string,
-  signal?: AbortSignal,
-  fetchImpl?: typeof fetch
+  signal?: AbortSignal
 ) =>
-  steamWebApiGet({
-    path: "IPlayerService/GetOwnedGames/v1/",
-    token,
-    params: {
-      input_json: JSON.stringify({
-        include_appinfo: true,
-        include_played_free_games: true,
-        appids_filter: [Number.parseInt(steamAppId, 10)],
-      }),
-    },
-    signal,
-    fetchImpl,
-  });
+  callSteamStore(
+    session,
+    "Player/GetOwnedGames",
+    ownedGamesMessage,
+    ownedGamesRequest(session.steamId64, steamAppId),
+    signal
+  );
 
 export const fetchSteamGameAchievementSchema = (
-  token: SteamWebApiToken,
+  session: SteamStoreSession,
   steamAppId: string,
-  signal?: AbortSignal,
-  fetchImpl?: typeof fetch
+  signal?: AbortSignal
 ) =>
-  steamWebApiGet({
-    path: "IPlayerService/GetGameAchievements/v1/",
-    token,
-    params: {
-      appid: steamAppId,
-      language: "english",
-    },
-    signal,
-    fetchImpl,
-    includeSteamId: false,
-  });
+  callSteamStore(
+    session,
+    "Player/GetGameAchievements",
+    achievementsMessage,
+    writeSteamMessage([
+      [1, Number(steamAppId)],
+      [2, "english"],
+    ]),
+    signal
+  );
 
 export const fetchSteamFamilyGroupForUser = (
-  token: SteamWebApiToken,
-  signal?: AbortSignal,
-  fetchImpl?: typeof fetch
+  session: SteamStoreSession,
+  signal?: AbortSignal
 ) =>
-  steamWebApiGet({
-    path: "IFamilyGroupsService/GetFamilyGroupForUser/v1/",
-    token,
-    signal,
-    fetchImpl,
-    includeSteamId: false,
-  });
+  callSteamStore(
+    session,
+    "FamilyGroups/GetFamilyGroupForUser",
+    familyGroupMessage,
+    writeSteamMessage([[1, BigInt(session.steamId64)]]),
+    signal
+  );
 
 export const fetchSteamSharedLibraryApps = (
-  token: SteamWebApiToken,
+  session: SteamStoreSession,
   familyGroupId: string,
-  signal?: AbortSignal,
-  fetchImpl?: typeof fetch
+  signal?: AbortSignal
 ) =>
-  steamWebApiGet({
-    path: "IFamilyGroupsService/GetSharedLibraryApps/v1/",
-    token,
-    params: {
-      family_groupid: familyGroupId,
-      include_own: "0",
-      include_excluded: "0",
-      include_free: "0",
-      include_non_games: "0",
-      language: "english",
-    },
-    signal,
-    fetchImpl,
-    includeSteamId: false,
-  });
+  callSteamStore(
+    session,
+    "FamilyGroups/GetSharedLibraryApps",
+    sharedLibraryMessage,
+    writeSteamMessage([[5, "english"]])
+      .tag(1, WireType.Bit64)
+      .fixed64(familyGroupId),
+    signal
+  );
 
 export const fetchSteamFamilyPlaytimeSummary = (
-  token: SteamWebApiToken,
+  session: SteamStoreSession,
   familyGroupId: string,
-  signal?: AbortSignal,
-  fetchImpl?: typeof fetch
+  signal?: AbortSignal
 ) =>
-  steamWebApiGet({
-    path: "IFamilyGroupsService/GetPlaytimeSummary/v1/",
-    token,
-    params: {
-      family_groupid: familyGroupId,
-      input_json: JSON.stringify({ family_groupid: familyGroupId }),
-    },
-    signal,
-    fetchImpl,
-    includeSteamId: false,
-  });
+  callSteamStore(
+    session,
+    "FamilyGroups/GetPlaytimeSummary",
+    familyPlaytimeMessage,
+    writeSteamMessage([]).tag(1, WireType.Bit64).fixed64(familyGroupId),
+    signal
+  );
 
 export const fetchSteamLastPlayedTimes = (
-  token: SteamWebApiToken,
-  signal?: AbortSignal,
-  fetchImpl?: typeof fetch
+  session: SteamStoreSession,
+  signal?: AbortSignal
 ) =>
-  steamWebApiGet({
-    path: "IPlayerService/ClientGetLastPlayedTimes/v1/",
-    token,
-    signal,
-    fetchImpl,
-    includeSteamId: false,
-  });
+  callSteamStore(
+    session,
+    "Player/ClientGetLastPlayedTimes",
+    lastPlayedMessage,
+    writeSteamMessage([]),
+    signal
+  );
