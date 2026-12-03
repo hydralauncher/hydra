@@ -233,9 +233,16 @@ export default function Catalogue() {
           ...restFilters,
           take: pageSize,
           skip: offset,
-          downloadSourceIds: downloadSources.map(
-            (downloadSource) => downloadSource.id
-          ),
+          downloadSourceIds: downloadSources
+            .filter(
+              (downloadSource) =>
+                filters.downloadSourceFingerprints.length === 0 ||
+                (downloadSource.fingerprint !== undefined &&
+                  filters.downloadSourceFingerprints.includes(
+                    downloadSource.fingerprint
+                  ))
+            )
+            .map((downloadSource) => downloadSource.id),
         };
 
         const requestData =
