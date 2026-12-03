@@ -48,6 +48,8 @@ import type {
   Game,
   DiskUsage,
   NetworkInterface,
+  SystemSpecs,
+  HardwareCompatibilityVerdict,
   DownloadSource,
   LocalNotification,
   ProtonVersion,
@@ -1171,6 +1173,10 @@ declare global {
     getDiskFreeSpace: (path: string) => Promise<DiskUsage | null>;
     checkFolderWritePermission: (path: string) => Promise<boolean>;
     getNetworkInterfaces: () => Promise<NetworkInterface[]>;
+    getSystemSpecs: () => Promise<SystemSpecs>;
+    getGamesHardwareCompatibility: (
+      objectIds: string[]
+    ) => Promise<Record<string, HardwareCompatibilityVerdict>>;
 
     /* Cloud save */
     uploadSaveGame: (

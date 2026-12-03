@@ -1,7 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
 
-import type { CatalogueSearchPayload } from "@types";
+import type { CatalogueSearchPayload, HardwareFilterMode } from "@types";
 
 export type CatalogueMode = "modern" | "classics";
 
@@ -11,6 +11,9 @@ export interface CatalogueSearchState {
   steamUserTags: Record<string, Record<string, number>>;
   steamGenres: Record<string, string[]>;
   mode: CatalogueMode;
+  /** Applied on the client, so it is kept out of the API search payload */
+  hardwareCompatibleOnly: boolean;
+  hardwareFilterMode: HardwareFilterMode;
 }
 
 const initialState: CatalogueSearchState = {
@@ -31,6 +34,8 @@ const initialState: CatalogueSearchState = {
   steamGenres: {},
   page: 1,
   mode: "modern",
+  hardwareCompatibleOnly: false,
+  hardwareFilterMode: "minimum",
 };
 
 export const catalogueSearchSlice = createSlice({
@@ -47,6 +52,16 @@ export const catalogueSearchSlice = createSlice({
     clearFilters: (state) => {
       state.filters = initialState.filters;
       state.page = initialState.page;
+      state.hardwareCompatibleOnly = false;
+    },
+    setHardwareCompatibleOnly: (state, action: PayloadAction<boolean>) => {
+      state.hardwareCompatibleOnly = action.payload;
+    },
+    setHardwareFilterMode: (
+      state,
+      action: PayloadAction<HardwareFilterMode>
+    ) => {
+      state.hardwareFilterMode = action.payload;
     },
     setPage: (state, action: PayloadAction<number>) => {
       state.page = action.payload;
@@ -91,4 +106,6 @@ export const {
   setTags,
   setGenres,
   setMode,
+  setHardwareCompatibleOnly,
+  setHardwareFilterMode,
 } = catalogueSearchSlice.actions;

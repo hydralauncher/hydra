@@ -17,9 +17,14 @@ const ProtonDBBadge = lazy(async () => {
 
 export interface GameItemProps {
   game: CatalogueSearchResult;
+  /**
+   * Set while the PC filter is on: "unverified" when the requirements could
+   * not be checked, "below_minimum" when the PC is a bit under the minimum
+   */
+  hardwareBadge?: "unverified" | "below_minimum" | null;
 }
 
-export function GameItem({ game }: GameItemProps) {
+export function GameItem({ game, hardwareBadge = null }: GameItemProps) {
   const { i18n, t } = useTranslation("game_details");
 
   const language = i18n.language.split("-")[0];
@@ -120,6 +125,18 @@ export function GameItem({ game }: GameItemProps) {
       <Link to={buildGameDetailsPath(game)} className="game-item__content-link">
         <div className="game-item__cover-wrapper">
           {libraryImage}
+
+          {hardwareBadge && (
+            <span
+              className={cn(
+                "game-item__hardware-badge",
+                `game-item__hardware-badge--${hardwareBadge}`
+              )}
+              title={t(`hardware_${hardwareBadge}_title`, { ns: "catalogue" })}
+            >
+              {t(`hardware_${hardwareBadge}`, { ns: "catalogue" })}
+            </span>
+          )}
 
           {shouldShowProtonFeatures && protonBadge && (
             <Suspense fallback={null}>

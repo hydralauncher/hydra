@@ -11,6 +11,7 @@ export const levelKeys = {
   gameStatsCache: "gameStatsAssets",
   catalogueNamesCache: "catalogueNamesCache",
   gameShopCache: "gameShopCache",
+  gameRequirementsCache: "gameRequirementsCache",
   gameShopCacheItem: (shop: GameShop, objectId: string, language: string) =>
     `${shop}:${objectId}:${language}`,
   downloads: "downloads",

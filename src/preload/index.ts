@@ -1540,6 +1540,9 @@ contextBridge.exposeInMainWorld("electron", {
   checkFolderWritePermission: (path: string) =>
     ipcRenderer.invoke("checkFolderWritePermission", path),
   getNetworkInterfaces: () => ipcRenderer.invoke("getNetworkInterfaces"),
+  getSystemSpecs: () => ipcRenderer.invoke("getSystemSpecs"),
+  getGamesHardwareCompatibility: (objectIds: string[]) =>
+    ipcRenderer.invoke("getGamesHardwareCompatibility", objectIds),
 
   /* Cloud save */
   uploadSaveGame: (

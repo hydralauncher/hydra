@@ -1,0 +1,63 @@
+@use "../../scss/globals.scss";
+
+.hardware-compatibility-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: globals.$spacing-unit;
+
+  &__beta-note {
+    margin: 0;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    border-radius: 8px;
+    border: 1px solid rgba(243, 198, 17, 0.35);
+    background-color: rgba(243, 198, 17, 0.08);
+    color: globals.$muted-color;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  &__modes {
+    display: flex;
+    gap: calc(globals.$spacing-unit / 2);
+    padding: calc(globals.$spacing-unit / 2);
+    border-radius: 8px;
+    background-color: globals.$dark-background-color;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  &__mode {
+    flex: 1;
+    padding: globals.$spacing-unit;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: globals.$body-color;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    &--active {
+      background-color: rgba(255, 255, 255, 0.12);
+      color: globals.$muted-color;
+    }
+  }
+
+  &__summary {
+    padding: 0 calc(globals.$spacing-unit * 2);
+    font-size: 12px;
+    color: globals.$muted-color;
+    overflow-wrap: anywhere;
+  }
+
+  &__hint {
+    padding: 0 calc(globals.$spacing-unit * 2);
+    font-size: 12px;
+    color: globals.$body-color;
+    opacity: 0.7;
+  }
+}

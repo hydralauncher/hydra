@@ -152,6 +152,28 @@
     }
   }
 
+  &__hardware-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: calc(globals.$spacing-unit / 2) globals.$spacing-unit;
+    border-radius: 4px;
+    font-size: globals.$small-font-size;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    color: globals.$muted-color;
+    background: rgba(0, 0, 0, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    pointer-events: none;
+
+    &--below_minimum {
+      color: #1a1300;
+      background: rgb(230, 180, 60);
+      border-color: rgba(0, 0, 0, 0.25);
+    }
+  }
+
   &__compatibility-logo {
     width: 12px;
     height: 12px;
