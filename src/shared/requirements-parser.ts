@@ -91,7 +91,7 @@ const EXPLICIT_VRAM_PATTERNS = [
     "gi"
   ),
   // "with 256 MB", "VRAM: 4 GB", "VRAM 4GB"
-  new RegExp(String.raw`(?:with|vram:?|video memory:?) ?${SIZE}`, "gi"),
+  new RegExp(`(?:with|vram:?|video memory:?) ?${SIZE}`, "gi"),
 ];
 
 const readExplicitVram = (text: string): number[] =>
