@@ -104,7 +104,7 @@ const getWindowsGpus = async (): Promise<SystemGpu[]> => {
 
   const displayClass = new WinReg({
     hive: WinReg.HKLM,
-    key: "\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}",
+    key: String.raw`\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}`,
   });
 
   const adapters = (await getRegistrySubkeys(displayClass)).filter((key) =>

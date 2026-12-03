@@ -312,6 +312,42 @@ const lookup = (table: Record<string, number>, ...keys: string[]) => {
   return null;
 };
 
+/** Estimate for a laptop chip that has no entry of its own */
+const scaleToLaptop = (desktop: number | null) =>
+  desktop === null ? null : Math.round(desktop * LAPTOP_FACTOR);
+
+/** Memory variants that are a different chip, not just more VRAM */
+const nvidiaChipVariantScore = (name: string, base: string) => {
+  if (base === "gtx 1060" && /\b3\s*gb\b/.test(name)) {
+    return NVIDIA["gtx 1060 3gb"];
+  }
+  if (base === "rtx 3050" && /\b6\s*gb\b/.test(name) && !isLaptopName(name)) {
+    return NVIDIA["rtx 3050 6gb"];
+  }
+  return null;
+};
+
+const nvidiaLaptopScore = (
+  family: string,
+  base: string,
+  suffix: string,
+  hasMobileSuffix: boolean
+): number | null => {
+  // Old naming: "GTX 1060M"
+  if (hasMobileSuffix) {
+    return (
+      lookup(NVIDIA, `${base}m${suffix}`) ??
+      scaleToLaptop(lookup(NVIDIA, `${base}${suffix}`))
+    );
+  }
+
+  const laptop = lookup(NVIDIA, `${base}${suffix} laptop`);
+  if (laptop !== null) return laptop;
+  // Laptop-only chips (MX, RTX 2050) have no "laptop" key
+  if (family === "mx" || base === "rtx 2050") return lookup(NVIDIA, base);
+  return scaleToLaptop(lookup(NVIDIA, `${base}${suffix}`));
+};
+
 const nvidiaScore = (name: string): number | null => {
   const match =
     /\b(rtx|gtx|gt|mx)\s*(\d{3,4})(m)?\b\s*(ti\s*super|ti|super)?/.exec(name);
@@ -321,72 +357,34 @@ const nvidiaScore = (name: string): number | null => {
   const suffix = variant ? ` ${variant.replace(/\s+/g, " ")}` : "";
   const base = `${family} ${model}`;
 
-  // Memory variants that are a different chip, not just more VRAM
-  if (/\b3\s*gb\b/.test(name) && base === "gtx 1060")
-    return NVIDIA["gtx 1060 3gb"];
-  if (/\b6\s*gb\b/.test(name) && base === "rtx 3050" && !isLaptopName(name)) {
-    return NVIDIA["rtx 3050 6gb"];
-  }
+  const chipVariant = nvidiaChipVariantScore(name, base);
+  if (chipVariant !== null) return chipVariant;
 
-  if (mobileSuffix) {
-    const exact = lookup(NVIDIA, `${base}m${suffix}`);
-    if (exact !== null) return exact;
-    const desktop = lookup(NVIDIA, `${base}${suffix}`);
-    return desktop === null ? null : Math.round(desktop * LAPTOP_FACTOR);
-  }
-
-  if (isLaptopName(name)) {
-    const laptop = lookup(NVIDIA, `${base}${suffix} laptop`);
-    if (laptop !== null) return laptop;
-    // Laptop-only chips (MX, RTX 2050) have no "laptop" key
-    if (family === "mx" || base === "rtx 2050") return lookup(NVIDIA, base);
-    const desktop = lookup(NVIDIA, `${base}${suffix}`);
-    return desktop === null ? null : Math.round(desktop * LAPTOP_FACTOR);
+  if (mobileSuffix || isLaptopName(name)) {
+    return nvidiaLaptopScore(family, base, suffix, Boolean(mobileSuffix));
   }
 
   return lookup(NVIDIA, `${base}${suffix}`, base);
 };
 
-const amdScore = (name: string): number | null => {
-  // Steam Deck LCD / OLED ("gpu" is stripped by normalize)
-  if (
-    /\bcustom\s*(?:gpu\s*)?0(405|932)\b|\b(van gogh|sephiroth|aerith)\b/.test(
-      name
-    )
-  ) {
-    return AMD["steam deck"];
-  }
+/** Steam Deck LCD / OLED ("gpu" is stripped by normalize) */
+const STEAM_DECK_PATTERN =
+  /\bcustom\s*(?:gpu\s*)?0(405|932)\b|\b(van gogh|sephiroth|aerith)\b/;
 
-  if (/\bradeon\s*vii\b/.test(name)) return AMD["radeon vii"];
+/** RX 580, RX 6700 XT, RX 6600M, RX 7600M XT, RX 6700S */
+const amdRxScore = ([, model, mobile, variant]: RegExpExecArray) => {
+  const suffix = variant ? ` ${variant}` : "";
+  const desktop = () => lookup(AMD, `rx ${model}${suffix}`, `rx ${model}`);
+  if (!mobile) return desktop();
 
-  const vegaDedicated = /\b(?:rx\s*)?vega\s*(56|64)\b/.exec(name);
-  if (vegaDedicated) return AMD[`rx vega ${vegaDedicated[1]}`];
+  return (
+    lookup(AMD, `rx ${model}${mobile}${suffix}`, `rx ${model}${mobile}`) ??
+    scaleToLaptop(desktop())
+  );
+};
 
-  const vegaIntegrated = /\bvega\s*(\d{1,2})\b/.exec(name);
-  if (vegaIntegrated) return lookup(AMD, `vega ${vegaIntegrated[1]}`);
-
-  // RX 580, RX 6700 XT, RX 6600M, RX 7600M XT, RX 6700S
-  const rx = /\brx\s*(\d{3,4})\s*([ms])?\b\s*(xtx|xt|gre)?/.exec(name);
-  if (rx) {
-    const [, model, mobile, variant] = rx;
-    const suffix = variant ? ` ${variant}` : "";
-    if (mobile) {
-      const exact = lookup(
-        AMD,
-        `rx ${model}${mobile}${suffix}`,
-        `rx ${model}${mobile}`
-      );
-      if (exact !== null) return exact;
-      const desktop = lookup(AMD, `rx ${model}${suffix}`, `rx ${model}`);
-      return desktop === null ? null : Math.round(desktop * LAPTOP_FACTOR);
-    }
-    return lookup(AMD, `rx ${model}${suffix}`, `rx ${model}`);
-  }
-
-  // Integrated RDNA: "Radeon 780M", "Radeon 8060S"
-  const igpu = /\bradeon\s*(\d{3,4})([ms])\b/.exec(name);
-  if (igpu) return lookup(AMD, `radeon ${igpu[1]}${igpu[2]}`);
-
+/** GCN-era names: R9 Fury, R9 290X, R7 370, HD 7970 */
+const amdLegacyScore = (name: string): number | null => {
   const fury = /\br9\s*(fury\s*x|fury|nano)\b/.exec(name);
   if (fury) return lookup(AMD, `r9 ${fury[1].replace(/\s+/g, " ")}`);
 
@@ -396,9 +394,49 @@ const amdScore = (name: string): number | null => {
   }
 
   const hd = /\bhd\s*(\d{4})\b/.exec(name);
-  if (hd) return lookup(AMD, `hd ${hd[1]}`);
+  return hd ? lookup(AMD, `hd ${hd[1]}`) : null;
+};
 
-  return null;
+const amdScore = (name: string): number | null => {
+  if (STEAM_DECK_PATTERN.test(name)) return AMD["steam deck"];
+  if (/\bradeon\s*vii\b/.test(name)) return AMD["radeon vii"];
+
+  const vegaDedicated = /\b(?:rx\s*)?vega\s*(56|64)\b/.exec(name);
+  if (vegaDedicated) return AMD[`rx vega ${vegaDedicated[1]}`];
+
+  const vegaIntegrated = /\bvega\s*(\d{1,2})\b/.exec(name);
+  if (vegaIntegrated) return lookup(AMD, `vega ${vegaIntegrated[1]}`);
+
+  const rx = /\brx\s*(\d{3,4})\s*([ms])?\b\s*(xtx|xt|gre)?/.exec(name);
+  if (rx) return amdRxScore(rx);
+
+  // Integrated RDNA: "Radeon 780M", "Radeon 8060S"
+  const igpu = /\bradeon\s*(\d{3,4})([ms])\b/.exec(name);
+  if (igpu) return lookup(AMD, `radeon ${igpu[1]}${igpu[2]}`);
+
+  return amdLegacyScore(name);
+};
+
+const intelIrisScore = (name: string): number | null => {
+  if (!/\biris\b/.test(name)) return null;
+  if (/\biris\s*xe\s*max\b/.test(name)) return INTEL["iris xe max"];
+  if (/\biris\s*xe\b/.test(name)) return INTEL["iris xe"];
+  if (/\biris\s*plus\b/.test(name)) return INTEL["iris plus"];
+  if (/\biris\s*pro\b/.test(name)) return INTEL["iris pro"];
+  return INTEL.iris;
+};
+
+const intelUhdScore = (model: string | undefined) => {
+  if (!model) return INTEL.uhd;
+  return model.startsWith("7") ? INTEL["uhd 7xx"] : INTEL["uhd 6xx"];
+};
+
+const intelHdScore = (model: number) => {
+  if (model >= 4200) return INTEL["hd 4xxx"];
+  if (model >= 4000) return INTEL["hd 4000"];
+  if (model >= 2000) return INTEL["hd 2000"];
+  if (model >= 500) return INTEL["hd 5xx"];
+  return INTEL.hd;
 };
 
 const intelScore = (name: string): number | null => {
@@ -411,29 +449,14 @@ const intelScore = (name: string): number | null => {
   // Meteor Lake and newer iGPUs report as plain "Intel Arc Graphics"
   if (/\barc\b/.test(name)) return INTEL["arc igpu"];
 
-  if (/\biris\s*xe\s*max\b/.test(name)) return INTEL["iris xe max"];
-  if (/\biris\s*xe\b/.test(name)) return INTEL["iris xe"];
-  if (/\biris\s*plus\b/.test(name)) return INTEL["iris plus"];
-  if (/\biris\s*pro\b/.test(name)) return INTEL["iris pro"];
-  if (/\biris\b/.test(name)) return INTEL.iris;
+  const iris = intelIrisScore(name);
+  if (iris !== null) return iris;
 
   const uhd = /\buhd\s*(\d{3})?\b/.exec(name);
-  if (uhd) {
-    if (!uhd[1]) return INTEL.uhd;
-    return uhd[1].startsWith("7") ? INTEL["uhd 7xx"] : INTEL["uhd 6xx"];
-  }
+  if (uhd) return intelUhdScore(uhd[1]);
 
   const hd = /\bhd\s*(\d{3,4})?\b/.exec(name);
-  if (hd) {
-    const model = Number(hd[1] ?? 0);
-    if (model >= 4200) return INTEL["hd 4xxx"];
-    if (model >= 4000) return INTEL["hd 4000"];
-    if (model >= 2000) return INTEL["hd 2000"];
-    if (model >= 500) return INTEL["hd 5xx"];
-    return INTEL.hd;
-  }
-
-  return null;
+  return hd ? intelHdScore(Number(hd[1] ?? 0)) : null;
 };
 
 /**
@@ -441,19 +464,32 @@ const intelScore = (name: string): number | null => {
  * "NVIDIA GeForce GTX 1060 6GB/PCIe/SSE2", "Mesa Intel(R) UHD Graphics 620
  * (KBL GT2)" or "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 ...)".
  */
-export const cleanGpuRendererName = (renderer: string): string => {
-  let name = renderer.trim();
+/**
+ * "ANGLE (Vendor, Device Direct3D11 vs_5_0 ps_5_0, D3D11)" -> "Device". Split
+ * on commas instead of a regex, so long renderer strings cannot backtrack.
+ */
+const parseAngleRenderer = (renderer: string): string | null => {
+  if (!/^ANGLE \(/i.test(renderer) || !renderer.endsWith(")")) return null;
 
-  const angle =
-    /^ANGLE \(([^,]*),\s*([^,]+?)(?:\s+Direct3D.*?)?(?:,.*)?\)$/i.exec(name);
-  if (angle) name = angle[2].replace(/^ANGLE Metal Renderer:\s*/i, "");
+  const [, device] = renderer.slice("ANGLE (".length, -1).split(",");
+  if (!device?.trim()) return null;
+
+  const direct3d = device.search(/ Direct3D/i);
+  return (direct3d >= 0 ? device.slice(0, direct3d) : device)
+    .trim()
+    .replace(/^ANGLE Metal Renderer: ?/i, "");
+};
+
+export const cleanGpuRendererName = (renderer: string): string => {
+  const trimmed = renderer.trim();
+  const name = parseAngleRenderer(trimmed) ?? trimmed;
 
   return name
     .replace(/\/(PCIe|SSE2|AGP|PCI)\b.*$/i, "")
     .replace(/^Mesa\s+/i, "")
     .replace(
-      /\s*\((?:[A-Z]{2,4}\s*GT\d|LLVM[^)]*|radeonsi[^)]*|DRM[^)]*)\)/gi,
-      ""
+      /\((?:[A-Z]{2,4} ?GT\d|LLVM[^)]{0,80}|radeonsi[^)]{0,80}|DRM[^)]{0,80})\)/gi,
+      " "
     )
     .replace(/\s+/g, " ")
     .trim();
@@ -474,9 +510,7 @@ export const isIntegratedGpu = (rawName: string): boolean => {
     /\bvega\s*\d{1,2}\b/.test(name) ||
     /\bradeon\s*\d{3,4}[ms]\b/.test(name) ||
     /^radeon$/.test(name) ||
-    /\bcustom\s*(?:gpu\s*)?0(405|932)\b|\b(van gogh|sephiroth|aerith)\b/.test(
-      name
-    )
+    STEAM_DECK_PATTERN.test(name)
   );
 };
 

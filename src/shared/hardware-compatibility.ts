@@ -117,7 +117,9 @@ export const evaluateCompatibility = (
     return toVerdict(results);
   });
 
-  return verdicts.reduce((best, verdict) =>
-    VERDICT_RANK[verdict] > VERDICT_RANK[best] ? verdict : best
+  return verdicts.reduce<HardwareCompatibilityVerdict>(
+    (best, verdict) =>
+      VERDICT_RANK[verdict] > VERDICT_RANK[best] ? verdict : best,
+    "incompatible"
   );
 };

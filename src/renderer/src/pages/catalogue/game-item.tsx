@@ -24,7 +24,10 @@ export interface GameItemProps {
   hardwareBadge?: "unverified" | "below_minimum" | null;
 }
 
-export function GameItem({ game, hardwareBadge = null }: GameItemProps) {
+export function GameItem({
+  game,
+  hardwareBadge = null,
+}: Readonly<GameItemProps>) {
   const { i18n, t } = useTranslation("game_details");
 
   const language = i18n.language.split("-")[0];

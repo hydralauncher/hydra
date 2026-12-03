@@ -89,11 +89,12 @@ const mapWithConcurrency = async <T, R>(
   const results = new Array<R>(items.length);
   let next = 0;
 
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await fn(items[index]);
-    }
+  // Each worker takes the next item when it finishes one
+  const worker = async (): Promise<void> => {
+    if (next >= items.length) return;
+    const index = next++;
+    results[index] = await fn(items[index]);
+    return worker();
   };
 
   await Promise.all(
