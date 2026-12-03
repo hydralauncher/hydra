@@ -38,6 +38,10 @@ export {
 export * from "./steam-session";
 export * from "./leaderboard-notifications";
 export * from "./window-layout";
+export * from "./gpu-tiers";
+export * from "./gpu-detection";
+export * from "./requirements-parser";
+export * from "./hardware-compatibility";
 export * from "./review-translation";
 export {
   getDisplayedPlayTimeInMilliseconds,

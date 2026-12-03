@@ -4,6 +4,7 @@ export * from "./games";
 export * from "./game-shop-assets";
 export * from "./games-artwork-selection";
 export * from "./game-shop-cache";
+export * from "./game-requirements-cache";
 export * from "./game-stats-cache";
 export * from "./catalogue-names-cache";
 export * from "./keys";

@@ -33,6 +33,31 @@ export interface DiskUsage {
   total: number;
 }
 
+export interface SystemGpu {
+  name: string;
+  vendor: string | null;
+  vramGb: number | null;
+}
+
+export interface SystemSpecs {
+  platform: string;
+  arch: string;
+  totalMemoryGb: number;
+  cpuModel: string | null;
+  cpuCores: number;
+  gpus: SystemGpu[];
+}
+
+export type HardwareCompatibilityVerdict =
+  | "compatible"
+  /** Under the minimum, but close enough that it may run on low settings */
+  | "below_minimum"
+  | "incompatible"
+  | "unknown";
+
+/** "minimum": hide games below the minimum. "relaxed": show them, flagged */
+export type HardwareFilterMode = "minimum" | "relaxed";
+
 export interface GameRepack {
   id: string;
   title: string;

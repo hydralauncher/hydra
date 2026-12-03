@@ -40,6 +40,18 @@ $switch-transition-duration: 0.2s;
     text-overflow: ellipsis;
   }
 
+  &__tag {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #1a1300;
+    background-color: #f3c611;
+  }
+
   &__switch {
     position: relative;
     flex-shrink: 0;

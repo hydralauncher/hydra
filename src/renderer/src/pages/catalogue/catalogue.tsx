@@ -2,6 +2,7 @@ import type {
   CatalogueSearchPayload,
   CatalogueSearchResult,
   DownloadSource,
+  HardwareCompatibilityVerdict,
 } from "@types";
 
 import {
@@ -25,7 +26,13 @@ import "./catalogue.scss";
 
 import { Button } from "@renderer/components/button/button";
 import { SelectField } from "@renderer/components/select-field/select-field";
-import { setFilters, setMode, setPage } from "@renderer/features";
+import {
+  setFilters,
+  setHardwareCompatibleOnly,
+  setHardwareFilterMode,
+  setMode,
+  setPage,
+} from "@renderer/features";
 import { useCatalogue } from "@renderer/hooks/use-catalogue";
 import { useLaunchboxFilters } from "@renderer/hooks/use-launchbox-filters";
 import { debounce } from "lodash-es";
@@ -39,6 +46,11 @@ import {
   RECOMPILATION_FILTER_COLOR,
   RecompilationFilterToggle,
 } from "./recompilation-filter-toggle";
+import {
+  HARDWARE_FILTER_COLOR,
+  HardwareCompatibilityToggle,
+} from "./hardware-compatibility-toggle";
+import { useHardwareCompatibility } from "./use-hardware-compatibility";
 import { getClassicsPlatformGroup } from "./classics-platform-group";
 import { FilterItem } from "./filter-item";
 import { FilterSection } from "./filter-section";
@@ -136,6 +148,15 @@ const protonCompatibilityThresholds: CompatibilityThreshold<
   },
 ];
 
+const getHardwareBadge = (
+  isFilterActive: boolean,
+  verdict: HardwareCompatibilityVerdict | undefined
+) => {
+  if (!isFilterActive || verdict === "compatible") return null;
+  if (verdict === "below_minimum") return "below_minimum";
+  return "unverified";
+};
+
 const areSameValues = (first: string[], second: string[]) =>
   first.length === second.length &&
   first.every((item) => second.includes(item));
@@ -148,9 +169,15 @@ export default function Catalogue() {
   const { steamDevelopers, steamPublishers, downloadSources, loadingLists } =
     useCatalogue();
 
-  const { steamGenres, steamUserTags, filters, page, mode } = useAppSelector(
-    (state) => state.catalogueSearch
-  );
+  const {
+    steamGenres,
+    steamUserTags,
+    filters,
+    page,
+    mode,
+    hardwareCompatibleOnly,
+    hardwareFilterMode,
+  } = useAppSelector((state) => state.catalogueSearch);
   const launchboxFilters = useLaunchboxFilters(mode === "classics");
   const deferredTitleFilter = useDeferredValue(filters.title);
 
@@ -273,8 +300,20 @@ export default function Catalogue() {
     hasResultsRef.current = results.length > 0;
   }, [results.length]);
 
+  const isHardwareFilterActive = mode === "modern" && hardwareCompatibleOnly;
+  const {
+    verdicts: hardwareVerdicts,
+    isWaiting: isCheckingHardware,
+    visibleResults,
+    hiddenCount: hardwareHiddenCount,
+  } = useHardwareCompatibility(
+    results,
+    isHardwareFilterActive,
+    hardwareFilterMode
+  );
+
   const isModeTransitioning = resultsMode !== mode;
-  const showSkeleton = isLoading || isModeTransitioning;
+  const showSkeleton = isLoading || isModeTransitioning || isCheckingHardware;
 
   useEffect(() => {
     const requestId = ++requestSequenceRef.current;
@@ -549,6 +588,18 @@ export default function Catalogue() {
           ]
         : []),
 
+      ...(hardwareCompatibleOnly
+        ? [
+            {
+              label: t(`hardware_mode_${hardwareFilterMode}`),
+              filterType: t("hardware_compatible_filter"),
+              orbColor: HARDWARE_FILTER_COLOR,
+              key: "hardwareCompatibleOnly",
+              value: "toggle",
+            },
+          ]
+        : []),
+
       ...(filters.releaseYear
         ? [
             {
@@ -568,6 +619,8 @@ export default function Catalogue() {
     steamGenresMapping,
     language,
     shouldShowProtonFeatures,
+    hardwareCompatibleOnly,
+    hardwareFilterMode,
     t,
   ]);
 
@@ -719,6 +772,11 @@ export default function Catalogue() {
                 resultCount: formatNumber(itemsCount),
               })}
             </span>
+            {isHardwareFilterActive && hardwareHiddenCount > 0 && (
+              <span className="catalogue__filters-hint">
+                {t("hardware_hidden_count", { count: hardwareHiddenCount })}
+              </span>
+            )}
             {selectedFiltersCount === 0 && (
               <span className="catalogue__filters-hint">
                 {t("filters_sidebar_hint")}
@@ -764,6 +822,11 @@ export default function Catalogue() {
                       filterType={filter.filterType}
                       orbColor={filter.orbColor}
                       onRemove={() => {
+                        if (filter.key === "hardwareCompatibleOnly") {
+                          dispatch(setHardwareCompatibleOnly(false));
+                          return;
+                        }
+
                         if (filter.value === "range") {
                           dispatch(setFilters({ releaseYear: undefined }));
                           return;
@@ -802,7 +865,10 @@ export default function Catalogue() {
               type="button"
               theme="outline"
               className="catalogue__clear-all-button"
-              onClick={() => dispatch(setFilters(clearAllCategoryFilters))}
+              onClick={() => {
+                dispatch(setFilters(clearAllCategoryFilters));
+                dispatch(setHardwareCompatibleOnly(false));
+              }}
             >
               {t("clear_filters", {
                 filterCount: formatNumber(selectedFiltersCount),
@@ -838,7 +904,16 @@ export default function Catalogue() {
               />
             ))
           ) : (
-            results.map((game) => <GameItem key={game.id} game={game} />)
+            visibleResults.map((game) => (
+              <GameItem
+                key={game.id}
+                game={game}
+                hardwareBadge={getHardwareBadge(
+                  isHardwareFilterActive,
+                  hardwareVerdicts[game.objectId]
+                )}
+              />
+            ))
           )}
 
           <div className="catalogue__pagination-container">
@@ -858,6 +933,19 @@ export default function Catalogue() {
         <div className="catalogue__filters-container">
           <div className="catalogue__filters-sections">
             <CatalogueModeToggle />
+
+            {mode === "modern" && (
+              <HardwareCompatibilityToggle
+                checked={hardwareCompatibleOnly}
+                onChange={(checked) =>
+                  dispatch(setHardwareCompatibleOnly(checked))
+                }
+                mode={hardwareFilterMode}
+                onModeChange={(nextMode) =>
+                  dispatch(setHardwareFilterMode(nextMode))
+                }
+              />
+            )}
 
             {mode === "classics" && isRecompilationsEnabled && (
               <RecompilationFilterToggle
