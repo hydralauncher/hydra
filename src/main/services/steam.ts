@@ -144,7 +144,8 @@ export const getSteamLanguage = (language: string) => {
 
 export const getSteamAppDetails = async (
   objectId: string,
-  language: string
+  language: string,
+  options?: { timeoutMs?: number }
 ) => {
   const searchParams = new URLSearchParams({
     appids: objectId,
@@ -154,7 +155,8 @@ export const getSteamAppDetails = async (
 
   return axios
     .get<SteamAppDetailsResponse>(
-      `http://store.steampowered.com/api/appdetails?${searchParams.toString()}`
+      `http://store.steampowered.com/api/appdetails?${searchParams.toString()}`,
+      { timeout: options?.timeoutMs }
     )
     .then((response) => parseSteamAppDetailsResponse(response.data, objectId))
     .catch((err) => {

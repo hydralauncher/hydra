@@ -15,6 +15,13 @@ const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Steam's appdetails endpoint rate-limits hard, keep it gentle */
 const MAX_CONCURRENT_REQUESTS = 4;
 const MAX_GAMES_PER_CALL = 60;
+/** A stalled Steam request must not keep the catalogue loading */
+const STEAM_REQUEST_TIMEOUT_MS = 8_000;
+/**
+ * After this long, games still unchecked use the cache only (or end up
+ * "unknown"), so one slow page never blocks the catalogue for long
+ */
+const CHECK_BUDGET_MS = 15_000;
 
 /** Steam sends `[]` instead of an object when a platform has no requirements */
 const getMinimum = (block: unknown): string => {
@@ -31,8 +38,19 @@ const toCacheEntry = (
   fetchedAt: Date.now(),
 });
 
+const cacheEntry = async (
+  objectId: string,
+  entry: GameRequirementsCacheEntry
+) => {
+  await gameRequirementsCacheSublevel.put(objectId, entry).catch((err) => {
+    logger.error("Could not cache game requirements", err);
+  });
+  return entry;
+};
+
 const getRequirements = async (
-  objectId: string
+  objectId: string,
+  { allowNetwork }: { allowNetwork: boolean }
 ): Promise<GameRequirementsCacheEntry | null> => {
   const cached = await gameRequirementsCacheSublevel
     .get(objectId)
@@ -41,23 +59,26 @@ const getRequirements = async (
   const usable = cached && typeof cached.pcMinimum === "string" ? cached : null;
   if (usable && Date.now() - usable.fetchedAt < CACHE_TTL_MS) return usable;
 
-  // The game page may already have cached the English details
-  const shopCache = await gamesShopCacheSublevel
-    .get(levelKeys.gameShopCacheItem("steam", objectId, "english"))
-    .catch(() => undefined);
+  // The game page's English details have no fetch date, so they only fill
+  // the first check. Once our own entry expires, Steam is asked again
+  if (!usable) {
+    const shopCache = await gamesShopCacheSublevel
+      .get(levelKeys.gameShopCacheItem("steam", objectId, "english"))
+      .catch(() => undefined);
+    if (shopCache) return cacheEntry(objectId, toCacheEntry(shopCache));
+  }
 
-  const details = shopCache ?? (await getSteamAppDetails(objectId, "en"));
+  if (!allowNetwork) return usable;
 
-  // A failed request (e.g. 429) is not cached so it is retried next time;
-  // an expired entry is still better than nothing meanwhile
-  if (!details) return usable;
-
-  const entry = toCacheEntry(details);
-  await gameRequirementsCacheSublevel.put(objectId, entry).catch((err) => {
-    logger.error("Could not cache game requirements", err);
+  const details = await getSteamAppDetails(objectId, "en", {
+    timeoutMs: STEAM_REQUEST_TIMEOUT_MS,
   });
 
-  return entry;
+  // A failed or timed-out request (e.g. 429) is not cached so it is retried
+  // next time; an expired entry is still better than nothing meanwhile
+  if (!details) return usable;
+
+  return cacheEntry(objectId, toCacheEntry(details));
 };
 
 const mapWithConcurrency = async <T, R>(
@@ -91,12 +112,15 @@ const getGamesHardwareCompatibility = async (
 
   const specs = await getSystemSpecs();
   const isMac = specs.platform === "darwin";
+  const deadline = Date.now() + CHECK_BUDGET_MS;
 
   const verdicts = await mapWithConcurrency(
     ids,
     MAX_CONCURRENT_REQUESTS,
     async (objectId) => {
-      const entry = await getRequirements(objectId).catch((err) => {
+      const entry = await getRequirements(objectId, {
+        allowNetwork: Date.now() < deadline,
+      }).catch((err) => {
         logger.error("Could not get game requirements", err);
         return null;
       });

@@ -459,6 +459,27 @@ export const cleanGpuRendererName = (renderer: string): string => {
     .trim();
 };
 
+/**
+ * Integrated GPUs share system RAM; the "VRAM" they report is only a reserved
+ * slice, so it says nothing about what the GPU can use.
+ */
+export const isIntegratedGpu = (rawName: string): boolean => {
+  const name = normalize(rawName);
+  if (/\barc\s*[ab]\s*\d{3}/.test(name)) return false;
+  if (/\b(?:rx\s*)?vega\s*(56|64)\b|\bradeon\s*vii\b/.test(name)) return false;
+
+  return (
+    /\b(uhd|iris|arc|apple|adreno)\b/.test(name) ||
+    (/\bintel\b/.test(name) && /\bhd\b/.test(name)) ||
+    /\bvega\s*\d{1,2}\b/.test(name) ||
+    /\bradeon\s*\d{3,4}[ms]\b/.test(name) ||
+    /^radeon$/.test(name) ||
+    /\bcustom\s*(?:gpu\s*)?0(405|932)\b|\b(van gogh|sephiroth|aerith)\b/.test(
+      name
+    )
+  );
+};
+
 export const getGpuScore = (rawName: string): number | null => {
   if (!rawName) return null;
   const name = normalize(rawName);

@@ -11,6 +11,11 @@ export interface ParsedRequirements {
   is64BitOnly: boolean;
 }
 
+/** Sizes outside these bounds are not real requirements (typos, storage) */
+const MAX_PLAUSIBLE_RAM_GB = 256;
+const MIN_PLAUSIBLE_VRAM_GB = 0.125;
+const MAX_PLAUSIBLE_VRAM_GB = 32;
+
 const decodeEntities = (text: string) =>
   text
     .replace(/&nbsp;/gi, " ")
@@ -84,9 +89,11 @@ const isOsLabel = (label: string) => /^(os|operating system)$/.test(label);
 
 export const splitGpuAlternatives = (value: string): string[] =>
   value
+    // Keep a size-only note, since it can name a variant: "GTX 1060 (3GB)"
+    .replace(/\(\s*(\d+(?:[.,]\d+)?\s*(?:gb|mb))\s*\)/gi, " $1")
     .replace(/\([^)]*\)/g, " ")
     .split(/\s*(?:\/|\bor\b|,|;|\|)\s*/i)
-    .map((part) => part.trim())
+    .map((part) => part.replace(/\s+/g, " ").trim())
     .filter((part) => part.length > 1);
 
 export const parseRequirements = (html: string): ParsedRequirements => {
@@ -112,7 +119,9 @@ export const parseRequirements = (html: string): ParsedRequirements => {
 
     if (isMemoryLabel(row.label) && result.ramGb === null) {
       const [size] = readSizes(row.value);
-      if (size !== undefined && size > 0 && size <= 256) result.ramGb = size;
+      if (size !== undefined && size > 0 && size <= MAX_PLAUSIBLE_RAM_GB) {
+        result.ramGb = size;
+      }
       continue;
     }
 
@@ -122,7 +131,9 @@ export const parseRequirements = (html: string): ParsedRequirements => {
       // sizes phrased as memory count ("4GB+ of VRAM", "with 256 MB")
       const vram = (
         isMemoryRow ? readSizes(row.value) : readExplicitVram(row.value)
-      ).filter((size) => size >= 0.125 && size <= 32);
+      ).filter(
+        (size) => size >= MIN_PLAUSIBLE_VRAM_GB && size <= MAX_PLAUSIBLE_VRAM_GB
+      );
       if (vram.length > 0) {
         const smallest = Math.min(...vram);
         result.vramGb =

@@ -8,37 +8,33 @@ import { app } from "electron";
 import WinReg from "winreg";
 
 import type { SystemGpu, SystemSpecs } from "@types";
-import { cleanGpuRendererName } from "@shared";
+import {
+  cleanGpuRendererName,
+  GPU_VENDOR_NAMES as VENDORS,
+  isUsefulGpuName,
+  mergeLinuxGpus,
+  parseNvidiaPciDeviceId,
+  type NvidiaSmiGpu,
+  type PciGpuDevice,
+  type SysfsGpu,
+} from "@shared";
 import { logger } from "./logger";
 
 const execFileAsync = promisify(execFile);
 
 const BYTES_IN_GB = 1024 ** 3;
-
-const VENDORS: Record<number, string> = {
-  0x10de: "NVIDIA",
-  0x1002: "AMD",
-  0x8086: "Intel",
-  0x106b: "Apple",
-};
-
-interface ElectronGpuDevice {
-  vendorId?: number;
-  deviceId?: number;
-  deviceString?: string;
-  active?: boolean;
-}
+const BYTES_IN_MB = 1024 ** 2;
+/** nvidia-smi can hang on broken drivers; never let it hold detection up */
+const NVIDIA_SMI_TIMEOUT_MS = 3_000;
+/** Microsoft Basic Render Driver, a software adapter */
+const MICROSOFT_VENDOR_ID = 0x1414;
 
 interface ElectronGpuInfo {
-  gpuDevice?: ElectronGpuDevice[];
+  gpuDevice?: PciGpuDevice[];
   auxAttributes?: { glRenderer?: string };
 }
 
 const roundGb = (bytes: number) => Math.round((bytes / BYTES_IN_GB) * 10) / 10;
-
-const isUsefulGpuName = (name: string | undefined): name is string =>
-  Boolean(name) &&
-  !/basic render|basic display|llvmpipe|swiftshader|software/i.test(name!);
 
 const getElectronGpuInfo = async () =>
   (await app
@@ -61,7 +57,7 @@ const getElectronGpus = async (): Promise<SystemGpu[]> => {
 
   // Linux and macOS often only report the GL renderer string
   const renderer = info.auxAttributes?.glRenderer;
-  if (!isUsefulGpuName(renderer)) return [];
+  if (!renderer || !isUsefulGpuName(renderer)) return [];
 
   const active = info.gpuDevice?.find((device) => device.active);
   return [
@@ -99,7 +95,10 @@ interface RegistryAdapter {
 const getWindowsGpus = async (): Promise<SystemGpu[]> => {
   const info = await getElectronGpuInfo();
   const presentDevices = (info?.gpuDevice ?? []).filter(
-    (device) => device.vendorId && device.deviceId && device.vendorId !== 0x1414
+    (device) =>
+      device.vendorId &&
+      device.deviceId &&
+      device.vendorId !== MICROSOFT_VENDOR_ID
   );
   if (presentDevices.length === 0) return [];
 
@@ -119,7 +118,7 @@ const getWindowsGpus = async (): Promise<SystemGpu[]> => {
         values.find((item) => item.name === name)?.value;
 
       const name = byName("DriverDesc");
-      if (!isUsefulGpuName(name)) return null;
+      if (!name || !isUsefulGpuName(name)) return null;
 
       const memory =
         byName("HardwareInformation.qwMemorySize") ??
@@ -142,7 +141,7 @@ const getWindowsGpus = async (): Promise<SystemGpu[]> => {
     ) as RegistryAdapter[];
 
     const name = matches[0]?.name ?? device.deviceString;
-    if (!isUsefulGpuName(name)) return [];
+    if (!name || !isUsefulGpuName(name)) return [];
 
     const vram = matches
       .map((adapter) => adapter.vramGb)
@@ -158,84 +157,76 @@ const getWindowsGpus = async (): Promise<SystemGpu[]> => {
   });
 };
 
-const getNvidiaSmiGpus = async (): Promise<SystemGpu[]> => {
+const getNvidiaSmiGpus = async (): Promise<NvidiaSmiGpu[]> => {
   try {
     const { stdout } = await execFileAsync(
       "nvidia-smi",
-      ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-      { timeout: 3000 }
+      [
+        "--query-gpu=name,memory.total,pci.device_id",
+        "--format=csv,noheader,nounits",
+      ],
+      { timeout: NVIDIA_SMI_TIMEOUT_MS }
     );
 
     return stdout
       .split("\n")
       .map((line) => line.split(",").map((part) => part.trim()))
       .filter(([name]) => Boolean(name))
-      .map(([name, memoryMb]) => ({
+      .map(([name, memoryMb, pciDeviceId]) => ({
         name,
-        vendor: "NVIDIA",
         vramGb:
-          Number(memoryMb) > 0 ? roundGb(Number(memoryMb) * 1024 ** 2) : null,
+          Number(memoryMb) > 0 ? roundGb(Number(memoryMb) * BYTES_IN_MB) : null,
+        deviceId: pciDeviceId ? parseNvidiaPciDeviceId(pciDeviceId) : null,
       }));
   } catch {
     return [];
   }
 };
 
-interface SysfsVram {
-  vendor: string | null;
-  vramGb: number;
-}
+const readSysfsHex = async (file: string) =>
+  Number.parseInt((await fs.readFile(file, "utf8").catch(() => "")).trim(), 16);
 
 /** AMD (and some Intel) drivers expose VRAM in sysfs */
-const getLinuxSysfsVram = async (): Promise<SysfsVram[]> => {
+const getLinuxSysfsGpus = async (): Promise<SysfsGpu[]> => {
   const drm = "/sys/class/drm";
   const cards = await fs.readdir(drm).catch(() => [] as string[]);
 
   const results = await Promise.all(
     cards
       .filter((card) => /^card\d+$/.test(card))
-      .map(async (card): Promise<SysfsVram | null> => {
+      .map(async (card): Promise<SysfsGpu | null> => {
         const device = path.join(drm, card, "device");
-        const [vendorId, vram] = await Promise.all([
-          fs.readFile(path.join(device, "vendor"), "utf8").catch(() => ""),
+        const [vendorId, deviceId, vram] = await Promise.all([
+          readSysfsHex(path.join(device, "vendor")),
+          readSysfsHex(path.join(device, "device")),
           fs
             .readFile(path.join(device, "mem_info_vram_total"), "utf8")
             .catch(() => ""),
         ]);
 
         const bytes = Number(vram.trim());
-        if (!bytes) return null;
+        if (!bytes || !vendorId || !deviceId) return null;
 
-        return {
-          vendor: VENDORS[Number(vendorId.trim())] ?? null,
-          vramGb: roundGb(bytes),
-        };
+        return { vendorId, deviceId, vramGb: roundGb(bytes) };
       })
   );
 
-  return results.filter((result): result is SysfsVram => result !== null);
+  return results.filter((result): result is SysfsGpu => result !== null);
 };
 
 const getLinuxGpus = async (): Promise<SystemGpu[]> => {
-  const [electronGpus, nvidiaGpus, sysfsVram] = await Promise.all([
-    getElectronGpus(),
+  const [info, nvidiaSmi, sysfs] = await Promise.all([
+    getElectronGpuInfo(),
     getNvidiaSmiGpus(),
-    getLinuxSysfsVram(),
+    getLinuxSysfsGpus(),
   ]);
 
-  const gpus = electronGpus.map((gpu) => {
-    const sysfs = sysfsVram.find((entry) => entry.vendor === gpu.vendor);
-    return sysfs ? { ...gpu, vramGb: sysfs.vramGb } : gpu;
+  return mergeLinuxGpus({
+    devices: info?.gpuDevice ?? [],
+    glRenderer: info?.auxAttributes?.glRenderer ?? null,
+    nvidiaSmi,
+    sysfs,
   });
-
-  // nvidia-smi knows the exact model and VRAM, prefer it over the GL string
-  for (const nvidia of nvidiaGpus) {
-    const index = gpus.findIndex((gpu) => gpu.vendor === "NVIDIA");
-    if (index >= 0) gpus[index] = nvidia;
-    else gpus.push(nvidia);
-  }
-
-  return gpus;
 };
 
 const getGpus = async (): Promise<SystemGpu[]> => {

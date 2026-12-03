@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { SystemSpecs } from "@types";
-import { cleanGpuRendererName, getGpuScore } from "./gpu-tiers.js";
+import {
+  cleanGpuRendererName,
+  getGpuScore,
+  isIntegratedGpu,
+} from "./gpu-tiers.js";
 import { evaluateCompatibility } from "./hardware-compatibility.js";
 import { parseRequirements } from "./requirements-parser.js";
 
@@ -83,6 +87,18 @@ describe("parseRequirements", () => {
       parseRequirements("<li><strong>VRAM:</strong> 2 GB</li>").vramGb,
       2
     );
+  });
+
+  it("keeps a size-only note that names a GPU variant", () => {
+    const parsed = parseRequirements(
+      "<li><strong>Graphics:</strong> NVIDIA GeForce GTX 1060 (3GB) / AMD RX 580 (4 GB)</li>"
+    );
+    assert.deepEqual(parsed.gpuNames, [
+      "NVIDIA GeForce GTX 1060 3GB",
+      "AMD RX 580 4 GB",
+    ]);
+    assert.equal(getGpuScore(parsed.gpuNames[0]), getGpuScore("GTX 1060 3GB"));
+    assert.ok(getGpuScore("GTX 1060 3GB")! < getGpuScore("GTX 1060")!);
   });
 
   it("returns empty data for empty HTML", () => {
@@ -195,6 +211,32 @@ describe("getGpuScore", () => {
     assert.ok(
       Math.abs(getGpuScore("RTX 2050")! - getGpuScore("Intel Arc A380")!) <= 5
     );
+  });
+
+  it("tells integrated GPUs from dedicated ones", () => {
+    for (const name of [
+      "Intel(R) UHD Graphics 630",
+      "Intel(R) Iris(R) Xe Graphics",
+      "Intel(R) HD Graphics 4000",
+      "Intel(R) Arc(TM) Graphics",
+      "AMD Radeon(TM) Graphics",
+      "AMD Radeon 780M Graphics",
+      "AMD Radeon(TM) Vega 8 Graphics",
+      "AMD Custom GPU 0405",
+      "Apple M2",
+    ]) {
+      assert.equal(isIntegratedGpu(name), true, name);
+    }
+    for (const name of [
+      "NVIDIA GeForce RTX 2050",
+      "AMD Radeon RX 6700 XT",
+      "AMD Radeon RX 7600M XT",
+      "AMD Radeon RX Vega 64",
+      "AMD Radeon HD 7970",
+      "Intel(R) Arc(TM) A770 Graphics",
+    ]) {
+      assert.equal(isIntegratedGpu(name), false, name);
+    }
   });
 
   it("returns null for names it cannot place", () => {
@@ -323,6 +365,82 @@ describe("evaluateCompatibility", () => {
         }),
         parseRequirements(HEAVY_MINIMUM)
       ),
+      "compatible"
+    );
+  });
+
+  it("passes a GTX 1060 (3GB) requirement on an RTX 2050", () => {
+    const needs3gb = `<li><strong>Graphics:</strong> NVIDIA GeForce GTX 1060 (3GB)</li>`;
+    assert.equal(
+      evaluateCompatibility(rtx2050Laptop, parseRequirements(needs3gb)),
+      "compatible"
+    );
+  });
+
+  it("does not combine the speed of one card with the memory of another", () => {
+    const fastSmallAndSlowLarge = specs({
+      totalMemoryGb: 32,
+      gpus: [
+        { name: "NVIDIA GeForce RTX 3060", vendor: "NVIDIA", vramGb: 2 },
+        { name: "NVIDIA GeForce GTX 750 Ti", vendor: "NVIDIA", vramGb: 8 },
+      ],
+    });
+    const needs = `<li><strong>Graphics:</strong> NVIDIA GeForce GTX 1060 (6 GB VRAM)</li>`;
+    assert.equal(
+      evaluateCompatibility(fastSmallAndSlowLarge, parseRequirements(needs)),
+      "incompatible"
+    );
+  });
+
+  it("uses the best single card when several qualify", () => {
+    const igpuAndDgpu = specs({
+      totalMemoryGb: 16,
+      gpus: [
+        { name: "Intel(R) UHD Graphics", vendor: "Intel", vramGb: 0.1 },
+        {
+          name: "NVIDIA GeForce RTX 3060 Laptop GPU",
+          vendor: "NVIDIA",
+          vramGb: 6,
+        },
+      ],
+    });
+    const needs = `<li><strong>Graphics:</strong> GTX 1060 (4 GB VRAM)</li>`;
+    assert.equal(
+      evaluateCompatibility(igpuAndDgpu, parseRequirements(needs)),
+      "compatible"
+    );
+  });
+
+  it("does not let a generic iGPU name pass games the known dGPU fails", () => {
+    const genericIgpuAndWeakDgpu = specs({
+      totalMemoryGb: 16,
+      gpus: [
+        { name: "AMD Radeon(TM) Graphics", vendor: "AMD", vramGb: 0.5 },
+        {
+          name: "NVIDIA GeForce RTX 3050 Laptop GPU",
+          vendor: "NVIDIA",
+          vramGb: 4,
+        },
+      ],
+    });
+    const needs2060 = `<li><strong>Graphics:</strong> NVIDIA GeForce RTX 2060</li>`;
+    assert.equal(
+      evaluateCompatibility(
+        genericIgpuAndWeakDgpu,
+        parseRequirements(needs2060)
+      ),
+      "incompatible"
+    );
+  });
+
+  it("ignores the reserved memory of integrated graphics", () => {
+    const steamDeck = specs({
+      totalMemoryGb: 15.6,
+      gpus: [{ name: "AMD Custom GPU 0405", vendor: "AMD", vramGb: 1 }],
+    });
+    const needs = `<li><strong>Graphics:</strong> GeForce GTX 750 Ti, 2 GB VRAM</li>`;
+    assert.equal(
+      evaluateCompatibility(steamDeck, parseRequirements(needs)),
       "compatible"
     );
   });
