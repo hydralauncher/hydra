@@ -201,7 +201,10 @@ function WineManagerContent() {
             active.map((item) => [progressKey(item.flavor, item.version), item])
           )
         )
-      );
+      )
+      .catch(() => {
+        // No active installs to restore; live progress events still arrive.
+      });
     return window.electron.onProtonInstallProgress((item) => {
       setProgress((previous) => ({
         ...previous,
@@ -365,6 +368,7 @@ function WineManagerContent() {
                   ? (state.downloadedBytes / state.totalBytes) * 100
                   : 0;
               const isInstalled = Boolean(release.installedLocation);
+              const isBusy = isDownloading || isUnzipping;
               const isDefault =
                 isInstalled && release.installedPath === defaultProtonPath;
 
@@ -424,7 +428,7 @@ function WineManagerContent() {
                   </td>
                   <td className="wine-manager__end">
                     <div className="wine-manager__row-actions">
-                      {isDownloading || isUnzipping ? (
+                      {isBusy && (
                         <Button
                           theme="danger"
                           title={t("abort", { defaultValue: "Abort" })}
@@ -437,7 +441,8 @@ function WineManagerContent() {
                         >
                           <XCircleIcon />
                         </Button>
-                      ) : !isInstalled ? (
+                      )}
+                      {!isBusy && !isInstalled && (
                         <Button
                           theme="outline"
                           title={t("install", { defaultValue: "Install" })}
@@ -445,7 +450,8 @@ function WineManagerContent() {
                         >
                           <DownloadIcon />
                         </Button>
-                      ) : (
+                      )}
+                      {!isBusy && isInstalled && (
                         <>
                           <Button
                             theme="outline"

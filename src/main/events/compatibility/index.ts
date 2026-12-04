@@ -4,10 +4,10 @@ import { CompatLog, ProtonManager, WineTools, logger } from "@main/services";
 import type { GameShop, ProtonFlavor } from "@types";
 import { registerEvent } from "../register-event";
 
-const PROTON_FLAVORS: ProtonFlavor[] = ["proton-cachyos", "ge-proton"];
+const PROTON_FLAVORS = new Set<string>(["proton-cachyos", "ge-proton"]);
 
 const assertFlavor = (flavor: string): ProtonFlavor => {
-  if (!PROTON_FLAVORS.includes(flavor as ProtonFlavor)) {
+  if (!PROTON_FLAVORS.has(flavor)) {
     throw new Error(`Unknown Proton flavor: ${flavor}`);
   }
   return flavor as ProtonFlavor;
@@ -71,10 +71,9 @@ registerEvent(
   )
 );
 
-registerEvent("openProtonFolder", async (_event, folderPath: string) => {
-  const error = await shell.openPath(folderPath);
-  return !error;
-});
+registerEvent("openProtonFolder", (_event, folderPath: string) =>
+  ProtonManager.openFolder(folderPath)
+);
 
 /* Per-game Wine tools ------------------------------------------------------ */
 

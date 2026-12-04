@@ -123,6 +123,12 @@
       height: 100%;
       background: globals.$brand-teal;
       animation: winetricks-indeterminate 1.2s ease-in-out infinite;
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+        width: 100%;
+        opacity: 0.6;
+      }
     }
   }
 

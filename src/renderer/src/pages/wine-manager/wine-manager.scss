@@ -158,7 +158,7 @@
     font-weight: 600;
     font-size: globals.$body-font-size;
     text-align: left;
-    word-break: break-word;
+    overflow-wrap: anywhere;
     cursor: pointer;
 
     svg {
@@ -239,6 +239,12 @@
       position: absolute;
       width: 30%;
       animation: wine-manager-indeterminate 1.2s ease-in-out infinite;
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+        width: 100%;
+        opacity: 0.6;
+      }
     }
   }
 

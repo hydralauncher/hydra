@@ -9,6 +9,7 @@ import type {
   WinetricksCatalog,
   WinetricksVerb,
 } from "@types";
+import { findSystemBinary } from "@main/helpers/find-system-binary";
 import { CompatLog } from "./compat-log";
 import { Umu } from "./umu";
 import { Wine } from "./wine";
@@ -24,6 +25,19 @@ export interface GameWineContext {
   winePrefixPath: string;
   protonPath: string;
 }
+
+const WINETRICKS_VERB_NAME = /^[a-z0-9_.+-]+$/i;
+
+/** Parses a "<verb>   <description>" line from `winetricks <category> list`. */
+const parseWinetricksListLine = (line: string) => {
+  const trimmed = line.trim();
+  const separator = trimmed.search(/\s/);
+  if (separator <= 0) return null;
+  const name = trimmed.slice(0, separator);
+  const description = trimmed.slice(separator).trim();
+  if (!description || !WINETRICKS_VERB_NAME.test(name)) return null;
+  return { name, description };
+};
 
 const getManagedWinetricksPath = () =>
   path.join(getHydraToolsDir(), "winetricks");
@@ -45,8 +59,8 @@ const getProtonWineBinDir = (protonPath: string) => {
 };
 
 export class WineTools {
-  private static catalogCache = new Map<string, WinetricksVerb[]>();
-  private static busyPrefixes = new Set<string>();
+  private static readonly catalogCache = new Map<string, WinetricksVerb[]>();
+  private static readonly busyPrefixes = new Set<string>();
 
   /** Resolves the prefix and Proton build a game's tools should run with. */
   public static async resolveGameContext(
@@ -243,10 +257,7 @@ export class WineTools {
 
       const fallback =
         getHeroicWinetricksPaths().find(isExecutableFile) ??
-        (spawnSync("which", ["winetricks"], {
-          encoding: "utf8",
-        }).stdout?.trim() ||
-          null);
+        findSystemBinary("winetricks");
       if (fallback) {
         CompatLog.warn(
           "winetricks",
@@ -314,8 +325,7 @@ export class WineTools {
   /** Heroic's Winetricks.checkDependencies(). */
   private static checkDependencies(gameId: string) {
     for (const dependency of ["7z", "cabextract", "zenity", "unzip", "curl"]) {
-      const result = spawnSync("which", [dependency], { stdio: "ignore" });
-      if (result.status !== 0) {
+      if (!findSystemBinary(dependency)) {
         CompatLog.warn(
           "winetricks",
           `${dependency} not installed! Winetricks might fail to install some packages or even open`,
@@ -407,22 +417,17 @@ export class WineTools {
     if (!verbs) {
       await this.ensurePrefix(context);
       const parsed: WinetricksVerb[] = [];
-      // Heroic lists dlls and fonts.
+      // Heroic lists dlls and fonts. Run one at a time: the first call may
+      // still be downloading winetricks itself.
       for (const category of ["dlls", "fonts"] as const) {
-        const { output } = await this.runWinetricks(
-          context,
-          [category, "list"],
-          { captureOutput: true }
-        ).catch(() => ({ output: "" }));
+        const listing = this.runWinetricks(context, [category, "list"], {
+          captureOutput: true,
+        }).catch(() => ({ output: "" }));
+        const { output } = await listing; // NOSONAR: sequential on purpose
 
         for (const line of output.split("\n")) {
-          const match = /^([a-z0-9_.+-]+)\s+(.+)$/i.exec(line.trim());
-          if (!match) continue;
-          parsed.push({
-            name: match[1],
-            description: match[2].trim(),
-            category,
-          });
+          const verb = parseWinetricksListLine(line);
+          if (verb) parsed.push({ ...verb, category });
         }
       }
       verbs = parsed;

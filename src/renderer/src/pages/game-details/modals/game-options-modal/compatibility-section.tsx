@@ -36,6 +36,16 @@ interface CompatibilitySettingsSectionProps {
   onChangeProtonVersion: (value: string) => void;
 }
 
+const getToolTooltipId = (
+  tool: "gamemode" | "mangohud",
+  available: boolean,
+  enabledGlobally: boolean
+) => {
+  if (!available) return `${tool}-unavailable-tooltip`;
+  if (enabledGlobally) return `${tool}-global-enabled-tooltip`;
+  return undefined;
+};
+
 export function CompatibilitySettingsSection({
   game,
   displayedWinePrefixPath,
@@ -65,17 +75,16 @@ export function CompatibilitySettingsSection({
   const gamemodeToggleDisabled = !gamemodeAvailable || globalAutoRunGamemode;
   const mangohudToggleDisabled = !mangohudAvailable || globalAutoRunMangohud;
 
-  const gamemodeTooltipId = !gamemodeAvailable
-    ? "gamemode-unavailable-tooltip"
-    : globalAutoRunGamemode
-      ? "gamemode-global-enabled-tooltip"
-      : undefined;
-
-  const mangohudTooltipId = !mangohudAvailable
-    ? "mangohud-unavailable-tooltip"
-    : globalAutoRunMangohud
-      ? "mangohud-global-enabled-tooltip"
-      : undefined;
+  const gamemodeTooltipId = getToolTooltipId(
+    "gamemode",
+    gamemodeAvailable,
+    globalAutoRunGamemode
+  );
+  const mangohudTooltipId = getToolTooltipId(
+    "mangohud",
+    mangohudAvailable,
+    globalAutoRunMangohud
+  );
 
   const protonVersionAutoLabel = t("proton_version_auto", {
     ns: ["game_details", "settings"],

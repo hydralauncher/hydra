@@ -81,8 +81,11 @@ function WinetricksDialog({
   const searchResults = useMemo(() => {
     if (search.length < 2) return [];
     const query = search.toLowerCase();
-    const rank = (name: string) =>
-      name.startsWith(query) ? 0 : name.includes(query) ? 1 : 2;
+    const rank = (name: string) => {
+      if (name.startsWith(query)) return 0;
+      if (name.includes(query)) return 1;
+      return 2;
+    };
     return allComponents
       .filter(
         (component) =>

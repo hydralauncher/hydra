@@ -146,6 +146,48 @@ const ensureExecutablePermission = (binaryPath: string) => {
 
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
+interface UmuLaunchEnvOptions {
+  gameId?: string | null;
+  winePrefixPath?: string | null;
+  protonPath?: string | null;
+  useMangohud?: boolean;
+}
+
+const buildUmuLaunchEnv = (
+  options?: UmuLaunchEnvOptions
+): Record<string, string> => {
+  const env: Record<string, string> = { PROTON_LOG: "1" };
+  if (options?.gameId) env.GAMEID = `umu-${options.gameId}`;
+  if (options?.winePrefixPath) env.WINEPREFIX = options.winePrefixPath;
+  if (options?.protonPath) env.PROTONPATH = options.protonPath;
+  if (options?.useMangohud) env.MANGOHUD = "1";
+  return env;
+};
+
+const formatLaunchCommand = (
+  env: Record<string, string>,
+  command: string,
+  args: string[]
+) =>
+  [
+    ...Object.entries(env).map(([key, value]) => `${key}=${shellQuote(value)}`),
+    shellQuote(command),
+    ...args.map(shellQuote),
+  ].join(" ");
+
+const describeLaunch = (
+  executablePath: string,
+  options?: { protonPath?: string | null; winePrefixPath?: string | null }
+) => {
+  const proton = options?.protonPath
+    ? path.basename(options.protonPath)
+    : "umu default Proton";
+  const prefix = options?.winePrefixPath
+    ? " (prefix: " + options.winePrefixPath + ")"
+    : "";
+  return `Launching ${path.basename(executablePath)} with ${proton}${prefix}`;
+};
+
 export class Umu {
   private static readonly supervisedFallbacks = new Set<string>();
   /** Authenticated integrations use a bounded, private process API. */
@@ -301,10 +343,13 @@ export class Umu {
 
     const uniqueVersions = new Map<string, ProtonVersion>();
 
-    for (const version of versions) {
-      const identity = await getDirectoryIdentity(version.path);
+    const identities = await Promise.all(
+      versions.map((version) => getDirectoryIdentity(version.path))
+    );
+    versions.forEach((version, index) => {
+      const identity = identities[index];
       if (!uniqueVersions.has(identity)) uniqueVersions.set(identity, version);
-    }
+    });
 
     return Array.from(uniqueVersions.values()).sort((a, b) =>
       a.name.localeCompare(b.name)
@@ -536,7 +581,7 @@ export class Umu {
         CompatLog.add(
           level,
           options.logSource,
-          `${options.args[0]} exited (code=${code ?? "null"}${signal ? `, signal=${signal}` : ""})`,
+          `${options.args[0]} exited (code=${code ?? "null"}${signal ? ", signal=" + signal : ""})`,
           options.gameId
         );
         resolve(code);
@@ -579,25 +624,14 @@ export class Umu {
     ensureExecutablePermission(umuBinaryPath);
 
     const launchEnv = {
-      PROTON_LOG: "1",
-      ...(options?.gameId ? { GAMEID: `umu-${options.gameId}` } : {}),
-      ...(options?.winePrefixPath
-        ? { WINEPREFIX: options.winePrefixPath }
-        : {}),
-      ...(options?.protonPath ? { PROTONPATH: options.protonPath } : {}),
-      ...(options?.useMangohud ? { MANGOHUD: "1" } : {}),
+      ...buildUmuLaunchEnv(options),
       ...resolvedLaunchCommand.env,
     };
-
-    const envCommandPart = Object.entries(launchEnv)
-      .map(([key, value]) => `${key}=${shellQuote(value)}`)
-      .join(" ");
-    const argsCommandPart = resolvedLaunchCommand.args
-      .map(shellQuote)
-      .join(" ");
-    const launchCommand = `${envCommandPart} ${shellQuote(resolvedLaunchCommand.command)}${
-      argsCommandPart ? ` ${argsCommandPart}` : ""
-    }`;
+    const launchCommand = formatLaunchCommand(
+      launchEnv,
+      resolvedLaunchCommand.command,
+      resolvedLaunchCommand.args
+    );
 
     const launchHeader =
       `\n[${new Date().toISOString()}] Launching with umu-run\n` +
@@ -607,11 +641,7 @@ export class Umu {
 
     CompatLog.info(
       "launch",
-      `Launching ${path.basename(executablePath)} with ${
-        options?.protonPath
-          ? path.basename(options.protonPath)
-          : "umu default Proton"
-      }${options?.winePrefixPath ? ` (prefix: ${options.winePrefixPath})` : ""}`,
+      describeLaunch(executablePath, options),
       options?.gameId
     );
     CompatLog.debug("launch", `Command: ${launchCommand}`, options?.gameId);
