@@ -27,6 +27,9 @@ import type {
   AchievementNotificationInfo,
   AchievementNotificationRequest,
   ProtonVersion,
+  ProtonFlavor,
+  ProtonInstallProgress,
+  CompatLogEntry,
   TorrentFilesResponse,
   DownloadLayoutState,
   EmulatorSystem,
@@ -1301,6 +1304,72 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("openGameInstallerPath", shop, objectId),
   openGameWinetricks: (shop: GameShop, objectId: string) =>
     ipcRenderer.invoke("openGameWinetricks", shop, objectId),
+  /* Proton manager */
+  getProtonManagerState: () => ipcRenderer.invoke("getProtonManagerState"),
+  listInstalledProtonTools: () =>
+    ipcRenderer.invoke("listInstalledProtonTools"),
+  listProtonReleases: (flavor: ProtonFlavor, force?: boolean) =>
+    ipcRenderer.invoke("listProtonReleases", flavor, force),
+  installProtonRelease: (flavor: ProtonFlavor, tag: string) =>
+    ipcRenderer.invoke("installProtonRelease", flavor, tag),
+  cancelProtonInstall: (flavor: ProtonFlavor, tag: string) =>
+    ipcRenderer.invoke("cancelProtonInstall", flavor, tag),
+  getActiveProtonInstalls: () => ipcRenderer.invoke("getActiveProtonInstalls"),
+  removeProtonTool: (locationPath: string) =>
+    ipcRenderer.invoke("removeProtonTool", locationPath),
+  openProtonFolder: (folderPath: string) =>
+    ipcRenderer.invoke("openProtonFolder", folderPath),
+  onProtonInstallProgress: (cb: (progress: ProtonInstallProgress) => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      progress: ProtonInstallProgress
+    ) => cb(progress);
+    ipcRenderer.on("on-proton-install-progress", listener);
+    return () =>
+      ipcRenderer.removeListener("on-proton-install-progress", listener);
+  },
+  /* Per-game Wine tools */
+  runGameWinecfg: (shop: GameShop, objectId: string) =>
+    ipcRenderer.invoke("runGameWinecfg", shop, objectId),
+  getGameWinetricksCatalog: (shop: GameShop, objectId: string) =>
+    ipcRenderer.invoke("getGameWinetricksCatalog", shop, objectId),
+  installGameWinetricksVerbs: (
+    shop: GameShop,
+    objectId: string,
+    verbs: string[]
+  ) => ipcRenderer.invoke("installGameWinetricksVerbs", shop, objectId, verbs),
+  openGameWinetricksGui: (shop: GameShop, objectId: string) =>
+    ipcRenderer.invoke("openGameWinetricksGui", shop, objectId),
+  runExecutableInGamePrefix: (
+    shop: GameShop,
+    objectId: string,
+    executablePath: string
+  ) =>
+    ipcRenderer.invoke(
+      "runExecutableInGamePrefix",
+      shop,
+      objectId,
+      executablePath
+    ),
+  killGameWineserver: (shop: GameShop, objectId: string) =>
+    ipcRenderer.invoke("killGameWineserver", shop, objectId),
+  openGameWinePrefixFolder: (shop: GameShop, objectId: string) =>
+    ipcRenderer.invoke("openGameWinePrefixFolder", shop, objectId),
+  /* Logs */
+  getCompatLogEntries: () => ipcRenderer.invoke("getCompatLogEntries"),
+  clearCompatLogEntries: () => ipcRenderer.invoke("clearCompatLogEntries"),
+  listLogFiles: () => ipcRenderer.invoke("listLogFiles"),
+  readLogFile: (name: string, offset?: number | null) =>
+    ipcRenderer.invoke("readLogFile", name, offset),
+  openLogsFolder: () => ipcRenderer.invoke("openLogsFolder"),
+  onCompatLog: (cb: (entry: CompatLogEntry) => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      entry: CompatLogEntry
+    ) => cb(entry);
+    ipcRenderer.on("on-compat-log", listener);
+    return () => ipcRenderer.removeListener("on-compat-log", listener);
+  },
   openGameExecutablePath: (shop: GameShop, objectId: string) =>
     ipcRenderer.invoke("openGameExecutablePath", shop, objectId),
   getGameSaveFolder: (shop: GameShop, objectId: string) =>

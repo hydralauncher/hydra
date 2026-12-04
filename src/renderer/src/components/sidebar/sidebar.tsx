@@ -505,7 +505,9 @@ export function Sidebar() {
               {routes
                 .filter(
                   (route) =>
-                    !route.isGlobalLeaderboards || isGlobalLeaderboardsEnabled
+                    (!route.isGlobalLeaderboards ||
+                      isGlobalLeaderboardsEnabled) &&
+                    (!route.linuxOnly || window.electron.platform === "linux")
                 )
                 .map(({ nameKey, path, render }) => (
                   <li

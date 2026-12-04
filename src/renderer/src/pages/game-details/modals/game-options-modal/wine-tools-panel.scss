@@ -1,0 +1,165 @@
+@use "../../../../scss/globals.scss";
+
+.wine-tools-panel {
+  display: flex;
+  flex-direction: column;
+  gap: globals.$spacing-unit;
+  margin-top: globals.$spacing-unit;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(globals.$spacing-unit * 2);
+    padding: globals.$spacing-unit 0;
+    border-bottom: 1px solid globals.$border-color;
+  }
+
+  &__label {
+    color: globals.$muted-color;
+    font-weight: 600;
+  }
+
+  &__description {
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+  }
+
+  &__extras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: globals.$spacing-unit;
+    padding-top: 4px;
+  }
+}
+
+.winetricks-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 1.5);
+  min-width: min(720px, 80vw);
+
+  &__actions {
+    display: flex;
+    align-items: flex-start;
+    gap: globals.$spacing-unit;
+  }
+
+  &__search {
+    position: relative;
+    flex: 1;
+  }
+
+  &__suggestions {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 2;
+    max-height: 260px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background: globals.$background-color;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: globals.$spacing-unit;
+      padding: 6px globals.$spacing-unit;
+      border-radius: 6px;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      span {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      strong {
+        font-family: ui-monospace, monospace;
+        color: globals.$muted-color;
+      }
+
+      small {
+        color: globals.$subtle-color;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+  }
+
+  &__installed {
+    color: globals.$body-color;
+    font-size: globals.$small-font-size;
+    line-height: 1.6;
+  }
+
+  &__progress-header {
+    color: globals.$muted-color;
+    font-weight: 600;
+  }
+
+  &__bar {
+    position: relative;
+    height: 4px;
+    border-radius: 2px;
+    background: globals.$border-color;
+    overflow: hidden;
+
+    &::after {
+      content: "";
+      position: absolute;
+      width: 30%;
+      height: 100%;
+      background: globals.$brand-teal;
+      animation: winetricks-indeterminate 1.2s ease-in-out infinite;
+    }
+  }
+
+  &__log {
+    height: 220px;
+    overflow-y: auto;
+    padding: globals.$spacing-unit;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background: #000;
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    user-select: text;
+  }
+
+  &__log-line {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: globals.$body-color;
+
+    &--warning {
+      color: globals.$warning-color;
+    }
+
+    &--error {
+      color: #fb7185;
+    }
+  }
+}
+
+@keyframes winetricks-indeterminate {
+  0% {
+    left: -30%;
+  }
+  100% {
+    left: 100%;
+  }
+}

@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { GameShop, UserPreferences } from "@types";
-import { Umu } from "@main/services";
+import { ProtonManager, Umu } from "@main/services";
 import { db, gamesSublevel, levelKeys } from "@main/level";
 import { registerEvent } from "../register-event";
 
@@ -31,7 +31,8 @@ const getGameLaunchProtonVersion = async (
     return path.basename(defaultProtonPath);
   }
 
-  return null;
+  const preferred = await ProtonManager.findPreferredInstalled();
+  return preferred ? path.basename(preferred) : null;
 };
 
 registerEvent("getGameLaunchProtonVersion", getGameLaunchProtonVersion);

@@ -10,6 +10,7 @@ import {
 import type { LibraryGame, ProtonVersion } from "@types";
 import { FileDirectoryIcon, LinkExternalIcon } from "@primer/octicons-react";
 import { Tooltip } from "react-tooltip";
+import { WineToolsPanel } from "./wine-tools-panel";
 
 interface CompatibilitySettingsSectionProps {
   game: LibraryGame;
@@ -134,30 +135,34 @@ export function CompatibilitySettingsSection({
           }
         />
 
-        <div className="game-options-modal__row">
-          <span
-            className="game-options-modal__tool-button-wrapper"
-            data-tooltip-id="winetricks-unavailable-tooltip"
-            data-tooltip-content={
-              showWinetricksUnavailableTooltip
-                ? t("winetricks_not_available_tooltip")
-                : undefined
-            }
-          >
-            <Button
-              type="button"
-              theme="outline"
-              onClick={onOpenWinetricks}
-              disabled={!winetricksAvailable}
+        {game.shop === "epic" ? (
+          <div className="game-options-modal__row">
+            <span
+              className="game-options-modal__tool-button-wrapper"
+              data-tooltip-id="winetricks-unavailable-tooltip"
+              data-tooltip-content={
+                showWinetricksUnavailableTooltip
+                  ? t("winetricks_not_available_tooltip")
+                  : undefined
+              }
             >
-              {t("open_winetricks")}
-            </Button>
-          </span>
+              <Button
+                type="button"
+                theme="outline"
+                onClick={onOpenWinetricks}
+                disabled={!winetricksAvailable}
+              >
+                {t("open_winetricks")}
+              </Button>
+            </span>
 
-          {showWinetricksUnavailableTooltip && (
-            <Tooltip id="winetricks-unavailable-tooltip" />
-          )}
-        </div>
+            {showWinetricksUnavailableTooltip && (
+              <Tooltip id="winetricks-unavailable-tooltip" />
+            )}
+          </div>
+        ) : (
+          <WineToolsPanel game={game} />
+        )}
       </div>
 
       <div className="game-options-modal__section">

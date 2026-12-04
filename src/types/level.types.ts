@@ -254,6 +254,7 @@ export interface UserPreferences {
   globalTrackersUrl?: string;
   appendGlobalTrackersUrl?: boolean;
   defaultProtonPath?: string | null;
+  protonInstallTarget?: "steam" | "hydra";
   autoRunMangohud?: boolean;
   autoRunGamemode?: boolean;
   hideClassicsBookmark?: boolean;

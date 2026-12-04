@@ -1,4 +1,5 @@
 import { AppsIcon, GearIcon, HomeIcon, BookIcon } from "@primer/octicons-react";
+import { Wine } from "lucide-react";
 
 import { SidebarDownloadIcon } from "./sidebar-download-icon";
 
@@ -51,6 +52,12 @@ export const routes = [
     nameKey: "leaderboards",
     isGlobalLeaderboards: true,
     render: () => <LeaderboardsIcon />,
+  },
+  {
+    path: "/wine-manager",
+    nameKey: "wine_manager",
+    linuxOnly: true,
+    render: () => <Wine size={16} />,
   },
   {
     path: "/settings",

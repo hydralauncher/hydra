@@ -26,10 +26,13 @@ function fixture(managed: boolean, open: (id: string) => Promise<boolean>) {
     },
     "@main/services": {
       logger: { error: () => {} },
-      Wine: {
-        getEffectivePrefixPath: () => {
+      WineTools: {
+        openWinetricksGui: async (shop: string, id: string) => {
           legacyLookups++;
-          return "/custom/prefix";
+          spawns.push({
+            binary: "hydra-winetricks",
+            options: { env: { WINEPREFIX: `${shop}:${id}` } },
+          });
         },
       },
     },
@@ -86,12 +89,12 @@ test("managed runtime or prefix failure stays recoverable without launching syst
   assert.equal(f.legacyLookups(), 0);
   assert.equal(f.spawns.length, 0);
 });
-test("existing unmanaged games retain their Winetricks launcher and effective prefix", async () => {
+test("unmanaged games open Hydra's bundled Winetricks for the game's prefix", async () => {
   const f = fixture(false, async () =>
     assert.fail("managed service must not run")
   );
   assert.equal(await f.invoke("steam"), true);
   assert.equal(f.legacyLookups(), 1);
-  assert.equal(f.spawns[0].binary, "winetricks");
-  assert.equal(f.spawns[0].options.env.WINEPREFIX, "/custom/prefix");
+  assert.equal(f.spawns[0].binary, "hydra-winetricks");
+  assert.equal(f.spawns[0].options.env.WINEPREFIX, "steam:real:epic");
 });

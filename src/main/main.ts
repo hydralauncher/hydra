@@ -47,6 +47,8 @@ import { migrateEmulatorCloudSaveDefaults } from "./services/cloud-save/automati
 import { watchSteamLibraries } from "./services/steam-integration/steam-install-watcher";
 import { migrateGameVisibilityFields } from "./services/library-sync/game-visibility-migration";
 import { UmuUpdater } from "./services/umu-updater";
+import { ProtonManager } from "./services/proton-manager";
+import { WineTools } from "./services/wine-tools";
 import { initializeScreenshots } from "./services/screenshots";
 import { setTrackedGamesRunningListenerErrorReporter } from "./services/game-running-state";
 
@@ -127,6 +129,15 @@ export const loadState = async () => {
   if (process.platform === "linux") {
     DeckyPlugin.checkAndUpdateIfOutdated();
     void UmuUpdater.checkForUpdates();
+    // Like Heroic: refresh winetricks and download Proton-CachyOS-latest as
+    // the default when no Proton build exists yet.
+    setTimeout(() => {
+      void ProtonManager.cleanupTemporaryFiles()
+        .catch(() => undefined)
+        .then(() => ProtonManager.ensureDefaultProton())
+        .catch(() => undefined);
+      void WineTools.ensureWinetricks().catch(() => undefined);
+    }, 2500);
   }
 
   void watchSteamLibraries();

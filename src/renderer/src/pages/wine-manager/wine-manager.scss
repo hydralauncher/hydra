@@ -1,0 +1,324 @@
+@use "../../scss/globals.scss";
+
+.wine-manager {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 2);
+  padding: calc(globals.$spacing-unit * 3);
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+
+  > * {
+    flex-shrink: 0;
+  }
+
+  &__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: calc(globals.$spacing-unit * 2);
+    flex-wrap: wrap;
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      font-weight: 700;
+      color: globals.$muted-color;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 260px;
+
+    .text-field-container {
+      flex: 1;
+      max-width: 280px;
+    }
+  }
+
+  &__spin {
+    display: inline-flex;
+    animation: wine-manager-spin 1s linear infinite;
+  }
+
+  &__muted {
+    margin: 0;
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+  }
+
+  &__tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid globals.$border-color;
+  }
+
+  &__tab {
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 2);
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: globals.$subtle-color;
+    cursor: pointer;
+    font-size: globals.$body-font-size;
+    font-weight: 600;
+    margin-bottom: -1px;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+
+    &--active {
+      color: globals.$muted-color;
+      border-bottom-color: globals.$brand-teal;
+    }
+  }
+
+  &__alert {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    border: 1px solid rgba(globals.$brand-blue, 0.45);
+    border-radius: 8px;
+    background: rgba(globals.$brand-blue, 0.1);
+    color: globals.$body-color;
+    font-size: globals.$small-font-size;
+
+    svg {
+      flex-shrink: 0;
+      color: #7fa0ff;
+    }
+  }
+
+  &__panel {
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background: globals.$dark-background-color;
+    overflow: hidden;
+  }
+
+  &__table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+
+    th,
+    td {
+      padding: 10px calc(globals.$spacing-unit * 1.5);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    th {
+      color: globals.$subtle-color;
+      font-size: globals.$small-font-size;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid globals.$border-color;
+    }
+
+    tbody tr + tr td {
+      border-top: 1px solid globals.$border-color;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+  }
+
+  &__end {
+    text-align: right !important;
+    white-space: nowrap;
+  }
+
+  // Heroic collapses the release date column on narrow windows.
+  @media (max-width: 900px) {
+    &__table th:nth-child(2),
+    &__table td:nth-child(2) {
+      display: none;
+    }
+  }
+
+  &__version {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: globals.$muted-color;
+    font-weight: 600;
+    font-size: globals.$body-font-size;
+    text-align: left;
+    word-break: break-word;
+    cursor: pointer;
+
+    svg {
+      opacity: 0;
+      color: globals.$subtle-color;
+    }
+
+    &:hover {
+      text-decoration: underline;
+
+      svg {
+        opacity: 1;
+      }
+    }
+  }
+
+  &__tag {
+    display: block;
+    margin-top: 2px;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid rgba(globals.$brand-teal, 0.45);
+    color: globals.$brand-teal;
+    font-size: 11px;
+    font-weight: 500;
+
+    &--muted {
+      border-color: globals.$border-color;
+      color: globals.$subtle-color;
+      margin-left: 0;
+    }
+
+    &--warning {
+      border-color: rgba(globals.$warning-color, 0.45);
+      color: globals.$warning-color;
+      cursor: help;
+    }
+  }
+
+  &__row-actions {
+    display: inline-flex;
+    justify-content: flex-end;
+    gap: 6px;
+
+    .button {
+      padding: 6px 10px;
+    }
+  }
+
+  &__progress {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: globals.$small-font-size;
+  }
+
+  &__progress-track {
+    position: relative;
+    height: 4px;
+    border-radius: 2px;
+    background: globals.$border-color;
+    overflow: hidden;
+  }
+
+  &__progress-bar {
+    height: 100%;
+    background: globals.$brand-teal;
+    transition: width 0.25s ease;
+
+    &--indeterminate {
+      position: absolute;
+      width: 30%;
+      animation: wine-manager-indeterminate 1.2s ease-in-out infinite;
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    padding: calc(globals.$spacing-unit * 3);
+    text-align: center;
+    color: globals.$subtle-color;
+  }
+
+  &__detected {
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+
+    summary {
+      display: flex;
+      align-items: center;
+      gap: globals.$spacing-unit;
+      cursor: pointer;
+      color: globals.$muted-color;
+      font-weight: 600;
+    }
+
+    > p {
+      margin: globals.$spacing-unit 0;
+    }
+  }
+
+  &__warning {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: globals.$warning-color;
+    font-size: globals.$small-font-size;
+    font-weight: 500;
+  }
+
+  &__detected-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: globals.$spacing-unit;
+      padding: globals.$spacing-unit 0;
+      border-top: 1px solid globals.$border-color;
+    }
+
+    code {
+      word-break: break-all;
+    }
+  }
+
+  &__settings {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    max-width: 520px;
+
+    code {
+      word-break: break-all;
+    }
+  }
+}
+
+@keyframes wine-manager-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wine-manager-indeterminate {
+  0% {
+    left: -30%;
+  }
+  100% {
+    left: 100%;
+  }
+}
