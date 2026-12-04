@@ -1,5 +1,6 @@
 import type { AuthPage, Downloader } from "@shared";
 import type {
+  SteamShortcutLinuxStatus,
   LocalScreenshot,
   LocalScreenshotDraft,
   LocalScreenshotUploadOptions,
@@ -1155,6 +1156,14 @@ declare global {
     ) => Promise<void>;
     deleteSteamShortcut: (shop: GameShop, objectId: string) => Promise<void>;
     checkSteamShortcut: (shop: GameShop, objectId: string) => Promise<boolean>;
+    getSteamShortcutLinuxStatus: (
+      shop: GameShop,
+      objectId: string
+    ) => Promise<SteamShortcutLinuxStatus>;
+    convertSteamShortcutToHydra: (
+      shop: GameShop,
+      objectId: string
+    ) => Promise<{ compatToolRemoved: boolean }>;
 
     /* Download sources */
     addDownloadSource: (url: string) => Promise<DownloadSource>;

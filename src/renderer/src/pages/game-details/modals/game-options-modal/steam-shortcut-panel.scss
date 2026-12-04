@@ -1,0 +1,48 @@
+@use "../../../../scss/globals.scss";
+
+.steam-shortcut-panel {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 1.5);
+
+  p {
+    margin: 0;
+  }
+
+  &__ok {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    color: globals.$body-color;
+    font-size: globals.$small-font-size;
+
+    svg {
+      flex-shrink: 0;
+      color: globals.$brand-teal;
+    }
+  }
+
+  &__notice {
+    display: flex;
+    align-items: flex-start;
+    gap: globals.$spacing-unit;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    border: 1px solid rgba(globals.$warning-color, 0.45);
+    border-radius: 8px;
+    background: rgba(globals.$warning-color, 0.08);
+    font-size: globals.$small-font-size;
+
+    > svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+      color: globals.$warning-color;
+    }
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: globals.$spacing-unit;
+    }
+  }
+}

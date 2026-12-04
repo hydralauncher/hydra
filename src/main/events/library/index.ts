@@ -67,6 +67,7 @@ import "./update-launch-options";
 import "./verify-executable-path";
 import "./delete-steam-shortcut";
 import "./check-steam-shortcut";
+import "./steam-shortcut-linux";
 
 //UPDATEDD
 

@@ -26,6 +26,7 @@ import {
   Wine,
   NativeAddon,
   launchedGamePids,
+  takeLaunchEnvOverride,
   type UmuStatus,
 } from "@main/services";
 import {
@@ -121,7 +122,8 @@ const launchNatively = (
   launchOptions?: string | null,
   useMangohud = false,
   useGamemode = false,
-  shortcut: ExecutableShortcut | null = null
+  shortcut: ExecutableShortcut | null = null,
+  extraEnv: Record<string, string> = {}
 ): number | null => {
   const workingDirectory =
     shortcut?.workingDirectory ?? path.dirname(executablePath);
@@ -186,6 +188,7 @@ const launchNatively = (
       cwd: workingDirectory,
       env: {
         ...process.env,
+        ...extraEnv,
         ...resolvedLaunchCommand.env,
       },
     }
@@ -464,6 +467,7 @@ const launchWindowsBinaryOnLinux = async (
       useMangohud,
       onStatus: reportUmuStatus,
       wasGameDetected: () => wasGameLauncherGameDetected(gameKey),
+      extraEnv: takeLaunchEnvOverride(gameKey),
     });
     if (pid !== undefined) launchedGamePids.set(gameKey, pid);
     PowerSaveBlockerManager.markCompatibilityLaunchStarted(gameKey);
@@ -660,7 +664,9 @@ const launchResolvedGame = async (
     parsedPath,
     launchOptions,
     useMangohud,
-    useGamemode
+    useGamemode,
+    null,
+    takeLaunchEnvOverride(gameKey)
   );
   if (pid !== null) launchedGamePids.set(gameKey, pid);
   return pid;

@@ -10,6 +10,7 @@ import {
 import type { LibraryGame, ProtonVersion } from "@types";
 import { FileDirectoryIcon, LinkExternalIcon } from "@primer/octicons-react";
 import { Tooltip } from "react-tooltip";
+import { SteamShortcutPanel } from "./steam-shortcut-panel";
 
 interface CompatibilitySettingsSectionProps {
   game: LibraryGame;
@@ -159,6 +160,10 @@ export function CompatibilitySettingsSection({
           )}
         </div>
       </div>
+
+      {game.shop !== "custom" && game.shop !== "launchbox" && (
+        <SteamShortcutPanel game={game} />
+      )}
 
       <div className="game-options-modal__section">
         <div className="game-options-modal__header">

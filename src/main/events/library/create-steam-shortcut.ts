@@ -9,7 +9,6 @@ import {
   getSteamShortcuts,
   getSteamUsersIds,
   logger,
-  SystemPath,
   writeSteamShortcuts,
 } from "@main/services";
 import fs from "node:fs";
@@ -21,6 +20,7 @@ import {
   convertSteamShortcutAsset,
   SteamShortcutAssetFormat,
 } from "./steam-shortcut-assets";
+import { getSteamShortcutDeepLink } from "@main/services/steam-shortcut-linux";
 import {
   buildRunDeepLink,
   getHydraShortcutTarget,
@@ -156,34 +156,6 @@ const addShortcutForSteamUser = async (
   await writeSteamShortcuts(steamUserId, steamShortcuts);
 };
 
-const configureLinuxWinePrefix = async (game: Game, appId: number) => {
-  if (
-    process.platform !== "linux" ||
-    game.shop === "launchbox" ||
-    game.winePrefixPath
-  ) {
-    return;
-  }
-
-  const winePrefixPath = path.join(
-    SystemPath.getPath("home"),
-    ".local",
-    "share",
-    "Steam",
-    "steamapps",
-    "compatdata",
-    appId.toString(),
-    "pfx"
-  );
-  await fs.promises.mkdir(winePrefixPath, { recursive: true });
-
-  const gameKey = levelKeys.game(game.shop, game.objectId);
-  await updateGameRecord(gameKey, {
-    steamShortcutAppId: appId,
-    winePrefixPath,
-  });
-};
-
 const createSteamShortcut = async (
   _event: Electron.IpcMainInvokeEvent,
   shop: GameShop,
@@ -221,9 +193,12 @@ const createSteamShortcut = async (
     await downloadAssetsFromSteam(game, assets);
 
   const isClassicsGame = game.shop === "launchbox";
-  const deepLink = isClassicsGame
-    ? buildRunDeepLink(game.shop, game.objectId)
-    : null;
+  // On Linux the shortcut starts Hydra (like Heroic), so Steam never builds
+  // a second Wine prefix with its own saves for the game.
+  let deepLink: string | null = null;
+  if (isClassicsGame) deepLink = buildRunDeepLink(game.shop, game.objectId);
+  else if (process.platform === "linux")
+    deepLink = getSteamShortcutDeepLink(game);
   const shortcutTarget = deepLink ? getHydraShortcutTarget(deepLink) : null;
   const executablePath = shortcutTarget?.executablePath ?? game.executablePath!;
   const launchOptions = shortcutTarget?.arguments ?? "";
@@ -251,8 +226,6 @@ const createSteamShortcut = async (
   await updateGameRecord(gameKey, {
     steamShortcutAppId: newShortcut.appid,
   });
-
-  await configureLinuxWinePrefix(game, newShortcut.appid);
 };
 
 registerEvent("createSteamShortcut", createSteamShortcut);
