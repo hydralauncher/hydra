@@ -14,7 +14,6 @@ import { db, gamesSublevel, levelKeys } from "@main/level";
 import { CloudSync } from "./cloud-sync";
 import { logger, networkLogger } from "./logger";
 import { PowerSaveBlockerManager } from "./power-save-blocker";
-import path from "node:path";
 import { AchievementWatcherManager } from "./achievements/achievement-watcher-manager";
 import { abortAchievementMetadataExport } from "./achievements/metadata-export";
 import { INTERVALS } from "@main/constants";
@@ -28,8 +27,8 @@ import {
   startOptionalExecutableCatalogueLoad,
 } from "./process-watcher-scan";
 import {
-  doesSteamCompatDataPathMatchWinePrefix,
   hasLaunchedPidMatch,
+  hasLinuxCompatibilityProcessMatchForPrefix,
   hasLinuxNativeOrAppImageMatch,
   type LinuxProcessInfo,
 } from "./linux-process-match";
@@ -296,45 +295,16 @@ const hasLinuxCompatibilityProcessMatch = (
   executablePath: string,
   linuxProcesses: LinuxProcessInfo[]
 ) => {
-  if (path.extname(executablePath).toLowerCase() !== ".exe") {
-    return false;
-  }
-
-  const executableName = path.basename(executablePath).toLowerCase();
-  const executableNameWithoutExtension = executableName.replace(/\.exe$/i, "");
-  const executableDirectory = path.dirname(executablePath).toLowerCase();
   const expectedWinePrefix = Wine.getEffectivePrefixPath(
     game.winePrefixPath,
     game.objectId
   )?.toLowerCase();
 
-  return linuxProcesses.some((process) => {
-    if (process.cwd !== executableDirectory) {
-      return false;
-    }
-
-    if (
-      expectedWinePrefix &&
-      process.steamCompatDataPath &&
-      !doesSteamCompatDataPathMatchWinePrefix(
-        process.steamCompatDataPath,
-        expectedWinePrefix
-      )
-    ) {
-      return false;
-    }
-
-    if (
-      process.name === executableName ||
-      process.name === executableNameWithoutExtension
-    ) {
-      return true;
-    }
-
-    const processRunsUnderWine = process.exe.includes("wine");
-
-    return processRunsUnderWine && process.name.length > 0;
-  });
+  return hasLinuxCompatibilityProcessMatchForPrefix(
+    executablePath,
+    expectedWinePrefix,
+    linuxProcesses
+  );
 };
 
 export const watchProcesses = async () => {

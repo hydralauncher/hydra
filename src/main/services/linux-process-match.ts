@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 
 export interface LinuxProcessInfo {
@@ -9,15 +10,37 @@ export interface LinuxProcessInfo {
   steamCompatDataPath: string | null;
 }
 
+export const resolveLinuxComparablePath = (targetPath: string): string => {
+  try {
+    return path.normalize(fs.realpathSync(targetPath)).toLowerCase();
+  } catch {
+    const directory = path.dirname(targetPath);
+    const base = path.basename(targetPath);
+    if (directory !== targetPath) {
+      try {
+        return path
+          .normalize(path.join(fs.realpathSync(directory), base))
+          .toLowerCase();
+      } catch {
+        // Fall back to normalizing the raw path when neither target nor parent exists
+      }
+    }
+    return path.normalize(targetPath).toLowerCase();
+  }
+};
+
 export const hasLinuxNativeOrAppImageMatch = (
   executablePath: string,
   linuxProcesses: LinuxProcessInfo[]
 ) => {
-  const target = executablePath.toLowerCase();
+  const target = resolveLinuxComparablePath(executablePath);
 
   return linuxProcesses.some(
     (matchedProcess) =>
-      matchedProcess.exe === target || matchedProcess.appImagePath === target
+      (matchedProcess.exe &&
+        resolveLinuxComparablePath(matchedProcess.exe) === target) ||
+      (matchedProcess.appImagePath &&
+        resolveLinuxComparablePath(matchedProcess.appImagePath) === target)
   );
 };
 
@@ -37,13 +60,21 @@ export const processReferencesExecutable = (
   matchedProcess: ProcessLocation,
   executablePath: string
 ) => {
-  const target = executablePath.toLowerCase();
-  const gameDirectory = path.dirname(executablePath).toLowerCase();
+  const target = resolveLinuxComparablePath(executablePath);
+  const gameDirectory = resolveLinuxComparablePath(
+    path.dirname(executablePath)
+  );
 
   return (
-    (matchedProcess.cwd ?? "").toLowerCase() === gameDirectory ||
-    (matchedProcess.exe ?? "").toLowerCase() === target ||
-    (matchedProcess.appImagePath ?? "").toLowerCase() === target
+    (matchedProcess.cwd
+      ? resolveLinuxComparablePath(matchedProcess.cwd) === gameDirectory
+      : false) ||
+    (matchedProcess.exe
+      ? resolveLinuxComparablePath(matchedProcess.exe) === target
+      : false) ||
+    (matchedProcess.appImagePath
+      ? resolveLinuxComparablePath(matchedProcess.appImagePath) === target
+      : false)
   );
 };
 
@@ -66,13 +97,60 @@ export const doesSteamCompatDataPathMatchWinePrefix = (
 ) => {
   if (!steamCompatDataPath || !winePrefixPath) return false;
 
-  const compatDataPath = path.normalize(steamCompatDataPath).toLowerCase();
-  const prefixPath = path.normalize(winePrefixPath).toLowerCase();
+  const compatDataPath = resolveLinuxComparablePath(steamCompatDataPath);
+  const prefixPath = resolveLinuxComparablePath(winePrefixPath);
 
   return (
     compatDataPath === prefixPath ||
     path.join(compatDataPath, "pfx") === prefixPath
   );
+};
+
+export const hasLinuxCompatibilityProcessMatchForPrefix = (
+  executablePath: string,
+  expectedWinePrefix: string | null | undefined,
+  linuxProcesses: LinuxProcessInfo[]
+) => {
+  if (path.extname(executablePath).toLowerCase() !== ".exe") {
+    return false;
+  }
+
+  const executableName = path.basename(executablePath).toLowerCase();
+  const executableNameWithoutExtension = executableName.replace(/\.exe$/i, "");
+  const executableDirectory = resolveLinuxComparablePath(
+    path.dirname(executablePath)
+  );
+
+  return linuxProcesses.some((process) => {
+    if (
+      !process.cwd ||
+      resolveLinuxComparablePath(process.cwd) !== executableDirectory
+    ) {
+      return false;
+    }
+
+    if (
+      expectedWinePrefix &&
+      process.steamCompatDataPath &&
+      !doesSteamCompatDataPathMatchWinePrefix(
+        process.steamCompatDataPath,
+        expectedWinePrefix
+      )
+    ) {
+      return false;
+    }
+
+    if (
+      process.name === executableName ||
+      process.name === executableNameWithoutExtension
+    ) {
+      return true;
+    }
+
+    const processRunsUnderWine = process.exe.includes("wine");
+
+    return processRunsUnderWine && process.name.length > 0;
+  });
 };
 
 const processMatchesWinePrefix = (
@@ -83,11 +161,11 @@ const processMatchesWinePrefix = (
 
   const winePrefix = process.environ?.WINEPREFIX;
   const steamCompatDataPath = process.environ?.STEAM_COMPAT_DATA_PATH;
-  const expectedPrefix = path.normalize(winePrefixPath).toLowerCase();
+  const expectedPrefix = resolveLinuxComparablePath(winePrefixPath);
 
   return (
     Boolean(
-      winePrefix && path.normalize(winePrefix).toLowerCase() === expectedPrefix
+      winePrefix && resolveLinuxComparablePath(winePrefix) === expectedPrefix
     ) ||
     doesSteamCompatDataPathMatchWinePrefix(steamCompatDataPath, winePrefixPath)
   );
