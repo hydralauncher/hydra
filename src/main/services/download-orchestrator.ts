@@ -317,6 +317,9 @@ export class DownloadOrchestrator {
 
     await downloadsSublevel.put(getGameKey(download), activeDownload);
     if (!isCurrent()) return null;
+    if (download.downloader === Downloader.Torrent) {
+      WindowManager.sendDownloadsUpdated();
+    }
     if (
       acceptedTicket &&
       this.acceptedEpicActivations.get(downloadId) !== acceptedTicket
@@ -682,6 +685,32 @@ export class DownloadOrchestrator {
     const layoutState =
       await getNormalizedDownloadLayoutState(normalizedDownloads);
     return getNextQueuedDownloadFromLayout(normalizedDownloads, layoutState);
+  }
+
+  static resumeTorrentOnStartup(download: Download) {
+    return withDownloadActivation(async () => {
+      const downloads = await this.getAllDownloads();
+      if (this.hasActiveTransfer(downloads)) return;
+
+      const queuedDownload = downloads.find(
+        (entry) => getGameKey(entry) === getGameKey(download)
+      );
+      if (
+        queuedDownload?.downloader !== Downloader.Torrent ||
+        queuedDownload.status !== "paused" ||
+        !queuedDownload.queued
+      )
+        return;
+
+      const activated = await this.activateDownload(queuedDownload);
+      if (!activated) return;
+
+      await removeDownloadFromLayoutState(
+        activated,
+        await this.getAllDownloads()
+      );
+      WindowManager.sendDownloadsUpdated();
+    });
   }
 
   static async getLayoutState() {

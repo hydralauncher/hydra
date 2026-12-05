@@ -224,22 +224,19 @@ export const loadState = async () => {
     );
   }
 
-  // Torrents use the native service; HTTP downloads use the JS downloader.
-  const isTorrent = downloadToResume?.downloader === Downloader.Torrent;
-  if (downloadToResume && !isTorrent) {
-    // Initialize torrent seeding, then resume the HTTP download with JS.
-    await DownloadManager.initializeTorrentService(undefined, downloadsToSeed);
-    await DownloadManager.startDownload(downloadToResume).catch(async (err) => {
+  await DownloadManager.initializeTorrentService(downloadsToSeed);
+
+  if (downloadToResume) {
+    const resume =
+      downloadToResume.downloader === Downloader.Torrent
+        ? DownloadOrchestrator.resumeTorrentOnStartup(downloadToResume)
+        : DownloadManager.startDownload(downloadToResume);
+    await resume.catch(async (err) => {
       logger.error("Failed to auto-resume download:", err);
       if (isDebridPendingError(err, downloadToResume.downloader)) {
         await DownloadOrchestrator.saveAwaitingDebridDownload(downloadToResume);
       }
     });
-  } else {
-    await DownloadManager.initializeTorrentService(
-      downloadToResume ?? undefined,
-      downloadsToSeed
-    );
   }
 
   WindowManager.sendDownloadsUpdated();
