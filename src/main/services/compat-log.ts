@@ -15,6 +15,9 @@ const MAX_ENTRIES = 2000;
 const MAX_LINE_LENGTH = 4000;
 const MAX_READ_BYTES = 512 * 1024;
 const COMPAT_LOG_FILE = "compatibility.log";
+/** A log file past this size is moved to "<name>.old" (one old copy kept). */
+const MAX_LOG_FILE_BYTES = 5 * 1024 * 1024;
+const ROTATED_LOG_SUFFIX = ".old";
 
 const LOG_FILE_PATTERN = /\.(log|txt)$/i;
 
@@ -26,6 +29,7 @@ const LOG_FILE_PATTERN = /\.(log|txt)$/i;
 export class CompatLog {
   private static entries: CompatLogEntry[] = [];
   private static nextId = 1;
+  private static writeQueue: Promise<void> = Promise.resolve();
 
   public static add(
     level: CompatLogLevel,
@@ -213,16 +217,25 @@ export class CompatLog {
       targets.push(path.join(logsPath, this.getGameLogFileName(entry.gameId)));
     }
 
-    fs.promises
-      .mkdir(logsPath, { recursive: true })
-      .then(() =>
-        Promise.all(
-          targets.map((target) => fs.promises.appendFile(target, line))
-        )
-      )
+    // Writes are queued so lines keep their order and a rotation never
+    // races with an append to the same file.
+    this.writeQueue = this.writeQueue
+      .then(async () => {
+        await fs.promises.mkdir(logsPath, { recursive: true });
+        for (const target of targets) {
+          await this.rotateIfTooLarge(target);
+          await fs.promises.appendFile(target, line);
+        }
+      })
       .catch((error) =>
         logger.warn("Failed to write compatibility log", error)
       );
+  }
+
+  private static async rotateIfTooLarge(filePath: string) {
+    const stat = await fs.promises.stat(filePath).catch(() => null);
+    if (!stat || stat.size < MAX_LOG_FILE_BYTES) return;
+    await fs.promises.rename(filePath, `${filePath}${ROTATED_LOG_SUFFIX}`);
   }
 
   private static broadcast(entry: CompatLogEntry) {

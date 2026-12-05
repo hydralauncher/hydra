@@ -613,6 +613,35 @@ export class ProtonManager {
       throw new Error(`${version} is already being installed`);
     }
 
+    // Reserve the key before the first await so a second click cannot start
+    // the same install while this one is still resolving the release.
+    const active: ActiveInstall = {
+      abortController: new AbortController(),
+      child: null,
+      progress: {
+        flavor,
+        version,
+        stage: "downloading",
+        downloadedBytes: 0,
+        totalBytes: 0,
+      },
+    };
+    this.activeInstalls.set(key, active);
+
+    try {
+      return await this.runInstall(flavor, version, active);
+    } finally {
+      if (this.activeInstalls.get(key) === active) {
+        this.activeInstalls.delete(key);
+      }
+    }
+  }
+
+  private static async runInstall(
+    flavor: ProtonFlavor,
+    version: string,
+    active: ActiveInstall
+  ): Promise<string> {
     const releases = await this.listReleases(flavor);
     const release = releases.find((candidate) => candidate.version === version);
     if (!release) throw new Error(`Version ${version} not found`);
@@ -636,19 +665,8 @@ export class ProtonManager {
     const archivePath = path.join(tempDir, release.assetName);
     const extractDir = path.join(tempDir, release.version);
 
-    const abortController = new AbortController();
-    const active: ActiveInstall = {
-      abortController,
-      child: null,
-      progress: {
-        flavor,
-        version,
-        stage: "downloading",
-        downloadedBytes: 0,
-        totalBytes: release.size,
-      },
-    };
-    this.activeInstalls.set(key, active);
+    const { abortController } = active;
+    active.progress = { ...active.progress, totalBytes: release.size };
 
     const update = (patch: Partial<ProtonInstallProgress>) => {
       active.progress = { ...active.progress, ...patch };
@@ -709,7 +727,6 @@ export class ProtonManager {
       logger.error("Proton install failed", { flavor, version, error });
       throw error;
     } finally {
-      this.activeInstalls.delete(key);
       await fs.promises
         .rm(tempDir, { recursive: true, force: true })
         .catch(() => undefined);

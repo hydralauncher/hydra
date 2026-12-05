@@ -19,6 +19,7 @@ import { getHeroicWinetricksPaths, getHydraToolsDir } from "./proton-paths";
 const WINETRICKS_URL =
   "https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks";
 const WINETRICKS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const WINESERVER_KILL_TIMEOUT_MS = 15_000;
 
 export interface GameWineContext {
   gameId: string;
@@ -61,6 +62,14 @@ const getProtonWineBinDir = (protonPath: string) => {
 export class WineTools {
   private static readonly catalogCache = new Map<string, WinetricksVerb[]>();
   private static readonly busyPrefixes = new Set<string>();
+  private static pendingWinetricks: Promise<string> | null = null;
+
+  /** umu exits with null when the tool was stopped by a signal (e.g. "Stop Wine processes"). */
+  private static assertToolSucceeded(tool: string, code: number | null) {
+    if (code !== null && code !== 0) {
+      throw new Error(`${tool} exited with code ${code}`);
+    }
+  }
 
   /** Resolves the prefix and Proton build a game's tools should run with. */
   public static async resolveGameContext(
@@ -157,13 +166,14 @@ export class WineTools {
   public static async runWinecfg(shop: GameShop, objectId: string) {
     const context = await this.resolveGameContext(shop, objectId);
     await this.ensurePrefix(context);
-    await Umu.runTool({
+    const code = await Umu.runTool({
       args: ["winecfg"],
       winePrefixPath: context.winePrefixPath,
       protonPath: context.protonPath,
       gameId: context.gameId,
       logSource: "winecfg",
     });
+    this.assertToolSucceeded("winecfg", code);
   }
 
   public static async runExecutable(
@@ -176,7 +186,7 @@ export class WineTools {
     }
     const context = await this.resolveGameContext(shop, objectId);
     await this.ensurePrefix(context);
-    await Umu.runTool({
+    const code = await Umu.runTool({
       args: [executablePath],
       cwd: path.dirname(executablePath),
       winePrefixPath: context.winePrefixPath,
@@ -184,6 +194,7 @@ export class WineTools {
       gameId: context.gameId,
       logSource: "wine-tools",
     });
+    this.assertToolSucceeded(path.basename(executablePath), code);
   }
 
   public static async killWineserver(shop: GameShop, objectId: string) {
@@ -194,13 +205,31 @@ export class WineTools {
     const result = spawnSync(path.join(binDir, "wineserver"), ["-k"], {
       env: { ...process.env, WINEPREFIX: context.winePrefixPath },
       encoding: "utf8",
-      timeout: 15_000,
+      timeout: WINESERVER_KILL_TIMEOUT_MS,
     });
+    // wineserver -k exits with 1 when no server is running for the prefix.
+    if (result.status === 1) {
+      CompatLog.info(
+        "wine-tools",
+        `No Wine processes were running in ${context.winePrefixPath}`,
+        objectId
+      );
+      return;
+    }
+    if (result.error || result.status !== 0) {
+      const reason = result.error
+        ? result.error.message
+        : `wineserver exited with ${result.status ?? `signal ${result.signal}`}`;
+      CompatLog.error(
+        "wine-tools",
+        `Could not stop Wine processes in ${context.winePrefixPath}: ${reason}`,
+        objectId
+      );
+      throw new Error(reason);
+    }
     CompatLog.info(
       "wine-tools",
-      `Stopped all Wine processes in ${context.winePrefixPath}${
-        result.status ? ` (wineserver exit ${result.status})` : ""
-      }`,
+      `Stopped all Wine processes in ${context.winePrefixPath}`,
       objectId
     );
   }
@@ -222,7 +251,16 @@ export class WineTools {
    * Hydra keeps its own copy of winetricks (like Heroic, refreshed weekly),
    * so neither winetricks nor protontricks has to be installed system-wide.
    */
-  public static async ensureWinetricks(): Promise<string> {
+  public static ensureWinetricks(): Promise<string> {
+    // Startup and a tool request can both ask for winetricks; share one
+    // download so they never write the same temporary file at once.
+    this.pendingWinetricks ??= this.refreshWinetricks().finally(() => {
+      this.pendingWinetricks = null;
+    });
+    return this.pendingWinetricks;
+  }
+
+  private static async refreshWinetricks(): Promise<string> {
     const managedPath = getManagedWinetricksPath();
     const managedStat = await fs.promises.stat(managedPath).catch(() => null);
 
@@ -467,7 +505,8 @@ export class WineTools {
         `winetricks exited with code ${code}; check the lines above for the cause`,
         objectId
       );
-      return false;
+      // Throw so the renderer gets { ok: false } instead of reporting "Done".
+      throw new Error(`winetricks exited with code ${code}`);
     });
   }
 

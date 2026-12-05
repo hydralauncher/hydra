@@ -52,6 +52,9 @@ import { WineTools } from "./services/wine-tools";
 import { initializeScreenshots } from "./services/screenshots";
 import { setTrackedGamesRunningListenerErrorReporter } from "./services/game-running-state";
 
+/** Lets the window finish loading before Proton/winetricks downloads start. */
+const LINUX_COMPAT_TOOLS_STARTUP_DELAY_MS = 2500;
+
 const hasMissingSeedFiles = async (download: Download): Promise<boolean> => {
   if (!download.folderName) return false;
 
@@ -137,7 +140,7 @@ export const loadState = async () => {
         .then(() => ProtonManager.ensureDefaultProton())
         .catch(() => undefined);
       void WineTools.ensureWinetricks().catch(() => undefined);
-    }, 2500);
+    }, LINUX_COMPAT_TOOLS_STARTUP_DELAY_MS);
   }
 
   void watchSteamLibraries();

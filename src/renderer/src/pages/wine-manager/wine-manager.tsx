@@ -205,13 +205,22 @@ function WineManagerContent() {
       .catch(() => {
         // No active installs to restore; live progress events still arrive.
       });
+  }, [refreshInstalled]);
+
+  useEffect(() => {
     return window.electron.onProtonInstallProgress((item) => {
       setProgress((previous) => ({
         ...previous,
         [progressKey(item.flavor, item.version)]: item,
       }));
+      // An install started before this page was (re)opened only reports back
+      // through this event, so refresh the lists here when it finishes.
+      if (item.stage === "done") {
+        void refreshInstalled();
+        void refreshWineVersions();
+      }
     });
-  }, [refreshInstalled]);
+  }, [refreshInstalled, refreshWineVersions]);
 
   useEffect(() => {
     setReleases([]);

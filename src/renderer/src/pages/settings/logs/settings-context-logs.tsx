@@ -18,6 +18,7 @@ import "./settings-context-logs.scss";
 /** Same limits as Heroic's LogBox. */
 const MAX_LINES = 1000;
 const REFRESH_MS = 1000;
+const LOG_FILES_REFRESH_MS = 5000;
 
 const GAME_LOG_PATTERN = /^umu-(.+)\.log$/;
 
@@ -137,7 +138,7 @@ export function SettingsContextLogs() {
   useEffect(() => {
     const load = () => window.electron.listLogFiles().then(setFiles);
     void load();
-    const interval = setInterval(load, 5000);
+    const interval = setInterval(load, LOG_FILES_REFRESH_MS);
     return () => clearInterval(interval);
   }, []);
 
