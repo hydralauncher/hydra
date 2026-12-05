@@ -36,6 +36,42 @@ test("starts Hydra without Steam's hooks", () => {
   assert.deepEqual(Object.keys(clean), ["HOME", "STEAM_COMPAT_DATA_PATH"]);
 });
 
+test("keeps the Steam Runtime out of the game's environment", () => {
+  const picked = pickSteamEnv({
+    ...STEAM_ENV,
+    STEAM_RUNTIME: "/steam/ubuntu12_32/steam-runtime",
+    STEAM_RUNTIME_LIBRARY_PATH: "/steam/ubuntu12_32/steam-runtime/lib",
+  });
+  assert.equal(picked.STEAM_RUNTIME, undefined);
+  assert.equal(picked.STEAM_RUNTIME_LIBRARY_PATH, undefined);
+});
+
+test("starts Hydra with the session's own library and binary paths", () => {
+  const clean = stripSteamEnv({
+    HOME: "/home/user",
+    PATH: "/steam/ubuntu12_32/steam-runtime/usr/bin:/usr/bin",
+    SYSTEM_PATH: "/usr/local/bin:/usr/bin",
+    LD_LIBRARY_PATH:
+      "/steam/ubuntu12_32/steam-runtime/pinned_libs_64:/opt/custom/lib",
+    SYSTEM_LD_LIBRARY_PATH: "",
+    STEAM_RUNTIME: "/steam/ubuntu12_32/steam-runtime",
+  });
+  assert.deepEqual(clean, {
+    HOME: "/home/user",
+    PATH: "/usr/local/bin:/usr/bin",
+    LD_LIBRARY_PATH: "/opt/custom/lib",
+  });
+});
+
+test("drops LD_LIBRARY_PATH when only the Steam Runtime set it", () => {
+  const clean = stripSteamEnv({
+    PATH: "/usr/bin",
+    LD_LIBRARY_PATH:
+      "/home/u/.local/share/Steam/ubuntu12_64:/x/steam-runtime/lib",
+  });
+  assert.deepEqual(clean, { PATH: "/usr/bin" });
+});
+
 test("recognises the Steam shortcut deep link", () => {
   assert.ok(
     isSteamLaunchDeepLink("hydralauncher://run?shop=steam&objectId=1&steam=1")

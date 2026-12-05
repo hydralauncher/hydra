@@ -1,10 +1,11 @@
 import { app } from "electron";
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 import { getHydraExecutablePath } from "@main/helpers/hydra-executable-path";
 import { logger } from "@main/services/logger";
+import { startOutsideSteam } from "./start-outside-steam";
 import {
+  STARTED_BY_WAITER_ENV,
   STEAM_LAUNCH_ADDITIONAL_DATA_KEY,
   STEAM_LAUNCH_TOKEN_ARG,
   isProcessAlive,
@@ -16,7 +17,6 @@ import {
   writeSteamLaunchRequest,
 } from "./handoff";
 
-const STARTED_BY_WAITER_ENV = "HYDRA_STARTED_BY_STEAM_WAITER";
 const POLL_INTERVAL_MS = 1_000;
 /** Hydra has to pick the request up (cold start included) within this. */
 const PICKUP_TIMEOUT_MS = 90_000;
@@ -55,25 +55,22 @@ export const runSteamLaunchWaiter = (deepLink: string) => {
   }
 
   if (isOnlyInstance) {
-    // Hydra is not running: start it detached, without Steam's overlay
-    // preload, so closing the game doesn't close Hydra (or vice versa).
+    // Hydra is not running: start it outside Steam's process tree, without
+    // Steam's overlay preload, so closing the game doesn't close Hydra (or
+    // vice versa) and Steam stops tracking the game once it exits.
     app.releaseSingleInstanceLock();
     const args = process.argv
       .slice(1)
       .filter(
         (arg) => arg !== deepLink && !arg.startsWith(STEAM_LAUNCH_TOKEN_ARG)
       );
-    const child = spawn(
-      getHydraExecutablePath(),
-      [...args, deepLink, `${STEAM_LAUNCH_TOKEN_ARG}${token}`],
-      {
-        detached: true,
-        stdio: "ignore",
-        env: { ...stripSteamEnv(process.env), [STARTED_BY_WAITER_ENV]: "1" },
-      }
-    );
-    child.on("error", (error) => log(`Could not start Hydra: ${error}`));
-    child.unref();
+    startOutsideSteam({
+      unitName: `hydra-steam-launch-${token}`,
+      command: getHydraExecutablePath(),
+      args: [...args, deepLink, `${STEAM_LAUNCH_TOKEN_ARG}${token}`],
+      env: { ...stripSteamEnv(process.env), [STARTED_BY_WAITER_ENV]: "1" },
+      log,
+    });
     log("Steam started a game while Hydra was closed; starting Hydra");
   }
 

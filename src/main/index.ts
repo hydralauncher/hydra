@@ -62,6 +62,7 @@ import {
 } from "./services/epic";
 import { removeAppImageLibraryPath } from "./helpers/remove-appimage-library-path";
 import {
+  STARTED_BY_WAITER_ENV,
   STEAM_LAUNCH_ADDITIONAL_DATA_KEY,
   STEAM_LAUNCH_TOKEN_ARG,
   isSteamLaunchDeepLink,
@@ -106,6 +107,10 @@ if (steamLaunchDeepLink) {
     .catch(() => undefined)
     .finally(() => runSteamLaunchWaiter(steamLaunchDeepLink));
 } else {
+  // The marker only guards the start itself: games, Steam (via steam://) or
+  // anything else this Hydra starts must not inherit it, or later Steam
+  // shortcut launches would refuse to start Hydra.
+  delete process.env[STARTED_BY_WAITER_ENV];
   const gotTheLock = app.requestSingleInstanceLock();
   if (!gotTheLock) app.quit();
 }
@@ -279,10 +284,20 @@ const initializeApp = async () => {
   WindowManager.createSystemTray(language || "en");
 
   if (deepLinkArg) {
-    const token = process.argv
-      .find((arg) => arg.startsWith(STEAM_LAUNCH_TOKEN_ARG))
-      ?.slice(STEAM_LAUNCH_TOKEN_ARG.length);
-    handleDeepLinkPath(deepLinkArg, token);
+    const tokenArg = process.argv.find((arg) =>
+      arg.startsWith(STEAM_LAUNCH_TOKEN_ARG)
+    );
+    if (tokenArg) {
+      // A one-time Steam launch: a restart that reuses argv must not start
+      // the game again.
+      process.argv = process.argv.filter(
+        (arg) => arg !== tokenArg && arg !== deepLinkArg
+      );
+    }
+    handleDeepLinkPath(
+      deepLinkArg,
+      tokenArg?.slice(STEAM_LAUNCH_TOKEN_ARG.length)
+    );
   }
 };
 

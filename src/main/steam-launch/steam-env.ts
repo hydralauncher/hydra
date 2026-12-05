@@ -8,6 +8,8 @@
 export const STEAM_LAUNCH_PARAM = "steam";
 export const STEAM_LAUNCH_TOKEN_ARG = "--hydra-steam-launch=";
 export const STEAM_LAUNCH_ADDITIONAL_DATA_KEY = "hydraSteamLaunchToken";
+/** Set on a Hydra that a waiter started, so it can never start another one. */
+export const STARTED_BY_WAITER_ENV = "HYDRA_STARTED_BY_STEAM_WAITER";
 
 // Steam Play variables describe Steam's own compat setup; umu sets its own.
 const EXCLUDED_STEAM_KEYS = new Set([
@@ -21,7 +23,11 @@ const EXCLUDED_STEAM_KEYS = new Set([
 ]);
 
 const isSteamKey = (key: string) =>
-  (/^(Steam|STEAM_)/.test(key) && !EXCLUDED_STEAM_KEYS.has(key)) ||
+  (/^(Steam|STEAM_)/.test(key) &&
+    !EXCLUDED_STEAM_KEYS.has(key) &&
+    // The Steam Runtime's variables belong to Steam's own container, not to
+    // a game Hydra starts (umu brings its own runtime).
+    !key.startsWith("STEAM_RUNTIME")) ||
   key.startsWith("SDL_GAMECONTROLLER") ||
   key === "ENABLE_VK_LAYER_VALVE_steam_overlay_1";
 
@@ -39,12 +45,43 @@ export const pickSteamEnv = (env: NodeJS.ProcessEnv) => {
   return picked;
 };
 
-/** Environment for a Hydra started from Steam: without Steam's game hooks. */
+/**
+ * Steam points these at the Steam Runtime for the processes it starts and
+ * keeps the session's own values in SYSTEM_<name>.
+ */
+const STEAM_RUNTIME_SEARCH_PATHS = ["LD_LIBRARY_PATH", "PATH"] as const;
+const STEAM_RUNTIME_PATH_ENTRY = /steam-runtime|\/ubuntu12_(32|64)(\/|$)/;
+
+const restoreSystemSearchPath = (
+  env: NodeJS.ProcessEnv,
+  key: (typeof STEAM_RUNTIME_SEARCH_PATHS)[number]
+) => {
+  const systemValue = env[`SYSTEM_${key}`];
+  if (systemValue) return systemValue;
+  // No saved value: drop only the Steam Runtime's own entries.
+  const entries = (env[key] ?? "")
+    .split(":")
+    .filter((entry) => entry && !STEAM_RUNTIME_PATH_ENTRY.test(entry));
+  return entries.length ? entries.join(":") : undefined;
+};
+
+/**
+ * Environment for a Hydra started from Steam: without Steam's game hooks or
+ * the Steam Runtime's libraries, which Hydra and every game it starts would
+ * otherwise inherit.
+ */
 export const stripSteamEnv = (env: NodeJS.ProcessEnv) => {
   const clean: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(env)) {
     if (key === "LD_PRELOAD" || isSteamKey(key)) continue;
+    if (key.startsWith("STEAM_RUNTIME")) continue;
     clean[key] = value;
+  }
+  for (const key of STEAM_RUNTIME_SEARCH_PATHS) {
+    const restored = restoreSystemSearchPath(env, key);
+    if (restored === undefined) delete clean[key];
+    else clean[key] = restored;
+    delete clean[`SYSTEM_${key}`];
   }
   return clean;
 };
