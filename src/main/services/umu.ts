@@ -25,6 +25,14 @@ import { EPIC_LINUX_MANAGED_UMU_MAX_BYTES } from "./epic/linux-runtime-constants
 import supervisedRuntimeManifest from "../../shared/epic-linux-runtime-manifest.json";
 export type { UmuProcessHandle } from "./umu-supervised-process";
 import {
+  getDirectoryIdentity,
+  getHeroicProtonDirs,
+  getHydraProtonDir,
+  getSteamCompatibilityToolDirs,
+  getSteamRoots,
+} from "./proton-paths";
+import { CompatLog } from "./compat-log";
+import {
   findFlatpakCompatibilityTools,
   getFlatpakInstallationRoots,
 } from "./flatpak-compatibility-tools";
@@ -136,15 +144,49 @@ const ensureExecutablePermission = (binaryPath: string) => {
   }
 };
 
-const STEAM_ROOT_SEGMENTS = [
-  [".steam", "steam"],
-  [".local", "share", "Steam"],
-  [".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"],
-  [".var", "app", "com.valvesoftware.Steam", "data", "Steam"],
-  ["snap", "steam", "common", ".local", "share", "Steam"],
-];
-
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+
+interface UmuLaunchEnvOptions {
+  gameId?: string | null;
+  winePrefixPath?: string | null;
+  protonPath?: string | null;
+  useMangohud?: boolean;
+}
+
+const buildUmuLaunchEnv = (
+  options?: UmuLaunchEnvOptions
+): Record<string, string> => {
+  const env: Record<string, string> = { PROTON_LOG: "1" };
+  if (options?.gameId) env.GAMEID = `umu-${options.gameId}`;
+  if (options?.winePrefixPath) env.WINEPREFIX = options.winePrefixPath;
+  if (options?.protonPath) env.PROTONPATH = options.protonPath;
+  if (options?.useMangohud) env.MANGOHUD = "1";
+  return env;
+};
+
+const formatLaunchCommand = (
+  env: Record<string, string>,
+  command: string,
+  args: string[]
+) =>
+  [
+    ...Object.entries(env).map(([key, value]) => `${key}=${shellQuote(value)}`),
+    shellQuote(command),
+    ...args.map(shellQuote),
+  ].join(" ");
+
+const describeLaunch = (
+  executablePath: string,
+  options?: { protonPath?: string | null; winePrefixPath?: string | null }
+) => {
+  const proton = options?.protonPath
+    ? path.basename(options.protonPath)
+    : "umu default Proton";
+  const prefix = options?.winePrefixPath
+    ? " (prefix: " + options.winePrefixPath + ")"
+    : "";
+  return `Launching ${path.basename(executablePath)} with ${proton}${prefix}`;
+};
 
 export class Umu {
   private static readonly supervisedFallbacks = new Set<string>();
@@ -195,9 +237,7 @@ export class Umu {
 
   public static async getInstalledProtonVersions(): Promise<ProtonVersion[]> {
     const homePath = SystemPath.getPath("home");
-    const steamRoots = STEAM_ROOT_SEGMENTS.map((segments) =>
-      path.join(homePath, ...segments)
-    );
+    const steamRoots = getSteamRoots(homePath);
     const libraryFolders = await getSteamLibraryFolders().catch(() => []);
 
     const steamCommonPaths = [
@@ -207,9 +247,19 @@ export class Umu {
         )
       ),
     ];
-    const compatibilityToolPaths = [
-      ...steamRoots.map((root) => path.join(root, "compatibilitytools.d")),
-      path.join("/usr", "share", "steam", "compatibilitytools.d"),
+    const compatibilityToolPaths: Array<{
+      path: string;
+      source: NonNullable<ProtonVersion["source"]>;
+    }> = [
+      ...getSteamCompatibilityToolDirs(homePath).map((toolPath) => ({
+        path: toolPath,
+        source: "compatibility_tools" as const,
+      })),
+      ...getHeroicProtonDirs(homePath).map((toolPath) => ({
+        path: toolPath,
+        source: "heroic" as const,
+      })),
+      { path: getHydraProtonDir(), source: "hydra" as const },
     ];
 
     const versions: ProtonVersion[] = [];
@@ -244,7 +294,10 @@ export class Umu {
       }
     }
 
-    for (const compatibilityToolPath of compatibilityToolPaths) {
+    for (const {
+      path: compatibilityToolPath,
+      source,
+    } of compatibilityToolPaths) {
       if (!fs.existsSync(compatibilityToolPath)) {
         continue;
       }
@@ -266,10 +319,15 @@ export class Umu {
 
         const realPath = await fs.promises.realpath(candidatePath);
 
+        const isFlatpakHeroic =
+          source === "heroic" &&
+          compatibilityToolPath.includes("com.heroicgameslauncher.hgl");
         versions.push({
-          name: getVersionName(realPath),
+          name: isFlatpakHeroic
+            ? `${getVersionName(candidatePath)} (Heroic Flatpak)`
+            : getVersionName(candidatePath),
           path: realPath,
-          source: "compatibility_tools",
+          source,
         });
       }
     }
@@ -285,9 +343,13 @@ export class Umu {
 
     const uniqueVersions = new Map<string, ProtonVersion>();
 
-    for (const version of versions) {
-      uniqueVersions.set(version.path, version);
-    }
+    const identities = await Promise.all(
+      versions.map((version) => getDirectoryIdentity(version.path))
+    );
+    versions.forEach((version, index) => {
+      const identity = identities[index];
+      if (!uniqueVersions.has(identity)) uniqueVersions.set(identity, version);
+    });
 
     return Array.from(uniqueVersions.values()).sort((a, b) =>
       a.name.localeCompare(b.name)
@@ -300,7 +362,9 @@ export class Umu {
     gameId?: string | null;
     onStatus?: UmuStatusListener;
   }): Promise<void> {
-    const umuLogPath = getUmuLogPath(options.gameId);
+    const umuLogPath = CompatLog.prepareGameLogFile(
+      getUmuLogPath(options.gameId)
+    );
     const umuBinaryPath = getUmuBinaryPath();
     const pythonPath = getCompatiblePythonPath();
     const command = pythonPath ?? umuBinaryPath;
@@ -320,6 +384,15 @@ export class Umu {
     appendUmuLogHeader(
       umuLogPath,
       `\n[${new Date().toISOString()}] Preparing Wine prefix with umu-run\n`
+    );
+
+    CompatLog.info(
+      "umu",
+      `Preparing Wine prefix at ${options.winePrefixPath} using ${
+        options.protonPath ??
+        "umu default Proton (UMU-Proton, downloaded on first use)"
+      }`,
+      options.gameId
     );
 
     logger.info("Preparing Wine prefix with umu-run", {
@@ -366,6 +439,11 @@ export class Umu {
 
       child.once("error", (error) => {
         setupWatcher.complete();
+        CompatLog.error(
+          "umu",
+          `Could not start umu-run: ${error.message}`,
+          options.gameId
+        );
         finish(() => {
           logger.error("Failed to start umu-run prefix preparation", {
             errorName: error.name,
@@ -392,6 +470,7 @@ export class Umu {
             prefixValid
           );
           if (evaluation.success) {
+            CompatLog.info("umu", "Wine prefix is ready", options.gameId);
             if (evaluation.acceptedNonZeroExit) {
               logger.warn(
                 "umu-run returned a non-zero exit after preparing a valid prefix",
@@ -410,6 +489,11 @@ export class Umu {
           const errorMessage = setup.failureMessage
             ? `${evaluation.errorMessage}: ${setup.failureMessage}`
             : evaluation.errorMessage;
+          CompatLog.error(
+            "umu",
+            `Prefix preparation failed: ${errorMessage} (see ${path.basename(umuLogPath)})`,
+            options.gameId
+          );
           logger.error("umu-run failed to prepare a valid Wine prefix", {
             code,
             signal,
@@ -419,6 +503,90 @@ export class Umu {
           });
           reject(new Error(errorMessage));
         });
+      });
+    });
+  }
+
+  /** Command + args to invoke umu-run (through Python when available). */
+  public static getCommand(args: string[]) {
+    const umuBinaryPath = getUmuBinaryPath();
+    ensureExecutablePermission(umuBinaryPath);
+    const pythonPath = getCompatiblePythonPath();
+    return pythonPath
+      ? { command: pythonPath, args: [umuBinaryPath, ...args] }
+      : { command: umuBinaryPath, args };
+  }
+
+  /**
+   * Runs a Wine tool (winecfg, regedit, an installer…) inside a prefix through
+   * umu-run, streaming its output to the compatibility log. Resolves with the
+   * exit code once the process ends.
+   */
+  public static runTool(options: {
+    args: string[];
+    winePrefixPath: string;
+    protonPath?: string | null;
+    gameId?: string | null;
+    cwd?: string;
+    logSource: "winecfg" | "wine-tools";
+    onSpawn?: (pid: number | undefined) => void;
+  }): Promise<number | null> {
+    const umuBinaryPath = getUmuBinaryPath();
+    const pythonPath = getCompatiblePythonPath();
+    const command = pythonPath ?? umuBinaryPath;
+    const args = pythonPath ? [umuBinaryPath, ...options.args] : options.args;
+    const env = {
+      ...process.env,
+      WINEPREFIX: options.winePrefixPath,
+      GAMEID: options.gameId ? `umu-${options.gameId}` : "umu-default",
+      ...(options.protonPath ? { PROTONPATH: options.protonPath } : {}),
+    };
+
+    ensureExecutablePermission(umuBinaryPath);
+    CompatLog.info(
+      options.logSource,
+      `Running ${options.args.join(" ")} with ${
+        options.protonPath
+          ? path.basename(options.protonPath)
+          : "umu default Proton"
+      } in ${options.winePrefixPath}`,
+      options.gameId
+    );
+
+    return new Promise((resolve, reject) => {
+      const writer = CompatLog.createLineWriter(
+        options.logSource,
+        options.gameId
+      );
+      const child = spawn(command, args, {
+        cwd: options.cwd ?? SystemPath.getPath("home"),
+        env,
+        shell: false,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+
+      child.stdout?.on("data", writer.write);
+      child.stderr?.on("data", writer.write);
+      child.once("spawn", () => options.onSpawn?.(child.pid));
+      child.once("error", (error) => {
+        writer.flush();
+        CompatLog.error(
+          options.logSource,
+          `Could not start umu-run: ${error.message}`,
+          options.gameId
+        );
+        reject(error);
+      });
+      child.once("close", (code, signal) => {
+        writer.flush();
+        const level = code === 0 ? "info" : "warn";
+        CompatLog.add(
+          level,
+          options.logSource,
+          `${options.args[0]} exited (code=${code ?? "null"}${signal ? ", signal=" + signal : ""})`,
+          options.gameId
+        );
+        resolve(code);
       });
     });
   }
@@ -440,7 +608,9 @@ export class Umu {
   ): Promise<number | undefined> {
     const QUICK_EXIT_THRESHOLD_MS = 3000;
     const workingDirectory = path.dirname(executablePath);
-    const umuLogPath = getUmuLogPath(options?.gameId);
+    const umuLogPath = CompatLog.prepareGameLogFile(
+      getUmuLogPath(options?.gameId)
+    );
     const umuBinaryPath = getUmuBinaryPath();
     const pythonPath = getCompatiblePythonPath();
     const executableToSpawn = pythonPath ?? umuBinaryPath;
@@ -458,31 +628,27 @@ export class Umu {
     ensureExecutablePermission(umuBinaryPath);
 
     const launchEnv = {
-      PROTON_LOG: "1",
-      ...(options?.gameId ? { GAMEID: `umu-${options.gameId}` } : {}),
-      ...(options?.winePrefixPath
-        ? { WINEPREFIX: options.winePrefixPath }
-        : {}),
-      ...(options?.protonPath ? { PROTONPATH: options.protonPath } : {}),
-      ...(options?.useMangohud ? { MANGOHUD: "1" } : {}),
+      ...buildUmuLaunchEnv(options),
       ...resolvedLaunchCommand.env,
     };
-
-    const envCommandPart = Object.entries(launchEnv)
-      .map(([key, value]) => `${key}=${shellQuote(value)}`)
-      .join(" ");
-    const argsCommandPart = resolvedLaunchCommand.args
-      .map(shellQuote)
-      .join(" ");
-    const launchCommand = `${envCommandPart} ${shellQuote(resolvedLaunchCommand.command)}${
-      argsCommandPart ? ` ${argsCommandPart}` : ""
-    }`;
+    const launchCommand = formatLaunchCommand(
+      launchEnv,
+      resolvedLaunchCommand.command,
+      resolvedLaunchCommand.args
+    );
 
     const launchHeader =
       `\n[${new Date().toISOString()}] Launching with umu-run\n` +
       `Command: ${launchCommand}\n`;
 
     appendUmuLogHeader(umuLogPath, launchHeader);
+
+    CompatLog.info(
+      "launch",
+      describeLaunch(executablePath, options),
+      options?.gameId
+    );
+    CompatLog.debug("launch", `Command: ${launchCommand}`, options?.gameId);
 
     logger.info("Launching game with umu-run", {
       command: launchCommand,
@@ -526,11 +692,17 @@ export class Umu {
         quickExitThresholdMs: QUICK_EXIT_THRESHOLD_MS,
         onStatus: options?.onStatus,
         wasGameDetected: options?.wasGameDetected,
-        onLateFailure: (failure) =>
+        onLateFailure: (failure) => {
+          CompatLog.error(
+            "launch",
+            `Game process exited unexpectedly: ${failure.message} (see ${path.basename(umuLogPath)})`,
+            options?.gameId
+          );
           logger.error("umu-run failed after the game launch started", {
             ...failure,
             umuLogPath,
-          }),
+          });
+        },
       });
       child.unref();
       return child.pid;
@@ -542,6 +714,11 @@ export class Umu {
       fs.appendFileSync(
         umuLogPath,
         `[${new Date().toISOString()}] ${logLine}\n`
+      );
+      CompatLog.error(
+        "launch",
+        `${logLine} (see ${path.basename(umuLogPath)})`,
+        options?.gameId
       );
       throw error;
     } finally {

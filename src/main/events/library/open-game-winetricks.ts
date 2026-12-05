@@ -1,7 +1,6 @@
-import { spawn } from "node:child_process";
 import { registerEvent } from "../register-event";
 import { gamesSublevel, levelKeys } from "@main/level";
-import { logger, Wine } from "@main/services";
+import { logger, WineTools } from "@main/services";
 import type { GameShop } from "@types";
 
 const openGameWinetricks = async (
@@ -27,35 +26,8 @@ const openGameWinetricks = async (
       return false;
     }
   }
-  const effectivePrefix = Wine.getEffectivePrefixPath(
-    game.winePrefixPath,
-    objectId
-  );
-
-  if (!effectivePrefix) {
-    return false;
-  }
-
   try {
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn("winetricks", {
-        detached: true,
-        stdio: "ignore",
-        shell: false,
-        env: {
-          ...process.env,
-          WINEPREFIX: effectivePrefix,
-        },
-      });
-
-      child.once("spawn", () => {
-        child.unref();
-        resolve();
-      });
-
-      child.once("error", reject);
-    });
-
+    await WineTools.openWinetricksGui(shop, objectId);
     return true;
   } catch (error) {
     logger.error("Failed to launch winetricks", error);

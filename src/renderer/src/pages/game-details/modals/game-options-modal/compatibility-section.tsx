@@ -10,6 +10,7 @@ import {
 import type { LibraryGame, ProtonVersion } from "@types";
 import { FileDirectoryIcon, LinkExternalIcon } from "@primer/octicons-react";
 import { Tooltip } from "react-tooltip";
+import { WineToolsPanel } from "./wine-tools-panel";
 
 interface CompatibilitySettingsSectionProps {
   game: LibraryGame;
@@ -34,6 +35,16 @@ interface CompatibilitySettingsSectionProps {
   onChangeMangohudState: (value: boolean) => Promise<void>;
   onChangeProtonVersion: (value: string) => void;
 }
+
+const getToolTooltipId = (
+  tool: "gamemode" | "mangohud",
+  available: boolean,
+  enabledGlobally: boolean
+) => {
+  if (!available) return `${tool}-unavailable-tooltip`;
+  if (enabledGlobally) return `${tool}-global-enabled-tooltip`;
+  return undefined;
+};
 
 export function CompatibilitySettingsSection({
   game,
@@ -64,17 +75,16 @@ export function CompatibilitySettingsSection({
   const gamemodeToggleDisabled = !gamemodeAvailable || globalAutoRunGamemode;
   const mangohudToggleDisabled = !mangohudAvailable || globalAutoRunMangohud;
 
-  const gamemodeTooltipId = !gamemodeAvailable
-    ? "gamemode-unavailable-tooltip"
-    : globalAutoRunGamemode
-      ? "gamemode-global-enabled-tooltip"
-      : undefined;
-
-  const mangohudTooltipId = !mangohudAvailable
-    ? "mangohud-unavailable-tooltip"
-    : globalAutoRunMangohud
-      ? "mangohud-global-enabled-tooltip"
-      : undefined;
+  const gamemodeTooltipId = getToolTooltipId(
+    "gamemode",
+    gamemodeAvailable,
+    globalAutoRunGamemode
+  );
+  const mangohudTooltipId = getToolTooltipId(
+    "mangohud",
+    mangohudAvailable,
+    globalAutoRunMangohud
+  );
 
   const protonVersionAutoLabel = t("proton_version_auto", {
     ns: ["game_details", "settings"],
@@ -134,30 +144,34 @@ export function CompatibilitySettingsSection({
           }
         />
 
-        <div className="game-options-modal__row">
-          <span
-            className="game-options-modal__tool-button-wrapper"
-            data-tooltip-id="winetricks-unavailable-tooltip"
-            data-tooltip-content={
-              showWinetricksUnavailableTooltip
-                ? t("winetricks_not_available_tooltip")
-                : undefined
-            }
-          >
-            <Button
-              type="button"
-              theme="outline"
-              onClick={onOpenWinetricks}
-              disabled={!winetricksAvailable}
+        {game.shop === "epic" ? (
+          <div className="game-options-modal__row">
+            <span
+              className="game-options-modal__tool-button-wrapper"
+              data-tooltip-id="winetricks-unavailable-tooltip"
+              data-tooltip-content={
+                showWinetricksUnavailableTooltip
+                  ? t("winetricks_not_available_tooltip")
+                  : undefined
+              }
             >
-              {t("open_winetricks")}
-            </Button>
-          </span>
+              <Button
+                type="button"
+                theme="outline"
+                onClick={onOpenWinetricks}
+                disabled={!winetricksAvailable}
+              >
+                {t("open_winetricks")}
+              </Button>
+            </span>
 
-          {showWinetricksUnavailableTooltip && (
-            <Tooltip id="winetricks-unavailable-tooltip" />
-          )}
-        </div>
+            {showWinetricksUnavailableTooltip && (
+              <Tooltip id="winetricks-unavailable-tooltip" />
+            )}
+          </div>
+        ) : (
+          <WineToolsPanel game={game} />
+        )}
       </div>
 
       <div className="game-options-modal__section">

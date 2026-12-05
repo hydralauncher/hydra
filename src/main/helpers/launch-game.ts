@@ -26,6 +26,8 @@ import {
   Wine,
   NativeAddon,
   launchedGamePids,
+  CompatLog,
+  ProtonManager,
   type UmuStatus,
 } from "@main/services";
 import {
@@ -74,9 +76,30 @@ export interface LaunchGameOptions {
 
 const LAUNCH_DELAY_IN_MS = 2_000;
 
+let lastLoggedUmuProgress: string | null = null;
+
+const logUmuStatus = (gameKey: string, status: UmuStatus) => {
+  // gameKey is "<shop>:<objectId>"; logs are keyed by objectId like umu's.
+  const gameId = gameKey.slice(gameKey.indexOf(":") + 1);
+  if (status.type === "progress") {
+    const message = status.message ?? "Preparing compatibility layer…";
+    if (message === lastLoggedUmuProgress) return;
+    lastLoggedUmuProgress = message;
+    CompatLog.info("umu", message, gameId);
+    return;
+  }
+  lastLoggedUmuProgress = null;
+  if (status.type === "failed") {
+    CompatLog.error("umu", status.message, gameId);
+    return;
+  }
+  CompatLog.info("umu", "Compatibility layer ready", gameId);
+};
+
 const createUmuStatusReporter =
   (gameKey: string) =>
   (status: UmuStatus): void => {
+    logUmuStatus(gameKey, status);
     if (status.type === "progress") {
       if (wasGameLauncherGameDetected(gameKey)) return;
       sendGameLauncherStatus(
@@ -281,7 +304,16 @@ const resolveProtonPathForLaunch = async (
     return defaultProtonPath;
   }
 
-  return null;
+  // "Auto": prefer an installed Proton-CachyOS / GE / UMU build over letting
+  // umu download its own copy.
+  const preferred = await ProtonManager.findPreferredInstalled();
+  if (preferred) {
+    CompatLog.info(
+      "launch",
+      `No Proton selected, using ${path.basename(preferred)} (auto)`
+    );
+  }
+  return preferred;
 };
 
 interface CloudSavePrefixPreparationResult {

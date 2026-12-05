@@ -1,0 +1,119 @@
+@use "../../../scss/globals.scss";
+
+.logs-panel {
+  &__intro {
+    h3 {
+      margin: 0 0 4px;
+      font-size: globals.$body-font-size;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0;
+      color: globals.$subtle-color;
+      font-size: globals.$small-font-size;
+      line-height: 1.5;
+    }
+  }
+
+  &__wrapper {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: globals.$spacing-unit;
+    min-height: 0;
+  }
+
+  &__buttongroup {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+
+  &__button {
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: globals.$subtle-color;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      color: globals.$muted-color;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    &--chosen {
+      color: globals.$muted-color;
+      border-color: rgba(globals.$brand-teal, 0.5);
+      background: rgba(globals.$brand-teal, 0.1);
+    }
+  }
+
+  &__hint {
+    grid-column: 2;
+    color: globals.$warning-color;
+    font-size: globals.$small-font-size;
+  }
+
+  &__box-wrapper {
+    position: relative;
+    min-width: 0;
+  }
+
+  &__jump {
+    position: absolute;
+    top: globals.$spacing-unit;
+    right: calc(globals.$spacing-unit * 2);
+    z-index: 1;
+    display: inline-flex;
+    padding: 6px;
+    border: 1px solid globals.$border-color;
+    border-radius: 6px;
+    background: globals.$background-color;
+    color: globals.$body-color;
+    cursor: pointer;
+  }
+
+  &__box {
+    height: 60vh;
+    overflow: auto;
+    padding: globals.$spacing-unit;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background: globals.$dark-background-color;
+    font-family: ui-monospace, "JetBrains Mono", "Fira Code", monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    user-select: text;
+
+    &--loading {
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__line {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: globals.$body-color;
+
+    &--warning {
+      color: globals.$warning-color;
+    }
+
+    &--error {
+      color: #fb7185;
+    }
+  }
+
+  &__footer {
+    display: flex;
+    gap: globals.$spacing-unit;
+  }
+}

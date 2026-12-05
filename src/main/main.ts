@@ -47,8 +47,13 @@ import { migrateEmulatorCloudSaveDefaults } from "./services/cloud-save/automati
 import { watchSteamLibraries } from "./services/steam-integration/steam-install-watcher";
 import { migrateGameVisibilityFields } from "./services/library-sync/game-visibility-migration";
 import { UmuUpdater } from "./services/umu-updater";
+import { ProtonManager } from "./services/proton-manager";
+import { WineTools } from "./services/wine-tools";
 import { initializeScreenshots } from "./services/screenshots";
 import { setTrackedGamesRunningListenerErrorReporter } from "./services/game-running-state";
+
+/** Lets the window finish loading before Proton/winetricks downloads start. */
+const LINUX_COMPAT_TOOLS_STARTUP_DELAY_MS = 2500;
 
 const hasMissingSeedFiles = async (download: Download): Promise<boolean> => {
   if (!download.folderName) return false;
@@ -127,6 +132,15 @@ export const loadState = async () => {
   if (process.platform === "linux") {
     DeckyPlugin.checkAndUpdateIfOutdated();
     void UmuUpdater.checkForUpdates();
+    // Like Heroic: refresh winetricks and download Proton-CachyOS-latest as
+    // the default when no Proton build exists yet.
+    setTimeout(() => {
+      void ProtonManager.cleanupTemporaryFiles()
+        .catch(() => undefined)
+        .then(() => ProtonManager.ensureDefaultProton())
+        .catch(() => undefined);
+      void WineTools.ensureWinetricks().catch(() => undefined);
+    }, LINUX_COMPAT_TOOLS_STARTUP_DELAY_MS);
   }
 
   void watchSteamLibraries();

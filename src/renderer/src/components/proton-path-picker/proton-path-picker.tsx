@@ -21,6 +21,9 @@ const getProtonSourceDescription = (
   steamSourceDescription: string,
   compatibilityToolsSourceDescription: string
 ) => {
+  if (source === "heroic") return "Installed by Heroic Games Launcher";
+  if (source === "hydra") return "Installed by Hydra";
+
   if (
     source === "compatibility_tools" ||
     versionPath.includes("compatibilitytools.d")

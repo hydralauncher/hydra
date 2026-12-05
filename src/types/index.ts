@@ -61,7 +61,7 @@ export interface DownloadSource {
 export interface ProtonVersion {
   name: string;
   path: string;
-  source?: "steam" | "compatibility_tools" | "unknown";
+  source?: "steam" | "compatibility_tools" | "heroic" | "hydra" | "unknown";
 }
 
 export interface CatalogueImageVariants {
@@ -1160,6 +1160,7 @@ export * from "./download.types";
 export * from "./ludusavi.types";
 export * from "./how-long-to-beat.types";
 export * from "./level.types";
+export * from "./proton-manager.types";
 export * from "./theme.types";
 export * from "./emulator.types";
 export * from "./retroarch.types";

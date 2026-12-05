@@ -51,6 +51,16 @@ import type {
   DownloadSource,
   LocalNotification,
   ProtonVersion,
+  ProtonFlavor,
+  ProtonRelease,
+  ProtonInstallProgress,
+  ProtonManagerState,
+  InstalledProtonTool,
+  CompatLogEntry,
+  LogFileInfo,
+  LogFileChunk,
+  WinetricksCatalog,
+  ToolResult,
   CreateSteamShortcutOptions,
   TorrentFilesResponse,
   DownloadLayoutState,
@@ -571,6 +581,70 @@ declare global {
     ) => Promise<string | null>;
     openGameInstallerPath: (shop: GameShop, objectId: string) => Promise<void>;
     openGameWinetricks: (shop: GameShop, objectId: string) => Promise<boolean>;
+    /* Proton manager */
+    getProtonManagerState: () => Promise<ProtonManagerState>;
+    listInstalledProtonTools: () => Promise<InstalledProtonTool[]>;
+    listProtonReleases: (
+      flavor: ProtonFlavor,
+      force?: boolean
+    ) => Promise<ToolResult<ProtonRelease[]>>;
+    installProtonRelease: (
+      flavor: ProtonFlavor,
+      tag: string
+    ) => Promise<ToolResult<string>>;
+    cancelProtonInstall: (
+      flavor: ProtonFlavor,
+      tag: string
+    ) => Promise<boolean>;
+    getActiveProtonInstalls: () => Promise<ProtonInstallProgress[]>;
+    removeProtonTool: (locationPath: string) => Promise<ToolResult<void>>;
+    openProtonFolder: (folderPath: string) => Promise<boolean>;
+    onProtonInstallProgress: (
+      cb: (progress: ProtonInstallProgress) => void
+    ) => () => Electron.IpcRenderer;
+    /* Per-game Wine tools */
+    runGameWinecfg: (
+      shop: GameShop,
+      objectId: string
+    ) => Promise<ToolResult<void>>;
+    getGameWinetricksCatalog: (
+      shop: GameShop,
+      objectId: string
+    ) => Promise<ToolResult<WinetricksCatalog>>;
+    installGameWinetricksVerbs: (
+      shop: GameShop,
+      objectId: string,
+      verbs: string[]
+    ) => Promise<ToolResult<boolean>>;
+    openGameWinetricksGui: (
+      shop: GameShop,
+      objectId: string
+    ) => Promise<ToolResult<void>>;
+    runExecutableInGamePrefix: (
+      shop: GameShop,
+      objectId: string,
+      executablePath: string
+    ) => Promise<ToolResult<void>>;
+    killGameWineserver: (
+      shop: GameShop,
+      objectId: string
+    ) => Promise<ToolResult<void>>;
+    openGameWinePrefixFolder: (
+      shop: GameShop,
+      objectId: string
+    ) => Promise<ToolResult<void>>;
+    /* Logs */
+    getCompatLogEntries: () => Promise<CompatLogEntry[]>;
+    clearCompatLogEntries: () => Promise<boolean>;
+    listLogFiles: () => Promise<LogFileInfo[]>;
+    readLogFile: (
+      name: string,
+      offset?: number | null
+    ) => Promise<LogFileChunk>;
+    openLogsFolder: () => Promise<boolean>;
+    onCompatLog: (
+      cb: (entry: CompatLogEntry) => void
+    ) => () => Electron.IpcRenderer;
     openGameExecutablePath: (shop: GameShop, objectId: string) => Promise<void>;
     getGameSaveFolder: (
       shop: GameShop,
