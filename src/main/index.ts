@@ -61,6 +61,14 @@ import {
   resumeEpicPlaytime,
 } from "./services/epic";
 import { removeAppImageLibraryPath } from "./helpers/remove-appimage-library-path";
+import {
+  STEAM_LAUNCH_ADDITIONAL_DATA_KEY,
+  STEAM_LAUNCH_TOKEN_ARG,
+  isSteamLaunchDeepLink,
+  isValidSteamLaunchToken,
+} from "./steam-launch/handoff";
+import { runSteamLaunchWaiter } from "./steam-launch/waiter";
+import { startSteamLaunchSession } from "./steam-launch/session";
 
 if (process.platform === "linux") removeAppImageLibraryPath();
 
@@ -78,8 +86,29 @@ autoUpdater.setFeedURL({
 
 autoUpdater.logger = logger;
 
-const gotTheLock = app.requestSingleInstanceLock();
-if (!gotTheLock) app.quit();
+// A Steam shortcut started this process: hand the launch to Hydra and stay
+// alive until the game closes, instead of becoming a second Hydra.
+// A Hydra the waiter started carries the token: it is the real Hydra.
+const isStartedForSteamLaunch = process.argv.some((arg) =>
+  arg.startsWith(STEAM_LAUNCH_TOKEN_ARG)
+);
+const steamLaunchDeepLink =
+  process.platform === "linux" && !isStartedForSteamLaunch
+    ? process.argv.find((arg) => isSteamLaunchDeepLink(arg))
+    : undefined;
+const isSteamLaunchWaiter = Boolean(steamLaunchDeepLink);
+
+if (steamLaunchDeepLink) {
+  // Loading the app opened the library database; release it first, or the
+  // Hydra this process may start could not open it.
+  void db
+    .close()
+    .catch(() => undefined)
+    .finally(() => runSteamLaunchWaiter(steamLaunchDeepLink));
+} else {
+  const gotTheLock = app.requestSingleInstanceLock();
+  if (!gotTheLock) app.quit();
+}
 
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("ozone-platform-hint", "auto");
@@ -124,6 +153,7 @@ if (process.defaultApp) {
 }
 
 const initializeApp = async () => {
+  if (isSteamLaunchWaiter) return;
   refreshPortableShortcutLauncher();
   electronApp.setAppUserModelId("gg.hydralauncher.hydra");
 
@@ -249,7 +279,10 @@ const initializeApp = async () => {
   WindowManager.createSystemTray(language || "en");
 
   if (deepLinkArg) {
-    handleDeepLinkPath(deepLinkArg);
+    const token = process.argv
+      .find((arg) => arg.startsWith(STEAM_LAUNCH_TOKEN_ARG))
+      ?.slice(STEAM_LAUNCH_TOKEN_ARG.length);
+    handleDeepLinkPath(deepLinkArg, token);
   }
 };
 
@@ -290,7 +323,11 @@ const isBackgroundDeepLink = (
   }
 };
 
-const handleRunGame = async (shop: GameShop, objectId: string) => {
+const handleRunGame = async (
+  shop: GameShop,
+  objectId: string,
+  fromSteam = false
+) => {
   const gameKey = levelKeys.game(shop, objectId);
   const game = await gamesSublevel.get(gameKey);
 
@@ -304,8 +341,9 @@ const handleRunGame = async (shop: GameShop, objectId: string) => {
     { valueEncoding: "json" }
   );
 
-  // Only open main window if setting is disabled
-  if (!userPreferences?.hideToTrayOnGameStart) {
+  // Only open main window if setting is disabled. Steam launches stay in the
+  // background like Heroic's --no-gui.
+  if (!fromSteam && !userPreferences?.hideToTrayOnGameStart) {
     WindowManager.createMainWindow();
   }
 
@@ -340,7 +378,27 @@ const handleRunGame = async (shop: GameShop, objectId: string) => {
   });
 };
 
-const handleDeepLinkPath = (uri?: string) => {
+const handleRunDeepLink = (url: URL, steamLaunchToken?: unknown) => {
+  const shop = url.searchParams.get("shop") as GameShop | null;
+  const objectId = url.searchParams.get("objectId");
+  if (!shop || !objectId) return;
+
+  if (isValidSteamLaunchToken(steamLaunchToken)) {
+    void startSteamLaunchSession(steamLaunchToken, shop, objectId, () =>
+      handleRunGame(shop, objectId, true)
+    ).catch((error) => {
+      logger.error("Failed to launch game from Steam", error);
+    });
+    return;
+  }
+
+  void handleRunGame(shop, objectId).catch((error) => {
+    logger.error("Failed to launch game from deep link", error);
+    WindowManager.createMainWindow();
+  });
+};
+
+const handleDeepLinkPath = (uri?: string, steamLaunchToken?: unknown) => {
   if (!uri) return;
 
   try {
@@ -352,16 +410,7 @@ const handleDeepLinkPath = (uri?: string) => {
     }
 
     if (url.host === "run") {
-      const shop = url.searchParams.get("shop") as GameShop | null;
-      const objectId = url.searchParams.get("objectId");
-
-      if (shop && objectId) {
-        void handleRunGame(shop, objectId).catch((error) => {
-          logger.error("Failed to launch game from deep link", error);
-          WindowManager.createMainWindow();
-        });
-      }
-
+      handleRunDeepLink(url, steamLaunchToken);
       return;
     }
 
@@ -412,7 +461,7 @@ const handleDeepLinkPath = (uri?: string) => {
   }
 };
 
-app.on("second-instance", (_event, commandLine) => {
+app.on("second-instance", (_event, commandLine, _cwd, additionalData) => {
   const deepLink = commandLine.find((arg) =>
     arg.startsWith("hydralauncher://")
   );
@@ -433,7 +482,12 @@ app.on("second-instance", (_event, commandLine) => {
     }
   }
 
-  handleDeepLinkPath(deepLink);
+  handleDeepLinkPath(
+    deepLink,
+    (additionalData as Record<string, unknown> | undefined)?.[
+      STEAM_LAUNCH_ADDITIONAL_DATA_KEY
+    ]
+  );
 });
 
 app.on("open-url", (_event, url) => {
@@ -459,6 +513,7 @@ let canAppBeClosed = false;
 let isAppClosing = false;
 
 app.on("before-quit", async (e) => {
+  if (isSteamLaunchWaiter) return;
   if (!canAppBeClosed) {
     e.preventDefault();
     if (isAppClosing) return;

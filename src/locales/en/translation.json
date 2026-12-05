@@ -1188,7 +1188,16 @@
     "epic_retry": "Try again",
     "review_played_with": "Played with {{name}}",
     "ps4_pkg_keys_unavailable": "Connect to the internet to extract a PKG for the first time.",
-    "ps4_update_game_running": "Close the game before applying the update."
+    "ps4_update_game_running": "Close the game before applying the update.",
+    "steam_shortcut_linux_title": "Steam",
+    "steam_shortcut_linux_description": "Steam shortcuts start the game through Hydra, so Steam and Hydra use the same Wine prefix, Proton build and saves.",
+    "steam_shortcut_through_hydra": "The Steam shortcut starts the game through Hydra. Both use the same prefix.",
+    "steam_shortcut_direct_exe": "The Steam shortcut starts the game's .exe directly, so Steam runs it in its own Wine prefix with separate saves.",
+    "steam_shortcut_convert": "Start through Hydra",
+    "steam_shortcut_convert_again": "Update shortcut",
+    "steam_shortcut_updated": "Steam shortcut updated",
+    "steam_shortcut_forced_tool_running": "Steam is set to run this shortcut with \"{{tool}}\". In Steam, open the shortcut's Properties → Compatibility and turn off \"Force the use of a specific Steam Play compatibility tool\", or close Steam and update the shortcut here again.",
+    "steam_shortcut_forced_tool": "Steam is set to run this shortcut with \"{{tool}}\". Update the shortcut again to turn that off."
   },
   "activation": {
     "title": "Activate Hydra",

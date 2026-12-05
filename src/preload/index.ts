@@ -1404,6 +1404,10 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("deleteSteamShortcut", shop, objectId),
   checkSteamShortcut: (shop: GameShop, objectId: string) =>
     ipcRenderer.invoke("checkSteamShortcut", shop, objectId),
+  getSteamShortcutLinuxStatus: (shop: GameShop, objectId: string) =>
+    ipcRenderer.invoke("getSteamShortcutLinuxStatus", shop, objectId),
+  convertSteamShortcutToHydra: (shop: GameShop, objectId: string) =>
+    ipcRenderer.invoke("convertSteamShortcutToHydra", shop, objectId),
   getGamesRunning: () => ipcRenderer.invoke("getGamesRunning"),
   onGamesRunning: (
     cb: (

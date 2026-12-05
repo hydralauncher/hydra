@@ -26,6 +26,8 @@ import {
   Wine,
   NativeAddon,
   launchedGamePids,
+  getLaunchEnvOverride,
+  assertLaunchNotCancelled,
   type UmuStatus,
 } from "@main/services";
 import {
@@ -121,7 +123,8 @@ const launchNatively = (
   launchOptions?: string | null,
   useMangohud = false,
   useGamemode = false,
-  shortcut: ExecutableShortcut | null = null
+  shortcut: ExecutableShortcut | null = null,
+  extraEnv: Record<string, string> = {}
 ): number | null => {
   const workingDirectory =
     shortcut?.workingDirectory ?? path.dirname(executablePath);
@@ -186,6 +189,7 @@ const launchNatively = (
       cwd: workingDirectory,
       env: {
         ...process.env,
+        ...extraEnv,
         ...resolvedLaunchCommand.env,
       },
     }
@@ -205,7 +209,8 @@ const launchWithWine = async (
   launchOptions?: string | null,
   useMangohud = false,
   useGamemode = false,
-  winePrefixPath?: string | null
+  winePrefixPath?: string | null,
+  extraEnv: Record<string, string> = {}
 ): Promise<boolean> => {
   const workingDirectory = path.dirname(executablePath);
   const resolvedLaunchCommand = resolveLaunchCommand({
@@ -229,6 +234,7 @@ const launchWithWine = async (
         cwd: workingDirectory,
         env: {
           ...process.env,
+          ...extraEnv,
           ...(winePrefixPath ? { WINEPREFIX: winePrefixPath } : {}),
           ...resolvedLaunchCommand.env,
         },
@@ -464,6 +470,7 @@ const launchWindowsBinaryOnLinux = async (
       useMangohud,
       onStatus: reportUmuStatus,
       wasGameDetected: () => wasGameLauncherGameDetected(gameKey),
+      extraEnv: getLaunchEnvOverride(gameKey),
     });
     if (pid !== undefined) launchedGamePids.set(gameKey, pid);
     PowerSaveBlockerManager.markCompatibilityLaunchStarted(gameKey);
@@ -475,12 +482,14 @@ const launchWindowsBinaryOnLinux = async (
     }
   }
 
+  assertLaunchNotCancelled(gameKey);
   const launchedWithWine = await launchWithWine(
     parsedPath,
     launchOptions,
     useMangohud,
     useGamemode,
-    winePrefixPath
+    winePrefixPath,
+    getLaunchEnvOverride(gameKey)
   );
 
   if (launchedWithWine) {
@@ -627,6 +636,8 @@ const launchResolvedGame = async (
   useGamemode: boolean,
   shortcut: ExecutableShortcut | null = null
 ) => {
+  // Steam may have stopped the game while saves or the prefix were prepared.
+  assertLaunchNotCancelled(gameKey);
   if (process.platform !== "linux") {
     return launchNatively(
       parsedPath,
@@ -660,7 +671,9 @@ const launchResolvedGame = async (
     parsedPath,
     launchOptions,
     useMangohud,
-    useGamemode
+    useGamemode,
+    null,
+    getLaunchEnvOverride(gameKey)
   );
   if (pid !== null) launchedGamePids.set(gameKey, pid);
   return pid;
@@ -935,6 +948,7 @@ const launchGameWithCloudSaveChecks = async (
         await runCommonRedistPreflight(shop, objectId);
         let pid: number;
         try {
+          assertLaunchNotCancelled(gameKey);
           await markManagedEpicLaunched(prepared.session);
           getEpicCloudSaveService().assertSessionCurrent(prepared.session);
           if (prepared.linuxContext) {
@@ -946,6 +960,7 @@ const launchGameWithCloudSaveChecks = async (
                 useGamemode,
                 useMangohud,
                 onStatus: createUmuStatusReporter(gameKey),
+                extraEnv: getLaunchEnvOverride(gameKey),
               }
             );
             pid = handle.pid;

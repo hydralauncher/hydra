@@ -7,6 +7,7 @@ export * from "./download-layout-state";
 export * from "./download-orchestrator";
 export * from "./process-watcher";
 export * from "./launched-game-pids";
+export * from "./launch-env-overrides";
 export * from "./main-loop";
 export * from "./hydra-api";
 export * from "./friends-snapshot";

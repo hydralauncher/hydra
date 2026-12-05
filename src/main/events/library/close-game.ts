@@ -133,4 +133,12 @@ const closeGame = async (
   }
 };
 
+/** Same as the closeGame IPC event, for callers inside the main process. */
+export const closeGameProcess = (shop: GameShop, objectId: string) =>
+  closeGame(
+    undefined as unknown as Electron.IpcMainInvokeEvent,
+    shop,
+    objectId
+  );
+
 registerEvent("closeGame", closeGame);

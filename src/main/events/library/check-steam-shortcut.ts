@@ -1,4 +1,5 @@
 import { registerEvent } from "../register-event";
+import { isHydraSteamShortcut } from "@main/services/steam-shortcut-linux";
 import type { Game, GameShop, SteamShortcut } from "@types";
 import { gamesSublevel, levelKeys } from "@main/level";
 import { getSteamShortcuts, getSteamUsersIds, logger } from "@main/services";
@@ -32,7 +33,9 @@ const matchesGameFallback = (game: Game, shortcut: SteamShortcut) => {
   }
 
   return (
-    (game.executablePath && shortcut.Exe === game.executablePath) ||
+    isHydraSteamShortcut(shortcut, game) ||
+    (game.executablePath &&
+      shortcut.Exe.replace(/^"(.*)"$/, "$1") === game.executablePath) ||
     shortcut.appname === game.title
   );
 };
