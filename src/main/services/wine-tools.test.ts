@@ -44,8 +44,12 @@ interface FixtureOptions {
   platform?: NodeJS.Platform;
   toolExitCode?: number | null;
   children?: ChildBehaviour[];
-  wineserverStatus?: number | null;
   epicManaged?: boolean;
+  /** undefined: the game has its own Proton build; null: "Auto". */
+  gameProtonPath?: null;
+  /** What "Auto" resolves to (null: umu's own Proton). */
+  autoProtonPath?: string | null;
+  umuDefaultPath?: string | null;
 }
 
 const createFixture = async (options: FixtureOptions = {}) => {
@@ -86,7 +90,7 @@ const createFixture = async (options: FixtureOptions = {}) => {
       gamesSublevel: {
         get: async () => ({
           winePrefixPath,
-          protonPath,
+          protonPath: options.gameProtonPath === null ? null : protonPath,
           ...(options.epicManaged ? { epicInstallation: {} } : {}),
         }),
       },
@@ -120,7 +124,13 @@ const createFixture = async (options: FixtureOptions = {}) => {
       },
     },
     "./proton-manager": {
-      ProtonManager: { findPreferredInstalled: async () => null },
+      ProtonManager: {
+        resolveAutoProton: async () => options.autoProtonPath ?? null,
+        findUmuDefaultInstalled: async () =>
+          options.umuDefaultPath === undefined
+            ? protonPath
+            : options.umuDefaultPath,
+      },
     },
     "./proton-paths": {
       getHeroicWinetricksPaths: () => [],
@@ -148,13 +158,8 @@ const createFixture = async (options: FixtureOptions = {}) => {
           }
           child.emit("close", behaviour.exitCode);
         });
-        return child;
+        return Object.assign(child, { kill: () => true });
       },
-      spawnSync: () => ({
-        status:
-          options.wineserverStatus === undefined ? 0 : options.wineserverStatus,
-        signal: null,
-      }),
     },
   };
 
@@ -366,9 +371,21 @@ describe("WineTools.getWinetricksCatalog", () => {
 });
 
 describe("WineTools.killWineserver", () => {
+  it("runs the build's wineserver -k without blocking", async () => {
+    const f = await createFixture();
+
+    await f.WineTools.killWineserver(SHOP, OBJECT_ID);
+    assert.equal(
+      f.spawns[0].command,
+      path.join(f.protonPath, "files", "bin", "wineserver")
+    );
+    assert.deepEqual(f.spawns[0].args, ["-k"]);
+    assert.equal(f.spawns[0].env.WINEPREFIX, f.winePrefixPath);
+  });
+
   it("treats 'no wineserver running' as success", async () => {
     const f = await createFixture({
-      wineserverStatus: WINESERVER_NOT_RUNNING_STATUS,
+      children: [{ exitCode: WINESERVER_NOT_RUNNING_STATUS }],
     });
 
     await f.WineTools.killWineserver(SHOP, OBJECT_ID);
@@ -379,12 +396,81 @@ describe("WineTools.killWineserver", () => {
 
   it("fails on any other wineserver error", async () => {
     const f = await createFixture({
-      wineserverStatus: WINESERVER_FAILURE_STATUS,
+      children: [{ exitCode: WINESERVER_FAILURE_STATUS }],
     });
 
     await assert.rejects(
       f.WineTools.killWineserver(SHOP, OBJECT_ID),
       /wineserver exited with 2/
     );
+  });
+
+  it("uses umu's own Proton for a prefix that runs on it", async () => {
+    const f = await createFixture({ gameProtonPath: null });
+
+    await f.WineTools.killWineserver(SHOP, OBJECT_ID);
+    assert.equal(
+      f.spawns[0].command,
+      path.join(f.protonPath, "files", "bin", "wineserver")
+    );
+  });
+
+  it("has nothing to stop when umu never installed its Proton", async () => {
+    const f = await createFixture({
+      gameProtonPath: null,
+      umuDefaultPath: null,
+    });
+
+    await f.WineTools.killWineserver(SHOP, OBJECT_ID);
+    assert.equal(f.spawns.length, 0);
+  });
+});
+
+describe('WineTools with "Auto" Proton', () => {
+  it("runs tools with the same build a launch would pick", async () => {
+    const f = await createFixture({
+      gameProtonPath: null,
+      autoProtonPath: "/proton/GE-Proton10-4",
+    });
+
+    await f.WineTools.runWinecfg(SHOP, OBJECT_ID);
+    assert.equal(
+      (f.toolRuns[0] as { protonPath?: string | null }).protonPath,
+      "/proton/GE-Proton10-4"
+    );
+  });
+
+  it("lets umu pick its own Proton for winetricks", async () => {
+    const f = await createFixture({ gameProtonPath: null });
+
+    await f.WineTools.installWinetricksVerbs(SHOP, OBJECT_ID, ["vcrun2022"]);
+    assert.equal(f.spawns[0].command, UMU_COMMAND);
+    assert.deepEqual(f.spawns[0].args, ["winetricks", "vcrun2022"]);
+    assert.equal(f.spawns[0].env.PROTONPATH, undefined);
+  });
+});
+
+describe("WineTools.ensureWinetricks", () => {
+  it("rejects a download that doesn't match the pinned release", async () => {
+    const f = await createFixture();
+    const originalFetch = globalThis.fetch;
+    let requestedUrl = "";
+    globalThis.fetch = (async (url: string) => {
+      requestedUrl = url;
+      return new Response("#!/bin/sh\necho tampered\n");
+    }) as typeof fetch;
+
+    try {
+      const used = await f.WineTools.ensureWinetricks();
+      assert.match(requestedUrl, /\/winetricks\/\d{8}\/src\/winetricks$/);
+      assert.equal(used, "/usr/bin/winetricks");
+      assert.ok(
+        f.compatLog.some((entry) =>
+          entry.message.includes("Checksum verification failed")
+        )
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

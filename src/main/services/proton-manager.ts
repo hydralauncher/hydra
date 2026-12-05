@@ -52,11 +52,14 @@ export const PROTON_FLAVORS: Record<ProtonFlavor, FlavorDefinition> = {
   },
 };
 
-export const DEFAULT_PROTON_FLAVOR: ProtonFlavor = "proton-cachyos";
-
 const RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
 const PROGRESS_THROTTLE_MS = 250;
 const TEMP_PREFIX = ".hydra-proton-tmp-";
+/**
+ * Written into a Wine prefix when "Auto" picked an installed build to create
+ * it, so later launches and the Wine tools keep using that same build.
+ */
+const AUTO_PROTON_MARKER = ".hydra-auto-proton";
 
 interface GithubAsset {
   name: string;
@@ -428,19 +431,64 @@ export class ProtonManager {
       const matches = installed.filter(
         (tool) => pattern.test(tool.name) || pattern.test(tool.internalName)
       );
-      if (!matches.length) continue;
-
-      const withTimes = await Promise.all(
-        matches.map(async (tool) => ({
-          tool,
-          mtime:
-            (await fs.promises.stat(tool.path).catch(() => null))?.mtimeMs ?? 0,
-        }))
-      );
-      withTimes.sort((a, b) => b.mtime - a.mtime);
-      return withTimes[0].tool.path;
+      if (matches.length) return this.pickNewest(matches);
     }
     return null;
+  }
+
+  /**
+   * What "Auto" (no Proton chosen for the game or as the default) runs a
+   * prefix with. A new prefix gets the preferred installed build, recorded
+   * in the prefix when `remember` is set. A prefix that already exists
+   * without that record was made by umu's own Proton, which it keeps (null),
+   * so installing a build never switches existing games to it.
+   */
+  public static async resolveAutoProton(
+    winePrefixPath: string | null,
+    options: { remember?: boolean } = {}
+  ): Promise<string | null> {
+    if (!winePrefixPath) return this.findPreferredInstalled();
+
+    const markerPath = path.join(winePrefixPath, AUTO_PROTON_MARKER);
+    const recorded = (
+      await fs.promises.readFile(markerPath, "utf8").catch(() => "")
+    ).trim();
+    if (recorded && isValidProtonDirectory(recorded)) return recorded;
+
+    if (fs.existsSync(path.join(winePrefixPath, "drive_c"))) return null;
+
+    const preferred = await this.findPreferredInstalled();
+    if (preferred && options.remember) {
+      await fs.promises
+        .mkdir(winePrefixPath, { recursive: true })
+        .then(() => fs.promises.writeFile(markerPath, `${preferred}\n`))
+        .catch((error) =>
+          logger.warn("Could not record the Auto Proton build", error)
+        );
+    }
+    return preferred;
+  }
+
+  /** Newest installed UMU-Proton: the build umu-run uses by default. */
+  public static async findUmuDefaultInstalled(): Promise<string | null> {
+    const installed = await this.listInstalled().catch(() => []);
+    const umuBuilds = installed.filter((tool) =>
+      /umu/i.test(`${tool.name} ${tool.internalName}`)
+    );
+    return this.pickNewest(umuBuilds);
+  }
+
+  private static async pickNewest(tools: InstalledProtonTool[]) {
+    if (!tools.length) return null;
+    const withTimes = await Promise.all(
+      tools.map(async (tool) => ({
+        tool,
+        mtime:
+          (await fs.promises.stat(tool.path).catch(() => null))?.mtimeMs ?? 0,
+      }))
+    );
+    withTimes.sort((a, b) => b.mtime - a.mtime);
+    return withTimes[0].tool.path;
   }
 
   private static async fetchReleases(
@@ -684,7 +732,18 @@ export class ProtonManager {
     const finalPath = isUpdate
       ? release.installedLocation!
       : path.join(installDir, release.version);
+    if (isUpdate) {
+      // Updated in place only where Hydra may write (never a system build),
+      // and never while a game still runs from the old files.
+      if (!this.getManagedDirs().some((dir) => isInside(dir, finalPath))) {
+        throw new Error(`${finalPath} is not managed by Hydra`);
+      }
+      await this.assertNotInUse(finalPath);
+    }
     await fs.promises.mkdir(installDir, { recursive: true });
+    await fs.promises.access(installDir, fs.constants.W_OK).catch(() => {
+      throw new Error(`${installDir} is not writable`);
+    });
 
     const tempDir = await fs.promises.mkdtemp(
       path.join(installDir, TEMP_PREFIX)
@@ -727,6 +786,7 @@ export class ProtonManager {
         throw new Error("The archive does not contain a valid Proton build");
       }
 
+      if (isUpdate) await this.assertNotInUse(finalPath);
       await moveIntoPlace(extractDir, finalPath, isUpdate);
 
       update({ stage: "done", downloadedBytes: release.size });
@@ -784,66 +844,6 @@ export class ProtonManager {
       throw new Error("Checksum verification failed");
     }
     CompatLog.info("proton-manager", "Checksum verified");
-  }
-
-  /**
-   * Heroic's downloadDefaultWine(): when no Proton build is available at all,
-   * download Proton-CachyOS-latest and make it the default.
-   */
-  public static async ensureDefaultProton(): Promise<void> {
-    if (process.platform !== "linux") return;
-
-    const installed = await this.listInstalled().catch(() => []);
-    const preferences = await getUserPreferences();
-    const hasValidDefault = installed.some(
-      (tool) => tool.path === preferences?.defaultProtonPath
-    );
-    if (installed.length && hasValidDefault) return;
-
-    if (!installed.length) {
-      CompatLog.info(
-        "proton-manager",
-        "No Proton found, downloading Proton-CachyOS-latest as the default"
-      );
-      try {
-        const releases = await this.listReleases(DEFAULT_PROTON_FLAVOR, true);
-        const latest = releases.find((release) => release.isLatest);
-        if (!latest) throw new Error("No compatible release found");
-        const installedPath = await this.install(
-          DEFAULT_PROTON_FLAVOR,
-          latest.version
-        );
-        await this.setDefaultProtonPath(installedPath);
-      } catch (error) {
-        CompatLog.error(
-          "proton-manager",
-          `Could not download the default Proton: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-      }
-      return;
-    }
-
-    // There are builds but no (valid) default: pick one like Heroic does.
-    const preferred = await this.findPreferredInstalled(true);
-    if (preferred) await this.setDefaultProtonPath(preferred);
-  }
-
-  private static async setDefaultProtonPath(protonPath: string) {
-    const preferences = (await getUserPreferences()) ?? ({} as UserPreferences);
-    const updated = { ...preferences, defaultProtonPath: protonPath };
-    await db.put<string, UserPreferences>(levelKeys.userPreferences, updated, {
-      valueEncoding: "json",
-    });
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
-      window.webContents.send("on-user-preferences-updated", updated);
-    }
-    CompatLog.info(
-      "proton-manager",
-      `Default Proton set to ${path.basename(protonPath)}`
-    );
   }
 
   private static async download(
@@ -964,6 +964,40 @@ export class ProtonManager {
       await fs.promises.rm(locationPath, { recursive: true, force: true });
     }
     CompatLog.info("proton-manager", `Removed ${locationPath}`);
+  }
+
+  /**
+   * Throws when a running process uses the build: umu-run carries it in
+   * PROTONPATH, and Wine processes map its libraries.
+   */
+  private static async assertNotInUse(toolPath: string) {
+    const realPath = await fs.promises.realpath(toolPath).catch(() => toolPath);
+    const roots = [...new Set([toolPath, realPath])];
+    const entries = await fs.promises.readdir("/proc").catch(() => []);
+
+    for (const entry of entries) {
+      if (!/^\d+$/.test(entry) || Number(entry) === process.pid) continue;
+      const processDir = path.join("/proc", entry);
+      // Unreadable (another user's process or already gone): not ours.
+      const [environ, maps] = await Promise.all([
+        fs.promises
+          .readFile(path.join(processDir, "environ"), "utf8")
+          .catch(() => ""),
+        fs.promises
+          .readFile(path.join(processDir, "maps"), "utf8")
+          .catch(() => ""),
+      ]);
+      const inUse = roots.some(
+        (root) =>
+          environ.split("\0").includes(`PROTONPATH=${root}`) ||
+          maps.includes(`${root}/`)
+      );
+      if (inUse) {
+        throw new Error(
+          `${path.basename(toolPath)} is in use by a running game. Close it and try again`
+        );
+      }
+    }
   }
 
   /** Clean up leftovers from installs interrupted by a crash or quit. */

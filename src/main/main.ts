@@ -52,7 +52,7 @@ import { WineTools } from "./services/wine-tools";
 import { initializeScreenshots } from "./services/screenshots";
 import { setTrackedGamesRunningListenerErrorReporter } from "./services/game-running-state";
 
-/** Lets the window finish loading before Proton/winetricks downloads start. */
+/** Lets the window finish loading before the winetricks download starts. */
 const LINUX_COMPAT_TOOLS_STARTUP_DELAY_MS = 2500;
 
 const hasMissingSeedFiles = async (download: Download): Promise<boolean> => {
@@ -132,13 +132,10 @@ export const loadState = async () => {
   if (process.platform === "linux") {
     DeckyPlugin.checkAndUpdateIfOutdated();
     void UmuUpdater.checkForUpdates();
-    // Like Heroic: refresh winetricks and download Proton-CachyOS-latest as
-    // the default when no Proton build exists yet.
+    // Clear installs a crash interrupted and fetch Hydra's winetricks copy.
+    // Proton builds are only downloaded when the user asks for one.
     setTimeout(() => {
-      void ProtonManager.cleanupTemporaryFiles()
-        .catch(() => undefined)
-        .then(() => ProtonManager.ensureDefaultProton())
-        .catch(() => undefined);
+      void ProtonManager.cleanupTemporaryFiles().catch(() => undefined);
       void WineTools.ensureWinetricks().catch(() => undefined);
     }, LINUX_COMPAT_TOOLS_STARTUP_DELAY_MS);
   }

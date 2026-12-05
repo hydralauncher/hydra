@@ -1,6 +1,7 @@
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { shell } from "electron";
 import { db, gamesSublevel, levelKeys } from "@main/level";
 import type {
@@ -16,15 +17,22 @@ import { Wine } from "./wine";
 import { ProtonManager } from "./proton-manager";
 import { getHeroicWinetricksPaths, getHydraToolsDir } from "./proton-paths";
 
-const WINETRICKS_URL =
-  "https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks";
-const WINETRICKS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Pinned winetricks release. The script is run with the user's rights, so it
+ * is fetched from a fixed tag and checked against this hash, never from the
+ * moving master branch. Bump both together.
+ */
+const WINETRICKS_VERSION = "20260125";
+const WINETRICKS_SHA256 =
+  "431f82fc74000e6c864409f1d8fb495d696c03928808e3e8acffc45179312a7b";
+const WINETRICKS_URL = `https://raw.githubusercontent.com/Winetricks/winetricks/${WINETRICKS_VERSION}/src/winetricks`;
 const WINESERVER_KILL_TIMEOUT_MS = 15_000;
 
 export interface GameWineContext {
   gameId: string;
   winePrefixPath: string;
-  protonPath: string;
+  /** null: the prefix runs with umu's own Proton, exactly as the game does. */
+  protonPath: string | null;
 }
 
 const WINETRICKS_VERB_NAME = /^[a-z0-9_.+-]+$/i;
@@ -39,6 +47,9 @@ const parseWinetricksListLine = (line: string) => {
   if (!description || !WINETRICKS_VERB_NAME.test(name)) return null;
   return { name, description };
 };
+
+const sha256 = (content: string | Buffer) =>
+  crypto.createHash("sha256").update(content).digest("hex");
 
 const getManagedWinetricksPath = () =>
   path.join(getHydraToolsDir(), "winetricks");
@@ -97,13 +108,21 @@ export class WineTools {
     );
     if (!winePrefixPath) throw new Error("This game has no Wine prefix");
 
-    const protonPath = await this.resolveProtonPath(game.protonPath);
+    const protonPath = await this.resolveProtonPath(
+      game.protonPath,
+      winePrefixPath
+    );
     return { gameId: objectId, winePrefixPath, protonPath };
   }
 
+  /**
+   * The Proton build a game's prefix runs with, resolved the same way as a
+   * launch so the tools never touch the prefix with another build.
+   */
   public static async resolveProtonPath(
-    gameProtonPath?: string | null
-  ): Promise<string> {
+    gameProtonPath: string | null | undefined,
+    winePrefixPath: string
+  ): Promise<string | null> {
     if (gameProtonPath && Umu.isValidProtonPath(gameProtonPath)) {
       return gameProtonPath;
     }
@@ -118,12 +137,9 @@ export class WineTools {
       return defaultProtonPath;
     }
 
-    const preferred = await ProtonManager.findPreferredInstalled(true);
-    if (preferred) return preferred;
-
-    throw new Error(
-      "No Proton build found. Install one from Settings → Proton Manager first."
-    );
+    // The tools create the prefix when it's missing, so record the choice
+    // exactly as a launch would.
+    return ProtonManager.resolveAutoProton(winePrefixPath, { remember: true });
   }
 
   /** Creates the prefix with umu-run when it doesn't exist yet. */
@@ -197,18 +213,41 @@ export class WineTools {
     this.assertToolSucceeded(path.basename(executablePath), code);
   }
 
+  /** Runs `wineserver -k` without blocking the main process. */
+  private static runWineserverKill(
+    wineserverPath: string,
+    winePrefixPath: string
+  ) {
+    return new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+      (resolve, reject) => {
+        const child = spawn(wineserverPath, ["-k"], {
+          env: { ...process.env, WINEPREFIX: winePrefixPath },
+          shell: false,
+          stdio: "ignore",
+        });
+        const timeout = setTimeout(
+          () => child.kill("SIGKILL"),
+          WINESERVER_KILL_TIMEOUT_MS
+        );
+        child.once("error", (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        });
+        child.once("close", (code, signal) => {
+          clearTimeout(timeout);
+          resolve({ code, signal });
+        });
+      }
+    );
+  }
+
   public static async killWineserver(shop: GameShop, objectId: string) {
     const context = await this.resolveGameContext(shop, objectId);
-    const binDir = getProtonWineBinDir(context.protonPath);
-    if (!binDir) throw new Error("wineserver not found in this Proton build");
-
-    const result = spawnSync(path.join(binDir, "wineserver"), ["-k"], {
-      env: { ...process.env, WINEPREFIX: context.winePrefixPath },
-      encoding: "utf8",
-      timeout: WINESERVER_KILL_TIMEOUT_MS,
-    });
-    // wineserver -k exits with 1 when no server is running for the prefix.
-    if (result.status === 1) {
+    // A prefix on umu's own Proton is served by the UMU-Proton build umu
+    // installed: wineserver only talks to servers of its own version.
+    const protonPath =
+      context.protonPath ?? (await ProtonManager.findUmuDefaultInstalled());
+    if (!protonPath) {
       CompatLog.info(
         "wine-tools",
         `No Wine processes were running in ${context.winePrefixPath}`,
@@ -216,10 +255,35 @@ export class WineTools {
       );
       return;
     }
-    if (result.error || result.status !== 0) {
-      const reason = result.error
-        ? result.error.message
-        : `wineserver exited with ${result.status ?? "signal " + result.signal}`;
+    const binDir = getProtonWineBinDir(protonPath);
+    if (!binDir) throw new Error("wineserver not found in this Proton build");
+
+    let result: { code: number | null; signal: NodeJS.Signals | null };
+    try {
+      result = await this.runWineserverKill(
+        path.join(binDir, "wineserver"),
+        context.winePrefixPath
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      CompatLog.error(
+        "wine-tools",
+        `Could not stop Wine processes in ${context.winePrefixPath}: ${reason}`,
+        objectId
+      );
+      throw new Error(reason);
+    }
+    // wineserver -k exits with 1 when no server is running for the prefix.
+    if (result.code === 1) {
+      CompatLog.info(
+        "wine-tools",
+        `No Wine processes were running in ${context.winePrefixPath}`,
+        objectId
+      );
+      return;
+    }
+    if (result.code !== 0) {
+      const reason = `wineserver exited with ${result.code ?? "signal " + result.signal}`;
       CompatLog.error(
         "wine-tools",
         `Could not stop Wine processes in ${context.winePrefixPath}: ${reason}`,
@@ -248,7 +312,7 @@ export class WineTools {
   /* ---------------------------------------------------------------------- */
 
   /**
-   * Hydra keeps its own copy of winetricks (like Heroic, refreshed weekly),
+   * Hydra keeps its own pinned, verified copy of winetricks (like Heroic),
    * so neither winetricks nor protontricks has to be installed system-wide.
    */
   public static ensureWinetricks(): Promise<string> {
@@ -262,20 +326,26 @@ export class WineTools {
 
   private static async refreshWinetricks(): Promise<string> {
     const managedPath = getManagedWinetricksPath();
-    const managedStat = await fs.promises.stat(managedPath).catch(() => null);
-
-    const isFresh =
-      managedStat && Date.now() - managedStat.mtimeMs < WINETRICKS_MAX_AGE_MS;
-    if (managedStat && isFresh) return managedPath;
+    const managedCopy = await fs.promises
+      .readFile(managedPath)
+      .catch(() => null);
+    if (managedCopy && sha256(managedCopy) === WINETRICKS_SHA256) {
+      return managedPath;
+    }
 
     try {
-      CompatLog.info("winetricks", "Downloading Winetricks");
+      CompatLog.info(
+        "winetricks",
+        `Downloading Winetricks ${WINETRICKS_VERSION}`
+      );
       const response = await fetch(WINETRICKS_URL, {
         headers: { "User-Agent": "Hydra-Launcher" },
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const script = await response.text();
-      if (!script.startsWith("#!")) throw new Error("Unexpected content");
+      const script = Buffer.from(await response.arrayBuffer());
+      if (sha256(script) !== WINETRICKS_SHA256) {
+        throw new Error("Checksum verification failed");
+      }
 
       await fs.promises.mkdir(path.dirname(managedPath), { recursive: true });
       const tempPath = `${managedPath}.download`;
@@ -285,14 +355,6 @@ export class WineTools {
       return managedPath;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (managedStat) {
-        CompatLog.warn(
-          "winetricks",
-          `Error downloading Winetricks (${message}), using the existing copy`
-        );
-        return managedPath;
-      }
-
       const fallback =
         getHeroicWinetricksPaths().find(isExecutableFile) ??
         findSystemBinary("winetricks");
@@ -317,6 +379,25 @@ export class WineTools {
     context: GameWineContext,
     args: string[]
   ) {
+    const gui = args.includes("--gui");
+    const baseEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      WINEPREFIX: context.winePrefixPath,
+      GAMEID: gui ? "winetricks-gui" : "umu-0",
+      UMU_RUNTIME_UPDATE: "0",
+      WINETRICKS_LATEST_VERSION_CHECK: "disabled",
+    };
+    const umuInvocation = (env: NodeJS.ProcessEnv) => {
+      const umuArgs = args.filter((arg) => arg !== "-q" && arg !== "--gui");
+      const { command, args: commandArgs } = Umu.getCommand(
+        gui ? ["", ...umuArgs] : ["winetricks", ...umuArgs]
+      );
+      return { command, args: commandArgs, env };
+    };
+
+    // umu's own Proton (UMU-Proton) ships protonfixes: let umu pick it.
+    if (!context.protonPath) return umuInvocation(baseEnv);
+
     const binDir = getProtonWineBinDir(context.protonPath);
     if (!binDir) {
       throw new Error(
@@ -324,27 +405,16 @@ export class WineTools {
       );
     }
 
-    const gui = args.includes("--gui");
     const useUmu = fs.existsSync(path.join(context.protonPath, "protonfixes"));
     const wine64 = path.join(binDir, "wine64");
 
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      WINEPREFIX: context.winePrefixPath,
+      ...baseEnv,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
-      GAMEID: gui ? "winetricks-gui" : "umu-0",
-      UMU_RUNTIME_UPDATE: "0",
       PROTONPATH: context.protonPath,
-      WINETRICKS_LATEST_VERSION_CHECK: "disabled",
     };
 
-    if (useUmu) {
-      const umuArgs = args.filter((arg) => arg !== "-q" && arg !== "--gui");
-      const { command, args: commandArgs } = Umu.getCommand(
-        gui ? ["", ...umuArgs] : ["winetricks", ...umuArgs]
-      );
-      return { command, args: commandArgs, env };
-    }
+    if (useUmu) return umuInvocation(env);
 
     const winetricksPath = await this.ensureWinetricks();
     return {
@@ -449,7 +519,7 @@ export class WineTools {
     objectId: string
   ): Promise<WinetricksCatalog> {
     const context = await this.resolveGameContext(shop, objectId);
-    const cacheKey = context.protonPath;
+    const cacheKey = context.protonPath ?? "umu-default";
 
     let verbs = this.catalogCache.get(cacheKey);
     if (!verbs) {

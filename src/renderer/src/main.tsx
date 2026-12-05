@@ -42,6 +42,7 @@ import Notifications from "./pages/notifications/notifications";
 import Shop from "./pages/shop/shop";
 import Leaderboards from "./pages/leaderboards/leaderboards";
 import WineManager from "./pages/wine-manager/wine-manager";
+import { LinuxOnlyRoute } from "./components/linux-only-route/linux-only-route";
 import { AchievementNotification } from "./pages/achievements/notification/achievement-notification";
 import { AchievementNotificationOverlay } from "./components/achievements/notification/achievement-notification-overlay";
 import GameLauncher from "./pages/game-launcher/game-launcher";
@@ -158,7 +159,14 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                   <Route path="/notifications" element={<Notifications />} />
                   <Route path="/shop" element={<Shop />} />
                   <Route path="/leaderboards" element={<Leaderboards />} />
-                  <Route path="/wine-manager" element={<WineManager />} />
+                  <Route
+                    path="/wine-manager"
+                    element={
+                      <LinuxOnlyRoute>
+                        <WineManager />
+                      </LinuxOnlyRoute>
+                    }
+                  />
                 </Route>
 
                 <Route path="/theme-editor" element={<ThemeEditor />} />

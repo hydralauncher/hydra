@@ -141,7 +141,7 @@ const createFixture = async (options: FixtureOptions = {}) => {
         error: log("error"),
       },
     },
-    "./logger": { logger: { error: () => {} } },
+    "./logger": { logger: { error: () => {}, warn: () => {} } },
     "./system-path": systemPath,
     "./proton-paths": protonPaths,
     "./flatpak-compatibility-tools": {
@@ -235,6 +235,65 @@ describe("ProtonManager.listInstalled", () => {
 
     assert.equal(tool.source, "steam");
     assert.equal(tool.removable, false);
+  });
+});
+
+describe("ProtonManager.resolveAutoProton", () => {
+  const AUTO_MARKER = ".hydra-auto-proton";
+
+  it("gives a new prefix the preferred installed build and records it", async () => {
+    const f = await createFixture();
+    const build = await createProtonBuild(
+      path.join(f.steamCompatDir, TOOL_VERSION)
+    );
+    const prefix = path.join(f.home, "Games", "new-game");
+
+    const picked = await f.ProtonManager.resolveAutoProton(prefix, {
+      remember: true,
+    });
+
+    assert.equal(picked, build);
+    assert.equal(
+      (
+        await fs.promises.readFile(path.join(prefix, AUTO_MARKER), "utf8")
+      ).trim(),
+      build
+    );
+  });
+
+  it("keeps umu's own Proton for a prefix made before a build was installed", async () => {
+    const f = await createFixture();
+    await createProtonBuild(path.join(f.steamCompatDir, TOOL_VERSION));
+    const prefix = path.join(f.home, "Games", "old-game");
+    await fs.promises.mkdir(path.join(prefix, "drive_c"), { recursive: true });
+
+    assert.equal(
+      await f.ProtonManager.resolveAutoProton(prefix, { remember: true }),
+      null
+    );
+    assert.equal(fs.existsSync(path.join(prefix, AUTO_MARKER)), false);
+  });
+
+  it("keeps the recorded build even after a newer one is installed", async () => {
+    const f = await createFixture();
+    const recorded = await createProtonBuild(
+      path.join(f.steamCompatDir, OTHER_VERSION)
+    );
+    const prefix = path.join(f.home, "Games", "game");
+    await fs.promises.mkdir(path.join(prefix, "drive_c"), { recursive: true });
+    await fs.promises.writeFile(path.join(prefix, AUTO_MARKER), recorded);
+    await createProtonBuild(path.join(f.steamCompatDir, TOOL_VERSION));
+
+    assert.equal(await f.ProtonManager.resolveAutoProton(prefix), recorded);
+  });
+
+  it("only previews the choice when not asked to remember it", async () => {
+    const f = await createFixture();
+    await createProtonBuild(path.join(f.steamCompatDir, TOOL_VERSION));
+    const prefix = path.join(f.home, "Games", "preview");
+
+    await f.ProtonManager.resolveAutoProton(prefix);
+    assert.equal(fs.existsSync(prefix), false);
   });
 });
 

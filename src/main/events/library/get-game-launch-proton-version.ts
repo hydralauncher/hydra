@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { GameShop, UserPreferences } from "@types";
-import { ProtonManager, Umu } from "@main/services";
+import { ProtonManager, Umu, Wine } from "@main/services";
 import { db, gamesSublevel, levelKeys } from "@main/level";
 import { registerEvent } from "../register-event";
 
@@ -31,7 +31,11 @@ const getGameLaunchProtonVersion = async (
     return path.basename(defaultProtonPath);
   }
 
-  const preferred = await ProtonManager.findPreferredInstalled();
+  // Same "Auto" choice the launch makes, without recording anything.
+  const winePrefixPath = await Wine.resolvePrefixPath(
+    Wine.getEffectivePrefixPath(game?.winePrefixPath, objectId)
+  );
+  const preferred = await ProtonManager.resolveAutoProton(winePrefixPath);
   return preferred ? path.basename(preferred) : null;
 };
 

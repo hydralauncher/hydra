@@ -286,7 +286,8 @@ const isValidWinePrefix = (winePrefixPath: string | null) => {
 };
 
 const resolveProtonPathForLaunch = async (
-  gameProtonPath?: string | null
+  gameProtonPath: string | null | undefined,
+  winePrefixPath: string | null
 ): Promise<string | null> => {
   if (gameProtonPath && Umu.isValidProtonPath(gameProtonPath)) {
     return gameProtonPath;
@@ -304,9 +305,11 @@ const resolveProtonPathForLaunch = async (
     return defaultProtonPath;
   }
 
-  // "Auto": prefer an installed Proton-CachyOS / GE / UMU build over letting
-  // umu download its own copy.
-  const preferred = await ProtonManager.findPreferredInstalled();
+  // "Auto": a new prefix gets an installed Proton-CachyOS / GE / UMU build
+  // instead of umu downloading its own copy; existing prefixes keep theirs.
+  const preferred = await ProtonManager.resolveAutoProton(winePrefixPath, {
+    remember: true,
+  });
   if (preferred) {
     CompatLog.info(
       "launch",
@@ -578,9 +581,13 @@ const prepareLinuxCompatibilityForLaunch = async (
     game?.winePrefixPath,
     objectId
   );
+  const winePrefixPath = await Wine.resolvePrefixPath(requestedWinePrefixPath);
   let context: LinuxCompatibilityLaunchContext = {
-    protonPath: await resolveProtonPathForLaunch(game?.protonPath),
-    winePrefixPath: await Wine.resolvePrefixPath(requestedWinePrefixPath),
+    protonPath: await resolveProtonPathForLaunch(
+      game?.protonPath,
+      winePrefixPath
+    ),
+    winePrefixPath,
   };
   logger.info("[Cloud Save] Resolved authoritative launch prefix", {
     shop,

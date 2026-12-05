@@ -26,6 +26,9 @@ const transpile = (filename: string) =>
 const settingsSource = transpile(
   "src/renderer/src/pages/settings/settings.tsx"
 );
+const linuxOnlyRouteSource = transpile(
+  "src/renderer/src/components/linux-only-route/linux-only-route.tsx"
+);
 const routesSource = transpile(
   "src/renderer/src/components/sidebar/routes.tsx"
 );
@@ -104,6 +107,41 @@ const loadRoutes = () => {
   return exports.routes!;
 };
 
+const renderWineManagerRoute = (platform: NodeJS.Platform) => {
+  setPlatform(platform);
+  const exports: {
+    LinuxOnlyRoute?: (props: { children: React.ReactNode }) => unknown;
+  } = {};
+  new Function("exports", "require", linuxOnlyRouteSource)(
+    exports,
+    requireModule
+  );
+  const { MemoryRouter, Route, Routes } = requireModule("react-router-dom");
+  const page = React.createElement("div", { "data-page": "wine-manager" });
+  return renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      { initialEntries: [WINE_MANAGER_PATH] },
+      React.createElement(
+        Routes,
+        null,
+        React.createElement(Route, {
+          path: WINE_MANAGER_PATH,
+          element: React.createElement(
+            exports.LinuxOnlyRoute as React.FC<{ children: React.ReactNode }>,
+            null,
+            page
+          ),
+        }),
+        React.createElement(Route, {
+          path: "/",
+          element: React.createElement("div", { "data-page": "home" }),
+        })
+      )
+    )
+  );
+};
+
 describe("Linux-only settings and navigation", () => {
   it("shows the Logs category and panel on Linux", () => {
     const html = renderSettings("linux", LOGS_CATEGORY_ID);
@@ -130,4 +168,17 @@ describe("Linux-only settings and navigation", () => {
 
     assert.deepEqual(linuxOnly, [WINE_MANAGER_PATH]);
   });
+
+  it("opens the Wine manager page on Linux", () => {
+    assert.match(renderWineManagerRoute("linux"), /data-page="wine-manager"/);
+  });
+
+  for (const platform of ["win32", "darwin"] as const) {
+    it(`never renders the Wine manager page on ${platform}`, () => {
+      assert.doesNotMatch(
+        renderWineManagerRoute(platform),
+        /data-page="wine-manager"/
+      );
+    });
+  }
 });
