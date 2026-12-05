@@ -51,6 +51,10 @@ export class CompatLog {
       gameId: gameId ?? null,
     };
 
+    // Compatibility logging (Proton, umu, Wine tools) is Linux only: never
+    // create compatibility.log or broadcast entries on Windows/macOS.
+    if (process.platform !== "linux") return entry;
+
     this.entries.push(entry);
     if (this.entries.length > MAX_ENTRIES) {
       this.entries.splice(0, this.entries.length - MAX_ENTRIES);

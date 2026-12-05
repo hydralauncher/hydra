@@ -83,11 +83,16 @@ export default function Settings() {
         label: t("compatibility"),
         icon: <Wrench size={16} />,
       },
-      {
-        id: "logs" as const,
-        label: t("logs", { defaultValue: "Logs" }),
-        icon: <ScrollText size={16} />,
-      },
+      // Compatibility logs (Proton, umu, Wine tools) are Linux only.
+      ...(window.electron.platform === "linux"
+        ? [
+            {
+              id: "logs" as const,
+              label: t("logs", { defaultValue: "Logs" }),
+              icon: <ScrollText size={16} />,
+            },
+          ]
+        : []),
       ...(userDetails
         ? [
             {
@@ -154,7 +159,10 @@ export default function Settings() {
               return <SettingsContextCompatibility />;
             }
 
-            if (selectedCategoryId === "logs") {
+            if (
+              selectedCategoryId === "logs" &&
+              window.electron.platform === "linux"
+            ) {
               return <SettingsContextLogs />;
             }
 

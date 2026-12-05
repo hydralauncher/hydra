@@ -4,6 +4,14 @@ import { CompatLog, ProtonManager, WineTools, logger } from "@main/services";
 import type { GameShop, ProtonFlavor } from "@types";
 import { registerEvent } from "../register-event";
 
+/**
+ * Proton manager, Wine tools and compatibility logs only exist on Linux; on
+ * Windows and macOS none of these IPC handlers are registered.
+ */
+const registerLinuxEvent: typeof registerEvent = (...args) => {
+  if (process.platform === "linux") registerEvent(...args);
+};
+
 const PROTON_FLAVORS = new Set<string>(["proton-cachyos", "ge-proton"]);
 
 const assertFlavor = (flavor: string): ProtonFlavor => {
@@ -34,11 +42,13 @@ const withErrorLog =
 
 /* Proton manager ---------------------------------------------------------- */
 
-registerEvent("getProtonManagerState", () => ProtonManager.getState());
+registerLinuxEvent("getProtonManagerState", () => ProtonManager.getState());
 
-registerEvent("listInstalledProtonTools", () => ProtonManager.listInstalled());
+registerLinuxEvent("listInstalledProtonTools", () =>
+  ProtonManager.listInstalled()
+);
 
-registerEvent(
+registerLinuxEvent(
   "listProtonReleases",
   withErrorLog(
     "Could not fetch Proton releases",
@@ -47,44 +57,44 @@ registerEvent(
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "installProtonRelease",
   withErrorLog("Proton install failed", (flavor: string, tag: string) =>
     ProtonManager.install(assertFlavor(flavor), tag)
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "cancelProtonInstall",
   (_event, flavor: string, version: string) =>
     ProtonManager.cancelInstall(assertFlavor(flavor), version)
 );
 
-registerEvent("getActiveProtonInstalls", () =>
+registerLinuxEvent("getActiveProtonInstalls", () =>
   ProtonManager.getActiveInstalls()
 );
 
-registerEvent(
+registerLinuxEvent(
   "removeProtonTool",
   withErrorLog("Could not remove Proton build", (locationPath: string) =>
     ProtonManager.remove(locationPath)
   )
 );
 
-registerEvent("openProtonFolder", (_event, folderPath: string) =>
+registerLinuxEvent("openProtonFolder", (_event, folderPath: string) =>
   ProtonManager.openFolder(folderPath)
 );
 
 /* Per-game Wine tools ------------------------------------------------------ */
 
-registerEvent(
+registerLinuxEvent(
   "runGameWinecfg",
   withErrorLog("Could not open winecfg", (shop: GameShop, objectId: string) =>
     WineTools.runWinecfg(shop, objectId)
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "getGameWinetricksCatalog",
   withErrorLog(
     "Could not load winetricks components",
@@ -93,7 +103,7 @@ registerEvent(
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "installGameWinetricksVerbs",
   withErrorLog(
     "winetricks failed",
@@ -102,7 +112,7 @@ registerEvent(
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "openGameWinetricksGui",
   withErrorLog(
     "Could not open winetricks",
@@ -111,7 +121,7 @@ registerEvent(
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "runExecutableInGamePrefix",
   withErrorLog(
     "Could not run executable in prefix",
@@ -120,7 +130,7 @@ registerEvent(
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "killGameWineserver",
   withErrorLog(
     "Could not stop Wine processes",
@@ -129,7 +139,7 @@ registerEvent(
   )
 );
 
-registerEvent(
+registerLinuxEvent(
   "openGameWinePrefixFolder",
   withErrorLog(
     "Could not open prefix folder",
@@ -140,20 +150,22 @@ registerEvent(
 
 /* Logs ---------------------------------------------------------------------- */
 
-registerEvent("getCompatLogEntries", () => CompatLog.getEntries());
+registerLinuxEvent("getCompatLogEntries", () => CompatLog.getEntries());
 
-registerEvent("clearCompatLogEntries", () => {
+registerLinuxEvent("clearCompatLogEntries", () => {
   CompatLog.clear();
   return true;
 });
 
-registerEvent("listLogFiles", () => CompatLog.listLogFiles());
+registerLinuxEvent("listLogFiles", () => CompatLog.listLogFiles());
 
-registerEvent("readLogFile", (_event, name: string, offset?: number | null) =>
-  CompatLog.readLogFile(name, offset)
+registerLinuxEvent(
+  "readLogFile",
+  (_event, name: string, offset?: number | null) =>
+    CompatLog.readLogFile(name, offset)
 );
 
-registerEvent("openLogsFolder", async () => {
+registerLinuxEvent("openLogsFolder", async () => {
   const error = await shell.openPath(logsPath);
   return !error;
 });
