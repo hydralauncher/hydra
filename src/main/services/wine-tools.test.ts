@@ -207,7 +207,7 @@ describe("WineTools.runWinecfg", () => {
   it("treats winecfg stopped by a signal (Stop Wine processes) as success", async () => {
     const f = await createFixture({ toolExitCode: null });
 
-    await f.WineTools.runWinecfg(SHOP, OBJECT_ID);
+    await assert.doesNotReject(f.WineTools.runWinecfg(SHOP, OBJECT_ID));
   });
 
   for (const platform of ["win32", "darwin"] as const) {
