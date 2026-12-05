@@ -630,6 +630,23 @@ export class ProtonManager {
 
     try {
       return await this.runInstall(flavor, version, active);
+    } catch (error) {
+      // runInstall reports failures once the download starts; this covers
+      // the release lookup and folder setup before that point.
+      const { stage } = active.progress;
+      if (stage !== "failed" && stage !== "cancelled" && stage !== "done") {
+        const cancelled = active.abortController.signal.aborted;
+        const failure =
+          error instanceof Error ? error.message : "Unknown installation error";
+        active.progress = {
+          ...active.progress,
+          stage: cancelled ? "cancelled" : "failed",
+          message: cancelled ? undefined : failure,
+        };
+        this.emitProgress(active.progress);
+        if (cancelled) throw new Error("cancelled");
+      }
+      throw error;
     } finally {
       if (this.activeInstalls.get(key) === active) {
         this.activeInstalls.delete(key);

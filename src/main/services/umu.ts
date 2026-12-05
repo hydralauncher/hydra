@@ -362,7 +362,9 @@ export class Umu {
     gameId?: string | null;
     onStatus?: UmuStatusListener;
   }): Promise<void> {
-    const umuLogPath = getUmuLogPath(options.gameId);
+    const umuLogPath = CompatLog.prepareGameLogFile(
+      getUmuLogPath(options.gameId)
+    );
     const umuBinaryPath = getUmuBinaryPath();
     const pythonPath = getCompatiblePythonPath();
     const command = pythonPath ?? umuBinaryPath;
@@ -606,7 +608,9 @@ export class Umu {
   ): Promise<number | undefined> {
     const QUICK_EXIT_THRESHOLD_MS = 3000;
     const workingDirectory = path.dirname(executablePath);
-    const umuLogPath = getUmuLogPath(options?.gameId);
+    const umuLogPath = CompatLog.prepareGameLogFile(
+      getUmuLogPath(options?.gameId)
+    );
     const umuBinaryPath = getUmuBinaryPath();
     const pythonPath = getCompatiblePythonPath();
     const executableToSpawn = pythonPath ?? umuBinaryPath;

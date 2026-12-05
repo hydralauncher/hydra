@@ -212,24 +212,42 @@ export class CompatLog {
       entry.gameId ? ` [${entry.gameId}]` : ""
     } ${entry.message}\n`;
 
-    const targets = [path.join(logsPath, COMPAT_LOG_FILE)];
+    const compatLogPath = path.join(logsPath, COMPAT_LOG_FILE);
+    const targets = [compatLogPath];
     if (entry.gameId) {
       targets.push(path.join(logsPath, this.getGameLogFileName(entry.gameId)));
     }
 
     // Writes are queued so lines keep their order and a rotation never
-    // races with an append to the same file.
+    // races with an append. Only compatibility.log is rotated here: a game's
+    // log can be held open by a running game, so it is rotated by
+    // prepareGameLogFile() before umu opens it.
     this.writeQueue = this.writeQueue
       .then(async () => {
         await fs.promises.mkdir(logsPath, { recursive: true });
-        for (const target of targets) {
-          await this.rotateIfTooLarge(target);
-          await fs.promises.appendFile(target, line);
-        }
+        await this.rotateIfTooLarge(compatLogPath);
+        await Promise.all(
+          targets.map((target) => fs.promises.appendFile(target, line))
+        );
       })
       .catch((error) =>
         logger.warn("Failed to write compatibility log", error)
       );
+  }
+
+  /**
+   * Rotates a per-game log before a new umu process opens it, so a running
+   * game never keeps writing into a file that was moved to ".old".
+   */
+  public static prepareGameLogFile(filePath: string) {
+    try {
+      if (fs.statSync(filePath).size >= MAX_LOG_FILE_BYTES) {
+        fs.renameSync(filePath, `${filePath}${ROTATED_LOG_SUFFIX}`);
+      }
+    } catch {
+      // Missing file: nothing to rotate.
+    }
+    return filePath;
   }
 
   private static async rotateIfTooLarge(filePath: string) {

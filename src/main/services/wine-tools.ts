@@ -219,7 +219,7 @@ export class WineTools {
     if (result.error || result.status !== 0) {
       const reason = result.error
         ? result.error.message
-        : `wineserver exited with ${result.status ?? `signal ${result.signal}`}`;
+        : `wineserver exited with ${result.status ?? "signal " + result.signal}`;
       CompatLog.error(
         "wine-tools",
         `Could not stop Wine processes in ${context.winePrefixPath}: ${reason}`,
