@@ -102,10 +102,10 @@ export const runSteamLaunchWaiter = (deepLink: string) => {
     }
 
     if (status.state === "exited") return finish("game closed");
-    if (status.state === "failed")
-      return finish(
-        `launch failed${status.message ? `: ${status.message}` : ""}`
-      );
+    if (status.state === "failed") {
+      const reason = status.message ? `: ${status.message}` : "";
+      return finish(`launch failed${reason}`);
+    }
     if (!isProcessAlive(status.hydraPid)) return finish("Hydra closed");
     if (status.state === "launching" && elapsed > LAUNCH_TIMEOUT_MS)
       finish("game did not start in time");

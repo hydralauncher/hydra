@@ -53,13 +53,17 @@ const findGameShortcuts = async (game: Game) => {
     shortcuts: SteamShortcut[];
     index: number;
   }[] = [];
-  for (const userId of await getSteamUsersIds()) {
-    const shortcuts = await getSteamShortcuts(userId).catch(() => []);
+  const userIds = await getSteamUsersIds();
+  const shortcutsByUser = await Promise.all(
+    userIds.map((userId) => getSteamShortcuts(userId).catch(() => []))
+  );
+  userIds.forEach((userId, userIndex) => {
+    const shortcuts = shortcutsByUser[userIndex];
     shortcuts.forEach((shortcut, index) => {
       if (matchesGame(shortcut, game))
         result.push({ userId, shortcuts, index });
     });
-  }
+  });
   return result;
 };
 
@@ -167,9 +171,11 @@ export const convertSteamShortcutToHydra = async (
     };
     byUser.set(userId, shortcuts);
   }
-  for (const [userId, shortcuts] of byUser) {
-    await writeSteamShortcuts(userId, shortcuts);
-  }
+  await Promise.all(
+    [...byUser].map(([userId, shortcuts]) =>
+      writeSteamShortcuts(userId, shortcuts)
+    )
+  );
 
   const appId = matches[0].shortcuts[matches[0].index].appid;
   if (!game.steamShortcutAppId && appId) {

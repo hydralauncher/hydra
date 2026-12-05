@@ -378,6 +378,26 @@ const handleRunGame = async (
   });
 };
 
+const handleRunDeepLink = (url: URL, steamLaunchToken?: unknown) => {
+  const shop = url.searchParams.get("shop") as GameShop | null;
+  const objectId = url.searchParams.get("objectId");
+  if (!shop || !objectId) return;
+
+  if (isValidSteamLaunchToken(steamLaunchToken)) {
+    void startSteamLaunchSession(steamLaunchToken, shop, objectId, () =>
+      handleRunGame(shop, objectId, true)
+    ).catch((error) => {
+      logger.error("Failed to launch game from Steam", error);
+    });
+    return;
+  }
+
+  void handleRunGame(shop, objectId).catch((error) => {
+    logger.error("Failed to launch game from deep link", error);
+    WindowManager.createMainWindow();
+  });
+};
+
 const handleDeepLinkPath = (uri?: string, steamLaunchToken?: unknown) => {
   if (!uri) return;
 
@@ -390,25 +410,7 @@ const handleDeepLinkPath = (uri?: string, steamLaunchToken?: unknown) => {
     }
 
     if (url.host === "run") {
-      const shop = url.searchParams.get("shop") as GameShop | null;
-      const objectId = url.searchParams.get("objectId");
-
-      if (shop && objectId && isValidSteamLaunchToken(steamLaunchToken)) {
-        void startSteamLaunchSession(steamLaunchToken, shop, objectId, () =>
-          handleRunGame(shop, objectId, true)
-        ).catch((error) => {
-          logger.error("Failed to launch game from Steam", error);
-        });
-        return;
-      }
-
-      if (shop && objectId) {
-        void handleRunGame(shop, objectId).catch((error) => {
-          logger.error("Failed to launch game from deep link", error);
-          WindowManager.createMainWindow();
-        });
-      }
-
+      handleRunDeepLink(url, steamLaunchToken);
       return;
     }
 
