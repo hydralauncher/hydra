@@ -923,6 +923,8 @@ export async function launchEpicLinuxGame(
     wasGameDetected?: () => boolean;
     onSpawn?: (handle: UmuProcessHandle) => void;
     lease?: EpicLinuxPrefixLease;
+    /** Steam's overlay / Steam Input variables for a Steam shortcut launch. */
+    extraEnv?: Record<string, string>;
   } = {}
 ): Promise<UmuProcessHandle> {
   assertSignal(options.signal);
@@ -967,6 +969,7 @@ export async function launchEpicLinuxGame(
       cwd: parameters.workingDirectory,
       environment: {
         ...process.env,
+        ...options.extraEnv,
         ...parameters.environment,
         ...resolved.env,
         ...runtimeEnvironment(context),

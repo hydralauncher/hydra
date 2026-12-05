@@ -6,6 +6,10 @@ import {
   logger,
   setLaunchEnvOverride,
   takeLaunchEnvOverride,
+  cancelPendingLaunch,
+  isPendingLaunchCancelled,
+  clearPendingLaunchCancellation,
+  LaunchCancelledError,
 } from "@main/services";
 import { closeGameProcess } from "@main/events/library/close-game";
 import {
@@ -51,13 +55,17 @@ export const startSteamLaunchSession = async (
     objectId,
   });
   writeSteamLaunchStatus(token, { state: "launching" });
+  clearPendingLaunchCancellation(gameKey);
   setLaunchEnvOverride(gameKey, request.env);
 
+  let finished = false;
   const finish = (
     state: "exited" | "failed",
     message?: string,
     keepFiles = false
   ) => {
+    if (finished) return;
+    finished = true;
     clearInterval(interval);
     activeTokens.delete(token);
     if (keepFiles) {
@@ -74,13 +82,18 @@ export const startSteamLaunchSession = async (
   const interval = setInterval(() => {
     if (consumeSteamLaunchStop(token)) {
       logger.info("[steam-shortcut]", "Steam stopped the game", { objectId });
+      // The game may not be spawned yet (prefix or save preparation still
+      // running): make the launch stop before it starts the game.
+      if (launchedAt === null) cancelPendingLaunch(gameKey);
       void closeGameProcess(shop, objectId).catch((error) =>
         logger.error("Failed to close game stopped from Steam", error)
       );
     }
 
     if (!isProcessAlive(request.waiterPid)) {
-      // Steam no longer waits for this session.
+      // Steam no longer waits for this session; a launch still being
+      // prepared must not start a game Steam doesn't track.
+      if (launchedAt === null) cancelPendingLaunch(gameKey);
       finish("exited");
       return;
     }
@@ -130,16 +143,30 @@ export const startSteamLaunchSession = async (
   try {
     await launch();
     launchedAt = Date.now();
-    // Not consumed when the launch path didn't use it; don't leak it into
-    // a later launch from Hydra itself.
-    takeLaunchEnvOverride(gameKey);
+    if (isPendingLaunchCancelled(gameKey)) {
+      // handleRunGame can return without throwing; make sure nothing keeps
+      // running after Steam stopped it.
+      void closeGameProcess(shop, objectId).catch(() => undefined);
+      finish("exited");
+    }
   } catch (error) {
-    takeLaunchEnvOverride(gameKey);
+    if (error instanceof LaunchCancelledError) {
+      logger.info("[steam-shortcut]", "Launch cancelled from Steam", {
+        objectId,
+      });
+      finish("exited");
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     logger.error("[steam-shortcut]", `Launch from Steam failed: ${message}`, {
       objectId,
     });
     finish("failed", message, true);
     throw error;
+  } finally {
+    // The override is only read during launch(); don't leak it or the
+    // cancellation into a later launch from Hydra itself.
+    takeLaunchEnvOverride(gameKey);
+    clearPendingLaunchCancellation(gameKey);
   }
 };

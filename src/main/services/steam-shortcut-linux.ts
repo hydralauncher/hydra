@@ -91,31 +91,54 @@ export const isSteamRunning = () => {
 const getSteamConfigPath = async () =>
   path.join(await getSteamLocation(), "config", "config.vdf");
 
-export const getForcedCompatTool = async (appId: number) => {
+/** First compatibility tool Steam forces on any of these shortcut appids. */
+export const getForcedCompatTool = async (appIds: number[]) => {
+  if (!appIds.length) return null;
   const content = await fs.promises
     .readFile(await getSteamConfigPath(), "utf8")
     .catch(() => null);
   if (!content) return null;
-  return findCompatToolBlock(content, appId)?.name || null;
+  for (const appId of appIds) {
+    const name = findCompatToolBlock(content, appId)?.name;
+    if (name) return name;
+  }
+  return null;
 };
 
-/** Steam rewrites config.vdf on exit, so this only works while it's closed. */
-const removeForcedCompatTool = async (appId: number) => {
+/**
+ * Removes the forced compatibility tool of every given appid in one write.
+ * Steam rewrites config.vdf on exit, so this only works while it's closed.
+ */
+const removeForcedCompatTools = async (appIds: number[]) => {
   if (isSteamRunning()) return false;
   const configPath = await getSteamConfigPath();
-  const content = await fs.promises
+  let content = await fs.promises
     .readFile(configPath, "utf8")
     .catch(() => null);
   if (!content) return false;
-  const block = findCompatToolBlock(content, appId);
-  if (!block) return true;
+  const original = content;
+  for (const appId of appIds) {
+    const block = findCompatToolBlock(content, appId);
+    if (block)
+      content = content.slice(0, block.start) + content.slice(block.end);
+  }
+  if (content === original) return true;
   await fs.promises.copyFile(configPath, `${configPath}.hydra-backup`);
-  await fs.promises.writeFile(
-    configPath,
-    content.slice(0, block.start) + content.slice(block.end)
-  );
+  await fs.promises.writeFile(configPath, content);
   return true;
 };
+
+/** Distinct appids of the matched shortcuts (one per Steam profile/title). */
+const getShortcutAppIds = (
+  matches: { shortcuts: SteamShortcut[]; index: number }[]
+) => [
+  ...new Set(
+    matches
+      .map(({ shortcuts, index }) => shortcuts[index].appid)
+      .filter((appId): appId is number => Boolean(appId))
+      .map((appId) => toUnsigned(appId))
+  ),
+];
 
 const getGame = async (shop: Game["shop"], objectId: string) => {
   const game = await gamesSublevel.get(levelKeys.game(shop, objectId));
@@ -134,6 +157,8 @@ export const getSteamShortcutLinuxStatus = async (
   const shortcut = matches[0] ? matches[0].shortcuts[matches[0].index] : null;
   const rawAppId = shortcut?.appid ?? game.steamShortcutAppId ?? null;
   const appId = rawAppId === null ? null : toUnsigned(rawAppId);
+  const statusAppIds = getShortcutAppIds(matches);
+  if (!statusAppIds.length && appId) statusAppIds.push(appId);
 
   return {
     exists: Boolean(shortcut),
@@ -143,7 +168,7 @@ export const getSteamShortcutLinuxStatus = async (
       matches.every(({ shortcuts, index }) =>
         isHydraSteamShortcut(shortcuts[index], game)
       ),
-    forcedCompatTool: appId ? await getForcedCompatTool(appId) : null,
+    forcedCompatTool: await getForcedCompatTool(statusAppIds),
     steamRunning: isSteamRunning(),
   };
 };
@@ -184,9 +209,12 @@ export const convertSteamShortcutToHydra = async (
     });
   }
 
+  // Different Steam profiles (or titles) can give the same game different
+  // appids: clear the forced tool on every converted shortcut.
+  const appIds = getShortcutAppIds(matches);
   let compatToolRemoved = true;
-  if (appId && (await getForcedCompatTool(appId))) {
-    compatToolRemoved = await removeForcedCompatTool(appId);
+  if (await getForcedCompatTool(appIds)) {
+    compatToolRemoved = await removeForcedCompatTools(appIds);
   }
 
   logger.info(

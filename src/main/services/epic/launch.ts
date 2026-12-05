@@ -304,6 +304,7 @@ export async function launchPreparedEpicLinuxGame(
     useGamemode?: boolean;
     useMangohud?: boolean;
     onStatus?: UmuStatusListener;
+    extraEnv?: Record<string, string>;
   } = {}
 ): Promise<UmuProcessHandle> {
   const resources = preparedResources.get(session);
