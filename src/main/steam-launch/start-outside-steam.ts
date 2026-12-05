@@ -14,7 +14,7 @@ const SYSTEMD_RUN_DIRS = [
 ];
 
 /** systemd only accepts variable names made of these characters. */
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const ENV_NAME = /^[A-Za-z_]\w*$/;
 
 const findSystemdRun = () =>
   SYSTEMD_RUN_DIRS.map((directory) => path.join(directory, "systemd-run")).find(
