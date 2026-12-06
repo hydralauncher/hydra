@@ -246,7 +246,7 @@ const initializeApp = async () => {
     if (!forceBigPicture) void restoreSocialWindows();
   }
 
-  WindowManager.createSystemTray(language || "en");
+  WindowManager.createSystemTray(language || "en", handleRunGame);
 
   if (deepLinkArg) {
     handleDeepLinkPath(deepLinkArg);

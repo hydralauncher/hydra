@@ -17,6 +17,7 @@ import type {
   AchievementCustomNotificationPosition,
   AchievementNotificationInfo,
   ChatWindowState,
+  GameShop,
   PendingChatFriend,
   ScreenState,
   SocialWindowKind,
@@ -1579,7 +1580,10 @@ export class WindowManager {
     this.redirectToMainWindow(hash);
   }
 
-  public static async createSystemTray(language: string) {
+  public static async createSystemTray(
+    language: string,
+    launchGame: (shop: GameShop, objectId: string) => Promise<void>
+  ) {
     let tray: Tray;
 
     if (process.platform === "darwin") {
@@ -1618,11 +1622,18 @@ export class WindowManager {
         });
 
       const recentlyPlayedGames: Array<MenuItemConstructorOptions | MenuItem> =
-        games.map(({ title, executablePath }) => ({
+        games.map(({ title, executablePath, shop, objectId }) => ({
           label: title.length > 18 ? `${title.slice(0, 18)}…` : title,
           type: "normal",
           click: async () => {
             if (!executablePath) return;
+
+            if (process.platform === "linux") {
+              await launchGame(shop, objectId).catch((error: unknown) => {
+                logger.error("Failed to launch game from system tray", error);
+              });
+              return;
+            }
 
             shell.openPath(executablePath);
           },
