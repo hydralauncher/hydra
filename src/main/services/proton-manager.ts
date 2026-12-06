@@ -796,28 +796,47 @@ export class ProtonManager {
       );
       return fs.promises.realpath(finalPath).catch(() => finalPath);
     } catch (error) {
-      if (abortController.signal.aborted) {
-        update({ stage: "cancelled", message: undefined });
-        CompatLog.warn(
-          "proton-manager",
-          `Installation of ${release.version} was aborted!`
-        );
-        throw new Error("cancelled");
-      }
-      const message =
-        error instanceof Error ? error.message : "Unknown installation error";
-      update({ stage: "failed", message });
-      CompatLog.error(
-        "proton-manager",
-        `${variant} of ${release.version} failed: ${message}`
-      );
-      logger.error("Proton install failed", { flavor, version, error });
-      throw error;
+      throw this.reportInstallError(error, active, release.version, variant);
     } finally {
       await fs.promises
         .rm(tempDir, { recursive: true, force: true })
         .catch(() => undefined);
     }
+  }
+
+  /** Reports a failed or cancelled install; returns the error to rethrow. */
+  private static reportInstallError(
+    error: unknown,
+    active: ActiveInstall,
+    version: string,
+    variant: string
+  ) {
+    const cancelled = active.abortController.signal.aborted;
+    const message =
+      error instanceof Error ? error.message : "Unknown installation error";
+    active.progress = {
+      ...active.progress,
+      stage: cancelled ? "cancelled" : "failed",
+      message: cancelled ? undefined : message,
+    };
+    this.emitProgress(active.progress);
+    if (cancelled) {
+      CompatLog.warn(
+        "proton-manager",
+        `Installation of ${version} was aborted!`
+      );
+      return new Error("cancelled");
+    }
+    CompatLog.error(
+      "proton-manager",
+      `${variant} of ${version} failed: ${message}`
+    );
+    logger.error("Proton install failed", {
+      flavor: active.progress.flavor,
+      version,
+      error,
+    });
+    return error;
   }
 
   private static async verifyChecksum(
