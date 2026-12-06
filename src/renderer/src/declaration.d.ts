@@ -1632,6 +1632,7 @@ declare global {
 
     /* Big Picture Window */
     openBigPictureWindow: () => Promise<void>;
+    quitHydraFromBigPicture: () => Promise<void>;
     executeSystemPowerAction: (action: SystemPowerAction) => Promise<void>;
 
     /* Friends Window */
