@@ -1073,7 +1073,7 @@ const launchGameWithCloudSaveChecks = async (
   );
 };
 
-const hasLaunchableExecutable = (executablePath: string) => {
+export const hasLaunchableExecutable = (executablePath: string) => {
   if (!executablePath || !fs.existsSync(executablePath)) return false;
 
   try {

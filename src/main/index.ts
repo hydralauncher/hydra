@@ -28,7 +28,11 @@ import { TorrentService } from "./services/torrent-service";
 import { DownloadManager } from "./services/download/download-manager";
 import { db, gamesSublevel, levelKeys } from "./level";
 import { GameShop, UserPreferences } from "@types";
-import { launchGame, openClassicsGame } from "./helpers";
+import {
+  hasLaunchableExecutable,
+  launchGame,
+  openClassicsGame,
+} from "./helpers";
 import {
   flushScreenshotTelemetry,
   stopWaylandFocusWatch,
@@ -382,15 +386,41 @@ const handleRunGame = async (
 
   if (!game.executablePath) {
     logger.error("Game has no executable path", { shop, objectId });
+    if (fromSteam) await showGameWithMissingExecutable(game);
     return;
   }
 
-  await launchGame({
+  const pid = await launchGame({
     shop,
     objectId,
     executablePath: game.executablePath,
     launchOptions: game.launchOptions,
   });
+
+  if (
+    fromSteam &&
+    pid == null &&
+    !hasLaunchableExecutable(game.executablePath)
+  ) {
+    await showGameWithMissingExecutable(game);
+  }
+};
+
+/**
+ * Steam launches keep Hydra hidden, so its "executable not found" toast has
+ * no window to appear in: open the game's page instead, and end Steam's
+ * session right away rather than after the detection grace period.
+ */
+const showGameWithMissingExecutable = async (game: {
+  shop: GameShop;
+  objectId: string;
+  title: string;
+}) => {
+  await WindowManager.createMainWindow();
+  WindowManager.redirect(
+    `game/${game.shop}/${game.objectId}?${new URLSearchParams({ title: game.title })}`
+  );
+  throw new Error("Game executable not found");
 };
 
 const handleRunDeepLink = (url: URL, steamLaunchToken?: unknown) => {
