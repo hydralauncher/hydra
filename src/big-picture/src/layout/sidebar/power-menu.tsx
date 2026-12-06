@@ -121,6 +121,21 @@ export function PowerMenu({
               onExitBigPicture();
             }}
           />
+          <PowerMenuOption
+            focusId="big-picture-power-quit"
+            label="Quit Hydra"
+            subtitle="Close Hydra completely"
+            icon={PowerIcon}
+            disabled={!IS_DESKTOP}
+            onClick={() => {
+              if (!IS_DESKTOP) return;
+              void globalThis.window.electron
+                .quitHydraFromBigPicture()
+                .catch(() => {
+                  showErrorToast("Could not quit Hydra");
+                });
+            }}
+          />
           {POWER_OPTIONS.map((option) => (
             <PowerMenuOption
               key={option.action}

@@ -2391,6 +2391,7 @@ contextBridge.exposeInMainWorld("electron", {
 
   /* Big Picture */
   openBigPictureWindow: () => ipcRenderer.invoke("openBigPictureWindow"),
+  quitHydraFromBigPicture: () => ipcRenderer.invoke("quitHydraFromBigPicture"),
   executeSystemPowerAction: (action: SystemPowerAction) =>
     ipcRenderer.invoke("executeSystemPowerAction", action),
 
