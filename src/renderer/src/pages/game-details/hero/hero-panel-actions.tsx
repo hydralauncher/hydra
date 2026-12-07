@@ -38,6 +38,7 @@ import {
   handleClassicsLaunchError,
 } from "@renderer/helpers";
 import { DiscSelectionModal } from "../modals/disc-selection-modal";
+import { ModsModal } from "../modals/mods-modal";
 import { EpicCloudSaveConflictModal } from "../modals/epic-cloud-save-conflict-modal";
 
 import "./hero-panel-actions.scss";
@@ -102,6 +103,7 @@ export function HeroPanelActions() {
   const location = useLocation();
 
   const [showDiscSelectionModal, setShowDiscSelectionModal] = useState(false);
+  const [showModsModal, setShowModsModal] = useState(false);
 
   useEffect(() => {
     const state = (location.state as Record<string, unknown> | null) ?? {};
@@ -128,6 +130,7 @@ export function HeroPanelActions() {
   } | null>(null);
 
   const { t } = useTranslation("game_details");
+  const { t: tMods } = useTranslation("mods");
   // The game files are being written while a PS4 PKG is extracted or applied.
   const isPs4PkgJobRunning = useAppSelector((state) => {
     const job = state.ps4PkgJob.job;
@@ -817,6 +820,19 @@ export function HeroPanelActions() {
           <GearIcon />
           {t("options")}
         </Button>
+
+        <Button
+          onClick={() => setShowModsModal(true)}
+          theme="outline"
+          disabled={deleting}
+          className="hero-panel-actions__action"
+        >
+          {tMods("button")}
+        </Button>
+        <ModsModal
+          visible={showModsModal}
+          onClose={() => setShowModsModal(false)}
+        />
 
         {game.shop === "launchbox" && (
           <DiscSelectionModal
