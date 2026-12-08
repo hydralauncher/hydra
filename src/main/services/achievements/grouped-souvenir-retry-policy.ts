@@ -9,7 +9,8 @@ export type GroupedSouvenirRecoveryAction =
   | "rebuild"
   | "terminal"
   | "pause"
-  | "abandon";
+  | "abandon"
+  | "wait_for_capacity";
 
 export interface GroupedSouvenirFailure {
   code: string;
@@ -22,6 +23,12 @@ const SOUVENIR_CONFLICT_CODE = "achievements/souvenir-conflict";
 export const SOUVENIR_LIMIT_ERROR_CODE = "achievements/souvenir-limit-reached";
 export const SOUVENIR_NOT_FOUND_ERROR_CODE = "achievements/souvenir-not-found";
 export const GAME_NOT_FOUND_ERROR_CODE = "game/not-found";
+// The server's outstanding-upload quota; reservations expire after 24 hours.
+export const SOUVENIR_UPLOAD_CAPACITY_ERROR_CODE =
+  "achievements/souvenir-upload-capacity-reached";
+export const SOUVENIR_CAPACITY_MIN_WAIT_MS = 60 * 60_000;
+export const SOUVENIR_CAPACITY_MAX_WAIT_MS = 6 * 60 * 60_000;
+export const SOUVENIR_CAPACITY_WAIT_ATTEMPTS = 24;
 export const SOUVENIR_SUBSCRIPTION_ERROR_CODE =
   "subscription/active-subscription-required";
 
@@ -40,6 +47,7 @@ const RECOVERY_BY_ERROR_CODE: Record<string, GroupedSouvenirRecoveryAction> = {
   [GAME_NOT_FOUND_ERROR_CODE]: "terminal",
   [SOUVENIR_SUBSCRIPTION_ERROR_CODE]: "pause",
   [SOUVENIR_LIMIT_ERROR_CODE]: "abandon",
+  [SOUVENIR_UPLOAD_CAPACITY_ERROR_CODE]: "wait_for_capacity",
   "achievements/souvenir-upload-deleted": "rotate_id_and_reupload",
   "achievements/souvenir-upload-expired": "reauthorize_same_id",
   "achievements/souvenir-upload-length-mismatch": "rotate_id_and_reupload",
@@ -119,8 +127,14 @@ export const getGroupedSouvenirFailure = (
   }
 
   const responseCode = getResponseCode(data);
+  // A souvenir conflict for this client is never retried automatically: the
+  // achievements are synchronized without the souvenir instead.
+  if (responseCode === SOUVENIR_CONFLICT_CODE) {
+    return { code, action: "abandon" };
+  }
+
   const reason = getConflictReason(data, responseCode);
-  if (responseCode === SOUVENIR_CONFLICT_CODE || reason) {
+  if (reason) {
     return { code, action: getConflictRecoveryAction(reason, stage) };
   }
 
@@ -137,6 +151,9 @@ export const getGroupedSouvenirFailure = (
 
   return { code, action: "retry" };
 };
+
+export const isGroupedSouvenirConflict = (error: unknown) =>
+  getResponseCode(getResponseData(error)) === SOUVENIR_CONFLICT_CODE;
 
 export const isRejectedGroupedSouvenirRequest = (error: unknown) => {
   if (!isAxiosError(error) || !error.response?.status) return false;
