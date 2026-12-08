@@ -12,6 +12,7 @@ import * as policy from "./grouped-souvenir-retry-policy.js";
 import * as payload from "./grouped-souvenir-payload.js";
 import * as syncStatus from "./grouped-souvenir-sync-status.js";
 import * as syncItem from "./grouped-souvenir-sync-item.js";
+import * as retryAfter from "./retry-after.js";
 import { composeAssetsWithArtwork } from "../../../shared/artwork-resolver.js";
 
 const RETENTION_MS = 7 * 24 * 60 * 60_000;
@@ -60,6 +61,7 @@ function fixture(records = [pending()]) {
     authorizationError: undefined as unknown,
     onAuthorize: undefined as (() => Promise<void>) | undefined,
     syncError: undefined as unknown,
+    syncErrors: [] as unknown[],
     deleted: false,
     loggedIn: true,
     active: true,
@@ -138,6 +140,7 @@ function fixture(records = [pending()]) {
         isAuthContextCurrent: () => state.loggedIn,
         put: async () => {
           calls.push("sync");
+          if (state.syncErrors.length) throw state.syncErrors.shift();
           if (state.syncError) throw state.syncError;
           return response;
         },
@@ -230,6 +233,7 @@ function fixture(records = [pending()]) {
     },
     "./grouped-souvenir-sync-item": syncItem,
     "./grouped-souvenir-payload": payload,
+    "./retry-after": retryAfter,
     "../user/get-user-data": {
       getUserData: async (options: unknown) => {
         calls.push("refresh");
@@ -317,6 +321,18 @@ const conflictResponse = (reason: string) => ({
       clientId: "client-1",
       reason,
     },
+  },
+});
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+const CONCURRENT_UPDATE_RETRY_DELAY_MS = 250;
+const quotaResponse = (retryAfter?: string) => ({
+  isAxiosError: true,
+  response: {
+    status: 429,
+    data: { message: "achievements/souvenir-upload-capacity-reached" },
+    headers: retryAfter === undefined ? {} : { "retry-after": retryAfter },
   },
 });
 
@@ -853,36 +869,229 @@ describe("grouped souvenir worker recovery", () => {
     f.worker.groupedSouvenirWorker.stop();
   });
 
-  it("stops reauthorize, rotate, rebuild and recovery loops at the rejection cap", async () => {
+  it("stops reauthorize, rotate and recovery loops at the rejection cap", async () => {
     const cases = [
       {
         records: [pending()],
-        error: conflictResponse("reservation_not_found"),
+        error: errorResponse("achievements/souvenir-upload-expired", 409),
       },
-      { records: [pending()], error: conflictResponse("image_key_in_use") },
       {
         records: [pending()],
-        error: conflictResponse("achievement_not_found"),
+        error: errorResponse("achievements/souvenir-upload-deleted", 409),
       },
       {
         records: [pending({ recoveryMode: "sync_achievements_only" })],
         error: errorResponse("unknown", 422),
       },
-      {
-        records: [pending({ recoveryMode: "sync_achievements_only" })],
-        error: conflictResponse("achievement_already_assigned"),
-      },
     ];
     for (const { records, error } of cases) {
       const f = fixture(records);
       f.state.syncError = error;
-      f.state.catalogueFetch = () => Promise.reject(new Error("unavailable"));
       assert.equal(await retryUntilStopped(f, 40), 20);
       const [record] = [...f.store.values()];
       assert.equal(record.status, "terminal");
       assert.equal(record.attemptCount, 20);
       f.worker.groupedSouvenirWorker.stop();
     }
+  });
+
+  for (const reason of [
+    "reservation_not_found",
+    "reservation_mismatch",
+    "image_key_in_use",
+    "achievement_not_found",
+    "achievement_already_assigned",
+    "souvenir_payload_mismatch",
+    "concurrent_update",
+    undefined,
+  ]) {
+    it(`stops a ${reason ?? "reasonless"} souvenir conflict by syncing achievements only, including after restart`, async () => {
+      const f = fixture();
+      const conflict = reason
+        ? conflictResponse(reason)
+        : errorResponse("achievements/souvenir-conflict", 409, "client-1");
+      const souvenirAttempts = reason === "concurrent_update" ? 3 : 1;
+      f.state.syncErrors = Array.from({ length: souvenirAttempts }, () =>
+        structuredClone(conflict)
+      );
+      const running = f.worker.groupedSouvenirWorker.trigger();
+      for (let attempt = 1; attempt < souvenirAttempts; attempt++) {
+        while (
+          ![...f.timers].some(
+            (timer) =>
+              timer.delay === CONCURRENT_UPDATE_RETRY_DELAY_MS * attempt
+          )
+        ) {
+          await f.settle();
+        }
+        const timer = [...f.timers].find(
+          (t) => t.delay === CONCURRENT_UPDATE_RETRY_DELAY_MS * attempt
+        )!;
+        f.timers.delete(timer);
+        timer.fire();
+      }
+      await running;
+      await f.settle();
+      assert.deepEqual(f.calls, [
+        "authorize",
+        "upload",
+        ...Array(souvenirAttempts).fill("sync"),
+        "sync",
+      ]);
+      assert.equal(f.saved().status, "terminal");
+      assert.equal(f.saved().recoveryMode, undefined);
+      assert.equal(
+        f.saved().lastErrorCode,
+        reason ?? "achievements/souvenir-conflict"
+      );
+      f.state.now += 60 * 60_000;
+      await f.run();
+      f.worker.groupedSouvenirWorker.stop();
+      const restarted = f.restart();
+      await restarted.groupedSouvenirWorker.trigger();
+      await f.settle();
+      assert.equal(f.calls.length, souvenirAttempts + 3);
+      restarted.groupedSouvenirWorker.stop();
+    });
+  }
+
+  it("stops a souvenir conflict raised during authorization", async () => {
+    const f = fixture();
+    f.state.authorizationError = conflictResponse("reservation_mismatch");
+    await f.run();
+    assert.deepEqual(f.calls, ["authorize", "sync"]);
+    assert.equal(f.saved().status, "terminal");
+    f.worker.groupedSouvenirWorker.stop();
+  });
+
+  it("marks achievement-only recovery terminal when it answers a souvenir conflict", async () => {
+    for (const records of [
+      [pending({ recoveryMode: "sync_achievements_only" })],
+      [pending()],
+    ]) {
+      const f = fixture(records);
+      f.state.syncError = conflictResponse("achievement_already_assigned");
+      await f.run();
+      assert.equal(f.saved().status, "terminal");
+      assert.equal(f.saved().recoveryMode, undefined);
+      const calls = f.calls.length;
+      f.state.now += 60 * 60_000;
+      await f.run();
+      assert.equal(f.calls.length, calls);
+      assert.ok(
+        [...f.timers].every((timer) => timer.delay > DAY_MS),
+        "only the terminal retention cleanup may be scheduled"
+      );
+      f.worker.groupedSouvenirWorker.stop();
+    }
+  });
+
+  it("keeps retrying a souvenir conflict reported for another client", async () => {
+    const f = fixture();
+    f.state.syncError = {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          message: "achievements/souvenir-conflict",
+          clientId: "client-2",
+          reason: "image_key_in_use",
+        },
+      },
+    };
+    await f.run();
+    assert.equal(f.saved().status, "pending");
+    assert.equal(f.saved().recoveryMode, undefined);
+    f.worker.groupedSouvenirWorker.stop();
+  });
+
+  it("waits at least an hour after the upload quota, across triggers and restart", async () => {
+    const f = fixture();
+    f.state.authorizationError = quotaResponse();
+    await f.run();
+    const failedAt = f.state.now;
+    assert.equal(f.saved().status, "pending");
+    assert.equal(f.saved().capacityWaitCount, 1);
+    assert.equal(f.saved().retryNotBeforeAt, failedAt + HOUR_MS);
+    assert.equal([...f.timers][0]?.delay, HOUR_MS);
+
+    f.state.authorizationError = undefined;
+    f.state.now = failedAt + HOUR_MS - 1;
+    await f.run();
+    assert.deepEqual(f.calls, ["authorize"]);
+    assert.deepEqual(
+      [...f.timers].map((timer) => timer.delay),
+      [1]
+    );
+    f.worker.groupedSouvenirWorker.stop();
+
+    const restarted = f.restart();
+    await restarted.groupedSouvenirWorker.trigger();
+    await f.settle();
+    assert.deepEqual(f.calls, ["authorize"]);
+
+    f.state.now = failedAt + HOUR_MS;
+    await restarted.groupedSouvenirWorker.trigger();
+    await f.settle();
+    assert.deepEqual(f.calls, ["authorize", "authorize", "upload", "sync"]);
+    assert.equal(f.store.size, 0);
+    restarted.groupedSouvenirWorker.stop();
+  });
+
+  it("manual Retry still respects the upload quota wait", async () => {
+    const f = fixture();
+    f.state.authorizationError = quotaResponse();
+    await f.run();
+    f.state.now += 60_000;
+    await f.worker.retryAchievementSouvenirSync();
+    await f.settle();
+    assert.deepEqual(f.calls, ["authorize"]);
+    assert.equal(f.saved().status, "pending");
+    f.worker.groupedSouvenirWorker.stop();
+  });
+
+  it("honours Retry-After on the upload quota up to six hours", async () => {
+    for (const [retryAfter, wait] of [
+      ["7200", 2 * HOUR_MS],
+      [String(48 * 60 * 60), 6 * HOUR_MS],
+      ["60", HOUR_MS],
+    ] as const) {
+      const f = fixture();
+      f.state.authorizationError = quotaResponse(retryAfter);
+      await f.run();
+      assert.equal(f.saved().retryNotBeforeAt, f.state.now + wait);
+      assert.equal([...f.timers][0]?.delay, wait);
+      f.worker.groupedSouvenirWorker.stop();
+    }
+  });
+
+  it(`abandons the souvenir after ${policy.SOUVENIR_CAPACITY_WAIT_ATTEMPTS} upload quota waits`, async () => {
+    const f = fixture();
+    f.state.authorizationError = quotaResponse();
+    for (let wait = 1; wait <= policy.SOUVENIR_CAPACITY_WAIT_ATTEMPTS; wait++) {
+      await f.run();
+      assert.equal(f.saved().status, "pending");
+      assert.equal(f.saved().capacityWaitCount, wait);
+      f.state.now = f.saved().retryNotBeforeAt!;
+    }
+    await f.run();
+    assert.deepEqual(f.calls, [...Array(25).fill("authorize"), "sync"]);
+    assert.equal(f.saved().status, "terminal");
+    assert.equal(
+      f.saved().lastErrorCode,
+      "achievements/souvenir-upload-capacity-reached"
+    );
+    f.worker.groupedSouvenirWorker.stop();
+  });
+
+  it("resets the quota wait count once authorization succeeds", async () => {
+    const f = fixture([pending({ capacityWaitCount: 23 })]);
+    f.state.syncError = networkError;
+    await f.run();
+    assert.equal(f.saved().status, "pending");
+    assert.equal(f.saved().capacityWaitCount, undefined);
+    assert.equal(f.saved().retryNotBeforeAt, undefined);
+    f.worker.groupedSouvenirWorker.stop();
   });
 
   it("starts achievement-only recovery when the 20th rejection abandons the souvenir", async () => {
