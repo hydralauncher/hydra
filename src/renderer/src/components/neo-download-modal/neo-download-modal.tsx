@@ -13,13 +13,13 @@ import "./neo-download-modal.scss";
 
 const CLOSE_ANIMATION_MS = 200;
 
-// hydra-installer v2.0.0-beta.1. It installs the newest Neo release from the
+// hydra-installer v2.0.0-beta.2. It installs the newest Neo release from the
 // signed feed, so a newer Neo never needs a newer installer link.
 const INSTALLER_URL =
-  "https://github.com/hydralauncher/hydra-installer/releases/download/v2.0.0-beta.1/hydra-installer.exe";
+  "https://github.com/hydralauncher/hydra-installer/releases/download/v2.0.0-beta.2/hydra-installer.exe";
 const INSTALLER_FILE_NAME = "hydra-installer.exe";
-const INSTALLER_VERSION = "2.0.0-beta.1";
-const INSTALLER_SIZE = "715 KB";
+const INSTALLER_VERSION = "2.0.0-beta.2";
+const INSTALLER_SIZE = "714 KB";
 
 function BugIcon() {
   return (
