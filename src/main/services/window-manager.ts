@@ -441,7 +441,6 @@ export class WindowManager {
 
         if (
           !isArtworkRendererRequest ||
-          details.url.includes("featurebase") ||
           details.url.includes("chatwoot") ||
           details.url.includes("workwonders")
         ) {
