@@ -325,6 +325,8 @@ const conflictResponse = (reason: string) => ({
 });
 
 const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+const CONCURRENT_UPDATE_RETRY_DELAY_MS = 250;
 const quotaResponse = (retryAfter?: string) => ({
   isAxiosError: true,
   response: {
@@ -914,10 +916,17 @@ describe("grouped souvenir worker recovery", () => {
       );
       const running = f.worker.groupedSouvenirWorker.trigger();
       for (let attempt = 1; attempt < souvenirAttempts; attempt++) {
-        while (![...f.timers].some((timer) => timer.delay === 250 * attempt)) {
+        while (
+          ![...f.timers].some(
+            (timer) =>
+              timer.delay === CONCURRENT_UPDATE_RETRY_DELAY_MS * attempt
+          )
+        ) {
           await f.settle();
         }
-        const timer = [...f.timers].find((t) => t.delay === 250 * attempt)!;
+        const timer = [...f.timers].find(
+          (t) => t.delay === CONCURRENT_UPDATE_RETRY_DELAY_MS * attempt
+        )!;
         f.timers.delete(timer);
         timer.fire();
       }
@@ -970,7 +979,7 @@ describe("grouped souvenir worker recovery", () => {
       await f.run();
       assert.equal(f.calls.length, calls);
       assert.ok(
-        [...f.timers].every((timer) => timer.delay > 24 * HOUR_MS),
+        [...f.timers].every((timer) => timer.delay > DAY_MS),
         "only the terminal retention cleanup may be scheduled"
       );
       f.worker.groupedSouvenirWorker.stop();
@@ -1056,10 +1065,10 @@ describe("grouped souvenir worker recovery", () => {
     }
   });
 
-  it("abandons the souvenir after 24 upload quota waits", async () => {
+  it(`abandons the souvenir after ${policy.SOUVENIR_CAPACITY_WAIT_ATTEMPTS} upload quota waits`, async () => {
     const f = fixture();
     f.state.authorizationError = quotaResponse();
-    for (let wait = 1; wait <= 24; wait++) {
+    for (let wait = 1; wait <= policy.SOUVENIR_CAPACITY_WAIT_ATTEMPTS; wait++) {
       await f.run();
       assert.equal(f.saved().status, "pending");
       assert.equal(f.saved().capacityWaitCount, wait);
