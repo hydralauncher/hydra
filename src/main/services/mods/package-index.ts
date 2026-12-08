@@ -3,6 +3,7 @@ import path from "node:path";
 import axios from "axios";
 import { logger } from "../logger";
 import { modsCachePath } from "./paths";
+import { sanitizePackages } from "./validation";
 import type {
   ModSearchOptions,
   ModSearchResult,
@@ -59,7 +60,8 @@ const slim = (raw: any[]): ThunderstorePackage[] =>
       } satisfies ThunderstorePackage;
     });
 
-const hydrate = (entry: CacheEntry) => {
+const hydrate = (rawEntry: CacheEntry) => {
+  const entry = { ...rawEntry, packages: sanitizePackages(rawEntry.packages) };
   const map = new Map(entry.packages.map((p) => [p.fullName, p]));
   const full = { ...entry, map };
   memory.set(entry.community, full);
@@ -106,7 +108,9 @@ const refresh = async (community: string) => {
     fetchedAt: Date.now(),
     etag: response.headers["etag"] ?? null,
     lastModified: response.headers["last-modified"] ?? null,
-    packages: slim(Array.isArray(response.data) ? response.data : []),
+    packages: sanitizePackages(
+      slim(Array.isArray(response.data) ? response.data : [])
+    ),
   };
   hydrate(entry);
   await persist(entry);

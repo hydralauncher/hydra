@@ -2,7 +2,7 @@ import {
   encodeModsError,
   type ModsErrorCode,
   type ModsErrorParams,
-} from "@shared";
+} from "../../../shared/mods-errors.js";
 
 /**
  * Carries a language-neutral code in its message; the renderer translates it.

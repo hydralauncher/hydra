@@ -6,7 +6,12 @@ import {
   parseDependency,
   resolveInstallPlan,
 } from "./dependencies.js";
-import { LOADERS, isSafeRelativePath, toSupportedLoader } from "./loaders.js";
+import {
+  LOADERS,
+  isSafeRelativePath,
+  loaderForCommunity,
+  toSupportedLoader,
+} from "./loaders.js";
 import type { ThunderstorePackage } from "../../../types/mods.types";
 
 const pkg = (
@@ -158,4 +163,21 @@ test("path safety and loader mapping", () => {
   assert.equal(toSupportedLoader("bepinex"), "bepinex");
   assert.equal(toSupportedLoader("gdweave"), null);
   assert.equal(toSupportedLoader(undefined), "bepinex");
+});
+
+test("a manually chosen community gets the loader that community uses", () => {
+  const games = [
+    { identifier: "lethal-company", packageLoader: "bepinex" },
+    { identifier: "melon-game", packageLoader: "melonloader" },
+    { identifier: "godot-game", packageLoader: "gdweave" },
+    { identifier: "no-config", packageLoader: null },
+  ];
+  assert.equal(loaderForCommunity(games, "lethal-company"), "bepinex");
+  assert.equal(loaderForCommunity(games, "melon-game"), "melonloader");
+  // Unsupported loaders must reach the "unsupported" screen, not BepInEx layouts.
+  assert.equal(loaderForCommunity(games, "godot-game"), null);
+  // A community the ecosystem doesn't know is never silently treated as BepInEx.
+  assert.equal(loaderForCommunity(games, "unknown"), null);
+  // A listed community with no loader data keeps the BepInEx default.
+  assert.equal(loaderForCommunity(games, "no-config"), "bepinex");
 });

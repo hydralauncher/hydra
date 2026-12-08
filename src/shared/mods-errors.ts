@@ -13,6 +13,8 @@ export const MODS_ERROR_CODES = [
   "no_game_dir",
   "loader_cannot_disable",
   "missing_dependencies",
+  "invalid_package",
+  "download_incomplete",
 ] as const;
 
 export type ModsErrorCode = (typeof MODS_ERROR_CODES)[number];

@@ -34,6 +34,7 @@ export interface PlannedInstall {
   fullName: string;
   version: string;
   downloadUrl: string;
+  fileSize: number;
   isDependency: boolean;
 }
 
@@ -101,6 +102,7 @@ export const resolveInstallPlan = (
       fullName,
       version: target.version,
       downloadUrl: target.downloadUrl,
+      fileSize: target.fileSize,
       isDependency,
     });
   };

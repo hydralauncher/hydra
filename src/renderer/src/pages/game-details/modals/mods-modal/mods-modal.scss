@@ -91,6 +91,27 @@
     padding: calc(globals.$spacing-unit * 3);
   }
 
+  &__notice {
+    border: 1px solid globals.$border-color;
+    border-radius: 6px;
+    padding: globals.$spacing-unit;
+    font-size: 13px;
+
+    p {
+      margin: 0 0 calc(globals.$spacing-unit / 2);
+      color: globals.$muted-color;
+    }
+
+    code {
+      display: block;
+      user-select: all;
+      font-family: monospace;
+      padding: calc(globals.$spacing-unit / 2) globals.$spacing-unit;
+      border-radius: 4px;
+      background: globals.$dark-background-color;
+    }
+  }
+
   &__error {
     color: #e5484d;
     font-size: 13px;

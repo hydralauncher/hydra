@@ -143,3 +143,15 @@ export const isSafeRelativePath = (rel: string): boolean => {
     !/^[a-zA-Z]:/.test(n)
   );
 };
+
+/**
+ * The loader a community uses, or null when that community isn't known or uses
+ * a loader we can't install for. Never assumes BepInEx for an unknown game.
+ */
+export const loaderForCommunity = (
+  games: { identifier: string; packageLoader: string | null }[],
+  community: string
+): ModLoaderId | null => {
+  const game = games.find((g) => g.identifier === community);
+  return game ? toSupportedLoader(game.packageLoader) : null;
+};

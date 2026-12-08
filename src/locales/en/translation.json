@@ -1200,6 +1200,8 @@
     "filter_games_placeholder": "Filter games…",
     "use_community": "Use",
     "unsupported_loader": "This game uses a mod loader that isn't supported yet (currently BepInEx and MelonLoader are).",
+    "linux_bepinex_notice": "On Linux, BepInEx mods only load when this is added to the game's Launch Options. Hydra doesn't set it automatically yet:",
+    "linux_bepinex_option": "WINEDLLOVERRIDES=winhttp=n,b %command%",
     "tab_browse": "Browse",
     "tab_installed": "Installed ({{count}})",
     "search_placeholder": "Search mods…",
@@ -1239,7 +1241,9 @@
       "loader_cannot_disable": "The mod loader can't be disabled. Uninstall it instead.",
       "missing_dependencies": "Some dependencies could not be found: {{list}}",
       "generic": "Something went wrong: {{message}}",
-      "generic_short": "Something went wrong."
+      "generic_short": "Something went wrong.",
+      "invalid_package": "This package has an invalid name or version and was not installed: {{name}}",
+      "download_incomplete": "The download of {{name}} was incomplete. Please try again."
     }
   },
   "activation": {

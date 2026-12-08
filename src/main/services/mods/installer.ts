@@ -2,21 +2,25 @@ import fs from "node:fs";
 import path from "node:path";
 import { logger } from "../logger";
 import { SevenZip } from "../7zip";
-import { downloadToFile, removeFileQuietly } from "../download-to-file";
+import { removeFileQuietly } from "../download-to-file";
 import { gamesSublevel, levelKeys } from "@main/level";
 import { WindowManager } from "../window-manager";
 import { encodeModsError } from "@shared";
 import type { GameShop } from "@types";
 import type {
   GameModState,
-  InstalledMod,
   ModGameStatus,
   ModLoaderId,
   ModProgressEvent,
 } from "../../../types/mods.types";
 import { findOrphanedDependencies, resolveInstallPlan } from "./dependencies";
-import { findGameBySteamId, findGameByTitle } from "./ecosystem";
-import { LOADERS, isSafeRelativePath, toSupportedLoader } from "./loaders";
+import { findGameBySteamId, findGameByTitle, getEcosystem } from "./ecosystem";
+import {
+  LOADERS,
+  isSafeRelativePath,
+  loaderForCommunity,
+  toSupportedLoader,
+} from "./loaders";
 import { getPackageIndex } from "./package-index";
 import {
   gameKey,
@@ -24,42 +28,21 @@ import {
   modsDownloadsPath,
   modsTempPath,
 } from "./paths";
+import { ensureDownloaded, type DownloadStep } from "./download-cache";
 import { ModsError } from "./errors";
+import {
+  DISABLED_SUFFIX,
+  PartialInstallError,
+  commitPackageFiles,
+  exists,
+  removeInstalledFiles,
+  walk,
+} from "./install-files";
+import { isValidPackageId, isValidVersion } from "./validation";
 import { readState, withGameLock, writeState } from "./state";
-
-const DISABLED_SUFFIX = ".old";
 
 const emit = (event: ModProgressEvent) =>
   WindowManager.mainWindow?.webContents.send("on-mod-progress", event);
-
-const exists = (p: string) =>
-  fs.promises.access(p).then(
-    () => true,
-    () => false
-  );
-
-const walk = async (dir: string, base = dir): Promise<string[]> => {
-  const out: string[] = [];
-  for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...(await walk(full, base)));
-    else if (entry.isFile())
-      out.push(path.relative(base, full).split(path.sep).join("/"));
-  }
-  return out;
-};
-
-const pruneEmptyDirs = async (startDir: string, stopAt: string) => {
-  let dir = startDir;
-  while (dir.startsWith(stopAt) && dir !== stopAt) {
-    try {
-      await fs.promises.rmdir(dir); // only succeeds when empty
-    } catch {
-      return;
-    }
-    dir = path.dirname(dir);
-  }
-};
 
 const getGameDir = async (shop: GameShop, objectId: string) => {
   const game = await gamesSublevel.get(levelKeys.game(shop, objectId));
@@ -82,7 +65,11 @@ export const resolveGameSupport = async (
 
   if (eco) {
     state.community = state.community ?? eco.identifier;
-    state.loader = toSupportedLoader(eco.packageLoader);
+    // Only take the loader from the detected game when that is the community in
+    // use; a manually chosen community keeps the loader resolved for it.
+    if (state.community === eco.identifier) {
+      state.loader = toSupportedLoader(eco.packageLoader);
+    }
     await writeState(shop, objectId, state);
   }
   return state;
@@ -93,13 +80,19 @@ export const setGameCommunity = async (
   objectId: string,
   community: string,
   loader?: ModLoaderId
-) =>
-  withGameLock(shop, objectId, async () => {
+) => {
+  // Resolve the loader from the community itself: MelonLoader games must not get
+  // BepInEx layouts, and unsupported loaders must reach the "unsupported" screen.
+  const resolvedLoader =
+    loader ?? loaderForCommunity(await getEcosystem(), community);
+
+  return withGameLock(shop, objectId, async () => {
     const state = await readState(shop, objectId);
     state.community = community;
-    state.loader = loader ?? "bepinex";
+    state.loader = resolvedLoader;
     await writeState(shop, objectId, state);
   });
+};
 
 export const getGameStatus = async (
   shop: GameShop,
@@ -128,20 +121,9 @@ const backupPathFor = (
     ...rel.split("/")
   );
 
-const removeInstalledFiles = async (gameDir: string, mod: InstalledMod) => {
-  for (const rel of mod.files) {
-    const target = path.join(gameDir, ...rel.split("/"));
-    await removeFileQuietly(target);
-    await removeFileQuietly(target + DISABLED_SUFFIX);
-    await pruneEmptyDirs(path.dirname(target), gameDir);
-
-    const backup = mod.backups[rel];
-    if (backup && (await exists(backup))) {
-      await fs.promises.mkdir(path.dirname(target), { recursive: true });
-      await fs.promises.copyFile(backup, target);
-      await removeFileQuietly(backup);
-    }
-  }
+type InstallStep = DownloadStep & {
+  version: string;
+  isDependency: boolean;
 };
 
 const installOne = async (
@@ -149,14 +131,14 @@ const installOne = async (
   objectId: string,
   gameDir: string,
   state: GameModState,
-  step: {
-    fullName: string;
-    version: string;
-    downloadUrl: string;
-    isDependency: boolean;
-  },
-  progress: (percent: number, stage: ModProgressEvent["stage"]) => void
+  step: InstallStep,
+  progress: (percent: number, stage: ModProgressEvent["stage"]) => void,
+  persist: () => Promise<void>
 ) => {
+  if (!isValidPackageId(step.fullName) || !isValidVersion(step.version)) {
+    throw new ModsError("invalid_package", { name: step.fullName });
+  }
+
   const loader = LOADERS[state.loader!];
   const name = step.fullName.slice(step.fullName.indexOf("-") + 1);
   const isLoaderPkg = loader.isLoaderPackage(name);
@@ -171,11 +153,9 @@ const installOne = async (
   );
 
   try {
-    if (!(await exists(zipPath))) {
-      await downloadToFile(step.downloadUrl, zipPath, (loaded, total) =>
-        progress(total ? Math.round((loaded / total) * 60) : 30, "downloading")
-      );
-    }
+    await ensureDownloaded(step, zipPath, (loaded, total) =>
+      progress(total ? Math.round((loaded / total) * 60) : 30, "downloading")
+    );
 
     progress(65, "extracting");
     await fs.promises.mkdir(tempDir, { recursive: true });
@@ -183,8 +163,11 @@ const installOne = async (
       filePath: zipPath,
       outputPath: tempDir,
     });
-    if (!result.success)
+    if (!result.success) {
+      // A corrupt cached zip must not be reused by the next attempt.
+      await removeFileQuietly(zipPath);
       throw new ModsError("extract_failed", { name: step.fullName });
+    }
 
     const files = await walk(tempDir);
     const moves = isLoaderPkg
@@ -194,50 +177,39 @@ const installOne = async (
     const unsafe = moves.find((m) => !isSafeRelativePath(m.to));
     if (unsafe) throw new ModsError("unsafe_path", { path: unsafe.to });
 
-    // Upgrade/reinstall: remove the previous version cleanly first.
-    const previous = state.installed[step.fullName];
-    if (previous) {
-      await removeInstalledFiles(gameDir, previous);
-      delete state.installed[step.fullName];
-    }
-
     progress(80, "installing");
-    const owned = new Set(
-      Object.values(state.installed).flatMap((m) => m.files)
+
+    // Upgrade/reinstall: the previous version stays in place until the new one
+    // is fully copied, so a failure can never leave the mod half-removed.
+    const previous = state.installed[step.fullName];
+    const ownedByOthers = new Set(
+      Object.values(state.installed)
+        .filter((mod) => mod.fullName !== step.fullName)
+        .flatMap((mod) => mod.files)
     );
-    const installedFiles: string[] = [];
-    const backups: Record<string, string> = {};
 
-    for (const move of moves) {
-      const dest = path.join(gameDir, ...move.to.split("/"));
-      await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-
-      // Preserve any pre-existing file we don't own so uninstall can restore it.
-      if ((await exists(dest)) && !owned.has(move.to)) {
-        const backup = backupPathFor(shop, objectId, step.fullName, move.to);
-        await fs.promises.mkdir(path.dirname(backup), { recursive: true });
-        await fs.promises.copyFile(dest, backup);
-        backups[move.to] = backup;
+    try {
+      state.installed[step.fullName] = await commitPackageFiles({
+        gameDir,
+        tempDir,
+        moves,
+        step,
+        previous,
+        ownedByOthers,
+        backupPathFor: (rel) =>
+          backupPathFor(shop, objectId, step.fullName, rel),
+      });
+    } catch (error) {
+      if (error instanceof PartialInstallError) {
+        // Persist what was actually written so the mod can still be removed.
+        state.installed[step.fullName] = error.record;
+        await persist().catch((persistError) =>
+          logger.error("Could not save partial mod install state", persistError)
+        );
+        throw error.original;
       }
-
-      await fs.promises.copyFile(
-        path.join(tempDir, ...move.from.split("/")),
-        dest
-      );
-      installedFiles.push(move.to);
+      throw error;
     }
-
-    state.installed[step.fullName] = {
-      fullName: step.fullName,
-      version: step.version,
-      files: installedFiles,
-      backups,
-      enabled: true,
-      isDependency: previous
-        ? previous.isDependency && step.isDependency
-        : step.isDependency,
-      installedAt: new Date().toISOString(),
-    };
   } finally {
     await fs.promises
       .rm(tempDir, { recursive: true, force: true })
@@ -285,13 +257,20 @@ export const installMod = (
         const step = plan[i];
         const base = (i / plan.length) * 100;
         const span = 100 / plan.length;
-        await installOne(shop, objectId, gameDir, state, step, (p, stage) =>
-          report(
-            stage,
-            Math.round(base + (p / 100) * span),
-            undefined,
-            step.fullName
-          )
+        await installOne(
+          shop,
+          objectId,
+          gameDir,
+          state,
+          step,
+          (p, stage) =>
+            report(
+              stage,
+              Math.round(base + (p / 100) * span),
+              undefined,
+              step.fullName
+            ),
+          () => writeState(shop, objectId, state)
         );
         await writeState(shop, objectId, state); // persist after each package
       }

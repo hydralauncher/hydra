@@ -186,6 +186,14 @@ export function ModsModal({ visible, onClose }: Readonly<ModsModalProps>) {
 
     return (
       <>
+        {window.electron.platform === "linux" &&
+          status.loader === "bepinex" && (
+            <div className="mods-modal__notice">
+              <p>{t("linux_bepinex_notice")}</p>
+              <code>{t("linux_bepinex_option")}</code>
+            </div>
+          )}
+
         <div className="mods-modal__tabs">
           <Button
             theme={tab === "browse" ? "primary" : "outline"}
