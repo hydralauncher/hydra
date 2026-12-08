@@ -4,11 +4,13 @@ import { describe, it } from "node:test";
 import {
   getGroupedSouvenirErrorCode,
   getGroupedSouvenirFailure,
+  isGroupedSouvenirConflict,
   isGroupedSouvenirNetworkFailure,
   isMissingGroupedSouvenirScreenshot,
   isRejectedGroupedSouvenirRequest,
   isTerminalGroupedSouvenirError,
   SOUVENIR_LIMIT_ERROR_CODE,
+  SOUVENIR_UPLOAD_CAPACITY_ERROR_CODE,
 } from "./grouped-souvenir-retry-policy.js";
 
 const axiosError = (status: number, data: Record<string, unknown> = {}) => ({
@@ -72,40 +74,84 @@ describe("grouped souvenir retry policy", () => {
     }
   });
 
-  it("maps synchronization conflicts to their recovery actions", () => {
-    const expectations = {
-      reservation_not_found: "reauthorize_same_id",
-      reservation_mismatch: "reauthorize_same_id",
-      image_key_in_use: "rotate_id_and_reupload",
-      achievement_not_found: "rebuild",
-      achievement_already_assigned: "abandon",
-      souvenir_payload_mismatch: "rotate_id_and_reupload",
-      concurrent_update: "retry",
-    } as const;
-
-    for (const [reason, action] of Object.entries(expectations)) {
-      assert.deepEqual(
-        getGroupedSouvenirFailure(
-          souvenirConflict(reason),
-          "client-1",
-          "synchronization"
-        ),
-        { code: reason, action }
-      );
+  it("abandons every souvenir conflict for this client at any stage", () => {
+    for (const reason of [
+      "reservation_not_found",
+      "reservation_mismatch",
+      "image_key_in_use",
+      "achievement_not_found",
+      "achievement_already_assigned",
+      "souvenir_payload_mismatch",
+      "concurrent_update",
+    ]) {
+      for (const stage of ["authorization", "synchronization"] as const) {
+        const error = souvenirConflict(reason);
+        assert.deepEqual(getGroupedSouvenirFailure(error, "client-1", stage), {
+          code: reason,
+          action: "abandon",
+        });
+        assert.equal(isGroupedSouvenirConflict(error), true);
+        assert.equal(isTerminalGroupedSouvenirError(error, "client-1"), true);
+      }
     }
   });
 
-  it("rotates the client ID when authorization rejects a reservation", () => {
+  it("abandons a souvenir conflict that carries no reason", () => {
+    const error = axiosError(409, {
+      message: "achievements/souvenir-conflict",
+      clientId: "client-1",
+    });
     assert.deepEqual(
+      getGroupedSouvenirFailure(error, "client-1", "synchronization"),
+      { code: "achievements/souvenir-conflict", action: "abandon" }
+    );
+  });
+
+  it("keeps retrying a souvenir conflict reported for another client", () => {
+    assert.equal(
       getGroupedSouvenirFailure(
-        souvenirConflict("reservation_mismatch"),
+        axiosError(409, {
+          message: "achievements/souvenir-conflict",
+          clientId: "client-2",
+          reason: "image_key_in_use",
+        }),
+        "client-1",
+        "synchronization"
+      ).action,
+      "retry"
+    );
+    assert.equal(isGroupedSouvenirConflict(axiosError(409)), false);
+  });
+
+  it("waits for upload capacity only on the quota error", () => {
+    for (const stage of ["authorization", "synchronization"] as const) {
+      assert.deepEqual(
+        getGroupedSouvenirFailure(
+          axiosError(429, { message: SOUVENIR_UPLOAD_CAPACITY_ERROR_CODE }),
+          "client-1",
+          stage
+        ),
+        {
+          code: SOUVENIR_UPLOAD_CAPACITY_ERROR_CODE,
+          action: "wait_for_capacity",
+        }
+      );
+    }
+    assert.equal(
+      getGroupedSouvenirFailure(
+        axiosError(429, {
+          message: "achievements/souvenir-upload-rate-limited",
+        }),
         "client-1",
         "authorization"
+      ).action,
+      "retry"
+    );
+    assert.equal(
+      isRejectedGroupedSouvenirRequest(
+        axiosError(429, { message: SOUVENIR_UPLOAD_CAPACITY_ERROR_CODE })
       ),
-      {
-        code: "reservation_mismatch",
-        action: "rotate_id_and_reupload",
-      }
+      false
     );
   });
 
