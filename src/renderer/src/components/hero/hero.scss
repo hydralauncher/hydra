@@ -10,6 +10,7 @@ $hero-max-height: 300px;
 $hero-tall-window-min-height: 800px;
 $hero-tall-window-max-height: 400px;
 $hero-hover-scale: 1.02;
+$hero-hover-duration: 0.2s;
 
 .hero {
   position: relative;
@@ -39,7 +40,7 @@ $hero-hover-scale: 1.02;
     height: 100%;
     object-fit: cover;
     object-position: center $recap-title-position-y;
-    transition: transform ease 0.2s;
+    transition: transform ease $hero-hover-duration;
   }
 
   &:hover &__media {
