@@ -1,13 +1,24 @@
 @use "../../scss/globals.scss";
 
+// The banner video's own size, 3840x1240.
+$recap-banner-aspect-ratio: calc(3840 / 1240);
+// Where the banner's title block sits, from the top. Wide windows crop the
+// top and bottom around this line so the title stays in view.
+$recap-title-position-y: 45%;
+$hero-max-height: 300px;
+// The window is never narrower than 1024px, so only its height matters.
+$hero-tall-window-min-height: 800px;
+$hero-tall-window-max-height: 400px;
+$hero-hover-scale: 1.02;
+
 .hero {
   position: relative;
   display: block;
   width: 100%;
-  // The banner's own 3840x1240 ratio, so the height is known before the
-  // video loads and narrow windows show the whole frame.
-  aspect-ratio: 3840 / 1240;
-  max-height: 300px;
+  // The banner's own ratio, so the height is known before the video loads
+  // and narrow windows show the whole frame.
+  aspect-ratio: $recap-banner-aspect-ratio;
+  max-height: $hero-max-height;
   padding: 0;
   border-radius: 0;
   overflow: hidden;
@@ -18,9 +29,8 @@
   z-index: 1;
   flex-shrink: 0;
 
-  // The window is never narrower than 1024px, so only its height matters.
-  @media (min-height: 800px) {
-    max-height: 400px;
+  @media (min-height: $hero-tall-window-min-height) {
+    max-height: $hero-tall-window-max-height;
   }
 
   &__media {
@@ -28,13 +38,21 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    // Wide windows crop the top and bottom; the banner's title block sits a
-    // little above the middle, so keep it in view.
-    object-position: center 45%;
+    object-position: center $recap-title-position-y;
     transition: transform ease 0.2s;
   }
 
   &:hover &__media {
-    transform: scale(1.02);
+    transform: scale($hero-hover-scale);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__media {
+      transition: none;
+    }
+
+    &:hover &__media {
+      transform: none;
+    }
   }
 }
