@@ -787,6 +787,8 @@ export class ProtonManager {
       }
 
       if (isUpdate) await this.assertNotInUse(finalPath);
+      // Abort may arrive during the in-use scan: don't replace the build then.
+      if (abortController.signal.aborted) throw new Error("cancelled");
       await moveIntoPlace(extractDir, finalPath, isUpdate);
 
       update({ stage: "done", downloadedBytes: release.size });

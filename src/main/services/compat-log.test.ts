@@ -143,18 +143,31 @@ describe("CompatLog", () => {
     assert.equal(rotated.size, LOG_ROTATION_BYTES);
   });
 
-  it("does not rotate a game's log while appending to it", async () => {
+  it("limits a game's log in place, so a running game keeps writing to it", async () => {
     const { CompatLog, logsPath, flush } = await load();
     const gameLogPath = path.join(
       logsPath,
       CompatLog.getGameLogFileName("1091500")
     );
     await writeFileOfSize(gameLogPath, LOG_ROTATION_BYTES);
+    // A game (umu) holding the log open in append mode.
+    const gameFd = fs.openSync(gameLogPath, "a");
+    const { ino } = fs.fstatSync(gameFd);
 
-    CompatLog.info("umu", "still running", "1091500");
+    CompatLog.info("winetricks", "tool output", "1091500");
     await flush();
+    fs.writeSync(gameFd, "game output\n");
+    fs.closeSync(gameFd);
 
-    assert.equal(fs.existsSync(`${gameLogPath}${ROTATED_LOG_SUFFIX}`), false);
+    const rotated = await fs.promises.stat(
+      `${gameLogPath}${ROTATED_LOG_SUFFIX}`
+    );
+    assert.equal(rotated.size, LOG_ROTATION_BYTES);
+    // Same file, emptied: the game's later output is still visible.
+    assert.equal((await fs.promises.stat(gameLogPath)).ino, ino);
+    const current = await fs.promises.readFile(gameLogPath, "utf8");
+    assert.match(current, /tool output\n/);
+    assert.match(current, /game output\n$/);
   });
 
   it("rotates a game's log before umu opens it", async () => {

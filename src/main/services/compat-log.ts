@@ -223,15 +223,16 @@ export class CompatLog {
     }
 
     // Writes are queued so lines keep their order and a rotation never
-    // races with an append. Only compatibility.log is rotated here: a game's
-    // log can be held open by a running game, so it is rotated by
-    // prepareGameLogFile() before umu opens it.
+    // races with an append. Every target is size-limited here, including a
+    // game's log that only receives tool output (winecfg, winetricks…).
     this.writeQueue = this.writeQueue
       .then(async () => {
         await fs.promises.mkdir(logsPath, { recursive: true });
-        await this.rotateIfTooLarge(compatLogPath);
         await Promise.all(
-          targets.map((target) => fs.promises.appendFile(target, line))
+          targets.map(async (target) => {
+            await this.rotateIfTooLarge(target);
+            await fs.promises.appendFile(target, line);
+          })
         );
       })
       .catch((error) =>
@@ -254,10 +255,16 @@ export class CompatLog {
     return filePath;
   }
 
+  /**
+   * Copy-then-truncate rather than rename: a running game may hold a game's
+   * log open (umu opens it in append mode), and its writes keep landing in
+   * the same, now emptied, file instead of the ".old" copy.
+   */
   private static async rotateIfTooLarge(filePath: string) {
     const stat = await fs.promises.stat(filePath).catch(() => null);
     if (!stat || stat.size < MAX_LOG_FILE_BYTES) return;
-    await fs.promises.rename(filePath, `${filePath}${ROTATED_LOG_SUFFIX}`);
+    await fs.promises.copyFile(filePath, `${filePath}${ROTATED_LOG_SUFFIX}`);
+    await fs.promises.truncate(filePath, 0);
   }
 
   private static broadcast(entry: CompatLogEntry) {
