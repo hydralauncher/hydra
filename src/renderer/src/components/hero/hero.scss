@@ -1,72 +1,59 @@
 @use "../../scss/globals.scss";
 
+// The banner video's own size, 3840x1240.
+$recap-banner-aspect-ratio: calc(3840 / 1240);
+// Where the banner's title block sits, from the top. Wide windows crop the
+// top and bottom around this line so the title stays in view.
+$recap-title-position-y: 45%;
+$hero-max-height: 300px;
+// The window is never narrower than 1024px, so only its height matters.
+$hero-tall-window-min-height: 800px;
+$hero-tall-window-max-height: 400px;
+$hero-hover-scale: 1.02;
+$hero-hover-duration: 0.2s;
+
 .hero {
+  position: relative;
+  display: block;
   width: 100%;
-  height: 300px;
-  min-height: 250px;
+  // The banner's own ratio, so the height is known before the video loads
+  // and narrow windows show the whole frame.
+  aspect-ratio: $recap-banner-aspect-ratio;
+  max-height: $hero-max-height;
+  padding: 0;
   border-radius: 0;
-  color: #dadbe1;
   overflow: hidden;
   box-shadow: 0px 0px 15px 0px #000000;
   cursor: pointer;
   border: solid 1px globals.$border-color;
+  background-color: #000000;
   z-index: 1;
   flex-shrink: 0;
 
-  // The window is never narrower than 1024px, so only its height matters.
-  @media (min-height: 800px) {
-    height: 400px;
-    min-height: 400px;
+  @media (min-height: $hero-tall-window-min-height) {
+    max-height: $hero-tall-window-max-height;
   }
 
   &__media {
+    display: block;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    object-position: center;
-    position: absolute;
-    z-index: -1;
-    width: 100%;
-    height: 100%;
-    transition: all ease 0.2s;
-    image-rendering: revert;
+    object-position: center $recap-title-position-y;
+    transition: transform ease $hero-hover-duration;
   }
+
   &:hover &__media {
-    transform: scale(1.02);
+    transform: scale($hero-hover-scale);
   }
 
-  &__backdrop {
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(0deg, rgba(0, 0, 0, 0.8) 25%, transparent 100%);
-    position: relative;
-    display: flex;
-    overflow: hidden;
-  }
+  @media (prefers-reduced-motion: reduce) {
+    &__media {
+      transition: none;
+    }
 
-  &__description {
-    max-width: 700px;
-    color: globals.$muted-color;
-    text-align: left;
-    line-height: 20px;
-    margin-top: calc(globals.$spacing-unit * 2);
-  }
-
-  &__content {
-    width: 100%;
-    height: 100%;
-    padding: calc(globals.$spacing-unit * 4) calc(globals.$spacing-unit * 3);
-    gap: calc(globals.$spacing-unit * 2);
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-  }
-
-  &__logo {
-    max-width: 100%;
-    height: auto;
-    width: 200px;
-
-    @media (min-height: 800px) {
-      width: 250px;
+    &:hover &__media {
+      transform: none;
     }
   }
 }
