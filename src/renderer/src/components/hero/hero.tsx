@@ -1,87 +1,60 @@
-import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import type { TrendingGame } from "@types";
-import { useTranslation } from "react-i18next";
-import Skeleton from "react-loading-skeleton";
-import { ensureArray } from "@renderer/helpers";
+import recapBannerVideo from "@renderer/assets/recap/recap-2026-banner.webm";
+import recapBannerPoster from "@renderer/assets/recap/recap-2026-banner-poster.webp";
 import "./hero.scss";
 
-// Featured game per language, kept for the session so returning to Home
-// paints the hero at once instead of a skeleton.
-const featuredCache = new Map<string, TrendingGame[]>();
+const RECAP_URL = "https://hydrarecap.com";
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-export function Hero() {
-  const { i18n } = useTranslation();
-  const language = i18n.language.split("-")[0];
-
-  const [featuredGameDetails, setFeaturedGameDetails] = useState<
-    TrendingGame[] | null
-  >(() => featuredCache.get(language) ?? null);
-  // Start in the loading state: rendering nothing first and the skeleton a
-  // tick later pushed the whole page down.
-  const [isLoading, setIsLoading] = useState(
-    () => !featuredCache.has(language)
+// Follows the OS setting live, so the banner stops as soon as it is turned on.
+function useReducedMotion() {
+  const [isReduced, setIsReduced] = useState(
+    () => window.matchMedia(REDUCED_MOTION_QUERY).matches
   );
 
-  const navigate = useNavigate();
-
   useEffect(() => {
-    if (!featuredCache.has(language)) setIsLoading(true);
+    const query = window.matchMedia(REDUCED_MOTION_QUERY);
+    const onChange = () => setIsReduced(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
 
-    window.electron.hydraApi
-      .get<TrendingGame[]>("/catalogue/featured", {
-        params: { language },
-        needsAuth: false,
-      })
-      .then((result) => {
-        const featured = ensureArray<TrendingGame>(
-          result,
-          "/catalogue/featured"
-        ).slice(0, 1);
-        featuredCache.set(language, featured);
-        setFeaturedGameDetails(featured);
-      })
-      .catch(() => {
-        setFeaturedGameDetails([]);
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, [language]);
+  return isReduced;
+}
 
-  if (isLoading) {
-    return <Skeleton className="hero" />;
-  }
+// The Hydra Recap 2026 banner takes the featured game's place on Home. The
+// title is part of the video itself, so nothing is drawn on top of it. With
+// reduced motion on, the banner's first frame is shown still instead.
+export function Hero() {
+  const isReducedMotion = useReducedMotion();
 
-  if (featuredGameDetails?.length) {
-    return featuredGameDetails.map((game) => (
-      <button
-        type="button"
-        onClick={() => navigate(game.uri)}
-        className="hero"
-        key={game.uri}
-      >
-        <div className="hero__backdrop">
-          <img
-            src={game.libraryHeroImageUrl ?? undefined}
-            alt={game.description ?? ""}
-            className="hero__media"
-          />
-
-          <div className="hero__content">
-            <img
-              src={game.logoImageUrl ?? undefined}
-              width="250px"
-              alt={game.description ?? ""}
-              loading="eager"
-              className="hero__logo"
-            />
-            <p className="hero__description">{game.description}</p>
-          </div>
-        </div>
-      </button>
-    ));
-  }
-
-  return null;
+  return (
+    <button
+      type="button"
+      onClick={() => window.electron.openExternal(RECAP_URL)}
+      className="hero"
+      aria-label="Hydra Recap 2026"
+    >
+      {isReducedMotion ? (
+        <img
+          src={recapBannerPoster}
+          alt=""
+          className="hero__media"
+          aria-hidden="true"
+        />
+      ) : (
+        <video
+          src={recapBannerVideo}
+          poster={recapBannerPoster}
+          className="hero__media"
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+        />
+      )}
+    </button>
+  );
 }
