@@ -1,6 +1,7 @@
 import axios from "axios";
 import { DownloadError } from "@shared";
 import { logger } from "@main/services";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 
 interface PixelDrainFileInfo {
   availability?: string;
@@ -40,7 +41,10 @@ export class PixelDrainApi {
   private static async checkAvailability(id: string): Promise<void> {
     const response = await axios.get<PixelDrainFileInfo>(
       `${this.API_BASE_URL}/${id}/info`,
-      { validateStatus: () => true }
+      {
+        headers: { "User-Agent": browserUserAgent },
+        validateStatus: () => true,
+      }
     );
 
     if (response.status === 404) {

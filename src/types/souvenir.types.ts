@@ -22,6 +22,10 @@ export interface PendingAchievementSouvenir {
   lastAttemptAt?: number;
   lastErrorCode?: string;
   lastErrorCount?: number;
+  /** Earliest time an automatic attempt may run (upload quota back-off). */
+  retryNotBeforeAt?: number;
+  /** Upload-quota waits since the last successful authorization. */
+  capacityWaitCount?: number;
   recoveryMode?: "sync_achievements_only";
   recoveryAchievements?: PendingSouvenirAchievement[];
 }

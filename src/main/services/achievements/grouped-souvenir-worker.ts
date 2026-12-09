@@ -48,9 +48,13 @@ import {
 import {
   getGroupedSouvenirFailure,
   GAME_NOT_FOUND_ERROR_CODE,
+  isGroupedSouvenirConflict,
   isGroupedSouvenirNetworkFailure,
   isMissingGroupedSouvenirScreenshot,
   isRejectedGroupedSouvenirRequest,
+  SOUVENIR_CAPACITY_MAX_WAIT_MS,
+  SOUVENIR_CAPACITY_MIN_WAIT_MS,
+  SOUVENIR_CAPACITY_WAIT_ATTEMPTS,
   type GroupedSouvenirFailure,
   type GroupedSouvenirRecoveryAction,
   type GroupedSouvenirRequestStage,
@@ -63,6 +67,7 @@ import { getGameAchievementData } from "./get-game-achievement-data";
 import { reconcileAchievementMemory as reconcileMemory } from "./reconcile-achievement-memory";
 import { buildGroupedSouvenirSyncPayload } from "./grouped-souvenir-payload";
 import { buildAchievementSouvenirSyncItem } from "./grouped-souvenir-sync-item";
+import { getRetryAfterMs } from "./retry-after";
 
 const CONCURRENT_UPDATE_ATTEMPTS = 3;
 const CONCURRENT_UPDATE_RETRY_DELAY_MS = 250;
@@ -81,6 +86,20 @@ const getRetryDelay = (attemptCount: number) =>
   Math.min(
     SOUVENIR_RETRY_BASE_DELAY_MS * 2 ** Math.max(0, attemptCount - 1),
     SOUVENIR_RETRY_MAX_DELAY_MS
+  );
+
+// Wait after the upload quota is reached: at least an hour, longer if the
+// server asks for it, but never more than six hours.
+const getCapacityWaitMs = (error: unknown) =>
+  Math.min(
+    Math.max(SOUVENIR_CAPACITY_MIN_WAIT_MS, getRetryAfterMs(error)),
+    SOUVENIR_CAPACITY_MAX_WAIT_MS
+  );
+
+const getNextRetryAt = (souvenir: PendingAchievementSouvenir) =>
+  Math.max(
+    (souvenir.lastAttemptAt ?? 0) + getRetryDelay(souvenir.attemptCount),
+    souvenir.retryNotBeforeAt ?? 0
   );
 
 const getCurrentUser = () =>
@@ -203,6 +222,9 @@ const publishAchievementSouvenirSyncStatus = async () => {
 
 const isRetryDue = (souvenir: PendingAchievementSouvenir, now: number) => {
   if (souvenir.status !== "pending") return false;
+  if (souvenir.retryNotBeforeAt && now < souvenir.retryNotBeforeAt) {
+    return false;
+  }
   if (!souvenir.lastAttemptAt) return true;
 
   return now - souvenir.lastAttemptAt >= getRetryDelay(souvenir.attemptCount);
@@ -359,6 +381,7 @@ const authorizePendingSouvenir = async (
   const authorized: PendingAchievementSouvenir = {
     ...attempted,
     imageKey: authorization.imageKey,
+    capacityWaitCount: undefined,
     ...(imageKeyChanged && { uploadedAt: undefined }),
   };
   await PendingGroupedSouvenirStore.put(authorized);
@@ -411,6 +434,18 @@ const getLimitedAction = (
     startsAchievementOnlyRecovery
   ) {
     return failure.action;
+  }
+  if (failure.action === "wait_for_capacity") {
+    return (pending.capacityWaitCount ?? 0) >= SOUVENIR_CAPACITY_WAIT_ATTEMPTS
+      ? "abandon"
+      : failure.action;
+  }
+  if (
+    failure.action === "abandon" &&
+    pending.recoveryMode &&
+    isGroupedSouvenirConflict(error)
+  ) {
+    return "terminal";
   }
   if (
     isRejectedGroupedSouvenirRequest(error) &&
@@ -581,6 +616,14 @@ const persistGroupedSouvenirFailure = async (
       pending.clientId,
       rotated
     );
+  } else if (failure.action === "wait_for_capacity") {
+    await PendingGroupedSouvenirStore.put({
+      ...pending,
+      status: "pending",
+      ...failureState,
+      capacityWaitCount: (pending.capacityWaitCount ?? 0) + 1,
+      retryNotBeforeAt: Date.now() + getCapacityWaitMs(error),
+    });
   } else if (failure.action === "rebuild") {
     const validAchievements = await getCurrentCatalogueAchievements(pending);
     if (validAchievements === null) {
@@ -648,6 +691,7 @@ const processPendingSouvenir = async (
     ...pending,
     attemptCount: pending.attemptCount + 1,
     lastAttemptAt: Date.now(),
+    retryNotBeforeAt: undefined,
     pausedSubscriptionExpiresAt: await getSubscriptionExpiryAtAttempt(
       pending.ownerId
     ),
@@ -852,10 +896,7 @@ class GroupedSouvenirWorker {
         (souvenir) =>
           souvenir.ownerId === user.id && souvenir.status === "pending"
       )
-      .map(
-        (souvenir) =>
-          (souvenir.lastAttemptAt ?? 0) + getRetryDelay(souvenir.attemptCount)
-      )
+      .map(getNextRetryAt)
       .toSorted((a, b) => a - b)[0];
     const nextTerminalCleanupAt = pending
       .filter(
