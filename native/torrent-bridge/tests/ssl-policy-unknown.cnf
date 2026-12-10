@@ -1,0 +1,15 @@
+config_diagnostics = 1
+openssl_conf = openssl_init
+
+[openssl_init]
+alg_section = evp_properties
+ssl_conf = ssl_configuration
+
+[evp_properties]
+hydra-unknown-policy = yes
+
+[ssl_configuration]
+system_default = tls_system_default
+
+[tls_system_default]
+MinProtocol = TLSv1.2

@@ -8,7 +8,19 @@ constexpr int OWNERSHIP_TEST_ITERATIONS = 10;
 static void require(bool ok) {
   if (!ok) { auto e = ht_error(); std::fprintf(stderr, "Bridge test failed: %s\n", e ? e : "unknown"); ht_string_free(e); std::exit(1); }
 }
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2 && std::strcmp(argv[1], "expect-ssl-error") == 0) {
+    // A second attempt must also fail without starting a session.
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      ht_session* session = nullptr;
+      require(ht_session_new(0, &session) != 0);
+      require(session == nullptr);
+      auto error = ht_error();
+      require(error && std::strstr(error, "torrent_ssl_initialization_failed") == error);
+      ht_string_free(error);
+    }
+    return 0;
+  }
   for (int iteration = 0; iteration < OWNERSHIP_TEST_ITERATIONS; ++iteration) {
     ht_session* session = nullptr;
     require(ht_session_new(0, &session) == 0);

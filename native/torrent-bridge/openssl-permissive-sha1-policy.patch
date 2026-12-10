@@ -1,0 +1,16 @@
+--- a/crypto/evp/evp_cnf.c
++++ b/crypto/evp/evp_cnf.c
+@@ -57,6 +57,13 @@
+                 ERR_raise(ERR_LIB_EVP, EVP_R_SET_DEFAULT_PROPERTY_FAILURE);
+                 return 0;
+             }
++        } else if (strcmp(oval->name, "rh-allow-sha1-signatures") == 0
++                   && strcmp(oval->value, "yes") == 0) {
++            /*
++             * Downstream Linux policy permits SHA-1 signatures. Keep the
++             * upstream security level and algorithm restrictions unchanged.
++             * A restrictive "no" or any unknown value must still fail.
++             */
+         } else {
+             ERR_raise_data(ERR_LIB_EVP, EVP_R_UNKNOWN_OPTION,
+                 "name=%s, value=%s", oval->name, oval->value);

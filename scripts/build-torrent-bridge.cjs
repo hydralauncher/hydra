@@ -228,6 +228,30 @@ function getTriplet() {
   return `${process.arch}-${platform}`;
 }
 
+// Keep the pinned vcpkg checkout intact. An overlay affects only Hydra's
+// Linux native build and keeps the patch in the normal prebuilt input hash.
+function getOpenSslOverlayArgs(vcpkg, build) {
+  if (process.platform !== "linux") return [];
+  const overlay = path.join(build, "overlay-ports");
+  const port = path.join(overlay, "openssl");
+  fs.rmSync(overlay, { recursive: true, force: true });
+  fs.mkdirSync(overlay, { recursive: true });
+  fs.cpSync(path.join(vcpkg, "ports", "openssl"), port, { recursive: true });
+  const patchName = "openssl-permissive-sha1-policy.patch";
+  fs.copyFileSync(path.join(source, patchName), path.join(port, patchName));
+  const portfile = path.join(port, "portfile.cmake");
+  const original = fs.readFileSync(portfile, "utf8");
+  const anchor = "    PATCHES\n";
+  if (original.split(anchor).length !== 2) {
+    throw new Error("The pinned OpenSSL port changed; review the policy patch.");
+  }
+  fs.writeFileSync(
+    portfile,
+    original.replace(anchor, `${anchor}        ${patchName}\n`)
+  );
+  return [`-DVCPKG_OVERLAY_PORTS=${overlay}`];
+}
+
 // Builds, tests and stages the bridge. Returns where its files landed.
 function compileTorrentBridge() {
   const triplet = getTriplet();
@@ -251,6 +275,7 @@ function compileTorrentBridge() {
     "-B",
     build,
     ...getGeneratorArgs(process.arch),
+    ...getOpenSslOverlayArgs(vcpkg, build),
     `-DCMAKE_TOOLCHAIN_FILE=${path.join(vcpkg, "scripts", "buildsystems", "vcpkg.cmake")}`,
     `-DVCPKG_INSTALLED_DIR=${installed}`,
     `-DVCPKG_TARGET_TRIPLET=${triplet}`,

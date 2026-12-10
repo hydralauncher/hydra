@@ -4,6 +4,10 @@
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
 #include <libtorrent/announce_entry.hpp>
+#ifdef __linux__
+#include <openssl/err.h>
+#include <openssl/ssl.h>
+#endif
 #include <cstring>
 #include <memory>
 #include <stdexcept>
@@ -32,10 +36,35 @@ static std::shared_ptr<lt::torrent_info const> info(ht_handle* h) {
   if (!result) throw std::runtime_error("metadata_incomplete");
   return result;
 }
+#ifdef __linux__
+static void check_ssl_initialization() {
+  // OpenSSL config is loaded once. Cache a failure so retries cannot proceed
+  // with a partially initialized configuration.
+  static const std::string error = []() -> std::string {
+    ERR_clear_error();
+    SSL_CTX* ctx = SSL_CTX_new(TLS_method());
+    if (ctx) {
+      SSL_CTX_free(ctx);
+      return {};
+    }
+    char detail[256] = {};
+    const auto code = ERR_peek_error();
+    if (code) ERR_error_string_n(code, detail, sizeof(detail));
+    ERR_clear_error();
+    return std::string("torrent_ssl_initialization_failed: ") +
+        (code ? detail : "SSL_CTX_new returned null");
+  }();
+  if (!error.empty()) throw std::runtime_error(error);
+}
+#endif
 extern "C" {
 char* ht_error() { try { return copy_string(last_error); } catch (...) { return nullptr; } }
 void ht_string_free(char* p) { delete[] p; }
 int ht_session_new(uint16_t port, ht_session** out) { return protect([&] {
+  *out = nullptr;
+#ifdef __linux__
+  check_ssl_initialization();
+#endif
   lt::settings_pack s;
   s.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:" + std::to_string(port));
   s.set_int(lt::settings_pack::min_reconnect_time, MIN_RECONNECT_SECONDS);
