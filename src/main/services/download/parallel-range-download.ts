@@ -1,5 +1,9 @@
-import { runDownloadQueue } from "./download-work-queue.js";
 import fs from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  isRetryableHttpStatus,
+  parseRetryAfterMs,
+} from "./js-http-downloader-helpers.js";
 import {
   markSavedRange,
   missingRanges,
@@ -31,6 +35,97 @@ export function getRangeSizeForRequestBudget(
     MAX_PARALLEL_RANGE_SIZE,
     Math.max(PARALLEL_RANGE_SIZE, units * PARALLEL_RANGE_SIZE)
   );
+}
+
+// Ranges a download should need at most when the caller sets no size. Hosts
+// rate-limit by request count, so a large file gets larger ranges.
+const DEFAULT_RANGE_REQUEST_BUDGET = 1024;
+
+export function getDefaultParallelRangeSize(totalBytes: number): number {
+  return getRangeSizeForRequestBudget(totalBytes, DEFAULT_RANGE_REQUEST_BUDGET);
+}
+
+// Times one range is retried after a retryable HTTP status before the whole
+// download gives up and falls back to the downloader's own retry.
+export const RANGE_STATUS_RETRY_LIMIT = 4;
+const RANGE_RETRY_AFTER_CAP_MS = 20_000;
+const RANGE_RETRY_BASE_DELAY_MS = 1000;
+const RANGE_RETRY_MAX_DELAY_MS = 15_000;
+// After the server pushes back, connections come back one per quiet window.
+export const CONNECTION_RECOVERY_MS = 60_000;
+
+function getRangeRetryDelayMs(
+  error: ParallelRangeHttpStatusError,
+  attempt: number
+): number {
+  const retryAfter = parseRetryAfterMs(error.retryAfter, Date.now());
+  if (retryAfter !== null)
+    return Math.min(retryAfter, RANGE_RETRY_AFTER_CAP_MS);
+  return Math.min(
+    RANGE_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
+    RANGE_RETRY_MAX_DELAY_MS
+  );
+}
+
+/** Caps how many range requests run at once, and lowers the cap under load. */
+export class RangeConnectionLimit {
+  private active = 0;
+  private limit: number;
+  private changedAt = -Infinity;
+  private readonly waiters = new Set<() => void>();
+
+  constructor(
+    private readonly max: number,
+    private readonly now: () => number = Date.now
+  ) {
+    this.limit = max;
+  }
+
+  get current(): number {
+    return this.limit;
+  }
+
+  /** Halve the connections after the server says it is overloaded. */
+  reduce(): void {
+    this.limit = Math.max(1, Math.ceil(this.limit / 2));
+    this.changedAt = this.now();
+  }
+
+  async acquire(signal: AbortSignal): Promise<void> {
+    for (;;) {
+      signal.throwIfAborted();
+      if (
+        this.limit < this.max &&
+        this.now() - this.changedAt >= CONNECTION_RECOVERY_MS
+      ) {
+        this.limit++;
+        this.changedAt = this.now();
+      }
+      if (this.active < this.limit) {
+        this.active++;
+        return;
+      }
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () => {
+          this.waiters.delete(wake);
+          reject(signal.reason);
+        };
+        const wake = () => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        };
+        this.waiters.add(wake);
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+  }
+
+  release(): void {
+    this.active--;
+    const waiters = [...this.waiters];
+    this.waiters.clear();
+    for (const wake of waiters) wake();
+  }
 }
 
 export class ParallelRangeUnsupportedError extends Error {
@@ -143,6 +238,22 @@ export interface ParallelRangeDownloadOptions {
   beforeComplete?: () => Promise<void>;
   afterChunk: (length: number) => void;
   onReadPending: (offset: number, pending: boolean) => void;
+  /** A range got a retryable status and waits before asking again. */
+  onRangeRetry?: (retry: {
+    statusCode: number;
+    attempt: number;
+    delayMs: number;
+    connections: number;
+  }) => void;
+}
+
+// The byte range a 206 response says it carries.
+function getResponseRange(response: Response): ByteRange | null {
+  if (response.status !== 206) return null;
+  const match = /^bytes (\d+)-(\d+)\//i.exec(
+    response.headers.get("content-range") ?? ""
+  );
+  return match ? { start: Number(match[1]), end: Number(match[2]) } : null;
 }
 
 interface ByteRange {
@@ -167,6 +278,7 @@ export async function downloadParallelRanges({
   beforeComplete,
   afterChunk,
   onReadPending,
+  onRangeRetry,
 }: ParallelRangeDownloadOptions): Promise<boolean> {
   const validator = getStrongRangeValidator(firstResponse);
   if (!validator) {
@@ -208,10 +320,20 @@ export async function downloadParallelRanges({
     resourceId: rangeResourceId(resourceId),
     ranges: startByte > 0 ? [[0, startByte]] : [],
   };
+  // The probe was requested before the total was known, so it can be smaller
+  // than rangeSize. Make it the first job so its response is not wasted.
+  const probe = getResponseRange(firstResponse);
   const jobs: ByteRange[] = [];
   for (const [start, end] of missingRanges(state)) {
     for (let offset = start; offset < end && jobs.length < maxRanges; ) {
-      const next = Math.min(offset + rangeSize, end);
+      const adoptProbe =
+        jobs.length === 0 &&
+        probe?.start === offset &&
+        probe.end < end &&
+        probe.end - probe.start < rangeSize;
+      const next = adoptProbe
+        ? probe.end + 1
+        : Math.min(offset + rangeSize, end);
       jobs.push({ start: offset, end: next - 1 });
       offset = next;
     }
@@ -336,11 +458,43 @@ export async function downloadParallelRanges({
       throw error;
     }
   };
-  const worker = () =>
-    runDownloadQueue(() => {
-      const job = jobs[nextJob++];
-      return job ? runRange(job) : undefined;
-    }, signal);
+  const connections = new RangeConnectionLimit(connectionCount);
+  // A retryable status pauses only the range that got it: that range waits
+  // and asks again while the other connections keep downloading.
+  const runRangeWithRetry = async (range: ByteRange): Promise<void> => {
+    for (let attempt = 1; ; attempt++) {
+      let delayMs: number;
+      await connections.acquire(signal);
+      try {
+        await runRange(range);
+        return;
+      } catch (error) {
+        if (
+          !(error instanceof ParallelRangeHttpStatusError) ||
+          !isRetryableHttpStatus(error.statusCode) ||
+          attempt > RANGE_STATUS_RETRY_LIMIT
+        ) {
+          throw error;
+        }
+        connections.reduce();
+        delayMs = getRangeRetryDelayMs(error, attempt);
+        onRangeRetry?.({
+          statusCode: error.statusCode,
+          attempt,
+          delayMs,
+          connections: connections.current,
+        });
+      } finally {
+        connections.release();
+      }
+      await sleep(delayMs, undefined, { signal });
+    }
+  };
+  const worker = async (): Promise<void> => {
+    for (let job = jobs[nextJob++]; job; job = jobs[nextJob++]) {
+      await runRangeWithRetry(job);
+    }
+  };
   let workers: Promise<void>[] = [];
   try {
     await persist();

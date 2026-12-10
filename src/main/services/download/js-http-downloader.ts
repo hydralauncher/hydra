@@ -26,12 +26,14 @@ import {
 } from "./js-http-downloader-helpers";
 import {
   downloadParallelRanges,
+  getDefaultParallelRangeSize,
   getRangeResumeCapability,
   getRangeTotal,
   getStrongRangeValidator,
   PARALLEL_RANGE_SIZE,
   ParallelRangeUnsupportedError,
   ParallelRangeHttpStatusError,
+  RANGE_STATUS_RETRY_LIMIT,
   shouldDowngradeParallelRanges,
 } from "./parallel-range-download";
 
@@ -841,7 +843,13 @@ export class JsHttpDownloader {
             filePath: actualFilePath,
             startByte,
             total,
-            rangeSize,
+            // The probe above used the small default size; now that the total
+            // is known, large files get larger ranges and fewer requests.
+            rangeSize:
+              this.parallelRangesDisabled ||
+              this.currentOptions?.parallelRangeSize !== undefined
+                ? rangeSize
+                : getDefaultParallelRangeSize(total),
             resourceId: this.currentOptions?.resourceId,
             connectionCount: this.parallelRangesDisabled
               ? 1
@@ -865,6 +873,13 @@ export class JsHttpDownloader {
             onReadPending: (offset, pending) => {
               if (pending) this.pendingRangeReads.set(offset, Date.now());
               else this.pendingRangeReads.delete(offset);
+            },
+            onRangeRetry: ({ statusCode, attempt, delayMs, connections }) => {
+              logger.log(
+                `[JsHttpDownloader] Byte range got HTTP ${statusCode}; retrying it ` +
+                  `(${attempt}/${RANGE_STATUS_RETRY_LIMIT}) in ${delayMs}ms ` +
+                  `with the connection limit lowered to ${connections}`
+              );
             },
           });
         } catch (error) {
