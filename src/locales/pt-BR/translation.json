@@ -3765,7 +3765,7 @@
     "kicker_closing": "Instalador aberto",
     "title_a": "Hydra 5.0",
     "title_b": "chegou",
-    "lead_ready": "Refeito do zero, mais rápido e mais leve.",
+    "lead_ready": "Refeito do zero, mais rápido e mais leve. A versão que você está usando agora vai parar de receber atualizações em breve, então é uma boa hora pra trocar.",
     "lead_downloading": "Baixando o instalador do Hydra 5.0. Quando terminar, o Hydra abre o instalador e fecha sozinho.",
     "lead_download_failed": "Não deu para baixar o instalador. Confira sua conexão e tente de novo.",
     "lead_opening": "Download concluído. Abrindo o instalador.",
@@ -3786,7 +3786,6 @@
     "banner_hide": "Esconder até a próxima abertura",
     "check_library": "Sua biblioteca, sua conta e seus saves na nuvem vão junto",
     "check_replace": "O novo instalador substitui esta versão pra você",
-    "check_signed": "Instalador assinado, sem mais alertas de antivírus",
-    "lead_ready_notice": "A versão que você tem instalada não vai receber mais atualizações."
+    "check_signed": "Instalador assinado, sem mais alertas de antivírus"
   }
 }
