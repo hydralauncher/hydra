@@ -1282,7 +1282,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Güncellemeler sona erdi",
+    "kicker_ready": "Yeni sürüm",
     "kicker_downloading": "İndiriliyor",
     "kicker_download_failed": "İndirme başarısız oldu",
     "kicker_opening": "Yükleyici açılıyor",
@@ -1290,7 +1290,7 @@
     "kicker_closing": "Yükleyici açık",
     "title_a": "Hydra 5.0",
     "title_b": "burada",
-    "lead_ready": "Bu sürüm artık güncelleme veya düzeltme almıyor. Her şeyin çalışmaya devam etmesi için Hydra 5.0'ı kur.",
+    "lead_ready": "Sıfırdan yeniden yapıldı, daha hızlı ve daha hafif.",
     "lead_downloading": "Hydra 5.0 yükleyicisi indiriliyor. Bittiğinde Hydra onu açar ve kendiliğinden kapanır.",
     "lead_download_failed": "Yükleyici indirilemedi. Bağlantını kontrol edip tekrar dene.",
     "lead_opening": "İndirme tamamlandı. Yükleyici açılıyor.",
@@ -1303,7 +1303,7 @@
     "retry": "Tekrar dene",
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "İndirme ilerlemesi",
-    "not_now": "Yine de devam et",
+    "not_now": "Şimdi değil",
     "learn_more": "Daha fazla bilgi",
     "banner_title": "Hydra 5.0 hazır.",
     "banner_text": "Bu sürüm yakında güncelleme almayı bırakacak.",
@@ -1311,6 +1311,7 @@
     "banner_hide": "Bir sonraki açılışa kadar gizle",
     "check_library": "Kütüphanen, hesabın ve bulut kayıtların seninle gelir",
     "check_replace": "Yeni yükleyici bu sürümü senin yerine değiştirir",
-    "check_signed": "İmzalı yükleyici, artık antivirüs uyarısı yok"
+    "check_signed": "İmzalı yükleyici, artık antivirüs uyarısı yok",
+    "lead_ready_notice": "Yüklü sürümün artık güncelleme almayacak."
   }
 }

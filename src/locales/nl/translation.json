@@ -1257,7 +1257,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Updates zijn gestopt",
+    "kicker_ready": "Nieuwe versie",
     "kicker_downloading": "Downloaden",
     "kicker_download_failed": "Download mislukt",
     "kicker_opening": "Installatieprogramma openen",
@@ -1265,7 +1265,7 @@
     "kicker_closing": "Installatieprogramma geopend",
     "title_a": "Hydra 5.0",
     "title_b": "is er",
-    "lead_ready": "Deze versie krijgt geen updates of fixes meer. Installeer Hydra 5.0 om te blijven spelen met alles werkend.",
+    "lead_ready": "Volledig opnieuw gebouwd, sneller en lichter.",
     "lead_downloading": "Het installatieprogramma van Hydra 5.0 wordt gedownload. Daarna opent Hydra het en sluit zichzelf af.",
     "lead_download_failed": "Het installatieprogramma kon niet worden gedownload. Controleer je verbinding en probeer het opnieuw.",
     "lead_opening": "Download voltooid. Het installatieprogramma wordt geopend.",
@@ -1278,7 +1278,7 @@
     "retry": "Opnieuw proberen",
     "progress_bytes": "{{received}} van {{total}}",
     "progress_label": "Downloadvoortgang",
-    "not_now": "Toch doorgaan",
+    "not_now": "Niet nu",
     "learn_more": "Meer informatie",
     "banner_title": "Hydra 5.0 is klaar.",
     "banner_text": "Deze versie krijgt binnenkort geen updates meer.",
@@ -1286,6 +1286,7 @@
     "banner_hide": "Verbergen tot de volgende start",
     "check_library": "Je bibliotheek, account en cloudsaves gaan mee",
     "check_replace": "Het nieuwe installatieprogramma vervangt deze versie voor je",
-    "check_signed": "Ondertekend installatieprogramma, geen antiviruswaarschuwingen meer"
+    "check_signed": "Ondertekend installatieprogramma, geen antiviruswaarschuwingen meer",
+    "lead_ready_notice": "De versie die je hebt geïnstalleerd krijgt geen updates meer."
   }
 }
