@@ -1862,7 +1862,7 @@
     "close": "Đóng"
   },
   "neo_migration": {
-    "kicker_ready": "Đã ngừng cập nhật",
+    "kicker_ready": "Phiên bản mới",
     "kicker_downloading": "Đang tải xuống",
     "kicker_download_failed": "Tải xuống thất bại",
     "kicker_opening": "Đang mở trình cài đặt",
@@ -1870,7 +1870,7 @@
     "kicker_closing": "Trình cài đặt đã mở",
     "title_a": "Hydra 5.0",
     "title_b": "đã có mặt",
-    "lead_ready": "Phiên bản này không còn nhận cập nhật hay bản sửa lỗi. Hãy cài Hydra 5.0 để tiếp tục chơi với mọi thứ hoạt động bình thường.",
+    "lead_ready": "Làm lại từ đầu, nhanh hơn và nhẹ hơn.",
     "lead_downloading": "Đang tải trình cài đặt Hydra 5.0. Khi xong, Hydra sẽ mở nó và tự đóng.",
     "lead_download_failed": "Không thể tải trình cài đặt. Hãy kiểm tra kết nối và thử lại.",
     "lead_opening": "Đã tải xong. Đang mở trình cài đặt.",
@@ -1883,7 +1883,7 @@
     "retry": "Thử lại",
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "Tiến trình tải xuống",
-    "not_now": "Vẫn tiếp tục",
+    "not_now": "Để sau",
     "learn_more": "Tìm hiểu thêm",
     "banner_title": "Hydra 5.0 đã sẵn sàng.",
     "banner_text": "Phiên bản này sắp ngừng nhận cập nhật.",
@@ -1891,6 +1891,7 @@
     "banner_hide": "Ẩn đến lần mở tiếp theo",
     "check_library": "Thư viện, tài khoản và bản lưu đám mây của bạn sẽ đi cùng",
     "check_replace": "Trình cài đặt mới sẽ thay thế phiên bản này cho bạn",
-    "check_signed": "Trình cài đặt có chữ ký, không còn cảnh báo diệt virus"
+    "check_signed": "Trình cài đặt có chữ ký, không còn cảnh báo diệt virus",
+    "lead_ready_notice": "Phiên bản bạn đang cài sẽ không còn nhận cập nhật."
   }
 }
