@@ -1279,7 +1279,6 @@
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "Latauksen edistyminen",
     "not_now": "Jatka silti",
-    "whats_new": "Uutta versiossa 5.0",
     "learn_more": "Lue lisää",
     "banner_title": "Hydra 5.0 on valmis.",
     "banner_text": "Tämä versio lakkaa pian saamasta päivityksiä.",
