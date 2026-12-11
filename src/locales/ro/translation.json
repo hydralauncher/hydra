@@ -1264,7 +1264,7 @@
     "kicker_closing": "Programul de instalare este deschis",
     "title_a": "Hydra 5.0",
     "title_b": "a sosit",
-    "lead_ready": "Refăcut de la zero, mai rapid și mai ușor.",
+    "lead_ready": "Refăcut de la zero, mai rapid și mai ușor. Versiunea pe care o folosești acum nu va mai primi actualizări în curând, așa că e un moment bun să treci.",
     "lead_downloading": "Se descarcă programul de instalare Hydra 5.0. Când e gata, Hydra îl deschide și se închide singur.",
     "lead_download_failed": "Programul de instalare nu a putut fi descărcat. Verifică-ți conexiunea și încearcă din nou.",
     "lead_opening": "Descărcare finalizată. Se deschide programul de instalare.",
@@ -1285,7 +1285,6 @@
     "banner_hide": "Ascunde până la următoarea pornire",
     "check_library": "Biblioteca, contul și salvările din cloud vin cu tine",
     "check_replace": "Noul program de instalare înlocuiește această versiune pentru tine",
-    "check_signed": "Program de instalare semnat, fără avertismente de la antivirus",
-    "lead_ready_notice": "Versiunea instalată nu va mai primi actualizări."
+    "check_signed": "Program de instalare semnat, fără avertismente de la antivirus"
   }
 }

@@ -1265,7 +1265,7 @@
     "kicker_closing": "O'rnatuvchi ochiq",
     "title_a": "Hydra 5.0",
     "title_b": "keldi",
-    "lead_ready": "Noldan qayta yaratildi: tezroq va yengilroq.",
+    "lead_ready": "Noldan qayta yaratildi: tezroq va yengilroq. Hozir foydalanayotgan versiyangiz tez orada yangilanish olishni to'xtatadi, shuning uchun o'tish uchun yaxshi payt.",
     "lead_downloading": "Hydra 5.0 o'rnatuvchisi yuklab olinmoqda. Tugagach, Hydra uni ochadi va o'zi yopiladi.",
     "lead_download_failed": "O'rnatuvchini yuklab bo'lmadi. Ulanishni tekshiring va qaytadan urinib ko'ring.",
     "lead_opening": "Yuklab olish tugadi. O'rnatuvchi ochilmoqda.",
@@ -1286,7 +1286,6 @@
     "banner_hide": "Keyingi ishga tushirishgacha yashirish",
     "check_library": "Kutubxonangiz, hisobingiz va bulutdagi saqlanmalaringiz siz bilan qoladi",
     "check_replace": "Yangi o'rnatuvchi bu versiyani siz uchun almashtiradi",
-    "check_signed": "Imzolangan o'rnatuvchi, endi antivirus ogohlantirishlari yo'q",
-    "lead_ready_notice": "O'rnatilgan versiya endi yangilanish olmaydi."
+    "check_signed": "Imzolangan o'rnatuvchi, endi antivirus ogohlantirishlari yo'q"
   }
 }

@@ -1815,7 +1815,7 @@
     "kicker_closing": "Penginstal terbuka",
     "title_a": "Hydra 5.0",
     "title_b": "sudah hadir",
-    "lead_ready": "Dibangun ulang dari nol, lebih cepat dan lebih ringan.",
+    "lead_ready": "Dibangun ulang dari nol, lebih cepat dan lebih ringan. Versi yang kamu pakai sekarang akan segera berhenti mendapat pembaruan, jadi ini waktu yang tepat untuk pindah.",
     "lead_downloading": "Mengunduh penginstal Hydra 5.0. Setelah selesai, Hydra membukanya lalu menutup sendiri.",
     "lead_download_failed": "Penginstal tidak bisa diunduh. Periksa koneksimu lalu coba lagi.",
     "lead_opening": "Unduhan selesai. Membuka penginstal.",
@@ -1836,7 +1836,6 @@
     "banner_hide": "Sembunyikan sampai peluncuran berikutnya",
     "check_library": "Pustaka, akun, dan simpanan Cloud-mu ikut pindah",
     "check_replace": "Penginstal baru menggantikan versi ini untukmu",
-    "check_signed": "Penginstal bertanda tangan, tidak ada lagi peringatan antivirus",
-    "lead_ready_notice": "Versi yang kamu pasang tidak akan mendapat pembaruan lagi."
+    "check_signed": "Penginstal bertanda tangan, tidak ada lagi peringatan antivirus"
   }
 }

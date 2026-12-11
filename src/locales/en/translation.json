@@ -3727,7 +3727,7 @@
     "kicker_closing": "Installer open",
     "title_a": "Hydra 5.0",
     "title_b": "is here",
-    "lead_ready": "Rebuilt from the ground up, faster and lighter.",
+    "lead_ready": "Rebuilt from the ground up, faster and lighter. The version you're using now will stop getting updates soon, so it's a good time to switch.",
     "lead_downloading": "Downloading the Hydra 5.0 installer. When it's done, Hydra opens it and closes on its own.",
     "lead_download_failed": "The installer couldn't be downloaded. Check your connection and try again.",
     "lead_opening": "Download complete. Opening the installer.",
@@ -3748,7 +3748,6 @@
     "banner_hide": "Hide until next launch",
     "check_library": "Your library, account and Cloud saves come with you",
     "check_replace": "The new installer replaces this version for you",
-    "check_signed": "Signed installer, so no more antivirus warnings",
-    "lead_ready_notice": "The version you have installed will no longer get updates."
+    "check_signed": "Signed installer, so no more antivirus warnings"
   }
 }

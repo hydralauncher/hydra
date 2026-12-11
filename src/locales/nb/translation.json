@@ -1265,7 +1265,7 @@
     "kicker_closing": "Installasjonsprogrammet er åpent",
     "title_a": "Hydra 5.0",
     "title_b": "er her",
-    "lead_ready": "Bygget helt på nytt, raskere og lettere.",
+    "lead_ready": "Bygget helt på nytt, raskere og lettere. Versjonen du bruker nå slutter snart å få oppdateringer, så det er et godt tidspunkt å bytte.",
     "lead_downloading": "Laster ned installasjonsprogrammet for Hydra 5.0. Når det er ferdig, åpner Hydra det og lukker seg selv.",
     "lead_download_failed": "Installasjonsprogrammet kunne ikke lastes ned. Sjekk tilkoblingen og prøv igjen.",
     "lead_opening": "Nedlastingen er ferdig. Åpner installasjonsprogrammet.",
@@ -1286,7 +1286,6 @@
     "banner_hide": "Skjul til neste oppstart",
     "check_library": "Biblioteket, kontoen og skylagringene dine blir med",
     "check_replace": "Det nye installasjonsprogrammet erstatter denne versjonen for deg",
-    "check_signed": "Signert installasjonsprogram, ingen flere antivirusvarsler",
-    "lead_ready_notice": "Versjonen du har installert får ikke flere oppdateringer."
+    "check_signed": "Signert installasjonsprogram, ingen flere antivirusvarsler"
   }
 }
