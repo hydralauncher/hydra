@@ -1303,7 +1303,6 @@
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "ダウンロードの進行状況",
     "not_now": "このまま続ける",
-    "whats_new": "5.0 の新機能",
     "learn_more": "詳しく見る",
     "banner_title": "Hydra 5.0 の準備ができました。",
     "banner_text": "このバージョンはまもなくアップデートが終了します。",

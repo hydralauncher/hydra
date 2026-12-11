@@ -3741,7 +3741,6 @@
     "progress_bytes": "{{received}} of {{total}}",
     "progress_label": "Download progress",
     "not_now": "Continue anyway",
-    "whats_new": "What's new in 5.0",
     "learn_more": "Learn more",
     "banner_title": "Hydra 5.0 is ready.",
     "banner_text": "This version stops getting updates soon.",
