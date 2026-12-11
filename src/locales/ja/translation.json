@@ -1281,7 +1281,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "アップデートは終了しました",
+    "kicker_ready": "新しいバージョン",
     "kicker_downloading": "ダウンロード中",
     "kicker_download_failed": "ダウンロードに失敗しました",
     "kicker_opening": "インストーラーを開いています",
@@ -1289,7 +1289,7 @@
     "kicker_closing": "インストーラーを開きました",
     "title_a": "Hydra 5.0",
     "title_b": "登場",
-    "lead_ready": "このバージョンにはアップデートや修正が届かなくなりました。問題なく遊び続けるには Hydra 5.0 をインストールしてください。",
+    "lead_ready": "ゼロから作り直し、より速く、より軽く。",
     "lead_downloading": "Hydra 5.0 のインストーラーをダウンロードしています。完了すると Hydra がインストーラーを開き、自動で終了します。",
     "lead_download_failed": "インストーラーをダウンロードできませんでした。接続を確認して、もう一度お試しください。",
     "lead_opening": "ダウンロードが完了しました。インストーラーを開いています。",
@@ -1302,7 +1302,7 @@
     "retry": "もう一度試す",
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "ダウンロードの進行状況",
-    "not_now": "このまま続ける",
+    "not_now": "今はしない",
     "learn_more": "詳しく見る",
     "banner_title": "Hydra 5.0 の準備ができました。",
     "banner_text": "このバージョンはまもなくアップデートが終了します。",
@@ -1310,6 +1310,7 @@
     "banner_hide": "次回の起動まで非表示",
     "check_library": "ライブラリ、アカウント、クラウドセーブはそのまま引き継がれます",
     "check_replace": "新しいインストーラーがこのバージョンを置き換えます",
-    "check_signed": "署名済みインストーラーなので、ウイルス対策ソフトの警告はもう出ません"
+    "check_signed": "署名済みインストーラーなので、ウイルス対策ソフトの警告はもう出ません",
+    "lead_ready_notice": "インストール済みのこのバージョンには、今後アップデートが届きません。"
   }
 }

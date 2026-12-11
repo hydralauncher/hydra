@@ -1256,7 +1256,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Les actualitzacions s'han acabat",
+    "kicker_ready": "Nova versió",
     "kicker_downloading": "S'està baixant",
     "kicker_download_failed": "Error en la baixada",
     "kicker_opening": "S'està obrint l'instal·lador",
@@ -1264,7 +1264,7 @@
     "kicker_closing": "Instal·lador obert",
     "title_a": "Hydra 5.0",
     "title_b": "ja és aquí",
-    "lead_ready": "Aquesta versió ja no rep actualitzacions ni correccions. Instal·la Hydra 5.0 per continuar jugant amb tot funcionant.",
+    "lead_ready": "Refet des de zero, més ràpid i més lleuger.",
     "lead_downloading": "S'està baixant l'instal·lador de Hydra 5.0. Quan acabi, Hydra l'obre i es tanca sol.",
     "lead_download_failed": "No s'ha pogut baixar l'instal·lador. Comprova la connexió i torna-ho a provar.",
     "lead_opening": "Baixada completa. S'està obrint l'instal·lador.",
@@ -1277,7 +1277,7 @@
     "retry": "Torna-ho a provar",
     "progress_bytes": "{{received}} de {{total}}",
     "progress_label": "Progrés de la baixada",
-    "not_now": "Continua igualment",
+    "not_now": "Ara no",
     "learn_more": "Més informació",
     "banner_title": "Hydra 5.0 està a punt.",
     "banner_text": "Aquesta versió deixarà de rebre actualitzacions aviat.",
@@ -1285,6 +1285,7 @@
     "banner_hide": "Amaga fins al proper inici",
     "check_library": "La teva biblioteca, el teu compte i les partides al núvol venen amb tu",
     "check_replace": "El nou instal·lador substitueix aquesta versió per tu",
-    "check_signed": "Instal·lador signat, sense més avisos de l'antivirus"
+    "check_signed": "Instal·lador signat, sense més avisos de l'antivirus",
+    "lead_ready_notice": "La versió que tens instal·lada ja no rebrà actualitzacions."
   }
 }

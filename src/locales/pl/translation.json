@@ -1874,7 +1874,7 @@
     "close": "Zamknij"
   },
   "neo_migration": {
-    "kicker_ready": "Aktualizacje się skończyły",
+    "kicker_ready": "Nowa wersja",
     "kicker_downloading": "Pobieranie",
     "kicker_download_failed": "Pobieranie nie powiodło się",
     "kicker_opening": "Otwieranie instalatora",
@@ -1882,7 +1882,7 @@
     "kicker_closing": "Instalator otwarty",
     "title_a": "Hydra 5.0",
     "title_b": "już jest",
-    "lead_ready": "Ta wersja nie dostaje już aktualizacji ani poprawek. Zainstaluj Hydra 5.0, żeby dalej grać i mieć wszystko sprawne.",
+    "lead_ready": "Zbudowany od zera, szybszy i lżejszy.",
     "lead_downloading": "Pobieranie instalatora Hydra 5.0. Gdy się skończy, Hydra go otworzy i sama się zamknie.",
     "lead_download_failed": "Nie udało się pobrać instalatora. Sprawdź połączenie i spróbuj ponownie.",
     "lead_opening": "Pobieranie zakończone. Otwieranie instalatora.",
@@ -1895,7 +1895,7 @@
     "retry": "Spróbuj ponownie",
     "progress_bytes": "{{received}} z {{total}}",
     "progress_label": "Postęp pobierania",
-    "not_now": "Kontynuuj mimo to",
+    "not_now": "Nie teraz",
     "learn_more": "Dowiedz się więcej",
     "banner_title": "Hydra 5.0 jest gotowa.",
     "banner_text": "Ta wersja wkrótce przestanie dostawać aktualizacje.",
@@ -1903,6 +1903,7 @@
     "banner_hide": "Ukryj do następnego uruchomienia",
     "check_library": "Twoja biblioteka, konto i zapisy w chmurze idą z tobą",
     "check_replace": "Nowy instalator zastąpi tę wersję za ciebie",
-    "check_signed": "Podpisany instalator, koniec z ostrzeżeniami antywirusa"
+    "check_signed": "Podpisany instalator, koniec z ostrzeżeniami antywirusa",
+    "lead_ready_notice": "Zainstalowana wersja nie dostanie już aktualizacji."
   }
 }
