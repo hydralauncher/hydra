@@ -65,7 +65,7 @@ export function startTunnel(canvas: HTMLCanvasElement): TunnelHandle | null {
     premultipliedAlpha: true,
     antialias: false,
   });
-  if (!gl) return null;
+  if (!gl || gl.isContextLost()) return null;
 
   const compile = (type: number, source: string) => {
     const shader = gl.createShader(type)!;
@@ -79,7 +79,10 @@ export function startTunnel(canvas: HTMLCanvasElement): TunnelHandle | null {
   gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
   gl.bindAttribLocation(program, 0, "a");
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
 
   gl.useProgram(program);
   const uniforms: Record<string, WebGLUniformLocation | null> = {};
@@ -170,7 +173,8 @@ export function startTunnel(canvas: HTMLCanvasElement): TunnelHandle | null {
     },
     dispose: () => {
       cancelAnimationFrame(frameId);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      gl.deleteBuffer(buffer);
+      gl.deleteProgram(program);
     },
   };
 }

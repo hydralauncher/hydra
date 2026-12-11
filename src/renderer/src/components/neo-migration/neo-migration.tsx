@@ -163,11 +163,15 @@ function NeoMigrationTakeover({
   const [hasTunnel, setHasTunnel] = useState(true);
 
   useEffect(() => {
-    if (!canvasRef.current) return;
-    const tunnel = startTunnel(canvasRef.current);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const tunnel = startTunnel(canvas);
     tunnelRef.current = tunnel;
     setHasTunnel(tunnel !== null);
+    const onContextLost = () => setHasTunnel(false);
+    canvas.addEventListener("webglcontextlost", onContextLost);
     return () => {
+      canvas.removeEventListener("webglcontextlost", onContextLost);
       tunnel?.dispose();
       tunnelRef.current = null;
     };
