@@ -3238,7 +3238,7 @@
     "kicker_closing": "Instalador abierto",
     "title_a": "Hydra 5.0",
     "title_b": "ya está aquí",
-    "lead_ready": "Rehecho desde cero, más rápido y más ligero.",
+    "lead_ready": "Rehecho desde cero, más rápido y más ligero. La versión que usas ahora dejará de recibir actualizaciones pronto, así que es un buen momento para cambiar.",
     "lead_downloading": "Descargando el instalador de Hydra 5.0. Cuando termine, Hydra lo abre y se cierra solo.",
     "lead_download_failed": "No se pudo descargar el instalador. Revisa tu conexión e inténtalo de nuevo.",
     "lead_opening": "Descarga completa. Abriendo el instalador.",
@@ -3259,7 +3259,6 @@
     "banner_hide": "Ocultar hasta el próximo inicio",
     "check_library": "Tu biblioteca, tu cuenta y tus partidas en la nube vienen contigo",
     "check_replace": "El nuevo instalador reemplaza esta versión por ti",
-    "check_signed": "Instalador firmado, sin más avisos del antivirus",
-    "lead_ready_notice": "La versión que tienes instalada ya no recibirá actualizaciones."
+    "check_signed": "Instalador firmado, sin más avisos del antivirus"
   }
 }

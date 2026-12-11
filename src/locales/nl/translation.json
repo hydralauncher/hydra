@@ -1265,7 +1265,7 @@
     "kicker_closing": "Installatieprogramma geopend",
     "title_a": "Hydra 5.0",
     "title_b": "is er",
-    "lead_ready": "Volledig opnieuw gebouwd, sneller en lichter.",
+    "lead_ready": "Volledig opnieuw gebouwd, sneller en lichter. De versie die je nu gebruikt krijgt binnenkort geen updates meer, dus dit is een goed moment om over te stappen.",
     "lead_downloading": "Het installatieprogramma van Hydra 5.0 wordt gedownload. Daarna opent Hydra het en sluit zichzelf af.",
     "lead_download_failed": "Het installatieprogramma kon niet worden gedownload. Controleer je verbinding en probeer het opnieuw.",
     "lead_opening": "Download voltooid. Het installatieprogramma wordt geopend.",
@@ -1286,7 +1286,6 @@
     "banner_hide": "Verbergen tot de volgende start",
     "check_library": "Je bibliotheek, account en cloudsaves gaan mee",
     "check_replace": "Het nieuwe installatieprogramma vervangt deze versie voor je",
-    "check_signed": "Ondertekend installatieprogramma, geen antiviruswaarschuwingen meer",
-    "lead_ready_notice": "De versie die je hebt geïnstalleerd krijgt geen updates meer."
+    "check_signed": "Ondertekend installatieprogramma, geen antiviruswaarschuwingen meer"
   }
 }

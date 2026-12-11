@@ -224,7 +224,6 @@ function NeoMigrationTakeover({
 
         <p className="neo-migration__lead" aria-live="polite">
           {t(`lead_${phase}`)}
-          {phase === "ready" && <b> {t("lead_ready_notice")}</b>}
         </p>
 
         <ul className="neo-migration__checks">
