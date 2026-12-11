@@ -27,21 +27,10 @@ type Phase =
   | "open_failed"
   | "closing";
 
-type StepState = "pending" | "active" | "done" | "failed";
-
 interface Progress {
   received: number;
   total: number;
 }
-
-const STEP_STATES: Record<Phase, [StepState, StepState, StepState]> = {
-  ready: ["pending", "pending", "pending"],
-  downloading: ["active", "pending", "pending"],
-  download_failed: ["failed", "pending", "pending"],
-  opening: ["done", "active", "pending"],
-  open_failed: ["done", "failed", "pending"],
-  closing: ["done", "done", "active"],
-};
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -107,24 +96,12 @@ async function quitHydra() {
   await window.electron.closeMainWindow();
 }
 
-function StepMarker({ state, index }: { state: StepState; index: number }) {
-  if (state === "done") {
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden>
-        <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 1 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z" />
-      </svg>
-    );
-  }
-
-  if (state === "failed") {
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden>
-        <path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.75.75 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.75.75 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 0 1-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z" />
-      </svg>
-    );
-  }
-
-  return <span>{index + 1}</span>;
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden>
+      <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 1 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z" />
+    </svg>
+  );
 }
 
 function CloseIcon() {
@@ -204,7 +181,6 @@ function NeoMigrationTakeover({
   const isWorking =
     phase === "downloading" || phase === "opening" || phase === "closing";
   const hasFailed = phase === "download_failed" || phase === "open_failed";
-  const stepStates = STEP_STATES[phase];
 
   const primaryLabel: Record<Phase, string> = {
     ready: t("install"),
@@ -251,21 +227,16 @@ function NeoMigrationTakeover({
           {t(`lead_${phase}`)}
         </p>
 
-        <ol className="neo-migration__steps">
-          {(["step_download", "step_open", "step_close"] as const).map(
-            (key, index) => (
-              <li
-                key={key}
-                className={`neo-migration__step neo-migration__step--${stepStates[index]}`}
-              >
-                <span className="neo-migration__marker">
-                  <StepMarker state={stepStates[index]} index={index} />
-                </span>
-                <span>{t(key)}</span>
+        <ul className="neo-migration__checks">
+          {(["check_library", "check_replace", "check_signed"] as const).map(
+            (key) => (
+              <li key={key}>
+                <CheckIcon />
+                {t(key)}
               </li>
             )
           )}
-        </ol>
+        </ul>
 
         {phase === "downloading" && (
           <div className="neo-migration__progress">
@@ -314,7 +285,7 @@ function NeoMigrationTakeover({
           {phase !== "opening" && phase !== "closing" && (
             <button
               type="button"
-              className="neo-migration__ghost"
+              className="neo-migration__continue"
               onClick={onNotNow}
             >
               {t("not_now")}
