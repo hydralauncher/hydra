@@ -3255,7 +3255,7 @@
     "rom_pkg_keys_unavailable": "Conéctate a internet para extraer un PKG por primera vez."
   },
   "neo_migration": {
-    "kicker_ready": "Se acabaron las actualizaciones",
+    "kicker_ready": "Nueva versión",
     "kicker_downloading": "Descargando",
     "kicker_download_failed": "Error en la descarga",
     "kicker_opening": "Abriendo el instalador",
@@ -3263,7 +3263,7 @@
     "kicker_closing": "Instalador abierto",
     "title_a": "Hydra 5.0",
     "title_b": "ya está aquí",
-    "lead_ready": "Esta versión ya no recibe actualizaciones ni correcciones. Instala Hydra 5.0 para seguir jugando con todo funcionando.",
+    "lead_ready": "Rehecho desde cero, más rápido y más ligero.",
     "lead_downloading": "Descargando el instalador de Hydra 5.0. Cuando termine, Hydra lo abre y se cierra solo.",
     "lead_download_failed": "No se pudo descargar el instalador. Revisa tu conexión e inténtalo de nuevo.",
     "lead_opening": "Descarga completa. Abriendo el instalador.",
@@ -3276,7 +3276,7 @@
     "retry": "Intentar de nuevo",
     "progress_bytes": "{{received}} de {{total}}",
     "progress_label": "Progreso de la descarga",
-    "not_now": "Continuar de todos modos",
+    "not_now": "Ahora no",
     "learn_more": "Más información",
     "banner_title": "Hydra 5.0 está listo.",
     "banner_text": "Esta versión dejará de recibir actualizaciones pronto.",
@@ -3284,6 +3284,7 @@
     "banner_hide": "Ocultar hasta el próximo inicio",
     "check_library": "Tu biblioteca, tu cuenta y tus partidas en la nube vienen contigo",
     "check_replace": "El nuevo instalador reemplaza esta versión por ti",
-    "check_signed": "Instalador firmado, sin más avisos del antivirus"
+    "check_signed": "Instalador firmado, sin más avisos del antivirus",
+    "lead_ready_notice": "La versión que tienes instalada ya no recibirá actualizaciones."
   }
 }

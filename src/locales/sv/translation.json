@@ -1257,7 +1257,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Uppdateringarna har upphört",
+    "kicker_ready": "Ny version",
     "kicker_downloading": "Laddar ned",
     "kicker_download_failed": "Nedladdningen misslyckades",
     "kicker_opening": "Öppnar installationsprogrammet",
@@ -1265,7 +1265,7 @@
     "kicker_closing": "Installationsprogrammet är öppet",
     "title_a": "Hydra 5.0",
     "title_b": "är här",
-    "lead_ready": "Den här versionen får inga fler uppdateringar eller rättningar. Installera Hydra 5.0 för att fortsätta spela med allt som fungerar.",
+    "lead_ready": "Ombyggt från grunden, snabbare och lättare.",
     "lead_downloading": "Laddar ned installationsprogrammet för Hydra 5.0. När det är klart öppnar Hydra det och stänger sig själv.",
     "lead_download_failed": "Det gick inte att ladda ned installationsprogrammet. Kontrollera anslutningen och försök igen.",
     "lead_opening": "Nedladdningen är klar. Öppnar installationsprogrammet.",
@@ -1278,7 +1278,7 @@
     "retry": "Försök igen",
     "progress_bytes": "{{received}} av {{total}}",
     "progress_label": "Nedladdningsförlopp",
-    "not_now": "Fortsätt ändå",
+    "not_now": "Inte nu",
     "learn_more": "Läs mer",
     "banner_title": "Hydra 5.0 är klart.",
     "banner_text": "Den här versionen slutar snart få uppdateringar.",
@@ -1286,6 +1286,7 @@
     "banner_hide": "Dölj till nästa start",
     "check_library": "Ditt bibliotek, ditt konto och dina molnsparningar följer med",
     "check_replace": "Det nya installationsprogrammet ersätter den här versionen åt dig",
-    "check_signed": "Signerat installationsprogram, inga fler antivirusvarningar"
+    "check_signed": "Signerat installationsprogram, inga fler antivirusvarningar",
+    "lead_ready_notice": "Versionen du har installerad får inga fler uppdateringar."
   }
 }

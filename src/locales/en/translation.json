@@ -3744,7 +3744,7 @@
     "rom_pkg_keys_unavailable": "Connect to the internet to extract a PKG for the first time."
   },
   "neo_migration": {
-    "kicker_ready": "Updates have ended",
+    "kicker_ready": "New version",
     "kicker_downloading": "Downloading",
     "kicker_download_failed": "Download failed",
     "kicker_opening": "Opening the installer",
@@ -3752,7 +3752,7 @@
     "kicker_closing": "Installer open",
     "title_a": "Hydra 5.0",
     "title_b": "is here",
-    "lead_ready": "This version no longer gets updates or fixes. Install Hydra 5.0 to keep playing with everything working.",
+    "lead_ready": "Rebuilt from the ground up, faster and lighter.",
     "lead_downloading": "Downloading the Hydra 5.0 installer. When it's done, Hydra opens it and closes on its own.",
     "lead_download_failed": "The installer couldn't be downloaded. Check your connection and try again.",
     "lead_opening": "Download complete. Opening the installer.",
@@ -3765,7 +3765,7 @@
     "retry": "Try again",
     "progress_bytes": "{{received}} of {{total}}",
     "progress_label": "Download progress",
-    "not_now": "Continue anyway",
+    "not_now": "Not now",
     "learn_more": "Learn more",
     "banner_title": "Hydra 5.0 is ready.",
     "banner_text": "This version stops getting updates soon.",
@@ -3773,6 +3773,7 @@
     "banner_hide": "Hide until next launch",
     "check_library": "Your library, account and Cloud saves come with you",
     "check_replace": "The new installer replaces this version for you",
-    "check_signed": "Signed installer, so no more antivirus warnings"
+    "check_signed": "Signed installer, so no more antivirus warnings",
+    "lead_ready_notice": "The version you have installed will no longer get updates."
   }
 }

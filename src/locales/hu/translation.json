@@ -1279,7 +1279,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "A frissítések véget értek",
+    "kicker_ready": "Új verzió",
     "kicker_downloading": "Letöltés",
     "kicker_download_failed": "A letöltés sikertelen",
     "kicker_opening": "A telepítő megnyitása",
@@ -1287,7 +1287,7 @@
     "kicker_closing": "A telepítő megnyílt",
     "title_a": "Hydra 5.0",
     "title_b": "megérkezett",
-    "lead_ready": "Ez a verzió már nem kap frissítéseket és javításokat. Telepítsd a Hydra 5.0-t, hogy minden működjön tovább.",
+    "lead_ready": "Alapjaitól újraépítve, gyorsabb és könnyebb.",
     "lead_downloading": "A Hydra 5.0 telepítőjének letöltése. Ha kész, a Hydra megnyitja, és magától bezárul.",
     "lead_download_failed": "Nem sikerült letölteni a telepítőt. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "lead_opening": "A letöltés kész. A telepítő megnyitása.",
@@ -1300,7 +1300,7 @@
     "retry": "Próbáld újra",
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "Letöltés állapota",
-    "not_now": "Folytatás mégis",
+    "not_now": "Most nem",
     "learn_more": "További információ",
     "banner_title": "A Hydra 5.0 elkészült.",
     "banner_text": "Ez a verzió hamarosan nem kap több frissítést.",
@@ -1308,6 +1308,7 @@
     "banner_hide": "Elrejtés a következő indításig",
     "check_library": "A könyvtárad, a fiókod és a felhős mentéseid veled jönnek",
     "check_replace": "Az új telepítő lecseréli neked ezt a verziót",
-    "check_signed": "Aláírt telepítő, nincs több vírusirtó-figyelmeztetés"
+    "check_signed": "Aláírt telepítő, nincs több vírusirtó-figyelmeztetés",
+    "lead_ready_notice": "A telepített verzió már nem kap frissítéseket."
   }
 }

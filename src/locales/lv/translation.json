@@ -1257,7 +1257,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Atjauninājumi ir beigušies",
+    "kicker_ready": "Jauna versija",
     "kicker_downloading": "Lejupielādē",
     "kicker_download_failed": "Lejupielāde neizdevās",
     "kicker_opening": "Atver instalētāju",
@@ -1265,7 +1265,7 @@
     "kicker_closing": "Instalētājs atvērts",
     "title_a": "Hydra 5.0",
     "title_b": "ir klāt",
-    "lead_ready": "Šī versija vairs nesaņem atjauninājumus vai labojumus. Instalē Hydra 5.0, lai turpinātu spēlēt ar visu strādājošu.",
+    "lead_ready": "Pārbūvēts no nulles, ātrāks un vieglāks.",
     "lead_downloading": "Lejupielādē Hydra 5.0 instalētāju. Kad tas būs gatavs, Hydra to atvērs un aizvērsies pati.",
     "lead_download_failed": "Instalētāju neizdevās lejupielādēt. Pārbaudi savienojumu un mēģini vēlreiz.",
     "lead_opening": "Lejupielāde pabeigta. Atver instalētāju.",
@@ -1278,7 +1278,7 @@
     "retry": "Mēģināt vēlreiz",
     "progress_bytes": "{{received}} no {{total}}",
     "progress_label": "Lejupielādes progress",
-    "not_now": "Turpināt tik un tā",
+    "not_now": "Ne tagad",
     "learn_more": "Uzzināt vairāk",
     "banner_title": "Hydra 5.0 ir gatava.",
     "banner_text": "Šī versija drīz vairs nesaņems atjauninājumus.",
@@ -1286,6 +1286,7 @@
     "banner_hide": "Paslēpt līdz nākamajai palaišanai",
     "check_library": "Tava bibliotēka, konts un mākoņa saglabājumi nāk līdzi",
     "check_replace": "Jaunais instalētājs aizstāj šo versiju tavā vietā",
-    "check_signed": "Parakstīts instalētājs, vairs nav antivīrusa brīdinājumu"
+    "check_signed": "Parakstīts instalētājs, vairs nav antivīrusa brīdinājumu",
+    "lead_ready_notice": "Tava instalētā versija vairs nesaņems atjauninājumus."
   }
 }
