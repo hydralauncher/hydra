@@ -4,6 +4,7 @@ $ink: #f0f1f7;
 $soft: #b4b5bb;
 $mute: #8e919b;
 $body: #d0d1d7;
+$error: #ff8a8a;
 $line: rgba(255, 255, 255, 0.08);
 $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -14,10 +15,11 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   bottom: 0;
   left: 0;
   z-index: globals.$toast-z-index - 1;
-  overflow: hidden;
+  overflow: hidden auto;
   background: #080808;
   color: $body;
   font-family: "Noto Sans", sans-serif;
+  container-type: size;
   animation: neo-migration-in 0.45s $ease-out both;
 
   &__canvas {
@@ -26,6 +28,15 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     width: 100%;
     height: 100%;
     display: block;
+  }
+
+  &--static &__canvas {
+    background: radial-gradient(
+      circle at calc(100% * 333 / 1280) calc(100% * 373 / 800),
+      rgba(240, 241, 247, 0.16),
+      rgba(240, 241, 247, 0.04) 28%,
+      transparent 60%
+    );
   }
 
   &__veil {
@@ -67,11 +78,11 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   &__panel {
     position: absolute;
     z-index: 3;
-    right: clamp(32px, calc(100% * 150 / 1280), 150px);
     top: 0;
-    bottom: 0;
-    width: 430px;
-    max-width: calc(100% - 64px);
+    right: clamp(32px, calc(100% * 150 / 1280), 150px);
+    min-height: 100%;
+    width: min(430px, calc(100% - 64px));
+    padding: 32px 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -81,7 +92,8 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     display: inline-flex;
     align-self: flex-start;
     align-items: center;
-    height: 30px;
+    min-height: 30px;
+    max-width: 100%;
     padding: 0 40px 0 14px;
     border-left: 2px solid $ink;
     background: linear-gradient(
@@ -92,18 +104,29 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     );
     font-size: 13px;
     font-weight: 500;
-    line-height: 1;
+    line-height: 1.3;
     letter-spacing: 0.01em;
     color: $body;
+
+    &--error {
+      border-left-color: $error;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 138, 138, 0.16),
+        rgba(255, 138, 138, 0.04) 70%,
+        rgba(255, 138, 138, 0)
+      );
+      color: $error;
+    }
   }
 
   &__title {
     margin: 18px 0 0;
-    font-size: 44px;
+    font-size: clamp(32px, 3.5vw, 44px);
     line-height: 1.05;
     letter-spacing: -0.03em;
     color: $ink;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 
     b {
       font-weight: 700;
@@ -122,81 +145,85 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     color: $soft;
   }
 
-  &__checks,
   &__steps {
     list-style: none;
     margin: 24px 0 0;
     padding: 20px 0 0;
     border-top: 1px solid $line;
     display: grid;
+    gap: 14px;
   }
 
-  &__checks {
-    gap: 12px;
+  &__step {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    font-size: 14px;
+    line-height: 20px;
+    color: $body;
+    transition: color 0.3s;
 
-    li {
-      display: flex;
-      gap: 12px;
-      font-size: 14px;
-      line-height: 20px;
+    &--pending {
       color: $body;
     }
+
+    &--active {
+      color: $ink;
+      font-weight: 500;
+    }
+
+    &--done {
+      color: $mute;
+    }
+
+    &--failed {
+      color: $error;
+    }
+  }
+
+  &__marker {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    margin-top: -2px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    color: $ink;
+    transition:
+      background 0.3s,
+      border-color 0.3s;
 
     svg {
-      flex: none;
-      width: 18px;
-      height: 18px;
-      margin-top: 1px;
-      fill: $ink;
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
     }
   }
 
-  &__steps {
-    gap: 14px;
-    counter-reset: neo-migration-step;
+  &__step--active &__marker {
+    border-color: $ink;
+    box-shadow: 0 0 12px rgba(240, 241, 247, 0.35);
+    animation: neo-migration-pulse 1.6s ease-in-out infinite;
+  }
 
-    li {
-      display: flex;
-      gap: 14px;
-      align-items: flex-start;
-      font-size: 14px;
-      line-height: 20px;
-      color: $body;
-      counter-increment: neo-migration-step;
-      animation: neo-migration-step-in 0.45s $ease-out both;
+  &__step--done &__marker {
+    background: $ink;
+    border-color: $ink;
+    color: #0d0d0d;
+  }
 
-      &:nth-child(2) {
-        animation-delay: 0.08s;
-      }
-
-      &:nth-child(3) {
-        animation-delay: 0.16s;
-      }
-
-      &::before {
-        content: counter(neo-migration-step);
-        flex: none;
-        width: 24px;
-        height: 24px;
-        margin-top: -2px;
-        border-radius: 50%;
-        display: grid;
-        place-items: center;
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        font-size: 12px;
-        font-weight: 600;
-        color: $ink;
-      }
-
-      b {
-        color: $ink;
-        font-weight: 600;
-      }
-    }
+  &__step--failed &__marker {
+    border-color: $error;
+    color: $error;
   }
 
   &__progress {
-    margin-top: 26px;
+    margin-top: 22px;
   }
 
   &__progress-row {
@@ -230,6 +257,11 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
       background: $ink;
       transition: width 0.12s linear;
     }
+
+    &--indeterminate i {
+      width: 30%;
+      animation: neo-migration-indeterminate 1.2s ease-in-out infinite;
+    }
   }
 
   &__line {
@@ -240,7 +272,7 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     height: 3px;
     background: $ink;
     box-shadow: 0 0 16px rgba(240, 241, 247, 0.7);
-    transition: width 0.12s linear;
+    transition: width 0.3s linear;
   }
 
   &__actions {
@@ -253,7 +285,7 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   &__primary,
   &__ghost {
     width: 100%;
-    height: 44px;
+    min-height: 44px;
     border: 0;
     border-radius: 8px;
     font-family: inherit;
@@ -278,7 +310,7 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     &:disabled {
-      opacity: 0.45;
+      opacity: 0.55;
       cursor: default;
     }
   }
@@ -297,7 +329,8 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   &__links {
     display: flex;
-    gap: 18px;
+    flex-wrap: wrap;
+    gap: 6px 18px;
     margin-top: 6px;
 
     button {
@@ -319,6 +352,50 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     outline: 2px solid #dadbe1;
     outline-offset: 2px;
   }
+
+  @container (max-width: 960px) {
+    &__veil {
+      background:
+        linear-gradient(
+          90deg,
+          rgba(8, 8, 8, 0.2) 0%,
+          rgba(8, 8, 8, 0.85) 45%,
+          rgba(8, 8, 8, 0.96) 100%
+        ),
+        rgba(8, 8, 8, 0.25);
+    }
+
+    &__portal {
+      left: 22%;
+      width: 180px;
+      height: 162px;
+
+      svg {
+        width: 160px;
+        height: 142px;
+      }
+    }
+
+    &__panel {
+      right: 32px;
+      width: min(400px, calc(100% - 64px));
+    }
+  }
+
+  @container (max-width: 720px) {
+    &__veil {
+      background: rgba(8, 8, 8, 0.82);
+    }
+
+    &__portal {
+      display: none;
+    }
+
+    &__panel {
+      right: 50%;
+      translate: 50% 0;
+    }
+  }
 }
 
 .neo-migration-banner {
@@ -327,7 +404,7 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   left: calc(var(--sidebar-width, 250px) + 16px);
   right: 16px;
   z-index: globals.$toast-z-index - 1;
-  height: 48px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -354,6 +431,7 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   button {
+    flex: none;
     height: 32px;
     border: 0;
     border-radius: 7px;
@@ -424,10 +502,18 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
 
-@keyframes neo-migration-step-in {
+@keyframes neo-migration-pulse {
+  50% {
+    box-shadow: 0 0 20px rgba(240, 241, 247, 0.6);
+  }
+}
+
+@keyframes neo-migration-indeterminate {
   from {
-    opacity: 0;
-    transform: translateY(4px);
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
   }
 }
 
