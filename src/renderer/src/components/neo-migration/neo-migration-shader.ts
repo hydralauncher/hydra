@@ -3,7 +3,7 @@ const VERTEX_SHADER =
 
 const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
-uniform vec2 R,C;uniform float S,Q,T,D,N,K,P,G,B,Rv,F;uniform vec3 Su;
+uniform vec2 R,C;uniform float S,Q,T,D,N,K,P,G,B,Rv,F;uniform vec3 Su,V;
 out vec4 o;const float TAU=6.2831853;
 float h(float n){return fract(sin(n*127.1)*43758.5453);}
 void main(){
@@ -31,7 +31,11 @@ void main(){
  lines=mix(lines,avg,lod);glow=mix(glow,vec3(avg*.6*K),lod);
  float rr=r*.25;float fade=smoothstep(0.,.5,rr)*smoothstep(2.,1.1,rr)*smoothstep(Rv-.6,Rv,depth);
  vec3 l=(vec3(lines*.12)+glow)*B*fade;vec3 m=1.-exp(-l*1.4);
- o=vec4(m,max(m.r,max(m.g,m.b)));
+ vec3 bg=vec3(8./255.);vec3 col=m+bg*(1.-max(m.r,max(m.g,m.b)));
+ float u=gl_FragCoord.x/R.x;float g=u<V.y?mix(0.,.82,smoothstep(V.x,V.y,u)):mix(.82,.96,smoothstep(V.y,V.z,u));
+ float veil=1.-(1.-.25)*(1.-mix(g,.82,step(V.z,0.)));col=mix(col,bg,veil);
+ float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ o=vec4(col+(n-.5)/255.,1.);
 }`;
 
 export const PORTAL_X = 333 / 1280;
@@ -161,6 +165,10 @@ export function startTunnel(canvas: HTMLCanvasElement): TunnelHandle | null {
     gl.uniform1f(uniforms.B, current.bright);
     gl.uniform1f(uniforms.Rv, 1.7 - eased * 3.6);
     gl.uniform3f(uniforms.Su, surgeDepth, surgeLevel, 0.22);
+    const cssWidth = canvas.clientWidth;
+    if (cssWidth <= 720) gl.uniform3f(uniforms.V, 0, 0, -1);
+    else if (cssWidth <= 960) gl.uniform3f(uniforms.V, 0, 0.45, 1);
+    else gl.uniform3f(uniforms.V, 0.3, 0.56, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
