@@ -155,81 +155,46 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     color: $soft;
   }
 
-  &__steps {
+  &__checks {
     list-style: none;
     margin: 24px 0 0;
     padding: 20px 0 0;
     border-top: 1px solid $line;
     display: grid;
-    gap: 14px;
-  }
+    gap: 12px;
 
-  &__step {
-    display: flex;
-    gap: 14px;
-    align-items: flex-start;
-    font-size: 14px;
-    line-height: 20px;
-    color: $body;
-    transition: color 0.3s;
-
-    &--pending {
+    li {
+      display: flex;
+      gap: 12px;
+      font-size: 14px;
+      line-height: 20px;
       color: $body;
     }
 
-    &--active {
-      color: $ink;
-      font-weight: 500;
-    }
-
-    &--done {
-      color: $mute;
-    }
-
-    &--failed {
-      color: $error;
-    }
-  }
-
-  &__marker {
-    flex: 0 0 24px;
-    width: 24px;
-    height: 24px;
-    margin-top: -2px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1;
-    color: $ink;
-    transition:
-      background 0.3s,
-      border-color 0.3s;
-
     svg {
-      width: 14px;
-      height: 14px;
-      fill: currentColor;
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin-top: 1px;
+      fill: $ink;
     }
   }
 
-  &__step--active &__marker {
-    border-color: $ink;
-    box-shadow: 0 0 12px rgba(240, 241, 247, 0.35);
-    animation: neo-migration-pulse 1.6s ease-in-out infinite;
-  }
+  &__continue {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: 13px;
+    color: $mute;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
 
-  &__step--done &__marker {
-    background: $ink;
-    border-color: $ink;
-    color: #0d0d0d;
-  }
-
-  &__step--failed &__marker {
-    border-color: $error;
-    color: $error;
+    &:hover {
+      color: $ink;
+    }
   }
 
   &__progress {
