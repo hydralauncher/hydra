@@ -2341,7 +2341,7 @@
     "close": "Fermer"
   },
   "neo_migration": {
-    "kicker_ready": "Les mises à jour sont terminées",
+    "kicker_ready": "Nouvelle version",
     "kicker_downloading": "Téléchargement",
     "kicker_download_failed": "Échec du téléchargement",
     "kicker_opening": "Ouverture du programme d'installation",
@@ -2349,7 +2349,7 @@
     "kicker_closing": "Programme d'installation ouvert",
     "title_a": "Hydra 5.0",
     "title_b": "est là",
-    "lead_ready": "Cette version ne reçoit plus de mises à jour ni de correctifs. Installez Hydra 5.0 pour continuer à jouer avec tout qui fonctionne.",
+    "lead_ready": "Repensé de A à Z, plus rapide et plus léger.",
     "lead_downloading": "Téléchargement du programme d'installation de Hydra 5.0. Une fois terminé, Hydra l'ouvre et se ferme tout seul.",
     "lead_download_failed": "Le programme d'installation n'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.",
     "lead_opening": "Téléchargement terminé. Ouverture du programme d'installation.",
@@ -2362,7 +2362,7 @@
     "retry": "Réessayer",
     "progress_bytes": "{{received}} sur {{total}}",
     "progress_label": "Progression du téléchargement",
-    "not_now": "Continuer quand même",
+    "not_now": "Pas maintenant",
     "learn_more": "En savoir plus",
     "banner_title": "Hydra 5.0 est prêt.",
     "banner_text": "Cette version ne recevra bientôt plus de mises à jour.",
@@ -2370,6 +2370,7 @@
     "banner_hide": "Masquer jusqu'au prochain lancement",
     "check_library": "Votre bibliothèque, votre compte et vos sauvegardes Cloud vous suivent",
     "check_replace": "Le nouveau programme d'installation remplace cette version pour vous",
-    "check_signed": "Programme d'installation signé, plus d'alertes antivirus"
+    "check_signed": "Programme d'installation signé, plus d'alertes antivirus",
+    "lead_ready_notice": "La version installée ne recevra plus de mises à jour."
   }
 }

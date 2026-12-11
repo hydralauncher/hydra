@@ -1257,7 +1257,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Yangilanishlar tugadi",
+    "kicker_ready": "Yangi versiya",
     "kicker_downloading": "Yuklab olinmoqda",
     "kicker_download_failed": "Yuklab olish muvaffaqiyatsiz tugadi",
     "kicker_opening": "O'rnatuvchi ochilmoqda",
@@ -1265,7 +1265,7 @@
     "kicker_closing": "O'rnatuvchi ochiq",
     "title_a": "Hydra 5.0",
     "title_b": "keldi",
-    "lead_ready": "Bu versiya endi yangilanish va tuzatishlar olmaydi. Hammasi ishlashda davom etishi uchun Hydra 5.0 ni o'rnating.",
+    "lead_ready": "Noldan qayta yaratildi: tezroq va yengilroq.",
     "lead_downloading": "Hydra 5.0 o'rnatuvchisi yuklab olinmoqda. Tugagach, Hydra uni ochadi va o'zi yopiladi.",
     "lead_download_failed": "O'rnatuvchini yuklab bo'lmadi. Ulanishni tekshiring va qaytadan urinib ko'ring.",
     "lead_opening": "Yuklab olish tugadi. O'rnatuvchi ochilmoqda.",
@@ -1278,7 +1278,7 @@
     "retry": "Qaytadan urinish",
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "Yuklab olish jarayoni",
-    "not_now": "Baribir davom etish",
+    "not_now": "Hozir emas",
     "learn_more": "Batafsil",
     "banner_title": "Hydra 5.0 tayyor.",
     "banner_text": "Bu versiya tez orada yangilanishlarni olishni to'xtatadi.",
@@ -1286,6 +1286,7 @@
     "banner_hide": "Keyingi ishga tushirishgacha yashirish",
     "check_library": "Kutubxonangiz, hisobingiz va bulutdagi saqlanmalaringiz siz bilan qoladi",
     "check_replace": "Yangi o'rnatuvchi bu versiyani siz uchun almashtiradi",
-    "check_signed": "Imzolangan o'rnatuvchi, endi antivirus ogohlantirishlari yo'q"
+    "check_signed": "Imzolangan o'rnatuvchi, endi antivirus ogohlantirishlari yo'q",
+    "lead_ready_notice": "O'rnatilgan versiya endi yangilanish olmaydi."
   }
 }

@@ -1474,7 +1474,7 @@
     "copied": "Copiado!"
   },
   "neo_migration": {
-    "kicker_ready": "As atualizações terminaram",
+    "kicker_ready": "Nova versão",
     "kicker_downloading": "A transferir",
     "kicker_download_failed": "Falha na transferência",
     "kicker_opening": "A abrir o instalador",
@@ -1482,7 +1482,7 @@
     "kicker_closing": "Instalador aberto",
     "title_a": "Hydra 5.0",
     "title_b": "chegou",
-    "lead_ready": "Esta versão já não recebe atualizações nem correções. Instala o Hydra 5.0 para continuares a jogar com tudo a funcionar.",
+    "lead_ready": "Refeito de raiz, mais rápido e mais leve.",
     "lead_downloading": "A transferir o instalador do Hydra 5.0. Quando terminar, o Hydra abre-o e fecha-se sozinho.",
     "lead_download_failed": "Não foi possível transferir o instalador. Verifica a tua ligação e tenta novamente.",
     "lead_opening": "Transferência concluída. A abrir o instalador.",
@@ -1495,7 +1495,7 @@
     "retry": "Tentar novamente",
     "progress_bytes": "{{received}} de {{total}}",
     "progress_label": "Progresso da transferência",
-    "not_now": "Continuar mesmo assim",
+    "not_now": "Agora não",
     "learn_more": "Saber mais",
     "banner_title": "O Hydra 5.0 está pronto.",
     "banner_text": "Esta versão vai deixar de receber atualizações em breve.",
@@ -1503,6 +1503,7 @@
     "banner_hide": "Ocultar até à próxima abertura",
     "check_library": "A tua biblioteca, conta e jogos guardados na nuvem vêm contigo",
     "check_replace": "O novo instalador substitui esta versão por ti",
-    "check_signed": "Instalador assinado, sem mais avisos do antivírus"
+    "check_signed": "Instalador assinado, sem mais avisos do antivírus",
+    "lead_ready_notice": "A versão que tens instalada não vai receber mais atualizações."
   }
 }

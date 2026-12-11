@@ -1257,7 +1257,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Uuendused on lõppenud",
+    "kicker_ready": "Uus versioon",
     "kicker_downloading": "Allalaadimine",
     "kicker_download_failed": "Allalaadimine ebaõnnestus",
     "kicker_opening": "Paigaldaja avamine",
@@ -1265,7 +1265,7 @@
     "kicker_closing": "Paigaldaja on avatud",
     "title_a": "Hydra 5.0",
     "title_b": "on siin",
-    "lead_ready": "See versioon ei saa enam uuendusi ega parandusi. Paigalda Hydra 5.0, et kõik töötaks edasi.",
+    "lead_ready": "Nullist uuesti ehitatud, kiirem ja kergem.",
     "lead_downloading": "Hydra 5.0 paigaldaja laaditakse alla. Kui see on valmis, avab Hydra selle ja sulgub ise.",
     "lead_download_failed": "Paigaldajat ei õnnestunud alla laadida. Kontrolli ühendust ja proovi uuesti.",
     "lead_opening": "Allalaadimine on lõpetatud. Paigaldaja avatakse.",
@@ -1278,7 +1278,7 @@
     "retry": "Proovi uuesti",
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "Allalaadimise edenemine",
-    "not_now": "Jätka siiski",
+    "not_now": "Mitte praegu",
     "learn_more": "Loe lähemalt",
     "banner_title": "Hydra 5.0 on valmis.",
     "banner_text": "See versioon ei saa varsti enam uuendusi.",
@@ -1286,6 +1286,7 @@
     "banner_hide": "Peida järgmise käivitamiseni",
     "check_library": "Sinu kogu, konto ja pilvesalvestused tulevad kaasa",
     "check_replace": "Uus paigaldaja asendab selle versiooni sinu eest",
-    "check_signed": "Allkirjastatud paigaldaja, enam pole viirusetõrje hoiatusi"
+    "check_signed": "Allkirjastatud paigaldaja, enam pole viirusetõrje hoiatusi",
+    "lead_ready_notice": "Sinu paigaldatud versioon ei saa enam uuendusi."
   }
 }
