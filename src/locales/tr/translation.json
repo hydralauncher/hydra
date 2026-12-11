@@ -1305,7 +1305,6 @@
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "İndirme ilerlemesi",
     "not_now": "Yine de devam et",
-    "whats_new": "5.0'daki yenilikler",
     "learn_more": "Daha fazla bilgi",
     "banner_title": "Hydra 5.0 hazır.",
     "banner_text": "Bu sürüm yakında güncelleme almayı bırakacak.",

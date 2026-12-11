@@ -305,8 +305,9 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   &__links {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 18px;
-    margin-top: 6px;
+    align-items: center;
+    gap: 6px 12px;
+    margin-top: 4px;
 
     button {
       padding: 0;
@@ -321,6 +322,13 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
         color: $ink;
       }
     }
+  }
+
+  &__divider {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: $mute;
   }
 
   button:focus-visible {

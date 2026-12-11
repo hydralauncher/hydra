@@ -15,7 +15,6 @@ const INSTALLER_URL =
   "https://github.com/hydralauncher/hydra-installer/releases/download/v2.0.0-beta.3/hydra-installer.exe";
 const INSTALLER_FILE_NAME = "hydra-installer.exe";
 const INSTALLER_OBJECT_ID = "hydra-neo-installer";
-const WHATS_NEW_URL = "https://hydralauncher.gg/changelog/4.4.1";
 const LEARN_MORE_URL = "https://neo.hydralauncher.gg/";
 const CLOSE_DELAY_MS = 1500;
 
@@ -282,19 +281,19 @@ function NeoMigrationTakeover({
           >
             {primaryLabel[phase]}
           </button>
-          {phase !== "opening" && phase !== "closing" && (
-            <button
-              type="button"
-              className="neo-migration__continue"
-              onClick={onNotNow}
-            >
-              {t("not_now")}
-            </button>
-          )}
           <div className="neo-migration__links">
-            <button type="button" onClick={() => openLink(WHATS_NEW_URL)}>
-              {t("whats_new")}
-            </button>
+            {phase !== "opening" && phase !== "closing" && (
+              <>
+                <button
+                  type="button"
+                  className="neo-migration__continue"
+                  onClick={onNotNow}
+                >
+                  {t("not_now")}
+                </button>
+                <span className="neo-migration__divider" aria-hidden />
+              </>
+            )}
             <button type="button" onClick={() => openLink(LEARN_MORE_URL)}>
               {t("learn_more")}
             </button>
