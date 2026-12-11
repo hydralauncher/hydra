@@ -11,7 +11,8 @@ import { HydraLogo } from "./hydra-logo";
 
 import "./neo-migration.scss";
 
-const INSTALLER_URL = "https://builds.hydralauncher.gg/hydra-installer.exe";
+const INSTALLER_URL =
+  "https://github.com/hydralauncher/hydra-installer/releases/download/v2.0.0-beta.3/hydra-installer.exe";
 const INSTALLER_FILE_NAME = "hydra-installer.exe";
 const INSTALLER_OBJECT_ID = "hydra-neo-installer";
 const WHATS_NEW_URL = "https://hydralauncher.gg/changelog/4.4.1";
