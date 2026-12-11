@@ -130,7 +130,6 @@ linux:
     - AppImage
     - snap
     - deb
-    - rpm
   maintainer: electronjs.org
   category: Game
   mimeTypes:
