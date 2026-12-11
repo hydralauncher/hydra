@@ -3375,7 +3375,6 @@
     "progress_bytes": "{{received}} из {{total}}",
     "progress_label": "Ход загрузки",
     "not_now": "Всё равно продолжить",
-    "whats_new": "Что нового в 5.0",
     "learn_more": "Подробнее",
     "banner_title": "Hydra 5.0 готова.",
     "banner_text": "Эта версия скоро перестанет получать обновления.",
