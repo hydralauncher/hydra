@@ -52,6 +52,7 @@ import { LevelUpModal } from "./components/gamification";
 import { useMissingScreenshotsToast } from "./hooks/use-missing-screenshots-toast";
 import { useScreenshotUploadFailureToast } from "./hooks/use-screenshot-upload-failure-toast";
 import { LeaderboardNotificationLayer } from "./components/leaderboard-notification/leaderboard-notification-layer";
+import { NeoMigration } from "./components/neo-migration/neo-migration";
 import { playMessageSound } from "./pages/chat-window/chat-sounds";
 
 import type { UserPreferences } from "@types";
@@ -804,6 +805,8 @@ export function App() {
       <CloudGiftNotificationModal />
 
       <LeaderboardNotificationLayer />
+
+      <NeoMigration />
 
       <ArchiveDeletionModal
         visible={showArchiveDeletionModal}
