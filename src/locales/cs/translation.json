@@ -1267,7 +1267,7 @@
     "kicker_closing": "Instalátor je otevřený",
     "title_a": "Hydra 5.0",
     "title_b": "je tady",
-    "lead_ready": "Postavený od základu znovu, rychlejší a lehčí.",
+    "lead_ready": "Postavený od základu znovu, rychlejší a lehčí. Verze, kterou teď používáš, brzy přestane dostávat aktualizace, takže je dobrá chvíle přejít.",
     "lead_downloading": "Stahuje se instalátor Hydra 5.0. Až bude hotovo, Hydra ho otevře a sama se zavře.",
     "lead_download_failed": "Instalátor se nepodařilo stáhnout. Zkontroluj připojení a zkus to znovu.",
     "lead_opening": "Stahování dokončeno. Otevírá se instalátor.",
@@ -1288,7 +1288,6 @@
     "banner_hide": "Skrýt do příštího spuštění",
     "check_library": "Tvoje knihovna, účet a uložené hry v cloudu jdou s tebou",
     "check_replace": "Nový instalátor tuto verzi nahradí za tebe",
-    "check_signed": "Podepsaný instalátor, žádná další varování antiviru",
-    "lead_ready_notice": "Nainstalovaná verze už nebude dostávat aktualizace."
+    "check_signed": "Podepsaný instalátor, žádná další varování antiviru"
   }
 }

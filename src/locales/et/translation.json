@@ -1265,7 +1265,7 @@
     "kicker_closing": "Paigaldaja on avatud",
     "title_a": "Hydra 5.0",
     "title_b": "on siin",
-    "lead_ready": "Nullist uuesti ehitatud, kiirem ja kergem.",
+    "lead_ready": "Nullist uuesti ehitatud, kiirem ja kergem. Versioon, mida praegu kasutad, ei saa varsti enam uuendusi, nii et nüüd on hea aeg vahetada.",
     "lead_downloading": "Hydra 5.0 paigaldaja laaditakse alla. Kui see on valmis, avab Hydra selle ja sulgub ise.",
     "lead_download_failed": "Paigaldajat ei õnnestunud alla laadida. Kontrolli ühendust ja proovi uuesti.",
     "lead_opening": "Allalaadimine on lõpetatud. Paigaldaja avatakse.",
@@ -1286,7 +1286,6 @@
     "banner_hide": "Peida järgmise käivitamiseni",
     "check_library": "Sinu kogu, konto ja pilvesalvestused tulevad kaasa",
     "check_replace": "Uus paigaldaja asendab selle versiooni sinu eest",
-    "check_signed": "Allkirjastatud paigaldaja, enam pole viirusetõrje hoiatusi",
-    "lead_ready_notice": "Sinu paigaldatud versioon ei saa enam uuendusi."
+    "check_signed": "Allkirjastatud paigaldaja, enam pole viirusetõrje hoiatusi"
   }
 }

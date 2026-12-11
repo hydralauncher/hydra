@@ -1291,7 +1291,7 @@
     "kicker_closing": "安装程序已打开",
     "title_a": "Hydra 5.0",
     "title_b": "来了",
-    "lead_ready": "从零重写，更快、更轻。",
+    "lead_ready": "从零重写，更快、更轻。你现在使用的版本很快将不再获得更新，正是升级的好时机。",
     "lead_downloading": "正在下载 Hydra 5.0 安装程序。完成后，Hydra 会打开它并自动关闭。",
     "lead_download_failed": "无法下载安装程序。请检查网络连接后重试。",
     "lead_opening": "下载完成。正在打开安装程序。",
@@ -1312,7 +1312,6 @@
     "banner_hide": "隐藏到下次启动",
     "check_library": "你的游戏库、账号和云存档都会保留",
     "check_replace": "新安装程序会替你替换此版本",
-    "check_signed": "安装程序已签名，不再有杀毒软件警告",
-    "lead_ready_notice": "你安装的这个版本将不再获得更新。"
+    "check_signed": "安装程序已签名，不再有杀毒软件警告"
   }
 }

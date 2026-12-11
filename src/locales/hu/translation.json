@@ -1287,7 +1287,7 @@
     "kicker_closing": "A telepítő megnyílt",
     "title_a": "Hydra 5.0",
     "title_b": "megérkezett",
-    "lead_ready": "Alapjaitól újraépítve, gyorsabb és könnyebb.",
+    "lead_ready": "Alapjaitól újraépítve, gyorsabb és könnyebb. Az általad most használt verzió hamarosan nem kap több frissítést, úgyhogy most érdemes váltani.",
     "lead_downloading": "A Hydra 5.0 telepítőjének letöltése. Ha kész, a Hydra megnyitja, és magától bezárul.",
     "lead_download_failed": "Nem sikerült letölteni a telepítőt. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "lead_opening": "A letöltés kész. A telepítő megnyitása.",
@@ -1308,7 +1308,6 @@
     "banner_hide": "Elrejtés a következő indításig",
     "check_library": "A könyvtárad, a fiókod és a felhős mentéseid veled jönnek",
     "check_replace": "Az új telepítő lecseréli neked ezt a verziót",
-    "check_signed": "Aláírt telepítő, nincs több vírusirtó-figyelmeztetés",
-    "lead_ready_notice": "A telepített verzió már nem kap frissítéseket."
+    "check_signed": "Aláírt telepítő, nincs több vírusirtó-figyelmeztetés"
   }
 }

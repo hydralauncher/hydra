@@ -1291,7 +1291,7 @@
     "kicker_closing": "Yükleyici açık",
     "title_a": "Hydra 5.0",
     "title_b": "burada",
-    "lead_ready": "Sıfırdan yeniden yapıldı, daha hızlı ve daha hafif.",
+    "lead_ready": "Sıfırdan yeniden yapıldı, daha hızlı ve daha hafif. Şu an kullandığın sürüm yakında güncelleme almayı bırakacak, geçmek için iyi bir zaman.",
     "lead_downloading": "Hydra 5.0 yükleyicisi indiriliyor. Bittiğinde Hydra onu açar ve kendiliğinden kapanır.",
     "lead_download_failed": "Yükleyici indirilemedi. Bağlantını kontrol edip tekrar dene.",
     "lead_opening": "İndirme tamamlandı. Yükleyici açılıyor.",
@@ -1312,7 +1312,6 @@
     "banner_hide": "Bir sonraki açılışa kadar gizle",
     "check_library": "Kütüphanen, hesabın ve bulut kayıtların seninle gelir",
     "check_replace": "Yeni yükleyici bu sürümü senin yerine değiştirir",
-    "check_signed": "İmzalı yükleyici, artık antivirüs uyarısı yok",
-    "lead_ready_notice": "Yüklü sürümün artık güncelleme almayacak."
+    "check_signed": "İmzalı yükleyici, artık antivirüs uyarısı yok"
   }
 }
