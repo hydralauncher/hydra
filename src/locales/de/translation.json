@@ -1257,7 +1257,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Keine Updates mehr",
+    "kicker_ready": "Neue Version",
     "kicker_downloading": "Wird heruntergeladen",
     "kicker_download_failed": "Download fehlgeschlagen",
     "kicker_opening": "Installer wird geöffnet",
@@ -1265,7 +1265,7 @@
     "kicker_closing": "Installer geöffnet",
     "title_a": "Hydra 5.0",
     "title_b": "ist da",
-    "lead_ready": "Diese Version bekommt keine Updates oder Fehlerbehebungen mehr. Installiere Hydra 5.0, damit weiterhin alles funktioniert.",
+    "lead_ready": "Von Grund auf neu gebaut, schneller und leichter.",
     "lead_downloading": "Der Installer für Hydra 5.0 wird heruntergeladen. Danach öffnet Hydra ihn und schließt sich von selbst.",
     "lead_download_failed": "Der Installer konnte nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.",
     "lead_opening": "Download abgeschlossen. Der Installer wird geöffnet.",
@@ -1278,7 +1278,7 @@
     "retry": "Erneut versuchen",
     "progress_bytes": "{{received}} von {{total}}",
     "progress_label": "Download-Fortschritt",
-    "not_now": "Trotzdem fortfahren",
+    "not_now": "Nicht jetzt",
     "learn_more": "Mehr erfahren",
     "banner_title": "Hydra 5.0 ist bereit.",
     "banner_text": "Diese Version bekommt bald keine Updates mehr.",
@@ -1286,6 +1286,7 @@
     "banner_hide": "Bis zum nächsten Start ausblenden",
     "check_library": "Bibliothek, Konto und Cloud-Spielstände kommen mit",
     "check_replace": "Der neue Installer ersetzt diese Version für dich",
-    "check_signed": "Signierter Installer, keine Antivirus-Warnungen mehr"
+    "check_signed": "Signierter Installer, keine Antivirus-Warnungen mehr",
+    "lead_ready_notice": "Die installierte Version bekommt keine Updates mehr."
   }
 }

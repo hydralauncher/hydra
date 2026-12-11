@@ -1267,7 +1267,7 @@
     "copied": "Copied!"
   },
   "neo_migration": {
-    "kicker_ready": "Posodobitev ni več",
+    "kicker_ready": "Nova različica",
     "kicker_downloading": "Prenašanje",
     "kicker_download_failed": "Prenos ni uspel",
     "kicker_opening": "Odpiranje namestitvenega programa",
@@ -1275,7 +1275,7 @@
     "kicker_closing": "Namestitveni program je odprt",
     "title_a": "Hydra 5.0",
     "title_b": "je tu",
-    "lead_ready": "Ta različica ne dobiva več posodobitev ali popravkov. Namesti Hydra 5.0, da boš še naprej igral z vsem, kar deluje.",
+    "lead_ready": "Na novo zgrajen od začetka, hitrejši in lažji.",
     "lead_downloading": "Prenaša se namestitveni program za Hydra 5.0. Ko bo končano, ga Hydra odpre in se sama zapre.",
     "lead_download_failed": "Namestitvenega programa ni bilo mogoče prenesti. Preveri povezavo in poskusi znova.",
     "lead_opening": "Prenos je končan. Odpira se namestitveni program.",
@@ -1288,7 +1288,7 @@
     "retry": "Poskusi znova",
     "progress_bytes": "{{received}} od {{total}}",
     "progress_label": "Napredek prenosa",
-    "not_now": "Vseeno nadaljuj",
+    "not_now": "Ne zdaj",
     "learn_more": "Več o tem",
     "banner_title": "Hydra 5.0 je pripravljena.",
     "banner_text": "Ta različica kmalu ne bo več dobivala posodobitev.",
@@ -1296,6 +1296,7 @@
     "banner_hide": "Skrij do naslednjega zagona",
     "check_library": "Tvoja knjižnica, račun in shranjene igre v oblaku gredo s tabo",
     "check_replace": "Novi namestitveni program namesto tebe zamenja to različico",
-    "check_signed": "Podpisan namestitveni program, nič več opozoril protivirusnega programa"
+    "check_signed": "Podpisan namestitveni program, nič več opozoril protivirusnega programa",
+    "lead_ready_notice": "Nameščena različica ne bo več prejemala posodobitev."
   }
 }
