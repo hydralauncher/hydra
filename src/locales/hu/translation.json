@@ -1301,7 +1301,6 @@
     "progress_bytes": "{{received}} / {{total}}",
     "progress_label": "Letöltés állapota",
     "not_now": "Folytatás mégis",
-    "whats_new": "Újdonságok az 5.0-ban",
     "learn_more": "További információ",
     "banner_title": "A Hydra 5.0 elkészült.",
     "banner_text": "Ez a verzió hamarosan nem kap több frissítést.",
