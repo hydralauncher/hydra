@@ -30,13 +30,19 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     display: block;
   }
 
+  &--static {
+    background:
+      radial-gradient(
+        circle at calc(100% * 333 / 1280) calc(100% * 373 / 800),
+        rgba(240, 241, 247, 0.16),
+        rgba(240, 241, 247, 0.04) 28%,
+        transparent 60%
+      ),
+      #080808;
+  }
+
   &--static &__canvas {
-    background: radial-gradient(
-      circle at calc(100% * 333 / 1280) calc(100% * 373 / 800),
-      rgba(240, 241, 247, 0.16),
-      rgba(240, 241, 247, 0.04) 28%,
-      transparent 60%
-    );
+    display: none;
   }
 
   &__veil {
