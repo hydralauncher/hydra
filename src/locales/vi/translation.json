@@ -1870,7 +1870,7 @@
     "kicker_closing": "Trình cài đặt đã mở",
     "title_a": "Hydra 5.0",
     "title_b": "đã có mặt",
-    "lead_ready": "Làm lại từ đầu, nhanh hơn và nhẹ hơn.",
+    "lead_ready": "Làm lại từ đầu, nhanh hơn và nhẹ hơn. Phiên bản bạn đang dùng sẽ sớm ngừng nhận cập nhật, nên đây là lúc thích hợp để chuyển.",
     "lead_downloading": "Đang tải trình cài đặt Hydra 5.0. Khi xong, Hydra sẽ mở nó và tự đóng.",
     "lead_download_failed": "Không thể tải trình cài đặt. Hãy kiểm tra kết nối và thử lại.",
     "lead_opening": "Đã tải xong. Đang mở trình cài đặt.",
@@ -1891,7 +1891,6 @@
     "banner_hide": "Ẩn đến lần mở tiếp theo",
     "check_library": "Thư viện, tài khoản và bản lưu đám mây của bạn sẽ đi cùng",
     "check_replace": "Trình cài đặt mới sẽ thay thế phiên bản này cho bạn",
-    "check_signed": "Trình cài đặt có chữ ký, không còn cảnh báo diệt virus",
-    "lead_ready_notice": "Phiên bản bạn đang cài sẽ không còn nhận cập nhật."
+    "check_signed": "Trình cài đặt có chữ ký, không còn cảnh báo diệt virus"
   }
 }

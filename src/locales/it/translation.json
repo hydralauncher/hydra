@@ -1491,7 +1491,7 @@
     "kicker_closing": "Programma di installazione aperto",
     "title_a": "Hydra 5.0",
     "title_b": "è qui",
-    "lead_ready": "Rifatto da zero, più veloce e più leggero.",
+    "lead_ready": "Rifatto da zero, più veloce e più leggero. La versione che stai usando ora smetterà presto di ricevere aggiornamenti, quindi è il momento giusto per passare.",
     "lead_downloading": "Download del programma di installazione di Hydra 5.0. Al termine, Hydra lo apre e si chiude da solo.",
     "lead_download_failed": "Impossibile scaricare il programma di installazione. Controlla la connessione e riprova.",
     "lead_opening": "Download completato. Apertura del programma di installazione.",
@@ -1512,7 +1512,6 @@
     "banner_hide": "Nascondi fino al prossimo avvio",
     "check_library": "Libreria, account e salvataggi Cloud vengono con te",
     "check_replace": "Il nuovo programma di installazione sostituisce questa versione per te",
-    "check_signed": "Programma di installazione firmato, niente più avvisi dell'antivirus",
-    "lead_ready_notice": "La versione che hai installato non riceverà più aggiornamenti."
+    "check_signed": "Programma di installazione firmato, niente più avvisi dell'antivirus"
   }
 }

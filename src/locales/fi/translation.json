@@ -1265,7 +1265,7 @@
     "kicker_closing": "Asennusohjelma auki",
     "title_a": "Hydra 5.0",
     "title_b": "on täällä",
-    "lead_ready": "Rakennettu alusta asti uudelleen, nopeampi ja kevyempi.",
+    "lead_ready": "Rakennettu alusta asti uudelleen, nopeampi ja kevyempi. Nyt käyttämäsi versio lakkaa pian saamasta päivityksiä, joten nyt on hyvä hetki vaihtaa.",
     "lead_downloading": "Ladataan Hydra 5.0:n asennusohjelmaa. Kun lataus on valmis, Hydra avaa sen ja sulkeutuu itsestään.",
     "lead_download_failed": "Asennusohjelmaa ei voitu ladata. Tarkista yhteytesi ja yritä uudelleen.",
     "lead_opening": "Lataus valmis. Avataan asennusohjelmaa.",
@@ -1286,7 +1286,6 @@
     "banner_hide": "Piilota seuraavaan käynnistykseen asti",
     "check_library": "Kirjastosi, tilisi ja pilvitallennuksesi tulevat mukana",
     "check_replace": "Uusi asennusohjelma korvaa tämän version puolestasi",
-    "check_signed": "Allekirjoitettu asennusohjelma, ei enää virustorjuntavaroituksia",
-    "lead_ready_notice": "Asentamasi versio ei saa enää päivityksiä."
+    "check_signed": "Allekirjoitettu asennusohjelma, ei enää virustorjuntavaroituksia"
   }
 }
