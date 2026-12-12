@@ -10,6 +10,7 @@ use std::time::Instant;
 use gpui::{Context, Entity, RenderImage, SharedString, Window};
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::api::{ApiError, Options};
+use hydra_core::frames::{self, FrameError, OwnedFrame};
 use hydra_core::profile::{self, ImageChange};
 use hydra_core::profile_banners;
 use hydra_core::profile_image::{self, CropError};
@@ -19,11 +20,12 @@ use super::ProfilePage;
 use super::edit_banners;
 use super::tabs::TabStrip;
 use crate::anim_image::Picture;
-use crate::app::{self, tr, tr_with};
+use crate::app::{self, tr, tr_count, tr_with};
 use crate::components::image_crop;
 use crate::components::modal::{ModalAnim, ModalScroll};
 use crate::components::text_field::text_state;
 use crate::components::toast;
+use crate::services::gamification;
 use crate::ui_thread;
 
 const AVATAR_PREVIEW_PX: f32 = 96.0;
@@ -59,17 +61,37 @@ pub(super) enum EditTab {
     #[default]
     Photo,
     Banner,
+    Frames,
 }
 
 impl EditTab {
-    pub(super) const ALL: [EditTab; 2] = [EditTab::Photo, EditTab::Banner];
-
-    pub(super) fn label(self) -> SharedString {
-        tr(match self {
-            EditTab::Photo => "user_profile.edit_profile_tab_photo",
-            EditTab::Banner => "user_profile.edit_profile_tab_banner",
-        })
+    pub(super) fn available() -> Vec<EditTab> {
+        let mut tabs = vec![EditTab::Photo, EditTab::Banner];
+        if gamification::enabled() {
+            tabs.push(EditTab::Frames);
+        }
+        tabs
     }
+
+    pub(super) fn label(self, owned: usize) -> SharedString {
+        match self {
+            EditTab::Photo => tr("user_profile.edit_profile_tab_photo"),
+            EditTab::Banner => tr("user_profile.edit_profile_tab_banner"),
+            EditTab::Frames if owned > 0 => tr_count(
+                "user_profile.edit_profile_tab_frames_count",
+                owned as f64,
+                &[],
+            ),
+            EditTab::Frames => tr("user_profile.edit_profile_tab_frames"),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct OwnedState {
+    pub frames: Vec<OwnedFrame>,
+    pub equipped: Option<String>,
+    pub loading: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -120,6 +142,8 @@ pub(super) struct Edit {
     pub banner: BannerDraft,
     pub new_photo: Option<NewImage>,
     pub new_banner: Option<NewImage>,
+    pub frame: Option<Option<String>>,
+    pub owned: OwnedState,
     pub pixel: Option<(String, Pixel)>,
     pub pixel_loading: bool,
     pub saving: bool,
@@ -184,6 +208,7 @@ impl ProfilePage {
         self.edit.banner = BannerDraft::Current;
         self.edit.new_photo = None;
         self.edit.new_banner = None;
+        self.edit.frame = None;
         self.edit.saving = false;
         self.edit.downloading = None;
         self.edit.pane_scroll = ModalScroll::default();
@@ -191,6 +216,7 @@ impl ProfilePage {
             edit_banners::preload(&user_id, cx.entity().downgrade());
         }
         self.load_pixel(cx);
+        self.load_owned_frames(cx);
         self.edit.open = Some(ModalAnim::opening());
         cx.notify();
     }
@@ -204,6 +230,53 @@ impl ProfilePage {
             self.edit.session += 1;
         }
         cx.notify();
+    }
+
+    fn load_owned_frames(&mut self, cx: &mut Context<Self>) {
+        if !gamification::enabled() {
+            return;
+        }
+        self.edit.owned.loading = true;
+        let session = self.edit.session;
+        let (api, locale) = (app::api(), app::i18n().language().to_string());
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "profile-owned-frames",
+            move || frames::fetch_owned(&api, &locale),
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.edit.session != session {
+                        return;
+                    }
+                    page.edit.owned = match result {
+                        Ok(owned) => OwnedState {
+                            frames: owned.frames,
+                            equipped: owned.equipped_frame_key,
+                            loading: false,
+                        },
+                        Err(error) => {
+                            log::error!(target: "renderer", "owned frames: {error}");
+                            OwnedState::default()
+                        }
+                    };
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    pub(super) fn selected_frame(&self) -> Option<String> {
+        match &self.edit.frame {
+            Some(draft) => draft.clone(),
+            None => self.edit.owned.equipped.clone(),
+        }
+    }
+
+    fn frame_change(&self) -> Option<Option<String>> {
+        self.edit
+            .frame
+            .clone()
+            .filter(|draft| *draft != self.edit.owned.equipped)
     }
 
     fn load_pixel(&mut self, cx: &mut Context<Self>) {
@@ -269,6 +342,7 @@ impl ProfilePage {
         let has_photo = string_field(user.as_ref(), "profileImageUrl").is_some();
         let has_banner = string_field(user.as_ref(), "backgroundImageUrl").is_some();
         self.edit.name_text.trim() != Self::saved_name()
+            || self.frame_change().is_some()
             || match self.edit.photo {
                 PhotoDraft::None => has_photo,
                 PhotoDraft::Current => false,
@@ -520,6 +594,10 @@ impl ProfilePage {
             (BannerDraft::None, _) if has_banner => ImageChange::Remove,
             _ => ImageChange::Keep,
         };
+        let frame_change = self.frame_change();
+        let patch = !fields.is_empty()
+            || !matches!(photo, PhotoPlan::Keep)
+            || !matches!(banner, ImageChange::Keep);
         self.edit.saving = true;
         cx.notify();
         let api = app::api();
@@ -527,6 +605,15 @@ impl ProfilePage {
         ui_thread::spawn(
             "profile-save",
             move || {
+                if let Some(frame) = &frame_change {
+                    frames::equip(&api, frame.as_deref()).map_err(|error| match error {
+                        FrameError::Api(error) => error,
+                        other => ApiError::Network(other.to_string()),
+                    })?;
+                }
+                if !patch {
+                    return Ok((Value::Null, None, None));
+                }
                 let http = hydra_store::http_client();
                 let mut pixel_file = None;
                 let photo = match photo {

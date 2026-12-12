@@ -538,6 +538,7 @@ fn exact(id: &str) -> Option<&'static str> {
         }
         "edit-banner-upload" => "profile_banner_upload",
         "edit-banner-new" | "edit-banner-current" | "edit-banner-none" => "profile_banner_choice",
+        "edit-frame-shop" => "shop_open",
         "profile-avatar" => "profile_avatar",
         "profile-gift" => "profile_gift",
         "profile-shop" | "gamification-coins-pill" => "shop_open",
@@ -1001,6 +1002,7 @@ const PREFIXES: &[(&str, &str)] = &[
     ("shop-tab-", "shop_tab"),
     ("shop-item-", "shop_item"),
     ("edit-banner-game-", "profile_banner_game"),
+    ("edit-frame-", "profile_frame_choice"),
     // settings, integrations, emulators
     ("settings-cat-", "settings_category"),
     ("tabs-item-settings-page-tabs-", "settings_category"),

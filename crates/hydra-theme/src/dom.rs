@@ -544,8 +544,10 @@ html @html
       div.edit-profile-modal__preview-wrapper
        div.edit-profile-modal__preview @edit-profile-preview
         div.edit-profile-modal__preview-who
-         div.profile-avatar
-          img.profile-avatar__image
+         span.framed-avatar
+          div.profile-avatar
+           img.profile-avatar__image
+          img.framed-avatar__frame
          div.edit-profile-modal__preview-text
       div.edit-profile-modal__tabs
        div.profile-content__tabs
@@ -557,6 +559,10 @@ html @html
        div.edit-profile-modal__grid
         button.edit-profile-modal__tile @edit-profile-tile
          span.edit-profile-modal__tile-art
+          span.framed-avatar
+           div.profile-avatar
+            img.profile-avatar__image
+           img.framed-avatar__frame
          span.edit-profile-modal__tile-label
           span.edit-profile-modal__tile-title
         button.edit-profile-modal__tile.edit-profile-modal__tile--selected @edit-profile-tile-selected
