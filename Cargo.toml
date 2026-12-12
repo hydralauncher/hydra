@@ -9,12 +9,8 @@ edition = "2024"
 license-file = "LICENSE"
 publish = false
 
-# The app's version (the crates keep their own 0.1.0): hydra-core reports
-# it (the API, the updater), hydra-gpui stamps it into the Windows
-# executable and tools/package names the packages after it. The Release
-# workflow ships this version.
-[workspace.metadata.hydra]
-version = "5.0.0"
+# The app's version lives in the root `VERSION` file (so editing `Cargo.toml`
+# never triggers build-script rebuilds of `hydra-core` and `hydra-gpui`).
 
 [workspace.dependencies]
 gpui = { package = "gpui-ce", version = "0.3.0" }
@@ -22,10 +18,15 @@ gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
 gpui_elements = { package = "gpui_ce_elements", version = "0.3.0" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "avif-native", "ico", "bmp"] }
 # avif-native: Steam serves description images as AVIF; decoded with system dav1d (an FFmpeg dependency already).
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "http2", "charset", "system-proxy", "rustls-no-provider"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "http2", "charset", "system-proxy", "rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# float_roundtrip: parse floats exactly, like JSON.parse (required by hydra-downloads;
+# unified here so standalone crate builds share the same serde_json artifact).
+serde_json = { version = "1", features = ["float_roundtrip"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+tokio = { version = "1", features = ["fs", "rt", "rt-multi-thread", "sync", "macros", "time"] }
 # The logging facade: every crate logs through it, hydra-core::logger writes the log files.
 log = "0.4"
 
@@ -36,8 +37,46 @@ codegen-units = 1
 # name functions instead of printing <unknown>.
 strip = "debuginfo"
 
-# Image decoding is painfully slow unoptimized; keep dependencies fast in dev builds.
+# Line tables preserve file:line panic backtraces while slashing dev PDB/rlib/incremental
+# disk usage and link times by ~65-75%. Use `--profile dev-full` for full debugger locals.
+[profile.dev]
+debug = "line-tables-only"
+
+# Full debugger symbols on demand (`cargo run --profile dev-full -p hydra-gpui`).
+[profile.dev-full]
+inherits = "dev"
+debug = 2
+
+# Keep third-party dependencies fast enough in dev builds without paying full
+# opt-level=3 LLVM cost or emitting debuginfo for ~800 third-party crates.
 [profile.dev.package."*"]
+opt-level = 1
+debug = 0
+
+# Hot image decoding and rendering crates stay at opt-level=3 for snappy dev UI.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.moxcms]
+opt-level = 3
+[profile.dev.package.resvg]
+opt-level = 3
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.dav1d]
+opt-level = 3
+[profile.dev.package.gpui-ce]
+opt-level = 3
+[profile.dev.package.gpui_ce_render]
+opt-level = 3
+[profile.dev.package.gpui_ce_windows]
 opt-level = 3
 
 # The animated image decoders compile where they are instantiated (generic
@@ -48,13 +87,19 @@ opt-level = 3
 [profile.dev.package.hydra-achievement-hook]
 opt-level = 3
 
+# 236k LOC of pure-Rust save parsers: skip debuginfo to save ~600 MB of rlib/incremental bloat.
+[profile.dev.package.hydra-save-stats]
+debug = 0
+
 # ffmpeg-sys-next's bindgen overflows the 1 MB main-thread stack of an
-# unoptimized build script on Windows.
+# unoptimized build script on Windows; opt-level=1 keeps it safely under the limit
+# without paying opt-level=3 across every proc-macro and build script.
 [profile.release.build-override]
 opt-level = 3
 
 [profile.dev.build-override]
-opt-level = 3
+opt-level = 1
+debug = 0
 
 # gpui-ce 0.3.0 with Hydra's patches, from hydralauncher/gpui-ce (its
 # gpui-ce/HYDRA-PATCHES.md says what changed). A git dependency rather than a

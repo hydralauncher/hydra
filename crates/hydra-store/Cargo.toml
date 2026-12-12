@@ -12,5 +12,5 @@ rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tl = "0.7"
-pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+pulldown-cmark.workspace = true
 dom_query = "0.28"

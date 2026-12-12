@@ -80,9 +80,9 @@ jobs:
             echo "::error::releases ship from main, not $GITHUB_REF"
             exit 1
           fi
-          version=$(sed -n '/^\[workspace\.metadata\.hydra\]/,/^\[/s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)
+          version=$(tr -d '[:space:]' < VERSION)
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::no semver version under [workspace.metadata.hydra] in Cargo.toml ($version)"
+            echo "::error::no semver version in VERSION ($version)"
             exit 1
           fi
           if [ "$CHANNEL" = beta ] && [[ "$version" != *-* ]]; then
@@ -94,7 +94,7 @@ jobs:
             exit 1
           fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
-            echo "::error::v$version is already released: bump the version in Cargo.toml"
+            echo "::error::v$version is already released: bump the version in VERSION"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"

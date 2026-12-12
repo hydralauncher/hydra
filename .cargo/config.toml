@@ -1,0 +1,4 @@
+# rust-lld (shipped with the Rust toolchain) links Windows executables
+# 3-5x faster than MSVC's link.exe.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
