@@ -1,6 +1,3 @@
-//! The profile's tab row (`profile-content__tabs`): the page's own and the
-//! edit modal's, with the underline that glides to the active tab.
-
 use std::rc::Rc;
 use std::time::Instant;
 

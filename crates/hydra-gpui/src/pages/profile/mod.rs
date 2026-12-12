@@ -622,13 +622,26 @@ impl ProfilePage {
         if me && let Some(user_id) = Self::signed_in_user_id() {
             edit_banners::preload(&user_id, cx.entity().downgrade());
         }
+        static DEV_EDIT_OPENED: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
         if first
             && me
             && let Ok(tab) = std::env::var("HYDRA_DEV_PROFILE_EDIT")
+            && !DEV_EDIT_OPENED.swap(true, std::sync::atomic::Ordering::Relaxed)
         {
-            self.open_edit(cx);
-            if tab == "banner" {
-                self.edit.tab = edit::EditTab::Banner;
+            self.open_edit_at(
+                if tab.starts_with("banner") {
+                    edit::EditTab::Banner
+                } else {
+                    edit::EditTab::Photo
+                },
+                cx,
+            );
+            match tab.as_str() {
+                "banner-none" => self.edit.banner = edit::BannerDraft::None,
+                "photo-none" => self.edit.photo = edit::PhotoDraft::None,
+                "photo-pixel" => self.edit.photo = edit::PhotoDraft::Pixel,
+                _ => {}
             }
         }
         let avatar_url = opt_text(&profile, "profileImageUrl").map(str::to_string);

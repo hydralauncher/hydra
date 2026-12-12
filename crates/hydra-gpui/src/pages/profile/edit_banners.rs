@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{App, RenderImage, SharedString, WeakEntity};
 use hydra_core::profile_banners::{self, TopGame};
@@ -24,7 +25,10 @@ pub(super) struct Banner {
     pub icon: Option<Arc<RenderImage>>,
 }
 
+const STALE_AFTER: Duration = Duration::from_secs(300);
+
 struct Entry {
+    started: Instant,
     ready: bool,
     banners: Vec<Banner>,
     remaining: usize,
@@ -46,8 +50,8 @@ pub(super) fn shown(user_id: &str) -> Shown {
             loading: false,
             banners: entry.banners.clone(),
         },
-        Some(_) => Shown {
-            loading: true,
+        Some(entry) => Shown {
+            loading: entry.started.elapsed() < STALE_AFTER,
             banners: Vec::new(),
         },
         None => Shown {
@@ -150,18 +154,21 @@ fn loaded(user_id: String, games: Vec<TopGame>, cx: &mut App) {
 pub(super) fn preload(user_id: &str, page: WeakEntity<ProfilePage>) {
     let existing = STORE.with(|store| {
         store.borrow_mut().get_mut(user_id).map(|entry| {
-            if !entry.ready {
+            let stale = !entry.ready && entry.started.elapsed() >= STALE_AFTER;
+            if !entry.ready && !stale {
                 entry.waiters.push(page.clone());
             }
+            stale
         })
     });
-    if existing.is_some() {
+    if existing == Some(false) {
         return;
     }
     STORE.with(|store| {
         store.borrow_mut().insert(
             user_id.to_string(),
             Entry {
+                started: Instant::now(),
                 ready: false,
                 banners: Vec::new(),
                 remaining: 0,
