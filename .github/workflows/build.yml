@@ -484,6 +484,9 @@ jobs:
           if [ "${{ steps.vulkan-layer-cache.outputs.cache-hit }}" = true ]; then
             set -- "$@" --skip-vulkan-layer
           fi
+          if [ "${{ inputs.full-release }}" != true ]; then
+            set -- "$@" --deb-level 1
+          fi
           bash tools/package/package-linux.sh "$@"
 
       - name: Keep the AppImage and the deb
