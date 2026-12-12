@@ -12,10 +12,7 @@ hydra-archive = { path = "../hydra-archive" }
 hydra-core = { path = "../hydra-core" }
 hydra-db = { path = "../hydra-db" }
 serde.workspace = true
-# float_roundtrip: parse floats exactly, like JSON.parse. Without it a value
-# can come back one ULP off, and the completion receipts compare file times
-# read back from JSON with == (range_state.rs). Cargo unifies the feature,
-# so every crate's serde_json parses this way.
+# float_roundtrip is enabled on the workspace serde_json entry (required by range_state.rs).
 serde_json.workspace = true
 reqwest.workspace = true
 tokio.workspace = true

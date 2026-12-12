@@ -25,10 +25,11 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "http2", "charset", "system-proxy", "rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
+# float_roundtrip: parse floats exactly, like JSON.parse (required by hydra-downloads range_state.rs).
 serde_json = { version = "1", features = ["float_roundtrip"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
-tokio = { version = "1", features = ["fs", "rt", "rt-multi-thread", "sync", "macros", "time"] }
+tokio = { version = "1.52", features = ["fs", "rt", "rt-multi-thread", "sync", "macros", "time"] }
 # The logging facade: every crate logs through it, hydra-core::logger writes the log files.
 log = "0.4"
 
