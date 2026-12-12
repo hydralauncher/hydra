@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+include!("../hydra-core/dotenv_build.rs");
+
 const KEYS: &[&str] = &[
     // the folder holding latest.yml / latest-linux.yml and the release files
     "HYDRA_UPDATE_FEED_URL",
@@ -14,22 +16,5 @@ const KEYS: &[&str] = &[
 ];
 
 fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dotenv = root.join(".env");
-    println!("cargo:rerun-if-changed={}", dotenv.display());
-    let file = std::fs::read_to_string(&dotenv).unwrap_or_default();
-    for key in KEYS {
-        println!("cargo:rerun-if-env-changed={key}");
-        let value = std::env::var(key).ok().or_else(|| {
-            file.lines().find_map(|line| {
-                let (k, v) = line.split_once('=')?;
-                (k.trim() == *key)
-                    .then(|| v.trim().trim_matches('"').trim_matches('\'').to_string())
-            })
-        });
-        println!(
-            "cargo:rustc-env=HYDRA_BUILD_{key}={}",
-            value.unwrap_or_default()
-        );
-    }
+    emit_build_env(Path::new(env!("CARGO_MANIFEST_DIR")), KEYS);
 }
