@@ -36,6 +36,11 @@ pub struct Gamification {
     watched: Option<(String, i64)>,
     /// the progress refresh after a synced session (each sync restarts it)
     session_refresh: Option<Task<()>>,
+    /// the progress loads started so far (only the latest may apply)
+    refresh_seq: u64,
+    /// the balance changes applied so far (a load that started before one
+    /// carries an older balance)
+    balance_epoch: u64,
 }
 
 impl gpui::EventEmitter<GameSynced> for Gamification {}
@@ -143,6 +148,8 @@ pub fn install(cx: &mut App) {
             watcher: None,
             watched: None,
             session_refresh: None,
+            refresh_seq: 0,
+            balance_epoch: 0,
         }
     });
     cx.set_global(GamificationGlobal(entity.clone()));
@@ -199,7 +206,7 @@ impl Gamification {
             let _ = state.update(cx, |state, cx| {
                 if state.user.is_some() {
                     log::info!("Refreshing the gamification progress after a synced session");
-                    refresh_with(cx);
+                    state.load_progress(cx);
                 }
             });
         }));
@@ -219,17 +226,47 @@ impl Gamification {
             cx.notify();
             return;
         }
-        refresh_with(cx);
+        self.load_progress(cx);
         self.interval = Some(cx.spawn(async move |state, cx| {
             loop {
                 cx.background_executor()
                     .timer(PROGRESS_REFRESH_INTERVAL)
                     .await;
-                if state.update(cx, |_, cx| refresh_with(cx)).is_err() {
+                if state
+                    .update(cx, |state, cx| state.load_progress(cx))
+                    .is_err()
+                {
                     return;
                 }
             }
         }));
+    }
+
+    fn load_progress(&mut self, cx: &mut Context<Self>) {
+        self.refresh_seq += 1;
+        let seq = self.refresh_seq;
+        let epoch = self.balance_epoch;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "gamification-progress",
+            move || call("get", "/profile/progress".into()),
+            move |result, cx| match result.map(serde_json::from_value::<Progress>) {
+                Ok(Ok(progress)) => {
+                    let _ = weak.update(cx, |state, cx| {
+                        if state.refresh_seq != seq {
+                            return;
+                        }
+                        if state.balance_epoch != epoch {
+                            state.load_progress(cx);
+                            return;
+                        }
+                        state.set(Some(progress), cx);
+                    });
+                }
+                Ok(Err(error)) => log::error!("Failed to load gamification progress: {error}"),
+                Err(error) => log::error!("Failed to load gamification progress: {error}"),
+            },
+        );
     }
 
     fn set(&mut self, progress: Option<Progress>, cx: &mut Context<Self>) {
@@ -266,28 +303,13 @@ impl Gamification {
     }
 }
 
-fn refresh_with(cx: &mut Context<Gamification>) {
-    let weak = cx.entity().downgrade();
-    ui_thread::spawn(
-        "gamification-progress",
-        move || call("get", "/profile/progress".into()),
-        move |result, cx| match result.map(serde_json::from_value::<Progress>) {
-            Ok(Ok(progress)) => {
-                let _ = weak.update(cx, |state, cx| state.set(Some(progress), cx));
-            }
-            Ok(Err(error)) => log::error!("Failed to load gamification progress: {error}"),
-            Err(error) => log::error!("Failed to load gamification progress: {error}"),
-        },
-    );
-}
-
 /// Load the progress again (with the flag on).
 pub fn refresh(cx: &mut App) {
     if !enabled() {
         return;
     }
     if let Some(entity) = entity(cx) {
-        entity.update(cx, |_, cx| refresh_with(cx));
+        entity.update(cx, |state, cx| state.load_progress(cx));
     }
 }
 
@@ -306,5 +328,8 @@ pub fn apply_reward(reward: &Value, cx: &mut App) {
         progress.xp_to_next_level = field("xpToNextLevel");
     }
     progress.coins = field("coins").unwrap_or(progress.coins);
-    entity.update(cx, |state, cx| state.set(Some(progress), cx));
+    entity.update(cx, |state, cx| {
+        state.balance_epoch += 1;
+        state.set(Some(progress), cx);
+    });
 }
