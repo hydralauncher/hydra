@@ -18,38 +18,43 @@ pub const MAX_ACHIEVEMENT_BYTES: u64 = 1024 * 1024;
 const MAX_DEPTH: usize = 8;
 const MAX_ELEMENTS: usize = 20_000;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievements {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// Saved by tModLoader (its own folder).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tmodloader: bool,
     /// Achievements with every condition met; the game has 137 in 1.4.5.
-    #[schemars(range(min = 0, max = 300))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 300)))]
     pub completed: u32,
-    #[schemars(length(max = 300))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 300)))]
     pub list: Vec<Achievement>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievement {
     /// The game's internal achievement name, such as `TIMBER`.
-    #[schemars(regex(pattern = r"^[A-Z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[A-Z0-9_]{1,64}$")))]
     pub name: String,
     pub completed: bool,
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub conditions_met: u32,
-    #[schemars(range(min = 1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 1000)))]
     pub conditions: u32,
     /// Counter of a progress achievement (an int or float condition), when saved.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000_000)))]
     pub value: Option<f64>,
 }
 

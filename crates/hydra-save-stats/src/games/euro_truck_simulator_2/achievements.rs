@@ -21,37 +21,42 @@ const MAX_ACHIEVEMENTS: usize = 1024;
 const MAX_STATS: usize = 1024;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SteamAchievements {
-    #[schemars(extend("enum" = ["goldberg", "gse", "rune", "online_fix"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["goldberg", "gse", "rune", "online_fix"])))]
     pub source: &'static str,
     /// The achievements file, when there is one.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: Option<String>,
     /// Achievements the file lists, earned or not.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub listed: u32,
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub earned: u32,
     /// Earned achievements and those with progress.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub achievements: Vec<Achievement>,
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub stats: Vec<Stat>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievement {
     /// Steam API name (`ib_visit_cities`).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,96}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,96}$"))
+    )]
     pub id: String,
     pub earned: bool,
     /// Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295i64)))]
     pub earned_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<u32>,
@@ -59,13 +64,17 @@ pub struct Achievement {
     pub max_progress: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stat {
     /// Stat name (`ib_visit_cities-progress`).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,96}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,96}$"))
+    )]
     pub id: String,
-    #[schemars(range(min = -2_147_483_648i64, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648i64, max = 4_294_967_295i64)))]
     pub value: i64,
 }
 

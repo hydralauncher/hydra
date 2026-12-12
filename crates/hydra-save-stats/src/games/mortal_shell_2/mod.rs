@@ -81,6 +81,7 @@ pub const GAME: crate::Game = crate::Game {
     contract_version: 1,
     steam_app_ids: &["2584270"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 

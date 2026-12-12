@@ -6,7 +6,8 @@
 
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SaveKind {
     /// Saved at a typewriter.
@@ -26,7 +27,8 @@ pub fn save_kind(id: i32) -> Option<SaveKind> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Scenario {
     /// Leon's story.
@@ -43,7 +45,8 @@ pub fn scenario(chapter_id: u8) -> Option<Scenario> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub enum Chapter {
     #[serde(rename = "chapter_1_1")]
     C1x1,
@@ -137,7 +140,8 @@ pub fn chapter(id: u8) -> Option<Chapter> {
         .copied()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
     /// "Amateur" (the PS2 and later easiest setting).
@@ -157,7 +161,8 @@ pub fn difficulty(id: u8) -> Option<Difficulty> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Character {
     Leon,
@@ -183,7 +188,8 @@ pub fn character(id: u8) -> Option<Character> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Costume {
     /// Leon's chapter 1 jacket.
@@ -228,7 +234,8 @@ pub fn costume(character: Option<Character>, id: u8) -> Option<Costume> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum PartnerCostume {
     Normal,
@@ -249,7 +256,8 @@ pub fn partner_costume(id: u8) -> Option<PartnerCostume> {
 
 /// The extras bits (`flags_EXTRA`), most significant bit first. Names and
 /// meanings: re4_tweaks `GameFlags.h` / `GameFlags.cpp` (zlib).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Unlock {
     /// Leon's "Special 1" costume and the Extras menu.
@@ -306,7 +314,8 @@ pub fn unlocks(flags: u32) -> Vec<Unlock> {
         .collect()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum MercenariesStage {
     Pueblo,
@@ -323,7 +332,8 @@ pub const MERCENARIES_STAGES: [MercenariesStage; 4] = [
 ];
 
 /// In the engine's order (`MercSysWork::mode`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum MercenariesCharacter {
     Leon,
@@ -342,7 +352,8 @@ pub const MERCENARIES_CHARACTERS: [MercenariesCharacter; 5] = [
 ];
 
 /// The three best-clear-time records the profile keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ClearMode {
     /// Leon's story on Normal (Easy clears are not recorded).
@@ -359,7 +370,8 @@ pub const CLEAR_MODES: [ClearMode; 3] = [
 ];
 
 /// The four Shooting Range games.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ShootingGame {
     A,
@@ -375,7 +387,8 @@ pub const SHOOTING_GAMES: [ShootingGame; 4] = [
     ShootingGame::D,
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Category {
     Weapon,
@@ -460,7 +473,8 @@ pub fn category(id: u16) -> Option<Category> {
 
 /// The four attache cases. The case grid is the largest case item the
 /// character holds (`SubScreenRoomInit`), S when none is held.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum CaseSize {
     S,

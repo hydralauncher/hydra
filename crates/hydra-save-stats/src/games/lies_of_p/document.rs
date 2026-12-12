@@ -5,11 +5,12 @@
 
 use serde::Serialize;
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One per character (`SaveData-<n>`), newest save first.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub slots: Vec<Slot>,
     /// `Account_<k>.sav`, the account-wide save.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -20,63 +21,70 @@ pub struct Document {
 }
 
 /// The newest copy of `SaveData-<n>_Character_<k>.sav`.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// File name only; the folder above it can be a Steam id.
-    #[schemars(regex(pattern = r"^SaveData-[0-9]{1,4}_Character_[0-9]{1,4}\.sav$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^SaveData-[0-9]{1,4}_Character_[0-9]{1,4}\.sav$"))
+    )]
     pub file: String,
     /// The `<n>` of `SaveData-<n>`: the character.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub character_slot: u32,
     /// The `<k>` of `_Character_<k>`: the game writes two rotating copies.
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub copy: u32,
     /// Copies of this character in the snapshot.
-    #[schemars(range(min = 1, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 16)))]
     pub copies: u32,
     /// `UtcDateTime`, the save time in UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8640000000000000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8640000000000000_i64))
+    )]
     pub saved_at_ms: Option<i64>,
     pub build: Build,
     /// `ELGameDifficulty` as snake_case, from the account's entry for this
     /// character: `normal` (Legendary Stalker), `easy` (Awakened Puppet),
     /// `very_easy` (Butterfly's Guidance).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,32}$")))]
     pub difficulty: Option<String>,
     /// The top-level `GameDifficulty` byte, written only when not 0.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub difficulty_index: Option<u32>,
     /// `CharacterPlayTime`, the in-game clock.
-    #[schemars(range(min = 0, max = 4294967295_i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295_i64)))]
     pub playtime_seconds: u64,
     /// `PlayerLevel`: 10 + attribute points spent. Cap 561: every style
     /// starts with 49 points and six attributes stop at 100.
-    #[schemars(range(min = 1, max = 561))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 561)))]
     pub level: u32,
     /// `AcquisitionSoul`: Ergo held.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub ergo: i64,
     /// `NextLevelUpRequireSoul`: Ergo the next level costs.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub next_level_ergo: i64,
     /// `YouDieCount`.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub deaths: u32,
     /// `TotalReceiveDamage`: damage taken over the run.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub damage_taken: i64,
     /// `NewGamePlus_Round`: 0 on the first journey, 1 on NG+. The game
     /// has no cap; 99 is a sanity bound.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub new_game_plus_round: u32,
     /// `DefaultStatCodeName`: `balance` (Path of the Cricket), `speed`
     /// (Path of the Bastard) or `attacker` (Path of the Sweeper).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,32}$")))]
     pub starting_style: Option<String>,
     pub attributes: Attributes,
     pub humanity: Humanity,
@@ -97,22 +105,28 @@ pub struct Slot {
     pub golden_tree: GoldenTree,
     pub completion: Completion,
     /// Every item stack except weapons and weapon parts.
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub inventory: Vec<Item>,
     /// `DealedShopData`: products bought per shop.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub shops: Vec<Shop>,
     pub world: World,
     /// Running buffs: `PlayerAbnormals` and `SpecialBuffList` names.
-    #[schemars(length(max = 256))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub buffs: Vec<String>,
     /// `DLCSaveData_Character.AppliedDLCs`.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub dlcs: Vec<Dlc>,
     /// `PatchRewardSaveData_Character`: patch gifts received (`Version_1300`).
-    #[schemars(length(max = 64))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub patch_rewards: Vec<String>,
     /// The account's `CharacterStorageList` entry written with this copy.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -120,509 +134,626 @@ pub struct Slot {
     pub integrity: Integrity,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Build {
     /// `4.27.2`.
-    #[schemars(regex(pattern = r"^\d+\.\d+\.\d+$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^\d+\.\d+\.\d+$")))]
     pub engine: String,
     /// The engine branch string (`PRE`, `Dev`).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub branch: String,
     /// `Savedata_Version`, a packed version.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub save_data_version: Option<u32>,
     /// `Savedata_Version` as `a.b.c.d`, one byte each from the top.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$"))
+    )]
     pub save_data_version_text: Option<String>,
 }
 
 /// `FirstStatSimpleList`: points spent on each attribute above the
 /// starting style. An attribute stops at 100 and the lowest start is 5,
 /// so at most 95 points go into one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Attributes {
-    #[schemars(range(min = 0, max = 95))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 95)))]
     pub vitality: u32,
-    #[schemars(range(min = 0, max = 95))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 95)))]
     pub vigor: u32,
     /// Only the 2023 demo had Tenacity; release saves keep it at 0.
-    #[schemars(range(min = 0, max = 95))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 95)))]
     pub tenacity: u32,
-    #[schemars(range(min = 0, max = 95))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 95)))]
     pub capacity: u32,
-    #[schemars(range(min = 0, max = 95))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 95)))]
     pub motivity: u32,
-    #[schemars(range(min = 0, max = 95))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 95)))]
     pub technique: u32,
-    #[schemars(range(min = 0, max = 95))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 95)))]
     pub advance: u32,
     /// Sum of all: `level - 10` in an untouched save; 600 - 49 at most.
-    #[schemars(range(min = 0, max = 551))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 551)))]
     pub spent: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Humanity {
     /// `HumanityLevel`: 10 is the last level.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub level: u32,
     /// `AcquisitionHumanity`: humanity gained toward the next level.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub points: i64,
 }
 
 /// The `SecondStat_*` gauges at save time.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Vitals {
     /// `SecondStat_HeadthPoint` (sic): current HP. The gauges are left out
     /// when the save omits them (the class default is unknown).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub hp: Option<i64>,
     /// `SecondStat_FrenzyPoint`: frenzy build-up.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub frenzy: Option<i64>,
     /// `SecondStat_SlaveMagazinePoint`: Legion gauge.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub legion: Option<i64>,
     /// `SecondStat_PulseRechargePoint`: Pulse Cell recharge gauge.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub pulse_recharge: Option<i64>,
     /// `bAttachedPCLamp`: P's lamp is on his belt.
     pub lamp_attached: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Location {
     /// `LatestPersistentLevelName` (`LV_Zone_S_P`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub level: Option<String>,
     /// `LatestLocationName`, the area shown on screen (`LD_Station_S`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub area: Option<String>,
     /// The region of that area (`Workshop Union`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub region: Option<&'static str>,
     /// `RegistTorsionCoilName`: the Stargazer last rested at.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub stargazer: Option<String>,
     /// That Stargazer's name (`Venigni Works Control Room`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub stargazer_name: Option<&'static str>,
     /// `RespawnTeleportObject`: where P respawns.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub respawn_stargazer: Option<String>,
     /// `DepartureTeleportObject`: the last Stargazer teleported from.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub departure_stargazer: Option<String>,
     /// `LatestTorsionCoilCategoty` (sic): the region group of that Stargazer.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub stargazer_category: Option<u32>,
     /// `WeatherCodeName` (`S_Night_Rainy`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub weather: Option<String>,
     /// `DLC_WeatherCodeName`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub dlc_weather: Option<String>,
     /// `LatestTransform.Translation`: x, y, z in Unreal units.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 3, max = 3))]
-    #[schemars(inner(range(min = -10000000.0, max = 10000000.0)))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 3, max = 3)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(range(min = -10000000.0, max = 10000000.0))))]
     pub position: Option<Vec<f64>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LostErgo {
     /// `RemainErgo`.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub amount: i64,
     /// `BaseErgo`: what was dropped before any was stolen back.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub base: i64,
     /// `PersistentLevelName` of the drop.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub level: Option<String>,
 }
 
 /// `QuartzData`: the P-Organ.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct POrgan {
     /// `ActivateQuartzSystem`: the P-Organ is unlocked.
     pub unlocked: bool,
     /// `CoreLevel`: P-Organ phases opened.
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub phase: u32,
     /// `CoreLevelupType`.
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub levelup_type: u32,
     /// `EffectSaveDataList`: Quartz effects picked. Seven phases hold 88
     /// slots; the bound leaves room for two Overture upgrades each.
-    #[schemars(length(max = 264))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 264)))]
     pub effects: Vec<QuartzEffect>,
     /// Effects picked, the Quartz spent on them.
-    #[schemars(range(min = 0, max = 264))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 264)))]
     pub effects_picked: u32,
     /// Unspent Quartz in the inventory.
-    #[schemars(range(min = 0, max = 999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 999)))]
     pub quartz_held: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct QuartzEffect {
     /// The `<n>` of `QuartzPocket_<n>`: the node on the organ (4 per
     /// phase, 7 phases).
-    #[schemars(range(min = 0, max = 28))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 28)))]
     pub pocket: u32,
     /// `CL<tier>_<color>_<n>`.
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub effect: String,
     /// The ability's name (Fextralife P-Organ page).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
     /// Ability tier I-VII.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 7)))]
     pub tier: Option<u32>,
     /// `attack` (red), `survival` (blue), `ability` (green), `item` (yellow).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z]{1,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z]{1,16}$")))]
     pub kind: Option<&'static str>,
     /// `SlotIndex`: which of the pocket's effects (at most 21 slots per
     /// node over seven phases).
-    #[schemars(range(min = 0, max = 21))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 21)))]
     pub slot: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Weapons {
     /// Assembled weapons (a handle with its blade).
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub assembled: Vec<Weapon>,
     /// Loose handles (`WP_PC_HND_*` without a blade).
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub handles: Vec<WeaponPart>,
     /// Loose blades (`WP_PC_BLD_*`).
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub blades: Vec<WeaponPart>,
     /// Highest blade upgrade over every weapon and blade.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub best_upgrade: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Weapon {
     /// The weapon's name when handle and blade come from the same weapon
     /// (`Wintry Rapier`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<String>,
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub handle: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub handle_name: Option<&'static str>,
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub blade: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub blade_name: Option<&'static str>,
     /// `SecondReinforceLevel`: the blade's `+N`.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub upgrade: u32,
     /// `ReinforceLevel` of the handle.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub handle_upgrade: u32,
     /// `HandleCorrectionLevel_*`: crank steps per stat (can be negative).
     pub crank: Crank,
     /// `E_WEAPON_1` or `E_WEAPON_2` as `weapon_1`/`weapon_2` when equipped.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub equipped: Option<String>,
     /// `SharpnessPoint`: durability.
-    #[schemars(range(min = 0, max = 1000000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000000)))]
     pub durability: i64,
     /// Kept in the Hotel Krat storage box.
     pub in_storage: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Crank {
-    #[schemars(range(min = -10, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -10, max = 10)))]
     pub motivity: i32,
-    #[schemars(range(min = -10, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -10, max = 10)))]
     pub technique: i32,
-    #[schemars(range(min = -10, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -10, max = 10)))]
     pub advance: i32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WeaponPart {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
     /// `ReinforceLevel`.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub upgrade: u32,
     pub in_storage: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LegionArms {
     /// `SlaveArm_*` items owned (`SlaveArm_Normal` is Puppet String's
     /// base arm). 10 arms exist; 16 leaves room for id variants.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub owned: Vec<Named>,
     /// The arm in the `E_SLAVEARM` slot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub equipped: Option<Named>,
     /// `SlaveArmTreeData.ActivatedSlaveArmTreeList`: upgrades bought,
     /// three levels for each of the 10 arms (`SA_Tree_Flamberge_1`).
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub upgrades: Vec<Named>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Amulets {
     /// `AC_*` items owned: 46 amulets and 15 upgraded copies.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub owned: Vec<Named>,
     /// Amulets in the four `E_GEAR_EAR_*` slots and `E_GEAR_WRIST`.
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub equipped: Vec<Named>,
 }
 
 /// A code name with its display name where a table has it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Named {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Equipment {
     /// Every equipped item by `ELEquipSlotType` (`weapon_1`, `gear_ear_1`,
     /// `fream` (sic, the frame), `converter`, `liner`, `cartridge`,
     /// `grinder_unit_slot`, `monad_unit_slot`, costume slots).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub equipped: Vec<EquippedItem>,
     /// `EquipSlotSaveDatas` with `bUnlock`: slots opened so far (amulet
     /// slots 3 and 4, extra Legion Arm and weapon slots come later).
-    #[schemars(length(max = 64))]
-    #[schemars(inner(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[a-z0-9_]{1,64}$")))
+    )]
     pub unlocked_slots: Vec<String>,
     /// `EquipUseSlotSaveDatas` with `bUnlock`: quick item slots opened.
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub quick_slots_unlocked: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EquippedItem {
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub slot: String,
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bosses {
     /// Main story bosses beaten (`CH<nn>_boss_kill` completed).
-    #[schemars(range(min = 0, max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14)))]
     pub main_killed: u32,
     /// Overture bosses beaten (`DLC_CH<nn>_*Boss_Kill` completed).
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub dlc_killed: u32,
     /// The 13 main bosses in story order and whether each is beaten.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub main: Vec<MainBoss>,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub killed: Vec<BossKill>,
     /// Other `CH<nn>_<who>_kill` quests completed: chapter fights that
     /// are not the chapter boss (`CH02_Madman_kill`).
-    #[schemars(length(max = 64))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub other_kills: Vec<String>,
     /// `BossRoomSpotList`: boss arenas visited and whether cleared.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub rooms: Vec<BossRoom>,
     /// `PlayedBGMList`: boss and stalker themes heard (fights started).
-    #[schemars(length(max = 256))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub themes_heard: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BossKill {
     /// The quest id (`CH03_boss_kill`).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     /// Snake_case boss id where known (`kings_flame_fuoco`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub boss: Option<&'static str>,
     /// The boss's name (`King's Flame, Fuoco`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
     pub dlc: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MainBoss {
     /// The `<nn>` of `CH<nn>_boss_kill` (chapter 10 has no boss).
-    #[schemars(range(min = 1, max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 14)))]
     pub stage: u32,
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub boss: &'static str,
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: &'static str,
     pub killed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BossRoom {
     /// The level of `BossRoom-<level>-<n>` (`LV_Inner_Factory_DSN`).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     /// `BossIsDead`.
     pub cleared: bool,
     /// The boss fought in that arena, where known.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub boss: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Story {
     /// Endings reached this journey: `free_from_the_puppet_string`
     /// (`CH14_boss_kill_Ending_Good`) and `real_boy` (`_Ending_True`).
-    #[schemars(length(max = 4))]
-    #[schemars(inner(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[a-z0-9_]{1,64}$")))
+    )]
     pub endings: Vec<&'static str>,
     /// `QuestList` totals by state.
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub quests_completed: u32,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub quests_failed: u32,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub quests_in_progress: u32,
     /// NPC questlines: the `<Npc>_<step>` quests done and failed, per NPC.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub npc_quests: Vec<NpcQuest>,
     /// Chapter events done (`CH<nn>_*`, `DLC_CH*`): boss kills, arena
     /// deaths, chapter fights.
-    #[schemars(length(max = 1024))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub chapter_events: Vec<String>,
     /// Tutorial and menu checks done (`Tutorial_*`, `DLC_Tuto_*`, `*_check`).
-    #[schemars(length(max = 1024))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub tutorials: Vec<String>,
     /// `LoadingScreen_*`: loading screen tips unlocked.
-    #[schemars(length(max = 256))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub loading_screens: Vec<String>,
     /// Other completed quests (world flags such as `HotelDoor_L01`).
-    #[schemars(length(max = 1024))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub other_completed: Vec<String>,
     /// Other failed quests.
-    #[schemars(length(max = 1024))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub other_failed: Vec<String>,
     /// `WorldEventDataList`.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub world_events: Vec<WorldEvent>,
     /// `GlobalVariableList`.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub variables: Vec<Variable>,
     /// `CinematicSaveData.PlayedSequenceCodeNames`.
-    #[schemars(length(max = 1024))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub cinematics: Vec<String>,
     /// `CinematicSaveData.PlayedMovieCodeNames`.
-    #[schemars(length(max = 256))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub movies: Vec<String>,
     /// `TutorialSaveData.DetailInfoList` entries.
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub tutorials_seen: u32,
     /// `AfterStarterPack`: the starter pack gift was handed out.
     pub after_starter_pack: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NpcQuest {
     /// Snake_case of the quest prefix's NPC (`eugenie` for `BlackSmith_*`).
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub npc: &'static str,
     /// The NPC's name (Fextralife NPCs page) where the prefix is sure.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
     /// Steps done (`Sophia_S07`), in quest-list order.
-    #[schemars(length(max = 256))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub completed: Vec<String>,
     /// Steps failed (the NPC died or the chance passed).
-    #[schemars(length(max = 256))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub failed: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WorldEvent {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     /// `DetailIndex`.
     pub step: i32,
@@ -630,110 +761,131 @@ pub struct WorldEvent {
     pub callbacks: i32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Variable {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     pub value: i32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stargazers {
     /// Stargazers lit (`TorsionCoilActivate`): 50 in the base game, 32 in
     /// Overture. Hotel Krat doors and the start point do not count.
-    #[schemars(range(min = 0, max = 82))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 82)))]
     pub activated: u32,
     /// `TeleportObjectSpotList` entries: Stargazers the run knows of.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub list: Vec<Stargazer>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stargazer {
     /// `TeleportObjectCodeName` (`LD_Hotel_Main`).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     /// The Stargazer's name (`Hotel Krat`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
     /// Its region (`Workshop Union`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub region: Option<&'static str>,
     /// A real Stargazer, not a Hotel Krat door or the start point.
     pub stargazer: bool,
     pub activated: bool,
     /// `StargazerType` as snake_case (`active_idle`, `none`).
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub state: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collectibles {
     /// Records owned: `Collection_Record_*` items and `CollectedRecordList`.
     /// 16 base and 8 Overture records exist.
-    #[schemars(length(max = 24))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 24)))]
     pub records: Vec<Named>,
     /// `PlayedRecordList`: records played on the gramophone.
-    #[schemars(length(max = 24))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 24)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub records_played: Vec<String>,
     /// `AcquiredHumanityRecordList`: records whose first play gave humanity.
-    #[schemars(length(max = 24))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 24)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub humanity_records: Vec<String>,
     /// `Gesture_*` items: 25 gestures plus system ones such as
     /// `Gesture_Interaction_Bottom`.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub gestures: Vec<Named>,
     /// Costumes, hats, glasses and masks (`Costume_*`, `HatCostume_*`,
     /// `Head_*`, `Mask_*`): 58 exist with patches and Overture.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub outfits: Vec<Named>,
     /// `Collection_Letter_*`, `Collection_Dottedpaper_*` and other
     /// readables owned.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub letters: u32,
     /// `CheckedLettersPage` entries.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub letters_read: u32,
     /// `CH<nn>_Boss_Ergo` (special boss Ergo) held.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub boss_ergo: Vec<Item>,
     /// `Monad_Unit_*`: Wishstones (13 exist).
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub wishstones: Vec<Named>,
     /// `Epic_*`: trinkets and key curios.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub curios: Vec<Named>,
     /// `LastPlayedRecord`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub last_played_record: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GoldenTree {
     /// `IsPlayerReachedGoldenTree`: the Golden Lie tree was planted.
     pub reached: bool,
     /// `GoldenTreeHarvestableCount`: Gold Coin Fruit ready to pick; the
     /// tree holds 8.
-    #[schemars(range(min = 0, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8)))]
     pub harvestable: u32,
     /// `Exchange_GoldenFruit` held.
-    #[schemars(range(min = 0, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9999)))]
     pub fruit_held: u32,
 }
 
 /// Have and total for the collections with a known size (Fextralife counts,
 /// base game and Overture together).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Completion {
     pub stargazers: Stargazers82,
@@ -749,12 +901,13 @@ pub struct Completion {
 /// One `Completion` entry: `have` of `total`.
 macro_rules! progress {
     ($name:ident, $total:literal, $have_max:literal) => {
-        #[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+        #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
         #[serde(rename_all = "camelCase")]
         pub struct $name {
-            #[schemars(range(min = 0, max = $have_max))]
+            #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = $have_max)))]
             pub have: u32,
-            #[schemars(range(min = $total, max = $total))]
+            #[cfg_attr(feature = "schemas", schemars(range(min = $total, max = $total)))]
             pub total: u32,
         }
 
@@ -780,99 +933,123 @@ progress!(MainBosses13, 13, 13);
 progress!(DlcBosses8, 8, 16);
 progress!(Endings4, 4, 4);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = 0, max = 99999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99999)))]
     pub count: u32,
     /// Kept in the Hotel Krat storage box.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub in_storage: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Shop {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub shop: String,
     /// `DealedProductDatas`: limited products bought.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub products_bought: u32,
 }
 
 /// `SpotSaveData`: the level actors the run has touched.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct World {
     /// Entries per spot list (`NpcSpotList` is `npc`).
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub spots: Vec<SpotCount>,
     /// `NpcSpotList` entries with `IsDeadState`: enemies dead until the next
     /// Stargazer rest.
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub npcs_dead: u32,
     /// `DestructionSpotList` entries crashed.
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub objects_destroyed: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SpotCount {
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub kind: String,
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Dlc {
     /// Steam app id of the DLC (`2848330` is Overture).
-    #[schemars(range(min = 0, max = 99999999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99999999)))]
     pub app_id: u32,
     /// The game's DLC code name (`DLC_1`, `Deluxe_1`).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
 }
 
 /// One `CharacterStorageList` entry of the account save.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StorageEntry {
     /// The `<n>` of `CharacterName` `SaveData-<n>`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub character_slot: Option<u32>,
     /// `SaveIndex`: the character copy this entry was written with.
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub copy: u32,
     /// `CharacterLevel`.
-    #[schemars(range(min = 0, max = 561))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 561)))]
     pub level: u32,
-    #[schemars(range(min = 0, max = 4294967295_i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295_i64)))]
     pub playtime_seconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8640000000000000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8640000000000000_i64))
+    )]
     pub saved_at_ms: Option<i64>,
     /// `NewGamePlus`: the journey number, 1 on the first playthrough.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub journey: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,32}$")))]
     pub difficulty: Option<String>,
     /// `LastLocation`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub area: Option<String>,
     /// `TeleportObjectName`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub stargazer: Option<String>,
     /// `EnterDLC`: the run has entered the Overture.
     pub entered_dlc: bool,
@@ -883,7 +1060,8 @@ pub struct StorageEntry {
     pub after_starter_pack: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// GVAS saves carry no checksum or signature.
@@ -906,96 +1084,130 @@ pub struct Integrity {
     pub copies_consistent: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
-    #[schemars(regex(pattern = r"^Account_[0-9]{1,4}\.sav$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^Account_[0-9]{1,4}\.sav$"))
+    )]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8640000000000000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8640000000000000_i64))
+    )]
     pub saved_at_ms: Option<i64>,
     pub build: Build,
     /// `LastPlayCharacterName` as its `SaveData-<n>` number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub last_character_slot: Option<u32>,
     /// `bIsNormalShutDown`: the game quit through its menu last time.
     pub normal_shutdown: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,32}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,32}$"))
+    )]
     pub eula_version: Option<String>,
     /// `DLC_EULA_AgreeCodeNameList`.
-    #[schemars(length(max = 32))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub dlc_eula_agreed: Vec<String>,
     /// `CharacterStorageList`: the character select screen.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub characters: Vec<StorageEntry>,
     /// `AchievementSaveData.StatusInfoList`: progress of multi-step
     /// achievements.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub achievements: Vec<Achievement>,
     /// `DLCSaveData_Account.AppliedDLCs`.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub dlcs: Vec<Dlc>,
     /// `PatchRewardSaveData_Account`.
-    #[schemars(length(max = 64))]
-    #[schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(inner(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$")))
+    )]
     pub patch_rewards: Vec<String>,
     /// `ChallengeModeUnlockInfo_Account.BossChallengeUnlockRoundInfo`:
     /// Battle Memories bosses and the rounds unlocked for each.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub boss_challenges: Vec<BossChallenge>,
     /// `SequencePlayList` entries: cutscenes seen on this account.
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub cinematics_seen: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievement {
     /// `AchievementCodeName` (`BRO_STARGAZER`).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     /// `AllComplete`.
     pub complete: bool,
     /// `StatusList` entries set.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub progress: u32,
     /// `StatusList` length.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub total: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BossChallenge {
     /// `BC_BOSS<n>` or `DLC_BC_BOSS<n>`.
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub id: String,
     /// `BossChallengeUnlockRoundInfo`: Battle Memories tiers open, 5 at most.
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub rounds: u32,
 }
 
 /// `OptionSlot.sav`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_\-]{1,32}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_\-]{1,32}$"))
+    )]
     pub language: Option<String>,
     pub auto_targeting: bool,
     pub tutorials: bool,
     pub blood: bool,
     pub camera_shake: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub keyboard_preset: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_.\-]{1,128}$"))
+    )]
     pub gamepad_preset: Option<String>,
     /// Remapped keyboard actions.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub custom_key_bindings: u32,
 }

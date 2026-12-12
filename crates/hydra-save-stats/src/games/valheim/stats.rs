@@ -17,12 +17,13 @@ fn is_zero(value: &f64) -> bool {
 macro_rules! player_stats {
     ($($index:literal $field:ident;)*) => {
         /// Every `PlayerStatType` counter; zero counters are left out.
-        #[derive(Debug, Default, Clone, Serialize, schemars::JsonSchema)]
+        #[derive(Debug, Default, Clone, Serialize)]
+        #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
         #[serde(rename_all = "camelCase")]
         pub struct PlayerStats {
             $(
                 #[serde(skip_serializing_if = "is_zero")]
-                #[schemars(range(min = 0, max = 16_777_216))]
+                #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16_777_216)))]
                 pub $field: f64,
             )*
         }

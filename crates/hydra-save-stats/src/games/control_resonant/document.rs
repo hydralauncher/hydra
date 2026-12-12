@@ -2,24 +2,29 @@
 //! headroom; see the module comment in `mod.rs` for how each field was
 //! checked.
 
+#[cfg(feature = "schemas")]
 use schemars::JsonSchema;
 use serde::Serialize;
 
 /// Internal names (`zone_downtown`, `perfect_dodge`, `common_material_a`).
+#[cfg(feature = "schemas")]
 pub const NAME: &str = r"^[a-z0-9_]{1,64}$";
 /// English item names from the public table (`Corrupted Element`).
+#[cfg(feature = "schemas")]
 pub const LABEL: &str = r"^[A-Za-z ]{1,40}$";
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One per save slot (a playthrough) and save folder, the most recently
     /// saved first.
-    #[schemars(length(min = 1, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 16)))]
     pub slots: Vec<Slot>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Location {
     /// `userdata/<id>/3669870/remote`.
@@ -32,7 +37,8 @@ pub enum Location {
 }
 
 /// What wrote the save the slot is read from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SaveKind {
     /// `auto-<0-9>`: the ring of ten autosaves.
@@ -44,17 +50,21 @@ pub enum SaveKind {
 }
 
 /// One slot, read from its newest save (highest save counter).
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     pub location: Location,
     /// The slot number (file name and header agree).
-    #[schemars(range(max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 99)))]
     pub slot: u32,
     pub kind: SaveKind,
     /// Header save time, Unix seconds (UTC).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 946_684_800_i64, max = 4_102_444_800_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 946_684_800_i64, max = 4_102_444_800_i64))
+    )]
     pub saved_at: Option<i64>,
     /// Header play time.
     pub play_time_seconds: u32,
@@ -64,11 +74,11 @@ pub struct Slot {
     /// player is in (`zone_downtown`, `dungeon_watchtower`,
     /// `oldest_house_interior`...).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = NAME))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = NAME)))]
     pub area: Option<String>,
     /// Distinct key-moment saves in the slot (17 different ones in the
     /// corpus, each tied to one story point).
-    #[schemars(range(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
     pub key_moments: u32,
     /// The slot has the key-moment save whose jump point is in the
     /// `epilogue` quest (in the corpus, only slots at world level 8 or 9
@@ -81,7 +91,8 @@ pub struct Slot {
     pub integrity: Integrity,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// The save's world level: the u32 after the fact tables (the MIT
@@ -96,30 +107,31 @@ pub struct Progress {
     /// Resonant Cycles without one; enemies show a Power Level), so this is
     /// the save's own count, not a level the player sees.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 100)))]
     pub world_level: Option<u32>,
     /// Talents bought: the nodes of the Talents graph.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1024)))]
     pub talents: Option<u32>,
     /// The seven zones.
-    #[schemars(length(max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 7)))]
     pub zones: Vec<ZoneState>,
     /// Resonants (bosses) defeated.
-    #[schemars(length(max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6)))]
     pub resonants_defeated: Vec<Resonant>,
     /// `quests/resonants/defeated_all_resonants`.
     pub all_resonants_defeated: bool,
     /// `ability_unlocks/*` flags that are set, by ability name.
-    #[schemars(length(max = 20), inner(regex(pattern = NAME)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20), inner(regex(pattern = NAME))))]
     pub abilities: Vec<&'static str>,
     pub currencies: Currencies,
     /// Crafting materials held, by fact name and item name.
-    #[schemars(length(max = 21))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 21)))]
     pub materials: Vec<Material>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Zone {
     Downtown,
@@ -133,7 +145,8 @@ pub enum Zone {
     Undercity,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ZoneState {
     pub zone: Zone,
@@ -142,14 +155,15 @@ pub struct ZoneState {
     /// The zone's district level and XP. Absent when the sections after
     /// the fact tables did not read.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 100)))]
     pub level: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 100_000_000)))]
     pub xp: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Resonant {
     Astral,
@@ -161,44 +175,47 @@ pub enum Resonant {
 }
 
 /// Balances; a currency the save does not list is 0.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Currencies {
-    #[schemars(range(max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000_000)))]
     pub source: u64,
-    #[schemars(range(max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000_000)))]
     pub talent_points: u64,
-    #[schemars(range(max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000_000)))]
     pub power_upgrade_points: u64,
-    #[schemars(range(max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000_000)))]
     pub health_upgrade_points: u64,
-    #[schemars(range(max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000_000)))]
     pub reset_items: u64,
-    #[schemars(range(max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000_000)))]
     pub living_shards: u64,
-    #[schemars(range(max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000_000)))]
     pub resonant_tokens: u64,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Material {
-    #[schemars(regex(pattern = NAME))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = NAME)))]
     pub id: &'static str,
-    #[schemars(regex(pattern = LABEL))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = LABEL)))]
     pub name: &'static str,
-    #[schemars(range(min = 1, max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 1_000_000_000)))]
     pub count: u64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// Saves of the slot whose header passed every check (envelope, CRC,
     /// version 16, slot number, exact end).
-    #[schemars(range(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
     pub saves_read: u32,
-    #[schemars(range(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
     pub saves_unreadable: u32,
     /// The `persi-global` read is not the newest save's: that one failed
     /// its checks, so the newest save whose file passed was used.

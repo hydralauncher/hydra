@@ -34,7 +34,8 @@ const PC_KEY: [u8; 32] = [
 ];
 static DECRYPTOR: Aes256Decryptor = Aes256Decryptor::new(&PC_KEY);
 
-#[derive(Debug, Clone, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// The title hash at 0x104 matches the title (the game shows "(Backup)" when it does not).

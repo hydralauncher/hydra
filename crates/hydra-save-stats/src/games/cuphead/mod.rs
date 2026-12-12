@@ -46,6 +46,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["268910"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -58,31 +59,36 @@ const MAX_TIME_SECONDS: f64 = 86_400.0;
 const MAX_DIALOGUE_VALUES: usize = 256;
 const FILE_PREFIX: &str = "cuphead_player_data_v1_slot_";
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
-    #[schemars(length(min = 1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 3)))]
     pub slots: Vec<Slot>,
     /// Not from the save: the game's Steam stats and achievements as a Steam
     /// emulator keeps them, one entry per emulator folder. A real Steam install
     /// keeps these on Steam's servers, so only emulator installs have them, and
     /// the player can edit them freely.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub steam_emulator: Vec<emulator::EmulatorFolder>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// 0, 1 or 2, from the file name.
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub slot: u8,
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The save holds no timestamp of its own; this is the file's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// A slot the player never started: nothing played, no coins, no money.
     pub empty: bool,
@@ -90,10 +96,10 @@ pub struct Slot {
     pub player_one_is_mugman: bool,
     pub completion: Completion,
     pub progress: Progress,
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub isles: Vec<IsleSummary>,
     /// Only the levels with any state; the rest are untouched defaults.
-    #[schemars(length(max = 70))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 70)))]
     pub levels: Vec<LevelEntry>,
     pub coins: Coins,
     pub player_one: PlayerState,
@@ -102,13 +108,14 @@ pub struct Slot {
     pub djimmi: Djimmi,
     pub unlocks: Unlocks,
     /// Tutorial pop-ups the game still has queued (`shouldShow*Tooltip`).
-    #[schemars(length(max = 8), extend("items" = {"enum": ["shopkeep", "turtle", "canteen", "fork", "king_dice", "mausoleum", "boatman", "chalice"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8), extend("items" = {"enum": ["shopkeep", "turtle", "canteen", "fork", "king_dice", "mausoleum", "boatman", "chalice"]})))]
     pub pending_tooltips: Vec<&'static str>,
     pub dialogue: Dialogue,
     pub checks: Checks,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Format {
     /// `coinManager.hasMigratedCoins`: false only for a slot that a version
@@ -116,29 +123,31 @@ pub struct Format {
     pub has_migrated_coins: bool,
     /// Whether any field added with The Delicious Last Course is present.
     pub dlc_fields_present: bool,
-    #[schemars(range(min = 0, max = 70))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 70)))]
     pub level_entries: u32,
     /// 43 for every slot written by a current version.
-    #[schemars(range(min = 0, max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 43)))]
     pub dialogue_float_count: u32,
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub unknown_key_count: u32,
 }
 
 /// The game's own completion screen percentages.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Completion {
     /// `PlayerData.GetCompletionPercentage`, 0 to 200 (100 at Regular, 200
     /// with everything on Expert).
-    #[schemars(range(min = 0, max = 200), extend("multipleOf" = 0.5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 200), extend("multipleOf" = 0.5)))]
     pub base_percent: f64,
     /// `PlayerData.GetCompletionPercentageDLC`, 0 to 100.
-    #[schemars(range(min = 0, max = 100), extend("multipleOf" = 0.5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100), extend("multipleOf" = 0.5)))]
     pub dlc_percent: f64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub tutorial_completed: bool,
@@ -149,22 +158,22 @@ pub struct Progress {
     /// Expert unlocked for Inkwell Isle IV (set by beating Chef Saltbaker).
     pub dlc_expert_unlocked: bool,
     /// Isle I-III bosses beaten on Regular or Expert, 0 to 17.
-    #[schemars(range(min = 0, max = 17))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 17)))]
     pub soul_contracts: u32,
     /// Inkwell Isle IV bosses beaten on Regular or Expert, 0 to 5.
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub dlc_ingredients: u32,
-    #[schemars(range(min = 0, max = 19))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 19)))]
     pub bosses_defeated: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub dlc_bosses_defeated: u32,
-    #[schemars(range(min = 0, max = 25))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 25)))]
     pub expert_bosses_defeated: u32,
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub mini_bosses_defeated: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub run_and_guns_completed: u32,
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub kings_leap_champions_defeated: u32,
     pub king_dice_defeated: bool,
     pub devil_defeated: bool,
@@ -172,19 +181,19 @@ pub struct Progress {
     pub angel_and_demon_defeated: bool,
     /// Steam stat `ARanks`: Isle I-III bosses, King Dice, the Devil and the
     /// six run 'n guns with A- or better, 0 to 25.
-    #[schemars(range(min = 0, max = 25))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 25)))]
     pub a_rank_or_better: u32,
-    #[schemars(range(min = 0, max = 38))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 38)))]
     pub s_ranks: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub p_ranks: u32,
     /// Mausoleum rewards Player 1 owns, 0 to 3.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub mausoleums_completed: u32,
     /// Bosses Player 1 beat as Ms. Chalice, 0 to 25.
-    #[schemars(range(min = 0, max = 25))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 25)))]
     pub chalice_bosses_player_one: u32,
-    #[schemars(range(min = 0, max = 25))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 25)))]
     pub chalice_bosses_player_two: u32,
     pub has_made_first_purchase: bool,
     pub has_unlocked_first_super: bool,
@@ -194,69 +203,72 @@ pub struct Progress {
     pub has_talked_to_chalice_fan: bool,
     pub graveyard_puzzle_complete: bool,
     /// The random answer of the graveyard puzzle, three grave indices 0 to 7.
-    #[schemars(length(max = 3), inner(range(min = 0, max = 7)), extend("uniqueItems" = true))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3), inner(range(min = 0, max = 7)), extend("uniqueItems" = true)))]
     pub graveyard_puzzle_order: Vec<i64>,
     pub relic_player_one: Relic,
     pub relic_player_two: Relic,
     /// Failed tries at the current King's Leap champion; reset on a win.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub kings_leap_attempt_counter: i64,
     pub kings_leap_current_zone: Named,
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub kings_leap_used_zones: Vec<Named>,
 }
 
 /// The Broken Relic charm's growth (`CharmCurse`).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Relic {
     /// Points from bosses won with it equipped.
-    #[schemars(range(min = 0, max = 76))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 76)))]
     pub points: i64,
     /// 0 to 4, 4 being the Divine Relic; absent until the Angel and Demon
     /// fight is won.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub level: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IsleSummary {
-    #[schemars(extend("enum" = ["inkwell_isle_1", "inkwell_isle_2", "inkwell_isle_3", "inkwell_hell", "inkwell_isle_4"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["inkwell_isle_1", "inkwell_isle_2", "inkwell_isle_3", "inkwell_hell", "inkwell_isle_4"])))]
     pub isle: &'static str,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub bosses: u32,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub bosses_defeated: u32,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub bosses_regular_or_expert: u32,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub bosses_expert: u32,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub bosses_a_rank_or_better: u32,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub bosses_s_rank: u32,
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub run_and_guns: u32,
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub run_and_guns_completed: u32,
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub run_and_guns_p_rank: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LevelEntry {
     pub id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["tutorial", "plane_tutorial", "elder_kettle_house", "the_root_pack", "goopy_le_grande", "hilda_berg", "cagney_carnation", "ribby_and_croaks", "forest_follies", "treetop_trouble", "baroness_von_bon_bon", "beppi_the_clown", "djimmi_the_great", "grim_matchstick", "wally_warbles", "funfair_fever", "funhouse_frazzle", "rumor_honeybottoms", "captain_brineybeard", "sally_stageplay", "werner_werman", "dr_kahls_robot", "cala_maria", "phantom_express", "perilous_piers", "rugged_ridge", "die_house", "king_dice", "tipsy_troop", "chips_bettigan", "mr_wheezy", "pip_and_dot", "hopus_pocus", "phear_lap", "pirouletta", "mangosteen", "mr_chimes", "the_devil", "mausoleum", "chalice_tutorial", "saltbakers_kitchen", "glumstone_the_giant", "moonshine_mob", "the_howling_aces", "mortimer_freeze", "esther_winchester", "chef_saltbaker", "kings_leap", "the_pawns", "the_knight", "the_bishop", "the_rook", "the_queen", "angel_and_demon", "test", "flying_test", "bat", "airship_jelly", "airship_stork", "airship_crab", "airship_clam", "dice_palace_card", "dice_palace_test", "dice_palace_pachinko", "dice_palace_light", "retro_arcade", "tower_of_power", "chess_bold_a", "chess_bold_b", "chess_king"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["tutorial", "plane_tutorial", "elder_kettle_house", "the_root_pack", "goopy_le_grande", "hilda_berg", "cagney_carnation", "ribby_and_croaks", "forest_follies", "treetop_trouble", "baroness_von_bon_bon", "beppi_the_clown", "djimmi_the_great", "grim_matchstick", "wally_warbles", "funfair_fever", "funhouse_frazzle", "rumor_honeybottoms", "captain_brineybeard", "sally_stageplay", "werner_werman", "dr_kahls_robot", "cala_maria", "phantom_express", "perilous_piers", "rugged_ridge", "die_house", "king_dice", "tipsy_troop", "chips_bettigan", "mr_wheezy", "pip_and_dot", "hopus_pocus", "phear_lap", "pirouletta", "mangosteen", "mr_chimes", "the_devil", "mausoleum", "chalice_tutorial", "saltbakers_kitchen", "glumstone_the_giant", "moonshine_mob", "the_howling_aces", "mortimer_freeze", "esther_winchester", "chef_saltbaker", "kings_leap", "the_pawns", "the_knight", "the_bishop", "the_rook", "the_queen", "angel_and_demon", "test", "flying_test", "bat", "airship_jelly", "airship_stork", "airship_crab", "airship_clam", "dice_palace_card", "dice_palace_test", "dice_palace_pachinko", "dice_palace_light", "retro_arcade", "tower_of_power", "chess_bold_a", "chess_bold_b", "chess_king"])))]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["tutorial", "boss", "run_and_gun", "mini_boss", "mausoleum", "chess", "secret_boss", "hub", "unused"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["tutorial", "boss", "run_and_gun", "mini_boss", "mausoleum", "chess", "secret_boss", "hub", "unused"])))]
     pub kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["inkwell_isle_1", "inkwell_isle_2", "inkwell_isle_3", "inkwell_hell", "inkwell_isle_4"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["inkwell_isle_1", "inkwell_isle_2", "inkwell_isle_3", "inkwell_hell", "inkwell_isle_4"])))]
     pub isle: Option<&'static str>,
     pub plane: bool,
     pub dlc: bool,
@@ -266,92 +278,96 @@ pub struct LevelEntry {
     pub completed_as_chalice_player_two: bool,
     /// Best grade ever earned on the level, over every difficulty.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["d_minus", "d", "d_plus", "c_minus", "c", "c_plus", "b_minus", "b", "b_plus", "a_minus", "a", "a_plus", "s", "p"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["d_minus", "d", "d_plus", "c_minus", "c", "c_plus", "b_minus", "b", "b_plus", "a_minus", "a", "a_plus", "s", "p"])))]
     pub grade: Option<&'static str>,
     /// Highest difficulty ever beaten (run 'n guns always play as regular).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["simple", "regular", "expert"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["simple", "regular", "expert"])))]
     pub difficulty_beaten: Option<&'static str>,
     /// In-game time of the fastest clear with the best grade, in
     /// milliseconds (the game keeps a float of seconds).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 86400000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 86400000)))]
     pub best_time_ms: Option<u64>,
     pub relic_player_one: bool,
     pub relic_player_two: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub music_playlist: Option<i64>,
     /// Run 'n gun coins collected (0 to 5), from the game's per-level flags.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 5)))]
     pub coins: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Coins {
     /// Distinct coins collected.
-    #[schemars(range(min = 0, max = 56))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 56)))]
     pub collected: u32,
     /// Base game coins, 0 to 40 (what the completion screen counts).
-    #[schemars(range(min = 0, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 40)))]
     pub base: u32,
     /// DLC coins, 0 to 16.
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub dlc: u32,
     /// Base game world-map coins, 0 to 9.
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub base_map: u32,
     /// Inkwell Isle IV map coins, 0 to 4.
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub dlc_map: u32,
     /// Coins inside levels (run 'n guns, tutorials, King's Leap).
-    #[schemars(length(min = 13, max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 13, max = 13)))]
     pub levels: Vec<LevelCoins>,
     /// Raw `coinManager.coins` entries, duplicates and uncollected included.
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub entries: u32,
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub duplicates: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LevelCoins {
-    #[schemars(extend("enum" = ["tutorial", "plane_tutorial", "elder_kettle_house", "the_root_pack", "goopy_le_grande", "hilda_berg", "cagney_carnation", "ribby_and_croaks", "forest_follies", "treetop_trouble", "baroness_von_bon_bon", "beppi_the_clown", "djimmi_the_great", "grim_matchstick", "wally_warbles", "funfair_fever", "funhouse_frazzle", "rumor_honeybottoms", "captain_brineybeard", "sally_stageplay", "werner_werman", "dr_kahls_robot", "cala_maria", "phantom_express", "perilous_piers", "rugged_ridge", "die_house", "king_dice", "tipsy_troop", "chips_bettigan", "mr_wheezy", "pip_and_dot", "hopus_pocus", "phear_lap", "pirouletta", "mangosteen", "mr_chimes", "the_devil", "mausoleum", "chalice_tutorial", "saltbakers_kitchen", "glumstone_the_giant", "moonshine_mob", "the_howling_aces", "mortimer_freeze", "esther_winchester", "chef_saltbaker", "kings_leap", "the_pawns", "the_knight", "the_bishop", "the_rook", "the_queen", "angel_and_demon", "test", "flying_test", "bat", "airship_jelly", "airship_stork", "airship_crab", "airship_clam", "dice_palace_card", "dice_palace_test", "dice_palace_pachinko", "dice_palace_light", "retro_arcade", "tower_of_power", "chess_bold_a", "chess_bold_b", "chess_king"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["tutorial", "plane_tutorial", "elder_kettle_house", "the_root_pack", "goopy_le_grande", "hilda_berg", "cagney_carnation", "ribby_and_croaks", "forest_follies", "treetop_trouble", "baroness_von_bon_bon", "beppi_the_clown", "djimmi_the_great", "grim_matchstick", "wally_warbles", "funfair_fever", "funhouse_frazzle", "rumor_honeybottoms", "captain_brineybeard", "sally_stageplay", "werner_werman", "dr_kahls_robot", "cala_maria", "phantom_express", "perilous_piers", "rugged_ridge", "die_house", "king_dice", "tipsy_troop", "chips_bettigan", "mr_wheezy", "pip_and_dot", "hopus_pocus", "phear_lap", "pirouletta", "mangosteen", "mr_chimes", "the_devil", "mausoleum", "chalice_tutorial", "saltbakers_kitchen", "glumstone_the_giant", "moonshine_mob", "the_howling_aces", "mortimer_freeze", "esther_winchester", "chef_saltbaker", "kings_leap", "the_pawns", "the_knight", "the_bishop", "the_rook", "the_queen", "angel_and_demon", "test", "flying_test", "bat", "airship_jelly", "airship_stork", "airship_crab", "airship_clam", "dice_palace_card", "dice_palace_test", "dice_palace_pachinko", "dice_palace_light", "retro_arcade", "tower_of_power", "chess_bold_a", "chess_bold_b", "chess_king"])))]
     pub level: &'static str,
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub collected: u32,
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub total: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerState {
     /// Coins in the wallet. Both players get every coin.
-    #[schemars(range(min = 0, max = 56))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 56)))]
     pub money: i64,
     /// Coins spent in the shop, from the items owned and their prices.
-    #[schemars(range(min = 0, max = 56))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 56)))]
     pub coins_spent: i64,
     pub new_purchase: bool,
-    #[schemars(length(max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 11)))]
     pub weapons: Vec<Named>,
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub supers: Vec<Named>,
-    #[schemars(length(max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 9)))]
     pub charms: Vec<Named>,
     pub loadout: Loadout,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub deaths: i64,
     /// Longest parry chain in one jump (`numParriesInRow`).
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub max_parries_in_one_jump: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Loadout {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -365,7 +381,8 @@ pub struct Loadout {
 }
 
 /// A game id with its name when we know it.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Named {
     pub id: i64,
@@ -373,15 +390,17 @@ pub struct Named {
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct World {
     pub current_map: Named,
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub maps: Vec<MapState>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MapState {
     pub map: Named,
@@ -392,22 +411,24 @@ pub struct MapState {
     pub player_two_position: Position,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Position {
-    #[schemars(range(min = -100000.0, max = 100000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100000.0, max = 100000.0)))]
     pub x: f64,
-    #[schemars(range(min = -100000.0, max = 100000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100000.0, max = 100000.0)))]
     pub y: f64,
-    #[schemars(range(min = -100000.0, max = 100000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100000.0, max = 100000.0)))]
     pub z: f64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Djimmi {
     /// Single-use wishes left, 3 at the start.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub wishes_left: i64,
     pub counted_wish_active: bool,
     pub infinite_wish_active: bool,
@@ -420,7 +441,8 @@ pub struct Djimmi {
     pub freed_dlc_flag: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Unlocks {
     /// Turtle's reward for P ranks on all six run 'n guns.
@@ -435,35 +457,38 @@ pub struct Unlocks {
 }
 
 /// Dialoguer global variables: NPC conversation states.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Dialogue {
     /// Every float, by index.
-    #[schemars(length(max = 43), inner(range(min = -1000000.0, max = 1000000.0)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 43), inner(range(min = -1000000.0, max = 1000000.0))))]
     pub floats: Vec<f64>,
     /// The floats the game's scripts give a meaning, by name.
-    #[schemars(length(max = 27))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 27)))]
     pub named: Vec<DialogueValue>,
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub booleans: Vec<bool>,
-    #[schemars(range(min = 0, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 256)))]
     pub string_count: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DialogueValue {
-    #[schemars(range(min = 3, max = 42))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 3, max = 42)))]
     pub index: u32,
-    #[schemars(extend("enum" = ["axeman", "coin_moneyman", "plane_tutorial_bridge", "apple_traveller", "circus_girl", "barbershop_quartet", "quadratus", "fish_girl", "canteen", "mausoleum_wins", "quadratus_square_deaths", "dice_gate_isle_1", "dice_gate_isle_2", "turtle", "professional", "boatman", "saltbaker_kitchen", "newsie_cat", "chalice_fan", "graveyard_puzzle_1", "graveyard_puzzle_2", "graveyard_puzzle_3", "king_of_games", "king_of_games_victories", "newsie_cat_coin", "graveyard_ghost", "king_of_games_victory_state"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["axeman", "coin_moneyman", "plane_tutorial_bridge", "apple_traveller", "circus_girl", "barbershop_quartet", "quadratus", "fish_girl", "canteen", "mausoleum_wins", "quadratus_square_deaths", "dice_gate_isle_1", "dice_gate_isle_2", "turtle", "professional", "boatman", "saltbaker_kitchen", "newsie_cat", "chalice_fan", "graveyard_puzzle_1", "graveyard_puzzle_2", "graveyard_puzzle_3", "king_of_games", "king_of_games_victories", "newsie_cat_coin", "graveyard_ghost", "king_of_games_victory_state"])))]
     pub name: &'static str,
-    #[schemars(range(min = -1000000.0, max = 1000000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1000000.0, max = 1000000.0)))]
     pub value: f64,
 }
 
 /// Invariants a game-written save keeps. A false value means the save was
 /// edited or written by something other than the game.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Checks {
     /// Money plus coins spent equals coins collected, for each player.
@@ -485,7 +510,7 @@ pub struct Checks {
     /// Filter and recolor rewards only with the grades they need.
     pub unlocks_earned: bool,
     /// Ids the game does not have or cannot hand out.
-    #[schemars(range(min = 0, max = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 0)))]
     pub unknown_ids: u32,
 }
 

@@ -36,6 +36,7 @@ pub const MYSTERIES_OF_KYOTO: &[(usize, &str)] = &[
     (75, "MS_100401"),
 ];
 /// The Mysteries of Kyoto: 8.
+#[cfg(feature = "schemas")]
 pub const MYSTERIES_TOTAL: usize = MYSTERIES_OF_KYOTO.len();
 
 /// `app.MissionDef.IDBit` of the eighteen `MS_2#####` missions: the Chance
@@ -63,6 +64,7 @@ pub const CHANCE_ENCOUNTERS: &[(usize, &str)] = &[
     (83, "MS_255004"),
 ];
 /// The Chance Encounters: 18.
+#[cfg(feature = "schemas")]
 pub const CHANCE_ENCOUNTERS_TOTAL: usize = CHANCE_ENCOUNTERS.len();
 
 /// `ItemEnum.ID_Fixed` of the seven Oni Armaments (six armaments and the Oni
@@ -79,6 +81,7 @@ pub const ONI_ARMAMENTS: &[(i32, &str)] = &[
     (-1482218624, "event_trial_04"),
 ];
 /// The Oni Armaments: 7.
+#[cfg(feature = "schemas")]
 pub const ONI_ARMAMENTS_TOTAL: usize = ONI_ARMAMENTS.len();
 
 /// `ItemEnum.ID_Fixed` of the 23 Genma notes. The one real account with
@@ -110,6 +113,7 @@ pub const GENMA_NOTES: &[(i32, &str)] = &[
     (15301, "ENEMYBOOK_022"),
 ];
 /// The Genma notes: 23.
+#[cfg(feature = "schemas")]
 pub const GENMA_NOTES_TOTAL: usize = GENMA_NOTES.len();
 
 /// `AmuletEnum.SERIES_Fixed` of the 15 charms the game hands out in play,
@@ -135,6 +139,7 @@ pub const STANDARD_CHARMS: &[i32] = &[
     2021962368,  // RANBU_GAUGE_BUFF
 ];
 /// The standard charms: 15.
+#[cfg(feature = "schemas")]
 pub const STANDARD_CHARMS_TOTAL: usize = STANDARD_CHARMS.len();
 /// The highest charm level. On every real account, "A Real Charmer" (a charm
 /// at the maximum level) is earned exactly when a slot has a level-3 charm.
@@ -468,4 +473,5 @@ pub const SUB_MYSTERY: &[(u64, &str)] = &[
     (0x1000000000, "STAGE209_01"),
 ];
 /// The Lion Dogs: 36.
+#[cfg(feature = "schemas")]
 pub const LION_DOGS_TOTAL: usize = SUB_MYSTERY.len();

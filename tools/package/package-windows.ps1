@@ -106,10 +106,9 @@ if (-not $SkipBuild) {
 $exe = Join-Path $TargetDir "$profileDir\hydra.exe"
 if (-not (Test-Path $exe)) { throw "no $profileDir build at $exe" }
 
-# the app's version: [workspace.metadata.hydra] in Cargo.toml
-$manifest = Get-Content (Join-Path $repo "Cargo.toml") -Raw
-$version = [regex]::Match($manifest, '(?ms)^\[workspace\.metadata\.hydra\][^\[]*?^version\s*=\s*"([^"]+)"').Groups[1].Value
-if (-not $version) { throw "no version under [workspace.metadata.hydra] in Cargo.toml" }
+# the app's version: root VERSION file
+$version = (Get-Content (Join-Path $repo "VERSION") -Raw).Trim()
+if (-not $version) { throw "no version in VERSION" }
 $commit = (& git -C $repo rev-parse --short HEAD 2>$null)
 $commit = if ($LASTEXITCODE -eq 0 -and $commit) { $commit.Trim() } else { "local" }
 $name = "Hydra-Neo-$version-$commit-windows-x64"
@@ -132,8 +131,8 @@ $achievementHook32 = Join-Path $TargetDir "i686-pc-windows-msvc\$profileDir\hydr
 if (-not (Test-Path $achievementHook32)) { throw "no 32-bit achievement hook at $achievementHook32" }
 Copy-Item $achievementHook32 (Join-Path $app "hydra_achievement_hook32.dll")
 Copy-Item (Join-Path $repo "crates\hydra-torrent\bridge\prebuilt\x64-windows-static\bin\hydra_torrent_bridge.dll") $app
-# FFmpeg, dav1d and what they link (vcpkg's runtime DLLs)
-Copy-Item (Join-Path $env:FFMPEG_DIR "bin\*.dll") $app
+# FFmpeg, dav1d and what they link (vcpkg's runtime DLLs) are copied below,
+# with their licenses
 # The Visual C++ runtime, app-local: Windows doesn't have it until something
 # installs the redistributable, and nothing installs the zip (Hydra Neo.exe
 # wouldn't start: "MSVCP140.dll was not found"). From the newest Visual
@@ -163,9 +162,14 @@ Copy-Item (Join-Path $repo "crates\hydra-torrent\bridge\prebuilt\x64-windows-sta
 # the fonts embedded in the executable (SIL Open Font License)
 Copy-Item (Join-Path $repo "crates\hydra-gpui\assets\fonts\OFL.txt") (Join-Path $licenses "OFL-NotoSans.txt")
 Copy-Item (Join-Path $repo "crates\hydra-gpui\assets\fonts\OFL-SpaceGrotesk.txt") $licenses
-# vcpkg's copyright file for the port of each DLL copied from its bin\
-# (FFmpeg, dav1d and anything else there), as <port>-copyright.txt. The
+# The DLLs in vcpkg's bin\ (FFmpeg, dav1d and anything else there), with
+# vcpkg's copyright file for the port of each as <port>-copyright.txt. The
 # owners come from vcpkg's installed\vcpkg\info\<port>_<version>_<triplet>.list.
+# Ports installed for the build only stay out: pkgconf is the build's
+# PKG_CONFIG (tools/env-windows.ps1) and nothing in the package loads its
+# DLL, and every DLL shipped is one more to code-sign (sign-windows.ps1).
+# check-dlls.py below fails the run if a program turns out to need one.
+$buildOnlyPorts = @("pkgconf")
 $triplet = Split-Path $env:FFMPEG_DIR -Leaf
 $installed = Split-Path $env:FFMPEG_DIR -Parent
 $owners = @{}
@@ -181,6 +185,8 @@ $ffmpegDlls = @()
 foreach ($dll in Get-ChildItem (Join-Path $env:FFMPEG_DIR "bin") -Filter "*.dll") {
   $owner = $owners[$dll.Name.ToLowerInvariant()]
   if (-not $owner) { throw "no vcpkg port lists $($dll.Name), so its license can't be shipped" }
+  if ($buildOnlyPorts -contains $owner.Port) { continue }
+  Copy-Item $dll.FullName $app
   $ports[$owner.Port] = $owner.Version
   if ($owner.Port -eq "ffmpeg") { $ffmpegDlls += $dll.Name }
 }

@@ -79,13 +79,14 @@ pub fn weapon_display_name(id: &str) -> Option<&'static str> {
         .map(|(_, name, ..)| *name)
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct OwnedWeapon {
     /// The game's weapon id without its prefix (`pistol`), named in `catalog.weapons`;
     /// missing for a weapon the table doesn't know.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{2,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{2,32}$")))]
     pub id: Option<String>,
     /// Joaat of the lower-case weapon id as saved, only for weapons without an id.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -93,23 +94,23 @@ pub struct OwnedWeapon {
     /// The slot is in the DLC weapon table (`DLC_INFO`) rather than the base one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dlc_table: bool,
-    #[schemars(range(min = 0, max = 63))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 63)))]
     pub slot: u32,
     /// Rounds carried (weapons that use none keep 0). Most weapons hold at most 9,999.
-    #[schemars(range(min = -1, max = 99999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 99999)))]
     pub ammo: i64,
     /// Fitted attachments by name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub attachments: Vec<String>,
     /// Attachment bits the table doesn't name, as saved (missing when none).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 4294967295u32)))]
     pub other_attachment_bits: Option<i64>,
     /// Tint (`normal`, `green`, `gold`, `pink`, `army`, `lspd`, `orange`, `platinum`), for
     /// weapons that take one.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z]{3,8}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z]{3,8}$")))]
     pub tint: Option<String>,
 }
 
@@ -217,20 +218,21 @@ pub fn gun_shop_unlocks(stats: &Stats, prefix: &str) -> Vec<String> {
 /// Stats this module names, so they stay out of the unnamed list.
 pub const UNLOCK_STATS: [&str; 3] = ["WEAP_UNLOCK_0", "WEAP_UNLOCK_1", "WEAP_UNLOCK_2"];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WornItem {
     /// Ped component (`torso`, `legs`...) or `prop_<anchor>` (`prop_head`, `prop_eyes`...).
-    #[schemars(regex(pattern = r"^[a-z0-9_]{3,24}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{3,24}$")))]
     pub slot: String,
     /// Model number within the slot (-1 for nothing, props only).
-    #[schemars(range(min = -1, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 65535)))]
     pub drawable: i64,
-    #[schemars(range(min = -1, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 65535)))]
     pub texture: i64,
     /// Shop item number, when the item is one the shops sell (named in `catalog.clothing`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2047))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2047)))]
     pub item: Option<u32>,
     /// Clothing table slot (0-11, 14 for props), for the catalog.
     #[serde(skip)]
@@ -315,15 +317,19 @@ pub fn outfit(globals: &Node<'_, '_>, character: usize) -> Vec<WornItem> {
     out
 }
 
-#[derive(Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WardrobeSlot {
     /// Ped component (`torso`...) or `prop`.
-    #[schemars(regex(pattern = r"^[a-z0-9_]{3,24}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{3,24}$")))]
     pub slot: String,
     /// Item numbers owned (each its bit in the wardrobe), named in `catalog.clothing`
     /// when the shops sell them.
-    #[schemars(length(max = 512), inner(range(min = 0, max = 2047)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 512), inner(range(min = 0, max = 2047)))
+    )]
     pub items: Vec<u32>,
     /// Clothing table slot (0-11, 14 for props), for the catalog.
     #[serde(skip)]
@@ -368,14 +374,21 @@ pub fn wardrobe(globals: &Node<'_, '_>, character: usize) -> Vec<WardrobeSlot> {
     out
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Tattoos {
     /// Tattoo numbers (bit positions, 0-127) the character has bought.
-    #[schemars(length(max = 128), inner(range(min = 0, max = 127)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 128), inner(range(min = 0, max = 127)))
+    )]
     pub unlocked: Vec<u32>,
     /// Tattoo numbers worn now.
-    #[schemars(length(max = 128), inner(range(min = 0, max = 127)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 128), inner(range(min = 0, max = 127)))
+    )]
     pub worn: Vec<u32>,
 }
 

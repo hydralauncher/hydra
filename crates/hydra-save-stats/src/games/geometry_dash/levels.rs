@@ -14,82 +14,83 @@ use super::codec::Dict;
 /// Lengths as `k23` stores them; 5 marks a platformer level.
 const LENGTHS: [&str; 6] = ["tiny", "short", "medium", "long", "xl", "platformer"];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayedLevel {
     /// `k1`. Level ids are server ids; official levels use 1-22, 3001 and
     /// 5001-5004.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub id: i64,
     /// `k74`: daily (1-99999), weekly (100000-199999) or event (200000+) id.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub timely_id: Option<i64>,
     /// `k26`: stars (moons for a platformer level) the level rewards.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub stars: Option<i64>,
     /// What `stars` pays: platformer levels pay moons.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["stars", "moons"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["stars", "moons"])))]
     pub reward_unit: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["na", "auto", "easy", "normal", "hard", "harder", "insane", "easy_demon", "medium_demon", "hard_demon", "insane_demon", "extreme_demon"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["na", "auto", "easy", "normal", "hard", "harder", "insane", "easy_demon", "medium_demon", "hard_demon", "insane_demon", "extreme_demon"])))]
     pub difficulty: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["tiny", "short", "medium", "long", "xl", "platformer"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["tiny", "short", "medium", "long", "xl", "platformer"])))]
     pub length: Option<&'static str>,
     /// `k75`: 1 epic, 2 legendary, 3 mythic.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["epic", "legendary", "mythic"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["epic", "legendary", "mythic"])))]
     pub special_rating: Option<&'static str>,
     /// `k27` feature score above zero.
     pub featured: bool,
     /// `k18`.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub attempts: i64,
     /// `k36`.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub jumps: i64,
     /// `k19`: best normal mode run, percent.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub normal_percent: i64,
     /// `k20`: best practice mode run, percent.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub practice_percent: i64,
     /// `k71`: percent up to which mana orbs were paid out.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub orb_percent: Option<i64>,
     /// `k90`: the record sent to the level leaderboard.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub leaderboard_percent: Option<i64>,
     /// `k85`: clicks in the best run.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub best_clicks: Option<i64>,
     /// `k86`: length of the best run, seconds. Real saves hold some negative
     /// values; they still feed the `k87` seed as stored.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2147483648, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2147483648, max = 2147483647)))]
     pub best_run_seconds: Option<i64>,
     /// `k107`: best platformer time, milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub best_time_ms: Option<i64>,
     /// `k108`: best platformer points.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2147483648, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2147483648, max = 2147483647)))]
     pub best_points: Option<i64>,
     /// `k64`: coins the level has.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub coins: Option<i64>,
     /// `k65`: the level's coins are verified (silver).
     pub coins_verified: bool,
     /// Coins of this level found in `GS_3` (verified) and `GS_4` (pending).
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub coins_collected: u32,
     /// Listed in `GS_completed`.
     pub completed: bool,
@@ -97,13 +98,14 @@ pub struct PlayedLevel {
     pub favorite: bool,
     /// `k88`: how many new best runs led to the normal mode record.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub record_steps: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checks: Option<LevelChecks>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LevelChecks {
     /// `k87` equals the classic leaderboard seed of clicks, record and time.

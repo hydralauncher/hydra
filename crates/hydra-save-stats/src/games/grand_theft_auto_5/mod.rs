@@ -60,6 +60,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["271590", "3240220"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -72,18 +73,20 @@ const MAX_SAVE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_PROFILES: usize = 8;
 const CHARACTER_IDS: [&str; 3] = ["michael", "franklin", "trevor"];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub slots: Vec<Slot>,
-    #[schemars(length(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 8)))]
     pub profiles: Vec<Profile>,
     /// Names for the vehicle, paint, clothing and weapon ids the slots use.
     pub catalog: Catalog,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Edition {
     Legacy,
@@ -91,22 +94,24 @@ pub enum Edition {
     Unknown,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     /// 0 is the profile folder with the newest save.
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub index: u32,
     /// Which game's folder holds it (`GTA V` or `GTAV Enhanced`).
     pub edition: Edition,
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub slots: u32,
     /// Snapmatic photo files (`PGTA5nnnn`) in the folder; the game keeps at most 96.
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub photos: u32,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SlotKind {
     Manual,
@@ -114,10 +119,14 @@ pub enum SlotKind {
     Unknown,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Character {
-    #[schemars(regex(pattern = r"^(michael|franklin|trevor)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(michael|franklin|trevor)$"))
+    )]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub money: Option<MoneyStats>,
@@ -132,108 +141,121 @@ pub struct Character {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vehicles: Option<VehicleStats>,
     /// Weapons with any non-zero stat.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub weapons: Vec<WeaponStat>,
     /// Shooting range challenges with a high score.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub shooting_range: Vec<RangeScore>,
     /// Flight School lessons (Franklin's are the story ones).
-    #[schemars(length(max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12)))]
     pub flight_school: Vec<Lesson>,
     /// Health when last played, percent of the maximum.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub health_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub armour: Option<i64>,
     /// Weapons carried, with ammo, attachments and tint.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub loadout: Vec<OwnedWeapon>,
     /// Weapon picked in each weapon wheel slot (ids).
-    #[schemars(length(max = 8), inner(regex(pattern = r"^[a-z0-9_]{2,32}$")))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 8), inner(regex(pattern = r"^[a-z0-9_]{2,32}$")))
+    )]
     pub weapon_wheel: Vec<String>,
     /// Weapons Ammu-Nation sells to this character (ids; `unlock_<n>` for unknown numbers).
-    #[schemars(length(max = 96), inner(regex(pattern = r"^[a-z0-9_]{2,32}$")))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 96), inner(regex(pattern = r"^[a-z0-9_]{2,32}$")))
+    )]
     pub gun_shop_unlocks: Vec<String>,
     /// Clothes and props worn now.
-    #[schemars(length(max = 21))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 21)))]
     pub outfit: Vec<WornItem>,
     /// Hairstyle and beard the character keeps (item numbers in the `hair` and `beard`
     /// slots of `catalog.clothing`; the worn hair can differ under a hat or mask).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub hair_item: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub beard_item: Option<i64>,
     /// Every clothing item, hairstyle and prop owned, by slot.
-    #[schemars(length(max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 13)))]
     pub wardrobe: Vec<WardrobeSlot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tattoos: Option<Tattoos>,
     /// Personal car and bike, and the last cars garaged and modded.
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub personal_vehicles: Vec<Vehicle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strip_club: Option<StripClub>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// File name only (`SGTA50000`); the folder is named by an account id.
-    #[schemars(regex(pattern = r"^SGTA5[0-9]{4}(\.bak)?$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^SGTA5[0-9]{4}(\.bak)?$"))
+    )]
     pub file: String,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub profile: u32,
     /// The file's slot number (SGTA5<nnnn>).
-    #[schemars(range(min = 0, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9999)))]
     pub slot: u32,
     pub kind: SlotKind,
     /// Read from the `.bak` copy because the slot's main file is missing.
     pub backup: bool,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub header_version: u32,
     /// The load-menu title, in the game's language.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub title_mission: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub title_completion_percent: Option<f64>,
     /// The save time from the title: PC local time, no zone.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(
-        pattern = r"^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]$"
-    ))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(
+            pattern = r"^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]$"
+        ))
+    )]
     pub saved_at_local: Option<String>,
     pub integrity: Integrity,
     /// Set when everything below the save's header (title, time, integrity) is the same as
     /// in an earlier slot of this document: that slot's index in `slots`. The fields are
     /// then left out here; copies of one save in many slots are common.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 127))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 127)))]
     pub same_as: Option<u32>,
     /// fSaveVersion of the script data (1.7 in every corpus save).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub save_version: Option<f64>,
     /// Size of the script globals in bytes: it grows with game updates, so it tells builds
     /// apart (Legacy 1.0-era saves are smaller than current Legacy and Enhanced ones).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 16777216))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16777216)))]
     pub script_data_bytes: Option<u32>,
     /// TOTAL_PROGRESS_MADE, the pause menu's completion percent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub completion_percent: Option<f64>,
     /// PLAYING_TIME: all three characters together.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 9007199254740i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9007199254740i64)))]
     pub playtime_seconds: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player: Option<Player>,
@@ -257,7 +279,7 @@ pub struct Slot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heists: Option<Heists>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub properties: Vec<Property>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activities: Option<Activities>,
@@ -265,47 +287,50 @@ pub struct Slot {
     pub leisure: Option<LeisureStats>,
     /// In-game names of `progress.favoriteStation` and `progress.leastFavoriteStation`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 48))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 48)))]
     pub favorite_station_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 48))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 48)))]
     pub least_favorite_station_name: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     /// Story flow flags that are set (unlocks, choices, events seen), by script name.
-    #[schemars(length(max = 256), inner(regex(pattern = r"^[a-z0-9_]{2,48}$")))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 256), inner(regex(pattern = r"^[a-z0-9_]{2,48}$")))
+    )]
     pub flow_flags: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shops: Option<Shops>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     /// Michael, Franklin and Trevor, in that order.
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub characters: Vec<Character>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     /// Cars in the safehouse garages, with their look and mods.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub garage_vehicles: Vec<Vehicle>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     /// Vehicles bought for properties (hangar, helipad, marina, garage spaces).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub property_vehicles: Vec<Vehicle>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub vehicle_records: Vec<VehicleUsage>,
     /// SpVehiclesDriven entries (vehicle models driven, the list behind the stat).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65535)))]
     pub vehicle_models_listed: Option<u32>,
     /// Content packs present when saved (title updates and DLC).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65535)))]
     pub installed_packages: Option<u32>,
     /// Stat records in the save (about 3,200).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub stat_records: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     /// Non-zero stats without a known name, by hash, in file order.
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub other_stats: Vec<RawStat>,
 }
 

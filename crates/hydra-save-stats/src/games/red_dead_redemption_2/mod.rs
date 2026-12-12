@@ -56,6 +56,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["1174180"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -67,14 +68,16 @@ const MAX_SAVE_BYTES: u64 = 16 * 1024 * 1024;
 /// parts 1 and 2), from the weights in the build 1491.50 completion script.
 const CHAPTER_MISSIONS: [u32; 9] = [6, 22, 19, 12, 6, 18, 1, 8, 15];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
-    #[schemars(length(min = 1, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 16)))]
     pub slots: Vec<Slot>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SlotKind {
     Manual,
@@ -82,7 +85,8 @@ pub enum SlotKind {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Chapter {
     #[serde(rename = "chapter_1")]
@@ -103,13 +107,14 @@ pub enum Chapter {
     Epilogue2,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Missions {
     /// The story missions' share of the completion percent (0 to 50): each internal chapter
     /// is worth 50/9 points split evenly over its missions.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 50))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50)))]
     pub story_completion_points: Option<f64>,
     #[serde(flatten)]
     pub stats: Option<MissionStats>,
@@ -117,66 +122,73 @@ pub struct Missions {
     pub records: Option<MissionRecords>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Money {
     /// CURRENCY_CASH in SLOTID_CURRENCY: cash carried, in cents.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub cash_cents: Option<i64>,
     #[serde(flatten)]
     pub stats: Option<MoneyStats>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bounty {
     /// CBountySaveStructure.CurrentBounty, in cents.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub active_cents: Option<i64>,
     #[serde(flatten)]
     pub stats: Option<BountyStats>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Cheats {
     /// CSimpleVariablesSaveStructure.moneyCheated.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub money_cheated: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub times_cheated: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The file's slot number (SRDR3<nnnn>).
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub slot: u32,
     pub kind: SlotKind,
     /// Read from the `.bak` copy because the slot's main file is missing.
     pub backup: bool,
-    #[schemars(range(min = 1, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 255)))]
     pub header_version: u32,
     /// Header save time, Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1572912000, max = 4294967295u32))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 1572912000, max = 4294967295u32))
+    )]
     pub saved_at: Option<i64>,
     /// The load-menu title, in the game's language.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub title_mission: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub title_completion_percent: Option<f64>,
     pub integrity: Integrity,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -189,10 +201,10 @@ pub struct Slot {
     pub chapter: Option<Chapter>,
     /// TOTAL_PROGRESS_MADE, the pause menu's completion percent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub completion_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub playtime_seconds: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub game_clock: Option<GameClock>,
@@ -242,18 +254,18 @@ pub struct Slot {
     pub species: Option<sections::Species>,
     /// Stat records in the save (about 3,000), most of them not named here.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub stat_records: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub journal_entries: Option<u32>,
     /// SUnlockInfo records (catalog unlocks).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub unlocks: Option<u32>,
     /// CExtraContentSaveStructure.InstalledPackages (content packs present when saved).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub installed_packages: Option<u32>,
 }
 

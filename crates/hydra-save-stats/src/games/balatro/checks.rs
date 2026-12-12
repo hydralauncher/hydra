@@ -8,7 +8,8 @@ use super::profile::{Collection, Profile};
 use super::run::Run;
 use super::tables;
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Checks {
     /// `progress.deck_stakes.tally` equals the sum of every deck's highest

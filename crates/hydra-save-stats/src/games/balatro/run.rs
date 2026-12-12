@@ -16,67 +16,68 @@ use crate::formats::lua_table::{Table, Value};
 const MAX_CARDS: usize = 1024;
 const MAX_KEYS: usize = 512;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
     #[serde(flatten)]
     pub source: Source,
     /// `VERSION`: the game version that wrote the run.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub game_version: Option<String>,
     /// `STATE`: the screen the run was saved on.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["selecting_hand", "hand_played", "draw_to_hand", "game_over", "shop", "play_tarot", "blind_select", "round_eval", "tarot_pack", "planet_pack", "menu", "tutorial", "splash", "sandbox", "spectral_pack", "demo_cta", "standard_pack", "buffoon_pack", "new_round"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["selecting_hand", "hand_played", "draw_to_hand", "game_over", "shop", "play_tarot", "blind_select", "round_eval", "tarot_pack", "planet_pack", "menu", "tutorial", "splash", "sandbox", "spectral_pack", "demo_cta", "standard_pack", "buffoon_pack", "new_round"])))]
     pub state: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 19))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 19)))]
     pub state_id: Option<i64>,
     /// `BACK.key`: the deck, `b_red` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^b_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^b_[a-z0-9_]{1,64}$")))]
     pub deck: Option<String>,
     /// `Red Deck` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub deck_name: Option<&'static str>,
     /// `GAME.stake`, 1 (White) to 8 (Gold).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub stake: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["white", "red", "green", "black", "blue", "purple", "orange", "gold"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["white", "red", "green", "black", "blue", "purple", "orange", "gold"])))]
     pub stake_id: Option<&'static str>,
     /// `White Stake` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub stake_name: Option<&'static str>,
     /// `GAME.pseudorandom.seed`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 32))]
-    #[schemars(regex(pattern = r"^[A-Z0-9]{1,8}$"))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[A-Z0-9]{1,8}$")))]
     pub seed: Option<String>,
     /// `GAME.seeded`: the player typed the seed; such runs unlock nothing.
     pub seeded: bool,
     /// `GAME.challenge`: the challenge id of a challenge run.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$")))]
     pub challenge: Option<String>,
     /// `The Omelette` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub challenge_name: Option<&'static str>,
     /// `GAME.round_resets.ante`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 39))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 39)))]
     pub ante: Option<i64>,
     /// `GAME.round`: blinds reached.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 121))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 121)))]
     pub round: Option<i64>,
     /// `GAME.win_ante`: the ante that wins the run, 8 outside challenges.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub win_ante: Option<i64>,
     /// `GAME.won`: the win ante was beaten; the run goes on as endless.
     pub won: bool,
@@ -88,14 +89,14 @@ pub struct Run {
     pub previous_round_dollars: Option<i64>,
     /// `GAME.chips`: score so far against the current blind.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub chips: Option<f64>,
     /// `GAME.round_resets.hands` / `.discards`: per blind.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub hands_per_round: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub discards_per_round: Option<i64>,
     /// `GAME.current_round`: the blind being played.
     pub current_round: CurrentRound,
@@ -109,23 +110,23 @@ pub struct Run {
     /// `GAME.interest_cap`: savings that still earn interest ($25, $50 or
     /// $100 with vouchers).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub interest_cap: Option<i64>,
     /// `GAME.interest_amount`: dollars per $5 saved.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub interest_amount: Option<i64>,
     /// `GAME.discount_percent` (Clearance Sale, Liquidation).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 50))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50)))]
     pub discount_percent: Option<f64>,
     /// `GAME.inflation`: price increase from the Inflation challenge rule.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub inflation: Option<f64>,
     /// `GAME.probabilities.normal`: 1, doubled by each Oops! All 6s.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub probability_multiplier: Option<f64>,
     /// `GAME.skips`: blinds skipped.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -138,54 +139,54 @@ pub struct Run {
     pub unused_discards: Option<u64>,
     /// `GAME.current_boss_streak`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 40)))]
     pub boss_streak: Option<u64>,
     /// `GAME.tag_tally`: tags created this run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_tally: Option<u64>,
     /// `GAME.last_hand_played`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub last_hand_played: Option<String>,
     /// `GAME.last_tarot_planet`: what The Fool would copy.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$")))]
     pub last_tarot_planet: Option<String>,
     /// Its display name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub last_tarot_planet_name: Option<&'static str>,
     /// `GAME.blind_on_deck`: `Small`, `Big` or `Boss`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Small", "Big", "Boss"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Small", "Big", "Boss"])))]
     pub blind_on_deck: Option<String>,
     /// `BLIND`: the blind being fought, when one is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blind: Option<CurrentBlind>,
     /// `GAME.round_resets`: the three blinds of the current ante.
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub ante_blinds: Vec<AnteBlind>,
     /// `GAME.round_resets.boss_rerolled`.
     pub boss_rerolled: bool,
     /// `GAME.round_scores`: the run's end-screen stats so far.
     pub round_scores: RoundScores,
     /// `GAME.hands`: level and times played of each poker hand.
-    #[schemars(length(max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12)))]
     pub poker_hands: Vec<PokerHand>,
     /// `cardAreas.jokers.cards`, left to right.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub jokers: Vec<RunCard>,
     /// `cardAreas.consumeables.cards`.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub consumables: Vec<RunCard>,
     /// Every playing card of the run's deck, across the draw pile, hand,
     /// play area and discard pile.
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub playing_cards: Vec<PlayingCard>,
     pub deck_summary: DeckSummary,
     /// `cardAreas.pack_cards`: the open booster pack's cards, as center
     /// keys or, for playing cards, card keys (`H_K`).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub pack_cards: Vec<ItemRef>,
     /// `cardAreas.shop_*`: what the shop offers when saved in the shop.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -194,35 +195,41 @@ pub struct Run {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ante_voucher: Option<VoucherRef>,
     /// `GAME.used_vouchers`: vouchers redeemed this run.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub vouchers: Vec<VoucherRef>,
     /// `tags`: tags held, in order.
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub tags: Vec<TagRef>,
     /// `GAME.bosses_used`: boss blinds met this run.
-    #[schemars(length(max = 28))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 28)))]
     pub bosses_used: Vec<BlindRef>,
     /// `GAME.used_jokers`: every joker and card type seen this run (keeps
     /// them out of the shop unless Showman is held).
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub seen_cards: Vec<ItemRef>,
     /// `GAME.pool_flags`, like `gros_michel_extinct`.
-    #[schemars(length(max = 64), inner(length(min = 1, max = 128)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 64), inner(length(min = 1, max = 128)))
+    )]
     pub pool_flags: Vec<String>,
     /// `GAME.banned_keys`: items a challenge removed.
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub banned: Vec<ItemRef>,
     /// `GAME.consumeable_usage` and `_total`: consumables used this run.
     pub consumable_usage: ConsumableUsage,
     /// `GAME.cards_played`: playing cards scored this run, per rank.
-    #[schemars(length(max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 13)))]
     pub cards_played_by_rank: Vec<RankCount>,
     /// `GAME.starting_params`: the deck's and stake's starting rules.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starting: Option<StartingParams>,
     /// `GAME.modifiers`: stake and challenge rules. Flags are the keys set
     /// to true (`enable_eternals_in_shop`, `no_blind_reward.Small` ...).
-    #[schemars(length(max = 512), inner(length(min = 1, max = 200)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 512), inner(length(min = 1, max = 200)))
+    )]
     pub modifier_flags: Vec<String>,
     /// Numeric rules (`scaling` ...).
     pub modifier_values: BTreeMap<String, f64>,
@@ -230,83 +237,88 @@ pub struct Run {
     pub rates: Rates,
     /// `ACTION.type`: an action the game resumes on load.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub pending_action: Option<String>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CurrentRound {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub hands_left: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub discards_left: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub hands_played: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub discards_used: Option<i64>,
     /// `reroll_cost`: the shop's next reroll price.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub reroll_cost: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub free_rerolls: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub jokers_purchased: Option<i64>,
     /// `most_played_poker_hand`, as a hand id.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub most_played_hand: Option<String>,
     /// The cards some jokers target this round: The Idol, Mail-In Rebate,
     /// Ancient Joker and Castle.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"])))]
     pub idol_rank: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"])))]
     pub idol_suit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"])))]
     pub mail_rank: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"])))]
     pub ancient_suit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"])))]
     pub castle_suit: Option<String>,
     /// `used_packs`: booster packs opened this shop visit.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub used_packs: Vec<BoosterRef>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CurrentBlind {
     /// `config_blind`: `bl_small`, `bl_big` or a boss, `bl_*`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^bl_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^bl_[a-z0-9_]{1,64}$"))
+    )]
     pub id: Option<String>,
     /// `Small Blind`, `The Hook` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// `chips`: the score to reach.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub target_chips: Option<f64>,
     /// `mult`: the blind's size relative to the ante base.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub mult: Option<f64>,
     /// `dollars`: the reward.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub reward: Option<i64>,
     pub boss: bool,
     /// Disabled by Chicot or Luchador.
@@ -314,39 +326,47 @@ pub struct CurrentBlind {
     pub triggered: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AnteBlind {
     /// `small`, `big` or `boss`.
-    #[schemars(extend("enum" = ["small", "big", "boss"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["small", "big", "boss"])))]
     pub slot: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^bl_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^bl_[a-z0-9_]{1,64}$"))
+    )]
     pub id: Option<String>,
     /// `Small Blind`, `The Hook` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// `select`, `current`, `upcoming`, `defeated` or `skipped`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z_]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{1,32}$")))]
     pub state: Option<String>,
     /// The tag skipping this blind gives.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^tag_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^tag_[a-z0-9_]{1,64}$"))
+    )]
     pub skip_tag: Option<String>,
     /// `Uncommon Tag` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub skip_tag_name: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RoundScores {
     /// Best single hand this run.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub best_hand: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cards_played: Option<u64>,
@@ -360,30 +380,31 @@ pub struct RoundScores {
     pub new_discoveries: Option<u64>,
     /// `furthest_ante` / `furthest_round` of this run.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 39))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 39)))]
     pub ante: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 121))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 121)))]
     pub round: Option<u64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PokerHand {
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub id: String,
     /// `Flush Five` ... `High Card`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub level: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub chips: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub mult: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub played: Option<u64>,
@@ -394,15 +415,19 @@ pub struct PokerHand {
 }
 
 /// A joker, consumable or shop card.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RunCard {
     /// `save_fields.center`: `j_*`, `c_*`, `v_*` or `p_*`.
-    #[schemars(regex(pattern = r"^[a-z]{1,4}_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[a-z]{1,4}_[a-z0-9_]{1,64}$"))
+    )]
     pub id: String,
     /// English display name; absent for a mod's card.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// `edition.type`: `foil`, `holo`, `polychrome` or `negative`, or a
     /// mod's edition.
@@ -412,16 +437,16 @@ pub struct RunCard {
     pub perishable: bool,
     /// Rounds left before a perishable joker is debuffed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub perish_tally: Option<i64>,
     pub rental: bool,
     pub debuffed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub cost: Option<i64>,
     /// `sell_cost`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub sell_value: Option<i64>,
     /// The numbers of the card's `ability` that differ from a fresh card:
     /// scaling jokers' mult/chips/xmult, `extra.*` values, `extra_value`
@@ -429,40 +454,44 @@ pub struct RunCard {
     pub ability: BTreeMap<String, f64>,
     /// What each `ability` key means for this joker, where known.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    #[schemars(extend("maxProperties" = 512))]
+    #[cfg_attr(feature = "schemas", schemars(extend("maxProperties" = 512)))]
     pub ability_meanings: BTreeMap<String, &'static str>,
     /// Text values of `ability`: a joker's hand type or suit, To Do List's
     /// current hand (`to_do_poker_hand`) ...
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    #[schemars(extend("maxProperties" = 64))]
+    #[cfg_attr(feature = "schemas", schemars(extend("maxProperties" = 64)))]
     pub ability_text: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayingCard {
     /// `deck`, `hand`, `play` or `discard`.
-    #[schemars(extend("enum" = ["deck", "hand", "play", "discard"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["deck", "hand", "play", "discard"])))]
     pub zone: &'static str,
     /// `save_fields.card`: suit letter and rank, `H_K`, `S_10`, `D_A`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[HCDS]_([2-9]|T|J|Q|K|A)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[HCDS]_([2-9]|T|J|Q|K|A)$"))
+    )]
     pub card: Option<String>,
     /// `base.suit`: `Hearts`, `Spades`, `Diamonds`, `Clubs`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Hearts", "Spades", "Diamonds", "Clubs"])))]
     pub suit: Option<String>,
     /// `base.id`: 2 to 14 (11 Jack ... 14 Ace).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 2, max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 2, max = 14)))]
     pub rank: Option<i64>,
     /// `save_fields.center` when not `c_base`: `m_bonus`, `m_glass` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^m_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^m_[a-z0-9_]{1,64}$")))]
     pub enhancement: Option<String>,
     /// `Bonus Card` ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub enhancement_name: Option<&'static str>,
     /// `foil`, `holo`, `polychrome` or `negative`, or a mod's edition.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -479,7 +508,8 @@ pub struct PlayingCard {
     pub debuffed: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DeckSummary {
     pub total: u64,
@@ -497,18 +527,20 @@ pub struct DeckSummary {
     pub face_cards: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Shop {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub cards: Vec<RunCard>,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub vouchers: Vec<VoucherRef>,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub boosters: Vec<BoosterRef>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ConsumableUsage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -519,32 +551,35 @@ pub struct ConsumableUsage {
     pub planet: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spectral: Option<u64>,
-    #[schemars(length(max = 52))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 52)))]
     pub by_card: Vec<IdCount>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IdCount {
-    #[schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$")))]
     pub id: String,
     /// English display name; absent for a mod's card.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     pub count: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RankCount {
     /// 2 to 14 (11 Jack ... 14 Ace).
-    #[schemars(range(min = 2, max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 2, max = 14)))]
     pub rank: i64,
     pub count: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StartingParams {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -563,32 +598,33 @@ pub struct StartingParams {
     pub reroll_cost: Option<i64>,
     /// Blind size multiplier (Plasma Deck 2).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub ante_scaling: Option<f64>,
     pub no_faces: bool,
     pub erratic_suits_and_ranks: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Rates {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub joker: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub tarot: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub planet: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub spectral: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub playing_card: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub edition: Option<f64>,
 }
 

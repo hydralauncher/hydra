@@ -58,7 +58,7 @@ jobs:
       # Only this crate builds: it has no system dependencies.
       - name: Export schemas
         if: steps.crate.outputs.present == 'true'
-        run: cargo run --locked --release -p hydra-save-stats --example export_schemas -- save-stats-schemas.json
+        run: cargo run --locked --release -p hydra-save-stats --features schemas --example export_schemas -- save-stats-schemas.json
 
       - name: Upload to the release
         if: steps.crate.outputs.present == 'true'

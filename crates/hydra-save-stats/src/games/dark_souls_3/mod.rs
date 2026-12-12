@@ -63,6 +63,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["374320"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -98,28 +99,30 @@ const ACHIEVEMENT_COUNT: u32 = 43;
 const FIRST_UNLOCK: i64 = 1_460_419_200;
 const LAST_UNLOCK: i64 = 4_102_444_800;
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub files: Vec<FileInfo>,
-    #[schemars(length(max = 160))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 160)))]
     pub slots: Vec<Slot>,
     /// Achievement files written by an emulated Steam client.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub achievements: Vec<AchievementFile>,
 }
 
 /// One save file (one per Steam account folder).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FileInfo {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// Position among this snapshot's save files. Two Steam accounts on one PC
     /// give two files with the same relative path.
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub file_index: u32,
     pub variant: SaveVariant,
     /// The file's modification time from the snapshot (Unix ms). The game stores
@@ -128,21 +131,22 @@ pub struct FileInfo {
     pub modified_at_ms: Option<i64>,
     pub integrity: FileIntegrity,
     /// Slots the load menu shows.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub active_slots: u32,
     /// Slots deleted from the menu whose data is still in the file.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub deleted_slots_with_data: u32,
     /// 1-10, the slot the game loads by default (last played).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10)))]
     pub last_played_slot: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<Settings>,
 }
 
 /// Which program wrote the file, from its extension.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SaveVariant {
     /// `DS30000.sl2`, the game itself.
@@ -155,90 +159,94 @@ pub enum SaveVariant {
     Ds3os,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FileIntegrity {
     /// Every entry's leading MD5 matches its IV and ciphertext.
     pub checksum_valid: bool,
-    #[schemars(range(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 64)))]
     pub entries_checked: u32,
     /// Indexes of entries whose MD5 does not match (or that run past the file).
-    #[schemars(length(max = 64))]
-    #[schemars(inner(range(max = 63)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(range(max = 63))))]
     pub bad_entries: Vec<u32>,
     /// Slot and system entries that decrypt to the expected length and padding.
     pub decryption_valid: bool,
     /// Indexes of slot or system entries that do not.
-    #[schemars(length(max = 11))]
-    #[schemars(inner(range(max = 10)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 11)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(range(max = 10))))]
     pub undecryptable_entries: Vec<u32>,
 }
 
 /// Game options, raw menu positions (sliders 0-10, option lists from 0).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub camera_speed: u32,
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub controller_vibration: u32,
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub brightness: u32,
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub music_volume: u32,
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub sound_effects_volume: u32,
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub voice_volume: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub blood: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub subtitles: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub hud: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub camera_x_axis: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub camera_y_axis: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub auto_lock_on: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub camera_auto_wall_recovery: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub reset_camera_y_axis: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub cinematic_effects: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub cross_region_play: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub voice_chat: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub manual_attack_aiming: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub auto_target: u32,
     /// Start online or offline.
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub launch_setting: u32,
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub summon_sign_visibility: u32,
 }
 
 /// One emulator achievement file.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AchievementFile {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     pub format: AchievementFormat,
-    #[schemars(range(min = 0, max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 43)))]
     pub unlocked_count: u32,
-    #[schemars(range(min = 43, max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 43, max = 43)))]
     pub total: u32,
-    #[schemars(length(max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 43)))]
     pub unlocked: Vec<Achievement>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum AchievementFormat {
     /// `achievements.ini`: `[ACHnn]` with `Achieved` and `UnlockTime`.
@@ -247,15 +255,22 @@ pub enum AchievementFormat {
     AchievedTimestamp,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievement {
     /// Steam API name.
-    #[schemars(regex(pattern = r"^ACH(0\d|[1-3]\d|4[0-2])$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^ACH(0\d|[1-3]\d|4[0-2])$"))
+    )]
     pub id: String,
     /// Unix seconds; missing when the file holds no plausible time.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1460419200_i64, max = 4102444800_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 1460419200_i64, max = 4102444800_i64))
+    )]
     pub unlocked_at: Option<i64>,
 }
 

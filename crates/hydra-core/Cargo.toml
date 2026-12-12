@@ -20,7 +20,7 @@ prost = "0.14"
 icu_collator = "2"
 icu_locale_core = "2"
 # ISO 8601 timestamps
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono.workspace = true
 # the realtime WebSocket over rustls with the OS roots
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 rustls.workspace = true
@@ -52,7 +52,7 @@ dom_query = "0.28"
 crc32fast = "1"
 # Hydra Support's messages (Chatwoot's markdown); already in the tree through
 # hydra-gpui
-pulldown-cmark = { version = "0.13", default-features = false }
+pulldown-cmark.workspace = true
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
 

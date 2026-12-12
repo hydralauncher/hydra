@@ -11,32 +11,37 @@ use super::{Source, tables};
 
 const MAX_ACHIEVEMENTS: usize = 256;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SteamAchievements {
     #[serde(flatten)]
     pub source: Source,
     /// Achievements marked earned, sorted by id.
-    #[schemars(length(max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 31)))]
     pub unlocked: Vec<SteamAchievement>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SteamAchievement {
     /// Steam API name, `BAL_01` ...
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub id: String,
     /// The game's id for it (`ante_up` ...), when `id` is `BAL_01`..`BAL_31`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub achievement: Option<&'static str>,
     /// `Ante Up!` ... `Completionist++`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub unlocked_at_ms: Option<i64>,
 }
 

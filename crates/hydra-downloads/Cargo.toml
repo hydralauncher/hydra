@@ -12,19 +12,16 @@ hydra-archive = { path = "../hydra-archive" }
 hydra-core = { path = "../hydra-core" }
 hydra-db = { path = "../hydra-db" }
 serde.workspace = true
-# float_roundtrip: parse floats exactly, like JSON.parse. Without it a value
-# can come back one ULP off, and the completion receipts compare file times
-# read back from JSON with == (range_state.rs). Cargo unifies the feature,
-# so every crate's serde_json parses this way.
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+# float_roundtrip is enabled on the workspace serde_json entry (required by range_state.rs).
+serde_json.workspace = true
 reqwest.workspace = true
-tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+tokio.workspace = true
 tokio-util = "0.7"
 # Range state files are named by the sha256 of the file path, as the Electron
 # app names them, so its partial downloads carry over.
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono.workspace = true
 # Hosters and debrid services: form bodies, magnet hashes, page scraping.
 form_urlencoded = "1"
 data-encoding = "2"

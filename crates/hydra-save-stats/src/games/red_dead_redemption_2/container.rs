@@ -31,7 +31,8 @@ const PC_KEY: [u8; 32] = [
 ];
 static DECRYPTOR: Aes256Decryptor = Aes256Decryptor::new(&PC_KEY);
 
-#[derive(Debug, Clone, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// The header checksum at 0x10C matches the version and timestamp words.
@@ -41,9 +42,9 @@ pub struct Integrity {
     /// `RSAV` chunk tags and offsets are consistent.
     pub directory_valid: bool,
     /// Number of `CHKS` records found (10 on every save seen: one code and nine script chunks).
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub chunk_count: u32,
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub chunks_valid: u32,
     /// Every check above passed.
     pub checksum_valid: bool,

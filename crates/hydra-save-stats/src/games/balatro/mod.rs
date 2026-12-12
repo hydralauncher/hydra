@@ -64,6 +64,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["2379780"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -71,11 +72,12 @@ pub const GAME: Game = Game {
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_INFLATED_BYTES: usize = 64 * 1024 * 1024;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// Profile slots found, in slot order.
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub profiles: Vec<ProfileSlot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<Settings>,
@@ -87,11 +89,12 @@ pub struct Document {
 
 /// One of the three profile folders. Each part comes from its own file and is
 /// absent when that file is missing or unreadable.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileSlot {
     /// 1, 2 or 3: the folder name.
-    #[schemars(range(min = 1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 3)))]
     pub slot: u8,
     /// Whether `settings.jkr` names this slot as the profile in use.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,14 +112,18 @@ pub struct ProfileSlot {
 }
 
 /// Where a file came from, for every part of the document.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The files hold no timestamp of their own; this is the file's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
 }
 
@@ -126,13 +133,14 @@ pub struct Source {
 macro_rules! item_ref {
     ($(#[$doc:meta])* $type:ident, $pattern:literal, $lookup:expr) => {
         $(#[$doc])*
-        #[derive(Debug, Serialize, schemars::JsonSchema)]
+        #[derive(Debug, Serialize)]
+        #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
         #[serde(rename_all = "camelCase")]
         pub struct $type {
-            #[schemars(regex(pattern = $pattern))]
+            #[cfg_attr(feature = "schemas", schemars(regex(pattern = $pattern)))]
             pub id: String,
             #[serde(skip_serializing_if = "Option::is_none")]
-            #[schemars(length(min = 1, max = 64))]
+            #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
             pub name: Option<String>,
         }
 

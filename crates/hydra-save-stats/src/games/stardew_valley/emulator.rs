@@ -15,32 +15,37 @@ use crate::SaveFile;
 const MAX_FILE_BYTES: u64 = 256 * 1024;
 const MAX_ENTRIES: usize = 256;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAchievements {
-    #[schemars(extend("enum" = ["goldberg", "codex", "onlinefix"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["goldberg", "codex", "onlinefix"])))]
     pub source: &'static str,
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
-    #[schemars(range(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
     pub earned_count: u32,
     /// Every achievement the file lists.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub achievements: Vec<EmulatorAchievement>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAchievement {
     /// Steam api name.
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub name: Option<String>,
     pub earned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub earned_at_ms: Option<i64>,
     /// CODEX `CurProgress` / `MaxProgress` for counted achievements.
     #[serde(skip_serializing_if = "Option::is_none")]
