@@ -60,7 +60,32 @@ fn main() {
     code.push_str("];\n");
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("embedded.rs");
     std::fs::write(out, code).unwrap();
+    analytics_config(Path::new(&manifest));
     windows_resource(Path::new(&manifest));
+}
+
+/// Analytics settings baked into the app binary rather than `hydra-core`, so
+/// builds with and without analytics (e.g. PRs vs `main` on CI) share the
+/// cached `hydra-core` and its downstream workspace crates.
+fn analytics_config(manifest: &Path) {
+    const KEYS: &[&str] = &["HYDRA_POSTHOG_TOKEN", "HYDRA_ANALYTICS_CONFIG_URL"];
+    let dotenv = manifest.join("../../.env");
+    println!("cargo:rerun-if-changed={}", dotenv.display());
+    let file = std::fs::read_to_string(&dotenv).unwrap_or_default();
+    for key in KEYS {
+        println!("cargo:rerun-if-env-changed={key}");
+        let value = std::env::var(key).ok().or_else(|| {
+            file.lines().find_map(|line| {
+                let (k, v) = line.split_once('=')?;
+                (k.trim() == *key)
+                    .then(|| v.trim().trim_matches('"').trim_matches('\'').to_string())
+            })
+        });
+        println!(
+            "cargo:rustc-env=HYDRA_BUILD_{key}={}",
+            value.unwrap_or_default()
+        );
+    }
 }
 
 /// Hydra's exe icon (resource 1, which GPUI loads for its windows and
