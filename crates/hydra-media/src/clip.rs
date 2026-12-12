@@ -41,10 +41,10 @@ impl Shared {
 }
 
 /// A temp file holding `bytes` (FFmpeg opens paths), removed on drop.
-struct TempFile(PathBuf);
+pub(crate) struct TempFile(pub(crate) PathBuf);
 
 impl TempFile {
-    fn new(bytes: &[u8]) -> Option<TempFile> {
+    pub(crate) fn new(bytes: &[u8]) -> Option<TempFile> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
             "hydra-clip-{}-{}",

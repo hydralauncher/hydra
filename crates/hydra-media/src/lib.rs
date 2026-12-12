@@ -21,3 +21,4 @@ pub mod sound;
 pub mod strips;
 pub mod video;
 pub mod wav;
+pub mod webm;
