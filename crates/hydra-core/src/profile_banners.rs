@@ -13,6 +13,7 @@ pub const MAX_HERO_BYTES: u64 = 20 * 1024 * 1024;
 
 const SIZE_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_REDIRECTS: usize = 3;
 
 const HERO_FILTERS: [(&str, &str); 5] = [
     ("dimensions", "1920x620,3840x1240"),
@@ -53,12 +54,12 @@ fn thumbnail_path(url: &str) -> PathBuf {
         .join(format!("{}-{THUMBNAIL_VERSION}.webp", &digest[..32]))
 }
 
-fn build_thumbnail(http: &reqwest::blocking::Client, url: &str) -> Option<PathBuf> {
+fn build_thumbnail(url: &str) -> Option<PathBuf> {
     let target = thumbnail_path(url);
     if target.exists() {
         return Some(target);
     }
-    let source = download_hero(http, url).ok()??;
+    let source = download_hero(url).ok()??;
     let result = (|| {
         let (width, height) = image::ImageReader::open(&source)
             .ok()?
@@ -81,19 +82,23 @@ fn build_thumbnail(http: &reqwest::blocking::Client, url: &str) -> Option<PathBu
         };
         let (cropped, _) = crate::profile_image::crop(&source, &crop, None).ok()?;
         std::fs::create_dir_all(target.parent()?).ok()?;
-        let copied = std::fs::copy(&cropped, &target).is_ok();
+        let partial = target.with_extension(format!("{}.part", uuid::Uuid::new_v4()));
+        let stored = std::fs::copy(&cropped, &partial)
+            .and_then(|_| std::fs::rename(&partial, &target))
+            .is_ok();
         let _ = std::fs::remove_file(&cropped);
-        copied.then_some(target)
+        let _ = std::fs::remove_file(&partial);
+        stored.then_some(target)
     })();
     let _ = std::fs::remove_file(&source);
     result
 }
 
-fn art_url(http: &reqwest::blocking::Client, hero: &ArtworkItem) -> String {
+fn art_url(hero: &ArtworkItem) -> String {
     if !artwork::is_video(&hero.thumb) && !hero.thumb.is_empty() {
         return hero.thumb.clone();
     }
-    build_thumbnail(http, &hero.url)
+    build_thumbnail(&hero.url)
         .map(|path| format!("local:{}", path.display()))
         .unwrap_or_else(|| hero.url.clone())
 }
@@ -260,11 +265,9 @@ pub fn load_top_games(
         skip += TOP_GAMES_COUNT;
     }
     found.truncate(TOP_GAMES_COUNT);
-    std::thread::scope(|scope| {
-        for game in found.iter_mut() {
-            scope.spawn(move || game.art_url = art_url(http, &game.hero));
-        }
-    });
+    for game in found.iter_mut() {
+        game.art_url = art_url(&game.hero);
+    }
     Ok(found)
 }
 
@@ -275,23 +278,36 @@ fn is_steamgriddb_host(url: &reqwest::Url) -> bool {
             .is_some_and(|host| host == "steamgriddb.com" || host.ends_with(".steamgriddb.com"))
 }
 
-pub fn download_hero(
-    http: &reqwest::blocking::Client,
-    url: &str,
-) -> Result<Option<PathBuf>, String> {
+fn download_client() -> &'static reqwest::blocking::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::blocking::Client::builder()
+            .user_agent(concat!("Hydra/", env!("CARGO_PKG_VERSION")))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= MAX_REDIRECTS {
+                    attempt.error("Invalid SteamGridDB artwork redirect")
+                } else if !is_steamgriddb_host(attempt.url()) {
+                    attempt.error("Untrusted SteamGridDB artwork redirect")
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .build()
+            .expect("HTTP client")
+    })
+}
+
+pub fn download_hero(url: &str) -> Result<Option<PathBuf>, String> {
     let parsed = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
     if !is_steamgriddb_host(&parsed) {
         return Err("Invalid SteamGridDB artwork URL".into());
     }
-    let response = http
+    let response = download_client()
         .get(parsed)
         .timeout(DOWNLOAD_TIMEOUT)
         .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
-    if !is_steamgriddb_host(response.url()) {
-        return Err("Untrusted SteamGridDB artwork redirect".into());
-    }
     if response
         .headers()
         .get(reqwest::header::CONTENT_LENGTH)
@@ -312,7 +328,7 @@ pub fn download_hero(
     let extension = match crate::profile::sniff_mime(&bytes) {
         Some("image/gif") => "gif",
         Some("image/jpeg") => "jpg",
-        Some("image/png" | "image/apng") => "png",
+        Some("image/png") => "png",
         Some("image/webp") => "webp",
         _ => return Err("Unsupported SteamGridDB artwork type".into()),
     };
