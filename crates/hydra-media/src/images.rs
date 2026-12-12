@@ -276,11 +276,25 @@ pub fn store_cached(url: &str, source: &Path) -> bool {
 /// Fetch a source's bytes (blocking; call from a worker). URLs go through
 /// the disk cache when one is set.
 pub fn fetch(http: &reqwest::blocking::Client, source: &Source) -> Option<Vec<u8>> {
+    fetch_capped(http, source, u64::MAX)
+}
+
+pub fn fetch_capped(
+    http: &reqwest::blocking::Client,
+    source: &Source,
+    max: u64,
+) -> Option<Vec<u8>> {
+    let read = |path: &Path| {
+        if std::fs::metadata(path).ok()?.len() > max {
+            return None;
+        }
+        std::fs::read(path).ok()
+    };
     match source {
-        Source::Path(path) => std::fs::read(path).ok(),
+        Source::Path(path) => read(path),
         Source::Url(url) => {
             if let Some(path) = url.strip_prefix("local:") {
-                return std::fs::read(path).ok();
+                return read(Path::new(path));
             }
             let cached = CACHE_DIR.get().map(|dir| dir.join(cache_key(url)));
             if let Some(path) = &cached
@@ -290,11 +304,11 @@ pub fn fetch(http: &reqwest::blocking::Client, source: &Source) -> Option<Vec<u8
                     .ok()
                     .and_then(|m| m.elapsed().ok())
                     .is_some_and(|age| age < CACHE_FRESH)
-                && let Ok(bytes) = std::fs::read(path)
+                && let Some(bytes) = read(path)
             {
                 return Some(bytes);
             }
-            let bytes = download(http, url);
+            let bytes = download(http, url, max);
             match (&bytes, &cached) {
                 (Some(bytes), Some(path)) => {
                     let tmp = path.with_extension("tmp");
@@ -303,7 +317,7 @@ pub fn fetch(http: &reqwest::blocking::Client, source: &Source) -> Option<Vec<u8
                     }
                 }
                 // Offline: an expired copy beats nothing.
-                (None, Some(path)) => return std::fs::read(path).ok(),
+                (None, Some(path)) => return read(path),
                 _ => {}
             }
             bytes
@@ -322,7 +336,8 @@ const RETRY_DELAYS: [std::time::Duration; 2] = [
 /// twice: a cover, icon or banner that failed once would stay blank for the
 /// rest of the session (the views remember failures so they fall back to
 /// other art). Not found and other client errors fail at once.
-fn download(http: &reqwest::blocking::Client, url: &str) -> Option<Vec<u8>> {
+fn download(http: &reqwest::blocking::Client, url: &str, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
     let mut attempt = 0;
     loop {
         let result = http
@@ -330,9 +345,25 @@ fn download(http: &reqwest::blocking::Client, url: &str) -> Option<Vec<u8>> {
             .header(reqwest::header::ACCEPT, CHROMIUM_IMAGE_ACCEPT)
             .send()
             .and_then(|r| r.error_for_status())
-            .and_then(|r| r.bytes());
+            .and_then(|r| {
+                if max == u64::MAX {
+                    return r.bytes().map(|bytes| Some(bytes.to_vec()));
+                }
+                if r.content_length().is_some_and(|length| length > max) {
+                    return Ok(None);
+                }
+                let mut body = Vec::new();
+                match r.take(max + 1).read_to_end(&mut body) {
+                    Ok(_) if body.len() as u64 <= max => Ok(Some(body)),
+                    _ => Ok(None),
+                }
+            });
         let error = match result {
-            Ok(bytes) => return Some(bytes.to_vec()),
+            Ok(Some(bytes)) => return Some(bytes),
+            Ok(None) => {
+                log::warn!("image: {url} is larger than {max} bytes");
+                return None;
+            }
             Err(error) => error,
         };
         let transient = match error.status() {

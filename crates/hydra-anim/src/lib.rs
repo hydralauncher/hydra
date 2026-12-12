@@ -121,9 +121,6 @@ pub fn fit_inside(frame: RgbaImage, w: u32, h: u32) -> RgbaImage {
     scale(frame, tw, th)
 }
 
-/// `resize` run on `frame` premultiplied by its alpha, then back to straight:
-/// a filter over straight alpha mixes the colour hidden under transparent
-/// pixels into the edges (a dark fringe around a frame's ring).
 pub fn premultiplied(
     mut frame: RgbaImage,
     resize: impl FnOnce(RgbaImage) -> RgbaImage,
@@ -147,7 +144,6 @@ pub fn premultiplied(
     straight
 }
 
-/// [`fit_inside`] over premultiplied alpha.
 pub fn fit_inside_premultiplied(frame: RgbaImage, w: u32, h: u32) -> RgbaImage {
     let (sw, sh) = (frame.width().max(1) as f64, frame.height().max(1) as f64);
     if (w as f64 / sw).min(h as f64 / sh) >= 1.0 {
