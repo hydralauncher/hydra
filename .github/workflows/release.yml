@@ -69,6 +69,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       CHANNEL: ${{ inputs.channel }}
+      BUILDS_URL: ${{ secrets.BUILDS_URL }}
     steps:
       - name: Check out Git repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -95,6 +96,24 @@ jobs:
           fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
             echo "::error::v$version is already released: bump the version in Cargo.toml"
+            exit 1
+          fi
+          # Releases before this repository had them (5.0.0 shipped from
+          # another one) have no tag here, but their manifest is in the
+          # builds bucket, and publishing the version again would overwrite
+          # the files installs download. Anything but a 404 stops the run.
+          if [ -z "$BUILDS_URL" ]; then
+            echo "::error::the BUILDS_URL secret is missing"
+            exit 1
+          fi
+          manifest="${BUILDS_URL%/}/neo/releases/$version/manifest.json"
+          status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors "$manifest") || true
+          if [ "$status" = 200 ]; then
+            echo "::error::$version is already released ($manifest): bump the version in Cargo.toml, or rerun the failed jobs of the run that published it"
+            exit 1
+          fi
+          if [ "$status" != 404 ]; then
+            echo "::error::couldn't check $manifest (HTTP ${status:-none})"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
