@@ -369,6 +369,30 @@ html @html
              h2 @download-source-title
             button.settings-download-sources__navigate-button @download-source-navigate
              small @download-source-navigate-label
+      div.shop @shop
+       div.shop__bar @shop-bar
+        div.shop__tabs @shop-tabs
+         button.shop__tab @shop-tab
+          span.shop__tab-label @shop-tab-label
+         button.shop__tab.shop__tab--active @shop-tab-active
+        label.shop__search @shop-search
+        div.shop__balance @shop-balance
+       div.shop__rail-wrapper
+        div.shop__rail @shop-rail
+         button.shop__chip @shop-chip
+         button.shop__chip.shop__chip--active @shop-chip-active
+       section.shop__collection @shop-collection
+        header.shop__collection-header @shop-collection-header
+         h2.shop__collection-title @shop-collection-title
+         span.shop__collection-author @shop-collection-author
+        div.shop__collection-body
+         div.shop__carousel @shop-carousel
+          button.shop__item @shop-item
+           span.shop__item-art @shop-item-art
+            span.shop__tag.shop__tag--new @shop-tag
+           span.shop__item-meta @shop-item-meta
+            span.shop__price @shop-price
+       div.shop__empty @shop-empty
       div.notifications @notifications
        div.notifications__header
         div.notifications__filter-tabs
@@ -530,6 +554,10 @@ html @html
      button.button.button--primary @modal-button-primary
      button.button.button--outline @modal-button-outline
      button.button.button--danger @modal-button-danger
+     div.shop-modal @shop-modal
+      div.shop-modal__body
+       div.shop-modal__profile @shop-modal-profile
+       div.shop-modal__ticket @shop-modal-ticket
      div.repacks-modal__repacks @repacks
       button.button.button--dark.repacks-modal__repack-button @repack-button
        span.repacks-modal__availability-orb.repacks-modal__availability-orb--online
@@ -971,6 +999,32 @@ pub mod slots {
     pub const THEME_CARD_ACTIVE_TITLE: &str = "theme-card-active-title";
     pub const DOWNLOAD_SOURCE: &str = "download-source";
     pub const DOWNLOAD_SOURCE_TITLE: &str = "download-source-title";
+
+    pub const SHOP: &str = "shop";
+    pub const SHOP_BAR: &str = "shop-bar";
+    pub const SHOP_TABS: &str = "shop-tabs";
+    pub const SHOP_TAB: &str = "shop-tab";
+    pub const SHOP_TAB_LABEL: &str = "shop-tab-label";
+    pub const SHOP_TAB_ACTIVE: &str = "shop-tab-active";
+    pub const SHOP_SEARCH: &str = "shop-search";
+    pub const SHOP_BALANCE: &str = "shop-balance";
+    pub const SHOP_RAIL: &str = "shop-rail";
+    pub const SHOP_CHIP: &str = "shop-chip";
+    pub const SHOP_CHIP_ACTIVE: &str = "shop-chip-active";
+    pub const SHOP_COLLECTION: &str = "shop-collection";
+    pub const SHOP_COLLECTION_HEADER: &str = "shop-collection-header";
+    pub const SHOP_COLLECTION_TITLE: &str = "shop-collection-title";
+    pub const SHOP_COLLECTION_AUTHOR: &str = "shop-collection-author";
+    pub const SHOP_CAROUSEL: &str = "shop-carousel";
+    pub const SHOP_ITEM: &str = "shop-item";
+    pub const SHOP_ITEM_ART: &str = "shop-item-art";
+    pub const SHOP_TAG: &str = "shop-tag";
+    pub const SHOP_ITEM_META: &str = "shop-item-meta";
+    pub const SHOP_PRICE: &str = "shop-price";
+    pub const SHOP_EMPTY: &str = "shop-empty";
+    pub const SHOP_MODAL: &str = "shop-modal";
+    pub const SHOP_MODAL_PROFILE: &str = "shop-modal-profile";
+    pub const SHOP_MODAL_TICKET: &str = "shop-modal-ticket";
 
     pub const PROFILE_HERO: &str = "profile-hero";
     pub const PROFILE_DISPLAY_NAME: &str = "profile-display-name";
