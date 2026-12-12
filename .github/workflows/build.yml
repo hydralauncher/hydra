@@ -513,9 +513,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    env:
-      ZIGLANG_VERSION: "0.14.1"
-      ZIGBUILD_VERSION: "0.20.1"
     steps:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
