@@ -400,7 +400,7 @@ const CATALOGUE: &[MockCollection] = &[
             ("os-classic", 1000, "Classic", "Clássico"),
             ("os-candy", 1000, "Candy", "Bala"),
             ("os-glass", 1000, "Glass", "Vidro"),
-            ("nature-online", 1000, "Online", "Online"),
+            ("os-online", 1000, "Online", "Online"),
             ("os-traffic", 1000, "Traffic lights", "Semáforo"),
         ],
     },
@@ -658,6 +658,10 @@ fn query_locale(query: &str) -> &str {
         .unwrap_or("en")
 }
 
+fn shop_forgets_owned() -> bool {
+    std::env::var_os("HYDRA_GAMIFICATION_MOCK_SHOP_FORGETS_OWNED").is_some_and(|v| v == "1")
+}
+
 fn mock_shop(locale: &str, now_ms: i64) -> Value {
     let pt = locale.to_ascii_lowercase().starts_with("pt");
     with_state(now_ms, |state| {
@@ -699,7 +703,8 @@ fn mock_shop(locale: &str, now_ms: i64) -> Value {
                                 asset_type,
                                 price,
                                 released_at: released.clone(),
-                                is_owned: state.owned.iter().any(|(k, _)| k == key),
+                                is_owned: !shop_forgets_owned()
+                                    && state.owned.iter().any(|(k, _)| k == key),
                                 is_equipped: state.equipped.as_deref() == Some(key),
                             }
                         })
