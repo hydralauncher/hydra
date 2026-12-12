@@ -102,7 +102,8 @@ pub struct ShopPage {
     icons: HashMap<String, Slot>,
     appear: HashMap<String, Instant>,
     modal: Option<ModalState>,
-    inflight: Option<String>,
+    inflight: Option<(u64, String)>,
+    next_request: u64,
     language: String,
     requested: bool,
     refetched_reset: Option<String>,
@@ -169,6 +170,7 @@ impl ShopPage {
             appear: HashMap::new(),
             modal: None,
             inflight: None,
+            next_request: 0,
             language: String::new(),
             requested: false,
             refetched_reset: None,
@@ -203,7 +205,6 @@ impl ShopPage {
         self.sections.clear();
         self.appear.clear();
         self.modal = None;
-        self.inflight = None;
         self.redirected = false;
         self.started = Instant::now();
         self.dirty = true;
@@ -216,7 +217,6 @@ impl ShopPage {
 
     pub fn close(&mut self) {
         self.modal = None;
-        self.inflight = None;
         self.debounce = None;
         self.generation += 1;
         self.appear.clear();
@@ -371,13 +371,23 @@ impl ShopPage {
         cx.notify();
     }
 
-    fn finish_request(&mut self, key: &str) -> bool {
-        if self.inflight.as_deref() == Some(key) {
+    fn begin_request(&mut self, key: &str) -> u64 {
+        self.next_request += 1;
+        self.inflight = Some((self.next_request, key.to_string()));
+        self.next_request
+    }
+
+    fn finish_request(&mut self, id: u64) -> bool {
+        if self.inflight.as_ref().is_some_and(|(current, _)| *current == id) {
             self.inflight = None;
             true
         } else {
             false
         }
+    }
+
+    pub(super) fn pending_key(&self) -> Option<&str> {
+        self.inflight.as_ref().map(|(_, key)| key.as_str())
     }
 
     fn recover(&mut self, error: &FrameError, key: &str, equipping: bool, cx: &mut Context<Self>) {
@@ -416,7 +426,7 @@ impl ShopPage {
         );
         let price = frame.price;
         let name = frame.name.clone();
-        self.inflight = Some(key.clone());
+        let id = self.begin_request(&key);
         let api = app::api();
         let weak = cx.entity().downgrade();
         let slow = self.hooks.slow;
@@ -431,7 +441,7 @@ impl ShopPage {
             },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if !page.finish_request(&key) {
+                    if !page.finish_request(id) {
                         return;
                     }
                     match result {
@@ -487,7 +497,7 @@ impl ShopPage {
         if self.inflight.is_some() {
             return;
         }
-        self.inflight = Some(key.clone());
+        let id = self.begin_request(&key);
         let api = app::api();
         let weak = cx.entity().downgrade();
         let target = (!remove).then(|| key.clone());
@@ -496,7 +506,7 @@ impl ShopPage {
             move || frames::equip(&api, target.as_deref()),
             move |result: Result<Option<String>, FrameError>, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if !page.finish_request(&key) {
+                    if !page.finish_request(id) {
                         return;
                     }
                     match result {

@@ -179,8 +179,8 @@ impl ShopPage {
             let modal = self.modal.as_ref()?;
             (modal.key.clone(), modal.anim.clone())
         };
-        let busy = self.inflight.is_some();
-        let pending = self.inflight.as_deref() == Some(key.as_str());
+        let busy = self.pending_key().is_some();
+        let pending = self.pending_key() == Some(key.as_str());
         let frame = self.find(&key).map(|(_, frame)| frame.clone())?;
         if anim.running(now) {
             window.request_animation_frame();
