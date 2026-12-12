@@ -42,6 +42,7 @@
 #
 # Usage: tools/package/package-linux.sh [--out <dir>] [--target <dir>]
 #          [--skip-build] [--skip-vulkan-layer] [--skip-legendary] [--debug] [--formats appimage,deb]
+#          [--deb-level <0-9>]
 #   --debug packages target/debug/hydra (build or not): for checking the
 #   packaging itself, never for sharing.
 set -euo pipefail
@@ -55,6 +56,7 @@ SKIP_VULKAN_LAYER=0
 SKIP_LEGENDARY=0
 PROFILE=release
 FORMATS=appimage,deb
+DEB_LEVEL=9
 LAYER_TARGET=x86_64-unknown-linux-gnu
 LAYER_GLIBC=2.31
 while [ $# -gt 0 ]; do
@@ -66,9 +68,18 @@ while [ $# -gt 0 ]; do
     --skip-legendary) SKIP_LEGENDARY=1; shift ;;
     --debug) PROFILE=debug; shift ;;
     --formats) FORMATS=$2; shift 2 ;;
+    --deb-level)
+      [ $# -ge 2 ] || { echo "--deb-level requires a value (0-9)" >&2; exit 2; }
+      DEB_LEVEL=$2
+      shift 2
+      ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+case "$DEB_LEVEL" in
+  0|1|2|3|4|5|6|7|8|9) ;;
+  *) echo "invalid --deb-level: $DEB_LEVEL (expected 0-9)" >&2; exit 2 ;;
+esac
 want() { [[ ",$FORMATS," == *",$1,"* ]]; }
 FFMPEG_PREFIX=${HYDRA_FFMPEG_PREFIX:?set HYDRA_FFMPEG_PREFIX to the FFmpeg install prefix}
 FFMPEG_PREFIX=$(cd "$FFMPEG_PREFIX" && pwd)
@@ -367,8 +378,8 @@ SCRIPT
   done
   chmod 644 "$DEB_ROOT/DEBIAN/control"
   DEB="$NAME-amd64.deb"
-  # xz at level 9; dpkg-deb's own default is 6
-  dpkg-deb --root-owner-group -Zxz -z9 --build "$DEB_ROOT" "$OUT/$DEB" >/dev/null
+  # xz at level $DEB_LEVEL (default 9; dpkg-deb's own default is 6)
+  dpkg-deb --root-owner-group -Zxz -z"$DEB_LEVEL" --build "$DEB_ROOT" "$OUT/$DEB" >/dev/null
   results+=("$OUT/$DEB ($(du -m "$OUT/$DEB" | cut -f1) MB; Depends: $depends)")
 fi
 
