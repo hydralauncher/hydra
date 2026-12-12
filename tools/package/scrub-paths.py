@@ -13,6 +13,10 @@ Usage: python -I scrub-paths.py <package folder> <home folder>
 (nothing to do when the home isn't `.../Users/<name>` or `/home/<name>`)
 """
 
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import os
 import re
 import sys
@@ -26,15 +30,22 @@ MAGICS = (
     b"\xce\xfa\xed\xfe",
     b"\xca\xfe\xba\xbe",
 )
+MAGIC_READ_SIZE = max(len(magic) for magic in MAGICS)
+MAX_WORKER_THREADS = 8
+MAX_WORKERS = min(MAX_WORKER_THREADS, os.cpu_count() or 1)
+
+
+def has_binary_magic(head: bytes) -> bool:
+    return any(head.startswith(magic) for magic in MAGICS)
 
 
 def is_binary(path: str) -> bool:
     try:
         with open(path, "rb") as f:
-            head = f.read(4)
+            head = f.read(MAGIC_READ_SIZE)
     except OSError:
         return False
-    return any(head.startswith(magic) for magic in MAGICS)
+    return has_binary_magic(head)
 
 
 def wide(text: str) -> bytes:
@@ -59,6 +70,34 @@ def patterns(name: str):
     ]
 
 
+def scrub_file(
+    path: str,
+    root: str,
+    rules: list[tuple[re.Pattern[bytes], bytes]],
+) -> tuple[str, int] | None:
+    if os.path.islink(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            head = f.read(MAGIC_READ_SIZE)
+            if not has_binary_magic(head):
+                return None
+            data = head + f.read()
+    except OSError:
+        return None
+    new = data
+    count = 0
+    for rx, replacement in rules:
+        new, n = rx.subn(lambda m: m.group(1) + replacement, new)
+        count += n
+    if not count:
+        return None
+    assert len(new) == len(data)
+    with open(path, "wb") as f:
+        f.write(new)
+    return os.path.relpath(path, root), count
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
@@ -69,25 +108,24 @@ def main() -> int:
         print("the home folder isn't a user folder: nothing to scrub")
         return 0
     rules = patterns(parts[-1])
-    total = 0
+    paths = []
     for dirpath, _, names in os.walk(root):
-        for file_name in names:
-            path = os.path.join(dirpath, file_name)
-            if os.path.islink(path) or not is_binary(path):
-                continue
-            with open(path, "rb") as f:
-                data = f.read()
-            new = data
-            count = 0
-            for rx, replacement in rules:
-                new, n = rx.subn(lambda m: m.group(1) + replacement, new)
-                count += n
-            if count:
-                assert len(new) == len(data)
-                with open(path, "wb") as f:
-                    f.write(new)
+        paths.extend(os.path.join(dirpath, file_name) for file_name in names)
+    paths.sort()
+    total = 0
+    if paths:
+        scrub = partial(scrub_file, root=root, rules=rules)
+        if len(paths) == 1:
+            results = [scrub(paths[0])]
+        else:
+            worker_count = min(MAX_WORKERS, len(paths))
+            with ThreadPoolExecutor(max_workers=worker_count) as pool:
+                results = list(pool.map(scrub, paths))
+        for hit in results:
+            if hit is not None:
+                rel_path, count = hit
                 total += count
-                print(f"{os.path.relpath(path, root)}: {count}")
+                print(f"{rel_path}: {count}")
     print(f"scrubbed {total} paths")
     return 0
 
