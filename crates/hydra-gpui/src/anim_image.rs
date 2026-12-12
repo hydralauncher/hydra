@@ -710,7 +710,8 @@ fn step(entry: &mut Entry) -> bool {
     let next_frame = entry.frames.next();
     match next_frame {
         Some(Ok(frame)) => {
-            let decoded = decode(frame, &entry.process, shared.tile);
+            let exact = matches!(entry.source, Source::Webm(_));
+            let decoded = decode(frame, &entry.process, shared.tile, exact);
             DECODED.fetch_add(1, Ordering::Relaxed);
             DECODE_NANOS.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
             entry.pass_frames += 1;
@@ -783,10 +784,11 @@ fn start(open: Open, thread: usize, tx: &Sender<Msg>) -> Option<(Entry, Animated
         ..
     } = open;
     let mut frames = source.frames()?;
+    let exact = matches!(source, Source::Webm(_));
     let tile = RenderImage::new_shared_tile();
-    let first = decode(frames.next()?.ok()?, &process, tile);
+    let first = decode(frames.next()?.ok()?, &process, tile, exact);
     // a still has one frame
-    let second = decode(frames.next()?.ok()?, &process, tile);
+    let second = decode(frames.next()?.ok()?, &process, tile, exact);
     let size = first.image.size(0);
     let frame_bytes = size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -839,8 +841,12 @@ fn still_of(frame: &Arc<RenderImage>) -> Arc<RenderImage> {
     }
 }
 
-fn decode(frame: image::Frame, process: &Process, tile: ImageId) -> Decoded {
-    let delay = chromium_delay(frame.delay());
+fn decode(frame: image::Frame, process: &Process, tile: ImageId, exact: bool) -> Decoded {
+    let delay = if exact {
+        Duration::from(frame.delay())
+    } else {
+        chromium_delay(frame.delay())
+    };
     let mut rgba = process(frame.into_buffer());
     hydra_anim::to_bgra(&mut rgba);
     Decoded {

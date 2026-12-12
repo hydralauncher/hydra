@@ -39,6 +39,11 @@ const TILE_ART_HEIGHT: f32 = 92.0;
 const TILE_LABEL_MIN: f32 = 49.0;
 const PREVIEW_HEIGHT: f32 = 200.0;
 const SIZE_EPSILON: f32 = 0.5;
+const PREVIEW_AVATAR_PX: f32 = 96.0;
+const FRAME_TILE_AVATAR_PX: f32 = 56.0;
+const COIN_ICON_PX: f32 = 24.0;
+const TILE_BORDER: f32 = 2.0;
+const WIDE_TILE_ASPECT: f32 = 4.0;
 
 const INK: u32 = theme::MUTED;
 const CHROME: u32 = theme::DARK_BACKGROUND;
@@ -637,12 +642,12 @@ impl ProfilePage {
                     .gap(px(22.))
                     .child(match draft_frame {
                         Some(frame) => crate::components::gamification::frame::framed_avatar_asset(
-                            96.,
-                            Some(photo_art(photo, photo_loaded, 96.)),
+                            PREVIEW_AVATAR_PX,
+                            Some(photo_art(photo, photo_loaded, PREVIEW_AVATAR_PX)),
                             &frame,
                             window,
                         ),
-                        None => photo_art(photo, photo_loaded, 96.),
+                        None => photo_art(photo, photo_loaded, PREVIEW_AVATAR_PX),
                     })
                     .child(
                         div()
@@ -701,6 +706,11 @@ impl ProfilePage {
             .iter()
             .find(|frame| frame.key == key)
             .map(OwnedFrame::asset)
+            .or_else(|| {
+                self.profile_frame()
+                    .filter(|frame| frame.key == key)
+                    .map(|frame| frame.asset())
+            })
     }
 
     fn frames_pane(
@@ -713,17 +723,19 @@ impl ProfilePage {
         let (photo, loaded) = self.draft_photo();
         let selected = self.selected_frame();
         let loading = self.edit.owned.loading && self.edit.owned.frames.is_empty();
+        let locked = self.edit.saving;
         if loading && !crate::components::gamification::reduced_motion() {
             window.request_animation_frame();
         }
         let mut tiles = vec![
             Tile::new(
                 "edit-frame-none",
-                photo_art(photo.clone(), loaded, 56.),
+                photo_art(photo.clone(), loaded, FRAME_TILE_AVATAR_PX),
                 tr("user_profile.no_frame"),
                 false,
             )
             .selected(selected.is_none())
+            .disabled(locked)
             .on_click(cx.listener(|page, _, _, cx| {
                 page.edit.frame = Some(None);
                 cx.notify();
@@ -740,8 +752,8 @@ impl ProfilePage {
                 Tile::new(
                     SharedString::from(format!("edit-frame-{}", frame.key)),
                     crate::components::gamification::frame::framed_avatar_asset(
-                        56.,
-                        Some(photo_art(photo.clone(), loaded, 56.)),
+                        FRAME_TILE_AVATAR_PX,
+                        Some(photo_art(photo.clone(), loaded, FRAME_TILE_AVATAR_PX)),
                         &frame.asset(),
                         window,
                     ),
@@ -749,6 +761,7 @@ impl ProfilePage {
                     false,
                 )
                 .selected(selected.as_deref() == Some(frame.key.as_str()))
+                .disabled(locked)
                 .on_click(cx.listener(move |page, _, _, cx| {
                     page.edit.frame = Some(Some(key.clone()));
                     cx.notify();
@@ -760,15 +773,13 @@ impl ProfilePage {
             tiles.push(
                 Tile::new(
                     "edit-frame-shop",
-                    crate::components::gamification::coin_icon(24.),
+                    crate::components::gamification::coin_icon(COIN_ICON_PX),
                     tr("user_profile.see_in_shop"),
                     false,
                 )
                 .hint(Some(tr("user_profile.see_in_shop_hint")))
+                .disabled(locked)
                 .on_click(cx.listener(|page, _, _, cx| {
-                    if page.edit.saving {
-                        return;
-                    }
                     page.close_edit(cx);
                     crate::shell::navigate("/shop", cx);
                 }))
@@ -987,7 +998,13 @@ impl ProfilePage {
         }
         let tiles: Vec<AnyElement> = if shown.loading {
             (0..hydra_core::profile_banners::TOP_GAMES_COUNT)
-                .map(|_| skeleton_tile(width, ((width - 2.0) / 4.0).max(0.0), started))
+                .map(|_| {
+                    skeleton_tile(
+                        width,
+                        ((width - TILE_BORDER) / WIDE_TILE_ASPECT).max(0.0),
+                        started,
+                    )
+                })
                 .collect()
         } else {
             shown

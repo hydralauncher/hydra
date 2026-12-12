@@ -1,12 +1,18 @@
 use std::path::PathBuf;
 
+const DEFAULT_SAMPLE_EVERY: usize = 10;
+const PASSES: usize = 2;
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let (Some(input), Some(output)) = (args.next(), args.next()) else {
         eprintln!("usage: webm_probe <input.webm> <output dir> [every Nth frame]");
         std::process::exit(2);
     };
-    let every: usize = args.next().and_then(|v| v.parse().ok()).unwrap_or(10);
+    let every: usize = args
+        .next()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_SAMPLE_EVERY);
     let bytes = std::fs::read(PathBuf::from(&input)).expect("read input");
     let Some(webm) = hydra_media::webm::Webm::parse(&bytes) else {
         eprintln!("{input}: not a VP8/VP9 WebM");
@@ -20,7 +26,7 @@ fn main() {
         webm.duration()
     );
     std::fs::create_dir_all(&output).expect("output dir");
-    for pass in 0..2 {
+    for pass in 0..PASSES {
         let started = std::time::Instant::now();
         let frames = webm.frames().expect("decoders");
         let mut total = std::time::Duration::ZERO;

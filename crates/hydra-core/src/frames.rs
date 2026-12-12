@@ -217,7 +217,7 @@ fn request(
         let now = chrono::Utc::now().timestamp_millis();
         return gamification::mock_request(method, &full, body, now).unwrap_or(Err(
             ApiError::Status {
-                status: 404,
+                status: STATUS_NOT_FOUND,
                 body: None,
             },
         ));
@@ -292,6 +292,12 @@ pub fn equipped(profile: &Value) -> Option<EquippedFrame> {
 }
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+const STATUS_NOT_FOUND: u16 = 404;
+const STATUS_CONFLICT: u16 = 409;
+const STATUS_SERVER_ERROR: u16 = 500;
+const OWNED_SPACING_DAYS: i64 = 3;
+const RELEASE_SPACING_DAYS: i64 = 17;
+const RELEASE_OFFSET_DAYS: i64 = 2;
 const DEFAULT_COINS: i64 = 85;
 
 struct MockCollection {
@@ -607,7 +613,12 @@ fn with_state<T>(now_ms: i64, work: impl FnOnce(&mut MockState) -> T) -> T {
         let mut owned: Vec<(String, i64)> = keys
             .iter()
             .enumerate()
-            .map(|(i, key)| (key.to_string(), now_ms - (i as i64 + 1) * 3 * DAY_MS))
+            .map(|(i, key)| {
+                (
+                    key.to_string(),
+                    now_ms - (i as i64 + 1) * OWNED_SPACING_DAYS * DAY_MS,
+                )
+            })
             .collect();
         if let Some(key) = &equipped
             && !owned.iter().any(|(k, _)| k == key)
@@ -655,7 +666,9 @@ fn mock_shop(locale: &str, now_ms: i64) -> Value {
             .enumerate()
             .filter(|(_, collection)| in_shop(collection.slug))
             .map(|(index, collection)| {
-                let released = iso(now_ms - (index as i64 * 17 + 2) * DAY_MS);
+                let released =
+                    iso(now_ms
+                        - (index as i64 * RELEASE_SPACING_DAYS + RELEASE_OFFSET_DAYS) * DAY_MS);
                 ShopCollection {
                     slug: collection.slug.into(),
                     title: if pt { collection.pt } else { collection.en }.into(),
@@ -734,7 +747,7 @@ fn mock_owned(locale: &str, now_ms: i64) -> Value {
 
 fn mock_purchase(key: &str, now_ms: i64) -> Result<Value, ApiError> {
     let Some((collection, index)) = find(key) else {
-        return error(404, ERROR_NOT_FOUND, json!({}));
+        return error(STATUS_NOT_FOUND, ERROR_NOT_FOUND, json!({}));
     };
     let price = collection.frames[index].1;
     let balance = (start_coins() - mock_spent()).max(0);
@@ -742,11 +755,11 @@ fn mock_purchase(key: &str, now_ms: i64) -> Result<Value, ApiError> {
         let was_purchased = !state.owned.iter().any(|(k, _)| k == key);
         if was_purchased {
             if !in_shop(collection.slug) {
-                return error(409, ERROR_UNAVAILABLE, json!({}));
+                return error(STATUS_CONFLICT, ERROR_UNAVAILABLE, json!({}));
             }
             if balance < price {
                 return error(
-                    409,
+                    STATUS_CONFLICT,
                     ERROR_INSUFFICIENT_COINS,
                     json!({ "balance": balance, "price": price }),
                 );
@@ -764,19 +777,19 @@ fn mock_purchase(key: &str, now_ms: i64) -> Result<Value, ApiError> {
 
 fn mock_equip(body: &Value, now_ms: i64) -> Result<Value, ApiError> {
     if std::env::var_os("HYDRA_GAMIFICATION_MOCK_EQUIP_ERROR").is_some_and(|v| v == "1") {
-        return error(409, ERROR_UNAVAILABLE, json!({}));
+        return error(STATUS_CONFLICT, ERROR_UNAVAILABLE, json!({}));
     }
     let key = body.get("frameKey").and_then(Value::as_str);
     if let Some(key) = key {
         if find(key).is_none() {
-            return error(404, ERROR_NOT_FOUND, json!({}));
+            return error(STATUS_NOT_FOUND, ERROR_NOT_FOUND, json!({}));
         }
         let owned = with_state(now_ms, |s| s.owned.iter().any(|(k, _)| k == key));
         if !owned {
-            return error(409, ERROR_NOT_OWNED, json!({}));
+            return error(STATUS_CONFLICT, ERROR_NOT_OWNED, json!({}));
         }
         if !equipped_in_inventory(key) {
-            return error(409, ERROR_UNAVAILABLE, json!({}));
+            return error(STATUS_CONFLICT, ERROR_UNAVAILABLE, json!({}));
         }
     }
     with_state(now_ms, |state| {
@@ -794,7 +807,15 @@ pub fn mock_answer(
     let (route, query) = path.split_once('?').unwrap_or((path, ""));
     match (method, route) {
         ("get", "/shop/frames") => Some(Ok(mock_shop(query_locale(query), now_ms))),
-        ("get", "/profile/frames") => Some(Ok(mock_owned(query_locale(query), now_ms))),
+        ("get", "/profile/frames") => {
+            if std::env::var_os("HYDRA_GAMIFICATION_MOCK_OWNED_ERROR").is_some_and(|v| v == "1") {
+                return Some(Err(ApiError::Status {
+                    status: STATUS_SERVER_ERROR,
+                    body: None,
+                }));
+            }
+            Some(Ok(mock_owned(query_locale(query), now_ms)))
+        }
         ("put", "/profile/frame") => Some(mock_equip(body, now_ms)),
         ("post", route) => {
             let key = route
