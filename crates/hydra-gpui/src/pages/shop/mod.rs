@@ -117,6 +117,7 @@ pub struct ShopPage {
     modal: Option<ModalState>,
     inflight: Option<(u64, String)>,
     next_request: u64,
+    changes: u64,
     language: String,
     requested: bool,
     refetched_reset: Option<String>,
@@ -184,6 +185,7 @@ impl ShopPage {
             modal: None,
             inflight: None,
             next_request: 0,
+            changes: 0,
             language: String::new(),
             requested: false,
             refetched_reset: None,
@@ -247,6 +249,7 @@ impl ShopPage {
         let generation = self.generation;
         let api = app::api();
         let auth = api.auth_generation();
+        let changes = self.changes;
         let locale = app::i18n().language().to_string();
         self.language = locale.clone();
         let weak = cx.entity().downgrade();
@@ -260,6 +263,11 @@ impl ShopPage {
                     }
                     if account_changed(auth) {
                         page.load(false, cx);
+                        cx.notify();
+                        return;
+                    }
+                    if page.changes != changes {
+                        page.load(true, cx);
                         cx.notify();
                         return;
                     }
@@ -439,6 +447,7 @@ impl ShopPage {
                         frame.is_equipped = false;
                     }
                 }
+                self.changes += 1;
                 self.dirty = true;
             }
             _ => {}
@@ -494,6 +503,7 @@ impl ShopPage {
                                     }
                                 }
                             }
+                            page.changes += 1;
                             page.dirty = true;
                             gamification::apply_reward(&json!({ "coins": purchase.coins }), cx);
                             gamification::refresh(cx);
@@ -563,6 +573,7 @@ impl ShopPage {
                                     frame.is_equipped = !remove && frame.key == key;
                                 }
                             }
+                            page.changes += 1;
                             page.dirty = true;
                             crate::pages::profile::invalidate_cached();
                             app::reload_user(cx);
