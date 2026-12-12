@@ -11,6 +11,8 @@ use crate::assets::icon;
 use crate::components::dropdown;
 use crate::theme::{self, Tween, white};
 
+pub const HOVER_MS: u64 = 150;
+
 type BoundsCell = std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>;
 
 thread_local! {
@@ -51,14 +53,14 @@ pub fn filter_trigger_bordered(
         let mut c = c.borrow_mut();
         let tween = c
             .entry(id)
-            .or_insert_with(|| Tween::new(0.0, 150.0, theme::ease));
+            .or_insert_with(|| Tween::new(0.0, HOVER_MS as f32, theme::ease));
         tween.set(if open { 1.0 } else { 0.0 }, now);
         if tween.running(now) {
             window.request_animation_frame();
         }
         tween.value(now)
     });
-    let motion = gpui::millis(150).with_easing(theme::ease);
+    let motion = gpui::millis(HOVER_MS).with_easing(theme::ease);
     div()
         .id(id)
         .map(crate::components::focus::keyboard_button)

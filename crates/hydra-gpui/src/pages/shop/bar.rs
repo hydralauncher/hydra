@@ -10,7 +10,7 @@ use super::{CHROME, INK, SUBTLE, ShopPage, line, line_strong, overlay, ts};
 use crate::app;
 use crate::assets::icon;
 use crate::components::dropdown::{self, Item};
-use crate::components::filter_trigger::{Lead, filter_trigger};
+use crate::components::filter_trigger::{HOVER_MS, Lead, filter_trigger};
 use crate::components::gamification::{coin_icon, number};
 use crate::components::scroll_area::GUTTER;
 use crate::components::title_tip::title;
@@ -27,7 +27,7 @@ impl ShopPage {
     }
 
     fn render_tabs(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
-        let motion = gpui::millis(150).with_easing(theme::ease);
+        let motion = gpui::millis(HOVER_MS).with_easing(theme::ease);
         div()
             .flex()
             .flex_none()
@@ -149,7 +149,7 @@ impl ShopPage {
             .bg(hex(CHROME))
             .text_color(hex(SUBTLE))
             .map(|d| apply::base(d, slot::SHOP_SEARCH))
-            .transitions(|t| t.border_color(gpui::millis(150).with_easing(theme::ease)))
+            .transitions(|t| t.border_color(gpui::millis(HOVER_MS).with_easing(theme::ease)))
             .focus(|s| s.border_color(line_strong()))
             .cursor_text()
             .on_click({
@@ -259,7 +259,7 @@ impl ShopPage {
                 canvas(
                     move |b, window, _| {
                         let height = f32::from(b.size.height);
-                        if (measured.replace(height) - height).abs() > 0.5 {
+                        if (measured.replace(height) - height).abs() > super::HEIGHT_EPSILON {
                             window.refresh();
                         }
                     },

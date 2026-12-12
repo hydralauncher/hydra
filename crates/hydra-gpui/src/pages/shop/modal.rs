@@ -292,8 +292,8 @@ impl ShopPage {
             hydra_core::profile::DEFAULT_BACKGROUND,
         ));
         let framed = framed_avatar_asset(
-            72.0,
-            Some(avatar(72.0, self.avatar.clone())),
+            super::AVATAR_SIZE,
+            Some(avatar(super::AVATAR_SIZE, self.avatar.clone())),
             &frame.asset(),
             window,
         );
