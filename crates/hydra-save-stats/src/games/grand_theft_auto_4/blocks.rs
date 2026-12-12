@@ -86,28 +86,30 @@ fn round1(value: f32) -> f64 {
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Clock {
-    #[schemars(range(min = 1, max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 12)))]
     pub month: u32,
-    #[schemars(range(min = 1, max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 31)))]
     pub day: u32,
-    #[schemars(range(max = 23))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 23)))]
     pub hour: u32,
-    #[schemars(range(max = 59))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 59)))]
     pub minute: u32,
-    #[schemars(range(max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 6)))]
     pub day_of_week: u32,
     /// Real milliseconds per in-game minute (2000).
-    #[schemars(range(max = 600000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 600000)))]
     pub ms_per_game_minute: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Weather {
-    #[schemars(range(max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 9)))]
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<&'static str>,
@@ -122,12 +124,13 @@ impl Weather {
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct World {
     /// SimpleVars: the safehouse the player is closest to (index into
     /// `restarts.safehouses`).
-    #[schemars(range(min = -1, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 5)))]
     pub closest_safehouse_index: i64,
     pub weather_old: Weather,
     pub weather_new: Weather,
@@ -139,19 +142,19 @@ pub struct World {
     /// SimpleVars "player has cheated" flag.
     pub has_cheated: bool,
     /// Car generators switched on by scripts (mission rewards, unlocked boats).
-    #[schemars(range(max = 25))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 25)))]
     pub car_generators_enabled: u32,
     /// Map sections (IPL files) a script switched on.
-    #[schemars(range(max = 500))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 500)))]
     pub ipl_loaded: u32,
     /// Zones the Zones block holds (264 in IV, 266 in TLAD).
-    #[schemars(range(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1000)))]
     pub zones: u32,
     /// Blips the Radar block saved (mission markers, safehouses).
-    #[schemars(range(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1000)))]
     pub saved_blips: u32,
     /// Script-owned objects the Objects block saved.
-    #[schemars(range(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1000)))]
     pub mission_objects: u32,
 }
 
@@ -183,14 +186,15 @@ pub fn simple_vars(body: &[u8]) -> Option<(Clock, World)> {
     Some((clock, world))
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Position {
-    #[schemars(range(min = -10000, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -10000, max = 10000)))]
     pub x: f64,
-    #[schemars(range(min = -10000, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -10000, max = 10000)))]
     pub y: f64,
-    #[schemars(range(min = -10000, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -10000, max = 10000)))]
     pub z: f64,
 }
 
@@ -212,18 +216,19 @@ fn position(bytes: &[u8], at: usize) -> Option<Position> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WeaponSlot {
     /// 0 unarmed, 1 melee, 2 handgun, 3 shotgun, 4 SMG, 5 rifle, 6 sniper, 7 heavy,
     /// 8 thrown, 9 special.
-    #[schemars(range(max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 9)))]
     pub slot: u8,
     /// eWeapon id: 0-20 base weapons, 21-44 episodic, 45 camera, 46 object.
-    #[schemars(range(max = 46))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 46)))]
     pub weapon: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,32}$")))]
     pub name: Option<String>,
     pub ammo: u16,
 }
@@ -238,37 +243,39 @@ fn weapon_name(id: u32) -> Option<String> {
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Outfit {
     pub prop_index: u32,
     /// Drawable and texture variation per body component (11 components).
-    #[schemars(length(min = 11, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 11, max = 11)))]
     pub drawables: Vec<u8>,
-    #[schemars(length(min = 11, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 11, max = 11)))]
     pub textures: Vec<u8>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     /// Cash on hand, a signed 32-bit value in the save.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub money: i64,
     /// The HUD counter, which rolls toward `money`.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub display_money: i64,
     /// 200 is full health (the HUD shows health above 100).
-    #[schemars(range(min = 0, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 200)))]
     pub health: f64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub armour: f64,
-    #[schemars(range(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 200)))]
     pub max_health: u16,
-    #[schemars(range(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 100)))]
     pub max_armour: u16,
     /// Wanted level cap the story allows so far (4 early on, 6 later).
-    #[schemars(range(max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 6)))]
     pub max_wanted_level: u32,
     /// Chaos points for that cap.
     pub max_chaos: u32,
@@ -285,10 +292,10 @@ pub struct Player {
     /// The parser sends 0-9 only; the schema keeps the earlier `u8` range so
     /// documents from Hydra builds before this check still pass.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = u8::MAX))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = u8::MAX)))]
     pub current_weapon_slot: Option<u32>,
     /// Slots that hold a weapon or ammo.
-    #[schemars(length(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 10)))]
     pub weapons: Vec<WeaponSlot>,
     pub outfit: Outfit,
 }
@@ -337,22 +344,27 @@ pub fn player(body: &[u8]) -> Option<Player> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledEpisode {
     pub id: u8,
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: String,
 }
 
 /// ExtraContent: the episode packs known to the game and which ones were active.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ExtraContent {
     /// Set bits of the active-episode mask (2 for The Lost and Damned).
-    #[schemars(length(max = 64), inner(range(max = 63)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 64), inner(range(max = 63)))
+    )]
     pub active_bits: Vec<u8>,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub installed: Vec<InstalledEpisode>,
 }
 
@@ -373,44 +385,46 @@ pub fn extra_content(body: &[u8]) -> Option<ExtraContent> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StoredCar {
-    #[schemars(range(max = 19))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 19)))]
     pub index: u8,
     /// Index into the game's model table (depends on the loaded episode and mods).
     pub model_index: u16,
     /// The `vehicles.ide` model name, when the story's model order is known (IV, and TLAD
     /// for IV's vehicles plus two of its own).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,16}$")))]
     pub model: Option<&'static str>,
     /// Body colour 1, body colour 2 and the two specular colours, as `carcols.dat` ids.
-    #[schemars(length(min = 4, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 4, max = 4)))]
     pub colors: Vec<CarColor>,
     /// Livery (paint job) number; absent when the car has none.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 31)))]
     pub livery: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<Position>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CarColor {
     pub id: u8,
     /// Absent for ids past the table (modded colours).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^#[0-9a-f]{6}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^#[0-9a-f]{6}$")))]
     pub rgb: Option<String>,
     /// Rockstar's name for the colour in `carcols.dat`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 40)))]
     pub name: Option<&'static str>,
     /// The words the police scanner uses for it (`dark grey`, `bright red`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 40)))]
     pub scanner_name: Option<&'static str>,
 }
 
@@ -429,17 +443,18 @@ impl CarColor {
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Garages {
-    #[schemars(range(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 40)))]
     pub garage_count: u32,
-    #[schemars(range(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 40)))]
     pub safehouse_garage_count: u32,
     pub free_resprays: bool,
     pub resprays_disabled: bool,
     /// Safehouse parking slots that hold a car (model set).
-    #[schemars(length(max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20)))]
     pub stored_cars: Vec<StoredCar>,
 }
 
@@ -479,7 +494,8 @@ pub fn garages(body: &[u8], episode: Episode) -> Option<Garages> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GameLogic {
     pub lose_money_when_wasted: bool,
@@ -496,35 +512,38 @@ pub fn game_logic(body: &[u8]) -> Option<GameLogic> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Town {
-    #[schemars(range(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Safehouse {
-    #[schemars(range(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 5)))]
     pub index: u8,
     /// The safehouse's interior id (`shitholerm`, `JersSaveApt`, `E1_Lost_grndsave`).
-    #[schemars(regex(pattern = r"^[ -~]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[ -~]{1,32}$")))]
     pub name: String,
     pub town: Town,
     pub enabled: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Restarts {
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub hospitals: u32,
-    #[schemars(range(max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 20)))]
     pub police_stations: u32,
-    #[schemars(length(max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6)))]
     pub safehouses: Vec<Safehouse>,
 }
 
@@ -553,47 +572,51 @@ pub fn restarts(body: &[u8]) -> Option<Restarts> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PickupType {
     #[serde(rename = "type")]
     pub kind: u8,
-    #[schemars(range(max = 650))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 650)))]
     pub count: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Pickups {
     /// World pickups (weapons, health, armour) still placed.
-    #[schemars(range(max = 650))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 650)))]
     pub active: u32,
     /// Active pickups per placement type byte. No public list names the types; 3 holds the
     /// pigeons and seagulls (see `birds`).
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub by_type: Vec<PickupType>,
     /// Every pigeon (IV) or seagull (TLAD) and whether it was shot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub birds: Option<Birds>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Birds {
     pub kind: Collectible,
-    #[schemars(range(min = 50, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 50, max = 200)))]
     pub total: u16,
-    #[schemars(range(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 200)))]
     pub remaining: u16,
-    #[schemars(length(min = 50, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 50, max = 200)))]
     pub list: Vec<Bird>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bird {
     /// 1 to the total, in the order the game creates them.
-    #[schemars(range(min = 1, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 200)))]
     pub id: u16,
     pub exterminated: bool,
     /// Where a remaining bird sits; a shot bird's pickup is gone.
@@ -687,22 +710,29 @@ pub fn pickups(body: &[u8], episode: Episode) -> Option<Pickups> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StuntJumps {
     pub enabled: bool,
     /// Jumps defined (50 in IV).
-    #[schemars(range(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 64)))]
     pub total: u32,
     /// The block's completed counter.
-    #[schemars(range(max = 50))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 50)))]
     pub completed: u32,
     /// Jumps with the found flag set.
-    #[schemars(range(max = 50))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 50)))]
     pub found: u32,
-    #[schemars(length(max = 50), inner(range(max = 63)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 50), inner(range(max = 63)))
+    )]
     pub completed_ids: Vec<u8>,
-    #[schemars(length(max = 50), inner(range(max = 63)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 50), inner(range(max = 63)))
+    )]
     pub found_ids: Vec<u8>,
     /// Sum of the cash rewards of completed jumps.
     pub rewards_earned: i64,
@@ -736,14 +766,15 @@ pub fn stunt_jumps(body: &[u8]) -> Option<StuntJumps> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Radio {
     /// The GTAMods "Lazlow locked" flag; what it gates in game is unconfirmed.
     pub lazlow_station_locked: bool,
     pub taxi_garage_radio_on: bool,
     /// Stations the Radio block holds history for (20 before the Complete Edition, 23 after).
-    #[schemars(range(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 64)))]
     pub station_count: u32,
 }
 

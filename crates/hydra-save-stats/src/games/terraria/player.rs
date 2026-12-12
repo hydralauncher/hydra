@@ -23,23 +23,30 @@ const MAX_RESEARCH: usize = 8192;
 const MAX_DIALOGUES: usize = 4096;
 const MAX_REFUNDS: usize = 4096;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// The game's own save time (`lastTimePlayerWasSaved`, UTC).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1_300_000_000_000i64, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 1_300_000_000_000i64, max = 8_640_000_000_000_000i64))
+    )]
     pub saved_at_ms: Option<i64>,
     /// File format release (`Main.curRelease` of the version that wrote it).
-    #[schemars(range(min = 1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 1000)))]
     pub release: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^1\.[0-9.]{1,12}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^1\.[0-9.]{1,12}$")))]
     pub game_version: Option<&'static str>,
     /// Starred in the character list.
     pub favorite: bool,
@@ -47,94 +54,99 @@ pub struct Player {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tmodloader: bool,
     /// The character name the player typed (game limit 20 characters).
-    #[schemars(length(max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20)))]
     pub name: String,
-    #[schemars(extend("enum" = ["classic", "mediumcore", "hardcore", "journey"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["classic", "mediumcore", "hardcore", "journey"])))]
     pub difficulty: &'static str,
     /// Time played with this character, from the save.
-    #[schemars(range(min = 0, max = 504_576_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 504_576_000)))]
     pub play_time_seconds: i64,
     /// PvP team, 0 (none) to 5.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub team: Option<u8>,
     pub stats: Stats,
     pub upgrades: Upgrades,
     pub progress: Progress,
     pub appearance: Appearance,
     pub coins: Coins,
-    #[schemars(length(max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20)))]
     pub armor: Vec<Item>,
-    #[schemars(length(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 10)))]
     pub dyes: Vec<Item>,
     /// Pet, light pet, minecart, mount and hook slots, 0 to 4.
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub misc_equips: Vec<Item>,
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub misc_dyes: Vec<Item>,
     /// Slots 0-49 are the inventory, 50-53 coins, 54-57 ammo.
-    #[schemars(length(max = 58))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 58)))]
     pub inventory: Vec<Item>,
-    #[schemars(length(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 40)))]
     pub piggy_bank: Vec<Item>,
-    #[schemars(length(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 40)))]
     pub safe: Vec<Item>,
-    #[schemars(length(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 40)))]
     pub defenders_forge: Vec<Item>,
-    #[schemars(length(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 40)))]
     pub void_vault: Vec<Item>,
     /// `voidVaultInfo` bits: bit 0 is the Void Bag pulling pickups in.
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub void_vault_flags: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loadouts: Option<Loadouts>,
-    #[schemars(length(max = 44))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 44)))]
     pub buffs: Vec<Buff>,
     /// Beds the player slept in, one per world (game cap 200).
-    #[schemars(length(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 200)))]
     pub spawn_points: Vec<SpawnPoint>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub journey: Option<Journey>,
     /// Items held in the cursor, the research slot, the Guide slot and the reforge slot.
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub temporary_items: Vec<TemporaryItem>,
     /// Crafting ingredients the game owes back after a crash (1.4.5+).
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub crafting_refunds: Vec<Item>,
     /// Keys of one-time NPC dialogues already shown (1.4.5+).
-    #[schemars(length(max = 4096), inner(length(max = 200)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 4096), inner(length(max = 200)))
+    )]
     pub one_time_dialogues_seen: Vec<String>,
     /// Map exploration of every world this character has a map file for.
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub maps: Vec<MapStats>,
     pub integrity: PlayerIntegrity,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     /// Current life when saved; buffs and accessories can raise it past the 500 base cap.
-    #[schemars(range(min = 0, max = 2000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2000)))]
     pub life: i32,
     /// Base max life: 100 + 20 per Life Crystal (15) + 5 per Life Fruit (20), at most 500.
     /// Hardcore deaths in a Constant + 10th-anniversary world take 60 off, down to 0.
-    #[schemars(range(min = 0, max = 500))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 500)))]
     pub life_max: i32,
-    #[schemars(range(min = 0, max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 400)))]
     pub mana: i32,
     /// Base max mana: 20 + 20 per Mana Crystal (9), at most 200.
-    #[schemars(range(min = 20, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 20, max = 200)))]
     pub mana_max: i32,
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub life_crystals_used: i32,
-    #[schemars(range(min = 0, max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 20)))]
     pub life_fruits_used: i32,
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub mana_crystals_used: i32,
 }
 
 /// One-time permanent consumables and unlocks.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Upgrades {
     /// Demon Heart: the extra accessory slot (Expert/Master).
@@ -153,40 +165,42 @@ pub struct Upgrades {
     pub super_cart_enabled: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// Deaths outside PvP (1.4.4+).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub deaths_pve: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub deaths_pvp: Option<i32>,
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub angler_quests_finished: i32,
     /// Golf score accumulated for the Golfer's rewards, capped by the game at 1,000,000,000.
-    #[schemars(range(min = 0, max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000_000)))]
     pub golfer_score: i32,
     /// Tavernkeep quest log; the first Defender Medals hand-out sets it.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub bartender_quest_log: i32,
     /// Beat the Old One's Army on any tier.
     pub defeated_old_ones_army: bool,
     /// Uncollected Tax Collector money in copper; 25 gold cap, doubled in 10th anniversary worlds.
-    #[schemars(range(min = 0, max = 500_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 500_000)))]
     pub tax_money_copper: i32,
     pub dead: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 60_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 60_000)))]
     pub respawn_timer_ticks: Option<i32>,
     pub hotbar_locked: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Appearance {
-    #[schemars(range(min = 0, max = 227))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 227)))]
     pub hair: i32,
     pub hair_dye: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -196,93 +210,120 @@ pub struct Appearance {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice_pitch: Option<f32>,
     /// Hair, skin, eye, shirt, undershirt, pants and shoe colors as `rrggbb`.
-    #[schemars(length(max = 7), inner(regex(pattern = r"^[0-9a-f]{6}$")))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 7), inner(regex(pattern = r"^[0-9a-f]{6}$")))
+    )]
     pub colors: Vec<String>,
     /// Bit per armor/accessory slot whose visual is hidden.
-    #[schemars(range(min = 0, max = 1023))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1023)))]
     pub hidden_accessories: u16,
     pub hide_misc: u8,
 }
 
 /// Coin value in copper (1 platinum = 1,000,000) per storage.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Coins {
     // A slot holds at most 9999 Platinum Coins (9,999,000,000 copper): 58 inventory slots,
     // 40 per bank.
-    #[schemars(range(min = 0, max = 579_942_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 579_942_000_000i64))
+    )]
     pub inventory: i64,
-    #[schemars(range(min = 0, max = 399_960_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 399_960_000_000i64))
+    )]
     pub piggy_bank: i64,
-    #[schemars(range(min = 0, max = 399_960_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 399_960_000_000i64))
+    )]
     pub safe: i64,
-    #[schemars(range(min = 0, max = 399_960_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 399_960_000_000i64))
+    )]
     pub defenders_forge: i64,
-    #[schemars(range(min = 0, max = 399_960_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 399_960_000_000i64))
+    )]
     pub void_vault: i64,
-    #[schemars(range(min = 0, max = 2_179_782_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 2_179_782_000_000i64))
+    )]
     pub total: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Loadouts {
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub current: i32,
     /// The three equipment loadouts as stored; the active one's gear is in `armor`/`dyes`.
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub sets: Vec<Loadout>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Loadout {
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub index: u8,
-    #[schemars(length(max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20)))]
     pub armor: Vec<Item>,
-    #[schemars(length(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 10)))]
     pub dyes: Vec<Item>,
-    #[schemars(range(min = 0, max = 1023))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1023)))]
     pub hidden_accessories: u16,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Buff {
-    #[schemars(range(min = 1, max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 400)))]
     pub id: i32,
     /// English name from the Terraria Wiki buff list.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// Remaining time in game ticks (60 per second).
     pub time_ticks: i32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnPoint {
     pub world_id: i32,
-    #[schemars(length(max = MAX_TEXT))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub world_name: String,
-    #[schemars(range(min = 0, max = 8400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8400)))]
     pub x: i32,
-    #[schemars(range(min = 0, max = 2400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2400)))]
     pub y: i32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Journey {
     /// Items with any research progress.
-    #[schemars(range(min = 0, max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8192)))]
     pub researched_items: u32,
     /// Sum of all research counts.
-    #[schemars(range(min = 0, max = 81_920_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 81_920_000)))]
     pub research_total: u64,
     /// Research progress per item, by the item's internal name (`ItemID` field name).
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub research: Vec<Research>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub godmode: Option<bool>,
@@ -290,37 +331,40 @@ pub struct Journey {
     pub far_placement: Option<bool>,
     /// Enemy spawn rate slider, 0 to 1 (0.5 is normal).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub spawn_rate: Option<f32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Research {
-    #[schemars(length(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 100)))]
     pub item: String,
     /// `ItemID` of the internal name, when it is a vanilla item.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 6195))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 6195)))]
     pub id: Option<i32>,
     /// English name from the Terraria Wiki item list.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 100)))]
     pub name: Option<&'static str>,
     /// Items sacrificed, capped by the game at the item's research need (at most 9999).
-    #[schemars(range(min = 0, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9999)))]
     pub count: i32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TemporaryItem {
-    #[schemars(extend("enum" = ["cursor", "research", "guide", "reforge"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["cursor", "research", "guide", "reforge"])))]
     pub slot: &'static str,
     pub item: Item,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerIntegrity {
     /// PKCS#7 padding checked out after decryption (a wrong key or a cut file breaks it).
@@ -328,7 +372,7 @@ pub struct PlayerIntegrity {
     /// Every field up to the end of the known layout was read.
     pub fully_read: bool,
     /// Bytes left after the last known field (a newer release or an edited file).
-    #[schemars(range(min = 0, max = 16_777_216))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16_777_216)))]
     pub trailing_bytes: u32,
     /// The file's release is newer than the layouts this parser knows.
     pub newer_than_known: bool,

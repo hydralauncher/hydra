@@ -15,14 +15,15 @@ use crate::formats::lua_table::{Table, Value};
 /// add more, so the read cap is generous and the schema bounds are not.
 const MAX_ITEMS: usize = 2048;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     #[serde(flatten)]
     pub source: Source,
     /// The profile name the player typed (`name`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub name: Option<String>,
     /// `all_unlocked`: the player used "Unlock All" on this profile: every
     /// item unlocked and discovered without play, achievements off.
@@ -30,12 +31,12 @@ pub struct Profile {
     /// `stake`: one above the highest stake won with any deck (1 = none
     /// won, 9 = Gold won). Stakes unlock per deck; see `decks`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 9)))]
     pub stake_unlocked: Option<i64>,
     /// `challenges_unlocked`: challenges open to play; absent until five
     /// decks have a win, then 5 plus the completed ones, at most 20.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 5, max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 5, max = 20)))]
     pub challenges_unlocked: Option<u64>,
     /// `newgame_plus`: written by some game builds; meaning unconfirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -48,68 +49,70 @@ pub struct Profile {
     pub progress: Option<Progress>,
     /// Derived from `decks`: wins summed over every deck, per stake
     /// (back-filled wins included).
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub wins_by_stake: Vec<StakeCount>,
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub losses_by_stake: Vec<StakeCount>,
     /// Derived: the highest stake won with any deck.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub highest_stake_won: Option<i64>,
     /// Derived: decks per sticker, the highest stake each deck was won on.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub deck_stickers: Vec<StakeCount>,
     /// Derived: jokers per sticker, the highest stake won holding each.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub joker_stickers: Vec<StakeCount>,
     /// Derived: the hand with the most plays in `hands`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub most_played_hand: Option<String>,
     /// `deck_usage`: wins and losses per stake with each deck. Seeded and
     /// challenge runs are not recorded.
-    #[schemars(length(max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 15)))]
     pub decks: Vec<DeckRecord>,
     /// `joker_usage`: blinds won holding each joker, and the stakes of the
     /// runs it was held in at the end.
-    #[schemars(length(max = 150))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 150)))]
     pub jokers: Vec<JokerRecord>,
     /// `consumeable_usage`: tarot, planet and spectral cards used.
-    #[schemars(length(max = 52))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 52)))]
     pub consumables: Vec<ConsumableCount>,
     /// `voucher_usage`: vouchers redeemed.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub vouchers: Vec<UsageCount>,
     /// `hand_usage`: poker hands played.
-    #[schemars(length(max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12)))]
     pub hands: Vec<HandCount>,
     pub challenges: Challenges,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LastSelected {
     /// `MEMORY.deck`: the deck's English name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub deck_name: Option<String>,
     /// `MEMORY.stake`, 1 to 8.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub stake: Option<i64>,
     /// `last_choices.deck_choice` (Steamodded): the deck key.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub deck: Option<String>,
     /// `last_choices.stake_choice` (Steamodded): the stake key.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub stake_key: Option<String>,
 }
 
 /// `career_stats`: lifetime counters of the profile. None is counted in
 /// seeded or challenge runs. The game sets no cap on any of them.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Career {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -171,293 +174,308 @@ pub struct Career {
 
 /// `high_scores`: the profile screen's records. Seeded runs never update
 /// them; the streaks also skip challenge runs.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HighScores {
     /// `hand`: the best single-hand score, floor(chips x mult). Absent when
     /// it overflowed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub best_hand: Option<f64>,
     /// The best hand was stored as `inf`/`nan` (the game shows "naneinf"
     /// and loses the value on the next load).
     pub best_hand_overflowed: bool,
     /// `furthest_ante`. Ante 39 can be reached but never beaten.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 39))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 39)))]
     pub highest_ante: Option<i64>,
     /// `furthest_round`: 3 blinds per ante up to ante 39, plus two antes
     /// replayed with Hieroglyph and Petroglyph.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 121))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 121)))]
     pub highest_round: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub most_money: Option<i64>,
     /// `boss_streak`: most boss blinds beaten in a row, skipping every Small
     /// and Big Blind; at most one per ante.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 40)))]
     pub boss_streak: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub best_win_streak: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub current_win_streak: Option<i64>,
     /// `collection.amt` of `collection.tot` (340; 1 until first counted).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 340))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 340)))]
     pub collection_discovered: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 340))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 340)))]
     pub collection_total: Option<i64>,
 }
 
 /// `progress`: the four bars of the profile screen, each `tally` of `of`.
 /// The game refreshes it when the profile screen is built, so it can lag.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// Collection items discovered.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 340))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 340)))]
     pub discovered: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 340))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 340)))]
     pub discovered_of: Option<i64>,
     /// Sum over decks of the highest stake won (15 decks x 8 stakes).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 120))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 120)))]
     pub deck_stakes: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 120))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 120)))]
     pub deck_stakes_of: Option<i64>,
     /// Sum over jokers of the highest stake won with them (150 x 8).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1200)))]
     pub joker_stickers: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1200)))]
     pub joker_stickers_of: Option<i64>,
     /// Challenges completed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 20)))]
     pub challenges: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 20)))]
     pub challenges_of: Option<i64>,
     /// `overall_tally / overall_of` as 0-100: the mean of the four bars.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub overall_percent: Option<f64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StakeCount {
     /// Stake index, 1 (White) to 8 (Gold).
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub stake: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["white", "red", "green", "black", "blue", "purple", "orange", "gold"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["white", "red", "green", "black", "blue", "purple", "orange", "gold"])))]
     pub stake_id: Option<&'static str>,
     /// `White Stake` ... `Gold Stake`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1)))]
     pub count: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DeckRecord {
     /// Deck key, `b_red` ... `b_erratic`.
-    #[schemars(regex(pattern = r"^b_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^b_[a-z0-9_]{1,64}$")))]
     pub id: String,
     /// English display name; absent for an item a mod adds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// A win at a stake also writes 1 for every lower stake that had no
     /// entry, so these can exceed the real wins.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub wins: Vec<StakeCount>,
     /// Losses before the win ante, per stake.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub losses: Vec<StakeCount>,
     pub total_wins: u64,
     pub total_losses: u64,
     /// The deck's sticker: the highest stake won with it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub highest_stake_won: Option<i64>,
     /// `wins_by_key` / `losses_by_key`: Steamodded's per-stake-key tallies.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub wins_by_key: Vec<KeyCount>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub losses_by_key: Vec<KeyCount>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct JokerRecord {
     /// Joker key, `j_joker` ... `j_perkeo`.
-    #[schemars(regex(pattern = r"^j_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^j_[a-z0-9_]{1,64}$")))]
     pub id: String,
     /// English display name; absent for an item a mod adds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// 1 common, 2 uncommon, 3 rare, 4 legendary; absent for a mod's joker.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 4)))]
     pub rarity: Option<u8>,
     /// `count`: blinds won while holding the joker (seeded runs too).
     pub rounds_won: u64,
     /// Runs won holding the joker, per stake.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub wins: Vec<StakeCount>,
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub losses: Vec<StakeCount>,
     /// The joker's sticker: the highest stake won holding it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub highest_stake_won: Option<i64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub wins_by_key: Vec<KeyCount>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub losses_by_key: Vec<KeyCount>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct KeyCount {
     /// Steamodded stake key, like `stake_white`.
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub key: String,
     /// English display name; absent for an item a mod adds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1)))]
     pub count: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageCount {
-    #[schemars(regex(pattern = r"^[a-z]{1,4}_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[a-z]{1,4}_[a-z0-9_]{1,64}$"))
+    )]
     pub id: String,
     /// English display name; absent for an item a mod adds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     pub count: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ConsumableCount {
-    #[schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^c_[a-z0-9_]{1,64}$")))]
     pub id: String,
     /// English display name; absent for an item a mod adds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// `tarot`, `planet` or `spectral`; absent for a mod's card.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["tarot", "planet", "spectral"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["tarot", "planet", "spectral"])))]
     pub set: Option<&'static str>,
     pub count: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HandCount {
     /// `flush_five` ... `high_card`.
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub id: String,
     /// `Flush Five` ... `High Card`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     pub count: u64,
 }
 
 /// `challenge_progress`.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Challenges {
     /// Challenges won, `c_omelette_1` ...
-    #[schemars(length(max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20)))]
     pub completed: Vec<ChallengeRef>,
     /// Never written by 1.0.1.
-    #[schemars(length(max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20)))]
     pub unlocked: Vec<ChallengeRef>,
 }
 
 /// `meta.jkr`: the collection state of the profile. Keys only ever get
 /// added.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     #[serde(flatten)]
     pub source: Source,
     /// Items unlocked (keys of `unlocked`): collection items, enhancements,
     /// seals and placeholders, 359 in the vanilla game.
-    #[schemars(length(max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 400)))]
     pub unlocked: Vec<ItemRef>,
     /// Items discovered (seen in a run).
-    #[schemars(length(max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 400)))]
     pub discovered: Vec<ItemRef>,
     pub unlocked_counts: CollectionCounts,
     pub discovered_counts: CollectionCounts,
     /// Items whose "new" badge the player has seen.
-    #[schemars(range(max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 400)))]
     pub alerted_count: u64,
 }
 
 /// Items per collection page, by key prefix.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionCounts {
     /// `j_*`.
-    #[schemars(range(min = 0, max = 150))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 150)))]
     pub jokers: i64,
     /// `c_*` but `c_base`: tarots, planets and spectrals.
-    #[schemars(range(min = 0, max = 52))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 52)))]
     pub consumables: i64,
-    #[schemars(range(min = 0, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32)))]
     pub vouchers: i64,
     /// `b_*` but `b_challenge`.
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub decks: i64,
     /// `bl_*`, Small and Big Blind included.
-    #[schemars(range(min = 0, max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 30)))]
     pub blinds: i64,
     /// `p_*`.
-    #[schemars(range(min = 0, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32)))]
     pub boosters: i64,
-    #[schemars(range(min = 0, max = 24))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 24)))]
     pub tags: i64,
     /// `e_*`, base included.
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub editions: i64,
     /// `m_*`: not part of the game's collection tally.
-    #[schemars(range(min = 0, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8)))]
     pub enhancements: i64,
     /// Every other key: seals, `c_base`, `b_challenge`, `soul`,
     /// `undiscovered_*` and mod keys.
-    #[schemars(range(min = 0, max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 400)))]
     pub other: i64,
     /// The game's collection tally: every page above but enhancements.
-    #[schemars(range(min = 0, max = 340))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 340)))]
     pub total: i64,
 }
 
@@ -491,13 +509,14 @@ fn collection_counts(keys: &[String]) -> CollectionCounts {
 }
 
 /// `unlock_notify.jkr`: unlocks earned but not announced yet.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct UnlockNotices {
     #[serde(flatten)]
     pub source: Source,
     /// Items, in file order.
-    #[schemars(length(max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 400)))]
     pub keys: Vec<ItemRef>,
 }
 

@@ -28,18 +28,22 @@ const ITEM_COUNT: usize = 6196;
 /// Frame-important flags cover every `TileID`; 754 in 1.4.5.
 const MAX_TILE_TYPES: usize = 4096;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct World {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
-    #[schemars(range(min = 88, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 88, max = 1000)))]
     pub release: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^1\.[0-9.]{1,12}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^1\.[0-9.]{1,12}$")))]
     pub game_version: Option<&'static str>,
     /// `FileMetadata` revision: how many times the game saved this world.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -49,37 +53,46 @@ pub struct World {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tmodloader: bool,
     /// The world name the player typed.
-    #[schemars(length(max = MAX_TEXT))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub name: String,
     /// Seed text, including secret seed codes.
-    #[schemars(length(max = MAX_TEXT))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub seed: String,
     /// World generator version, `major.minor.patch.build`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[0-9]{1,5}(\.[0-9]{1,5}){3}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[0-9]{1,5}(\.[0-9]{1,5}){3}$"))
+    )]
     pub generator_version: Option<String>,
     /// Game version recorded by the world-generation manifest (1.4.5+).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub generated_with: Option<String>,
     pub world_id: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1_300_000_000_000i64, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 1_300_000_000_000i64, max = 8_640_000_000_000_000i64))
+    )]
     pub created_at_ms: Option<i64>,
     /// The game's own last save time (1.4.5+).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1_300_000_000_000i64, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 1_300_000_000_000i64, max = 8_640_000_000_000_000i64))
+    )]
     pub last_played_at_ms: Option<i64>,
     pub size: Size,
-    #[schemars(extend("enum" = ["classic", "expert", "master", "journey"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["classic", "expert", "master", "journey"])))]
     pub game_mode: &'static str,
-    #[schemars(extend("enum" = ["corruption", "crimson"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["corruption", "crimson"])))]
     pub evil: &'static str,
     pub hardmode: bool,
     pub secret_seeds: SecretSeeds,
     pub bosses: Bosses,
     /// Main progression bosses beaten, out of 17 (Wall of Flesh counted by hardmode).
-    #[schemars(range(min = 0, max = 17))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 17)))]
     pub bosses_defeated: u32,
     pub events: Events,
     pub npcs_rescued: Rescued,
@@ -93,18 +106,18 @@ pub struct World {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chests: Option<Chests>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 32_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32_000)))]
     pub signs: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub npcs: Option<Npcs>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile_entities: Option<TileEntities>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub pressure_plates: Option<u32>,
     /// Town NPC id per claimed room.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub rooms: Option<Vec<Named>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bestiary: Option<Bestiary>,
@@ -113,19 +126,21 @@ pub struct World {
     pub integrity: WorldIntegrity,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Size {
     /// The game's tile arrays hold at most 8400 x 2400.
-    #[schemars(range(min = 1, max = 8400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8400)))]
     pub width: i32,
-    #[schemars(range(min = 1, max = 2400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 2400)))]
     pub height: i32,
-    #[schemars(extend("enum" = ["small", "medium", "large", "custom"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["small", "medium", "large", "custom"])))]
     pub preset: &'static str,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SecretSeeds {
     pub drunk_world: bool,
@@ -146,7 +161,8 @@ pub struct SecretSeeds {
     pub no_spiders: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bosses {
     pub king_slime: bool,
@@ -179,7 +195,8 @@ pub struct Bosses {
     pub stardust_pillar: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Events {
     pub goblin_army: bool,
@@ -193,7 +210,8 @@ pub struct Events {
     pub old_ones_army_tier3: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Rescued {
     pub goblin_tinkerer: bool,
@@ -206,7 +224,8 @@ pub struct Rescued {
     pub tavernkeep: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TownUnlocks {
     pub bought_cat: bool,
@@ -235,16 +254,17 @@ pub struct TownUnlocks {
     pub peddlers_satchel: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Generation {
     pub shadow_orb_smashed: bool,
     /// Orbs/hearts smashed toward the next event, 0 to 2 (the third resets it).
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub shadow_orb_count: u8,
     pub spawn_meteor: bool,
     /// Demon/Crimson altars smashed.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub altars_smashed: i32,
     pub ores: Ores,
     /// Moon texture: the game rolls 0 to 8; tModLoader mods add more.
@@ -253,104 +273,114 @@ pub struct Generation {
     pub spawn: Point,
     pub dungeon: Point,
     /// Surface and cavern layer depth, in tiles.
-    #[schemars(range(min = 0, max = 2400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2400)))]
     pub surface_level: f64,
-    #[schemars(range(min = 0, max = 2400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2400)))]
     pub rock_level: f64,
     /// Extra spawn points of the team-spawns seed.
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub team_spawn_points: u32,
     pub styles: Styles,
 }
 
 /// The ore picked for each tier when the world was generated (or hardmode began).
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Ores {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["copper", "tin"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["copper", "tin"])))]
     pub copper: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["iron", "lead"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["iron", "lead"])))]
     pub iron: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["silver", "tungsten"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["silver", "tungsten"])))]
     pub silver: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["gold", "platinum"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["gold", "platinum"])))]
     pub gold: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["cobalt", "palladium"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["cobalt", "palladium"])))]
     pub cobalt: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["mythril", "orichalcum"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["mythril", "orichalcum"])))]
     pub mythril: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["adamantite", "titanium"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["adamantite", "titanium"])))]
     pub adamantite: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Point {
-    #[schemars(range(min = 0, max = 8400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8400)))]
     pub x: i32,
-    #[schemars(range(min = 0, max = 2400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2400)))]
     pub y: i32,
 }
 
 /// Background and tree style picks: cosmetic, kept raw.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Styles {
     /// Tree-style borders in tiles; the world width is a valid end marker.
-    #[schemars(length(max = 3), inner(range(min = 0, max = 8400)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 3), inner(range(min = 0, max = 8400)))
+    )]
     pub tree_x: Vec<i32>,
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub tree_styles: Vec<i32>,
-    #[schemars(length(max = 3), inner(range(min = 0, max = 8400)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 3), inner(range(min = 0, max = 8400)))
+    )]
     pub cave_back_x: Vec<i32>,
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub cave_back_styles: Vec<i32>,
     pub ice_back: i32,
     pub jungle_back: i32,
     pub hell_back: i32,
     /// Tree, corruption, jungle, snow, hallow, crimson, desert, ocean, mushroom, underworld
     /// and the three extra tree backgrounds.
-    #[schemars(length(max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 13)))]
     pub backgrounds: Vec<u8>,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub tree_tops: Vec<i32>,
 }
 
 /// Transient world state at save time: time, weather and running events.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct State {
     /// Ticks into the day (0-54,000) or night (0-32,400).
-    #[schemars(range(min = 0, max = 54_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 54_000)))]
     pub time: f64,
     pub day_time: bool,
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub moon_phase: i32,
     pub blood_moon: bool,
     pub eclipse: bool,
     pub raining: bool,
     pub rain_time: i32,
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub max_rain: f32,
     /// Ticks: positive while slime rain runs, negative while waiting for the next one.
-    #[schemars(range(min = -604_700, max = 54_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -604_700, max = 54_000)))]
     pub slime_rain_time: f64,
-    #[schemars(range(min = 0, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8)))]
     pub sundial_cooldown: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8)))]
     pub moondial_cooldown: Option<u8>,
     pub fast_forward_to_dawn: bool,
     pub fast_forward_to_dusk: bool,
     pub invasion: Invasion,
-    #[schemars(range(min = 0, max = 86_400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 86_400)))]
     pub cultist_delay: i32,
     pub pillars_active: Pillars,
     pub lunar_apocalypse: bool,
@@ -365,30 +395,32 @@ pub struct State {
     pub meteor_shower_count: i32,
     pub coin_rain: i32,
     pub cloud_background_active: i32,
-    #[schemars(range(min = 0, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 200)))]
     pub clouds: i16,
-    #[schemars(range(min = -1, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 1)))]
     pub wind_speed_target: f32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Invasion {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["none", "goblin_army", "frost_legion", "pirate_invasion", "martian_madness"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["none", "goblin_army", "frost_legion", "pirate_invasion", "martian_madness"])))]
     pub kind: Option<&'static str>,
     pub kind_id: i32,
-    #[schemars(range(min = 0, max = 15_420))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15_420)))]
     pub size: i32,
-    #[schemars(range(min = 0, max = 15_420))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15_420)))]
     pub size_start: i32,
     pub delay: i32,
     /// Front position in tiles; the world width is a valid edge value.
-    #[schemars(range(min = 0, max = 8400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8400)))]
     pub x: f64,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Pillars {
     pub solar: bool,
@@ -397,134 +429,146 @@ pub struct Pillars {
     pub stardust: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Party {
     pub manual: bool,
     pub genuine: bool,
     pub cooldown: i32,
     /// Town NPC ids celebrating.
-    #[schemars(length(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 200)))]
     pub celebrating: Vec<i32>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Sandstorm {
     pub happening: bool,
-    #[schemars(range(min = 0, max = 86_400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 86_400)))]
     pub time_left: i32,
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub severity: f32,
-    #[schemars(range(min = 0, max = 1.4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1.4)))]
     pub intended_severity: f32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LanternNight {
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub cooldown: i32,
     pub genuine: bool,
     pub manual: bool,
     pub next_night_is_genuine: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Angler {
     /// Today's quest fish, 0 to 40.
-    #[schemars(range(min = 0, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 40)))]
     pub quest: i32,
     /// Players who already turned in today's fish (names left out).
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub finished_today: u32,
 }
 
 /// `BannerSystem`: kills per banner id, the source of banners and the kill tally.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct KillTally {
     /// Banner kinds with any kill.
-    #[schemars(range(min = 0, max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 400)))]
     pub kinds_killed: u32,
     pub total_kills: i64,
-    #[schemars(length(max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 400)))]
     pub banners: Vec<BannerKills>,
     /// Banners earned but not yet claimed from the Banner Board (1.4.5+).
-    #[schemars(length(max = 400))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 400)))]
     pub claimable: Vec<BannerClaim>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BannerKills {
-    #[schemars(range(min = 0, max = 399))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 399)))]
     pub banner: u16,
     /// Name of the banner item, such as "Zombie Banner".
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 100)))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1)))]
     pub kills: i32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BannerClaim {
-    #[schemars(range(min = 0, max = 399))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 399)))]
     pub banner: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 100)))]
     pub name: Option<&'static str>,
     /// The game stops adding claimable banners at 9999.
-    #[schemars(range(min = 1, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 9999)))]
     pub count: u16,
 }
 
 /// Storage across the world's chests (names typed by players are left out).
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Chests {
-    #[schemars(range(min = 0, max = 8000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8000)))]
     pub count: u32,
-    #[schemars(range(min = 0, max = 8000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8000)))]
     pub with_items: u32,
-    #[schemars(range(min = 0, max = 8000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8000)))]
     pub named: u32,
-    #[schemars(range(min = 0, max = 1_600_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_600_000)))]
     pub item_stacks: u32,
-    #[schemars(range(min = 0, max = 15_998_400_000i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15_998_400_000i64)))]
     pub items: i64,
     /// Coin value stored in chests, in copper.
-    #[schemars(range(min = 0, max = 15_998_400_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 15_998_400_000_000_000i64))
+    )]
     pub coins_copper: i64,
     /// Every item kind stored, summed over all chests, by id.
-    #[schemars(length(max = 6195))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6195)))]
     pub contents: Vec<ItemTotal>,
     /// Stacks whose id is not a 1.4.5/1.4.6 item (the game empties them on load).
     #[serde(skip_serializing_if = "is_zero_u32")]
-    #[schemars(range(min = 0, max = 1_600_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_600_000)))]
     pub unknown_stacks: u32,
 }
 
 /// One item kind summed over the world's chests.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemTotal {
-    #[schemars(range(min = 1, max = 6195))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 6195)))]
     pub id: i32,
     /// English name from the Terraria Wiki item list.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 100)))]
     pub name: Option<&'static str>,
     /// Items of this kind, every stack added up.
-    #[schemars(range(min = 1, max = 15_998_400_000i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 15_998_400_000i64)))]
     pub count: i64,
-    #[schemars(range(min = 1, max = 1_600_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 1_600_000)))]
     pub stacks: u32,
     /// Chests holding at least one.
-    #[schemars(range(min = 1, max = 8000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8000)))]
     pub chests: u32,
 }
 
@@ -532,132 +576,146 @@ fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Npcs {
-    #[schemars(length(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 200)))]
     pub town: Vec<TownNpc>,
     /// Town NPC ids turned by Shimmer (1.4.4+).
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub shimmered: Vec<i32>,
     /// Other NPCs the world keeps: bound NPCs waiting for rescue and similar.
-    #[schemars(length(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 200)))]
     pub others: Vec<Named>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TownNpc {
     pub id: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub name: Option<&'static str>,
     /// The name the game gave this NPC.
-    #[schemars(length(max = MAX_TEXT))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub given_name: String,
     pub homeless: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variation: Option<i32>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TileEntities {
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub total: u32,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub by_kind: Vec<EntityCount>,
     /// Every entity in file order, with what it displays or how it is set.
-    #[schemars(length(max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 100_000)))]
     pub list: Vec<TileEntity>,
     /// Every entity was walked to the end of the section.
     pub complete: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TileEntity {
-    #[schemars(extend("enum" = ["training_dummy", "item_frame", "logic_sensor", "display_doll", "weapon_rack", "hat_rack", "food_platter", "teleportation_pylon", "dead_cells_display_jar", "kite_anchor", "critter_anchor"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["training_dummy", "item_frame", "logic_sensor", "display_doll", "weapon_rack", "hat_rack", "food_platter", "teleportation_pylon", "dead_cells_display_jar", "kite_anchor", "critter_anchor"])))]
     pub kind: &'static str,
     /// Top-left tile of the furniture piece.
-    #[schemars(range(min = 0, max = 8400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8400)))]
     pub x: i16,
-    #[schemars(range(min = 0, max = 2400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2400)))]
     pub y: i16,
     /// Items on display: the frame, rack or platter item, a doll's armor, accessories and
     /// mount (slots 0-8), a hat rack's two hats, or the item a kite or critter is tied with.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 9)))]
     pub items: Vec<Item>,
     /// Dyes for the items above, by the same slot.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 9)))]
     pub dyes: Vec<Item>,
     /// The item a display doll holds (1.4.5+).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<Item>,
     /// `DisplayDollPoseID` (1.4.5+): 0-3 standing poses, higher ones follow the held item.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub pose: Option<u8>,
     /// Logic sensor condition.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["none", "day", "night", "player_above", "water", "lava", "honey", "liquid"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["none", "day", "night", "player_above", "water", "lava", "honey", "liquid"])))]
     pub sensor: Option<&'static str>,
     /// Logic sensor output state.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<bool>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EntityCount {
     pub id: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = 1, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 100_000)))]
     pub count: u32,
 }
 
 /// World bestiary: kills, sightings and chats, keyed by the NPC's persistent id.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bestiary {
-    #[schemars(range(min = 0, max = 5000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5000)))]
     pub kinds_killed: u32,
     pub total_kills: i64,
-    #[schemars(range(min = 0, max = 5000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5000)))]
     pub kinds_seen: u32,
-    #[schemars(range(min = 0, max = 5000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5000)))]
     pub kinds_chatted: u32,
-    #[schemars(length(max = 5000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5000)))]
     pub kills: Vec<BestiaryKills>,
-    #[schemars(length(max = 5000), inner(length(min = 1, max = 100)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 5000), inner(length(min = 1, max = 100)))
+    )]
     pub seen: Vec<String>,
-    #[schemars(length(max = 5000), inner(length(min = 1, max = 100)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 5000), inner(length(min = 1, max = 100)))
+    )]
     pub chatted: Vec<String>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BestiaryKills {
-    #[schemars(length(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 100)))]
     pub npc: String,
     /// The game caps each count at 999,999,999.
-    #[schemars(range(min = 0, max = 999_999_999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 999_999_999)))]
     pub kills: i32,
 }
 
 /// Journey Mode powers saved with the world.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CreativePowers {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_frozen: Option<bool>,
     /// Time speed slider, 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub time_speed: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rain_frozen: Option<bool>,
@@ -665,23 +723,24 @@ pub struct CreativePowers {
     pub wind_frozen: Option<bool>,
     /// Enemy difficulty slider, 0 to 1 (0.33 is the world's own mode).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub difficulty: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub biome_spread_frozen: Option<bool>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WorldIntegrity {
     /// The footer repeats the header's name and id, as the game checks on load.
     pub footer_valid: bool,
     /// Every section read ended exactly at the next section's offset.
     pub sections_aligned: bool,
-    #[schemars(range(min = 0, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32)))]
     pub section_count: u32,
     /// Header bytes after the last known field (a newer release or an edited file).
-    #[schemars(range(min = 0, max = 16_777_216))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16_777_216)))]
     pub unknown_header_bytes: u32,
     /// The whole file was available (very large worlds are read only in part).
     pub whole_file: bool,

@@ -10,58 +10,66 @@ use super::loadout::{clothing_name, clothing_slot_name, weapon_display_name};
 use super::vehicles::{Vehicle, model_name, paint_name};
 use super::{CHARACTER_IDS, Slot};
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct VehicleName {
     pub model: u32,
-    #[schemars(length(min = 1, max = 48))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 48)))]
     pub name: String,
-    #[schemars(length(min = 1, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 32)))]
     pub class: String,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PaintName {
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub index: u32,
-    #[schemars(length(min = 1, max = 48))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 48)))]
     pub name: String,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ClothingName {
-    #[schemars(regex(pattern = r"^(michael|franklin|trevor)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(michael|franklin|trevor)$"))
+    )]
     pub character: String,
     /// Ped component (`torso`...) or `prop`.
-    #[schemars(regex(pattern = r"^[a-z0-9_]{3,24}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{3,24}$")))]
     pub slot: String,
-    #[schemars(range(min = 0, max = 2047))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2047)))]
     pub item: u32,
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: String,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WeaponName {
-    #[schemars(regex(pattern = r"^[a-z0-9_]{2,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{2,32}$")))]
     pub id: String,
-    #[schemars(length(min = 1, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 32)))]
     pub name: String,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub vehicles: Vec<VehicleName>,
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub paints: Vec<PaintName>,
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub clothing: Vec<ClothingName>,
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub weapons: Vec<WeaponName>,
 }
 

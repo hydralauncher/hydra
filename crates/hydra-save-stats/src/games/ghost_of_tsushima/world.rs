@@ -54,7 +54,8 @@ const UPGRADE_GROUPS: [(&str, u64, usize); 10] = [
 ];
 
 /// One collectible type: which of the game's items this run has collected.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     pub collected: u32,
@@ -66,87 +67,93 @@ pub struct Collection {
 }
 
 /// The collectibles the game's Collections menu counts, from the world state.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collections {
     /// Sashimono banners (80).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 80}, "collected": {"type": "integer", "maximum": 80}, "found": {"type": "array", "minItems": 1, "maxItems": 80, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 80}}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 80}, "collected": {"type": "integer", "maximum": 80}, "found": {"type": "array", "minItems": 1, "maxItems": 80, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 80}}}}])))]
     pub sashimono_banners: Option<Collection>,
     /// Mongol artifacts (50).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 50}, "collected": {"type": "integer", "maximum": 50}, "found": {"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 50}}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 50}, "collected": {"type": "integer", "maximum": 50}, "found": {"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 50}}}}])))]
     pub mongol_artifacts: Option<Collection>,
     /// Records (40).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 40}, "collected": {"type": "integer", "maximum": 40}, "found": {"type": "array", "minItems": 1, "maxItems": 40, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 40}}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 40}, "collected": {"type": "integer", "maximum": 40}, "found": {"type": "array", "minItems": 1, "maxItems": 40, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 40}}}}])))]
     pub records: Option<Collection>,
     /// Singing crickets (20).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 20}, "collected": {"type": "integer", "maximum": 20}, "found": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 20}}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"total": {"type": "integer", "const": 20}, "collected": {"type": "integer", "maximum": 20}, "found": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 20}}}}])))]
     pub singing_crickets: Option<Collection>,
 }
 
 /// Ownership of one item with an upgrade track in the world state.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GearOwnership {
     /// Gear table id.
-    #[schemars(regex(
-        pattern = r"^(ChestTraveler|ChestSamurai|ChestArcher|ChestKensei|ChestGosaku|ChestSakai|ChestRonin|ChestNinja|ChestMonkey|Longbow)$"
-    ))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(
+            pattern = r"^(ChestTraveler|ChestSamurai|ChestArcher|ChestKensei|ChestGosaku|ChestSakai|ChestRonin|ChestNinja|ChestMonkey|Longbow)$"
+        ))
+    )]
     pub id: String,
     /// The first upgrade node is unlocked or bought.
     pub owned: bool,
     /// Upgrade nodes completed; they always complete in order. Not the same
     /// number as the gear table's `level` (the longbow's row stays at 0).
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub upgrades_bought: u32,
 }
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WorldState {
     pub version: u32,
     /// Nodes in the table, root included (fixed per game version: 14,207).
-    #[schemars(range(min = 1, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 14207)))]
     pub nodes: u32,
     /// State 0: not started or locked (best guess).
-    #[schemars(range(min = 0, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14207)))]
     pub not_started: u32,
     /// State 1: available or in progress (best guess).
-    #[schemars(range(min = 0, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14207)))]
     pub active: u32,
     /// State 2: completed. Grows with progress.
-    #[schemars(range(min = 0, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14207)))]
     pub completed: u32,
     /// State 255: never used by the run (constant 176 in the corpus).
-    #[schemars(range(min = 0, max = 176))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 176)))]
     pub unused: u32,
     /// Any other state byte.
-    #[schemars(range(min = 0, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14207)))]
     pub other_state: u32,
     /// Completed nodes by depth: depth 1 are top-level nodes, depth 2 and 3
     /// their children.
-    #[schemars(range(min = 0, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14207)))]
     pub completed_depth1: u32,
-    #[schemars(range(min = 0, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14207)))]
     pub completed_depth2: u32,
-    #[schemars(range(min = 0, max = 14207))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14207)))]
     pub completed_depth3: u32,
     /// Highest completion sequence number stored on a completed node; the
     /// game bumps it on every completion, including repeats.
-    #[schemars(range(min = 0, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65535)))]
     pub completion_sequence: u32,
     /// Entries in the node name table (11,222 = every node and group id).
-    #[schemars(range(min = 0, max = 11222))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 11222)))]
     pub name_table_size: u32,
     /// `(u32 node id, u32 value)` pairs after the name table; small node ids
     /// with small values, likely tracked or pinned tales.
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub tracked_nodes: u32,
     /// `(u64, u64)` hash pairs after that (15 in every save seen).
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub hash_pairs: u32,
 }
 

@@ -52,13 +52,14 @@ const GAME_CLASSES: &[&str] = &[
     "bus_job_log_entry",
 ];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Save {
     /// The save folder's name (`1`, `autosave`, `autosave_drive_3`, `multiplayer_backup`).
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub slot: String,
-    #[schemars(extend("enum" = ["manual", "autosave", "autosave_drive", "autosave_job", "multiplayer_backup", "quicksave", "other"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["manual", "autosave", "autosave_drive", "autosave_job", "multiplayer_backup", "quicksave", "other"])))]
     pub kind: &'static str,
     /// The profile's newest save: the one with the lists in `detail`.
     pub latest: bool,
@@ -71,28 +72,32 @@ pub struct Save {
 }
 
 /// `info.sii`.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveInfo {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// The name the player gave the save; autosaves have none.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub name: Option<String>,
     /// `file_time`: when the game wrote the save, Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295i64)))]
     pub saved_at: Option<i64>,
     /// Save format version (62 to 105 in the corpus; 105 is game 1.62).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub format_version: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub info_version: Option<u32>,
     /// `time`: the in-game clock, minutes since the career began.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -102,7 +107,7 @@ pub struct SaveInfo {
     pub experience: Option<u64>,
     /// `info_money_account`, the same as `game.money`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1_000_000_000_000i64, max = 1_000_000_000_000i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1_000_000_000_000i64, max = 1_000_000_000_000i64)))]
     pub money: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub visited_cities: Option<u32>,
@@ -112,46 +117,48 @@ pub struct SaveInfo {
     pub unlocked_recruitments: Option<u32>,
     /// `info_explored_ratio`: share of the road network driven.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub explored_percent: Option<f64>,
     /// DLC and mods the save needs (`dependencies[]`), kept once per profile in
     /// `dependencySets`; this is the index of this save's set.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub dependency_set: Option<u32>,
     #[serde(skip)]
     pub dependencies: Vec<Dependency>,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub dlc_count: u32,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub mod_count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Dependency {
     /// `dlc` (owned map or truck DLC), `rdlc` (a DLC given away, such as Rocket League), `mod`.
-    #[schemars(extend("enum" = ["dlc", "rdlc", "mod", "other"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["dlc", "rdlc", "mod", "other"])))]
     pub kind: &'static str,
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub name: Option<String>,
 }
 
 /// How `game.sii` was stored.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FileFormat {
     /// `ScsC` (AES-256-CBC and zlib), how the game writes saves. Save editors usually write
     /// plain text instead.
     pub encrypted: bool,
-    #[schemars(extend("enum" = ["binary", "text"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["binary", "text"])))]
     pub encoding: &'static str,
     /// BSII format version, 1 to 3.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 3)))]
     pub binary_version: Option<u32>,
     /// PKCS#7 padding well formed after decryption (always true when not encrypted).
     pub padding_valid: bool,
@@ -160,40 +167,44 @@ pub struct FileFormat {
 }
 
 /// `game.sii`: the economy's state and counters.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GameState {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     pub format: FileFormat,
     /// `bank.money_account`. Sanity bound: one trillion either way. A full fleet (every garage
     /// large, five hired trucks each) earning all day for 10,000 hours of play stays far below.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1_000_000_000_000i64, max = 1_000_000_000_000i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1_000_000_000_000i64, max = 1_000_000_000_000i64)))]
     pub money: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bank: Option<Bank>,
     /// Truck XP (`experience_points`).
     pub experience: u32,
-    #[schemars(range(min = 0, max = 631_628))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 631_628)))]
     pub level: u32,
     /// XP earned into the current level.
-    #[schemars(range(min = 0, max = 6800))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6800)))]
     pub level_progress_xp: u32,
     pub skills: Skills,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub coach: Option<CoachCareer>,
     /// The headquarters' city token.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub hq_city: Option<String>,
     /// `game_time`: the in-game clock, minutes since the career began.
     pub in_game_minute: u32,
     /// `game_time` / 1440.
-    #[schemars(range(min = 0, max = 2_982_616))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_982_616)))]
     pub game_day: u32,
     /// Real time played, from `total_real_time` (older saves) or `total_real_times_by_mode[]`.
     pub real_time_seconds: u64,
@@ -218,13 +229,14 @@ pub struct GameState {
     pub player: Option<PlayerState>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bank {
     /// The most the bank lends (`loan_limit`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loan_limit: Option<i64>,
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub loans: u32,
     /// Sum of what is still owed on the loans.
     pub loan_balance: i64,
@@ -234,36 +246,38 @@ pub struct Bank {
 }
 
 /// Truck skills: each 0 to 6 (`max_rank` in `def/skill_data.sii`); ADR is a set of six classes.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Skills {
     /// ADR classes as a bit set, one bit per class.
-    #[schemars(range(min = 0, max = 63))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 63)))]
     pub adr: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub adr_classes: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub long_distance: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub high_value_cargo: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub fragile_cargo: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub just_in_time: u32,
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub ecodriving: u32,
     /// Skill points spent: one per ADR class and per skill rank. The game gives one per level.
-    #[schemars(range(min = 0, max = 36))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 36)))]
     pub points_spent: u32,
 }
 
 /// The coach career (Coaches update): its own XP, skills (0 to 3 each) and totals. Older saves
 /// only have the totals.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CoachCareer {
     pub experience: u32,
-    #[schemars(range(min = 0, max = 631_628))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 631_628)))]
     pub level: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skills: Option<CoachSkills>,
@@ -287,26 +301,28 @@ pub struct CoachCareer {
 
 /// In game: Longer Duties, Demanding Timetables, Premium Service, Cushioned Journey, Passenger
 /// Favourite and Ecodriving.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CoachSkills {
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub long_duty: u32,
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub tight_schedule: u32,
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub satisfaction_decrease: u32,
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub low_acceleration: u32,
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub satisfaction_increase: u32,
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub ecodriving: u32,
 }
 
 /// `total_*_by_mode[]`: truck, coach, then the third mode (the save's vehicle modes are truck,
 /// bus and car). Durations in seconds.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ByMode {
     pub truck_distance_km: u32,
@@ -320,7 +336,8 @@ pub struct ByMode {
     pub car_in_game_time_seconds: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Counters {
     pub service_visits: u32,
@@ -337,7 +354,8 @@ pub struct Counters {
 }
 
 /// Distance records in km: the current run and the best (`*_counter`, `*_max`).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Streaks {
     pub clean_km: u32,
@@ -348,16 +366,17 @@ pub struct Streaks {
     pub no_violation_best_km: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MapProgress {
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub visited_cities: u32,
     /// Sum of `visited_cities_count[]`.
     pub city_visits: u64,
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub unlocked_dealers: u32,
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub unlocked_recruitments: u32,
     /// `discovered_items[]`: map road items driven over.
     pub discovered_road_items: u32,
@@ -377,7 +396,8 @@ pub struct MapProgress {
     pub ferry_trips: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Fleet {
     pub tiny_garages: u32,
@@ -386,18 +406,19 @@ pub struct Fleet {
     /// Owned garages with a status this reader does not know.
     pub other_garages: u32,
     pub truck_slots: u32,
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub trucks: u32,
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub trailers: u32,
     /// Hired drivers (`driver_ai` among the player's drivers).
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub hired_drivers: u32,
     /// Coaches owned (Coaches update).
     pub coaches: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Deliveries {
     /// Jobs finished, as the delivery log counts them (`cached_jobs_count`).
@@ -418,18 +439,20 @@ pub struct Deliveries {
 }
 
 /// `game_progress`: the totals the game keeps for achievements.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TransportProgress {
     pub all: TransportTotals,
     pub undamaged: TransportTotals,
     pub clean: TransportTotals,
     /// `owned_trucks[]`: truck models ever owned.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub owned_truck_models: Vec<String>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TransportTotals {
     pub distance_km: u32,
@@ -442,25 +465,28 @@ pub struct TransportTotals {
     pub docks: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Fines {
     pub count: u64,
     pub amount: i64,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub by_kind: Vec<FineKind>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FineKind {
-    #[schemars(extend("enum" = ["crash", "avoid_sleeping", "wrong_way", "speeding_camera", "no_lights", "red_signal", "speeding", "avoid_weighing", "illegal_trailer", "avoid_inspection", "illegal_border_crossing", "hard_shoulder_violation", "damaged_vehicle_usage", "generic", "unknown"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["crash", "avoid_sleeping", "wrong_way", "speeding_camera", "no_lights", "red_signal", "speeding", "avoid_weighing", "illegal_trailer", "avoid_inspection", "illegal_border_crossing", "hard_shoulder_violation", "damaged_vehicle_usage", "generic", "unknown"])))]
     pub kind: &'static str,
     pub count: u64,
     pub amount: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerState {
     /// Minutes driven since the last sleep, here in seconds.
@@ -478,67 +504,70 @@ pub struct PlayerState {
 }
 
 /// The lists, for the newest save only.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Detail {
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub visited_cities: Vec<CityVisits>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub unlocked_dealers: Vec<String>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub unlocked_recruitments: Vec<String>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub cargo_types: Vec<String>,
     /// Owned garages.
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub garages: Vec<Garage>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub trucks: Vec<Truck>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub trailers: Vec<Trailer>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub drivers: Vec<Driver>,
     /// The delivery log, oldest first.
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub deliveries: Vec<Delivery>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub ferries: Vec<Ferry>,
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub offences: Vec<Offence>,
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub loans: Vec<Loan>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_job: Option<Job>,
     /// Depots delivered to, as `game_progress` tracks them for achievements (`docks[]` and
     /// `count_per_dock[]` of the all, undamaged and clean totals). `count_per_dock` was 1 for
     /// every corpus entry, so read it as "delivered here", not a lifetime count.
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub delivered_depots: Vec<DepotDeliveries>,
     /// Depots found on the map (`company.discovered`).
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub discovered_depots: Vec<Depot>,
     /// Bus stops found on the map (`bus_stop.discovered`), as `city` or `city.stop`.
-    #[schemars(length(max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 50_000)))]
     pub discovered_bus_stops: Vec<String>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Depot {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub company: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub city: Option<String>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DepotDeliveries {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub company: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub city: Option<String>,
     /// `count_per_dock` of the all-deliveries total.
     pub count: u32,
@@ -548,20 +577,22 @@ pub struct DepotDeliveries {
     pub clean: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CityVisits {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub city: String,
     pub visits: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Garage {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub city: String,
-    #[schemars(extend("enum" = ["tiny", "small", "large", "unknown"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["tiny", "small", "large", "unknown"])))]
     pub size: &'static str,
     pub status: u32,
     pub slots: u32,
@@ -573,7 +604,8 @@ pub struct Garage {
 }
 
 /// A profit log (`profit_log`): totals over the entries it keeps, and the entries.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Earnings {
     pub revenue: i64,
@@ -585,11 +617,12 @@ pub struct Earnings {
     pub cargoes: i64,
     /// `stats_data[]` in file order (oldest first; the newest is today). An entry is a job or a
     /// stretch of driving, stamped with its in-game day, so a day can have several.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub entries: Vec<ProfitEntry>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ProfitEntry {
     /// `timestamp_day`: in-game day number.
@@ -604,90 +637,94 @@ pub struct ProfitEntry {
     pub cargoes: u32,
     /// The job's cargo and route, when the entry is a job.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub cargo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub source_company: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub source_city: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub target_company: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub target_city: Option<String>,
 }
 
 /// How a truck or owned trailer is built: one id per part, the file name of the part's
 /// definition (`/def/vehicle/truck/<model>/engine/d13k500.sii` gives `d13k500`). The ids are the
 /// game's own; many engine ids carry the power (`d13k500`: 500 hp).
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct VehicleConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub engine: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub transmission: Option<String>,
     /// Axle layout for trucks (`6x2`), the frame for trailers.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub chassis: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub cabin: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub interior: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub head_lights: Option<String>,
     /// Other main parts (a trailer's body, ...), by the folder they sit in.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub parts: Vec<Part>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paint_job: Option<PaintJob>,
     /// Tyres, rims, hubs, nuts and covers (`f_tire`, `r_disc`, ...).
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub wheels: Vec<Part>,
     /// Tuning add-ons (`accessory/<group>/<id>`, badges); the text of a name plate is left out.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub addons: Vec<Addon>,
     /// Sum of the parts' `refund`: what the game pays back for them on a sale.
     pub refund_total: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Part {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub slot: String,
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub id: String,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Addon {
     /// The definition folder below the model (`accessory/f_grill`, `badge`).
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub group: String,
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub id: String,
     /// `slot_name`: where on the vehicle it sits.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub slot: Option<String>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PaintJob {
     /// `color0`..`color3` are the plain colours; other ids are paint designs.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_color: Option<Color>,
@@ -705,19 +742,21 @@ pub struct PaintJob {
 }
 
 /// A colour as the game stores it: linear RGB, each 0 to 1.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Color {
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub r: f64,
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub g: f64,
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub b: f64,
 }
 
 /// The trip computer: distance, time and fuel since its last reset.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Trip {
     pub distance_km: u32,
@@ -725,25 +764,26 @@ pub struct Trip {
     pub fuel_litres: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Truck {
     /// `brand.model` from the vehicle's `data.sii` accessory (`volvo.fh16_2012`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub model: Option<String>,
     /// The licence plate's country token (the plate text is left out).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub plate_country: Option<String>,
     pub odometer_km: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub fuel_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wear: Option<Wear>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub garage_city: Option<String>,
     /// The player drives it.
     pub player: bool,
@@ -763,54 +803,56 @@ pub struct Truck {
     pub purchased_at_game_minute: Option<u32>,
     /// `license_plate_type` (raw token).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub plate_type: Option<String>,
 }
 
 /// Wear in percent (0 new, 100 worn out); `unfixable` is what a garage cannot repair.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Wear {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub engine: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub transmission: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub cabin: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub body: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub chassis: Option<f64>,
     /// The most worn wheel.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub wheels: Option<f64>,
     /// The most worn part, unfixable wear included.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub unfixable: Option<f64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Trailer {
     /// `brand.model` of an owned trailer (`scs.box`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub body_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32)))]
     pub axles: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub chain_type: Option<String>,
     pub odometer_km: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -832,23 +874,24 @@ pub struct Trailer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cargo_mass_kg: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub cargo_damage_percent: Option<f64>,
     /// `is_private`.
     pub private: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Driver {
     /// The game's driver id (`driver.245`); names come from the game's data.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub hometown: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub current_city: Option<String>,
     pub experience: u32,
     pub skills: Skills,
@@ -860,7 +903,8 @@ pub struct Driver {
     pub earnings: Option<Earnings>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Delivery {
     /// `params[0]`: in-game minute it ended.
@@ -868,86 +912,90 @@ pub struct Delivery {
     /// `params[15]`.
     pub started_at_game_minute: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub source_company: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub source_city: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub target_company: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub target_city: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub cargo: Option<String>,
     pub xp: i64,
     pub income: i64,
     pub distance_km: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub cargo_damage_percent: Option<f64>,
     /// `brand.model` of the truck used.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub truck: Option<String>,
-    #[schemars(extend("enum" = ["quick_job", "freight_market", "external_contract", "free_roam", "special_transport", "other"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["quick_job", "freight_market", "external_contract", "free_roam", "special_transport", "other"])))]
     pub kind: &'static str,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Ferry {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub port: String,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub connection: String,
     pub uses: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_visit_game_minute: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Offence {
     pub game_minute: u32,
-    #[schemars(extend("enum" = ["crash", "avoid_sleeping", "wrong_way", "speeding_camera", "no_lights", "red_signal", "speeding", "avoid_weighing", "illegal_trailer", "avoid_inspection", "illegal_border_crossing", "hard_shoulder_violation", "damaged_vehicle_usage", "generic", "unknown"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["crash", "avoid_sleeping", "wrong_way", "speeding_camera", "no_lights", "red_signal", "speeding", "avoid_weighing", "illegal_trailer", "avoid_inspection", "illegal_border_crossing", "hard_shoulder_violation", "damaged_vehicle_usage", "generic", "unknown"])))]
     pub kind: &'static str,
     pub fine: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Loan {
     /// Still owed.
     pub amount: i64,
     pub original_amount: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub interest_rate_percent: Option<f64>,
     /// `duration` (raw; 5 and 10 in the corpus).
     pub duration: u32,
     pub taken_at_game_minute: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub cargo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub source_company: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub source_city: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub target_company: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub target_city: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planned_distance_km: Option<u32>,

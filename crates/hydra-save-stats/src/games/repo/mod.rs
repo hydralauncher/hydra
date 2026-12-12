@@ -46,6 +46,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["3241660"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -150,286 +151,312 @@ const KNOWN_TOP_KEYS: [&str; 7] = [
     "saveVersion",
 ];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One entry per run (save folder), in folder-name order, so oldest first.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub saves: Vec<RunSave>,
     pub profile: Profile,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RunSave {
     /// The file read: `<folder>/<folder>.es3`, or the newest backup when that is missing or
     /// unreadable.
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     pub from_backup: bool,
     /// When the run was created, from the folder name (the player's local time).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"))
+    )]
     pub created_at: Option<String>,
     /// `dateAndTime`: the day of the last save, local time.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}$")))]
     pub save_date: Option<String>,
     /// `saveVersion`, 1 in current builds; absent in older ones.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub save_version: Option<i64>,
     /// The name the team gave the run (the game shows it in the save list).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 100)))]
     pub team_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_name_changed: Option<bool>,
     /// `timePlayed`: seconds spent in levels, shop and lobby (menus excluded), floored.
-    #[schemars(range(min = 0, max = 315_360_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 315_360_000)))]
     pub time_played_seconds: i64,
     pub run: Run,
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub players: Vec<Player>,
     /// Items with any purchase, ownership or price state, in save order.
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub items: Vec<ItemStock>,
     /// Physical items the team owns (`item`, keys `<id>/<n>`), in save order.
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub item_instances: Vec<ItemInstance>,
     pub totals: Totals,
     /// Backup files in the folder (`_BACKUP<n>`), all of them, read or not.
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub backups: u32,
     /// The run over time: the newest backups in order, then the main file.
-    #[schemars(length(max = 129))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 129)))]
     pub history: Vec<HistoryEntry>,
     pub format: SaveFormat,
     pub checks: Checks,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
     /// `runStats.level`: levels completed this run; the game shows this + 1 as the level.
     /// Runs have no last level.
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub levels_completed: i64,
     /// `currency`: money to spend, in thousands of dollars ($K, as the shop shows it).
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub currency_k: i64,
     /// `totalHaul`: $K extracted over the whole run.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub total_haul_k: i64,
     /// `lives`, 3 at the start of a run.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub lives: Option<i64>,
     /// `chargingStationCharge`: power crystals in the truck's charging station (max 10).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub charging_station_crystals: Option<i64>,
     /// `chargingStationChargeTotal`: charge left in the station, 0-100.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub charging_station_charge: Option<i64>,
     /// `save level`: where loading the save resumes (`RunManager.SaveLevel`): 1 the shop, 0 the
     /// next level (older builds name 0 `Lobby`), 2 the lobby (newer builds).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["level", "shop", "lobby", "unknown"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["level", "shop", "lobby", "unknown"])))]
     pub resume_at: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648i64, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648i64, max = 2_147_483_647)))]
     pub resume_at_raw: Option<i64>,
     /// `runStats` keys this parser does not know, raw.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub other_stats: Vec<NamedValue>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     /// Position in the save: `playerNames` order (join order), then ids found only in other
     /// dictionaries.
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub index: u32,
     /// The save holds a name for this player (the name itself is never output).
     pub named: bool,
     /// `playerHealth`: health when the save was written.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 200_100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 200_100)))]
     pub health: Option<i64>,
     /// 100 plus 20 per health upgrade.
-    #[schemars(range(min = 100, max = 200_100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 100, max = 200_100)))]
     pub max_health: i64,
     /// `playerHasCrown`: won the last arena.
     pub has_crown: bool,
     /// `playerColor`: body colour index (-1 not picked). Current builds do not save it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 255)))]
     pub color: Option<i64>,
     /// `playerInventorySpot1`..`3`: the three carry slots. Current builds do not save them;
     /// present only when the save has at least one of the dictionaries.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub inventory: Option<Vec<InventorySlot>>,
     pub upgrades: Upgrades,
     /// Sum of the upgrade levels above.
-    #[schemars(range(min = 0, max = 130_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 130_000)))]
     pub upgrade_levels: i64,
     /// Non-zero values from per-player dictionaries the game does not write (mods).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub modded_upgrades: Vec<NamedValue>,
 }
 
 /// One carry slot.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct InventorySlot {
-    #[schemars(range(min = 1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 3)))]
     pub slot: u32,
     pub empty: bool,
     /// The game stores the item's name hashed (.NET `string.GetHashCode`), not the name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648i64, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648i64, max = 2_147_483_647)))]
     pub item_hash: Option<i64>,
 }
 
 /// Upgrade levels, one per `playerUpgrade*` dictionary. The game has no cap; 10000 is a
 /// sanity bound far beyond any run.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Upgrades {
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub health: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub stamina: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub extra_jump: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub tumble_launch: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub range: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub strength: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub throw: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub sprint_speed: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub crouch_rest: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub tumble_wings: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub tumble_climb: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub death_head_battery: i64,
     /// The shop sells this upgrade once per run.
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub map_player_count: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemStock {
     /// The game's item id (`Item Gun Handgun`).
-    #[schemars(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    )]
     pub id: String,
     /// In-game name when the item is in the vanilla catalog.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["gun", "melee", "grenade", "mine", "drone", "staff", "heal", "gear", "vehicle", "upgrade"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["gun", "melee", "grenade", "mine", "drone", "staff", "heal", "gear", "vehicle", "upgrade"])))]
     pub category: Option<&'static str>,
     /// `itemsPurchased`: bought and not used up (in the truck or carried).
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub owned: i64,
     /// `itemsPurchasedTotal`: bought over the whole run.
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub purchased_total: i64,
     /// `itemsUpgradesPurchased`: purchases that raise the price of an upgrade item.
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub upgrades_purchased: i64,
     /// `itemBatteryUpgrades`.
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub battery_upgrades: i64,
     /// Physical copies in `item`.
-    #[schemars(range(min = 0, max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2048)))]
     pub instances: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemInstance {
-    #[schemars(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    )]
     pub id: String,
     /// The `<n>` of `<id>/<n>`: numbers grow with every copy bought.
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub number: i64,
     /// The value stored in `item`: the item's position in the game's item list (-1 unknown).
-    #[schemars(range(min = -1, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 100_000)))]
     pub type_index: i64,
     /// `itemStatBattery`, 0-100; absent means full (the game drops the entry on recharge).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub battery: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Totals {
-    #[schemars(range(min = 0, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 256)))]
     pub players: u32,
     /// Sum of `itemsPurchased`.
-    #[schemars(range(min = 0, max = 2_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_000_000)))]
     pub items_owned: i64,
     /// Sum of `itemsPurchasedTotal`: everything bought this run.
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub items_purchased: i64,
     /// Upgrade items bought this run (`itemsPurchasedTotal` of the vanilla upgrade items).
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub upgrades_purchased: i64,
     /// Sum of every player's upgrade levels.
-    #[schemars(range(min = 0, max = 33_280_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 33_280_000)))]
     pub player_upgrade_levels: i64,
-    #[schemars(range(min = 0, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 256)))]
     pub crown_holders: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntry {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The `_BACKUP<n>` number; absent for the main file, which is the newest.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000_000)))]
     pub backup: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}$")))]
     pub save_date: Option<String>,
-    #[schemars(range(min = 0, max = 315_360_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 315_360_000)))]
     pub time_played_seconds: i64,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub levels_completed: i64,
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub currency_k: i64,
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub total_haul_k: i64,
-    #[schemars(range(min = 0, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 256)))]
     pub players: u32,
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub items_purchased: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveFormat {
     /// The game always encrypts run saves; a plain one was written by something else.
@@ -439,26 +466,33 @@ pub struct SaveFormat {
     /// re-serialize the JSON lose it.
     pub easy_save_layout: bool,
     /// Dictionaries the game does not write, from mods.
-    #[schemars(
-        length(max = 256),
-        inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(
+            length(max = 256),
+            inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+        )
     )]
     pub unknown_dictionaries: Vec<String>,
     /// Top-level keys the game does not write.
-    #[schemars(
-        length(max = 256),
-        inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(
+            length(max = 256),
+            inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+        )
     )]
     pub unknown_keys: Vec<String>,
     /// Mod items or mod dictionaries are present.
     pub modded: bool,
     /// Files of this run that could not be decoded.
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub unreadable_files: u32,
 }
 
 /// Invariants a save written by the unmodded game keeps; false means edited or modded.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Checks {
     /// For each upgrade item: the players' levels plus unused copies equal the copies bought.
@@ -478,7 +512,8 @@ pub struct Checks {
     pub history_monotonic: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -490,113 +525,124 @@ pub struct Profile {
 }
 
 /// `MetaSave.es3`: cosmetics, shared by every run on this account.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Cosmetics {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// `MetaSave.es3` was missing or unreadable and a backup was read.
     pub from_backup: bool,
     pub encrypted: bool,
     pub easy_save_layout: bool,
     /// `cosmeticUnlocks`: owned cosmetics in file order (unlock order), named.
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub unlocked: Vec<CosmeticRef>,
-    #[schemars(range(min = 0, max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2048)))]
     pub unlocked_count: u32,
     /// Owned share of the 557 cosmetics of the current game, 0-100.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub collection_percent: f64,
     pub unlocked_by_rarity: RarityCounts,
     pub unlocked_by_category: CategoryCounts,
     /// `cosmeticHistory`: ids already seen in the cosmetics menu (no "new" badge); a subset of
     /// `unlocked`, where the names are.
-    #[schemars(length(max = 2048), inner(range(min = 0, max = 100_000)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 2048), inner(range(min = 0, max = 100_000)))
+    )]
     pub history: Vec<i64>,
     /// `cosmeticEquipped`: what the player wears now.
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub equipped: Vec<CosmeticRef>,
     /// `cosmeticTokens`: unspent cosmetic machine tokens, by rarity.
     pub tokens: RarityCounts,
     /// `colorsEquipped`: palette colour per cosmetic type, in `SemiFunc.CosmeticType` order.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub colors_equipped: Vec<TypeColor>,
     /// Saved outfits (non-empty `cosmeticPresets` / `colorPresets` slots).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub presets: Vec<Preset>,
     /// Preset slots in the file, saved or empty.
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub preset_slots: u32,
     pub checks: CosmeticChecks,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RarityCounts {
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub common: u32,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub uncommon: u32,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub rare: u32,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub ultra_rare: u32,
     /// Ids or values outside the known table.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub unknown: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CategoryCounts {
-    #[schemars(range(min = 0, max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2048)))]
     pub arms: u32,
-    #[schemars(range(min = 0, max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2048)))]
     pub body: u32,
-    #[schemars(range(min = 0, max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2048)))]
     pub head: u32,
-    #[schemars(range(min = 0, max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2048)))]
     pub legs: u32,
-    #[schemars(range(min = 0, max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2048)))]
     pub unknown: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
-    #[schemars(range(min = 0, max = 63))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 63)))]
     pub slot: u32,
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub cosmetics: Vec<CosmeticRef>,
     /// Colours by `SemiFunc.CosmeticType` index, like `colorsEquipped`.
-    #[schemars(length(max = 64), inner(range(min = -1, max = 255)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64), inner(range(min = -1, max = 255))))]
     pub colors: Vec<i64>,
 }
 
 /// A cosmetic id with its entry in the 557-cosmetic table (absent for ids the table lacks, such
 /// as cosmetics from a newer build).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CosmeticRef {
     /// Position in `MetaManager.cosmeticAssets`.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub id: i64,
     /// In-game name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
     /// Where it is worn (`Hat`, `Armwear Left`, `Face Upper`, ...).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub slot: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["arms", "body", "head", "legs"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["arms", "body", "head", "legs"])))]
     pub area: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["common", "uncommon", "rare", "ultraRare"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["common", "uncommon", "rare", "ultraRare"])))]
     pub rarity: Option<&'static str>,
     /// The colour menu can tint it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -604,20 +650,22 @@ pub struct CosmeticRef {
 }
 
 /// One `colorsEquipped` entry.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TypeColor {
     /// `SemiFunc.CosmeticType` name; absent past the 33 known types.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 32)))]
     pub cosmetic_type: Option<&'static str>,
     /// Palette colour index (-1 none).
-    #[schemars(range(min = -1, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 255)))]
     pub color: i64,
 }
 
 /// Invariants the game keeps in `MetaSave.es3`.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CosmeticChecks {
     pub equipped_owned: bool,
@@ -630,73 +678,91 @@ pub struct CosmeticChecks {
 
 /// `MetaSaveModded.es3`, written by the REPOLib mod: mod cosmetics by asset id (`<mod>:<name>`;
 /// equipped also lists vanilla ones as `vanilla:<id>`).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ModdedCosmetics {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub unlocked: u32,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub history: u32,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub equipped: u32,
-    #[schemars(
-        length(max = 2048),
-        inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(
+            length(max = 2048),
+            inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+        )
     )]
     pub unlocked_assets: Vec<String>,
-    #[schemars(
-        length(max = 2048),
-        inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(
+            length(max = 2048),
+            inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+        )
     )]
     pub history_assets: Vec<String>,
-    #[schemars(
-        length(max = 2048),
-        inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(
+            length(max = 2048),
+            inner(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+        )
     )]
     pub equipped_assets: Vec<String>,
 }
 
 /// `SettingsData.es3`.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// `RunsPlayed`: runs started on this machine.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub runs_played: Option<i64>,
     /// `TutorialPlayed`: 1 once the tutorial was finished.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub tutorial_played: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub splash_screen_count: Option<i64>,
     /// `PlayerBodyColor`: the player's colour index.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 255)))]
     pub body_color: Option<i64>,
     /// How often each tutorial tip and cosmetics pop-up was shown (`Tutorial*`, `Popup*`).
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub tips: Vec<NamedValue>,
     /// Every other setting, raw (audio, graphics, controls, accessibility).
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub options: Vec<NamedValue>,
 }
 
 /// A raw key and its integer value.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NamedValue {
-    #[schemars(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(min = 1, max = 128), regex(pattern = r"^[^\x00-\x1f]+$"))
+    )]
     pub id: String,
-    #[schemars(range(min = -2_147_483_648i64, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648i64, max = 2_147_483_647)))]
     pub value: i64,
 }
 

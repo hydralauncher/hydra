@@ -21,189 +21,195 @@ const MAX_GROUPS: usize = 4096;
 const MAX_LISTED: usize = 4096;
 const MAX_PRODUCTS: usize = 256;
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Production {
     /// Crops by location and kind.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub crops: Vec<CropGroup>,
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub crop_total: u32,
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub giant_crops: Vec<GiantCrop>,
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub fruit_trees: Vec<FruitTree>,
     /// Wild trees (oak, maple, pine, mahogany, ...) by location and kind.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub trees: Vec<TreeGroup>,
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub fish_ponds: Vec<FishPond>,
     /// Placed big craftables (machines, scarecrows, ...), crab pots and
     /// anything holding an item, by location and kind.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub machines: Vec<MachineGroup>,
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub machine_total: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CropGroup {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub building: Option<String>,
     /// `indexOfHarvest`: the item the crop yields.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub harvest_id: Option<String>,
     /// Its English name; forage crops are named from `whichForageCrop`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub name: Option<&'static str>,
     /// `seedIndex`: the seed planted.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub seed_id: Option<String>,
-    #[schemars(range(min = 1, max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10_000_000)))]
     pub count: u32,
     /// In their last growth phase.
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub mature: u32,
     /// Mature and ready to pick today.
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub ready: u32,
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub dead: u32,
     /// In soil with fertilizer, speed-gro or retaining soil.
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub fertilized: u32,
     /// Planted in a garden pot.
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub in_pots: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GiantCrop {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub location: String,
     /// 1.6 giant crop id (`Cauliflower`, `Melon`, `Pumpkin`, ...) or the
     /// harvest item id of older saves.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile: Option<Tile>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FruitTree {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub building: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile: Option<Tile>,
     /// `treeId` (the sapling id) in 1.6, the `treeType` index before.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub tree_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub sapling_name: Option<&'static str>,
     /// The fruit it bears (`fruit` items in 1.6, `indexOfFruit` before).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub fruit_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub fruit_name: Option<String>,
     /// 0 seed to 4 mature.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub growth_stage: Option<i64>,
     /// Days left to maturity; negative once mature (every 112 days past
     /// maturity raises fruit quality by one step).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub days_until_mature: Option<i64>,
     /// Fruit hanging on the tree, 0 to 3.
-    #[schemars(range(max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
     pub fruit_on_tree: u32,
     pub struck_by_lightning: bool,
     pub stump: bool,
     pub greenhouse: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TreeGroup {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub building: Option<String>,
     /// `treeType` as written.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub tree_type: String,
     /// Named kind for the base-game types 1 to 13.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["oak", "maple", "pine", "winter_tree_1", "winter_tree_2", "palm", "mushroom", "mahogany", "palm_2", "green_rain_bushy", "green_rain_leafy", "green_rain_fern", "mystic"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["oak", "maple", "pine", "winter_tree_1", "winter_tree_2", "palm", "mushroom", "mahogany", "palm_2", "green_rain_bushy", "green_rain_leafy", "green_rain_fern", "mystic"])))]
     pub kind: Option<&'static str>,
-    #[schemars(range(min = 1, max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10_000_000)))]
     pub count: u32,
     /// Fully grown (growth stage 5 or more).
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub mature: u32,
     /// With a tapper on it.
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub tapped: u32,
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub stumps: u32,
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub mossy: u32,
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub fertilized: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FishPond {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile: Option<Tile>,
     /// `fishType`; absent for an empty pond.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub fish_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub fish_name: Option<&'static str>,
     /// `currentOccupants`, up to `maxOccupants` (10 at most in the base game).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub occupants: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_occupants: Option<i64>,
     /// `lastUnlockedPopulationGate`: the last population quest passed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 2_147_483_647)))]
     pub population_gate: Option<i64>,
     /// The item the fish asked for to grow the pond, and how many (the
     /// game writes -1 when there is no request; that is left out).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub needed_item: Option<ItemStack>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub needed_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_completed: Option<bool>,
@@ -213,63 +219,65 @@ pub struct FishPond {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub golden_animal_cracker: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub days_since_spawn: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MachineGroup {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub building: Option<String>,
     /// The object's `name` (`Keg`, `Cask`, `Preserves Jar`, `Crab Pot`, ...).
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub item_id: Option<String>,
-    #[schemars(range(min = 1, max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10_000_000)))]
     pub count: u32,
     /// Processing an item.
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub working: u32,
     /// Done and waiting to be emptied (`readyForHarvest`).
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub ready: u32,
     /// What these machines hold, grouped by item, quality and ingredient.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub products: Vec<Product>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Product {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub quality: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub preserved_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub preserved_name: Option<&'static str>,
     /// Machines holding it.
-    #[schemars(range(min = 1, max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10_000_000)))]
     pub count: u32,
-    #[schemars(range(max = 10_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10_000_000)))]
     pub ready: u32,
     /// Items summed over those machines (crab pots and tappers can hold more
     /// than one).
-    #[schemars(range(max = 9_007_199_254_740_991u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 9_007_199_254_740_991u64)))]
     pub stack_total: u64,
 }
 

@@ -14,6 +14,8 @@
 //! A parser runs on the calling thread only and starts no threads, so it runs
 //! at whatever priority the caller set.
 
+#![cfg_attr(not(feature = "schemas"), allow(dead_code, unused_imports))]
+
 pub mod bytes;
 mod formats;
 mod games;
@@ -36,9 +38,11 @@ pub struct Game {
     /// Reads every file of one snapshot. `None` when no file was recognized.
     pub parse: fn(&[SaveFile]) -> Option<serde_json::Value>,
     /// JSON Schema of the document `parse` emits; hydra-api validates uploads with it.
+    #[cfg(feature = "schemas")]
     pub schema: fn() -> schemars::Schema,
 }
 
+#[cfg(feature = "schemas")]
 #[cfg_attr(not(feature = "all-games"), allow(dead_code))]
 pub(crate) fn schema_of<T: schemars::JsonSchema>() -> schemars::Schema {
     schemars::generate::SchemaSettings::default()
@@ -65,7 +69,8 @@ pub(crate) fn safe_i64(value: i64) -> Option<i64> {
 }
 
 /// The document one snapshot produces.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GameStats {
     pub game: &'static str,

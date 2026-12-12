@@ -67,18 +67,19 @@ fn paint(index: Option<i64>) -> Option<u32> {
     u32::try_from(index?).ok().filter(|index| *index <= 255)
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct VehicleMod {
-    #[schemars(regex(pattern = r"^[a-z0-9_]{2,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{2,16}$")))]
     pub part: String,
     /// Option fitted, 0 for the first one after stock; missing for on/off parts (fitted).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub option: Option<u32>,
     /// Garage cars whose kit layout is unknown: the index in the car's mod kit list.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 254))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 254)))]
     pub kit_index: Option<u32>,
 }
 
@@ -118,105 +119,121 @@ fn engine_mod(model: u32, part: usize, index: u8) -> Option<VehicleMod> {
     })
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Vehicle {
     /// Where it is kept: `garage` (safehouse), `personal_car`, `personal_bike`,
     /// `last_garaged`, `last_modded` (script copies kept per character) or `property`.
-    #[schemars(regex(pattern = r"^[a-z_]{3,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{3,16}$")))]
     pub kind: String,
     /// Safehouse garage id (`michael_house`...), for garage cars.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z_]{3,24}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{3,24}$")))]
     pub garage: Option<String>,
     /// `NameHashOfGarage` as saved, for garage cars.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub garage_hash: Option<u32>,
     /// The character the garage or record belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^(michael|franklin|trevor)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(michael|franklin|trevor)$"))
+    )]
     pub owner: Option<String>,
     /// Vehicle generator number, for property vehicles.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 63))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 63)))]
     pub index: Option<u32>,
     /// Model hash (joaat of the lower-case model id), named in `catalog.vehicles`.
     pub model: u32,
     /// Number plate text as the player set it (up to 8 characters).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 8)))]
     pub plate: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub plate_style: Option<i64>,
     /// Paint numbers, named in `catalog.paints`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub primary_colour: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub secondary_colour: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub pearl_colour: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub wheel_colour: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub interior_colour: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub dashboard_colour: Option<u32>,
     /// Tyre smoke colour, RGB.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 3, max = 3), inner(range(min = 0, max = 255)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(min = 3, max = 3), inner(range(min = 0, max = 255)))
+    )]
     pub tyre_smoke: Option<Vec<u32>>,
     /// Neon colour, RGB.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 3, max = 3), inner(range(min = 0, max = 255)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(min = 3, max = 3), inner(range(min = 0, max = 255)))
+    )]
     pub neon: Option<Vec<u32>>,
     /// Neon tubes fitted: bits 0-3 left, right, front, back (garage cars).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub neon_sides: Option<u32>,
     /// `factory`, `none`, `pure_black`, `dark_smoke`, `light_smoke`, `stock`, `limo`,
     /// `green`, or `tint_<n>` for another number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{3,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{3,16}$")))]
     pub window_tint: Option<String>,
     /// Rim type (`sport`, `muscle`...), or `type_<n>` for another number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{3,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{3,16}$")))]
     pub wheel_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 255)))]
     pub livery: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 255)))]
     pub roof_livery: Option<i64>,
     /// The model's mod kit (65,535 for none).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65535)))]
     pub mod_kit: Option<i64>,
     /// Fitted (non-stock) mods.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub mods: Vec<VehicleMod>,
     /// Script copies: extras switched on (numbers 1-12).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 16), inner(range(min = 1, max = 16)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 16), inner(range(min = 1, max = 16)))
+    )]
     pub extras: Vec<u32>,
     /// Garage cars: extras switched off (`nDisableExtras` bits 1-12).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 16), inner(range(min = 1, max = 16)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 16), inner(range(min = 1, max = 16)))
+    )]
     pub disabled_extras: Vec<u32>,
     /// Bulletproof tyres (garage cars: the tyres can't burst).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bulletproof_tyres: Option<bool>,
     /// Body health 0-1,000 (script copies).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -4000, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -4000, max = 10000)))]
     pub health: Option<f64>,
 }
 

@@ -2,6 +2,7 @@
 //! lists in `names.rs`, the counts on the public sample) with headroom for
 //! updates and DLC; see the module comment in `mod.rs`.
 
+#[cfg(feature = "schemas")]
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -10,39 +11,42 @@ const NAME: &str = r"^[A-Za-z0-9_]{1,64}$";
 /// English names (`Upgrade Components`).
 const LABEL: &str = r"^[A-Za-z0-9 &.,:'()+\-/!?]{1,64}$";
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One per save location in the snapshot (Steam Cloud folder per account,
     /// emulator folder), in snapshot order.
-    #[schemars(length(min = 1, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 16)))]
     pub save_sets: Vec<SaveSet>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveSet {
     pub location: Location,
     /// Which candidate id opened the files. The id itself is never output.
     pub key_source: KeySource,
     /// Files that passed every slice check (their tree may still be bad).
-    #[schemars(range(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 64)))]
     pub decrypted_files: u32,
     /// Every save file of the set with its container checks.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub files: Vec<FileInfo>,
     /// `data00-1.bin`: account-wide records.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system: Option<SystemSave>,
     /// `data000.bin`, `data001Slot.bin`, ..., by slot number.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub slots: Vec<Slot>,
     /// The emulator's own achievement file, when the set has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emulator_achievements: Option<EmulatorAchievements>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Location {
     SteamUserdata,
@@ -50,7 +54,8 @@ pub enum Location {
     Other,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum KeySource {
     /// The snapshot's own store user id.
@@ -63,7 +68,8 @@ pub enum KeySource {
     None,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum FileKind {
     /// `data00-1.bin`.
@@ -75,22 +81,24 @@ pub enum FileKind {
     Other,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FileInfo {
-    #[schemars(length(min = 1, max = 260))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 260)))]
     pub file: String,
     pub kind: FileKind,
     /// The slot number in the file name (`-1` for the system save).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 999)))]
     pub slot: Option<i32>,
-    #[schemars(range(min = 0, max = 67_108_864))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 67_108_864)))]
     pub size: u64,
     pub integrity: Integrity,
 }
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// `DSSS` magic, version 2, a Mandarin flavor.
@@ -102,17 +110,17 @@ pub struct Integrity {
     pub signature_valid: bool,
     /// Plain length the footer declares.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 67_108_864))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 67_108_864)))]
     pub declared_length: Option<u64>,
     pub decrypted: bool,
     /// Slices whose CityHash64 matched (all of them once decrypted).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub slices_verified: Option<u32>,
     /// Slices whose header ElGamal `c1` values are the game encoder's
     /// constant (g^20 mod p).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub slices_elgamal_valid: Option<u32>,
     /// The object tree parsed and ended exactly at the end of the body.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,7 +132,8 @@ pub struct Integrity {
     pub failure: Option<Failure>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     NotMandarin,
@@ -145,24 +154,26 @@ pub enum Failure {
 /// A hashed id: `id` is the hash the game stores, `name` the internal name
 /// when known, `label` its English name when a public table has it (only the
 /// three currencies, see `labels.rs`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IdRef {
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = NAME))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = NAME)))]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = LABEL))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = LABEL)))]
     pub label: Option<&'static str>,
 }
 
 // ----------------------------------------------------------------- system --
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SystemSave {
-    #[schemars(length(min = 1, max = 260))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 260)))]
     pub file: String,
     /// `RegionSaveData._RegionHash` (`WW` on PC).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -187,32 +198,33 @@ pub struct SystemSave {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub campaign_clears: Option<u32>,
     /// `AchievementManager._UnlockedAchievementTypeHashes`, in save order.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub achievements: Vec<IdRef>,
-    #[schemars(range(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 64)))]
     pub achievements_unlocked: u32,
     /// Achievements the game has on Steam: 35 (Steam's own achievement page,
     /// and every emulator achievement file lists the same 35). Real saves
     /// hold 33 distinct ids between them, and at most 32 each.
-    #[schemars(range(min = 35, max = 35))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 35, max = 35)))]
     pub achievements_total: u32,
     /// `ContentsManager._AcquireContentsHashes`: DLC the game has taken in
     /// (`DLC_0001`...).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub acquired_contents: Vec<IdRef>,
     /// `CampaignManager._PermanentAcquireContentsHashes`.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub permanent_contents: Vec<IdRef>,
 }
 
 // ------------------------------------------------------------------- slot --
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
-    #[schemars(length(min = 1, max = 260))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 260)))]
     pub file: String,
-    #[schemars(range(min = 0, max = 999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 999)))]
     pub slot: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<IdRef>,
@@ -222,7 +234,10 @@ pub struct Slot {
     /// save stores no time zone; on the public sample it equals the file's
     /// local modification time, so it may be the player's local clock.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 946_684_800_i64, max = 4_102_444_800_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 946_684_800_i64, max = 4_102_444_800_i64))
+    )]
     pub saved_at: Option<i64>,
     /// The play time the load screen shows (`_SavePlayActualTime`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -251,10 +266,10 @@ pub struct Slot {
     pub combat: Combat,
     pub currencies: Currencies,
     /// `_InventoryItems` the player holds at least one of.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub inventory: Vec<ItemStack>,
     /// `DatabaseManager` item counters, for every item with one above 0.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub items: Vec<ItemRecord>,
     /// The collectible kinds whose items are known, from the same counters.
     /// Absent when the save has no `DatabaseManager` section.
@@ -263,15 +278,16 @@ pub struct Slot {
     pub loadout: Loadout,
     /// `DatabaseManager` mission units: the training sims and the extra
     /// missions.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub missions: Vec<MissionRecord>,
     /// Missions cleared at least once.
-    #[schemars(range(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 64)))]
     pub missions_cleared: u32,
 }
 
 /// `GameClock.GameSaveData`, whole seconds.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Clock {
     /// `_GameElapsedTime`.
@@ -293,7 +309,8 @@ pub struct Clock {
 /// (Easiest, Standard, Lunatic in guides) are not mapped: which internal
 /// name each one is has not been confirmed (real saves show only `Easy` and
 /// `Normal`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
     Easy,
@@ -302,48 +319,51 @@ pub enum Difficulty {
     VeryHard,
 }
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// `ChapterManager.CurrentChapters`: the chapters running at the save.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub current_chapters: Vec<IdRef>,
     /// `ChapterManager.Datas`: every chapter and stage the save tracks
     /// (72 on the sample: `chp_m*` main chapters, `chp_s*` stages).
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub chapters: Vec<ChapterState>,
     /// `GuiManager.ReleasedAreaId`: map areas opened (`st1area00`...).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub areas_released: Vec<IdRef>,
     /// `CheckPointManager.ReleasedCheckPointHashs`.
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub checkpoints_released: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub objectives: Option<ObjectiveCounts>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ChapterState {
     pub chapter: IdRef,
     pub status: ChapterStatus,
     /// `StartedCount`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub started: i32,
     /// `ClearedCount`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub cleared: i32,
     /// Progress flags set, of `progress_flags` (`ProgressFlagDatas`).
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub progress_flags_set: u32,
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub progress_flags: u32,
 }
 
 /// `CurrentStatusHash`, by the game's name. On the sample `Start` marks the
 /// chapters in progress, `Cleared` the finished ones, and `End` every
 /// chapter not started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ChapterStatus {
     Start,
@@ -354,30 +374,32 @@ pub enum ChapterStatus {
 }
 
 /// `ObjectiveManager._Statuses` by `app.ObjectiveState`.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectiveCounts {
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub total: u32,
     /// `Wait`.
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub waiting: u32,
     /// `Process`.
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub in_progress: u32,
     /// `End`.
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub ended: u32,
     /// `Stayback`.
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub stayback: u32,
     /// `Suspend`.
-    #[schemars(range(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4096)))]
     pub suspended: u32,
 }
 
 /// `DatabaseManager` character units.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Combat {
     /// Sum of `TotalKill` over every character but the player (`Ch01000`),
@@ -389,29 +411,31 @@ pub struct Combat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deaths: Option<u32>,
     /// Characters with a kill or damage count above 0.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub characters: Vec<CharacterRecord>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CharacterRecord {
     pub character: IdRef,
     /// `TotalKill`: how many of this kind died. Each unit's kills split by
     /// weapon add up to it, and the weapons' own kill counters match. For the
     /// player (`Ch01000`) this is its deaths to enemies.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub kills: i32,
     /// `TotalDamage`: damage this kind took. Its split by weapon shows it on
     /// the sample: the player (`Ch01000`) took all of it from weapon id 0
     /// (enemy attacks), enemies from the player's weapons.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub damage_taken: i32,
 }
 
 /// The three currencies (inventory items). Absent when the item is not in
 /// the inventory list.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Currencies {
     /// `It00025`.
@@ -425,48 +449,51 @@ pub struct Currencies {
     pub pure_lunum: Option<Currency>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Currency {
     /// `_Quantity` in the inventory.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub balance: i32,
     /// `DatabaseManager` `TotalGet`. On almost every real save obtained minus
     /// spent is the balance; edited saves hold balances above it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub obtained: Option<i32>,
     /// `DatabaseManager` `TotalUse`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub spent: Option<i32>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemStack {
     pub item: IdRef,
-    #[schemars(range(min = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1)))]
     pub quantity: i32,
 }
 
 /// One `DatabaseManager` item unit. Weapons and gadgets are items, so their
 /// kills and damage are here.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRecord {
     pub item: IdRef,
     /// `TotalGet`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub obtained: i32,
     /// `TotalUse`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub used: i32,
     /// `TotalKill`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub kills: i32,
     /// `TotalDamage`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub damage_dealt: i32,
 }
 
@@ -475,7 +502,8 @@ pub struct ItemRecord {
 /// real saves. Only two of the guides' seven 100% kinds are here: the save
 /// does not tell which items or props the others (Safe Boxes, Pure Lunum
 /// pickups, Mods, Storage Expanders, Cartridge Holders) are.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collectibles {
     /// REMs (Read Earth Memories), the gifts for Diana found in the five
@@ -490,84 +518,91 @@ pub struct Collectibles {
     pub training_data: CollectibleCount,
 }
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CollectibleCount {
     /// Never above `total`.
-    #[schemars(range(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 64)))]
     pub found: u32,
     /// Absent when the kind's total is not settled.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 64)))]
     pub total: Option<u32>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Loadout {
     /// `WeaponManager._PurchaseWeapons`: every weapon and its `_Level`.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub weapons: Vec<WeaponLevel>,
     /// `InventoryManager._Gadgets`: the filled gadget slots.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub gadgets: Vec<Gadget>,
     /// `InventoryManager._EquippedItem`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub equipped_item: Option<IdRef>,
     /// `EnhanceManager` `PossessionPerkUnits`: every perk and its `_Level`.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub perks: Vec<PerkLevel>,
     /// `EquippedPassivePerkIDs`.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub passive_perks: Vec<IdRef>,
     /// `EquippedActiveSkills`.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub active_skills: Vec<ActiveSkill>,
     /// `EquippedHackingStyle`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hacking_style: Option<IdRef>,
     /// `CampaignManager._CurrentCostumeList`: what each character wears.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub costumes: Vec<CostumeWorn>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WeaponLevel {
     pub weapon: IdRef,
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub level: i32,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Gadget {
     /// `_GadgetSlotType`.
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub slot: i32,
     pub item: IdRef,
     /// `_RemainingBulletNum`.
-    #[schemars(range(min = 0, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9999)))]
     pub rounds: i32,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerkLevel {
     pub perk: IdRef,
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub level: i32,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveSkill {
     pub perk: IdRef,
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub quantity: i32,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CostumeWorn {
     pub character: IdRef,
@@ -575,47 +610,53 @@ pub struct CostumeWorn {
 }
 
 /// One `DatabaseManager` mission unit.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MissionRecord {
     pub mission: IdRef,
     /// Place in the game's mission menu (`MissionDisplayOrderArray`, the 30
     /// training sims).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 30)))]
     pub menu_position: Option<u32>,
     /// `IsExtraMission` in the game's mission data (10 missions).
     pub extra: bool,
     /// `TotalClear`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub clears: i32,
     /// `TotalFail`.
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub failures: i32,
 }
 
 // ------------------------------------------------------- emulator records --
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAchievements {
-    #[schemars(length(min = 1, max = 260))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 260)))]
     pub file: String,
-    #[schemars(range(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 64)))]
     pub earned: u32,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub entries: Vec<AchievementEntry>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AchievementEntry {
     /// The achievement's API name as the file keys it.
-    #[schemars(regex(pattern = NAME))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = NAME)))]
     pub id: String,
     pub earned: bool,
     /// Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 946_684_800_i64, max = 4_102_444_800_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 946_684_800_i64, max = 4_102_444_800_i64))
+    )]
     pub earned_at: Option<i64>,
 }

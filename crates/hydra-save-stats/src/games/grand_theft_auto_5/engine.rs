@@ -22,25 +22,27 @@ fn round(value: f64, scale: f64) -> f64 {
     (value * scale).round() / scale
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GameClock {
-    #[schemars(range(min = 0, max = 23))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 23)))]
     pub hour: u32,
-    #[schemars(range(min = 0, max = 59))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 59)))]
     pub minute: u32,
-    #[schemars(range(min = 0, max = 59))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 59)))]
     pub second: u32,
-    #[schemars(range(min = 1, max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 31)))]
     pub day: u32,
     /// 1-12 (the game stores 0-11).
-    #[schemars(range(min = 1, max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 12)))]
     pub month: u32,
-    #[schemars(range(min = 1, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 9999)))]
     pub year: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct World {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,11 +57,11 @@ pub struct World {
     pub weather_to: Option<i64>,
     /// MaximumWantedLevel: the highest wanted level allowed (5 in normal play).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub max_wanted_level: Option<i64>,
     /// Share of the 128 x 128 map fog grid the player has uncovered, percent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub map_revealed_percent: Option<f64>,
     /// moneyCheated: cash added by cheats (never seen non-zero).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -108,12 +110,16 @@ pub fn world(pso: &Pso<'_>) -> Option<World> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     /// The character in control when saved.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^(michael|franklin|trevor)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(michael|franklin|trevor)$"))
+    )]
     pub character: Option<String>,
     /// ModelHashKey: the player model hash (other values mean a non-story model).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -121,16 +127,16 @@ pub struct Player {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65535)))]
     pub max_health: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub armour: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65535)))]
     pub max_armour: Option<i64>,
     /// World position (x, y, z), metres.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 3, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 3, max = 3)))]
     pub position: Option<Vec<f64>>,
 }
 
@@ -164,36 +170,40 @@ pub fn player(pso: &Pso<'_>, script_character: Option<i64>) -> Option<Player> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct VehicleUsage {
     /// VehicleId: lower-case hash of the vehicle model name (named in `catalog.vehicles`).
     pub model: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^(michael|franklin|trevor)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(michael|franklin|trevor)$"))
+    )]
     pub character: Option<String>,
-    #[schemars(range(min = 0, max = 4294967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967)))]
     pub driven_seconds: i64,
     pub distance_meters: f64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub times_driven: i64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub times_stolen: i64,
     /// HighestSpeed, metres per second.
     pub highest_speed: f64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub spins: i64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub flips: i64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub wheelies: i64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub air_launches: i64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub large_accidents: i64,
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub peds_run_down: i64,
-    #[schemars(range(min = 0, max = 4294967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967)))]
     pub in_vehicle_seconds: i64,
 }
 

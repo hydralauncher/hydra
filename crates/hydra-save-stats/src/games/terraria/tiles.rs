@@ -36,95 +36,100 @@ pub struct Shape {
 }
 
 /// Counts over every cell of the world.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TileStats {
     /// Cells holding a block, plant or furniture piece.
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub tiles: u32,
     /// Cells with a background wall.
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub walls: u32,
     /// Cells per tile type, most common first. A furniture piece covers several cells.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub by_tile: Vec<CellCount>,
     /// Cells per wall type, most common first. Ids past 366 come from tModLoader worlds or a
     /// newer release; the vanilla game clears them on load.
-    #[schemars(length(max = 65_536))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 65_536)))]
     pub by_wall: Vec<CellCount>,
     pub liquids: Liquids,
     pub wiring: Wiring,
     pub coatings: Coatings,
     /// Hallow share of the world as the Dryad reports it, 0 to 100.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub hallow_percent: u8,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub corruption_percent: u8,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub crimson_percent: u8,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CellCount {
-    #[schemars(range(min = 0, max = 65_535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65_535)))]
     pub id: u16,
     /// Tiles carry the game's internal `TileID` name (one tile type spans many items); walls
     /// carry the English wall name. Both from the Terraria Wiki ID lists.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = 1, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_CELLS)))]
     pub count: u32,
 }
 
 /// Cells holding any amount of each liquid.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Liquids {
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub water: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub lava: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub honey: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub shimmer: u32,
 }
 
 /// Cells carrying each wire color, and actuators.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Wiring {
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub red: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub blue: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub green: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub yellow: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub actuators: u32,
 }
 
 /// Cells with paint or a coating on the block or the wall.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Coatings {
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub painted_tiles: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub painted_walls: u32,
     /// Echo Coating: the block or wall is invisible.
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub echo_tiles: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub echo_walls: u32,
     /// Illuminant Coating: the block or wall is drawn fully lit.
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub illuminant_tiles: u32,
-    #[schemars(range(min = 0, max = MAX_CELLS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_CELLS)))]
     pub illuminant_walls: u32,
 }
 

@@ -16,14 +16,16 @@
 
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Gender {
     Female,
     Male,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
     Warrior,
@@ -70,7 +72,8 @@ impl Class {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Physique {
     Average,
@@ -96,7 +99,8 @@ pub const PHYSIQUES: [Physique; 9] = [
     Physique::TinyHead,
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Gift {
     None,
@@ -122,7 +126,8 @@ pub const GIFTS: [Gift; 9] = [
     Gift::OldWitchsRing,
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Covenant {
     None,
@@ -151,7 +156,8 @@ pub const COVENANTS: [Covenant; 10] = [
 ];
 
 /// The map an `mAA_BB` id belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Area {
     Depths,
@@ -199,7 +205,8 @@ pub fn area(map: u32, block: u32) -> Option<Area> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Boss {
     AsylumDemon,
@@ -261,7 +268,8 @@ pub const BOSSES: [(u32, Boss); 26] = [
 ];
 
 /// Named world-state flags (story items, doors, levers, fog gates, covenants joined).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Progress {
     BellOfAwakeningUndeadParish,
@@ -347,7 +355,8 @@ pub const PROGRESS: [(u32, Progress); 36] = [
 ];
 
 /// NPCs whose fate or questline step a public flag table names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Npc {
     DuskOfOolacile,
@@ -376,7 +385,8 @@ pub enum NpcFlag {
 }
 
 /// Questline steps beyond hostile or dead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum NpcEvent {
     /// Spoken to for the first time.
@@ -434,7 +444,8 @@ pub const NPC_FLAGS: [(u32, Npc, NpcFlag); 20] = [
     ),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum NpcState {
     /// Neither the hostile nor the dead flag is set.
@@ -448,7 +459,8 @@ pub enum NpcState {
 /// class the reverse. tarvitz/dsfp (MIT) notes Shrug at 9 and Look Skyward at 10. The rest
 /// follow the gesture menu order of the darksouls.wikidot.com and Fextralife "Gestures"
 /// pages, which agree with those four.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Gesture {
     PointForward,
@@ -552,7 +564,8 @@ pub fn bonfire_area(id: u32) -> Option<Area> {
     area(id / 100_000, id / 10_000 % 10)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum BonfireState {
     /// Seen but not yet lit.
@@ -576,7 +589,8 @@ pub fn bonfire_state(raw: u32) -> Option<BonfireState> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Infusion {
     Normal,

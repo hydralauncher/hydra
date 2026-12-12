@@ -48,14 +48,16 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["322170"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// Every RobTop save file found, read or not.
-    #[schemars(length(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 8)))]
     pub files: Vec<FileInfo>,
     /// From `CCGameManager.dat` (or its backup when the main file is unreadable).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,26 +67,30 @@ pub struct Document {
     pub local_levels: Option<local::LocalLevels>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FileInfo {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
-    #[schemars(extend("enum" = ["game_manager", "game_manager_backup", "local_levels", "local_levels_backup"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["game_manager", "game_manager_backup", "local_levels", "local_levels_backup"])))]
     pub role: &'static str,
     /// This file fed `profile` or `localLevels`.
     pub used: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub size_bytes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["xor_base64_gzip", "plain_xml"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["xor_base64_gzip", "plain_xml"])))]
     pub encoding: Option<&'static str>,
     /// Inflated XML size.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub xml_bytes: Option<u64>,
     /// Gzip CRC-32 and size trailer match the inflated XML.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -93,10 +99,10 @@ pub struct FileInfo {
     pub truncated: bool,
     /// The `gjver` attribute of `<plist>`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub gjver: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub unknown_tags: Option<u32>,
 }
 

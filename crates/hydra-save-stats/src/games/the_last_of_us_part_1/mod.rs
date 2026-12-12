@@ -58,6 +58,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["1888930"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -88,70 +89,79 @@ const TASK_ACTIVE: i64 = 3;
 
 // ---------------------------------------------------------------- document
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
     /// Main story and Left Behind saves, autosaves first.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub slots: Vec<Slot>,
     /// Steam emulator achievement and stat files found with the save.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub achievement_files: Vec<AchievementFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen_settings: Option<ScreenSettings>,
 }
 
 /// A string id with its name when we know the text it hashes.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RawId {
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// `SAVEFILE` + story digit (0 main, 5 Left Behind) + `A` for the
     /// autosave or the manual slot number from 0.
-    #[schemars(regex(pattern = r"^SAVEFILE[0-9][0-9A-Z]{1,2}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^SAVEFILE[0-9][0-9A-Z]{1,2}$"))
+    )]
     pub folder: String,
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The save holds no wall-clock time of its own; this is the file's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
-    #[schemars(extend("enum" = ["autosave", "manual"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["autosave", "manual"])))]
     pub kind: &'static str,
     /// Manual slot number as the menu shows it, from 1.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 100)))]
     pub manual_slot: Option<u8>,
     /// `createType` 5: a copy the game makes of the autosave when a story is
     /// finished or a chapter is replayed.
     pub backup: bool,
-    #[schemars(extend("enum" = ["main", "left_behind"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["main", "left_behind"])))]
     pub story: &'static str,
     /// `createType`: 0 normal, 5 backup.
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub create_type: i64,
     /// Executable build that wrote the save.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 100_000_000)))]
     pub build_number: Option<u32>,
     pub header: Header,
     pub integrity: Integrity,
     pub progress: Progress,
     pub difficulty: Difficulty,
     /// `globals.time-playing`, milliseconds in the file.
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub play_time_seconds: u32,
     pub speedrun: Speedrun,
     pub permadeath: Permadeath,
@@ -160,16 +170,16 @@ pub struct Slot {
     pub combat: Combat,
     /// Numbers of the optional conversations heard (`optional-conversation-N`
     /// stats above zero).
-    #[schemars(length(max = 64), inner(range(min = 1, max = 64)), extend("uniqueItems" = true))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64), inner(range(min = 1, max = 64)), extend("uniqueItems" = true)))]
     pub optional_conversations: Vec<u8>,
     /// Numbers of the Left Behind optional conversations heard
     /// (`dlc-optional-conversation-N` stats above zero).
-    #[schemars(length(max = 32), inner(range(min = 1, max = 32)), extend("uniqueItems" = true))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32), inner(range(min = 1, max = 32)), extend("uniqueItems" = true)))]
     pub left_behind_conversations: Vec<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collectibles: Option<Collectibles>,
     /// One record per section reached, with the build that reached it.
-    #[schemars(length(max = 48))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 48)))]
     pub sections: Vec<SectionRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub joel: Option<Character>,
@@ -178,39 +188,41 @@ pub struct Slot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tasks: Option<Tasks>,
     /// Trophies this save has earned (`trophies` bit mask).
-    #[schemars(length(max = 29), extend("uniqueItems" = true), extend("items" = {"enum": ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 29), extend("uniqueItems" = true), extend("items" = {"enum": ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"]})))]
     pub achievements: Vec<&'static str>,
     /// Accessibility options on in this save that make play easier.
-    #[schemars(length(max = 22), extend("uniqueItems" = true), extend("items" = {"enum": ["lock_on_aim", "auto_aim", "auto_aim_throwables", "invisible_while_prone", "infinite_breath", "slow_motion", "slow_motion_on", "skip_puzzles", "no_enemy_flank", "reduced_enemy_accuracy", "reduced_enemy_perception", "ally_auto_escape", "no_hostage_escape", "combat_tuning", "navigation_assistance", "auto_traversal", "auto_collect", "aiming_melee", "melee_auto_combos", "evasive_dodge", "ledge_guard", "minigame_accessibility"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 22), extend("uniqueItems" = true), extend("items" = {"enum": ["lock_on_aim", "auto_aim", "auto_aim_throwables", "invisible_while_prone", "infinite_breath", "slow_motion", "slow_motion_on", "skip_puzzles", "no_enemy_flank", "reduced_enemy_accuracy", "reduced_enemy_perception", "ally_auto_escape", "no_hostage_escape", "combat_tuning", "navigation_assistance", "auto_traversal", "auto_collect", "aiming_melee", "melee_auto_combos", "evasive_dodge", "ledge_guard", "minigame_accessibility"]})))]
     pub assists_enabled: Vec<&'static str>,
     /// Every non-zero entry of the stat table, named where we know the name.
-    #[schemars(length(max = 2048))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2048)))]
     pub stats: Vec<StatEntry>,
     pub checks: Checks,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Header {
     /// Localized menu subtitle (the slot label, for example "Autosave").
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub subtitle: String,
     /// Menu picture: `N.png` for section N-1, `0.png` once done,
     /// `SPDLC1_N.png` for Left Behind.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub icon: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail_code: Option<DetailCode>,
     /// Format word at 0x598: 27 for slots, 9 for the profile.
-    #[schemars(range(min = 0, max = 4_294_967_295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295u32)))]
     pub format: u32,
 }
 
 /// The hex code at the end of the menu detail text.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DetailCode {
-    #[schemars(regex(pattern = r"^[0-9A-F]{24}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9A-F]{24}$")))]
     pub raw: String,
     /// Same scale as `difficulty.raw`; 0xFF in most profiles.
     pub difficulty: u8,
@@ -224,132 +236,139 @@ pub struct DetailCode {
     pub flags: u16,
     pub completed_game_autosave: bool,
     pub backup: bool,
-    #[schemars(range(min = 0, max = 384))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 384)))]
     pub collectibles: u16,
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub play_time_seconds: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// CRC-32C at 0x590 matches the bytes it covers.
     pub checksum_valid: bool,
-    #[schemars(range(min = 0, max = 4_294_967_295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295u32)))]
     pub stored_crc32c: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4_294_967_295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295u32)))]
     pub computed_crc32c: Option<u32>,
     /// The stored length fits the file and matches the tree's own length.
     pub length_valid: bool,
     /// Bytes after the checksummed range; 36 in every game-written file.
-    #[schemars(range(min = 0, max = 33_554_432))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 33_554_432)))]
     pub trailer_bytes: u32,
     /// `params.json` carries the same detail text as the header.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params_detail_matches: Option<bool>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// `cur-chapter-index`: 0-28 main, 0-5 Left Behind, 29 or 6 once done.
-    #[schemars(range(min = 0, max = 29))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 29)))]
     pub section_index: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Prologue", "20 Years Later", "Beyond The Wall", "The Slums", "The Cargo", "Outside", "Downtown", "Museum", "The Capitol Building", "The Woods", "Safehouse", "Graveyard", "High School Escape", "Alone and Forsaken", "Hotel Lobby", "Financial District", "Escape the City", "Sewers", "Suburbs", "Hydroelectric Dam", "Ranch House", "Go Big Horns", "Science Building", "The Hunt", "Cabin Resort", "Highway Exit", "Underground Tunnel", "The Hospital", "Epilogue", "Back in a Flash", "Mallrats", "So Close", "Fun and Games", "The Enemy of My Enemy", "Escape from Liberty Gardens"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Prologue", "20 Years Later", "Beyond The Wall", "The Slums", "The Cargo", "Outside", "Downtown", "Museum", "The Capitol Building", "The Woods", "Safehouse", "Graveyard", "High School Escape", "Alone and Forsaken", "Hotel Lobby", "Financial District", "Escape the City", "Sewers", "Suburbs", "Hydroelectric Dam", "Ranch House", "Go Big Horns", "Science Building", "The Hunt", "Cabin Resort", "Highway Exit", "Underground Tunnel", "The Hospital", "Epilogue", "Back in a Flash", "Mallrats", "So Close", "Fun and Games", "The Enemy of My Enemy", "Escape from Liberty Gardens"])))]
     pub section: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 11)))]
     pub chapter_index: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Hometown", "The Quarantine Zone", "The Outskirts", "Bill's Town", "Pittsburgh", "The Suburbs", "Tommy's Dam", "The University", "Lakeside Resort", "Bus Depot", "The Firefly Lab", "Jackson"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Hometown", "The Quarantine Zone", "The Outskirts", "Bill's Town", "Pittsburgh", "The Suburbs", "Tommy's Dam", "The University", "Lakeside Resort", "Bus Depot", "The Firefly Lab", "Jackson"])))]
     pub chapter: Option<&'static str>,
     /// The story of this save is finished.
     pub completed: bool,
     /// `create-chapter-index`: the section a chapter-select run started at.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 28))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 28)))]
     pub start_section_index: Option<u8>,
     pub chapter_select: bool,
     /// `task-subnode-fullname`: the checkpoint task the save resumes at.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     pub current_task: Option<String>,
     /// `checkpoint.game-completed`: the main story completion this save
     /// knows of (set in Left Behind saves too).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"])))]
     pub main_story_completed_on: Option<&'static str>,
     /// `checkpoint.spdlc1-completed`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"])))]
     pub left_behind_completed_on: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Difficulty {
     /// From `game-difficulty-v2`, the engine's difficulty name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded", "custom"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded", "custom"])))]
     pub id: Option<&'static str>,
     /// `game-difficulty`: 1 light, 2 moderate, 3 hard, 6 grounded seen.
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub raw: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axes: Option<DifficultyAxes>,
     /// `asked-difficulty-change-count`: times the game offered a lower
     /// difficulty after deaths.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub change_prompts: u32,
 }
 
 /// The five custom-difficulty axes on the 0-5 scale.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DifficultyAxes {
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"])))]
     pub player: &'static str,
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"])))]
     pub enemies: &'static str,
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"])))]
     pub allies: &'static str,
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"])))]
     pub stealth: &'static str,
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded"])))]
     pub resources: &'static str,
     /// Axes differ from each other.
     pub mixed: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Speedrun {
     /// `speed-run-toggle`: speedrun mode on.
     pub enabled: bool,
     /// `time-playing-sr-chapter`.
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub section_time_seconds: u32,
     pub used_modifiers: bool,
     /// `speed-run-is-reliable`.
     pub reliable: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Permadeath {
     /// `permadeath-toggle`; 0 off. Other values are not in the corpus.
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub mode: i64,
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub life_count: i64,
     /// `permadeath-time-lost`, read as milliseconds like `time-playing`.
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub time_lost_seconds: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bonuses {
     pub preorder: bool,
@@ -359,231 +378,260 @@ pub struct Bonuses {
 /// The named stats that matter for play. The game keeps no kill count per
 /// enemy type or per weapon under a name we know; such counters, if any,
 /// are among the unnamed `stats` entries.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Combat {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub melee_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub stealth_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub gun_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub headshot_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub explosion_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub pipe_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub human_shield_executions: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub bow_stealth_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub machete_stealth_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub strangle_kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub stalker_stealth_kills: Option<u32>,
     /// `kill-no-death-chain-max`: most kills between two deaths.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub best_kill_streak: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub current_kill_streak: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub best_headshot_streak: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub best_melee_streak: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub best_stealth_streak: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub most_kills_one_explosion: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub deaths: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub task_deaths: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub shots_fired: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub shots_hit: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub headshot_hits: Option<u32>,
     /// `hit-ratio`, the game's own accuracy.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub accuracy_percent: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub reloads: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub scope_zooms: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub shoulder_swaps: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub unscoped_sniper_shots: Option<u32>,
     /// `damage-taken`, in the game's health units.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000_000)))]
     pub damage_taken: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub ammo_pickups: Option<u32>,
     /// Shiv doors opened in this playthrough (the stat Steam reads for
     /// Master of Unlocking).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 13)))]
     pub shiv_doors_opened: Option<u32>,
     /// `finish-game`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub times_finished: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub time_running_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub time_in_air_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub time_standing_still_seconds: Option<u32>,
     /// `distance-running`, raw engine units.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4_294_967_295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295u32)))]
     pub distance_running: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StatEntry {
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<String>,
-    #[schemars(range(min = -9_007_199_254_740_991i64, max = 9_007_199_254_740_991i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -9_007_199_254_740_991i64, max = 9_007_199_254_740_991i64)))]
     pub value: i64,
 }
 
 /// Collectible bits split by type. Bit ranges were matched against the
 /// profile's trophy counters; indices are within each type.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collectibles {
     /// Every bit set, all types.
-    #[schemars(range(min = 0, max = 384))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 384)))]
     pub total: u32,
     /// Bits in the "examined" mask (items read in the inventory).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 384))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 384)))]
     pub examined: Option<u32>,
     /// Main story artifacts and notes: bits 0-83. The game counts 83 of
     /// them; which bit it skips is not known.
-    #[schemars(range(min = 0, max = 84))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 84)))]
     pub artifacts_found: u32,
-    #[schemars(length(max = 84), inner(range(min = 0, max = 83)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 84), inner(range(min = 0, max = 83)))
+    )]
     pub artifacts: Vec<u16>,
     /// Bits 84-113.
-    #[schemars(range(min = 0, max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 30)))]
     pub firefly_pendants_found: u32,
-    #[schemars(length(max = 30), inner(range(min = 0, max = 29)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 30), inner(range(min = 0, max = 29)))
+    )]
     pub firefly_pendants: Vec<u16>,
     /// Bits 114-125.
-    #[schemars(range(min = 0, max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 12)))]
     pub training_manuals_found: u32,
-    #[schemars(length(max = 12), inner(range(min = 0, max = 11)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 12), inner(range(min = 0, max = 11)))
+    )]
     pub training_manuals: Vec<u16>,
     /// The manuals in `training_manuals`, named.
-    #[schemars(length(max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12)))]
     pub training_manual_details: Vec<TrainingManual>,
     /// Bits 126-139; the 13 comics plus bit 128, which the comic counter
     /// skips.
-    #[schemars(range(min = 0, max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14)))]
     pub comics_found: u32,
-    #[schemars(length(max = 14), inner(range(min = 0, max = 13)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 14), inner(range(min = 0, max = 13)))
+    )]
     pub comics: Vec<u16>,
     /// Bits 140-144; index N is the tool for workbench level N + 1.
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub workbench_tools_found: u32,
-    #[schemars(length(max = 5), inner(range(min = 0, max = 4)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 5), inner(range(min = 0, max = 4)))
+    )]
     pub workbench_tools: Vec<u16>,
     /// Bits 145-158.
-    #[schemars(range(min = 0, max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 14)))]
     pub left_behind_artifacts_found: u32,
-    #[schemars(length(max = 14), inner(range(min = 0, max = 13)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 14), inner(range(min = 0, max = 13)))
+    )]
     pub left_behind_artifacts: Vec<u16>,
     /// Bits past 158; none in any save seen.
-    #[schemars(length(max = 225), inner(range(min = 159, max = 383)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 225), inner(range(min = 159, max = 383)))
+    )]
     pub other_bits: Vec<u16>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SectionRecord {
-    #[schemars(range(min = 0, max = 47))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 47)))]
     pub index: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Prologue", "20 Years Later", "Beyond The Wall", "The Slums", "The Cargo", "Outside", "Downtown", "Museum", "The Capitol Building", "The Woods", "Safehouse", "Graveyard", "High School Escape", "Alone and Forsaken", "Hotel Lobby", "Financial District", "Escape the City", "Sewers", "Suburbs", "Hydroelectric Dam", "Ranch House", "Go Big Horns", "Science Building", "The Hunt", "Cabin Resort", "Highway Exit", "Underground Tunnel", "The Hospital", "Epilogue", "Back in a Flash", "Mallrats", "So Close", "Fun and Games", "The Enemy of My Enemy", "Escape from Liberty Gardens"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Prologue", "20 Years Later", "Beyond The Wall", "The Slums", "The Cargo", "Outside", "Downtown", "Museum", "The Capitol Building", "The Woods", "Safehouse", "Graveyard", "High School Escape", "Alone and Forsaken", "Hotel Lobby", "Financial District", "Escape the City", "Sewers", "Suburbs", "Hydroelectric Dam", "Ranch House", "Go Big Horns", "Science Building", "The Hunt", "Cabin Resort", "Highway Exit", "Underground Tunnel", "The Hospital", "Epilogue", "Back in a Flash", "Mallrats", "So Close", "Fun and Games", "The Enemy of My Enemy", "Escape from Liberty Gardens"])))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = 1, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 100_000_000)))]
     pub build_number: u32,
     /// Collectible bits set when the section started.
-    #[schemars(range(min = 0, max = 384))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 384)))]
     pub collectibles_at_start: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Character {
-    #[schemars(range(min = -1000, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1000, max = 100_000)))]
     pub health: i64,
     /// Inventories of the timelines the save marks valid; timeline 0 is
     /// the one in play.
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub inventories: Vec<Inventory>,
     /// Supplements held (`t1x-player-upgrade-supplements`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub supplements: Option<i64>,
     /// Parts held (`t1x-parts`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub parts: Option<i64>,
     /// `tool-level`: workbench tool level.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub tool_level: Option<i64>,
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub weapon_upgrades: Vec<WeaponUpgrades>,
     /// Set bits of `playerUpgrades.bits`: skills, training manual upgrades
     /// and two starting bits.
-    #[schemars(length(max = 256), inner(range(min = 0, max = 255)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 256), inner(range(min = 0, max = 255)))
+    )]
     pub skill_bits: Vec<u16>,
     /// Joel's `skill_bits` sorted by what set them (Joel only; Ellie's bits
     /// use another layout).
@@ -591,138 +639,154 @@ pub struct Character {
     pub upgrades: Option<JoelUpgrades>,
     /// `playerUpgrades.manuals` when any is set (all zero in every save seen).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 16), inner(range(min = -9_007_199_254_740_991i64, max = 9_007_199_254_740_991i64)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16), inner(range(min = -9_007_199_254_740_991i64, max = 9_007_199_254_740_991i64))))]
     pub manual_values: Vec<i64>,
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub melee_weapons: Vec<MeleeWeapon>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TrainingManual {
-    #[schemars(range(min = 0, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 11)))]
     pub index: u8,
-    #[schemars(extend("enum" = ["health-kit-1", "health-kit-2", "shiv-1", "shiv-2", "melee-1", "melee-2", "molotov-1", "molotov-2", "bomb-1", "bomb-2", "smoke-bomb-1", "smoke-bomb-2"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["health-kit-1", "health-kit-2", "shiv-1", "shiv-2", "melee-1", "melee-2", "molotov-1", "molotov-2", "bomb-1", "bomb-2", "smoke-bomb-1", "smoke-bomb-2"])))]
     pub manual: &'static str,
-    #[schemars(extend("enum" = ["Health: Splinting", "Health: Sterilization", "Shiv: Sharpening", "Shiv: Reinforcement", "Melee: Knots", "Melee: Techniques", "Molotov: Construction", "Molotov: Deployment", "Bomb: Containment", "Bomb: Shrapnel", "Smoke: Chemistry", "Smoke: Shaping"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Health: Splinting", "Health: Sterilization", "Shiv: Sharpening", "Shiv: Reinforcement", "Melee: Knots", "Melee: Techniques", "Molotov: Construction", "Molotov: Deployment", "Bomb: Containment", "Bomb: Shrapnel", "Smoke: Chemistry", "Smoke: Shaping"])))]
     pub title: &'static str,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct JoelUpgrades {
     /// Skill levels bought with supplements; 15 is the whole tree.
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub skill_levels: u8,
     /// The skill-level bits set. Which skill each bit is, is not known.
-    #[schemars(length(max = 15), extend("uniqueItems" = true), extend("items" = {"enum": [0, 3, 4, 5, 6, 14, 15, 19, 20, 21, 22, 23, 26, 27, 28]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 15), extend("uniqueItems" = true), extend("items" = {"enum": [0, 3, 4, 5, 6, 14, 15, 19, 20, 21, 22, 23, 26, 27, 28]})))]
     pub skill_bits: Vec<u8>,
     /// Upgrades from training manuals.
-    #[schemars(length(max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12)))]
     pub manual_upgrades: Vec<ManualUpgrade>,
     /// Bits 9 and 16, set when Joel first gets his backpack.
-    #[schemars(length(max = 2), extend("uniqueItems" = true), extend("items" = {"enum": [9, 16]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2), extend("uniqueItems" = true), extend("items" = {"enum": [9, 16]})))]
     pub starting_bits: Vec<u8>,
     /// Set bits outside the known layout; none in any save seen.
-    #[schemars(length(max = 227), inner(range(min = 0, max = 255)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 227), inner(range(min = 0, max = 255)))
+    )]
     pub other_bits: Vec<u16>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ManualUpgrade {
-    #[schemars(extend("enum" = [1, 2, 7, 8, 10, 11, 12, 13, 17, 18, 24, 25]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = [1, 2, 7, 8, 10, 11, 12, 13, 17, 18, 24, 25])))]
     pub bit: u8,
     /// The manual; `bomb-or-smoke-bomb-*` where the two cannot be told apart.
-    #[schemars(extend("enum" = ["shiv-1", "shiv-2", "health-kit-1", "health-kit-2", "molotov-1", "molotov-2", "melee-1", "melee-2", "bomb-or-smoke-bomb-1", "bomb-or-smoke-bomb-2"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["shiv-1", "shiv-2", "health-kit-1", "health-kit-2", "molotov-1", "molotov-2", "melee-1", "melee-2", "bomb-or-smoke-bomb-1", "bomb-or-smoke-bomb-2"])))]
     pub manual: &'static str,
     /// The manual's in-game title, when the manual is known.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["Health: Splinting", "Health: Sterilization", "Shiv: Sharpening", "Shiv: Reinforcement", "Melee: Knots", "Melee: Techniques", "Molotov: Construction", "Molotov: Deployment"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["Health: Splinting", "Health: Sterilization", "Shiv: Sharpening", "Shiv: Reinforcement", "Melee: Knots", "Melee: Techniques", "Molotov: Construction", "Molotov: Deployment"])))]
     pub title: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Inventory {
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub timeline: u8,
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub items: Vec<Item>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     pub item: RawId,
-    #[schemars(range(min = -1, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 100_000)))]
     pub amount: i64,
     /// Rounds in the weapon.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub loaded_ammo: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ammo: Option<RawId>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WeaponUpgrades {
     pub weapon: RawId,
-    #[schemars(length(max = 64), inner(range(min = 0, max = 63)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 64), inner(range(min = 0, max = 63)))
+    )]
     pub upgrade_bits: Vec<u8>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MeleeWeapon {
     pub weapon: RawId,
-    #[schemars(range(min = -1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 1000)))]
     pub health: i64,
-    #[schemars(range(min = -1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 1000)))]
     pub initial_health: i64,
     /// -1 when not upgraded.
-    #[schemars(range(min = -1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 1000)))]
     pub upgrade_health: i64,
-    #[schemars(range(min = 0, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295i64)))]
     pub upgrade_bits: i64,
 }
 
 /// The checkpoint task graph.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Tasks {
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub total: u32,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub completed: u32,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub active: u32,
     /// Sum of per-task attempt counters (checkpoint restarts included).
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub attempts: u32,
     /// Tasks with more than one attempt.
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub retried: u32,
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub most_attempts: u32,
     /// Completed tasks by `maxDiff`, the hardest difficulty each was done on;
     /// `none` for menu tasks that have no difficulty.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub completed_by_difficulty: Vec<DifficultyCount>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DifficultyCount {
-    #[schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded", "none"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["very_light", "light", "moderate", "hard", "survivor", "grounded", "none"])))]
     pub difficulty: &'static str,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub count: u32,
 }
 
 /// Invariants a game-written save keeps.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Checks {
     /// Detail code agrees with the tree: same difficulty, play time within
@@ -764,226 +828,264 @@ pub struct Checks {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manual_upgrades_match_manuals: Option<bool>,
     /// `checkpoint.a11yCheatsUsed`.
-    #[schemars(range(min = 0, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295i64)))]
     pub accessibility_cheats_used: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     pub integrity: Integrity,
     /// `patch-number`: the last game patch that wrote the profile.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub patch_number: Option<i64>,
     /// `game-completed` bit mask: difficulties the main story was finished on.
-    #[schemars(length(max = 6), extend("uniqueItems" = true), extend("items" = {"enum": ["very_light", "light", "moderate", "hard", "survivor", "grounded"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6), extend("uniqueItems" = true), extend("items" = {"enum": ["very_light", "light", "moderate", "hard", "survivor", "grounded"]})))]
     pub main_story_completed_on: Vec<&'static str>,
-    #[schemars(length(max = 6), extend("uniqueItems" = true), extend("items" = {"enum": ["very_light", "light", "moderate", "hard", "survivor", "grounded"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6), extend("uniqueItems" = true), extend("items" = {"enum": ["very_light", "light", "moderate", "hard", "survivor", "grounded"]})))]
     pub left_behind_completed_on: Vec<&'static str>,
     pub new_game_plus_completed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     pub furthest_task: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     pub furthest_task_left_behind: Option<String>,
     /// `treasures`: every collectible ever picked up, over all saves.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collectibles: Option<Collectibles>,
     pub counters: ProfileCounters,
     /// Shiv doors opened, 1-13 (`shiv-doors-found` bits).
-    #[schemars(length(max = 13), extend("uniqueItems" = true), inner(range(min = 1, max = 13)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 13), extend("uniqueItems" = true), inner(range(min = 1, max = 13))))]
     pub shiv_doors: Vec<u16>,
     /// Safes opened (`safes-found` bits, from 0; the game has 4 safes).
-    #[schemars(length(max = 4), extend("uniqueItems" = true), inner(range(min = 0, max = 3)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4), extend("uniqueItems" = true), inner(range(min = 0, max = 3))))]
     pub safes: Vec<u16>,
     /// Workbenches found (`workbenches-found` bits 1-11; the game has 11).
-    #[schemars(length(max = 11), extend("uniqueItems" = true), inner(range(min = 1, max = 11)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 11), extend("uniqueItems" = true), inner(range(min = 1, max = 11))))]
     pub workbenches: Vec<u16>,
     /// Optional conversations heard (`optional-convos-found-1..3` bits).
-    #[schemars(length(max = 96), extend("uniqueItems" = true), inner(range(min = 0, max = 95)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 96), extend("uniqueItems" = true), inner(range(min = 0, max = 95))))]
     pub optional_conversations: Vec<u16>,
     /// `jokes-found` bits.
-    #[schemars(length(max = 32), extend("uniqueItems" = true), inner(range(min = 0, max = 31)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32), extend("uniqueItems" = true), inner(range(min = 0, max = 31))))]
     pub jokes: Vec<u16>,
     /// `joke-section-N` flags set.
-    #[schemars(length(max = 8), extend("uniqueItems" = true), inner(range(min = 1, max = 8)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8), extend("uniqueItems" = true), inner(range(min = 1, max = 8))))]
     pub joke_sections: Vec<u8>,
     /// `trophy-craft-everything` bits: which of the 6 craftable item types
     /// were crafted.
-    #[schemars(length(max = 6), extend("uniqueItems" = true), inner(range(min = 0, max = 5)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6), extend("uniqueItems" = true), inner(range(min = 0, max = 5))))]
     pub items_crafted: Vec<u16>,
     pub skill_tree_complete: bool,
     pub all_guns_found: bool,
     pub first_weapon_upgrade: bool,
     pub all_guns_fully_upgraded: bool,
     /// Profile stats Steam reads for achievement progress.
-    #[schemars(length(max = 26))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 26)))]
     pub steam_stats: Vec<SteamStat>,
     /// `npTrophies`: trophies earned.
-    #[schemars(length(max = 29), extend("uniqueItems" = true), extend("items" = {"enum": ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 29), extend("uniqueItems" = true), extend("items" = {"enum": ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"]})))]
     pub achievements: Vec<&'static str>,
     /// `npLocalTrophies`: trophies the game has recorded locally.
-    #[schemars(length(max = 29), extend("uniqueItems" = true), extend("items" = {"enum": ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 29), extend("uniqueItems" = true), extend("items" = {"enum": ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"]})))]
     pub local_achievements: Vec<&'static str>,
     pub unlocks: Unlocks,
     /// Every non-zero profile stat, named where we know the name.
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub stats: Vec<StatEntry>,
 }
 
 /// Lifetime counters from the profile's `stats` map.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileCounters {
     /// `trophy-artifacts-found`: main and Left Behind artifacts, of 97.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 97))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 97)))]
     pub artifacts: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 30)))]
     pub firefly_pendants: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 13)))]
     pub comics: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 12)))]
     pub training_manuals: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub workbench_tools: Option<u32>,
     /// `trophy-collectibles-found`: all types together.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 157))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 157)))]
     pub collectibles: Option<u32>,
     /// `kill-total-profile`: kills over every save.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000_000)))]
     pub kills: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub games_finished: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub grounded_finished: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub permadeath_finished: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SteamStat {
-    #[schemars(extend("enum" = ["all_trophies", "finish_main_story", "finish_left_behind", "firefly_pendants", "comics", "artifacts", "optional_conversations", "jokes", "training_manuals", "weapon_fully_upgraded", "shiv_doors", "workbenches", "safes", "workbench_tools", "melee_upgraded_and_broken", "items_crafted", "franks_note", "spotlight_generator", "sewer_ride", "ellie_left_hanging", "pet_buckley", "arcade_game", "brick_contest", "black_fang", "water_gun_fight", "live_bait"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["all_trophies", "finish_main_story", "finish_left_behind", "firefly_pendants", "comics", "artifacts", "optional_conversations", "jokes", "training_manuals", "weapon_fully_upgraded", "shiv_doors", "workbenches", "safes", "workbench_tools", "melee_upgraded_and_broken", "items_crafted", "franks_note", "spotlight_generator", "sewer_ride", "ellie_left_hanging", "pet_buckley", "arcade_game", "brick_contest", "black_fang", "water_gun_fight", "live_bait"])))]
     pub id: &'static str,
     /// Steam's stat API name: the hex string id of the profile stat.
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     pub api_name: String,
     /// Not clamped: some counters pass the Steam maximum.
-    #[schemars(range(min = -2_147_483_648i64, max = 2_147_483_647i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648i64, max = 2_147_483_647i64)))]
     pub value: i64,
-    #[schemars(range(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 100)))]
     pub steam_max: i64,
 }
 
 /// Extras unlocked with points. Lists are set bit indices of each mask.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Unlocks {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub points_spent: Option<i64>,
     pub bonus_points_refunded: bool,
     pub dlc_bonuses_enabled: bool,
-    #[schemars(length(max = 64), inner(range(min = 0, max = 63)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 64), inner(range(min = 0, max = 63)))
+    )]
     pub gameplay_modifiers: Vec<u16>,
-    #[schemars(length(max = 64), inner(range(min = 0, max = 63)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 64), inner(range(min = 0, max = 63)))
+    )]
     pub weapons: Vec<u16>,
-    #[schemars(length(max = 128), inner(range(min = 0, max = 127)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 128), inner(range(min = 0, max = 127)))
+    )]
     pub skins: Vec<u16>,
-    #[schemars(length(max = 128), inner(range(min = 0, max = 127)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 128), inner(range(min = 0, max = 127)))
+    )]
     pub concept_art: Vec<u16>,
-    #[schemars(length(max = 256), inner(range(min = 0, max = 255)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 256), inner(range(min = 0, max = 255)))
+    )]
     pub gallery_characters: Vec<u16>,
-    #[schemars(length(max = 128), inner(range(min = 0, max = 127)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 128), inner(range(min = 0, max = 127)))
+    )]
     pub camera_filters: Vec<u16>,
-    #[schemars(length(max = 64), inner(range(min = 0, max = 63)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 64), inner(range(min = 0, max = 63)))
+    )]
     pub podcast_docs: Vec<u16>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AchievementFile {
-    #[schemars(extend("enum" = ["goldberg", "codex", "rune", "other"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["goldberg", "codex", "rune", "other"])))]
     pub source: &'static str,
-    #[schemars(length(min = 1, max = 128), inner(length(min = 1, max = 512)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(min = 1, max = 128), inner(length(min = 1, max = 512)))
+    )]
     pub files: Vec<String>,
-    #[schemars(length(max = 29))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 29)))]
     pub achievements: Vec<EarnedAchievement>,
-    #[schemars(length(max = 26))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 26)))]
     pub stats: Vec<SteamStatValue>,
     /// Entries whose name is not in the game's Steam schema.
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     pub unknown_entries: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EarnedAchievement {
-    #[schemars(extend("enum" = ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["it_cant_be_for_nothing", "no_matter_what", "dont_go", "look_for_the_light", "endure_and_survive", "chronicles", "getting_to_know_you", "thats_all_i_got", "something_to_fight_for", "combat_ready", "master_of_unlocking", "prepared_for_the_worst", "sticky_fingers", "sharpest_tool_in_the_shed", "build_em_up_break_em_down", "fallen_firefly", "self_help", "savage_starlight_fan", "geared_up", "in_memoriam", "lights_out", "waterlogged", "left_hanging", "whos_a_good_boy", "nobodys_perfect", "brick_master", "angel_knives", "skillz", "live_bait"])))]
     pub id: &'static str,
     pub earned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub earned_at_ms: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SteamStatValue {
-    #[schemars(extend("enum" = ["all_trophies", "finish_main_story", "finish_left_behind", "firefly_pendants", "comics", "artifacts", "optional_conversations", "jokes", "training_manuals", "weapon_fully_upgraded", "shiv_doors", "workbenches", "safes", "workbench_tools", "melee_upgraded_and_broken", "items_crafted", "franks_note", "spotlight_generator", "sewer_ride", "ellie_left_hanging", "pet_buckley", "arcade_game", "brick_contest", "black_fang", "water_gun_fight", "live_bait"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["all_trophies", "finish_main_story", "finish_left_behind", "firefly_pendants", "comics", "artifacts", "optional_conversations", "jokes", "training_manuals", "weapon_fully_upgraded", "shiv_doors", "workbenches", "safes", "workbench_tools", "melee_upgraded_and_broken", "items_crafted", "franks_note", "spotlight_generator", "sewer_ride", "ellie_left_hanging", "pet_buckley", "arcade_game", "brick_contest", "black_fang", "water_gun_fight", "live_bait"])))]
     pub id: &'static str,
-    #[schemars(range(min = -2_147_483_648i64, max = 2_147_483_647i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648i64, max = 2_147_483_647i64)))]
     pub value: i64,
 }
 
 /// `screeninfo.cfg`, the PC display options.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ScreenSettings {
     /// `DeviceLastVersionPlayed`: game patch number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub last_version_played: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub window_mode: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 32_768))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32_768)))]
     pub width: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 32_768))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32_768)))]
     pub height: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub graphics_preset: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub scaling_mode: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub frame_generation_mode: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0.0, max = 4.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 4.0)))]
     pub render_scale: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub framerate_cap: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hdr_enabled: Option<bool>,
