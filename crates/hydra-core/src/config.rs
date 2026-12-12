@@ -1,7 +1,7 @@
 //! The service URLs and app version, fixed at build time.
 //! Runtime environment variables win, so a build can point at staging.
 
-fn runtime_or(name: &str, built: &'static str) -> String {
+pub fn runtime_or(name: &str, built: &'static str) -> String {
     std::env::var(name).unwrap_or_else(|_| built.to_string())
 }
 

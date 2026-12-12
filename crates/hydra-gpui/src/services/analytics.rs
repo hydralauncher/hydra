@@ -43,13 +43,9 @@ fn debug() -> bool {
     std::env::var("HYDRA_ANALYTICS_DEBUG").is_ok_and(|v| v == "1")
 }
 
-fn runtime_or(name: &str, built: &'static str) -> String {
-    std::env::var(name).unwrap_or_else(|_| built.to_string())
-}
-
 /// PostHog's project token (public: it can only add events). Empty: no analytics.
 fn posthog_token() -> String {
-    runtime_or(
+    config::runtime_or(
         "HYDRA_POSTHOG_TOKEN",
         env!("HYDRA_BUILD_HYDRA_POSTHOG_TOKEN"),
     )
@@ -57,7 +53,7 @@ fn posthog_token() -> String {
 
 /// The analytics' remote settings file. Empty: no analytics.
 fn analytics_config_url() -> String {
-    runtime_or(
+    config::runtime_or(
         "HYDRA_ANALYTICS_CONFIG_URL",
         env!("HYDRA_BUILD_HYDRA_ANALYTICS_CONFIG_URL"),
     )
