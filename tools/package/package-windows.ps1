@@ -31,13 +31,14 @@
 # skips that step and keeps the old behavior (a warning when it is missing).
 #
 # Usage (from anywhere):
-#   powershell -File tools/package/package-windows.ps1 [-OutDir <dir>] [-TargetDir <dir>] [-SkipBuild] [-DebugBuild] [-SkipLegendary]
+#   powershell -File tools/package/package-windows.ps1 [-OutDir <dir>] [-TargetDir <dir>] [-SkipBuild] [-SkipAchievementHook32] [-DebugBuild] [-SkipLegendary]
 #   -DebugBuild packages target\debug\hydra.exe (build or not): for checking
 #   the packaging itself, never for sharing.
 param(
   [string]$OutDir = "",
   [string]$TargetDir = "",
   [switch]$SkipBuild,
+  [switch]$SkipAchievementHook32,
   [switch]$DebugBuild,
   [switch]$SkipLegendary
 )
@@ -96,10 +97,16 @@ if (-not $SkipBuild) {
   if (-not $DebugBuild) { $profileArgs += "--release" }
   & cargo build --locked -p hydra-gpui -p hydra-overlay-hook -p hydra-overlay-vulkan -p hydra-achievement-hook @profileArgs
   if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
-  & rustup target add i686-pc-windows-msvc
-  if ($LASTEXITCODE -ne 0) { throw "rustup target add failed ($LASTEXITCODE)" }
-  & cargo build --locked -p hydra-achievement-hook --lib --target i686-pc-windows-msvc @profileArgs
-  if ($LASTEXITCODE -ne 0) { throw "cargo build (i686 achievement hook) failed ($LASTEXITCODE)" }
+  if (-not $SkipAchievementHook32) {
+    $installedTargets = @(& rustup target list --installed)
+    if ($LASTEXITCODE -ne 0) { throw "rustup target list failed ($LASTEXITCODE)" }
+    if ($installedTargets -notcontains "i686-pc-windows-msvc") {
+      & rustup target add i686-pc-windows-msvc
+      if ($LASTEXITCODE -ne 0) { throw "rustup target add failed ($LASTEXITCODE)" }
+    }
+    & cargo build --locked -p hydra-achievement-hook --lib --target i686-pc-windows-msvc @profileArgs
+    if ($LASTEXITCODE -ne 0) { throw "cargo build (i686 achievement hook) failed ($LASTEXITCODE)" }
+  }
   "build took {0:N0} min" -f ((Get-Date) - $start).TotalMinutes
 }
 
