@@ -11,6 +11,15 @@ use crate::clip::TempFile;
 const EBML_MAGIC: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
 const ALPHA_BLOCK_ID: u64 = 1;
 const FALLBACK_DELAY: Duration = Duration::from_millis(33);
+const MIN_DELAY: Duration = Duration::from_millis(1);
+const MAX_DELAY: Duration = Duration::from_secs(10);
+const MAX_PIXELS: i64 = 2048 * 2048;
+const MAX_UNITS: usize = 3600;
+
+fn delay_of(seconds: f64) -> Duration {
+    Duration::try_from_secs_f64(seconds)
+        .map_or(FALLBACK_DELAY, |delay| delay.clamp(MIN_DELAY, MAX_DELAY))
+}
 
 pub fn is_webm(bytes: &[u8]) -> bool {
     bytes.starts_with(&EBML_MAGIC)
@@ -71,16 +80,14 @@ impl Webm {
         }
         let base = stream.time_base();
         let stream_end = seconds(stream.duration().max(0), base);
-        let probe = ff::codec::context::Context::from_parameters(stream.parameters())
-            .ok()?
-            .decoder()
-            .video()
-            .ok()?;
-        let (width, height) = (probe.width(), probe.height());
-        drop(probe);
-        if width == 0 || height == 0 {
+        let (width, height) = unsafe {
+            let parameters = stream.parameters().as_ptr();
+            ((*parameters).width, (*parameters).height)
+        };
+        if width <= 0 || height <= 0 || i64::from(width) * i64::from(height) > MAX_PIXELS {
             return None;
         }
+        let (width, height) = (width as u32, height as u32);
         let mut units = Vec::new();
         let mut times = Vec::new();
         let mut last_duration = 0.0;
@@ -89,7 +96,14 @@ impl Webm {
                 continue;
             }
             let Some(color) = packet.data() else { continue };
-            times.push(seconds(packet.pts().or(packet.dts())?, base));
+            if units.len() >= MAX_UNITS {
+                return None;
+            }
+            let time = packet.pts().or(packet.dts()).map_or_else(
+                || times.last().copied().unwrap_or(0.0),
+                |ticks| seconds(ticks, base),
+            );
+            times.push(time);
             last_duration = seconds(packet.duration().max(0), base);
             units.push(Unit {
                 color: color.to_vec(),
@@ -97,13 +111,13 @@ impl Webm {
                 delay: FALLBACK_DELAY,
             });
         }
-        if units.len() < 2 {
+        if units.is_empty() {
             return None;
         }
         for i in 0..units.len() - 1 {
             let gap = times[i + 1] - times[i];
             if gap > 0.0 {
-                units[i].delay = Duration::from_secs_f64(gap);
+                units[i].delay = delay_of(gap);
             }
         }
         let last = units.len() - 1;
@@ -113,9 +127,11 @@ impl Webm {
             stream_end - times[last]
         };
         units[last].delay = if tail > 0.0 {
-            Duration::from_secs_f64(tail)
-        } else {
+            delay_of(tail)
+        } else if last > 0 {
             units[last - 1].delay
+        } else {
+            FALLBACK_DELAY
         };
         Some(Arc::new(Webm {
             codec,
@@ -134,7 +150,9 @@ impl Webm {
     }
 
     pub fn duration(&self) -> Duration {
-        self.units.iter().map(|unit| unit.delay).sum()
+        self.units.iter().fold(Duration::ZERO, |total, unit| {
+            total.saturating_add(unit.delay)
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -157,16 +175,39 @@ impl Webm {
             color,
             alpha,
             scaler: None,
+            alpha_plane: None,
+            broken: false,
             next: 0,
         })))
     }
 }
 
+pub fn first_frame(bytes: &[u8]) -> Option<RgbaImage> {
+    let webm = Webm::parse(bytes)?;
+    let frame = webm.frames()?.next()?.ok()?;
+    Some(frame.into_buffer())
+}
+
 fn decoder(codec: ff::codec::Id) -> Option<ff::decoder::Video> {
-    ff::codec::context::Context::new_with_codec(ff::decoder::find(codec)?)
-        .decoder()
-        .video()
-        .ok()
+    let mut context = ff::codec::context::Context::new_with_codec(ff::decoder::find(codec)?);
+    unsafe {
+        (*context.as_mut_ptr()).max_pixels = MAX_PIXELS;
+    }
+    context.decoder().video().ok()
+}
+
+fn is_8_bit_luma(format: ff::format::Pixel) -> bool {
+    use ff::format::Pixel;
+    matches!(
+        format,
+        Pixel::YUV420P
+            | Pixel::YUV422P
+            | Pixel::YUV444P
+            | Pixel::YUVJ420P
+            | Pixel::YUVJ422P
+            | Pixel::YUVJ444P
+            | Pixel::GRAY8
+    )
 }
 
 struct Scaler {
@@ -180,6 +221,8 @@ struct Pass {
     color: ff::decoder::Video,
     alpha: Option<ff::decoder::Video>,
     scaler: Option<Scaler>,
+    alpha_plane: Option<Vec<u8>>,
+    broken: bool,
     next: usize,
 }
 
@@ -207,6 +250,9 @@ impl Pass {
         alpha: Option<&ff::frame::Video>,
     ) -> Option<RgbaImage> {
         let (w, h) = (color.width(), color.height());
+        if (w, h) != self.webm.size() {
+            return None;
+        }
         let wanted = (color.format(), (w, h));
         if self
             .scaler
@@ -251,12 +297,25 @@ impl Pass {
         for y in 0..h as usize {
             pixels.extend_from_slice(&data[y * stride..y * stride + row]);
         }
-        if let Some(alpha) = alpha.filter(|a| (a.width(), a.height()) == (w, h)) {
-            let (stride, luma) = (alpha.stride(0), alpha.data(0));
-            for (y, line) in pixels.chunks_exact_mut(row).enumerate() {
-                let source = &luma[y * stride..y * stride + w as usize];
-                for (pixel, value) in line.as_chunks_mut::<4>().0.iter_mut().zip(source) {
-                    pixel[3] = *value;
+        if self.webm.has_alpha() {
+            if let Some(alpha) = alpha {
+                let (stride, luma) = (alpha.stride(0), alpha.data(0));
+                let mut plane = Vec::with_capacity(w as usize * h as usize);
+                for y in 0..h as usize {
+                    plane.extend_from_slice(&luma[y * stride..y * stride + w as usize]);
+                }
+                self.alpha_plane = Some(plane);
+            }
+            match &self.alpha_plane {
+                Some(plane) => {
+                    for (pixel, value) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(plane) {
+                        pixel[3] = *value;
+                    }
+                }
+                None => {
+                    for pixel in pixels.as_chunks_mut::<4>().0 {
+                        pixel[3] = 0;
+                    }
                 }
             }
         }
@@ -268,21 +327,30 @@ impl Iterator for Pass {
     type Item = Result<Frame, ImageError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while self.next < self.webm.units.len() {
+        while !self.broken && self.next < self.webm.units.len() {
             let webm = self.webm.clone();
             let unit = &webm.units[self.next];
             self.next += 1;
             let mut color = ff::frame::Video::empty();
             let shown = feed(&mut self.color, &unit.color, &mut color);
             let mut alpha = ff::frame::Video::empty();
-            let alpha_shown = match (&mut self.alpha, &unit.alpha) {
+            let mut alpha_shown = match (&mut self.alpha, &unit.alpha) {
                 (Some(decoder), Some(data)) => feed(decoder, data, &mut alpha),
                 _ => false,
             };
+            if alpha_shown && !is_8_bit_luma(alpha.format()) {
+                self.broken = true;
+                return None;
+            }
+            if alpha_shown && (alpha.width(), alpha.height()) != (color.width(), color.height()) {
+                alpha_shown = false;
+            }
             if !shown {
                 continue;
             }
-            let image = self.convert(&color, alpha_shown.then_some(&alpha))?;
+            let Some(image) = self.convert(&color, alpha_shown.then_some(&alpha)) else {
+                continue;
+            };
             return Some(Ok(Frame::from_parts(
                 image,
                 0,
