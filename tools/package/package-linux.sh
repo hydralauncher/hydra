@@ -41,7 +41,7 @@
 # each is skipped with a warning when missing.
 #
 # Usage: tools/package/package-linux.sh [--out <dir>] [--target <dir>]
-#          [--skip-build] [--skip-legendary] [--debug] [--formats appimage,deb]
+#          [--skip-build] [--skip-vulkan-layer] [--skip-legendary] [--debug] [--formats appimage,deb]
 #   --debug packages target/debug/hydra (build or not): for checking the
 #   packaging itself, never for sharing.
 set -euo pipefail
@@ -51,6 +51,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 OUT="$REPO/target/package"
 TARGET="${CARGO_TARGET_DIR:-$REPO/target}"
 SKIP_BUILD=0
+SKIP_VULKAN_LAYER=0
 SKIP_LEGENDARY=0
 PROFILE=release
 FORMATS=appimage,deb
@@ -61,6 +62,7 @@ while [ $# -gt 0 ]; do
     --out) OUT=$2; shift 2 ;;
     --target) TARGET=$2; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
+    --skip-vulkan-layer) SKIP_VULKAN_LAYER=1; shift ;;
     --skip-legendary) SKIP_LEGENDARY=1; shift ;;
     --debug) PROFILE=debug; shift ;;
     --formats) FORMATS=$2; shift 2 ;;
@@ -123,7 +125,9 @@ if [ "$SKIP_BUILD" = 0 ]; then
   [ "$PROFILE" = debug ] && profile_args=()
   start=$(date +%s)
   (cd "$REPO" && cargo build --locked -p hydra-gpui "${profile_args[@]}")
-  (cd "$REPO" && cargo zigbuild --locked --target "$LAYER_TARGET.$LAYER_GLIBC" -p hydra-overlay-vulkan "${profile_args[@]}")
+  if [ "$SKIP_VULKAN_LAYER" = 0 ]; then
+    (cd "$REPO" && cargo zigbuild --locked --target "$LAYER_TARGET.$LAYER_GLIBC" -p hydra-overlay-vulkan "${profile_args[@]}")
+  fi
   echo "build took $(( ($(date +%s) - start) / 60 )) min"
 fi
 
