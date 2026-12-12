@@ -8,6 +8,8 @@
 //! opens the checkout page. The screenshot rows show when the user has
 //! those values (Hydra has no feature list).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gpui::{
     AnyElement, App, ImageSource, IntoElement, ObjectFit, ParentElement, SharedString, Styled,
     StyledImage, Window, div, img, px, relative,
@@ -92,9 +94,15 @@ pub fn load(_cx: &mut App) {
     );
 }
 
+static SAVING: AtomicBool = AtomicBool::new(false);
+
 fn save(key: &'static str, value: &str) {
+    if SAVING.swap(true, Ordering::Relaxed) {
+        return;
+    }
     let screenshot_field = key == "screenshotsVisibility" || key == "screenshotCommentsPolicy";
     crate::pages::settings::account::save_account(key, value, move |saved, cx| {
+        SAVING.store(false, Ordering::Relaxed);
         if saved {
             toast::show_success(
                 tr("settings.changes_saved").to_string(),
@@ -107,6 +115,8 @@ fn save(key: &'static str, value: &str) {
                 settings_toast(),
                 cx,
             );
+        } else {
+            toast::show_error("Couldn't save your changes", settings_toast(), cx);
         }
         cx.refresh_windows();
     });
