@@ -9,7 +9,7 @@ publish.workspace = true
 [target.'cfg(windows)'.dependencies]
 hydra-overlay-protocol = { path = "../hydra-overlay-protocol" }
 thiserror = "2"
-windows = { version = "=0.61.3", features = [
+windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",

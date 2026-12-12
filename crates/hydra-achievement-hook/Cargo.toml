@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 [target.'cfg(windows)'.dependencies]
 minhook = "0.9"
 serde_json = { workspace = true }
-windows = { version = "=0.61.3", features = [
+windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Diagnostics_Debug",

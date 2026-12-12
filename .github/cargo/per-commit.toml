@@ -1,4 +1,4 @@
-# build.yml copies this into .cargo/config.toml for per-commit packages (not
+# build.yml appends this to .cargo/config.toml for per-commit packages (not
 # for a manual full-release run).
 #
 # hydra-gpui is one big crate: its release build is most of a package build
