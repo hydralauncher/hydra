@@ -400,8 +400,12 @@ jobs:
           if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
             gh release delete "v$VERSION" --yes
           fi
-          flags=()
-          [ "$CHANNEL" = beta ] && flags+=(--prerelease) || flags+=(--latest)
+          # Never "Latest": the Electron app's updater (electron-updater's
+          # GitHub provider) takes this repository's latest release and reads
+          # its latest.yml, which these releases don't have. Hydra finds its
+          # releases through hydra-api's GET /neo/releases instead.
+          flags=(--latest=false)
+          [ "$CHANNEL" = beta ] && flags+=(--prerelease)
           gh release create "v$VERSION" manifest.json manifest.json.sig \
             --target "$GITHUB_SHA" --title "Hydra $VERSION" \
             --notes "${SUMMARY:-Hydra $VERSION}" "${flags[@]}"
