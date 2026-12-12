@@ -734,7 +734,7 @@ pub fn mock_profile(profile: &mut Value, is_me: bool) {
     let frame = with_state(now, |state| state.equipped.clone()).and_then(|key| {
         let (collection, _) = find(&key)?;
         let (asset_url, asset_type) = asset_of(collection, &key);
-        (!asset_url.is_empty()).then(|| EquippedFrame {
+        (!asset_url.is_empty()).then_some(EquippedFrame {
             key,
             asset_url,
             asset_type,
