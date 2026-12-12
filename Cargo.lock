@@ -3813,7 +3813,7 @@ version = "0.1.0"
 dependencies = [
  "minhook",
  "serde_json",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3876,7 +3876,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sysinfo 0.37.2",
- "windows 0.61.3",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
  "x11rb",
  "zbus 5.19.0",
@@ -4123,7 +4123,7 @@ dependencies = [
  "ttf-parser",
  "unicode-normalization",
  "uuid",
- "windows 0.61.3",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
  "winreg 0.55.0",
  "wry",
@@ -4181,7 +4181,7 @@ dependencies = [
  "mp4parse",
  "reqwest",
  "rustls-native-certs",
- "windows 0.61.3",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
 ]
 
@@ -4192,7 +4192,7 @@ dependencies = [
  "hydra-overlay-protocol",
  "hydra-overlay-targets",
  "minhook",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4204,7 +4204,7 @@ dependencies = [
  "libc",
  "serde_json",
  "thiserror 2.0.21",
- "windows 0.61.3",
+ "windows 0.62.2",
  "winreg 0.55.0",
 ]
 
@@ -4218,7 +4218,7 @@ version = "0.1.0"
 dependencies = [
  "hydra-overlay-protocol",
  "thiserror 2.0.21",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
