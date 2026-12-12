@@ -441,13 +441,14 @@ impl ProfilePage {
             // button.profile-hero__avatar-button (the theme's shadow replaces
             // the tweened glow)
             .map(|d| {
-                crate::custom_theme::apply::surface(
+                if framed {
+                    return d;
+                }
+                let d = crate::custom_theme::apply::surface(
                     d,
                     crate::custom_theme::slot::PROFILE_AVATAR_BUTTON,
                     4.,
-                )
-            })
-            .map(|d| {
+                );
                 crate::custom_theme::apply::with_hover(
                     d,
                     crate::custom_theme::slot::PROFILE_AVATAR_BUTTON,
