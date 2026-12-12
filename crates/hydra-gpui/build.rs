@@ -71,13 +71,13 @@ fn windows_resource(manifest: &Path) {
     }
     let icon = manifest.join("resources").join("hydra.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
-    // the app's version (the workspace's [workspace.metadata.hydra], as
-    // hydra-core shows it)
-    let workspace = manifest.join("../../Cargo.toml");
-    println!("cargo:rerun-if-changed={}", workspace.display());
-    let version = std::fs::read_to_string(&workspace)
+    // the app's version (root `VERSION` file, as hydra-core shows it)
+    let version_file = manifest.join("../../VERSION");
+    println!("cargo:rerun-if-changed={}", version_file.display());
+    let version = std::fs::read_to_string(&version_file)
         .ok()
-        .and_then(|text| app_version(&text))
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());
     let mut parts: Vec<u16> = version
         .split(['.', '-'])
@@ -123,21 +123,4 @@ END
     embed_resource::compile(&out, embed_resource::NONE)
         .manifest_optional()
         .unwrap();
-}
-
-/// `version` under `[workspace.metadata.hydra]` in the workspace manifest
-/// (the same reading as hydra-core's build script).
-fn app_version(manifest: &str) -> Option<String> {
-    let mut in_table = false;
-    for line in manifest.lines().map(str::trim) {
-        if line.starts_with('[') {
-            in_table = line == "[workspace.metadata.hydra]";
-        } else if in_table
-            && let Some((key, value)) = line.split_once('=')
-            && key.trim() == "version"
-        {
-            return Some(value.trim().trim_matches('"').to_string());
-        }
-    }
-    None
 }
