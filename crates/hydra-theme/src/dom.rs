@@ -567,6 +567,10 @@ html @html
           span.edit-profile-modal__tile-title
         button.edit-profile-modal__tile.edit-profile-modal__tile--selected @edit-profile-tile-selected
          span.edit-profile-modal__tile-art
+          span.framed-avatar
+           div.profile-avatar
+            img.profile-avatar__image
+           img.framed-avatar__frame
          span.edit-profile-modal__tile-label
       footer.edit-profile-modal__footer @edit-profile-footer
        span.edit-profile-modal__dirty

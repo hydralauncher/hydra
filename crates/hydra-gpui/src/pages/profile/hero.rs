@@ -432,7 +432,10 @@ impl ProfilePage {
                 ])
             })
             .when(framed, |d| d.mr(px(18.)))
-            .on_hover(cx.listener(|page, hovered: &bool, _, cx| {
+            .on_hover(cx.listener(move |page, hovered: &bool, _, cx| {
+                if framed {
+                    return;
+                }
                 page.avatar_glow
                     .set(if *hovered { 1.0 } else { 0.0 }, Instant::now());
                 cx.notify();

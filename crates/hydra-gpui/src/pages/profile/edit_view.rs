@@ -446,6 +446,9 @@ impl ProfilePage {
         let preview = self.edit_preview(now, window, cx);
         let order = EditTab::available();
         let owned = self.edit.owned.frames.len();
+        if !order.contains(&self.edit.tab) {
+            self.edit.tab = EditTab::Photo;
+        }
         let items = order
             .iter()
             .map(|tab| TabItem {
@@ -721,7 +724,7 @@ impl ProfilePage {
             tiles.push(skeleton_tile(width, TILE_ART_HEIGHT, self.started));
         }
         let frames = self.edit.owned.frames.clone();
-        for frame in frames {
+        for frame in frames.iter() {
             let key = frame.key.clone();
             tiles.push(
                 Tile::new(
@@ -753,6 +756,9 @@ impl ProfilePage {
                 )
                 .hint(Some(tr("user_profile.see_in_shop_hint")))
                 .on_click(cx.listener(|page, _, _, cx| {
+                    if page.edit.saving {
+                        return;
+                    }
                     page.close_edit(cx);
                     crate::shell::navigate("/shop", cx);
                 }))
