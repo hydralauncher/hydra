@@ -129,6 +129,16 @@ impl ApiError {
     }
 }
 
+/// The body's `errorCode`, else its `code`, else its `message`.
+pub fn response_code(body: Option<&Value>) -> Option<String> {
+    let body = body?.as_object()?;
+    ["errorCode", "code", "message"]
+        .iter()
+        .find_map(|key| body.get(*key).filter(|v| !v.is_null()))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
