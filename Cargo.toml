@@ -28,7 +28,6 @@ log = "0.4"
 
 [profile.release]
 lto = "thin"
-codegen-units = 1
 # Keep the symbol table (no DWARF): panic and crash backtraces in QA logs
 # name functions instead of printing <unknown>.
 strip = "debuginfo"
