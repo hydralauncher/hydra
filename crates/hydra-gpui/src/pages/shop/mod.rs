@@ -41,6 +41,15 @@ const CHROME: u32 = theme::DARK_BACKGROUND;
 const SUBTLE: u32 = theme::SUBTLE;
 const ROW: u32 = 0x161618;
 const PAD: f32 = 24.0;
+const HEIGHT_EPSILON: f32 = 0.5;
+const ICON_SIZE: f32 = 20.0;
+const ICON_OVERSAMPLE: f32 = 1.6;
+const AVATAR_SIZE: f32 = 72.0;
+const BANNER_WIDTH: f32 = 1600.0;
+const DOT_PITCH: f32 = 8.0;
+const DOT_CORE: f32 = 0.6;
+const DOT_EDGE: f32 = 1.0;
+const DOT_ALPHA: f32 = 0.04;
 const SEARCH_DELAY_MS: u64 = 200;
 const SKELETON_SECTIONS: usize = 2;
 const SKELETON_CARDS: usize = 5;
@@ -277,7 +286,7 @@ impl ShopPage {
     }
 
     fn load_icons(&mut self, cx: &mut Context<Self>) {
-        let device = (20.0 * app::scale().max(1.0) * 1.6).ceil() as u32;
+        let device = (ICON_SIZE * app::scale().max(1.0) * ICON_OVERSAMPLE).ceil() as u32;
         let urls: Vec<(String, String)> = self
             .collections
             .iter()
@@ -390,7 +399,11 @@ impl ShopPage {
     }
 
     fn finish_request(&mut self, id: u64) -> bool {
-        if self.inflight.as_ref().is_some_and(|(current, _)| *current == id) {
+        if self
+            .inflight
+            .as_ref()
+            .is_some_and(|(current, _)| *current == id)
+        {
             self.inflight = None;
             true
         } else {
@@ -569,7 +582,7 @@ impl ShopPage {
             if let Some(url) = avatar_url {
                 let weak = cx.entity().downgrade();
                 let key = url.clone();
-                let device = (72.0 * app::scale()).ceil() as u32;
+                let device = (AVATAR_SIZE * app::scale()).ceil() as u32;
                 let (tx, rx) = std::sync::mpsc::channel::<([u8; 4], [u8; 4])>();
                 crate::images::load_processed(
                     url,
@@ -602,7 +615,7 @@ impl ShopPage {
             if let Some(url) = banner_url {
                 let weak = cx.entity().downgrade();
                 let key = url.clone();
-                let width = (1600.0 * app::scale()).ceil() as u32;
+                let width = (BANNER_WIDTH * app::scale()).ceil() as u32;
                 crate::images::load_max_width(url, width, move |image, cx| {
                     let _ = weak.update(cx, |page, cx| {
                         if page.banner_url.as_deref() == Some(key.as_str()) {
@@ -757,14 +770,14 @@ fn dots_texture(scale: f32) -> Arc<RenderImage> {
     let mut image = image::RgbaImage::new(w.max(1), h.max(1));
     for (x, y, p) in image.enumerate_pixels_mut() {
         let (cx, cy) = (
-            (x as f32 + 0.5) / scale % 8.0,
-            (y as f32 + 0.5) / scale % 8.0,
+            (x as f32 + 0.5) / scale % DOT_PITCH,
+            (y as f32 + 0.5) / scale % DOT_PITCH,
         );
-        let d = (cx - 4.0).hypot(cy - 4.0);
-        let a = if d <= 0.6 {
-            0.04
-        } else if d < 1.0 {
-            0.04 * (1.0 - (d - 0.6) / 0.4)
+        let d = (cx - DOT_PITCH / 2.0).hypot(cy - DOT_PITCH / 2.0);
+        let a = if d <= DOT_CORE {
+            DOT_ALPHA
+        } else if d < DOT_EDGE {
+            DOT_ALPHA * (1.0 - (d - DOT_CORE) / (DOT_EDGE - DOT_CORE))
         } else {
             0.0
         };

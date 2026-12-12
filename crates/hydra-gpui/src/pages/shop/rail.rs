@@ -6,7 +6,7 @@ use gpui::{
 use super::icon::{Slot, collection_glyph, glyph_name};
 use super::{CHROME, INK, ShopPage, line, line_strong, ts, ts_with};
 use crate::components::dropdown::{self, Align, Item};
-use crate::components::filter_trigger::{Lead, filter_trigger_bordered};
+use crate::components::filter_trigger::{HOVER_MS, Lead, filter_trigger_bordered};
 use crate::components::title_tip::title;
 use crate::custom_theme::{apply, slot};
 use crate::theme::{self, hex, white};
@@ -107,7 +107,7 @@ impl ShopPage {
         compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let motion = gpui::millis(150).with_easing(theme::ease);
+        let motion = gpui::millis(HOVER_MS).with_easing(theme::ease);
         let color = if selected {
             hex(CHROME)
         } else {

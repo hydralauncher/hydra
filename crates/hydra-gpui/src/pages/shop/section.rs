@@ -14,6 +14,7 @@ use super::card::{self, Live, Shown};
 use super::icon::{Slot, glyph_name};
 use super::{INK, SUBTLE, ShopPage, line, line_strong, ts, ts_with};
 use crate::assets::icon;
+use crate::components::filter_trigger::HOVER_MS;
 use crate::components::title_tip::title;
 use crate::custom_theme::{apply, slot};
 use crate::scroll::SmoothScroll;
@@ -32,9 +33,20 @@ const STEP_COOLDOWN_MS: u64 = 280;
 const WHEEL_THRESHOLD: f32 = 24.0;
 const WHEEL_IDLE_MS: u64 = 160;
 const GLIDE_MS: f32 = 300.0;
+const SECTION_MS: f32 = 300.0;
+const COLLAPSE_HEIGHT_MS: f32 = 200.0;
+const COLLAPSE_FADE_MS: f32 = 100.0;
+const FADE_DELAY_MS: f32 = 100.0;
+const CHEVRON_MS: f32 = 150.0;
+const LINE_PX: f32 = 40.0;
+const EMPTY_HEIGHT: f32 = 102.0;
+const LIFT_OFFSET: f32 = 20.0;
+const SNAP_EPSILON: f32 = 0.5;
+const PAGE_SLACK: f32 = 0.01;
+const MS_PER_SECOND: f32 = 1000.0;
 
 fn delayed(t: f32) -> f32 {
-    theme::ease(((t * 300.0 - 100.0) / 200.0).clamp(0.0, 1.0))
+    theme::ease(((t * SECTION_MS - FADE_DELAY_MS) / (SECTION_MS - FADE_DELAY_MS)).clamp(0.0, 1.0))
 }
 
 pub struct SectionState {
@@ -56,10 +68,10 @@ impl Default for SectionState {
     fn default() -> Self {
         SectionState {
             collapsed: false,
-            height: Tween::new(1.0, 300.0, theme::ease),
-            opacity: Tween::new(1.0, 300.0, delayed),
-            lift: Tween::new(1.0, 300.0, theme::ease),
-            chevron: Tween::new(0.0, 150.0, theme::ease),
+            height: Tween::new(1.0, SECTION_MS, theme::ease),
+            opacity: Tween::new(1.0, SECTION_MS, delayed),
+            lift: Tween::new(1.0, SECTION_MS, theme::ease),
+            chevron: Tween::new(0.0, CHEVRON_MS, theme::ease),
             scroll: SmoothScroll::default(),
             last_step: None,
             wheel_acc: 0.0,
@@ -80,16 +92,16 @@ impl SectionState {
             self.lift.value(now),
         );
         if self.collapsed {
-            self.height = Tween::new(h, 200.0, theme::ease);
-            self.opacity = Tween::new(o, 100.0, theme::ease);
-            self.lift = Tween::new(y, 100.0, theme::ease);
+            self.height = Tween::new(h, COLLAPSE_HEIGHT_MS, theme::ease);
+            self.opacity = Tween::new(o, COLLAPSE_FADE_MS, theme::ease);
+            self.lift = Tween::new(y, COLLAPSE_FADE_MS, theme::ease);
             self.height.set(0.0, now);
             self.opacity.set(0.0, now);
             self.lift.set(0.0, now);
         } else {
-            self.height = Tween::new(h, 300.0, theme::ease);
-            self.opacity = Tween::new(o, 300.0, delayed);
-            self.lift = Tween::new(y, 300.0, theme::ease);
+            self.height = Tween::new(h, SECTION_MS, theme::ease);
+            self.opacity = Tween::new(o, SECTION_MS, delayed);
+            self.lift = Tween::new(y, SECTION_MS, theme::ease);
             self.height.set(1.0, now);
             self.opacity.set(1.0, now);
             self.lift.set(1.0, now);
@@ -118,7 +130,7 @@ impl SectionState {
 fn horizontal_delta(event: &ScrollWheelEvent) -> Option<f32> {
     let (dx, dy) = match event.delta {
         ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
-        ScrollDelta::Lines(l) => (l.x * 40.0, l.y * 40.0),
+        ScrollDelta::Lines(l) => (l.x * LINE_PX, l.y * LINE_PX),
     };
     if dx.abs() > dy.abs() && dx != 0.0 {
         Some(-dx)
@@ -220,7 +232,7 @@ impl ShopPage {
             ((here - 0.5) / PITCH).floor() * PITCH
         };
         let target = state.snapped(next.max(0.0));
-        if (target - here).abs() < 0.5 {
+        if (target - here).abs() < SNAP_EPSILON {
             return;
         }
         state.last_step = Some(now);
@@ -277,7 +289,7 @@ impl ShopPage {
             + super::BAR_MARGIN
             + super::RAIL_HEIGHT
             + super::RAIL_MARGIN
-            + if empty.is_some() { 102.0 } else { 0.0 };
+            + if empty.is_some() { EMPTY_HEIGHT } else { 0.0 };
 
         let mut rows = Vec::new();
         let mut y = top;
@@ -326,7 +338,7 @@ impl ShopPage {
             state.scroll.clamp(max_x);
             let x = state.scroll.offset(now);
             let pages = if width > 0.0 {
-                ((scroll_w / width - 0.01).ceil() as usize).max(1)
+                ((scroll_w / width - PAGE_SLACK).ceil() as usize).max(1)
             } else {
                 1
             };
@@ -372,7 +384,7 @@ impl ShopPage {
                             Live::Still
                         };
                         let started = *appear.entry(frame.key.clone()).or_insert(now);
-                        let t = (now.duration_since(started).as_secs_f32() * 1000.0
+                        let t = (now.duration_since(started).as_secs_f32() * MS_PER_SECOND
                             / card::APPEAR_MS)
                             .min(1.0);
                         let reduced = crate::components::gamification::reduced_motion();
@@ -469,7 +481,8 @@ impl ShopPage {
                                 move |b, window, _| {
                                     let height = f32::from(b.size.height);
                                     if height > 0.0
-                                        && (row_cell.replace(height) - height).abs() > 0.5
+                                        && (row_cell.replace(height) - height).abs()
+                                            > super::HEIGHT_EPSILON
                                     {
                                         window.refresh();
                                     }
@@ -501,7 +514,7 @@ impl ShopPage {
                                         .h(px(row_h))
                                         .transform(ElementTransform::translate(
                                             px(0.),
-                                            px(-20.0 * (1.0 - lift)),
+                                            px(-LIFT_OFFSET * (1.0 - lift)),
                                         ))
                                         .child(carousel),
                                 ),
@@ -574,7 +587,7 @@ impl ShopPage {
         current: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let motion = gpui::millis(150).with_easing(theme::ease);
+        let motion = gpui::millis(HOVER_MS).with_easing(theme::ease);
         div()
             .flex()
             .flex_none()

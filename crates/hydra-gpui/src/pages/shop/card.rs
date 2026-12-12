@@ -11,6 +11,7 @@ use lyon::tessellation::{LineCap, LineJoin};
 
 use super::data::{self, FrameState};
 use super::{CHROME, INK, SUBTLE, ShopPage, line, line_strong, ts, ts_with};
+use crate::components::filter_trigger::HOVER_MS;
 use crate::components::gamification::frame::{framed_avatar_asset, framed_avatar_asset_still};
 use crate::components::gamification::{coin_icon, number};
 use crate::custom_theme::{apply, slot};
@@ -20,6 +21,10 @@ pub const WIDTH: f32 = 220.0;
 pub const ART_HEIGHT: f32 = 140.0;
 pub const APPEAR_MS: f32 = 220.0;
 const FRAME_SIZE: f32 = 64.0;
+const LIFT_PX: f32 = 2.0;
+const APPEAR_SCALE_FROM: f32 = 0.96;
+const CHECK_BOX: f32 = 16.0;
+const CHECK_SIZE: f32 = 12.0;
 const BUTTON_TEXT: f32 = theme::BUTTON_SIZE;
 
 struct Hover {
@@ -139,7 +144,7 @@ fn owned_check() -> AnyElement {
     canvas(
         |_, _, _| {},
         |bounds: Bounds<gpui::Pixels>, _, window, _| {
-            let k = 12.0 / 16.0;
+            let k = CHECK_SIZE / CHECK_BOX;
             let at =
                 |x: f32, y: f32| point(bounds.origin.x + px(x * k), bounds.origin.y + px(y * k));
             let mut path = PathBuilder::stroke(px(2.0 * k)).with_style(PathStyle::Stroke(
@@ -216,7 +221,7 @@ pub fn render(
         SharedString::from(format!("shop-card-hover-{key}")),
         cx,
         |_, _| Hover {
-            lift: Tween::new(0.0, 150.0, theme::ease),
+            lift: Tween::new(0.0, HOVER_MS as f32, theme::ease),
         },
     );
     let (lift, lifting) = state.update(cx, |h, _| (h.lift.value(now), h.lift.running(now)));
@@ -275,7 +280,8 @@ pub fn render(
     let hover_state = state.clone();
     let open_key = key.clone();
     let transform = (shown.appear < 1.0 || lift > 0.0).then(|| {
-        ElementTransform::translate(px(0.), px(-2.0 * lift)).then_scale(0.96 + 0.04 * shown.appear)
+        ElementTransform::translate(px(0.), px(-LIFT_PX * lift))
+            .then_scale(APPEAR_SCALE_FROM + (1.0 - APPEAR_SCALE_FROM) * shown.appear)
     });
     div()
         .id(SharedString::from(format!("shop-card-{key}")))
