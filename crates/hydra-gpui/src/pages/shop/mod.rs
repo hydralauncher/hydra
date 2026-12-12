@@ -247,6 +247,18 @@ impl ShopPage {
                     match result {
                         Ok(shop) => {
                             page.collections = shop.collections;
+                            if page
+                                .modal
+                                .as_ref()
+                                .is_some_and(|modal| page.find(&modal.key).is_none())
+                            {
+                                page.modal = None;
+                            }
+                            if page.selected.as_ref().is_some_and(|slug| {
+                                !page.collections.iter().any(|c| c.slug == *slug)
+                            }) {
+                                page.selected = None;
+                            }
                             page.phase = Phase::Ready;
                             page.dirty = true;
                             page.load_icons(cx);
