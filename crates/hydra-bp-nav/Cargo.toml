@@ -1,0 +1,9 @@
+[package]
+name = "hydra-bp-nav"
+description = "Big Picture focus/navigation logic (layers, regions, nodes, spatial movement, auto-scroll geometry), with no UI dependency"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]

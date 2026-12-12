@@ -1,0 +1,271 @@
+@use "../../scss/globals.scss";
+
+.catalogue {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 2);
+  width: 100%;
+  max-width: globals.$page-max-width;
+  margin-inline: auto;
+  padding: globals.$page-gutter;
+
+  &__header {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__header-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+
+    &--filters {
+      align-items: flex-start;
+    }
+  }
+
+  &__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: bold;
+    color: globals.$muted-color;
+  }
+
+  &__result-count {
+    font-size: globals.$body-font-size;
+    color: globals.$subtle-color;
+  }
+
+  &__filters-hint {
+    font-size: globals.$small-font-size;
+    color: globals.$subtle-color;
+
+    // Narrow pages have a Filters button instead of a rail beside the results.
+    @include globals.page-max-width(768px) {
+      display: none;
+    }
+  }
+
+  &__sort-inline {
+    display: flex;
+    align-items: center;
+    max-width: 100%;
+  }
+
+  &__sort-select {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    .select-field__label {
+      margin: 0;
+      font-size: globals.$body-font-size;
+      color: rgba(255, 255, 255, 0.7);
+      white-space: nowrap;
+    }
+
+    .select-field {
+      min-width: 180px;
+      max-width: 100%;
+    }
+
+    .select-field__option {
+      width: 100%;
+    }
+  }
+
+  &__active-filters-label {
+    font-size: globals.$small-font-size;
+    color: rgba(255, 255, 255, 0.7);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+    align-self: center;
+  }
+
+  &__filters-wrapper {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1;
+  }
+
+  &__filters-list {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+
+  &__clear-all-button {
+    flex-shrink: 0;
+    min-height: 32px;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    font-size: globals.$small-font-size;
+    align-self: center;
+  }
+
+  &__content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) globals.$page-rail-width;
+    grid-template-areas: "results filters";
+    gap: calc(globals.$spacing-unit * 2);
+    align-items: start;
+
+    // Below this the results column gets too narrow beside the rail. The
+    // filters fold into a button above the results, so a phone doesn't have
+    // to scroll past a page of games to reach them.
+    @include globals.page-max-width(768px) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "filters"
+        "results";
+    }
+  }
+
+  // The rail stays in view while the results scroll, and scrolls on its own
+  // when it is taller than the window.
+  &__filters-container {
+    grid-area: filters;
+    position: sticky;
+    top: calc(var(--app-header-height) + 16px);
+    max-height: calc(100dvh - var(--app-header-height) - 32px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    min-width: 0;
+
+    @include globals.page-max-width(768px) {
+      position: static;
+      max-height: none;
+      overflow: visible;
+    }
+  }
+
+  &__filters-toggle {
+    display: none;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px calc(globals.$spacing-unit * 2);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    background-color: globals.$background-color;
+    color: globals.$muted-color;
+    font-size: globals.$body-font-size;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    @include globals.page-max-width(768px) {
+      display: flex;
+    }
+  }
+
+  &__filters-toggle-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.1);
+    font-size: globals.$small-font-size;
+    font-weight: 600;
+  }
+
+  &__filters-toggle-chevron {
+    margin-left: auto;
+    transition: transform 0.2s ease;
+
+    &--open {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__filters-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    @include globals.page-max-width(768px) {
+      margin-top: 12px;
+
+      &:not(.catalogue__filters-sections--open) {
+        display: none;
+      }
+    }
+  }
+
+  &__games-container {
+    grid-area: results;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+
+    &--classics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      align-content: start;
+
+      @include globals.page-max-width(1024px) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .catalogue__pagination-container,
+      .catalogue__load-error {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
+  &__pagination-container {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 16px;
+  }
+
+  &__load-error {
+    $load-error-row-gap: 8px;
+
+    display: flex;
+    align-items: center;
+    gap: $load-error-row-gap;
+  }
+
+  &__skeleton {
+    height: 105px;
+    border-radius: 4px;
+    border: solid 1px rgba(255, 255, 255, 0.15);
+
+    &--classics {
+      height: 220px;
+      border-radius: 8px;
+    }
+  }
+}

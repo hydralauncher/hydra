@@ -1,0 +1,53 @@
+@use "../../../scss/globals.scss";
+
+.hero-panel-actions {
+  &__action {
+    border: solid 1px globals.$muted-color;
+    white-space: nowrap;
+
+    &--disabled {
+      opacity: 0.5;
+    }
+  }
+
+  &__container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(globals.$spacing-unit * 2);
+  }
+
+  &__group {
+    display: flex;
+    gap: calc(globals.$spacing-unit * 2);
+  }
+
+  &__separator {
+    width: 1px;
+    background-color: globals.$muted-color;
+    opacity: 0.2;
+  }
+
+  // Phones: two rows. The main actions share the first at full width; the
+  // smaller ones split the second.
+  @include globals.phone {
+    &__container {
+      width: 100%;
+      flex-direction: column;
+      gap: globals.$spacing-unit;
+    }
+
+    &__group {
+      flex-wrap: wrap;
+      gap: globals.$spacing-unit;
+
+      .hero-panel-actions__action {
+        flex: 1 1 auto;
+        padding-inline: calc(globals.$spacing-unit * 1.5);
+      }
+    }
+
+    &__separator {
+      display: none;
+    }
+  }
+}

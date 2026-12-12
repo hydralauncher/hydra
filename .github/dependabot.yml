@@ -1,0 +1,16 @@
+# Keeps the commit-pinned actions in .github/ current: one grouped pull
+# request a month. Security updates for Cargo and npm come from the
+# repository's Dependabot security updates setting.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 1

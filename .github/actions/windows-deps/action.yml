@@ -1,0 +1,81 @@
+name: Windows build dependencies
+description: >-
+  FFmpeg and dav1d from vcpkg (release only, cached), and the build
+  environment from tools/env-windows.ps1 exported to the later steps.
+
+outputs:
+  image:
+    description: The runner image (ImageOS-ImageVersion), for cache keys.
+    value: ${{ steps.image.outputs.image }}
+
+runs:
+  using: composite
+  steps:
+    - name: Pin vcpkg
+      shell: pwsh
+      env:
+        VCPKG_COMMIT: e847a87ca2cf996c461f2c9d58f7ed0c53872649
+      run: |
+        git -C $env:VCPKG_INSTALLATION_ROOT fetch --quiet --depth 1 origin $env:VCPKG_COMMIT
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        git -C $env:VCPKG_INSTALLATION_ROOT checkout --quiet --force $env:VCPKG_COMMIT
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & "$env:VCPKG_INSTALLATION_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Prepare the vcpkg cache
+      id: image
+      shell: pwsh
+      env:
+        VCPKG_PORTS: ffmpeg[core,avcodec,avformat,avfilter,avdevice,swscale,swresample,dav1d,network]:x64-windows dav1d:x64-windows pkgconf:x64-windows
+      run: |
+        "VCPKG_PORTS=$env:VCPKG_PORTS" >> $env:GITHUB_ENV
+        $cacheDir = Join-Path $env:RUNNER_TEMP "neo-vcpkg-archives"
+        New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+        "VCPKG_DEFAULT_BINARY_CACHE=$cacheDir" >> $env:GITHUB_ENV
+        "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+        # release-only FFmpeg (tools/vcpkg-triplets/x64-windows.cmake)
+        "VCPKG_OVERLAY_TRIPLETS=$(Join-Path $env:GITHUB_WORKSPACE tools/vcpkg-triplets)" >> $env:GITHUB_ENV
+        # a stable hash of the port list (String.GetHashCode is per process)
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $ports = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($env:VCPKG_PORTS))).Replace("-", "").Substring(0, 16)
+        "cache_dir=$cacheDir" >> $env:GITHUB_OUTPUT
+        "image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
+        "ports=$ports" >> $env:GITHUB_OUTPUT
+
+    # vcpkg checks each package's ABI (compiler, flags, port version), so a
+    # stale archive is rebuilt instead of reused. Restore and save are
+    # separate steps so a cold FFmpeg build (tens of minutes) is saved as
+    # soon as it finishes, even when a later step fails.
+    - name: Restore vcpkg packages
+      id: vcpkg-cache
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ steps.image.outputs.cache_dir }}
+        key: neo-vcpkg-${{ steps.image.outputs.image }}-${{ steps.image.outputs.ports }}-${{ hashFiles('tools/vcpkg-triplets/*') }}
+        restore-keys: |
+          neo-vcpkg-${{ steps.image.outputs.image }}-
+
+    - name: Install FFmpeg (vcpkg)
+      shell: pwsh
+      run: |
+        & "$env:VCPKG_ROOT\vcpkg.exe" install --clean-after-build $env:VCPKG_PORTS.Split(" ")
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Save vcpkg packages
+      if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ steps.image.outputs.cache_dir }}
+        key: neo-vcpkg-${{ steps.image.outputs.image }}-${{ steps.image.outputs.ports }}-${{ hashFiles('tools/vcpkg-triplets/*') }}
+
+    - name: Build environment
+      shell: pwsh
+      run: |
+        . .\tools\env-windows.ps1
+        "FFMPEG_DIR=$env:FFMPEG_DIR" >> $env:GITHUB_ENV
+        "PKG_CONFIG=$env:PKG_CONFIG" >> $env:GITHUB_ENV
+        "PKG_CONFIG_PATH=$env:PKG_CONFIG_PATH" >> $env:GITHUB_ENV
+        "LIBCLANG_PATH=$env:LIBCLANG_PATH" >> $env:GITHUB_ENV
+        "CLANG_PATH=$env:CLANG_PATH" >> $env:GITHUB_ENV
+        if (-not (Test-Path $env:CLANG_PATH)) { throw "no clang at $env:CLANG_PATH" }

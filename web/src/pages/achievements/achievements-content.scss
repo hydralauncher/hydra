@@ -1,0 +1,409 @@
+@use "../../scss/globals.scss";
+
+// The hero is a card at the top of the page column, like the profile and
+// game pages: the art behind, the game logo on top, and a panel with the
+// user's progress and points over its bottom edge.
+$hero-min-height: 260px;
+$logo-height: 100px;
+$logo-phone-height: 64px;
+$logo-max-width: 240px;
+$summary-height: 56px;
+
+.achievements-content {
+  // One centered column, as wide as the profile and game pages.
+  width: 100%;
+  max-width: globals.$detail-page-max-width;
+  margin-inline: auto;
+  padding: globals.$page-gutter globals.$page-gutter
+    calc(globals.$spacing-unit * 6);
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 2);
+
+  @include globals.phone {
+    padding: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 2)
+      calc(globals.$spacing-unit * 4);
+  }
+
+  &__hero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: calc(globals.$spacing-unit * 2);
+    min-height: $hero-min-height;
+    padding: calc(globals.$spacing-unit * 2);
+    border-radius: 12px;
+    border: solid 1px globals.$border-color;
+    box-shadow: 0px 0px 15px 0px #000000;
+    background-color: globals.$background-color;
+    overflow: hidden;
+    // Its own stacking context, so the art's layers stay inside the card.
+    isolation: isolate;
+
+    // Keeps the logo readable over bright art.
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(
+        90deg,
+        rgba(0, 0, 0, 0.55) 0%,
+        rgba(0, 0, 0, 0) 55%
+      );
+      pointer-events: none;
+    }
+
+    @include globals.phone {
+      min-height: 0;
+      padding: calc(globals.$spacing-unit * 1.5);
+    }
+  }
+
+  &__skeleton-hero {
+    display: block;
+    height: $hero-min-height;
+    line-height: 1;
+  }
+
+  &__skeleton-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(globals.$spacing-unit * 2);
+    padding-block: calc(globals.$spacing-unit * 2);
+
+    > span {
+      max-width: 100%;
+    }
+  }
+
+  &__skeleton-list {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+  }
+
+  &__hero-image {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &__hero-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: calc(globals.$spacing-unit * 2);
+    padding: globals.$spacing-unit globals.$spacing-unit 0;
+
+    @include globals.phone {
+      padding: calc(globals.$spacing-unit / 2);
+    }
+  }
+
+  &__game-link {
+    display: flex;
+    min-width: 0;
+
+    &:hover {
+      text-decoration: none;
+    }
+  }
+
+  &__game-logo {
+    width: $logo-max-width;
+    max-width: 100%;
+    height: $logo-height;
+    object-fit: contain;
+    object-position: left center;
+    transition: all ease 0.2s;
+
+    &:hover {
+      transform: scale(1.05);
+    }
+
+    @include globals.phone {
+      height: $logo-phone-height;
+    }
+  }
+
+  &__game-title {
+    display: flex;
+    align-items: center;
+    max-width: $logo-max-width;
+    min-height: $logo-height;
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #fff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    transition: all ease 0.2s;
+
+    &:hover {
+      transform: scale(1.05);
+    }
+
+    @include globals.phone {
+      min-height: $logo-phone-height;
+      font-size: 24px;
+    }
+  }
+
+  // Same glass as the game page's hero panel.
+  &__hero-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 3);
+    min-height: 72px;
+    padding: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2.5);
+    border-radius: 8px;
+    border: solid 1px rgba(255, 255, 255, 0.1);
+    background-color: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(15px);
+    box-shadow: 0px 0px 15px 0px rgba(0, 0, 0, 0.5);
+
+    @include globals.phone {
+      flex-direction: column;
+      align-items: stretch;
+      gap: calc(globals.$spacing-unit * 1.5);
+      padding: calc(globals.$spacing-unit * 1.5);
+    }
+  }
+
+  // One summary, or two side by side while comparing. They wrap under each
+  // other when the panel is narrow.
+  &__summaries {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 4);
+    flex: 1 1 320px;
+    min-width: 0;
+
+    > * {
+      flex: 1 1 280px;
+      min-width: 0;
+      max-width: 640px;
+    }
+  }
+
+  &__points {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: globals.$muted-color;
+    font: inherit;
+
+    &-label {
+      color: globals.$subtle-color;
+      font-size: globals.$small-font-size;
+    }
+
+    &-value {
+      display: flex;
+      align-items: center;
+      gap: globals.$spacing-unit;
+      font-size: 16px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    &-icon {
+      width: 18px;
+      height: 18px;
+    }
+
+    &--locked {
+      cursor: pointer;
+
+      &:hover .achievements-content__points-value {
+        text-decoration: underline;
+      }
+    }
+
+    @include globals.phone {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+  }
+
+  &__comparison {
+    display: flex;
+    gap: globals.$spacing-unit * 2;
+    align-items: center;
+    position: relative;
+
+    &__container {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.7);
+      display: flex;
+      align-items: center;
+      flex-direction: row;
+      gap: globals.$spacing-unit;
+      border-radius: 4px;
+      justify-content: center;
+
+      &__subscription-required-button {
+        text-decoration: none;
+        display: flex;
+        justify-content: center;
+        width: 100%;
+        gap: calc(globals.$spacing-unit / 2);
+        color: globals.$body-color;
+        cursor: pointer;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+    }
+
+    &__blured-avatar {
+      display: flex;
+      gap: globals.$spacing-unit * 2;
+      align-items: center;
+      height: 62px;
+      position: relative;
+      filter: blur(4px);
+
+      h1 {
+        margin-bottom: 8px;
+      }
+    }
+  }
+
+  &__subscription-required-button {
+    text-decoration: none;
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    gap: 8px;
+    color: globals.$body-color;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__compare-button {
+    flex-shrink: 0;
+    backdrop-filter: blur(4px);
+
+    &:not(:hover) {
+      background-color: rgba(0, 0, 0, 0.4);
+    }
+  }
+
+  &__user-summary {
+    display: flex;
+    gap: globals.$spacing-unit * 2;
+    align-items: center;
+
+    .achievements-content__profile-avatar {
+      width: $summary-height;
+      height: $summary-height;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    &__container {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      min-width: 0;
+      min-height: $summary-height;
+
+      h1 {
+        margin: 0;
+        color: globals.$muted-color;
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 22px;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      &__stats {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        height: 16px;
+        line-height: 16px;
+        color: globals.$muted-color;
+
+        &__percentage {
+          &--completed {
+            color: globals.$brand-teal;
+          }
+        }
+
+        &__trophy-count {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        &__progress-track {
+          flex-shrink: 0;
+          width: 100%;
+          height: 8px;
+          background-color: rgba(255, 255, 255, 0.15);
+          border-radius: 4px;
+          overflow: hidden;
+        }
+
+        &__progress-bar {
+          height: 100%;
+          background-color: globals.$muted-color;
+          border-radius: 4px;
+          transition: width 0.2s ease;
+
+          &--platinum {
+            @include globals.platinum-gradient;
+          }
+        }
+      }
+    }
+  }
+
+  &__profile-avatar {
+    height: 54px;
+    width: 54px;
+    border-radius: 4px;
+    display: flex;
+
+    justify-content: center;
+    align-items: center;
+    background-color: globals.$background-color;
+    position: relative;
+    object-fit: cover;
+  }
+
+  &__profile-avatar-image {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+}

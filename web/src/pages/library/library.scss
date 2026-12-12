@@ -1,0 +1,263 @@
+@use "../../scss/globals.scss";
+
+@keyframes library-action-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.library {
+  // The document scrolls; the page is a centered column that stops at
+  // $page-max-width, lined up with the footer.
+  &__content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    width: 100%;
+    max-width: globals.$page-max-width;
+    margin: 0 auto;
+    padding: calc(globals.$spacing-unit * 3) globals.$page-gutter
+      calc(globals.$spacing-unit * 3);
+  }
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: globals.$spacing-unit calc(globals.$spacing-unit * 2);
+    width: 100%;
+    margin-bottom: calc(globals.$spacing-unit * 2);
+  }
+
+  &__title {
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 700;
+    color: globals.$muted-color;
+  }
+
+  &__title-count {
+    margin-left: globals.$spacing-unit;
+    color: globals.$subtle-color;
+    font-weight: 500;
+  }
+
+  // Sticks under the app header. Once stuck it takes the page background
+  // and slides away while scrolling down, back again on the way up (or when
+  // a keyboard user tabs into it). It reaches into the page gutters so the
+  // cards scrolling under it never show at its sides.
+  &__page-header {
+    position: sticky;
+    top: var(--app-header-height);
+    z-index: globals.$title-bar-z-index - 1;
+    margin: 0 calc(-1 * globals.$page-gutter) calc(globals.$spacing-unit * 2);
+    padding: globals.$spacing-unit globals.$page-gutter;
+    transition:
+      transform 0.25s ease,
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
+
+    &--stuck {
+      background-color: globals.$dark-background-color;
+      box-shadow: 0 10px 16px -10px rgba(0, 0, 0, 0.6);
+    }
+
+    &--hidden:not(:focus-within) {
+      transform: translateY(-100%);
+      box-shadow: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  // One row: the category switch and Filters on the left, sort on the
+  // right. Narrow windows wrap the right side to a second line instead of
+  // clipping it.
+  &__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    width: 100%;
+  }
+
+  &__games {
+    width: 100%;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  &__action {
+    white-space: nowrap;
+
+    &--icon {
+      width: 40px;
+      padding: 0;
+    }
+
+    &--scanning svg {
+      animation: library-action-spin 2s linear infinite;
+    }
+  }
+
+  &__quick-actions {
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit / 2);
+  }
+
+  &__quick-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    color: globals.$muted-color;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  &__header-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: end;
+    gap: calc(globals.$spacing-unit * 1);
+    &__left {
+      display: flex;
+      flex-direction: column;
+      gap: calc(globals.$spacing-unit * 1);
+    }
+  }
+  &__filter-label {
+    font-size: globals.$body-font-size;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.8);
+    white-space: nowrap;
+  }
+
+  &__separator {
+    width: 100%;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.1);
+    border: none;
+    margin: 0;
+  }
+
+  &__count {
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit);
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 8px 16px;
+  }
+
+  &__count-label {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: globals.$hint-font-size;
+    font-weight: 500;
+  }
+
+  &__count-number {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+  }
+
+  // Empty states fill the rest of the window and center in it.
+  &__no-games {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    min-height: min(480px, 60vh);
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    padding: calc(globals.$spacing-unit * 4);
+    text-align: center;
+  }
+
+  &__telescope-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: calc(globals.$spacing-unit * 2);
+  }
+
+  &__empty {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    min-height: min(480px, 60vh);
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    text-align: center;
+  }
+
+  &__icon-container {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: calc(globals.$spacing-unit * 2);
+
+    &--spinning svg {
+      animation: library-classics-spin 1s linear infinite;
+    }
+  }
+
+  @keyframes library-classics-spin {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  // The grid's columns come from library.tsx (getColumnsCount), which lays
+  // the virtualized cards out by hand.
+
+  &__collection-modal {
+    display: flex;
+    flex-direction: column;
+    gap: calc(globals.$spacing-unit * 2);
+  }
+
+  &__collection-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: calc(globals.$spacing-unit);
+  }
+}

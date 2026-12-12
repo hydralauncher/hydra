@@ -1,0 +1,165 @@
+@use "./scss/globals.scss";
+
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  --app-header-height: 56px;
+  --app-bottom-nav-height: 64px;
+  background-color: globals.$dark-background-color;
+}
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+  background-color: globals.$dark-background-color;
+}
+
+::-webkit-scrollbar-track {
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
+// The document scrolls, like any website: Back restores the position, Space
+// and Page Down work, and a phone's address bar can collapse.
+html {
+  // Keep the scrollbar's space reserved. Otherwise the whole page narrows
+  // and reflows the moment loaded content first overflows.
+  scrollbar-gutter: stable;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  font-family:
+    Noto Sans,
+    sans-serif;
+  font-size: globals.$body-font-size;
+  color: globals.$body-color;
+  background-color: globals.$dark-background-color;
+  margin: 0;
+}
+
+// Text in pages can be selected and copied. Controls can't, so a drag across
+// buttons and tabs doesn't paint a selection.
+button,
+[role="tab"],
+[role="menuitem"],
+label {
+  user-select: none;
+}
+
+::selection {
+  background-color: rgba(229, 151, 0, 0.35);
+  color: #ffffff;
+}
+
+// One keyboard focus ring for the whole app (hydra-site's --focus token).
+// Text fields keep their own focused border instead.
+:where(
+  a,
+  button,
+  summary,
+  select,
+  [role="button"],
+  [role="tab"],
+  [tabindex]:not([role="menuitem"]),
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"]
+):focus-visible {
+  outline: 2px solid globals.$focus-color;
+  outline-offset: 2px;
+}
+
+button {
+  padding: 0;
+  background-color: transparent;
+  border: none;
+  font-family: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}
+
+p {
+  line-height: 20px;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+main.app-shell {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+}
+
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+label {
+  font-size: globals.$body-font-size;
+}
+
+progress[value] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  container-name: globals.$app-container;
+  container-type: inline-size;
+
+  &__content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 1;
+    position: relative;
+    width: 100%;
+    background: linear-gradient(
+      0deg,
+      globals.$dark-background-color 50%,
+      globals.$background-color 100%
+    );
+  }
+}
+
+// Leaves room for the phone tab bar under the last line of every page.
+@include globals.phone {
+  body {
+    padding-bottom: calc(
+      var(--app-bottom-nav-height) + env(safe-area-inset-bottom)
+    );
+  }
+}

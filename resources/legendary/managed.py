@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright Los Broxas. Part of Hydra; licensed under the GPL because it runs inside Legendary's process. See NOTICE.md.
 """Hydra protocol 1: exact-target access to the pinned, unmodified Legendary core.
 
 Only this adapter opts into targeted behavior. The public Legendary CLI remains

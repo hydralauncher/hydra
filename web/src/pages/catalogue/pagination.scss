@@ -1,0 +1,54 @@
+@use "../../scss/globals.scss";
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+
+  &__button {
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    padding: 0;
+    // Page buttons are links.
+    text-decoration: none;
+
+    &--current {
+      color: globals.$dark-background-color;
+    }
+  }
+
+  &__button svg {
+    flex-shrink: 0;
+  }
+
+  &__ellipsis {
+    width: 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    &-text {
+      font-size: 16px;
+    }
+  }
+
+  &__page-input {
+    box-sizing: border-box;
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    min-height: 40px;
+    border-radius: 8px;
+    border: solid 1px globals.$border-color;
+    background-color: transparent;
+    color: globals.$muted-color;
+    text-align: center;
+    font-size: globals.$small-font-size;
+    padding: 0 calc(globals.$spacing-unit / 2);
+    outline: none;
+  }
+}

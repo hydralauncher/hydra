@@ -1,0 +1,25 @@
+[package]
+name = "hydra-analytics"
+description = "Hydra's usage and error events: sampled, grouped, sent to Hydra's PostHog"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+# Standalone: hydra-core's logger feeds it through a hook, so it depends on no
+# other Hydra crate.
+[dependencies]
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4"] }
+# the account list holds hashes of the ids
+sha2 = "0.10"
+# ISO timestamps and the settings response's Date header
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_SystemInformation"] }

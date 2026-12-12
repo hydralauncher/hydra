@@ -1,0 +1,54 @@
+[package]
+name = "hydra-capture"
+description = "Game window capture and the screenshot hotkey for Hydra: desktop duplication, Windows Graphics Capture, X11 window capture, focus and input"
+version.workspace = true
+# The window, focus, process and input modules are written for edition 2021.
+edition = "2021"
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+# encode_bgra_screenshot (desktop_duplication.rs).
+image = { version = "0.25.8", default-features = false, features = ["jpeg"] }
+serde_json.workspace = true
+# processes.rs (parent pids, cwd, environ)
+sysinfo = { version = "0.37.2", default-features = false, features = ["system"] }
+
+[target.'cfg(windows)'.dependencies]
+# Desktop duplication, windows, focus and input, plus Windows Graphics Capture
+# (window capture).
+windows = { version = "=0.61.3", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Foundation",
+    "Graphics",
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
+] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_XboxController", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# kde_focus.rs (zbus method bodies)
+serde.workspace = true
+evdev = "0.13.2"
+libc = "0.2.183"
+# "composite": the X11 window capture (XComposite)
+x11rb = { version = "0.13.2", default-features = false, features = ["res", "xinput", "composite"] }
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# wayland::pipewire_stream: the ScreenCast portal stream (libpipewire-0.3;
+# turn the feature off to build without it)
+pipewire = { version = "0.10", optional = true }
+
+[features]
+default = ["pipewire"]
+pipewire = ["dep:pipewire"]

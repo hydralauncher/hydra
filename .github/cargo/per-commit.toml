@@ -1,0 +1,9 @@
+# build.yml copies this into .cargo/config.toml for per-commit packages (not
+# for a manual full-release run).
+#
+# hydra-gpui is one big crate: its release build is most of a package build
+# (about 8 of 10 minutes on Windows). At opt-level 1 it builds much faster;
+# every dependency stays at the release profile's opt-level 3, so only the
+# app's own UI code is less optimized than in a shipped build.
+[profile.release.package.hydra-gpui]
+opt-level = 1

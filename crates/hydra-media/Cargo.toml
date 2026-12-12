@@ -1,0 +1,30 @@
+[package]
+name = "hydra-media"
+description = "Media for Hydra: video playback (FFmpeg + hardware decode + cpal) and an off-thread image pipeline"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+image.workspace = true
+# ICC profiles to sRGB on decode (already in the tree through `image`)
+moxcms = "0.8"
+reqwest.workspace = true
+# AVIF stills converted as libavif / libyuv do (Chromium): the same dav1d and
+# mp4parse the `image` crate's `avif-native` decoder already links.
+dav1d = "0.11"
+mp4parse = "0.17"
+# System FFmpeg 7/8 via pkg-config (Homebrew, vcpkg, distro packages).
+ffmpeg-next = "9"
+cpal = "0.18"
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+# D3D11VA frames copied into shared NV12 textures (src/gpu_frames.rs); the
+# version hydra-capture already pins.
+windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_Security", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+# FFmpeg's OpenSSL doesn't read the Windows certificate store; export it as PEM.
+rustls-native-certs = "0.8"

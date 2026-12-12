@@ -1,0 +1,9 @@
+.hydra-mark {
+  display: block;
+  flex-shrink: 0;
+  color: #ffffff;
+
+  &--cloud {
+    filter: drop-shadow(0 0 2.88px rgba(28, 236, 221, 0.35));
+  }
+}

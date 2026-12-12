@@ -1,0 +1,23 @@
+[package]
+name = "hydra-overlay-targets"
+description = "Finds the DXGI and Direct3D 12 functions the overlay hooks, and identifies the module that implements each one"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+hydra-overlay-protocol = { path = "../hydra-overlay-protocol" }
+thiserror = "2"
+windows = { version = "=0.61.3", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+] }

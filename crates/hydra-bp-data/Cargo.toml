@@ -1,0 +1,23 @@
+[package]
+name = "hydra-bp-data"
+description = "Big Picture's data side with no UI dependency: helpers, and what its pages fetch, cache and refresh"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-core = { path = "../hydra-core" }
+hydra-db = { path = "../hydra-db" }
+hydra-downloads = { path = "../hydra-downloads" }
+# Date formats
+hydra-i18n = { path = "../hydra-i18n" }
+serde_json.workspace = true
+log.workspace = true
+# Local calendar days (yesterday, dates without a zone).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The slugs' NFD normalization (already in the tree)
+unicode-normalization = "0.1"
+# The requirements HTML: html5ever's parser and serializer (already in the
+# tree through wry)
+dom_query = "0.28"

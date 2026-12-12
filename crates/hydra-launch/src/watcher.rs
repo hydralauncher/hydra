@@ -1,0 +1,1014 @@
+//! The process watcher: every 2 seconds, match library games' executables
+//! against the running processes; count playtime while they run, save it
+//! locally every tick and send it to the API every 3 minutes and when the
+//! game closes.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use hydra_core::api::{HydraApi, Options};
+use hydra_core::executables;
+use hydra_core::game_requests::{self, AuthScope};
+use hydra_core::library_actions;
+use hydra_db::{Db, keys};
+use serde_json::{Map, Value, json};
+
+use crate::linux_match::{self, LinuxProcess};
+use crate::{processes, wine};
+
+/// How often the watcher looks at the running processes.
+pub const INTERVAL_MS: u64 = 2_000;
+/// Ticks between playtime uploads: 3 minutes.
+const TICKS_TO_UPDATE_API: u64 = 3 * 60 * 1000 / INTERVAL_MS;
+
+/// A running game's playtime session.
+#[derive(Clone, Copy, Debug)]
+struct Session {
+    first_tick: Instant,
+    last_tick: Instant,
+    last_sync_tick: Instant,
+    count_hydra_playtime: bool,
+    /// Sync with Steam on exit: a Steam import launched from its Steam
+    /// install.
+    sync_steam_on_exit: bool,
+}
+
+/// What happens when a Steam import opens and exits, from the app.
+pub trait SteamSessions: Send + Sync {
+    /// Cancels a pending exit sync, looks up the active import and picks
+    /// the session's playtime policy: (count Hydra playtime, sync Steam on
+    /// exit). Called on the watcher's thread; may block briefly.
+    fn on_open(&self, key: &str, game: &Map<String, Value>, matched: &str) -> (bool, bool);
+    /// Schedules the Steam sync after the game exits.
+    fn on_exit(&self, key: &str, game: &Map<String, Value>);
+}
+
+static STEAM_SESSIONS: std::sync::OnceLock<Arc<dyn SteamSessions>> = std::sync::OnceLock::new();
+
+pub fn set_steam_sessions(hooks: Arc<dyn SteamSessions>) {
+    let _ = STEAM_SESSIONS.set(hooks);
+}
+
+/// A running game, as the app's windows get it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Running {
+    pub id: String,
+    pub session_millis: u64,
+    /// The base game runs as this port.
+    pub recompilation_slug: Option<String>,
+}
+
+/// Launches that own their process proof (managed Epic sessions): the app
+/// installs one; the watcher asks it about games it knows before using the
+/// generic executable match.
+pub trait ManagedLaunches: Send + Sync {
+    /// `None` when the game has no managed
+    /// session; else (complete, the verified game executable).
+    fn process_match(
+        &self,
+        key: &str,
+        processes: &[processes::ProcessInfo],
+    ) -> Option<(bool, Option<String>)>;
+    /// A managed game was detected: `Some(count Hydra playtime)`, per the
+    /// Epic playtime policy.
+    fn on_open(&self, key: &str, game: &Map<String, Value>, matched: &str) -> Option<bool>;
+    /// A managed game closed (the Epic exit sync is scheduled).
+    fn on_close(&self, key: &str, game: &Map<String, Value>);
+}
+
+static MANAGED: std::sync::OnceLock<Arc<dyn ManagedLaunches>> = std::sync::OnceLock::new();
+
+pub fn set_managed_launches(hooks: Arc<dyn ManagedLaunches>) {
+    let _ = MANAGED.set(hooks);
+}
+
+static LAUNCHED_PIDS: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
+
+/// Emulator and recompilation sessions: games Hydra started itself and
+/// follows through their child process instead of matching executables.
+/// Keyed by the session's own key (the game key for emulators,
+/// `objectId/slug` for recompilations).
+struct External {
+    game_key: String,
+    started: Instant,
+    recompilation_slug: Option<String>,
+}
+
+static EXTERNAL: Mutex<Vec<(String, External)>> = Mutex::new(Vec::new());
+
+/// An emulator or recompilation session started.
+pub fn set_external_running(session_key: &str, game_key: &str, recompilation_slug: Option<&str>) {
+    let mut external = EXTERNAL.lock().unwrap_or_else(|e| e.into_inner());
+    external.retain(|(k, _)| k != session_key);
+    external.push((
+        session_key.to_string(),
+        External {
+            game_key: game_key.to_string(),
+            started: Instant::now(),
+            recompilation_slug: recompilation_slug.map(str::to_string),
+        },
+    ));
+}
+
+/// An emulator or recompilation session ended.
+pub fn clear_external_running(session_key: &str) {
+    EXTERNAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(k, _)| k != session_key);
+}
+
+/// Whether an emulator or recompilation session runs this game.
+pub fn is_external_running(game_key: &str) -> bool {
+    EXTERNAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|(_, e)| e.game_key == game_key)
+}
+
+fn external_running(now: Instant) -> Vec<Running> {
+    EXTERNAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|(_, e)| Running {
+            id: e.game_key.clone(),
+            session_millis: now.duration_since(e.started).as_millis() as u64,
+            recompilation_slug: e.recompilation_slug.clone(),
+        })
+        .collect()
+}
+
+/// A game session started or ended (the automatic cloud saves run at these
+/// points).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lifecycle {
+    Opened,
+    Closed,
+}
+
+type LifecycleHook = Box<dyn Fn(Lifecycle, &str, &Map<String, Value>) + Send + Sync>;
+
+static LIFECYCLE_HOOKS: Mutex<Vec<Arc<LifecycleHook>>> = Mutex::new(Vec::new());
+
+/// Called on the watcher thread when a game opens or closes, with its key
+/// ("shop:objectId") and record. Hooks must not block; spawn work instead.
+pub fn add_lifecycle_hook(
+    hook: impl Fn(Lifecycle, &str, &Map<String, Value>) + Send + Sync + 'static,
+) {
+    LIFECYCLE_HOOKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(Arc::new(Box::new(hook)));
+}
+
+fn run_lifecycle_hooks(event: Lifecycle, key: &str, game: &Map<String, Value>) {
+    let hooks = LIFECYCLE_HOOKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    for hook in hooks {
+        hook(event, key, game);
+    }
+}
+
+/// Remembers the pid Hydra started the game with.
+pub fn remember_launched_pid(key: &str, pid: u32) {
+    LAUNCHED_PIDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(key.to_string(), pid);
+}
+
+/// The pid Hydra started the game with.
+pub fn launched_pid(key: &str) -> Option<u32> {
+    LAUNCHED_PIDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|map| map.get(key).copied())
+}
+
+/// Forgets the pid Hydra started the game with.
+pub fn forget_launched_pid(key: &str) {
+    if let Some(map) = LAUNCHED_PIDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_mut()
+    {
+        map.remove(key);
+    }
+}
+
+pub struct Watcher {
+    db: Arc<Db>,
+    api: Option<Arc<HydraApi>>,
+    sessions: Arc<Mutex<HashMap<String, Session>>>,
+    tick: Mutex<u64>,
+    last_broadcast_was_empty: Mutex<bool>,
+    /// Called with the running games; repeated empty broadcasts are suppressed.
+    listener: Box<dyn Fn(Vec<Running>) + Send + Sync>,
+}
+
+fn str_field<'a>(game: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    game.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+fn now_iso() -> String {
+    library_actions::now_iso()
+}
+
+impl Watcher {
+    pub fn new(
+        db: Arc<Db>,
+        api: Option<Arc<HydraApi>>,
+        listener: Box<dyn Fn(Vec<Running>) + Send + Sync>,
+    ) -> Arc<Watcher> {
+        Arc::new(Watcher {
+            db,
+            api,
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+            tick: Mutex::new(1),
+            last_broadcast_was_empty: Mutex::new(false),
+            listener,
+        })
+    }
+
+    pub fn spawn(self: &Arc<Self>) {
+        let this = self.clone();
+        std::thread::Builder::new()
+            .name("process-watcher".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(INTERVAL_MS));
+                    this.watch();
+                    hydra_core::achievement_wake::set_running(this.session_keys());
+                }
+            })
+            .expect("process watcher");
+    }
+
+    /// Tracked games, then emulator and recompilation sessions.
+    pub fn running(&self) -> Vec<Running> {
+        let now = Instant::now();
+        let mut running: Vec<Running> = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(id, s)| Running {
+                id: id.clone(),
+                session_millis: now.duration_since(s.first_tick).as_millis() as u64,
+                recompilation_slug: None,
+            })
+            .collect();
+        running.extend(external_running(now));
+        running
+    }
+
+    /// Send the running games now; a repeated empty state is suppressed.
+    pub fn notify(&self) {
+        // Deliberately held across running() and the listener: it keeps tick
+        // and refresh broadcasts ordered, and the listener only queues
+        // ui_thread::invoke without calling back into the watcher.
+        let mut last_empty = self
+            .last_broadcast_was_empty
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let running = self.running();
+        let empty = running.is_empty();
+        if empty && *last_empty {
+            return;
+        }
+        *last_empty = empty;
+        (self.listener)(running);
+    }
+
+    fn session_keys(&self) -> std::collections::HashSet<String> {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .cloned()
+            .collect()
+    }
+
+    pub fn is_running(&self, key: &str) -> bool {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(key)
+    }
+
+    /// A running session that wasn't counting Hydra playtime starts now.
+    /// False when the game isn't running.
+    pub fn enable_hydra_playtime(&self, key: &str) -> bool {
+        let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(session) = sessions.get_mut(key) else {
+            return false;
+        };
+        if !session.count_hydra_playtime {
+            let now = Instant::now();
+            session.count_hydra_playtime = true;
+            session.last_tick = now;
+            session.last_sync_tick = now;
+        }
+        true
+    }
+
+    /// After the playtime was changed or reset, a running session counts
+    /// (and syncs) only the time from now on.
+    pub fn reset_hydra_playtime_ticks(&self, key: &str) {
+        let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(session) = sessions.get_mut(key) {
+            let now = Instant::now();
+            session.last_tick = now;
+            session.last_sync_tick = now;
+        }
+    }
+
+    /// One tick: matches the games against the running processes.
+    pub fn watch(&self) {
+        let games: Vec<(String, Map<String, Value>)> = self
+            .db
+            .entries::<Value>(keys::GAMES)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(key, value)| match value {
+                Value::Object(map) => Some((key, map)),
+                _ => None,
+            })
+            .filter(|(key, game)| {
+                game.get("isDeleted").and_then(Value::as_bool) == Some(false)
+                    || self
+                        .sessions
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .contains_key(key)
+            })
+            .collect();
+        if games.is_empty() {
+            return;
+        }
+        if let Some(api) = &self.api
+            && !executables::is_waiting_for_library(api)
+        {
+            // Only the games to look for: the others keep their path.
+            let unlocated = games.iter().filter_map(|(_, game)| {
+                let is_steam = str_field(game, "shop") == Some("steam");
+                (is_steam && str_field(game, "executablePath").is_none())
+                    .then(|| str_field(game, "objectId"))
+                    .flatten()
+            });
+            executables::ensure_games(api, unlocated, false);
+        }
+        let list = processes::list();
+        #[cfg(windows)]
+        crate::achievement_hook::attach_running(&list, &games);
+        let map = processes::process_map(&list);
+        let wine_map = processes::wine_prefix_map(&list);
+        let linux = cfg!(target_os = "linux");
+        let linux_processes = processes::linux_processes(&list);
+        let by_pid: HashMap<u32, &LinuxProcess> =
+            linux_processes.iter().map(|p| (p.pid, p)).collect();
+        let roots = if linux { wine::Roots::current() } else { None };
+        let prefs: Option<Value> = if linux {
+            self.db.get(keys::USER_PREFERENCES)
+        } else {
+            None
+        };
+        for (key, game) in games {
+            let Some(executable) = str_field(&game, "executablePath") else {
+                self.find_game_path_by_process(&map, &wine_map, &key, &game);
+                continue;
+            };
+            let tracking: Vec<String> = game
+                .get("trackingExecutablePaths")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().filter(|s| !s.is_empty()).map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let lower = executable.to_lowercase();
+            let is_batch = lower.ends_with(".bat") || lower.ends_with(".cmd");
+            let candidates: Vec<String> = if let Some(targets) =
+                crate::windows_launcher_targets(&key, executable, &tracking)
+            {
+                targets
+            } else if is_batch {
+                if tracking.is_empty() {
+                    vec![executable.to_string()]
+                } else {
+                    tracking
+                }
+            } else {
+                std::iter::once(executable.to_string())
+                    .chain(tracking)
+                    .collect()
+            };
+            let separator = if cfg!(windows) { '\\' } else { '/' };
+            // The game's effective Wine prefix, canonical-cased
+            let expected_prefix = roots
+                .as_ref()
+                .and_then(|roots| {
+                    wine::effective_prefix(
+                        roots,
+                        prefs.as_ref().and_then(Value::as_object),
+                        str_field(&game, "winePrefixPath"),
+                        str_field(&game, "objectId"),
+                    )
+                })
+                .map(|p| p.to_string_lossy().to_string());
+            let mut matched = candidates
+                .iter()
+                .find(|path| {
+                    let name = path.rsplit(separator).next().unwrap_or(path).to_lowercase();
+                    let known = map.get(&name);
+                    let exact = known.is_some_and(|paths| {
+                        if linux {
+                            paths
+                                .iter()
+                                .any(|candidate| candidate.as_str() == path.as_str())
+                        } else {
+                            paths
+                                .iter()
+                                .any(|candidate| crate::same_path(candidate, path))
+                        }
+                    });
+                    if exact {
+                        return true;
+                    }
+                    if linux
+                        && known.is_some_and(|paths| {
+                            let canonical =
+                                linux_match::PathCache::global().canonical_executable(path);
+                            paths
+                                .iter()
+                                .any(|candidate| candidate.as_str() == canonical)
+                        })
+                    {
+                        return true;
+                    }
+                    linux
+                        && (linux_match::has_native_or_appimage_match(path, &linux_processes)
+                            || linux_match::has_compatibility_match(
+                                path,
+                                expected_prefix.as_deref(),
+                                &linux_processes,
+                            ))
+                })
+                .cloned();
+            if matched.is_none()
+                && linux
+                && linux_match::has_launched_pid_match(launched_pid(&key), executable, &by_pid)
+            {
+                matched = Some(executable.to_string());
+            }
+            // Managed launches own their process proof: a filename match may be
+            // another game or another invocation.
+            if str_field(&game, "shop") == Some("epic")
+                && let Some((complete, path)) = MANAGED
+                    .get()
+                    .and_then(|hooks| hooks.process_match(&key, &list))
+            {
+                matched = path;
+                // Missing ancestry or a failed inspection can't prove a close.
+                if matched.is_none() && !complete {
+                    continue;
+                }
+            }
+            let matched = matched.as_ref();
+            let tracked = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains_key(&key);
+            match (matched, tracked) {
+                (Some(_), true) => self.on_tick(&key, &game),
+                (Some(path), false) => self.on_open(&key, &game, path),
+                (None, true) => self.on_close(&key, &game),
+                (None, false) => {}
+            }
+        }
+        *self.tick.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        self.notify();
+    }
+
+    /// A game without an executable gets the path of a running process that
+    /// has one of its names. A name that several games use must also be in
+    /// this game's folder.
+    fn find_game_path_by_process(
+        &self,
+        map: &HashMap<String, std::collections::HashSet<String>>,
+        wine_map: &HashMap<String, String>,
+        key: &str,
+        game: &Map<String, Value>,
+    ) {
+        let (Some(shop), Some(object_id)) = (str_field(game, "shop"), str_field(game, "objectId"))
+        else {
+            return;
+        };
+        let title = str_field(game, "title").unwrap_or_default();
+        for executable in executables::for_game(shop, object_id).unwrap_or_default() {
+            let lower = executable.exe.to_lowercase();
+            let without_extension = lower.strip_suffix(".exe").unwrap_or(&lower).to_string();
+            let Some(paths) = map
+                .get(&executable.exe)
+                .or_else(|| map.get(&without_extension))
+            else {
+                continue;
+            };
+            for path in paths {
+                let lowered = path.to_lowercase();
+                if !(lowered.ends_with(&executable.name) || lowered.ends_with(&without_extension))
+                    || !executable.is_at(path, title)
+                {
+                    continue;
+                }
+                let updated = library_actions::update_game_record(&self.db, key, |game| {
+                    if game.get("executablePath").and_then(Value::as_str) != Some(path.as_str()) {
+                        game.insert("executablePath".into(), json!(path));
+                        game.insert("executablePathUpdatedAt".into(), json!(now_iso()));
+                    }
+                    // A Proton game: its prefix is Steam's compatdata folder.
+                    if cfg!(target_os = "linux")
+                        && let Some(prefix) = wine_map.get(path)
+                    {
+                        game.insert("winePrefixPath".into(), json!(prefix));
+                    }
+                });
+                if matches!(updated, Ok(Some(_))) {
+                    log::info!("Set game path {key} {path}");
+                }
+            }
+        }
+    }
+
+    fn on_open(&self, key: &str, game: &Map<String, Value>, matched: &str) {
+        let scope = PlaytimeScope::capture(self.api.as_deref(), key);
+        let now = Instant::now();
+        // TODO(launch): the Epic playtime policy for unmanaged Epic games.
+        let mut count_hydra_playtime = MANAGED
+            .get()
+            .and_then(|hooks| hooks.on_open(key, game, matched))
+            .unwrap_or(true);
+        let mut sync_steam_on_exit = false;
+        if str_field(game, "shop") == Some("steam")
+            && let Some(steam) = STEAM_SESSIONS.get()
+        {
+            (count_hydra_playtime, sync_steam_on_exit) = steam.on_open(key, game, matched);
+        }
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                key.to_string(),
+                Session {
+                    first_tick: now,
+                    last_tick: now,
+                    last_sync_tick: now,
+                    count_hydra_playtime,
+                    sync_steam_on_exit,
+                },
+            );
+        log::info!("[ProcessWatcher] {key} opened ({matched})");
+        // The launcher window, hiding to the tray (`hideToTrayOnGameStart`),
+        // the achievement files and screenshots follow in the app
+        // (services/games.rs on_running).
+        if str_field(game, "shop") == Some("custom") {
+            return;
+        }
+        // The automatic cloud save on open (only for games the API knows).
+        if game.get("remoteId").is_some_and(|v| !v.is_null()) {
+            run_lifecycle_hooks(Lifecycle::Opened, key, game);
+        }
+        let (db, api, key, game) = (
+            self.db.clone(),
+            self.api.clone(),
+            key.to_string(),
+            game.clone(),
+        );
+        std::thread::spawn(move || {
+            let Some(api) = api else { return };
+            if game.get("remoteId").is_some_and(|v| !v.is_null()) {
+                let delta = game
+                    .get("unsyncedDeltaPlayTimeInMilliseconds")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                if track_playtime_in(&db, &api, &game, delta, &now_iso(), scope).is_ok() {
+                    persist_playtime(&db, Some(&api), &key, scope, None, |g| {
+                        g.insert("unsyncedDeltaPlayTimeInMilliseconds".into(), json!(0));
+                    });
+                }
+            } else {
+                let mut payload = game.clone();
+                payload.insert("lastTimePlayed".into(), json!(now_iso()));
+                if !hydra_core::test_mode::skip("watcher: POST /profile/games") {
+                    let _ =
+                        library_actions::create_game_in(&db, &api, &payload, scope.account(&api));
+                }
+            }
+        });
+    }
+
+    /// The deltas since the last tick and the last API sync.
+    fn deltas(&self, key: &str, now: Instant, pending: f64) -> Option<(f64, f64, Session)> {
+        let sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        let s = *sessions.get(key)?;
+        let local = if s.count_hydra_playtime {
+            now.duration_since(s.last_tick).as_millis() as f64
+        } else {
+            0.0
+        };
+        let sync = if s.count_hydra_playtime {
+            now.duration_since(s.last_sync_tick).as_millis() as f64
+        } else {
+            0.0
+        } + pending;
+        Some((local, sync, s))
+    }
+
+    fn on_tick(&self, key: &str, game: &Map<String, Value>) {
+        let scope = PlaytimeScope::capture(self.api.as_deref(), key);
+        let now = Instant::now();
+        let pending = game
+            .get("unsyncedDeltaPlayTimeInMilliseconds")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let Some((delta, delta_to_sync, session)) = self.deltas(key, now, pending) else {
+            return;
+        };
+        let last_played = now_iso();
+        persist_playtime(
+            &self.db,
+            self.api.as_deref(),
+            key,
+            scope,
+            Some(delta),
+            |g| {
+                g.insert("lastTimePlayed".into(), json!(last_played));
+            },
+        );
+        if let Some(s) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_mut(key)
+        {
+            s.last_tick = now;
+        }
+        let tick = *self.tick.lock().unwrap_or_else(|e| e.into_inner());
+        if tick % TICKS_TO_UPDATE_API != 0 || str_field(game, "shop") == Some("custom") {
+            return;
+        }
+        let (db, api, key, game) = (
+            self.db.clone(),
+            self.api.clone(),
+            key.to_string(),
+            game.clone(),
+        );
+        let first_tick = session.first_tick;
+        let sessions = self.sessions.clone();
+        std::thread::spawn(move || {
+            let Some(api) = api else { return };
+            let ok = if game.get("remoteId").is_some_and(|v| !v.is_null()) {
+                let last = str_field(&game, "lastTimePlayed")
+                    .map(str::to_string)
+                    .unwrap_or_else(now_iso);
+                track_playtime_in(&db, &api, &game, delta_to_sync, &last, scope).is_ok()
+            } else {
+                !hydra_core::test_mode::skip("watcher: POST /profile/games")
+                    && library_actions::create_game_in(&db, &api, &game, scope.account(&api))
+                        .is_ok()
+            };
+            if ok {
+                notify_synced(Synced::Playtime);
+            }
+            persist_playtime(&db, Some(&api), &key, scope, None, |g| {
+                g.insert(
+                    "unsyncedDeltaPlayTimeInMilliseconds".into(),
+                    json!(if ok { 0.0 } else { delta_to_sync }),
+                );
+            });
+            // a manual change meanwhile restarted the session's count
+            if library_actions::hydra_playtime_revision(Some(&key)) != scope.revision {
+                return;
+            }
+            if let Some(s) = sessions
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get_mut(&key)
+                && s.first_tick == first_tick
+            {
+                s.last_sync_tick = now;
+            }
+        });
+    }
+
+    fn on_close(&self, key: &str, game: &Map<String, Value>) {
+        let scope = PlaytimeScope::capture(self.api.as_deref(), key);
+        let now = Instant::now();
+        let pending = game
+            .get("unsyncedDeltaPlayTimeInMilliseconds")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let Some((delta, delta_to_sync, session)) = self.deltas(key, now, pending) else {
+            return;
+        };
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(key);
+        forget_launched_pid(key);
+        crate::power_save::mark_game_closed(key);
+        if let Some(hooks) = MANAGED.get() {
+            hooks.on_close(key, game);
+        }
+        // The Steam sync after exit, for Steam imports launched from Steam
+        if session.sync_steam_on_exit
+            && str_field(game, "shop") == Some("steam")
+            && let Some(steam) = STEAM_SESSIONS.get()
+        {
+            steam.on_exit(key, game);
+        }
+        log::info!("[ProcessWatcher] {key} closed (+{:.0}s)", delta / 1000.0);
+        let last_played = now_iso();
+        persist_playtime(
+            &self.db,
+            self.api.as_deref(),
+            key,
+            scope,
+            Some(delta),
+            |g| {
+                g.insert("lastTimePlayed".into(), json!(last_played));
+            },
+        );
+        if str_field(game, "shop") == Some("custom") {
+            return;
+        }
+        // The automatic cloud save on close
+        run_lifecycle_hooks(Lifecycle::Closed, key, game);
+        // TODO(launch): the Epic exit sync of unmanaged games, screenshots.
+        let (db, api, key, game) = (
+            self.db.clone(),
+            self.api.clone(),
+            key.to_string(),
+            game.clone(),
+        );
+        track_close_sync(std::thread::spawn(move || {
+            let Some(api) = api else { return };
+            if game.get("remoteId").is_some_and(|v| !v.is_null()) {
+                let ok =
+                    track_playtime_in(&db, &api, &game, delta_to_sync, &last_played, scope).is_ok();
+                if ok {
+                    notify_synced(Synced::Session);
+                }
+                persist_playtime(&db, Some(&api), &key, scope, None, |g| {
+                    g.insert(
+                        "unsyncedDeltaPlayTimeInMilliseconds".into(),
+                        json!(if ok { 0.0 } else { delta_to_sync }),
+                    );
+                });
+            } else if !hydra_core::test_mode::skip("watcher: POST /profile/games") {
+                let _ = library_actions::create_game_in(&db, &api, &game, scope.account(&api));
+            }
+        }));
+    }
+
+    /// Before quitting: closes every running session as if its game had
+    /// exited (playtime saved locally, then sent to the API), and waits up
+    /// to `timeout` for those uploads.
+    pub fn close_all_for_quit(&self, timeout: std::time::Duration) {
+        let running: Vec<String> = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .cloned()
+            .collect();
+        for key in running {
+            if let Some(Value::Object(game)) = self.db.get_in::<Value>(keys::GAMES, &key) {
+                self.on_close(&key, &game);
+            }
+        }
+        let deadline = Instant::now() + timeout;
+        let pending = std::mem::take(&mut *CLOSE_SYNCS.lock().unwrap_or_else(|e| e.into_inner()));
+        for handle in pending {
+            while !handle.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+    }
+}
+
+/// What a playtime upload tells the app's windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Synced {
+    /// A closed game's session reached the API
+    Session,
+    /// A running game's periodic upload did
+    Playtime,
+}
+
+type SyncListener = Box<dyn Fn(Synced) + Send + Sync>;
+static SYNC_LISTENERS: Mutex<Vec<SyncListener>> = Mutex::new(Vec::new());
+
+/// Hear every session and periodic playtime sync (on worker threads).
+pub fn on_synced(listener: impl Fn(Synced) + Send + Sync + 'static) {
+    SYNC_LISTENERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(Box::new(listener));
+}
+
+/// Tells every listener about a sync; the emulator and recompilation
+/// sessions send it too.
+pub fn notify_synced(kind: Synced) {
+    for listener in SYNC_LISTENERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+    {
+        listener(kind);
+    }
+}
+
+/// The playtime uploads started by closed games, so quitting can wait for them.
+static CLOSE_SYNCS: Mutex<Vec<std::thread::JoinHandle<()>>> = Mutex::new(Vec::new());
+
+fn track_close_sync(handle: std::thread::JoinHandle<()>) {
+    let mut syncs = CLOSE_SYNCS.lock().unwrap_or_else(|e| e.into_inner());
+    syncs.retain(|h| !h.is_finished());
+    syncs.push(handle);
+}
+
+/// A playtime write without the guards of [`persist_playtime`] (the
+/// emulator sessions' local writes).
+pub fn persist(db: &Db, key: &str, update: impl FnOnce(&mut Map<String, Value>)) {
+    let _ = library_actions::update_game_record(db, key, update);
+}
+
+/// What a playtime write was asked for: the account and the game's Hydra
+/// playtime revision when the tick that asked for it started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlaytimeScope {
+    /// None without an API client (nothing to compare).
+    pub auth: Option<AuthScope>,
+    pub revision: u64,
+}
+
+impl PlaytimeScope {
+    pub fn capture(api: Option<&HydraApi>, key: &str) -> Self {
+        PlaytimeScope {
+            auth: api.map(AuthScope::capture),
+            revision: library_actions::hydra_playtime_revision(Some(key)),
+        }
+    }
+
+    /// The account for a write made with `api`.
+    pub fn account(self, api: &HydraApi) -> AuthScope {
+        self.auth.unwrap_or_else(|| AuthScope::capture(api))
+    }
+
+    fn account_current(self, api: Option<&HydraApi>) -> bool {
+        match (self.auth, api) {
+            (Some(scope), Some(api)) => scope.is_current(api),
+            _ => true,
+        }
+    }
+}
+
+/// Writes a game's playtime. Nothing is written once the account changed or
+/// the game's playtime was changed by hand since `scope` was taken. With
+/// `delta`, the record's latest playtime grows by it, and an Epic import
+/// played in Hydra becomes a Hydra entry.
+pub fn persist_playtime(
+    db: &Db,
+    api: Option<&HydraApi>,
+    key: &str,
+    scope: PlaytimeScope,
+    delta: Option<f64>,
+    update: impl FnOnce(&mut Map<String, Value>),
+) {
+    if !scope.account_current(api) {
+        return;
+    }
+    let _ = library_actions::update_game_record(db, key, |game| {
+        if !scope.account_current(api)
+            || library_actions::hydra_playtime_revision(Some(key)) != scope.revision
+        {
+            return;
+        }
+        update(game);
+        if let Some(delta) = delta {
+            if delta > 0.0
+                && str_field(game, "shop") == Some("epic")
+                && str_field(game, "source") == Some("epic")
+            {
+                game.insert("source".into(), json!("hydra"));
+                game.insert("remoteId".into(), Value::Null);
+            }
+            let current = game
+                .get("playTimeInMilliseconds")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            game.insert("playTimeInMilliseconds".into(), json!(current + delta));
+        }
+    });
+}
+
+/// PUT /profile/games/{shop}/{objectId}, for the account and playtime
+/// revision of now.
+pub fn track_playtime(
+    db: &Db,
+    api: &HydraApi,
+    game: &Map<String, Value>,
+    delta_millis: f64,
+    last_time_played: &str,
+) -> Result<(), String> {
+    let key = format!(
+        "{}:{}",
+        str_field(game, "shop").unwrap_or_default(),
+        str_field(game, "objectId").unwrap_or_default()
+    );
+    let scope = PlaytimeScope::capture(Some(api), &key);
+    track_playtime_in(db, api, game, delta_millis, last_time_played, scope)
+}
+
+/// The playtime upload with its guards: queued behind the game's other
+/// Hydra writes (`game_requests::queue`), skipped when the playtime was
+/// changed by hand since `scope` was taken, refused once the account
+/// changed, sent with the 20 s timeout; a delta of a second or more claims
+/// the game (`with_hydra_claim`) and marks it a Hydra entry first.
+pub fn track_playtime_in(
+    db: &Db,
+    api: &HydraApi,
+    game: &Map<String, Value>,
+    delta_millis: f64,
+    last_time_played: &str,
+    scope: PlaytimeScope,
+) -> Result<(), String> {
+    if hydra_core::test_mode::skip("playtime upload (PUT /profile/games/{shop}/{id})") {
+        return Err("Big Picture test run: playtime not sent".into());
+    }
+    let shop = str_field(game, "shop").unwrap_or_default();
+    let object_id = str_field(game, "objectId").unwrap_or_default();
+    if shop == "custom" {
+        return Ok(());
+    }
+    let key = format!("{shop}:{object_id}");
+    let current = || scope.account_current(Some(api));
+    let task = || {
+        game_requests::queue()
+            .run(&[&key], current, || {
+                if library_actions::hydra_playtime_revision(Some(&key)) != scope.revision {
+                    return Ok(());
+                }
+                if delta_millis >= 1000.0 {
+                    library_actions::with_write_lock(|| {
+                        if !current() {
+                            return Err(game_requests::ContextChanged.to_string());
+                        }
+                        if let Some(mut latest) = db.get_in::<Map<String, Value>>(keys::GAMES, &key)
+                        {
+                            latest.insert("source".into(), json!("hydra"));
+                            db.put_in(keys::GAMES, &key, &latest)
+                                .map_err(|e| e.to_string())?;
+                        }
+                        Ok(())
+                    })?;
+                }
+                let path = format!(
+                    "/profile/games/{shop}/{}",
+                    hydra_core::library_sync::encode_component(object_id)
+                );
+                let body = json!({
+                    "playTimeDeltaInSeconds": (delta_millis / 1000.0).trunc() as i64,
+                    "lastTimePlayed": last_time_played,
+                });
+                let options = Options {
+                    needs_auth: true,
+                    timeout: Some(game_requests::TIMEOUT),
+                };
+                let send = || api.put(&path, &body, options);
+                let answer = match scope.auth {
+                    Some(auth) => auth.request(api, send),
+                    None => send(),
+                };
+                answer.map(|_| ()).map_err(|e| e.to_string())
+            })
+            .map_err(|e| e.to_string())?
+    };
+    if delta_millis >= 1000.0 {
+        library_actions::with_hydra_claim(&key, task)
+    } else {
+        task()
+    }
+}

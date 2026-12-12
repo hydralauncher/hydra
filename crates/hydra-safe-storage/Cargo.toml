@@ -1,0 +1,28 @@
+[package]
+name = "hydra-safe-storage"
+description = "Encrypted secrets for Hydra: DPAPI on Windows, the Secret Service on Linux, plain elsewhere; also reads an Electron install's safeStorage values"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-db = { path = "../hydra-db" }
+log.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+# AES-256-GCM (Chromium's Windows "v10") and PBKDF2-HMAC-SHA1 (Linux "v11");
+# already in the tree through rustls.
+ring = "0.17"
+# AES-128-CBC for Chromium's Linux "v11" (already in the tree through oo7).
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The Secret Service (or the secret portal's file keyring in a sandbox), with
+# the same features gpui's Linux platform already builds it with.
+oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
+futures-lite = "2"

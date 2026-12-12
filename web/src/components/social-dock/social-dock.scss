@@ -1,0 +1,819 @@
+@use "../../scss/globals.scss";
+
+// Keep in step with social-dock.tsx.
+$list-width: 280px;
+$rail-width: 64px;
+$window-width: 328px;
+$window-height: 456px;
+$window-gap: 12px;
+$surface-low: #1c1c1c;
+$surface-high: #232323;
+$hover-background: rgba(255, 255, 255, 0.04);
+$open-background: rgba(240, 241, 247, 0.07);
+// Under the header (title-bar z-index) and modals, over the page.
+$dock-z-index: calc(globals.$title-bar-z-index - 1);
+
+@mixin count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background-color: globals.$muted-color;
+  color: globals.$dark-background-color;
+  font-size: globals.$tiny-font-size;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@mixin plain-button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+// The friends list, docked at the right edge. It sits in the page flow, so
+// the page narrows instead of being covered.
+.friends-dock {
+  position: sticky;
+  top: var(--app-header-height);
+  z-index: $dock-z-index;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: $list-width;
+  height: calc(100dvh - var(--app-header-height));
+  background-color: globals.$dark-background-color;
+  border-left: 1px solid globals.$border-color;
+  color: globals.$body-color;
+  font-size: globals.$body-font-size;
+
+  // Narrow desktop, list expanded from the rail: over the page. Fixed boxes
+  // in a flex row still honor align-self, so it goes back to stretching
+  // between the insets.
+  &--overlay {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    align-self: auto;
+    height: auto;
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+  }
+
+  &--rail {
+    align-items: center;
+    gap: 4px;
+    width: $rail-width;
+    padding: globals.$spacing-unit 0;
+    box-sizing: border-box;
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    height: 52px;
+    padding: 0 6px 0 16px;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
+  &__subtitle {
+    flex: 1;
+    min-width: 0;
+    margin-left: globals.$spacing-unit;
+    font-size: globals.$small-font-size;
+    color: globals.$subtle-color;
+    white-space: nowrap;
+  }
+
+  &__icon-button {
+    @include plain-button;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    color: globals.$body-color;
+    transition:
+      background-color 0.1s ease,
+      color 0.1s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+
+    &--active {
+      background-color: rgba(255, 255, 255, 0.1);
+      color: globals.$muted-color;
+    }
+
+    &--outline {
+      width: 28px;
+      height: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+  }
+
+  &__field {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    flex-shrink: 0;
+    height: 34px;
+    margin: 0 12px globals.$spacing-unit;
+    padding: 0 10px;
+    background-color: $surface-low;
+    border: 1px solid globals.$border-color;
+    border-radius: 6px;
+
+    &:focus-within {
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    &--flush {
+      margin: 0;
+    }
+  }
+
+  &__field-icon {
+    flex-shrink: 0;
+    color: globals.$subtle-color;
+  }
+
+  &__field-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    background: none;
+    border: none;
+    outline: none;
+    color: globals.$muted-color;
+    font-family: inherit;
+    font-size: globals.$hint-font-size;
+  }
+
+  &__add {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    flex-shrink: 0;
+    padding: 0 12px 12px;
+    border-bottom: 1px solid globals.$border-color;
+    margin-bottom: globals.$spacing-unit;
+  }
+
+  &__add-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: globals.$spacing-unit;
+  }
+
+  &__own-code {
+    @include plain-button;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: globals.$small-font-size;
+    color: globals.$subtle-color;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__own-code-value {
+    font-family: monospace;
+    font-weight: 600;
+    color: globals.$body-color;
+  }
+
+  &__scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+  }
+
+  &__requests-toggle {
+    @include plain-button;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    min-height: 40px;
+    margin: 0 6px 4px;
+    padding: 0 10px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    color: globals.$body-color;
+
+    &:hover {
+      background-color: $hover-background;
+    }
+  }
+
+  &__requests-label {
+    flex: 1;
+  }
+
+  &__requests {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__scroll &__requests {
+    margin: 0 6px 6px;
+  }
+
+  &__request {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    padding: globals.$spacing-unit;
+    background-color: $surface-low;
+    border-radius: 8px;
+  }
+
+  &__request-profile {
+    @include plain-button;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
+  &__request-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  &__accept {
+    @include plain-button;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background-color: globals.$muted-color;
+    color: globals.$dark-background-color;
+    font-size: globals.$small-font-size;
+    font-weight: 600;
+
+    &:hover {
+      background-color: #ffffff;
+    }
+  }
+
+  &__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  // The virtualized lists: a box as tall as every item, with only the
+  // items in view placed inside it.
+  &__virtual {
+    position: relative;
+    flex-shrink: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  // Absolute, so it's a new formatting context: its children's margins
+  // count toward the measured height.
+  &__virtual-item {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  &__row {
+    position: relative;
+    margin: 1px 6px;
+    border-radius: 8px;
+
+    &:hover {
+      background-color: $hover-background;
+    }
+
+    &--open {
+      background-color: $open-background;
+
+      &:hover {
+        background-color: $open-background;
+      }
+    }
+  }
+
+  &__row-main {
+    @include plain-button;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    padding: globals.$spacing-unit;
+    box-sizing: border-box;
+    border-radius: 8px;
+  }
+
+  // The menu button takes the place of the time and badge on hover.
+  &__more {
+    @include plain-button;
+    position: absolute;
+    top: 50%;
+    right: globals.$spacing-unit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-top: -14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    background-color: $surface-high;
+    color: globals.$body-color;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__row:hover &__more,
+  &__row:focus-within &__more,
+  &__row:has([data-state="open"]) &__more {
+    opacity: 1;
+  }
+
+  &__row:has(&__more):hover &__meta,
+  &__row:has(&__more):focus-within &__meta,
+  &__row:has([data-state="open"]) &__meta {
+    opacity: 0;
+  }
+
+  &__avatar {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  &__orb {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid globals.$dark-background-color;
+    background-color: #6d6d6d;
+
+    &--online {
+      background-color: globals.$success-color;
+    }
+  }
+
+  &__row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: globals.$body-font-size;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
+  &__name-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: globals.$small-font-size;
+    color: globals.$subtle-color;
+  }
+
+  &__line-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__game-icon {
+    flex-shrink: 0;
+    border-radius: 2px;
+  }
+
+  &__row--unread &__name {
+    font-weight: 700;
+  }
+
+  &__row--unread &__line {
+    color: globals.$body-color;
+  }
+
+  &__row--offline &__avatar .profile-avatar {
+    opacity: 0.5;
+    filter: grayscale(1);
+  }
+
+  &__row--offline &__name {
+    font-weight: 500;
+    color: globals.$subtle-color;
+  }
+
+  &__meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    flex-shrink: 0;
+    align-self: stretch;
+    transition: opacity 0.1s ease;
+  }
+
+  &__time {
+    font-size: globals.$tiny-font-size;
+    color: globals.$subtle-color;
+    white-space: nowrap;
+  }
+
+  &__count {
+    @include count-pill;
+
+    &--rail {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      border: 2px solid globals.$dark-background-color;
+    }
+  }
+
+  &__section {
+    @include plain-button;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    height: 36px;
+    margin-top: globals.$spacing-unit;
+    padding: 0 16px;
+    font-size: globals.$small-font-size;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: globals.$subtle-color;
+
+    &:hover {
+      color: globals.$body-color;
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 24px 16px;
+    font-size: globals.$hint-font-size;
+    color: globals.$subtle-color;
+    text-align: center;
+  }
+
+  &__skeleton {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 1px 6px;
+    padding: globals.$spacing-unit;
+  }
+
+  &__skeleton-avatar,
+  &__skeleton-lines span {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 4px;
+  }
+
+  &__skeleton-avatar {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+  }
+
+  &__skeleton-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    span {
+      display: block;
+      width: 120px;
+      height: 10px;
+    }
+
+    span + span {
+      width: 72px;
+    }
+  }
+
+  &__rail-divider {
+    flex-shrink: 0;
+    width: 32px;
+    height: 1px;
+    margin: 4px 0;
+    background-color: globals.$border-color;
+  }
+
+  &__rail-scroll {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  // Matches RAIL_ITEM_SIZE in friends-dock.tsx.
+  &__rail-slot {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    height: 50px;
+  }
+
+  &__rail-item {
+    @include plain-button;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    &--open {
+      background-color: $open-background;
+    }
+  }
+}
+
+// Chat windows, docked along the bottom, left of the friends list.
+.chat-dock {
+  position: fixed;
+  right: calc(var(--chat-dock-offset, 0px) + #{$window-gap});
+  bottom: 0;
+  z-index: $dock-z-index;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  gap: $window-gap;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+
+  // Also a .chat-window, for the conversation's styles; this undoes its
+  // full-window layout.
+  &__window.chat-window {
+    flex-direction: column;
+    width: $window-width;
+    height: min(
+      #{$window-height},
+      calc(100dvh - var(--app-header-height) - #{$window-gap * 2})
+    );
+    overflow: visible;
+    background-color: globals.$background-color;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.5);
+  }
+
+  &__window--focused.chat-window {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    height: 52px;
+    padding: 0 6px;
+    border-bottom: 1px solid globals.$border-color;
+  }
+
+  &__identity {
+    @include plain-button;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    padding: 4px 6px;
+    border-radius: 6px;
+
+    &:is(button):hover {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    &:is(span) {
+      cursor: default;
+    }
+  }
+
+  &__identity-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  &__name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: globals.$body-font-size;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
+  &__name-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__control {
+    @include plain-button;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    color: globals.$body-color;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+  }
+
+  &__tab {
+    display: flex;
+    align-items: center;
+    width: 220px;
+    height: 44px;
+    box-sizing: border-box;
+    padding-right: 6px;
+    background-color: $surface-low;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  &__tab-main {
+    @include plain-button;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 6px 0 10px;
+  }
+
+  &__tab-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
+  &__count {
+    @include count-pill;
+  }
+
+  // The conversation, tightened for a small window.
+  &__window {
+    .chat-window__messages-content {
+      gap: globals.$spacing-unit;
+      padding: 10px;
+    }
+
+    .chat-window__composer {
+      padding: globals.$spacing-unit;
+    }
+
+    .chat-window__empty {
+      padding: 16px;
+    }
+
+    .chat-window__emoji-picker--composer {
+      left: 0;
+    }
+  }
+}
+
+@include globals.phone {
+  .friends-dock,
+  .friends-dock--overlay {
+    position: fixed;
+    top: var(--app-header-height);
+    right: 0;
+    bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom));
+    left: 0;
+    align-self: auto;
+    width: auto;
+    height: auto;
+    border-left: none;
+    box-shadow: none;
+  }
+
+  // One conversation over the whole page, between header and tab bar.
+  .chat-dock--phone {
+    top: var(--app-header-height);
+    right: 0;
+    bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom));
+    left: 0;
+    flex-direction: column;
+    gap: 0;
+
+    .chat-dock__tab {
+      display: none;
+    }
+
+    .chat-dock__window.chat-window {
+      width: 100%;
+      height: 100%;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
+}
