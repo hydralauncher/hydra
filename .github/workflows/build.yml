@@ -236,15 +236,16 @@ jobs:
           key: achievement-hook-win32-${{ steps.deps.outputs.image }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-windows.ps1') }}
 
       # sccache (GitHub's cache, keyed by content) keeps the workspace's
-      # library crates that a change doesn't touch. Uses RUSTC_WORKSPACE_WRAPPER
-      # (not RUSTC_WRAPPER) so external crates stay cached by rust-cache and
-      # ffmpeg-sys-next (~150 KB of --cfg flags) invokes rustc via response file
-      # instead of hitting Windows's 32,767-char CreateProcessW limit. After
-      # rust-cache, so RUSTC_WORKSPACE_WRAPPER isn't part of its key.
+      # library crates that a change doesn't touch. Requires sccache >= v0.20.0
+      # (mozilla/sccache#3026) so long rustc command lines from Cargo's build-dir
+      # layout pass through a response file on Windows. Uses
+      # RUSTC_WORKSPACE_WRAPPER so external deps stay cached by rust-cache
+      # without redundant GHA cache uploads. After rust-cache, so
+      # RUSTC_WORKSPACE_WRAPPER isn't part of its key.
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
-          version: v0.19.0
+          version: v0.21.0
 
       - name: Use sccache
         run: |
@@ -305,13 +306,6 @@ jobs:
             $packageArgs.SkipAchievementHook32 = $true
           }
           tools/package/package-windows.ps1 @packageArgs
-
-      - name: Show sccache stats
-        if: always()
-        run: |
-          if (Get-Command sccache -ErrorAction SilentlyContinue) {
-            sccache --show-stats
-          }
 
       - name: Keep the zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -419,7 +413,7 @@ jobs:
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
-          version: v0.19.0
+          version: v0.21.0
 
       - name: Use sccache
         run: |
