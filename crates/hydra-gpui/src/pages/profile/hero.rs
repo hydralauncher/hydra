@@ -413,6 +413,20 @@ impl ProfilePage {
             window.request_animation_frame();
         }
         let glow = 5.0 + 5.0 * self.avatar_glow.value(now);
+        let equipped_frame = crate::services::gamification::enabled()
+            .then(|| self.profile.as_ref().and_then(hydra_core::frames::equipped))
+            .flatten();
+        let framed = equipped_frame.is_some();
+        let avatar_picture = super::rail::profile_avatar(avatar, has_avatar, 96.);
+        let avatar_content = match &equipped_frame {
+            Some(frame) => crate::components::gamification::frame::framed_avatar_asset(
+                96.,
+                Some(avatar_picture.into_any_element()),
+                &frame.asset(),
+                window,
+            ),
+            None => avatar_picture.into_any_element(),
+        };
         let avatar_box = div()
             .id("profile-avatar")
             .map(crate::components::focus::keyboard_button)
@@ -420,10 +434,12 @@ impl ProfilePage {
             .size(px(96.))
             .flex_none()
             .rounded(px(4.))
-            .bg(hex(theme::BACKGROUND))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(0.), black(0.7)).blur_radius(px(glow)),
-            ])
+            .when(!framed, |d| {
+                d.bg(hex(theme::BACKGROUND)).shadow(vec![
+                    BoxShadow::new(px(0.), px(0.), black(0.7)).blur_radius(px(glow)),
+                ])
+            })
+            .when(framed, |d| d.mr(px(18.)))
             .on_hover(cx.listener(|page, hovered: &bool, _, cx| {
                 page.avatar_glow
                     .set(if *hovered { 1.0 } else { 0.0 }, Instant::now());
@@ -452,7 +468,7 @@ impl ProfilePage {
                 )
             })
             .on_click(cx.listener(|page, _, window, cx| page.open_avatar(window, cx)))
-            .child(super::rail::profile_avatar(avatar, has_avatar, 96.));
+            .child(avatar_content);
         let mut actions: Vec<AnyElement> = Vec::new();
         if loaded {
             match relation {
