@@ -46,6 +46,12 @@ pub struct TopGame {
     pub art_url: String,
 }
 
+#[derive(Clone, Debug)]
+pub struct TopGames {
+    pub games: Vec<TopGame>,
+    pub complete: bool,
+}
+
 fn thumbnail_path(url: &str) -> PathBuf {
     use sha2::{Digest, Sha256};
     let digest = format!("{:x}", Sha256::digest(url.as_bytes()));
@@ -100,24 +106,20 @@ fn art_url(hero: &ArtworkItem) -> String {
     }
     build_thumbnail(&hero.url)
         .map(|path| format!("local:{}", path.display()))
-        .unwrap_or_else(|| hero.url.clone())
+        .unwrap_or_default()
 }
 
-fn fits_banner_size(http: &reqwest::blocking::Client, url: &str) -> bool {
-    http.head(url)
+fn fits_banner_size(http: &reqwest::blocking::Client, url: &str) -> Result<bool, ()> {
+    let response = http
+        .head(url)
         .timeout(SIZE_CHECK_TIMEOUT)
         .send()
-        .ok()
-        .and_then(|response| {
-            response
-                .headers()
-                .get(reqwest::header::CONTENT_LENGTH)?
-                .to_str()
-                .ok()?
-                .parse::<u64>()
-                .ok()
-        })
-        .is_some_and(|length| length > 0 && length <= MAX_HERO_BYTES)
+        .map_err(|_| ())?;
+    Ok(response
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|length| length.to_str().ok()?.parse::<u64>().ok())
+        .is_some_and(|length| length > 0 && length <= MAX_HERO_BYTES))
 }
 
 fn find_hero(
@@ -125,15 +127,17 @@ fn find_hero(
     http: &reqwest::blocking::Client,
     shop: &str,
     object_id: &str,
-) -> Option<ArtworkItem> {
+) -> Result<Option<ArtworkItem>, ()> {
+    let mut failed = false;
     for attempt in HERO_ATTEMPTS {
         let parameters: Vec<(&str, &str)> =
             HERO_FILTERS.iter().chain(attempt.iter()).copied().collect();
         let Ok(page) = artwork::fetch_page_with(api, shop, object_id, "hero", 0, &parameters)
         else {
+            failed = true;
             continue;
         };
-        let fits: Vec<bool> = std::thread::scope(|scope| {
+        let fits: Vec<Result<bool, ()>> = std::thread::scope(|scope| {
             let checks: Vec<_> = page
                 .items
                 .iter()
@@ -141,19 +145,20 @@ fn find_hero(
                 .collect();
             checks
                 .into_iter()
-                .map(|check| check.join().unwrap_or(false))
+                .map(|check| check.join().unwrap_or(Err(())))
                 .collect()
         });
+        failed |= fits.iter().any(Result::is_err);
         if let Some(hero) = page
             .items
             .into_iter()
             .zip(fits)
-            .find_map(|(hero, fits)| fits.then_some(hero))
+            .find_map(|(hero, fits)| (fits == Ok(true)).then_some(hero))
         {
-            return Some(hero);
+            return Ok(Some(hero));
         }
     }
-    None
+    if failed { Err(()) } else { Ok(None) }
 }
 
 fn text(game: &Value, key: &str) -> String {
@@ -208,7 +213,8 @@ pub fn load_top_games(
     api: &HydraApi,
     http: &reqwest::blocking::Client,
     user_id: &str,
-) -> Result<Vec<TopGame>, ApiError> {
+) -> Result<TopGames, ApiError> {
+    let mut complete = true;
     let mut found: Vec<TopGame> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     let mut skip = 0;
@@ -226,14 +232,14 @@ pub fn load_top_games(
                 }
             })
             .collect();
-        let heroes: Vec<Option<ArtworkItem>> = std::thread::scope(|scope| {
+        let heroes: Vec<Result<Option<ArtworkItem>, ()>> = std::thread::scope(|scope| {
             let searches: Vec<_> = fresh
                 .iter()
                 .map(|game| {
                     scope.spawn(|| {
                         let shop = text(game, "shop");
                         if shop == "custom" {
-                            return None;
+                            return Ok(None);
                         }
                         find_hero(api, http, &shop, &text(game, "objectId"))
                     })
@@ -241,11 +247,18 @@ pub fn load_top_games(
                 .collect();
             searches
                 .into_iter()
-                .map(|search| search.join().unwrap_or(None))
+                .map(|search| search.join().unwrap_or(Err(())))
                 .collect()
         });
         for (game, hero) in fresh.iter().zip(heroes) {
-            let Some(hero) = hero else { continue };
+            let hero = match hero {
+                Ok(Some(hero)) => hero,
+                Ok(None) => continue,
+                Err(()) => {
+                    complete = false;
+                    continue;
+                }
+            };
             let icon = ["customIconUrl", "iconUrl"]
                 .iter()
                 .map(|key| text(game, key))
@@ -267,8 +280,12 @@ pub fn load_top_games(
     found.truncate(TOP_GAMES_COUNT);
     for game in found.iter_mut() {
         game.art_url = art_url(&game.hero);
+        complete &= !game.art_url.is_empty();
     }
-    Ok(found)
+    Ok(TopGames {
+        games: found,
+        complete,
+    })
 }
 
 fn is_steamgriddb_host(url: &reqwest::Url) -> bool {
