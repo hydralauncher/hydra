@@ -1,0 +1,295 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use ff::ffi::AVPacketSideDataType::AV_PKT_DATA_MATROSKA_BLOCKADDITIONAL;
+use ff::packet::Ref;
+use ffmpeg_next as ff;
+use image::{Delay, Frame, Frames, ImageError, RgbaImage};
+
+use crate::clip::TempFile;
+
+const EBML_MAGIC: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
+const ALPHA_BLOCK_ID: u64 = 1;
+const FALLBACK_DELAY: Duration = Duration::from_millis(33);
+
+pub fn is_webm(bytes: &[u8]) -> bool {
+    bytes.starts_with(&EBML_MAGIC)
+}
+
+struct Unit {
+    color: Vec<u8>,
+    alpha: Option<Vec<u8>>,
+    delay: Duration,
+}
+
+pub struct Webm {
+    codec: ff::codec::Id,
+    width: u32,
+    height: u32,
+    units: Vec<Unit>,
+}
+
+fn alpha_payload(packet: &ff::Packet) -> Option<Vec<u8>> {
+    unsafe {
+        let raw = packet.as_ptr();
+        let count = (*raw).side_data_elems.max(0) as usize;
+        if (*raw).side_data.is_null() {
+            return None;
+        }
+        std::slice::from_raw_parts((*raw).side_data, count)
+            .iter()
+            .filter(|entry| entry.type_ == AV_PKT_DATA_MATROSKA_BLOCKADDITIONAL)
+            .filter(|entry| !entry.data.is_null() && entry.size > 8)
+            .find_map(|entry| {
+                let bytes = std::slice::from_raw_parts(entry.data, entry.size);
+                let id = u64::from_be_bytes(bytes[..8].try_into().ok()?);
+                (id == ALPHA_BLOCK_ID).then(|| bytes[8..].to_vec())
+            })
+    }
+}
+
+fn seconds(ticks: i64, base: ff::Rational) -> f64 {
+    if base.denominator() == 0 {
+        return 0.0;
+    }
+    ticks as f64 * f64::from(base.numerator()) / f64::from(base.denominator())
+}
+
+impl Webm {
+    pub fn parse(bytes: &[u8]) -> Option<Arc<Webm>> {
+        if !is_webm(bytes) {
+            return None;
+        }
+        ff::init().ok()?;
+        let file = TempFile::new(bytes)?;
+        let mut input = ff::format::input(&file.0).ok()?;
+        let stream = input.streams().best(ff::media::Type::Video)?;
+        let index = stream.index();
+        let codec = stream.parameters().id();
+        if !matches!(codec, ff::codec::Id::VP8 | ff::codec::Id::VP9) {
+            return None;
+        }
+        let base = stream.time_base();
+        let stream_end = seconds(stream.duration().max(0), base);
+        let probe = ff::codec::context::Context::from_parameters(stream.parameters())
+            .ok()?
+            .decoder()
+            .video()
+            .ok()?;
+        let (width, height) = (probe.width(), probe.height());
+        drop(probe);
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let mut units = Vec::new();
+        let mut times = Vec::new();
+        let mut last_duration = 0.0;
+        for (s, packet) in input.packets() {
+            if s.index() != index {
+                continue;
+            }
+            let Some(color) = packet.data() else { continue };
+            times.push(seconds(packet.pts().or(packet.dts())?, base));
+            last_duration = seconds(packet.duration().max(0), base);
+            units.push(Unit {
+                color: color.to_vec(),
+                alpha: alpha_payload(&packet),
+                delay: FALLBACK_DELAY,
+            });
+        }
+        if units.len() < 2 {
+            return None;
+        }
+        for i in 0..units.len() - 1 {
+            let gap = times[i + 1] - times[i];
+            if gap > 0.0 {
+                units[i].delay = Duration::from_secs_f64(gap);
+            }
+        }
+        let last = units.len() - 1;
+        let tail = if last_duration > 0.0 {
+            last_duration
+        } else {
+            stream_end - times[last]
+        };
+        units[last].delay = if tail > 0.0 {
+            Duration::from_secs_f64(tail)
+        } else {
+            units[last - 1].delay
+        };
+        Some(Arc::new(Webm {
+            codec,
+            width,
+            height,
+            units,
+        }))
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    pub fn has_alpha(&self) -> bool {
+        self.units.iter().any(|unit| unit.alpha.is_some())
+    }
+
+    pub fn duration(&self) -> Duration {
+        self.units.iter().map(|unit| unit.delay).sum()
+    }
+
+    pub fn len(&self) -> usize {
+        self.units.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.units.is_empty()
+    }
+
+    pub fn frames(self: &Arc<Self>) -> Option<Frames<'static>> {
+        let color = decoder(self.codec)?;
+        let alpha = if self.has_alpha() {
+            Some(decoder(self.codec)?)
+        } else {
+            None
+        };
+        Some(Frames::new(Box::new(Pass {
+            webm: self.clone(),
+            color,
+            alpha,
+            scaler: None,
+            next: 0,
+        })))
+    }
+}
+
+fn decoder(codec: ff::codec::Id) -> Option<ff::decoder::Video> {
+    ff::codec::context::Context::new_with_codec(ff::decoder::find(codec)?)
+        .decoder()
+        .video()
+        .ok()
+}
+
+struct Scaler {
+    context: ff::software::scaling::Context,
+    format: ff::format::Pixel,
+    size: (u32, u32),
+}
+
+struct Pass {
+    webm: Arc<Webm>,
+    color: ff::decoder::Video,
+    alpha: Option<ff::decoder::Video>,
+    scaler: Option<Scaler>,
+    next: usize,
+}
+
+fn feed(decoder: &mut ff::decoder::Video, data: &[u8], out: &mut ff::frame::Video) -> bool {
+    decoder.send_packet(&ff::Packet::copy(data)).is_ok() && decoder.receive_frame(out).is_ok()
+}
+
+fn coefficients(frame: &ff::frame::Video) -> (i32, i32) {
+    use ff::color::{Range, Space};
+    let matrix = match frame.color_space() {
+        Space::BT709 => ff::ffi::SWS_CS_ITU709,
+        Space::BT2020NCL | Space::BT2020CL => ff::ffi::SWS_CS_BT2020,
+        Space::SMPTE240M => ff::ffi::SWS_CS_SMPTE240M,
+        Space::Unspecified if frame.height() >= 720 => ff::ffi::SWS_CS_ITU709,
+        _ => ff::ffi::SWS_CS_ITU601,
+    };
+    let full = i32::from(frame.color_range() == Range::JPEG);
+    (matrix as _, full)
+}
+
+impl Pass {
+    fn convert(
+        &mut self,
+        color: &ff::frame::Video,
+        alpha: Option<&ff::frame::Video>,
+    ) -> Option<RgbaImage> {
+        let (w, h) = (color.width(), color.height());
+        let wanted = (color.format(), (w, h));
+        if self
+            .scaler
+            .as_ref()
+            .is_none_or(|s| (s.format, s.size) != wanted)
+        {
+            let mut context = ff::software::scaling::Context::get(
+                color.format(),
+                w,
+                h,
+                ff::format::Pixel::RGBA,
+                w,
+                h,
+                ff::software::scaling::Flags::BILINEAR,
+            )
+            .ok()?;
+            let (matrix, full) = coefficients(color);
+            unsafe {
+                let table = ff::ffi::sws_getCoefficients(matrix);
+                ff::ffi::sws_setColorspaceDetails(
+                    context.as_mut_ptr(),
+                    table,
+                    full,
+                    table,
+                    1,
+                    0,
+                    1 << 16,
+                    1 << 16,
+                );
+            }
+            self.scaler = Some(Scaler {
+                context,
+                format: color.format(),
+                size: (w, h),
+            });
+        }
+        let mut rgba = ff::frame::Video::empty();
+        self.scaler.as_mut()?.context.run(color, &mut rgba).ok()?;
+        let (stride, row) = (rgba.stride(0), w as usize * 4);
+        let data = rgba.data(0);
+        let mut pixels = Vec::with_capacity(row * h as usize);
+        for y in 0..h as usize {
+            pixels.extend_from_slice(&data[y * stride..y * stride + row]);
+        }
+        if let Some(alpha) = alpha.filter(|a| (a.width(), a.height()) == (w, h)) {
+            let (stride, luma) = (alpha.stride(0), alpha.data(0));
+            for (y, line) in pixels.chunks_exact_mut(row).enumerate() {
+                let source = &luma[y * stride..y * stride + w as usize];
+                for (pixel, value) in line.as_chunks_mut::<4>().0.iter_mut().zip(source) {
+                    pixel[3] = *value;
+                }
+            }
+        }
+        RgbaImage::from_raw(w, h, pixels)
+    }
+}
+
+impl Iterator for Pass {
+    type Item = Result<Frame, ImageError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.next < self.webm.units.len() {
+            let webm = self.webm.clone();
+            let unit = &webm.units[self.next];
+            self.next += 1;
+            let mut color = ff::frame::Video::empty();
+            let shown = feed(&mut self.color, &unit.color, &mut color);
+            let mut alpha = ff::frame::Video::empty();
+            let alpha_shown = match (&mut self.alpha, &unit.alpha) {
+                (Some(decoder), Some(data)) => feed(decoder, data, &mut alpha),
+                _ => false,
+            };
+            if !shown {
+                continue;
+            }
+            let image = self.convert(&color, alpha_shown.then_some(&alpha))?;
+            return Some(Ok(Frame::from_parts(
+                image,
+                0,
+                0,
+                Delay::from_saturating_duration(unit.delay),
+            )));
+        }
+        None
+    }
+}

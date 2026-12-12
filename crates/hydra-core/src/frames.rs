@@ -1,9 +1,3 @@
-//! Avatar frames: the types of /shop/frames, /profile/frames and the
-//! `equippedFrame` of /profile/me and /users/:id, the four routes (list the
-//! shop, buy, list the owned ones, equip) with their error codes told
-//! apart, and their dev mock (`HYDRA_GAMIFICATION_MOCK=1`: the shop, the
-//! owned frames, the equipped one and the coins live in memory).
-
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -26,7 +20,6 @@ pub enum AssetType {
     Video,
 }
 
-/// What draws a frame: a still or animated image, or a transparent WebM loop.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FrameAsset {
@@ -34,7 +27,6 @@ pub struct FrameAsset {
     pub asset_type: AssetType,
 }
 
-/// `equippedFrame` of a profile.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EquippedFrame {
@@ -52,7 +44,6 @@ impl EquippedFrame {
     }
 }
 
-/// A frame of GET /profile/frames.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OwnedFrame {
@@ -73,7 +64,6 @@ impl OwnedFrame {
     }
 }
 
-/// GET /profile/frames.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OwnedFrames {
@@ -81,7 +71,6 @@ pub struct OwnedFrames {
     pub frames: Vec<OwnedFrame>,
 }
 
-/// A frame on sale in GET /shop/frames.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ShopFrame {
@@ -124,14 +113,12 @@ pub struct ShopCollection {
     pub frames: Vec<ShopFrame>,
 }
 
-/// GET /shop/frames.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ShopFrames {
     pub collections: Vec<ShopCollection>,
 }
 
-/// POST /shop/frames/:key/purchase.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Purchase {
@@ -140,7 +127,6 @@ pub struct Purchase {
     pub coins: i64,
 }
 
-/// A failed frame call, its API code told apart.
 #[derive(Clone, Debug)]
 pub enum FrameError {
     Unavailable,
@@ -233,7 +219,6 @@ fn request(
     }
 }
 
-/// GET /shop/frames: the collections on sale, names in `locale`.
 pub fn fetch_shop(api: &HydraApi, locale: &str) -> Result<ShopFrames, FrameError> {
     let answer = request(
         api,
@@ -245,8 +230,6 @@ pub fn fetch_shop(api: &HydraApi, locale: &str) -> Result<ShopFrames, FrameError
     decode(answer)
 }
 
-/// POST /shop/frames/:key/purchase. Buying an owned frame costs nothing
-/// (`was_purchased` false).
 pub fn purchase(api: &HydraApi, key: &str) -> Result<Purchase, FrameError> {
     let path = format!(
         "/shop/frames/{}/purchase",
@@ -255,7 +238,6 @@ pub fn purchase(api: &HydraApi, key: &str) -> Result<Purchase, FrameError> {
     decode(request(api, "post", &path, &[], &Value::Null)?)
 }
 
-/// GET /profile/frames: every frame the user owns and the equipped one.
 pub fn fetch_owned(api: &HydraApi, locale: &str) -> Result<OwnedFrames, FrameError> {
     let answer = request(
         api,
@@ -267,8 +249,6 @@ pub fn fetch_owned(api: &HydraApi, locale: &str) -> Result<OwnedFrames, FrameErr
     decode(answer)
 }
 
-/// PUT /profile/frame: equips an owned frame, or `None` removes it.
-/// Returns the key now equipped.
 pub fn equip(api: &HydraApi, key: Option<&str>) -> Result<Option<String>, FrameError> {
     let body = json!({ "frameKey": key });
     let answer = request(api, "put", "/profile/frame", &[], &body)?;
@@ -278,15 +258,12 @@ pub fn equip(api: &HydraApi, key: Option<&str>) -> Result<Option<String>, FrameE
         .map(str::to_string))
 }
 
-/// The `equippedFrame` of a /profile/me or /users/:id answer.
 pub fn equipped(profile: &Value) -> Option<EquippedFrame> {
     let frame = profile.get("equippedFrame").filter(|f| f.is_object())?;
     serde_json::from_value::<EquippedFrame>(frame.clone())
         .ok()
         .filter(|f| !f.asset_url.is_empty())
 }
-
-// ---- the dev mock -----------------------------------------------------------------
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const DEFAULT_COINS: i64 = 85;
@@ -505,9 +482,6 @@ struct MockState {
 
 static STATE: Mutex<Option<MockState>> = Mutex::new(None);
 
-/// `HYDRA_GAMIFICATION_MOCK_FRAMES=<base URL or folder>`: where the mock's
-/// assets are, `<base>/<key>.webp` for a still or animated image and
-/// `<base>/<key>.webm` for a transparent loop. Unset, no asset loads.
 fn assets_base() -> Option<String> {
     std::env::var("HYDRA_GAMIFICATION_MOCK_FRAMES")
         .ok()
@@ -542,7 +516,6 @@ fn start_coins() -> i64 {
         .unwrap_or(DEFAULT_COINS)
 }
 
-/// The coins the mock's purchases cost so far.
 pub fn mock_spent() -> i64 {
     STATE
         .lock()
@@ -554,10 +527,12 @@ pub fn mock_spent() -> i64 {
 fn with_state<T>(now_ms: i64, work: impl FnOnce(&mut MockState) -> T) -> T {
     let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let state = guard.get_or_insert_with(|| {
-        let equipped = std::env::var("HYDRA_GAMIFICATION_MOCK_EQUIPPED")
-            .ok()
-            .filter(|key| find(key).is_some())
-            .or_else(|| Some("orbit-duo".to_string()));
+        let requested = std::env::var("HYDRA_GAMIFICATION_MOCK_EQUIPPED").ok();
+        let equipped = match requested.as_deref() {
+            Some("none") => None,
+            Some(key) if find(key).is_some() => Some(key.to_string()),
+            _ => Some("orbit-duo".to_string()),
+        };
         let mut owned: Vec<(String, i64)> = [
             "metal-gold",
             "orbit-duo",
@@ -730,7 +705,6 @@ fn mock_equip(body: &Value, now_ms: i64) -> Result<Value, ApiError> {
     Ok(json!({ "equippedFrameKey": key }))
 }
 
-/// The mock's answer to a frame call (None: not one of them).
 pub fn mock_answer(
     method: &str,
     path: &str,
@@ -752,8 +726,6 @@ pub fn mock_answer(
     }
 }
 
-/// Puts the mock's equipped frame on the signed-in user's own profile (the
-/// API has no frames yet): `equippedFrame`, or null.
 pub fn mock_profile(profile: &mut Value, is_me: bool) {
     if !gamification::mocked() || !is_me {
         return;
@@ -762,7 +734,7 @@ pub fn mock_profile(profile: &mut Value, is_me: bool) {
     let frame = with_state(now, |state| state.equipped.clone()).and_then(|key| {
         let (collection, _) = find(&key)?;
         let (asset_url, asset_type) = asset_of(collection, &key);
-        (!asset_url.is_empty()).then(|| EquippedFrame {
+        (!asset_url.is_empty()).then_some(EquippedFrame {
             key,
             asset_url,
             asset_type,
