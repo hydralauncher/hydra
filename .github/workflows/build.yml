@@ -162,26 +162,23 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
-      # Cache workspace crate metadata (.rmeta/.fingerprint) too so unchanged
-      # workspace crates (notably hydra-save-stats) aren't re-checked from
-      # scratch on every run. Bumped shared-key so the first push to main
-      # populates a cache with workspace crates instead of hitting the older
-      # deps-only cache as up-to-date.
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: neo-linux-clippy-ws-ubuntu-24.04
+          shared-key: neo-linux-clippy-ubuntu-24.04
           key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
           cache-bin: false
-          cache-workspace-crates: true
           save-if: ${{ github.event_name == 'push' }}
           cache-on-failure: true
 
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets
 
+      # On pull requests, only run the schemas pass when hydra-save-stats or
+      # dependencies changed; always run on main/manual runs to catch new
+      # warnings from floating stable Clippy releases.
       - name: Clippy (save-stats schemas)
-        if: needs.changes.outputs.save_stats == 'true'
+        if: github.event_name != 'pull_request' || needs.changes.outputs.save_stats == 'true'
         run: cargo clippy --locked -p hydra-save-stats --features schemas --all-targets
 
   windows:
