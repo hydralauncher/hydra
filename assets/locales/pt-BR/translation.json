@@ -3271,7 +3271,16 @@
     "search_placeholder": "Buscar moldura ou coleção",
     "all_collections": "Todas",
     "more_collections": "Mais {{count}}",
-    "empty_results": "Nenhuma moldura encontrada."
+    "empty_results": "Nenhuma moldura encontrada.",
+    "featured_chip": "Destaque da semana",
+    "buy_for": "Comprar por",
+    "missing_coins_one": "Falta {{amount}} moeda",
+    "missing_coins_other": "Faltam {{amount}} moedas",
+    "level_required": "Nível {{level}}",
+    "tab_simple": "Simples",
+    "hide_owned": "Esconder as que você já tem",
+    "empty_category": "Você já tem todas as molduras desta categoria.",
+    "locked_row": "Disponível a partir do Nível {{level}}. Você está no Nível {{current}}."
   },
   "leaderboard": {
     "title": "Ranking",
