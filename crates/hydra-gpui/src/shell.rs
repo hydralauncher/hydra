@@ -977,6 +977,7 @@ impl Shell {
                         },
                     )
                     .detach();
+                    page.update(cx, |p, cx| p.open(cx));
                     self.shop = Some(page);
                 }
             }

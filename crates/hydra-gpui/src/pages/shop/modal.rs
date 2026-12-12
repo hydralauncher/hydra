@@ -91,6 +91,7 @@ fn ticket(frame: &ShopFrame, coins: i64, short: bool) -> AnyElement {
         .px(px(16.))
         .rounded(px(8.))
         .bg(hex(ROW))
+        .map(|d| crate::custom_theme::apply::base(d, crate::custom_theme::slot::SHOP_MODAL_TICKET))
         .child(ticket_row(ts("price"), frame.price, false, short))
         .child(ticket_row(ts("current_balance"), coins, false, short))
         .child(
@@ -174,10 +175,12 @@ impl ShopPage {
         if self.modal.as_ref().is_some_and(|m| m.anim.done(now)) {
             self.modal = None;
         }
-        let (key, anim, pending) = {
+        let (key, anim) = {
             let modal = self.modal.as_ref()?;
-            (modal.key.clone(), modal.anim.clone(), modal.pending)
+            (modal.key.clone(), modal.anim.clone())
         };
+        let busy = self.inflight.is_some();
+        let pending = self.inflight.as_deref() == Some(key.as_str());
         let frame = self.find(&key).map(|(_, frame)| frame.clone())?;
         if anim.running(now) {
             window.request_animation_frame();
@@ -185,9 +188,6 @@ impl ShopPage {
         }
         let coins = progress.coins;
         let state = data::frame_state(&frame, coins);
-        if state == FrameState::Short {
-            self.refetch_missions(cx);
-        }
         let user_id = user
             .get("id")
             .and_then(Value::as_str)
@@ -232,7 +232,7 @@ impl ShopPage {
                             } else {
                                 ts_with("buy_for_coins", &[("price", number(frame.price).into())])
                             })
-                            .disabled(pending)
+                            .disabled(busy)
                             .on_click(
                                 cx.listener(move |page, _, _, cx| page.buy(buy_key.clone(), cx)),
                             )
@@ -274,7 +274,7 @@ impl ShopPage {
                         },
                     )
                     .label(ts(if remove { "remove" } else { "equip" }))
-                    .disabled(pending)
+                    .disabled(busy)
                     .on_click(
                         cx.listener(move |page, _, _, cx| {
                             page.equip(equip_key.clone(), remove, cx)
@@ -304,6 +304,9 @@ impl ShopPage {
             .border_1()
             .border_color(theme::border())
             .overflow_hidden()
+            .map(|d| {
+                crate::custom_theme::apply::base(d, crate::custom_theme::slot::SHOP_MODAL_PROFILE)
+            })
             .when(!has_banner, |d| {
                 d.bg(linear_gradient(
                     135.,
@@ -393,6 +396,7 @@ impl ShopPage {
             .flex()
             .flex_col()
             .gap(px(16.))
+            .map(|d| crate::custom_theme::apply::base(d, crate::custom_theme::slot::SHOP_MODAL))
             .child(profile)
             .children(body);
         let kind = ts(if frame.asset_type == AssetType::Video {
