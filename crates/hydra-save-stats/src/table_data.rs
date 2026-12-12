@@ -1,9 +1,3 @@
-//! Lightweight parsers for static lookup tables embedded with `include_str!` /
-//! `include_bytes!`. Keeping large generated name dictionaries out of `.rs`
-//! source cuts `hydra-save-stats` compile time and `.rlib` size without
-//! changing runtime output (each table parses lazily once via `OnceLock`,
-//! slicing `&'static str` directly out of the binary's read-only data section).
-
 #![allow(dead_code)]
 
 pub(crate) fn lines(raw: &'static str) -> Vec<&'static str> {
