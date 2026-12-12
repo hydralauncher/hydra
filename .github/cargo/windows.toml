@@ -1,6 +1,0 @@
-# build.yml copies this into .cargo/config.toml for the Windows package.
-#
-# rust-lld (shipped with the Rust toolchain) links the release executable
-# faster than MSVC's link.exe.
-[target.x86_64-pc-windows-msvc]
-linker = "rust-lld"

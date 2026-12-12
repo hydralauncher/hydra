@@ -43,11 +43,14 @@ debug = 2
 opt-level = 1
 debug = 0
 
+# Image decoding, rendering, and text shaping are slow unoptimized; keep them at opt-level 3 in dev builds.
 [profile.dev.package.image]
 opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 [profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
 opt-level = 3
 [profile.dev.package.flate2]
 opt-level = 3
@@ -63,7 +66,11 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.gpui-ce]
 opt-level = 3
+[profile.dev.package.gpui_ce_parley]
+opt-level = 3
 [profile.dev.package.gpui_ce_render]
+opt-level = 3
+[profile.dev.package.gpui_ce_wgpu]
 opt-level = 3
 [profile.dev.package.gpui_ce_windows]
 opt-level = 3
@@ -76,6 +83,7 @@ opt-level = 3
 [profile.dev.package.hydra-achievement-hook]
 opt-level = 3
 
+# Large pure-Rust save parsers: skip dev debuginfo to cut ~600 MB of rlib/incremental bloat and speed up dev builds.
 [profile.dev.package.hydra-save-stats]
 debug = 0
 

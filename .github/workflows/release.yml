@@ -1,6 +1,6 @@
 name: Release (Hydra)
 
-# Ships the version in Cargo.toml ([workspace.metadata.hydra]) to the app's
+# Ships the version in VERSION to the app's
 # updater: builds the shipping packages (build.yml), uploads them to the
 # builds bucket under neo/releases/<version>/ (a prefix that never expires),
 # writes and signs the release manifest (tools/release/manifest.py) and
