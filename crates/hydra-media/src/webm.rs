@@ -35,6 +35,7 @@ pub struct Webm {
     codec: ff::codec::Id,
     width: u32,
     height: u32,
+    alpha: bool,
     units: Vec<Unit>,
 }
 
@@ -97,7 +98,7 @@ impl Webm {
             }
             let Some(color) = packet.data() else { continue };
             if units.len() >= MAX_UNITS {
-                return None;
+                break;
             }
             let time = packet.pts().or(packet.dts()).map_or_else(
                 || times.last().copied().unwrap_or(0.0),
@@ -133,10 +134,12 @@ impl Webm {
         } else {
             FALLBACK_DELAY
         };
+        let alpha = units.iter().any(|unit| unit.alpha.is_some());
         Some(Arc::new(Webm {
             codec,
             width,
             height,
+            alpha,
             units,
         }))
     }
@@ -146,7 +149,7 @@ impl Webm {
     }
 
     pub fn has_alpha(&self) -> bool {
-        self.units.iter().any(|unit| unit.alpha.is_some())
+        self.alpha
     }
 
     pub fn duration(&self) -> Duration {
