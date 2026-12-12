@@ -144,7 +144,7 @@ jobs:
     steps:
       # no git in the container yet: checkout downloads the files instead
       - name: Check out Git repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install system packages
         uses: ./.github/actions/linux-deps
@@ -158,7 +158,7 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: neo-linux-clippy-ubuntu-24.04
           key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
@@ -182,7 +182,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -204,7 +204,7 @@ jobs:
       # the release build's cache (the lint job's clippy only checks), saved by
       # main's builds only; pull requests restore it
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: neo-windows-release-${{ steps.deps.outputs.image }}
           cache-bin: false
@@ -212,7 +212,7 @@ jobs:
           cache-on-failure: true
 
       - name: Cache Legendary downloads
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: legendary/.downloads
           key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
@@ -251,7 +251,7 @@ jobs:
           tools/package/package-windows.ps1 -OutDir "$env:GITHUB_WORKSPACE\dist"
 
       - name: Keep the zip
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT_PREFIX }}-windows-x64
           # a rerun of this job replaces its own artifact
@@ -279,7 +279,7 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git
 
       - name: Check out Git repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # the checkout belongs to another user inside the container
       - name: Trust the checkout
@@ -313,7 +313,7 @@ jobs:
         run: mkdir -p .cargo && cp .github/cargo/per-commit.toml .cargo/config.toml
 
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: neo-linux-release-ubuntu-24.04
           key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
@@ -357,7 +357,7 @@ jobs:
         run: bash tools/package/build-wine-helpers.sh
 
       - name: Cache Legendary downloads
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: legendary/.downloads
           key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
@@ -394,7 +394,7 @@ jobs:
           bash tools/package/package-linux.sh --out "$GITHUB_WORKSPACE/dist"
 
       - name: Keep the AppImage and the deb
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT_PREFIX }}-linux-x86_64
           overwrite: true
@@ -420,10 +420,10 @@ jobs:
       contents: read
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download the packages
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: hydra-*
           path: ${{ runner.temp }}/hydra-packages
@@ -499,10 +499,10 @@ jobs:
         working-directory: web
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.21.0
           cache: "yarn"
