@@ -541,6 +541,35 @@ impl HydraApi {
         self.send(Call::new("delete", path, None), builder, options)
     }
 
+    pub fn get_text(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        options: Options,
+    ) -> Result<String, ApiError> {
+        self.validate(options)?;
+        let path = path_with_query(path, query)?;
+        let builder = self.request(Method::GET, &path, options);
+        let call = Call::new("get", &path, None);
+        let _slot = crate::api_gate::acquire();
+        call.log_request();
+        let response = builder.send().map_err(|e| call.network_error(&e))?;
+        let status = response.status().as_u16();
+        let text = response.text().map_err(|e| call.network_error(&e))?;
+        call.log_response(status, None);
+        if (200..300).contains(&status) {
+            return Ok(text);
+        }
+        let error = ApiError::Status {
+            status,
+            body: serde_json::from_str(&text).ok(),
+        };
+        if options.needs_auth {
+            self.handle_unauthorized(&error);
+        }
+        Err(error)
+    }
+
     /// A GET's body and one of its response headers (`x-hydra-cache` on the
     /// artwork pages).
     pub fn get_with_header(

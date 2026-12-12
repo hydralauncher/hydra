@@ -540,12 +540,30 @@ html @html
        button.game-options-modal__sidebar-button @game-options-sidebar-button
         span.game-options-modal__sidebar-button-icon @game-options-sidebar-button-icon
        button.game-options-modal__sidebar-button.game-options-modal__sidebar-button--active @game-options-sidebar-button-active
-     form.edit-profile-modal__form
-      div.edit-profile-modal__content
-       button.edit-profile-modal__avatar-container @edit-avatar-container
-        div.profile-avatar
-         img.profile-avatar__image
-        div.edit-profile-modal__avatar-overlay @edit-avatar-overlay
+     div.edit-profile-modal__body
+      div.edit-profile-modal__preview-wrapper
+       div.edit-profile-modal__preview @edit-profile-preview
+        div.edit-profile-modal__preview-who
+         div.profile-avatar
+          img.profile-avatar__image
+         div.edit-profile-modal__preview-text
+      div.edit-profile-modal__tabs
+       div.profile-content__tabs
+        div.profile-content__tab-wrapper
+         button.profile-content__tab @profile-tab
+      div.edit-profile-modal__pane
+       div.edit-profile-modal__name
+       div.edit-profile-modal__section-header
+       div.edit-profile-modal__grid
+        button.edit-profile-modal__tile @edit-profile-tile
+         span.edit-profile-modal__tile-art
+         span.edit-profile-modal__tile-label
+          span.edit-profile-modal__tile-title
+        button.edit-profile-modal__tile.edit-profile-modal__tile--selected @edit-profile-tile-selected
+         span.edit-profile-modal__tile-art
+         span.edit-profile-modal__tile-label
+      footer.edit-profile-modal__footer @edit-profile-footer
+       span.edit-profile-modal__dirty
   div
    div.dropdown-menu__content @dropdown
     div.dropdown-menu__group
@@ -1015,8 +1033,10 @@ pub mod slots {
     pub const REPACK_BUTTON: &str = "repack-button";
     pub const REPACK_TITLE: &str = "repack-title";
     pub const REPACK_INFO: &str = "repack-info";
-    pub const EDIT_AVATAR_CONTAINER: &str = "edit-avatar-container";
-    pub const EDIT_AVATAR_OVERLAY: &str = "edit-avatar-overlay";
+    pub const EDIT_PROFILE_PREVIEW: &str = "edit-profile-preview";
+    pub const EDIT_PROFILE_TILE: &str = "edit-profile-tile";
+    pub const EDIT_PROFILE_TILE_SELECTED: &str = "edit-profile-tile-selected";
+    pub const EDIT_PROFILE_FOOTER: &str = "edit-profile-footer";
 
     pub const DOWNLOADS: &str = "downloads";
     pub const DOWNLOAD_HERO: &str = "download-hero";

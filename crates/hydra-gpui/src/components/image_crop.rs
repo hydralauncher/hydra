@@ -318,10 +318,16 @@ pub fn entity(cx: &App) -> Option<Entity<ImageCrop>> {
 /// fits the frame.
 pub fn open(request: Request, cx: &mut App) {
     let Some(entity) = entity(cx) else {
+        (request.on_close)(cx);
         return;
     };
     let path = request.path.clone();
     entity.update(cx, |c, cx| {
+        if let Some(previous) = c.crop.take()
+            && !previous.applied
+        {
+            (previous.request.on_close)(cx);
+        }
         c.crop = Some(CropState {
             request,
             image: None,
