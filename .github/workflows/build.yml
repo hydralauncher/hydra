@@ -225,13 +225,23 @@ jobs:
           path: target/i686-pc-windows-msvc/release/hydra_achievement_hook.dll
           key: achievement-hook-win32-${{ steps.deps.outputs.image }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-windows.ps1') }}
 
-      # Cache the prepared Legendary directory directly; prepare-legendary.py
-      # still runs and verifies hashes/.runtime-files.json without re-extracting.
+      # On per-commit builds, cache the prepared Legendary directory directly to
+      # skip re-extracting thousands of Python files. Shipping full-release builds
+      # cache only the raw archives so every archive is sha256-verified against
+      # legendary-manifest.json and extracted fresh.
       - name: Cache prepared Legendary
+        if: ${{ !inputs.full-release }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: legendary/win32/x64
           key: legendary-win32-x64-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json', 'resources/legendary/**', 'tools/package/prepare-legendary.py') }}
+
+      - name: Cache Legendary downloads
+        if: ${{ inputs.full-release }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: legendary/.downloads
+          key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the package
       # (about.toml); a pinned release, checked against its hash
@@ -289,6 +299,9 @@ jobs:
     timeout-minutes: 150
     permissions:
       contents: read
+    env:
+      ZIGLANG_VERSION: "0.14.1"
+      ZIGBUILD_VERSION: "0.20.1"
     steps:
       # git before the checkout: the packages are named after the commit
       - name: Install git
@@ -365,7 +378,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/x86_64-unknown-linux-gnu/release/libhydra_overlay_vulkan.so
-          key: vulkan-layer-ubuntu-24.04-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-overlay-vulkan/**', 'crates/hydra-overlay-protocol/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-linux.sh') }}
+          key: vulkan-layer-ubuntu-24.04-${{ steps.rustc.outputs.version }}-zig${{ env.ZIGLANG_VERSION }}-zigbuild${{ env.ZIGBUILD_VERSION }}-${{ hashFiles('crates/hydra-overlay-vulkan/**', 'crates/hydra-overlay-protocol/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-linux.sh') }}
 
       # sccache (GitHub's cache, keyed by content) keeps the workspace's
       # library crates that a change doesn't touch. Linux only: on Windows,
@@ -419,16 +432,26 @@ jobs:
         run: |
           apt-get install -y --no-install-recommends python3-venv
           python3 -m venv "$RUNNER_TEMP/zigbuild"
-          "$RUNNER_TEMP/zigbuild/bin/pip" install --no-cache-dir ziglang==0.14.1 cargo-zigbuild==0.20.1
+          "$RUNNER_TEMP/zigbuild/bin/pip" install --no-cache-dir "ziglang==$ZIGLANG_VERSION" "cargo-zigbuild==$ZIGBUILD_VERSION"
           echo "$RUNNER_TEMP/zigbuild/bin" >> "$GITHUB_PATH"
 
-      # Cache the prepared Legendary directory directly; prepare-legendary.py
-      # still runs and verifies hashes/.runtime-files.json without re-extracting.
+      # On per-commit builds, cache the prepared Legendary directory directly to
+      # skip re-extracting thousands of Python files. Shipping full-release builds
+      # cache only the raw archives so every archive is sha256-verified against
+      # legendary-manifest.json and extracted fresh.
       - name: Cache prepared Legendary
+        if: ${{ !inputs.full-release }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: legendary/linux/x64
           key: legendary-linux-x64-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json', 'resources/legendary/**', 'tools/package/prepare-legendary.py') }}
+
+      - name: Cache Legendary downloads
+        if: ${{ inputs.full-release }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: legendary/.downloads
+          key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the packages
       # (about.toml); a pinned release, checked against its hash
@@ -490,6 +513,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      ZIGLANG_VERSION: "0.14.1"
+      ZIGBUILD_VERSION: "0.20.1"
     steps:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
