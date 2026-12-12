@@ -533,8 +533,6 @@ fn mock_trails() -> Value {
     ])
 }
 
-/// The mock's answer to any gamification call, a frame call or a missions
-/// one (None: not one of them).
 pub fn mock_request(
     method: &str,
     path: &str,
