@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use super::doc::{Biome, StatSetId};
 use super::items::ITEM_PREFABS;
-use super::names::{ITEM_STATS, PREFABS, TOKENS};
+use super::names::{item_stats as raw_item_stats, prefabs, tokens};
 use super::zpack::stable_hash;
 
 /// Names a prefab hash from the prefab and item tables (hashes computed
@@ -13,7 +13,7 @@ use super::zpack::stable_hash;
 pub fn prefab_by_hash(hash: i32) -> Option<&'static str> {
     static TABLE: OnceLock<Vec<(i32, &'static str)>> = OnceLock::new();
     let table = TABLE.get_or_init(|| {
-        let mut table: Vec<(i32, &'static str)> = PREFABS
+        let mut table: Vec<(i32, &'static str)> = prefabs()
             .iter()
             .map(|&(name, _)| name)
             .chain(ITEM_PREFABS.iter().copied())
@@ -30,7 +30,11 @@ pub fn prefab_by_hash(hash: i32) -> Option<&'static str> {
 /// English name of a prefab name or a `$` localisation token. Both tables
 /// are sorted by key.
 pub fn english_name(id: &str) -> Option<&'static str> {
-    let table = if id.starts_with('$') { TOKENS } else { PREFABS };
+    let table = if id.starts_with('$') {
+        tokens()
+    } else {
+        prefabs()
+    };
     let index = table.binary_search_by(|&(key, _)| key.cmp(id)).ok()?;
     table
         .get(index)
@@ -47,10 +51,9 @@ pub struct ItemStats {
 
 /// Upgrade, stack and durability limits of an item prefab.
 pub fn item_stats(prefab: &str) -> Option<ItemStats> {
-    let index = ITEM_STATS
-        .binary_search_by(|&(key, ..)| key.cmp(prefab))
-        .ok()?;
-    let &(_, max_quality, max_stack, durability, durability_per_level) = ITEM_STATS.get(index)?;
+    let table = raw_item_stats();
+    let index = table.binary_search_by(|&(key, ..)| key.cmp(prefab)).ok()?;
+    let &(_, max_quality, max_stack, durability, durability_per_level) = table.get(index)?;
     Some(ItemStats {
         max_quality,
         max_stack,

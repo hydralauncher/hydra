@@ -1,0 +1,1351 @@
+0	Empty
+100	Tarnished's Furled Finger
+101	Duelist's Furled Finger
+102	Bloody Finger
+103	Finger Severer
+104	White Cipher Ring
+105	Blue Cipher Ring
+106	Tarnished's Wizened Finger
+107	Phantom Bloody Finger
+108	Taunter's Tongue
+109	Small Golden Effigy
+110	Small Red Effigy
+111	Festering Bloody Finger
+112	Recusant Finger
+113	Phantom Bloody Finger
+114	Phantom Recusant Finger
+115	Memory of Grace
+130	Spectral Steed Whistle
+135	Phantom Great Rune
+150	Furlcalling Finger Remedy
+170	Tarnished's Furled Finger
+171	Duelist's Furled Finger
+172	Bloody Finger
+174	White Cipher Ring
+175	Blue Cipher Ring
+178	Taunter's Tongue
+179	Small Golden Effigy
+180	Small Red Effigy
+181	Spectral Steed Whistle
+182	Furlcalling Finger Remedy
+183	Festering Bloody Finger
+184	Recusant Finger
+190	Rune Arc
+191	Godrick's Great Rune
+192	Radahn's Great Rune
+193	Morgott's Great Rune
+194	Rykard's Great Rune
+195	Mohg's Great Rune
+196	Malenia's Great Rune
+250	Flask of Wondrous Physick (Empty)
+251	Flask of Wondrous Physick
+300	Fire Pot
+301	Redmane Fire Pot
+302	Giantsflame Fire Pot
+320	Lightning Pot
+321	Ancient Dragonbolt Pot
+330	Fetid Pot
+340	Swarm Pot
+350	Holy Water Pot
+351	Sacred Order Pot
+360	Freezing Pot
+370	Poison Pot
+380	Oil Pot
+390	Alluring Pot
+391	Beastlure Pot
+400	Roped Fire Pot
+420	Roped Lightning Pot
+430	Roped Fetid Pot
+440	Roped Poison Pot
+450	Roped Oil Pot
+460	Roped Magic Pot
+470	Roped Fly Pot
+480	Roped Freezing Pot
+490	Roped Volcano Pot
+510	Roped Holy Water Pot
+600	Volcano Pot
+610	Albinauric Pot
+630	Cursed-Blood Pot
+640	Sleep Pot
+650	Rancor Pot
+660	Magic Pot
+661	Academy Magic Pot
+670	Rot Pot
+810	Rowa Raisin
+811	Sweet Raisin
+812	Frozen Raisin
+820	Boiled Crab
+830	Boiled Prawn
+900	Neutralizing Boluses
+910	Stanching Boluses
+920	Thawfrost Boluses
+930	Stimulating Boluses
+940	Preserving Boluses
+950	Rejuvenating Boluses
+960	Clarifying Boluses
+1000	Flask of Crimson Tears (Empty)
+1001	Flask of Crimson Tears
+1002	Flask of Crimson Tears +1 (Empty)
+1003	Flask of Crimson Tears +1
+1004	Flask of Crimson Tears +2 (Empty)
+1005	Flask of Crimson Tears +2
+1006	Flask of Crimson Tears +3 (Empty)
+1007	Flask of Crimson Tears +3
+1008	Flask of Crimson Tears +4 (Empty)
+1009	Flask of Crimson Tears +4
+1010	Flask of Crimson Tears +5 (Empty)
+1011	Flask of Crimson Tears +5
+1012	Flask of Crimson Tears +6 (Empty)
+1013	Flask of Crimson Tears +6
+1014	Flask of Crimson Tears +7 (Empty)
+1015	Flask of Crimson Tears +7
+1016	Flask of Crimson Tears +8 (Empty)
+1017	Flask of Crimson Tears +8
+1018	Flask of Crimson Tears +9 (Empty)
+1019	Flask of Crimson Tears +9
+1020	Flask of Crimson Tears +10 (Empty)
+1021	Flask of Crimson Tears +10
+1022	Flask of Crimson Tears +11 (Empty)
+1023	Flask of Crimson Tears +11
+1024	Flask of Crimson Tears +12 (Empty)
+1025	Flask of Crimson Tears +12
+1050	Flask of Cerulean Tears (Empty)
+1051	Flask of Cerulean Tears
+1052	Flask of Cerulean Tears +1 (Empty)
+1053	Flask of Cerulean Tears +1
+1054	Flask of Cerulean Tears +2 (Empty)
+1055	Flask of Cerulean Tears +2
+1056	Flask of Cerulean Tears +3 (Empty)
+1057	Flask of Cerulean Tears +3
+1058	Flask of Cerulean Tears +4 (Empty)
+1059	Flask of Cerulean Tears +4
+1060	Flask of Cerulean Tears +5 (Empty)
+1061	Flask of Cerulean Tears +5
+1062	Flask of Cerulean Tears +6 (Empty)
+1063	Flask of Cerulean Tears +6
+1064	Flask of Cerulean Tears +7 (Empty)
+1065	Flask of Cerulean Tears +7
+1066	Flask of Cerulean Tears +8 (Empty)
+1067	Flask of Cerulean Tears +8
+1068	Flask of Cerulean Tears +9 (Empty)
+1069	Flask of Cerulean Tears +9
+1070	Flask of Cerulean Tears +10 (Empty)
+1071	Flask of Cerulean Tears +10
+1072	Flask of Cerulean Tears +11 (Empty)
+1073	Flask of Cerulean Tears +11
+1074	Flask of Cerulean Tears +12 (Empty)
+1075	Flask of Cerulean Tears +12
+1100	Pickled Turtle Neck
+1110	Immunizing Cured Meat
+1120	Invigorating Cured Meat
+1130	Clarifying Cured Meat
+1140	Dappled Cured Meat
+1150	Spellproof Dried Liver
+1160	Fireproof Dried Liver
+1170	Lightningproof Dried Liver
+1180	Holyproof Dried Liver
+1190	Silver-Pickled Fowl Foot
+1200	Gold-Pickled Fowl Foot
+1210	Exalted Flesh
+1220	Deathsbane Jerky
+1235	Raw Meat Dumpling
+1240	Shabriri Grape
+1290	Starlight Shards
+1310	Immunizing White Cured Meat
+1320	Invigorating White Cured Meat
+1330	Clarifying White Cured Meat
+1340	Dappled White Cured Meat
+1350	Deathsbane White Jerky
+1400	Fire Grease
+1410	Lightning Grease
+1420	Magic Grease
+1430	Holy Grease
+1440	Blood Grease
+1450	Soporific Grease
+1460	Poison Grease
+1470	Freezing Grease
+1480	Dragonwound Grease
+1490	Rot Grease
+1500	Drawstring Fire Grease
+1510	Drawstring Lightning Grease
+1520	Drawstring Magic Grease
+1530	Drawstring Holy Grease
+1540	Drawstring Blood Grease
+1550	Drawstring Soporific Grease
+1560	Drawstring Poison Grease
+1570	Drawstring Freezing Grease
+1590	Drawstring Rot Grease
+1690	Shield Grease
+1700	Throwing Dagger
+1710	Bone Dart
+1720	Poisonbone Dart
+1730	Kukri
+1740	Crystal Dart
+1750	Fan Daggers
+1760	Ruin Fragment
+1830	Explosive Stone
+1831	Explosive Stone Clump
+1840	Poisoned Stone
+1841	Poisoned Stone Clump
+2020	Rainbow Stone
+2030	Glowstone
+2040	Telescope
+2050	Grace Mimic
+2070	Lantern
+2080	Blasphemous Claw
+2090	Deathroot
+2100	Soft Cotton
+2120	Soap
+2130	Celestial Dew
+2140	Margit's Shackle
+2150	Mohg's Shackle
+2160	Pureblood Knight's Medal
+2190	Miquella's Needle
+2200	Prattling Pate 'Hello'
+2201	Prattling Pate 'Thank you'
+2202	Prattling Pate 'Apologies'
+2203	Prattling Pate 'Wonderful'
+2204	Prattling Pate 'Please help'
+2205	Prattling Pate 'My beloved'
+2206	Prattling Pate 'Let's get to it'
+2207	Prattling Pate 'You're beautiful'
+2900	Golden Rune [1]
+2901	Golden Rune [2]
+2902	Golden Rune [3]
+2903	Golden Rune [4]
+2904	Golden Rune [5]
+2905	Golden Rune [6]
+2906	Golden Rune [7]
+2907	Golden Rune [8]
+2908	Golden Rune [9]
+2909	Golden Rune [10]
+2910	Golden Rune [11]
+2911	Golden Rune [12]
+2912	Golden Rune [13]
+2913	Numen's Rune
+2914	Hero's Rune [1]
+2915	Hero's Rune [2]
+2916	Hero's Rune [3]
+2917	Hero's Rune [4]
+2918	Hero's Rune [5]
+2919	Lord's Rune
+2950	Remembrance of the Grafted
+2951	Remembrance of the Starscourge
+2952	Remembrance of the Omen King
+2953	Remembrance of the Blasphemous
+2954	Remembrance of the Rot Goddess
+2955	Remembrance of the Blood Lord
+2956	Remembrance of the Black Blade
+2957	Remembrance of Hoarah Loux
+2958	Remembrance of the Dragonlord
+2959	Remembrance of the Full Moon Queen
+2960	Remembrance of the Lichdragon
+2961	Remembrance of the Fire Giant
+2962	Remembrance of the Regal Ancestor
+2963	Elden Remembrance
+2964	Remembrance of the Naturalborn
+2990	Lands Between Rune
+3000	Ancestral Infant's Head
+3010	Omen Bairn
+3011	Regal Omen Bairn
+3020	Miranda's Prayer
+3030	Cuckoo Glintstone
+3040	Mimic's Veil
+3050	Glintstone Scrap
+3051	Large Glintstone Scrap
+3060	Gravity Stone Fan
+3070	Gravity Stone Chunk
+3080	Wraith Calling Bell
+3300	Holy Water Grease
+3310	Warming Stone
+3311	Frenzyflame Stone
+3320	Scriptstone
+3350	Bewitching Branch
+3360	Baldachin's Blessing
+3361	Radiant Baldachin's Blessing
+3500	Uplifting Aromatic
+3510	Spark Aromatic
+3520	Ironjar Aromatic
+3550	Bloodboil Aromatic
+3580	Poison Spraymist
+3610	Acid Spraymist
+4000	Glintstone Pebble
+4001	Great Glintstone Shard
+4010	Swift Glintstone Shard
+4020	Glintstone Cometshard
+4021	Comet
+4030	Shard Spiral
+4040	Glintstone Stars
+4050	Star Shower
+4060	Crystal Barrage
+4070	Glintstone Arc
+4080	Cannon of Haima
+4090	Crystal Burst
+4100	Shatter Earth
+4110	Rock Blaster
+4120	Gavel of Haima
+4130	Terra Magica
+4140	Starlight
+4200	Comet Azur
+4210	Founding Rain of Stars
+4220	Stars of Ruin
+4300	Glintblade Phalanx
+4301	Carian Phalanx
+4302	Greatblade Phalanx
+4360	Rennala's Full Moon
+4361	Ranni's Dark Moon
+4370	Magic Downpour
+4380	Loretta's Greatbow
+4381	Loretta's Mastery
+4390	Magic Glintblade
+4400	Glintstone Icecrag
+4410	Zamor Ice Storm
+4420	Freezing Mist
+4430	Carian Greatsword
+4431	Adula's Moonblade
+4440	Carian Slicer
+4450	Carian Piercer
+4460	Scholar's Armament
+4470	Scholar's Shield
+4480	Lucidity
+4490	Frozen Armament
+4500	Shattering Crystal
+4510	Crystal Release
+4520	Crystal Torrent
+4600	Ambush Shard
+4610	Night Shard
+4620	Night Comet
+4630	Thops's Barrier
+4640	Carian Retaliation
+4650	Eternal Darkness
+4660	Unseen Blade
+4670	Unseen Form
+4700	Meteorite
+4701	Meteorite of Astel
+4710	Rock Sling
+4720	Gravity Well
+4721	Collapsing Stars
+4800	Magma Shot
+4810	Gelmir's Fury
+4820	Roiling Magma
+4830	Rykard's Rancor
+4900	Briars of Sin
+4910	Briars of Punishment
+5000	Rancorcall
+5001	Ancient Death Rancor
+5010	Explosive Ghostflame
+5020	Fia's Mist
+5030	Tibia's Summons
+5040	Death Lightning
+5100	Oracle Bubbles
+5110	Great Oracular Bubble
+6000	Catch Flame
+6001	O- Flame!
+6010	Flame Sling
+6020	Flame- Fall Upon Them
+6030	Whirl- O Flame!
+6040	Flame- Cleanse Me
+6050	Flame- Grant Me Strength
+6060	Flame- Protect Me
+6100	Giantsflame Take Thee
+6110	Flame of the Fell God
+6120	Burn- O Flame!
+6210	Black Flame
+6220	Surge- O Flame!
+6230	Scouring Black Flame
+6240	Black Flame Ritual
+6250	Black Flame Blade
+6260	Black Flame's Protection
+6270	Noble Presence
+6300	Bloodflame Talons
+6310	Bloodboon
+6320	Bloodflame Blade
+6330	Barrier of Gold
+6340	Protection of the Erdtree
+6400	Rejection
+6410	Wrath of Gold
+6420	Urgent Heal
+6421	Heal
+6422	Great Heal
+6423	Lord's Heal
+6424	Erdtree Heal
+6430	Blessing's Boon
+6431	Blessing of the Erdtree
+6440	Cure Poison
+6441	Lord's Aid
+6450	Flame Fortification
+6460	Magic Fortification
+6470	Lightning Fortification
+6480	Divine Fortification
+6490	Lord's Divine Fortification
+6500	Night Maiden's Mist
+6510	Assassin's Approach
+6520	Shadow Bait
+6530	Darkness
+6600	Golden Vow
+6700	Discus of Light
+6701	Triple Rings of Light
+6710	Radagon's Rings of Light
+6720	Elden Stars
+6730	Law of Regression
+6740	Immutable Shield
+6750	Litany of Proper Death
+6760	Law of Causality
+6770	Order's Blade
+6780	Order Healing
+6800	Bestial Sling
+6810	Stone of Gurranq
+6820	Beast Claw
+6830	Gurranq's Beast Claw
+6840	Bestial Vitality
+6850	Bestial Constitution
+6900	Lightning Spear
+6910	Ancient Dragons' Lightning Strike
+6920	Lightning Strike
+6921	Frozen Lightning Spear
+6930	Honed Bolt
+6940	Ancient Dragons' Lightning Spear
+6941	Fortissax's Lightning Spear
+6950	Lansseax's Glaive
+6960	Electrify Armament
+6970	Vyke's Dragonbolt
+6971	Dragonbolt Blessing
+7000	Dragonfire
+7001	Agheel's Flame
+7010	Magma Breath
+7011	Theodorix's Magma
+7020	Dragonice
+7021	Borealis's Mist
+7030	Rotten Breath
+7031	Ekzykes's Decay
+7040	Glintstone Breath
+7041	Smarag's Glintstone Breath
+7050	Placidusax's Ruin
+7060	Dragonclaw
+7080	Dragonmaw
+7090	Greyoll's Roar
+7200	Pest Threads
+7210	Swarm of Flies
+7220	Poison Mist
+7230	Poison Armament
+7240	Scarlet Aeonia
+7300	Inescapable Frenzy
+7310	The Flame of Frenzy
+7311	Unendurable Frenzy
+7320	Frenzied Burst
+7330	Howl of Shabriri
+7500	Aspects of the Crucible: Tail
+7510	Aspects of the Crucible: Horns
+7520	Aspects of the Crucible: Breath
+7530	Black Blade
+7900	Fire's Deadly Sin
+7903	Golden Lightning Fortification
+8000	Stonesword Key
+8010	Rusty Key
+8102	Lucent Baldachin's Blessing
+8105	Dectus Medallion (Left)
+8106	Dectus Medallion (Right)
+8107	Rold Medallion
+8109	Academy Glintstone Key
+8111	Carian Inverted Statue
+8121	Dark Moon Ring
+8126	Fingerprint Grape
+8127	Letter from Volcano Manor
+8128	Tonic of Forgetfulness
+8129	Serpent's Amnion
+8130	Rya's Necklace
+8131	Irina's Letter
+8132	Letter from Volcano Manor
+8133	Red Letter
+8134	Drawing-Room Key
+8136	Rya's Necklace
+8137	Volcano Manor Invitation
+8142	Amber Starlight
+8143	Seluvis's Introduction
+8144	Sellen's Primal Glintstone
+8146	Miniature Ranni
+8147	Asimi- Silver Tear
+8148	Godrick's Great Rune (Unpowered)
+8149	Radahn's Great Rune (Unpowered)
+8150	Morgott's Great Rune (Unpowered)
+8151	Rykard's Great Rune (Unpowered)
+8152	Mohg's Great Rune (Unpowered)
+8153	Malenia's Great Rune (Unpowered)
+8154	Lord of Blood's Favor
+8155	Lord of Blood's Favor (Soaked)
+8156	Burial Crow's Letter
+8158	Spirit Calling Bell
+8159	Fingerslayer Blade
+8161	Sewing Needle
+8162	Gold Sewing Needle
+8163	Tailoring Tools
+8164	Seluvis's Potion
+8166	Amber Draught
+8167	Letter to Patches
+8168	Dancer's Castanets
+8169	Sellian Sealbreaker
+8171	Chrysalids' Memento
+8172	Black Knifeprint
+8173	Letter to Bernahl
+8174	Academy Glintstone Key (Spare)
+8175	Haligtree Secret Medallion (Left)
+8176	Haligtree Secret Medallion (Right)
+8181	Burial Crow's Letter
+8182	Mending Rune of Perfect Order
+8183	Mending Rune of the Death-Prince
+8184	Mending Rune of the Fell Curse
+8185	Larval Tear
+8186	Imbued Sword Key
+8187	Miniature Ranni (Lifeless)
+8188	Golden Tailoring Tools
+8189	Iji's Confession
+8190	Knifeprint Clue
+8191	Cursemark of Death
+8192	Asimi's Husk
+8193	Seedbed Curse
+8194	The Stormhawk King
+8195	Asimi- Silver Chrysalid
+8196	Unalloyed Gold Needle
+8197	Sewer-Gaol Key
+8198	Meeting Place Map
+8199	Discarded Palace Key
+8200	'Homing Instinct' Painting
+8201	'Resurrection' Painting
+8202	'Champion's Song' Painting
+8203	'Sorcerer' Painting
+8204	'Prophecy' Painting
+8205	'Flightless Bird' Painting
+8206	'Redmane' Painting
+8221	Zorayas's Letter
+8222	Alexander's Innards
+8223	Rogier's Letter
+8224	Note: The Preceptor's Secrets
+8225	Weathered Map
+8226	Note: The Preceptor's Secret
+8227	Weathered Map
+8500	Crafting Kit
+8590	Whetstone Knife
+8600	Map: Limgrave- West
+8601	Map: Weeping Peninsula
+8602	Map: Limgrave- East
+8603	Map: Liurnia- East
+8604	Map: Liurnia- North
+8605	Map: Liurnia- West
+8606	Map: Altus Plateau
+8607	Map: Leyndell- Royal Capital
+8608	Map: Mt. Gelmir
+8609	Map: Caelid
+8610	Map: Dragonbarrow
+8611	Map: Mountaintops of the Giants- West
+8612	Map: Mountaintops of the Giants- East
+8613	Map: Ainsel River
+8614	Map: Lake of Rot
+8615	Map: Siofra River
+8616	Map: Mohgwyn Palace
+8617	Map: Deeproot Depths
+8618	Map: Consecrated Snowfield
+8660	Mirage Riddle
+8700	Note: Hidden Cave
+8701	Note: Imp Shades
+8702	Note: Flask of Wondrous Physick
+8703	Note: Stonedigger Trolls
+8704	Note: Walking Mausoleum
+8705	Note: Unseen Assassins
+8706	Note: Great Coffins
+8707	Note: Flame Chariots
+8708	Note: Demi-human Mobs
+8709	Note: Land Squirts
+8710	Note: Gravity's Advantage
+8711	Note: Revenants
+8712	Note: Waypoint Ruins
+8713	Note: Gateway
+8714	Note: Miquella's Needle
+8715	Note: Frenzied Flame Village
+8716	Note: The Lord of Frenzied Flame
+8717	Note: Below the Capital
+8750	Note: Hidden Cave
+8751	Note: Imp Shades
+8752	Note: Flask of Wondrous Physick
+8753	Note: Stonedigger Trolls
+8754	Note: Walking Mausoleum
+8755	Note: Unseen Assassins
+8756	Note: Great Coffins
+8757	Note: Flame Chariots
+8758	Note: Demi-human Mobs
+8759	Note: Land Squirts
+8760	Note: Gravity's Advantage
+8761	Note: Revenants
+8762	Note: Waypoint Ruins
+8763	Note: Gateway
+8765	Note: Frenzied Flame Village
+8767	Note: Below the Capital
+8850	Conspectus Scroll
+8851	Royal House Scroll
+8855	Fire Monks' Prayerbook
+8856	Giant's Prayerbook
+8857	Godskin Prayerbook
+8858	Two Fingers' Prayerbook
+8859	Assassin's Prayerbook
+8860	Erdtree Prayerbook
+8861	Erdtree Codex
+8862	Golden Order Principia
+8863	Golden Order Principles
+8864	Dragon Cult Prayerbook
+8865	Ancient Dragon Prayerbook
+8866	Academy Scroll
+8910	Pidia's Bell Bearing
+8911	Seluvis's Bell Bearing
+8912	Patches' Bell Bearing
+8913	Sellen's Bell Bearing
+8915	D's Bell Bearing
+8916	Bernahl's Bell Bearing
+8917	Miriel's Bell Bearing
+8918	Gostoc's Bell Bearing
+8919	Thops's Bell Bearing
+8920	Kalé's Bell Bearing
+8921	Nomadic Merchant's Bell Bearing [1]
+8922	Nomadic Merchant's Bell Bearing [2]
+8923	Nomadic Merchant's Bell Bearing [3]
+8924	Nomadic Merchant's Bell Bearing [4]
+8925	Nomadic Merchant's Bell Bearing [5]
+8926	Isolated Merchant's Bell Bearing [1]
+8927	Isolated Merchant's Bell Bearing [2]
+8928	Nomadic Merchant's Bell Bearing [6]
+8929	Hermit Merchant's Bell Bearing [1]
+8930	Nomadic Merchant's Bell Bearing [7]
+8931	Nomadic Merchant's Bell Bearing [8]
+8932	Nomadic Merchant's Bell Bearing [9]
+8933	Nomadic Merchant's Bell Bearing [10]
+8934	Nomadic Merchant's Bell Bearing [11]
+8935	Isolated Merchant's Bell Bearing [3]
+8936	Hermit Merchant's Bell Bearing [2]
+8937	Abandoned Merchant's Bell Bearing
+8938	Hermit Merchant's Bell Bearing [3]
+8939	Imprisoned Merchant's Bell Bearing
+8940	Iji's Bell Bearing
+8941	Rogier's Bell Bearing
+8942	Blackguard's Bell Bearing
+8943	Corhyn's Bell Bearing
+8944	Gowry's Bell Bearing
+8945	Bone Peddler's Bell Bearing
+8946	Meat Peddler's Bell Bearing
+8947	Medicine Peddler's Bell Bearing
+8948	Gravity Stone Peddler's Bell Bearing
+8951	Smithing-Stone Miner's Bell Bearing [1]
+8952	Smithing-Stone Miner's Bell Bearing [2]
+8953	Smithing-Stone Miner's Bell Bearing [3]
+8954	Smithing-Stone Miner's Bell Bearing [4]
+8955	Somberstone Miner's Bell Bearing [1]
+8956	Somberstone Miner's Bell Bearing [2]
+8957	Somberstone Miner's Bell Bearing [3]
+8958	Somberstone Miner's Bell Bearing [4]
+8959	Somberstone Miner's Bell Bearing [5]
+8960	Glovewort Picker's Bell Bearing [1]
+8961	Glovewort Picker's Bell Bearing [2]
+8962	Glovewort Picker's Bell Bearing [3]
+8963	Ghost-Glovewort Picker's Bell Bearing [1]
+8964	Ghost-Glovewort Picker's Bell Bearing [2]
+8965	Ghost-Glovewort Picker's Bell Bearing [3]
+8970	Iron Whetblade
+8971	Red-Hot Whetblade
+8972	Sanctified Whetblade
+8973	Glintstone Whetblade
+8974	Black Whetblade
+8975	Unalloyed Gold Needle (Snapped)
+8976	Unalloyed Gold Needle (Repaired)
+8977	Valkyrie's Prosthesis
+8978	Sellia's Secret
+8979	Beast Eye
+8980	Weathered Dagger
+9000	Bow
+9001	Polite Bow
+9002	My Thanks
+9003	Curtsy
+9004	Reverential Bow
+9005	My Lord
+9006	Warm Welcome
+9007	Wave
+9008	Casual Greeting
+9009	Strength!
+9010	As You Wish
+9011	Point Forwards
+9012	Point Upwards
+9013	Point Downwards
+9014	Beckon
+9015	Wait!
+9016	Calm Down!
+9017	Nod In Thought
+9018	Extreme Repentance
+9019	Grovel For Mercy
+9020	Rallying Cry
+9021	Heartening Cry
+9022	By My Sword
+9023	Hoslow's Oath
+9024	Fire Spur Me
+9026	Bravo!
+9027	Jump for Joy
+9028	Triumphant Delight
+9029	Fancy Spin
+9030	Finger Snap
+9031	Dejection
+9032	Patches' Crouch
+9033	Crossed Legs
+9034	Rest
+9035	Sitting Sideways
+9036	Dozing Cross-Legged
+9037	Spread Out
+9039	Balled Up
+9040	What Do You Want?
+9041	Prayer
+9042	Desperate Prayer
+9043	Rapture
+9045	Erudition
+9046	Outer Order
+9047	Inner Order
+9048	Golden Order Totality
+9049	The Ring
+9050	The Ring
+9100	About Sites of Grace
+9101	About Sorceries and Incantations
+9102	About Bows
+9103	About Crouching
+9104	About Stance-Breaking
+9105	About Stakes of Marika
+9106	About Guard Counters
+9107	About the Map
+9108	About Guidance of Grace
+9109	About Horseback Riding
+9110	About Death
+9111	About Summoning Spirits
+9112	About Guarding
+9113	About Item Crafting
+9115	About Flask of Wondrous Physick
+9116	About Adding Skills
+9117	About Birdseye Telescopes
+9118	About Spiritspring Jumping
+9119	About Vanquishing Enemy Groups
+9120	About Teardrop Scarabs
+9121	About Summoning Other Players
+9122	About Cooperative Multiplayer
+9123	About Competitive Multiplayer
+9124	About Invasion Multiplayer
+9125	About Hunter Multiplayer
+9126	About Summoning Pools
+9127	About Monument Icon
+9128	About Requesting Help from Hunters
+9129	About Skills
+9130	About Fast Travel to Sites of Grace
+9131	About Strengthening Armaments
+9132	About Roundtable Hold
+9134	About Materials
+9135	About Containers
+9136	About Adding Affinities
+9137	About Pouches
+9138	About Dodging
+9140	About Wielding Armaments
+9141	About Great Runes
+9142	About the Cave of Knowledge
+9150	About Duels
+9151	About United Combat and Combat Ordeals
+9152	About Combat with Spirit Ashes
+9153	About Marika's Effigy at the Roundtable
+9195	About Multiplayer
+9300	Nomadic Warrior's Cookbook [1]
+9301	Nomadic Warrior's Cookbook [3]
+9302	Nomadic Warrior's Cookbook [6]
+9303	Nomadic Warrior's Cookbook [10]
+9304	Fugitive Warrior's Recipe [5]
+9305	Nomadic Warrior's Cookbook [7]
+9306	Nomadic Warrior's Cookbook [12]
+9307	Nomadic Warrior's Cookbook [19]
+9308	Nomadic Warrior's Cookbook [13]
+9309	Nomadic Warrior's Cookbook [23]
+9310	Nomadic Warrior's Cookbook [17]
+9311	Nomadic Warrior's Cookbook [2]
+9312	Nomadic Warrior's Cookbook [21]
+9313	Missionary's Cookbook [6]
+9320	Armorer's Cookbook [1]
+9321	Armorer's Cookbook [2]
+9322	Nomadic Warrior's Cookbook [11]
+9323	Nomadic Warrior's Cookbook [20]
+9324	Armorer's Cookbook (5)
+9325	Armorer's Cookbook [7]
+9326	Armorer's Cookbook [4]
+9327	Nomadic Warrior's Cookbook [18]
+9328	Armorer's Cookbook [3]
+9329	Nomadic Warrior's Cookbook [16]
+9330	Armorer's Cookbook [6]
+9331	Armorer's Cookbook [5]
+9340	Glintstone Craftsman's Cookbook [4]
+9341	Glintstone Craftsman's Cookbook [1]
+9342	Glintstone Craftsman's Cookbook [5]
+9343	Nomadic Warrior's Cookbook [9]
+9344	Glintstone Craftsman's Cookbook [8]
+9345	Glintstone Craftsman's Cookbook [2]
+9346	Glintstone Craftsman's Cookbook [6]
+9347	Glintstone Craftsman's Cookbook [7]
+9348	Glintstone Craftsman's Cookbook [3]
+9360	Missionary's Cookbook [2]
+9361	Missionary's Cookbook [1]
+9362	Missionary's Cookbook (3)
+9363	Missionary's Cookbook [5]
+9364	Missionary's Cookbook [4]
+9365	Missionary's Cookbook [3]
+9380	Nomadic Warrior's Cookbook [4]
+9381	Perfumer's Cookbook (1)
+9382	Perfumer's Cookbook (2)
+9383	Nomadic Warrior's Cookbook [5]
+9384	Perfumer's Cookbook [1]
+9385	Perfumer's Cookbook [2]
+9386	Perfumer's Cookbook [3]
+9387	Nomadic Warrior's Cookbook [14]
+9388	Nomadic Warrior's Cookbook [8]
+9389	Nomadic Warrior's Cookbook [22]
+9390	Nomadic Warrior's Cookbook [15]
+9391	Nomadic Warrior's Cookbook [24]
+9392	Perfumer's Cookbook [4]
+9393	Perfumer's Cookbook (13)
+9400	Ancient Dragon Apostle's Cookbook [1]
+9401	Ancient Dragon Apostle's Cookbook [2]
+9402	Ancient Dragon Apostle's Cookbook [4]
+9403	Ancient Dragon Apostle's Cookbook [3]
+9420	Fevor's Cookbook [1]
+9421	Fevor's Cookbook [3]
+9422	Fevor's Cookbook [2]
+9423	Missionary's Cookbook [7]
+9440	Frenzied's Cookbook [1]
+9441	Frenzied's Cookbook [2]
+9500	Cracked Pot
+9501	Ritual Pot
+9510	Perfume Bottle
+10000	Glass Shard
+10010	Golden Seed
+10020	Sacred Tear
+10030	Memory Stone
+10040	Talisman Pouch
+10060	Dragon Heart
+10070	Lost Ashes of War
+10080	Great Rune of the Unborn
+10100	Smithing Stone [1]
+10101	Smithing Stone [2]
+10102	Smithing Stone [3]
+10103	Smithing Stone [4]
+10104	Smithing Stone [5]
+10105	Smithing Stone [6]
+10106	Smithing Stone [7]
+10107	Smithing Stone [8]
+10140	Ancient Dragon Smithing Stone
+10160	Somber Smithing Stone [1]
+10161	Somber Smithing Stone [2]
+10162	Somber Smithing Stone [3]
+10163	Somber Smithing Stone [4]
+10164	Somber Smithing Stone [5]
+10165	Somber Smithing Stone [6]
+10166	Somber Smithing Stone [7]
+10167	Somber Smithing Stone [8]
+10168	Somber Ancient Dragon Smithing Stone
+10200	Somber Smithing Stone [9]
+10900	Grave Glovewort [1]
+10901	Grave Glovewort [2]
+10902	Grave Glovewort [3]
+10903	Grave Glovewort [4]
+10904	Grave Glovewort [5]
+10905	Grave Glovewort [6]
+10906	Grave Glovewort [7]
+10907	Grave Glovewort [8]
+10908	Grave Glovewort [9]
+10909	Great Grave Glovewort
+10910	Ghost Glovewort [1]
+10911	Ghost Glovewort [2]
+10912	Ghost Glovewort [3]
+10913	Ghost Glovewort [4]
+10914	Ghost Glovewort [5]
+10915	Ghost Glovewort [6]
+10916	Ghost Glovewort [7]
+10917	Ghost Glovewort [8]
+10918	Ghost Glovewort [9]
+10919	Great Ghost Glovewort
+11000	Crimsonspill Crystal Tear
+11001	Greenspill Crystal Tear
+11002	Crimson Crystal Tear
+11003	Crimson Crystal Tear
+11004	Cerulean Crystal Tear
+11005	Cerulean Crystal Tear
+11006	Speckled Hardtear
+11007	Crimson Bubbletear
+11008	Opaline Bubbletear
+11009	Crimsonburst Crystal Tear
+11010	Greenburst Crystal Tear
+11011	Opaline Hardtear
+11012	Winged Crystal Tear
+11013	Thorny Cracked Tear
+11014	Spiked Cracked Tear
+11015	Windy Crystal Tear
+11016	Ruptured Crystal Tear
+11017	Ruptured Crystal Tear
+11018	Leaden Hardtear
+11019	Twiggy Cracked Tear
+11020	Crimsonwhorl Bubbletear
+11021	Strength-knot Crystal Tear
+11022	Dexterity-knot Crystal Tear
+11023	Intelligence-knot Crystal Tear
+11024	Faith-knot Crystal Tear
+11025	Cerulean Hidden Tear
+11026	Stonebarb Cracked Tear
+11027	Purifying Crystal Tear
+11028	Flame-Shrouding Cracked Tear
+11029	Magic-Shrouding Cracked Tear
+11030	Lightning-Shrouding Cracked Tear
+11031	Holy-Shrouding Cracked Tear
+15000	Sliver of Meat
+15010	Beast Liver
+15020	Lump of Flesh
+15030	Beast Blood
+15040	Old Fang
+15050	Budding Horn
+15060	Flight Pinion
+15080	Four-Toed Fowl Foot
+15090	Turtle Neck Meat
+15100	Human Bone Shard
+15110	Great Dragonfly Head
+15120	Slumbering Egg
+15130	Crab Eggs
+15140	Land Octopus Ovary
+15150	Miranda Powder
+15160	Strip of White Flesh
+15340	Thin Beast Bones
+15341	Hefty Beast Bone
+15400	String
+15410	Living Jar Shard
+15420	Albinauric Bloodclot
+15430	Stormhawk Feather
+20650	Poisonbloom
+20651	Trina's Lily
+20652	Fulgurbloom
+20653	Miquella's Lily
+20654	Grave Violet
+20660	Faded Erdleaf Flower
+20680	Erdleaf Flower
+20681	Altus Bloom
+20682	Fire Blossom
+20683	Golden Sunflower
+20685	Tarnished Golden Sunflower
+20690	Herba
+20691	Arteria Leaf
+20710	Dewkissed Herba
+20720	Rowa Fruit
+20721	Golden Rowa
+20722	Rimed Rowa
+20723	Bloodrose
+20740	Eye of Yelough
+20750	Crystal Bud
+20751	Rimed Crystal Bud
+20753	Sacramental Bud
+20760	Mushroom
+20761	Melted Mushroom
+20770	Toxic Mushroom
+20775	Root Resin
+20780	Cracked Crystal
+20795	Sanctuary Stone
+20800	Nascent Butterfly
+20801	Aeonian Butterfly
+20802	Smoldering Butterfly
+20810	Silver Firefly
+20811	Gold Firefly
+20812	Glintstone Firefly
+20820	Golden Centipede
+20825	Silver Tear Husk
+20830	Gold-Tinged Excrement
+20831	Blood-Tainted Excrement
+20840	Cave Moss
+20841	Budding Cave Moss
+20842	Crystal Cave Moss
+20845	Yellow Ember
+20850	Volcanic Stone
+20852	Formic Rock
+20855	Gravel Stone
+200000	Black Knife Tiche
+201000	Banished Knight Oleg
+202000	Banished Knight Engvall
+203000	Fanged Imp Ashes
+204000	Latenna the Albinauric
+205000	Nomad Ashes
+206000	Nightmaiden & Swordstress Puppets
+207000	Mimic Tear Ashes
+208000	Crystalian Ashes
+209000	Ancestral Follower Ashes
+210000	Winged Misbegotten Ashes
+211000	Albinauric Ashes
+212000	Skeletal Militiaman Ashes
+213000	Skeletal Bandit Ashes
+214000	Oracle Envoy Ashes
+215000	Putrid Corpse Ashes
+216000	Depraved Perfumer Carmaan
+217000	Perfumer Tricia
+218000	Glintstone Sorcerer Ashes
+219000	Twinsage Sorcerer Ashes
+220000	Page Ashes
+221000	Battlemage Hugues
+222000	Clayman Ashes
+223000	Cleanrot Knight Finlay
+224000	Kindred of Rot Ashes
+225000	Marionette Soldier Ashes
+226000	Avionette Soldier Ashes
+227000	Fire Monk Ashes
+228000	Blackflame Monk Amon
+229000	Man-Serpent Ashes
+230000	Azula Beastman Ashes
+231000	Kaiden Sellsword Ashes
+232000	Lone Wolf Ashes
+233000	Giant Rat Ashes
+234000	Demi-Human Ashes
+235000	Rotten Stray Ashes
+236000	Spirit Jellyfish Ashes
+237000	Warhawk Ashes
+238000	Stormhawk Deenh
+239000	Bloodhound Knight Floh
+240000	Wandering Noble Ashes
+241000	Noble Sorcerer Ashes
+242000	Vulgar Militia Ashes
+243000	Mad Pumpkin Head Ashes
+244000	Land Squirt Ashes
+245000	Miranda Sprout Ashes
+246000	Soldjars of Fortune Ashes
+247000	Omenkiller Rollo
+248000	Greatshield Soldier Ashes
+249000	Archer Ashes
+250000	Godrick Soldier Ashes
+251000	Raya Lucaria Soldier Ashes
+252000	Leyndell Soldier Ashes
+253000	Radahn Soldier Ashes
+254000	Mausoleum Soldier Ashes
+255000	Haligtree Soldier Ashes
+256000	Ancient Dragon Knight Kristoff
+257000	Redmane Knight Ogha
+258000	Lhutel the Headless
+259000	Nepheli Loux Puppet
+260000	Dung Eater Puppet
+261000	Finger Maiden Therolina Puppet
+262000	Dolores the Sleeping Arrow Puppet
+263000	Jarwight Puppet
+2000300	Hefty Fire Pot
+2000310	Hefty Rock Pot
+2000320	Hefty Lightning Pot
+2000330	Hefty Fetid Pot
+2000340	Hefty Fly Pot
+2000360	Hefty Freezing Pot
+2000370	Hefty Poison Pot
+2000380	Hefty Oil Pot
+2000600	Hefty Volcano Pot
+2000620	Hefty Frenzied Flame Pot
+2000650	Hefty Rancor Pot
+2000660	Hefty Magic Pot
+2000670	Hefty Rot Pot
+2000680	Hefty Furnace Pot
+2000690	Hefty Red Lightning Pot
+2000700	Red Lightning Pot
+2000710	Frenzied Flame Pot
+2000740	Eternal Sleep Pot
+2000760	Roped Frenzied Flame Pot
+2000800	Spirit Raisin
+2000900	Blessing of Marika
+2000910	Lulling Branch
+2001100	Dragon Communion Flesh
+2001105	Dragonscale Flesh
+2001110	Fingerprint Nostrum
+2001120	Spellproof Pickled Liver
+2001130	Fireproof Pickled Liver
+2001140	Lightningproof Pickled Liver
+2001150	Holyproof Pickled Liver
+2001160	Opaline Pickled Liver
+2001170	Well-Pickled Turtle Neck
+2001200	Scorpion Stew
+2001201	Gourmet Scorpion Stew
+2001202	Scorpion Stew
+2001203	Gourmet Scorpion Stew
+2001210	Sacred Bloody Flesh
+2001220	Silver Horn Tender
+2001230	Golden Horn Tender
+2001400	Messmerfire Grease
+2001410	Dragonbolt Grease
+2001420	Royal Magic Grease
+2001430	Golden Grease
+2001450	Eternal Sleep Grease
+2001480	Dragon Communion Grease
+2001500	Drawstring Messmerfire Grease
+2001510	Drawstring Dragonbolt Grease
+2001520	Drawstring Royal Magic Grease
+2001530	Drawstring Golden Grease
+2001550	Drawstring Eternal Sleep Grease
+2001600	Festive Grease
+2001700	Innard Meat
+2001710	Dragon Communion Harpoon
+2002000	Polter Stone
+2002010	Rock Heart
+2002020	Priestess Heart
+2002030	Lamenter's Mask
+2002100	Ancient Dragon's Blessing
+2002120	Iris of Grace
+2002130	Iris of Occultation
+2002140	Thiollier's Concoction
+2002150	Prattling Pate "Lamentation"
+2002900	Remembrance of the Wild Boar Rider
+2002901	Remembrance of the Impaler
+2002902	Remembrance of the Shadow Sunflower
+2002903	Remembrance of the Twin Moon Knight
+2002904	Remembrance of the Saint of the Bud
+2002905	Remembrance of the Dancing Lion
+2002907	Remembrance of a God and a Lord
+2002908	Remembrance of the Lord of Frenzied Flame
+2002909	Remembrance of the Mother of Fingers
+2002910	Remembrance of Putrescence
+2002950	Leda's Rune
+2002951	Broken Rune
+2002952	Shadow Realm Rune [1]
+2002953	Shadow Realm Rune [2]
+2002954	Shadow Realm Rune [3]
+2002955	Shadow Realm Rune [4]
+2002956	Shadow Realm Rune [5]
+2002957	Shadow Realm Rune [6]
+2002958	Shadow Realm Rune [7]
+2002959	Rune of an Unsung Hero
+2002960	Marika's Rune
+2003000	Bondstone
+2003001	Spritestone
+2003130	Horned Bairn
+2003140	Perfumed Oil of Ranah
+2003150	Call of Tibia
+2003160	Surging Frenzied Flame
+2003170	Golden Vow
+2003180	Fire Coil
+2003190	Fire Spritestone
+2003200	Glinting Nail
+2003310	Sunwarmth Stone
+2003350	Charming Branch
+2004300	Miriam's Vanishing
+2004310	Glintblade Trio
+2004320	Rellana's Twin Moons
+2004500	Glintstone Nail
+2004510	Glintstone Nails
+2004700	Blades of Stone
+2004710	Gravitational Missile
+2004900	Mantle of Thorns
+2004910	Impenetrable Thorns
+2005000	Rings of Spectral Light
+2006200	Vortex of Putrescence
+2006210	Mass of Putrescence
+2006300	Furious Blade of Ansbach
+2006400	Heal from Afar
+2006650	Aspects of the Crucible: Thorns
+2006660	Aspects of the Crucible: Bloom
+2006670	Minor Erdtree
+2006680	Land of Shadow
+2006690	Wrath from Afar
+2006700	Light of Miquella
+2006710	Multilayered Ring of Light
+2006800	Roar of Rugalea
+2006900	Knight's Lightning Spear
+2006910	Dragonbolt of Florissax
+2006920	Electrocharge
+2007000	Bayle's Tyranny
+2007010	Bayle's Flame Lightning
+2007020	Ghostflame Breath
+2007200	Rotten Butterflies
+2007210	Pest-Thread Spears
+2007300	Midra's Flame of Frenzy
+2007410	Fleeting Microcosm
+2007420	Cherishing Fingers
+2007600	Watchful Spirit
+2007700	Golden Arcs
+2007710	Giant Golden Arc
+2007720	Spira
+2007730	Divine Beast Tornado
+2007740	Divine Bird Feathers
+2007800	Fire Serpent
+2007810	Rain of Fire
+2007820	Messmer's Orb
+2008000	Miquella's Great Rune
+2008003	Igon's Furled Finger
+2008004	Well Depths Key
+2008005	Gaol Upper Level Key
+2008006	Gaol Lower Level Key
+2008007	Cross Map
+2008008	Hole-Laden Necklace
+2008011	Heart of Bayle
+2008012	New Cross Map
+2008013	Storeroom Key
+2008014	Secret Rite Scroll
+2008015	Letter for Freyja
+2008016	Ruins Map
+2008017	Ruins Map (2nd)
+2008018	Ruins Map (3rd)
+2008019	Black Syrup
+2008021	Messmer's Kindling
+2008025	Furnace Keeper's Note
+2008027	Castle Cross Message
+2008028	Ancient Ruins Cross Message
+2008029	Monk's Missive
+2008030	Storehouse Cross Message
+2008031	Note: Sealed Spiritsprings
+2008032	Torn Diary Page
+2008033	Larval Tear (Spirit)
+2008034	Message from Leda
+2008036	Prayer Room Key
+2008037	Tower of Shadow Message
+2008200	Incursion Painting
+2008201	The Sacred Tower Painting
+2008202	Domain of Dragons Painting
+2008600	Map: Gravesite Plain
+2008601	Map: Scadu Altus
+2008602	Map: Southern Shore
+2008603	Map: Rauh Ruins
+2008604	Map: Abyss
+2008900	Moore's Bell Bearing
+2008901	Ymir's Bell Bearing
+2008902	Herbalist's Bell Bearing
+2008903	Mushroom-Seller's Bell Bearing [1]
+2008904	Mushroom-Seller's Bell Bearing [2]
+2008905	Greasemonger's Bell Bearing
+2008906	Moldmonger's Bell Bearing
+2008907	Igon's Bell Bearing
+2008908	Spellmachinist's Bell Bearing
+2008909	String-Seller's Bell Bearing
+2009000	Ring of Miquella
+2009001	May the Best Win
+2009002	The Two Fingers
+2009003	Let Us Go Together
+2009004	O Mother
+2009160	About the Scadutree Blessing
+2009161	About the Revered Spirit Ash Blessing
+2009162	About New Inventory Features
+2009301	Forager Brood Cookbook [6]
+2009302	Forager Brood Cookbook [1]
+2009303	Forager Brood Cookbook [2]
+2009304	Forager Brood Cookbook [3]
+2009305	Forager Brood Cookbook [4]
+2009306	Forager Brood Cookbook [5]
+2009307	Igon's Cookbook [2]
+2009308	Finger-Weaver's Cookbook [2]
+2009309	Greater Potentate's Cookbook [1]
+2009310	Greater Potentate's Cookbook [4]
+2009311	Greater Potentate's Cookbook [5]
+2009312	Greater Potentate's Cookbook [12]
+2009313	Greater Potentate's Cookbook [7]
+2009314	Greater Potentate's Cookbook [9]
+2009315	Greater Potentate's Cookbook [10]
+2009316	Greater Potentate's Cookbook [11]
+2009317	Mad Craftsman's Cookbook [2]
+2009318	Greater Potentate's Cookbook [8]
+2009319	Greater Potentate's Cookbook [3]
+2009320	Greater Potentate's Cookbook [13]
+2009321	Greater Potentate's Cookbook [14]
+2009322	Greater Potentate's Cookbook [6]
+2009323	Greater Potentate's Cookbook [2]
+2009324	Ancient Dragon Knight's Cookbook [1]
+2009325	Mad Craftsman's Cookbook [1]
+2009326	St. Trina Disciple's Cookbook [1]
+2009327	Fire Knight's Cookbook [1]
+2009328	Ancient Dragon Knight's Cookbook [2]
+2009329	Loyal Knight's Cookbook
+2009330	Battlefield Priest's Cookbook [1]
+2009331	Igon's Cookbook [1]
+2009332	Battlefield Priest's Cookbook [2]
+2009333	Forager Brood Cookbook [7]
+2009334	St. Trina Disciple's Cookbook [3]
+2009335	Grave Keeper's Cookbook [2]
+2009336	Antiquity Scholar's Cookbook [2]
+2009337	Tibia's Cookbook
+2009338	Mad Craftsman's Cookbook [3]
+2009339	Battlefield Priest's Cookbook [3]
+2009340	Fire Knight's Cookbook [2]
+2009341	Antiquity Scholar's Cookbook [1]
+2009342	Finger-Weaver's Cookbook [1]
+2009343	Battlefield Priest's Cookbook [4]
+2009344	Grave Keeper's Cookbook [1]
+2009345	St. Trina Disciple's Cookbook [2]
+2009500	Hefty Cracked Pot
+2009600	Spectral Steed Regalia: Tree Sentinel
+2009610	Spectral Steed Regalia: Carian Silver
+2009620	Spectral Steed Regalia: Funeral Night
+2010000	Scadutree Fragment
+2010100	Revered Spirit Ash
+2011000	Viridian Hidden Tear
+2011010	Crimsonburst Dried Tear
+2011020	Crimson-Sapping Cracked Tear
+2011030	Cerulean-Sapping Cracked Tear
+2011040	Oil-Soaked Tear
+2011050	Bloodsucking Cracked Tear
+2011060	Glovewort Crystal Tear
+2011070	Deflecting Hardtear
+2015000	Beast Horn
+2015010	Spirit Calculus
+2015020	Pearlescent Scale
+2015030	Scorpion Liver
+2015040	Fly Mold
+2020001	Rada Fruit
+2020002	Redflesh Mushroom
+2020003	Whiteflesh Mushroom
+2020004	Knot Resin
+2020005	Dewgem
+2020006	Black Pyrefly
+2020007	Glintslab Firefly
+2020008	Yellow Fulgurbloom
+2020009	Shadow Sunflower
+2020010	Toxic Mossling
+2020011	Scarlet Bud
+2020012	Sanguine Amaryllis
+2020013	Frozen Maggot
+2020014	Deep-Purple Lily
+2020015	Nectarblood Burgeon
+2020016	Winter-Lantern Fly
+2020017	Swollen Grape
+2020018	Grave Keeper's Brainpan
+2020019	Horn-Strewn Excrement
+2020020	Gas Stone
+2020021	Ghostflame Bloom
+2020022	Grave Cricket
+2020023	Dragon's Calorbloom
+2020024	Finger Mimic
+2020025	Empyrean-Blood Burgeon
+2020026	Congealed Putrescence
+2020027	Roundrock
+2020028	Spiritgrave Stone
+2020029	Rauh Burrow
+2020030	Ember of Messmer
+2020031	Blessed Bone Shard
+2020032	Red Fulgurbloom
+2020033	Nailstone
+2020034	Sharp Gravel Stone
+2020035	Furnace Visage
+2200000	Curseblade Meera
+2201000	Bloodfiend Hexer's Ashes
+2202000	Gravebird Ashes
+2203000	Fire Knight Hilde
+2204000	Spider Scorpion Ashes
+2205000	Inquisitor Ashes
+2206000	Demi-Human Swordsman Yosh
+2207000	Messmer Soldier Ashes
+2208000	Black Knight Commander Andreas
+2209000	Black Knight Captain Huw
+2210000	Bigmouth Imp Ashes
+2211000	Man-Fly Ashes
+2212000	Taylew the Golem Smith
+2213000	Divine Bird Warrior Ornis
+2214000	Horned Warrior Ashes
+2215000	Ancient Dragon Florissax
+2217000	Fingercreeper Ashes
+2218000	Fire Knight Queelign
+2219000	Swordhand of Night Jolán
+2220000	Jolan and Anna
+8380001	Tiny Great Pot
+8380002	Effigy of Malenia
+8380003	Challenger's Lynchpin
+8380004	Seperating Mist
+8380005	Judicator's Rulebook
+8380006	Rune Decanter
+8380007	Rot Essence: Emaciation
+8380008	Rot Essence: Hopelessness
+8380009	Rot Essence: Decay
+8380010	Rot Essence: Vulnerability
+8380011	Rot Essence: Despair
+8380012	Dried Fingers
