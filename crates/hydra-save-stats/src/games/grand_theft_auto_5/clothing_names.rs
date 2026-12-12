@@ -10,6 +10,7 @@ use crate::table_data;
 
 pub type ClothingRow = (u8, u8, u16, i8, u16, u16, &'static str);
 
+/// (character, slot, item, anchor, drawable, texture, name), sorted by (character, slot, item).
 pub fn clothing() -> &'static [ClothingRow] {
     static TABLE: OnceLock<Vec<ClothingRow>> = OnceLock::new();
     TABLE.get_or_init(|| {
@@ -34,10 +35,12 @@ pub fn clothing() -> &'static [ClothingRow] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::table_data::test_helpers::assert_all_lines_parsed;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
 
     #[test]
     fn embedded_tables_integrity() {
-        assert_all_lines_parsed(include_str!("data/clothing.tsv"), clothing(), 1754);
+        let rows = clothing();
+        assert_all_lines_parsed(include_str!("data/clothing.tsv"), rows, 1754);
+        assert_sorted_by_key(rows, |&(c, s, i, ..)| (c, s, i));
     }
 }
