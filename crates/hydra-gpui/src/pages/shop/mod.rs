@@ -529,6 +529,8 @@ impl ShopPage {
                                 }
                             }
                             page.dirty = true;
+                            crate::pages::profile::invalidate_cached();
+                            app::reload_user(cx);
                             toast::success(
                                 ts(if remove {
                                     "removed_title"
