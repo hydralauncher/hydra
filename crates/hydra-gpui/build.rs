@@ -1,10 +1,13 @@
 //! Embeds every icon under assets/icons (and every image under
-//! assets/images) so new screens never need a hand-kept list.
+//! assets/images) so new screens never need a hand-kept list, bakes in the
+//! build-time analytics settings (`HYDRA_POSTHOG_TOKEN`,
+//! `HYDRA_ANALYTICS_CONFIG_URL`), and compiles the Windows icon/version
+//! resource.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
-include!("../hydra-core/dotenv_build.rs");
+include!("../../tools/build-support/dotenv.rs");
 
 fn collect(dir: &Path, root: &Path, ext: &[&str], out: &mut Vec<(String, String)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
