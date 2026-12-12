@@ -121,17 +121,25 @@ pub fn fit_inside(frame: RgbaImage, w: u32, h: u32) -> RgbaImage {
     scale(frame, tw, th)
 }
 
+const OPAQUE: u8 = u8::MAX;
+
 pub fn premultiplied(
     mut frame: RgbaImage,
     resize: impl FnOnce(RgbaImage) -> RgbaImage,
 ) -> RgbaImage {
-    if frame.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255) {
+    if frame
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[3] == OPAQUE)
+    {
         return resize(frame);
     }
     for pixel in frame.as_chunks_mut::<4>().0 {
         let alpha = u32::from(pixel[3]);
         for channel in &mut pixel[..3] {
-            *channel = ((u32::from(*channel) * alpha + 127) / 255) as u8;
+            let max = u32::from(OPAQUE);
+            *channel = ((u32::from(*channel) * alpha + max / 2) / max) as u8;
         }
     }
     let scaled = resize(frame);
