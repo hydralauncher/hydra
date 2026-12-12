@@ -104,9 +104,9 @@ if [ "$SKIP_BUILD" = 0 ]; then
   # The last matching prefix wins, so the general ones come first.
   remaps=("$HOME_DIR=/user" "$RUSTUP_HOME_DIR=/rustup" "$CARGO_HOME_DIR=/cargo"
     "$CARGO_HOME_DIR/git/checkouts=/cargo/git")
-  for registry in "$CARGO_HOME_DIR"/registry/src/*/; do
-    [ -d "$registry" ] && remaps+=("${registry%/}=/cargo/registry")
-  done
+  # No remap per registry source folder: "$CARGO_HOME_DIR=/cargo" already covers
+  # them, and adding one only when the folder exists changes the flags (so every
+  # crate rebuilds) between a fresh machine and a restored CI cache.
   remaps+=("$REPO=/src" "$TARGET=/target")
   # CARGO_ENCODED_RUSTFLAGS (0x1f-separated) keeps paths with spaces whole
   flags=()
