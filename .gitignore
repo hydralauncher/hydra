@@ -1,33 +1,29 @@
+/target
 .vscode/
-node_modules/
-__pycache__
-dist
-out
 .DS_Store
+__pycache__
 *.log*
-*.tsbuildinfo
-.env
-.env.local
-.env.*.local
-.vite
-ludusavi/**
-!ludusavi/config.yaml
-/hydra-native/
-/legendary/
-native/hydra-native/target/
-native/epic-prerequisite-runner/target/
-binaries/epic-prerequisite-runner/
-
-# Sentry Config File
-.env.sentry-build-plugin
-
-*storybook.log
 Future-updates.md
 TO-DO.md
 .planning/
 .claude/
 .cache/
-native/torrent-bridge/build/
-native/torrent-bridge/vcpkg_installed/
-*.local.ts
-src/renderer/public/*.local/
+
+# Build-time configuration (see .env.example)
+.env
+.env.local
+.env.*.local
+
+# Hydra's sidecars: the Legendary bundle and the Epic prerequisite runner are
+# downloaded or built locally, never committed
+/legendary/
+/epic-prerequisite-runner/target/
+/tools/*/target/
+/binaries/epic-prerequisite-runner/
+/binaries/wine-helpers/
+/crates/hydra-torrent/bridge/build/
+/crates/hydra-torrent/bridge/vcpkg_installed/
+
+# Node dependencies and package output
+node_modules/
+/dist/

@@ -1,0 +1,143 @@
+@use "../../scss/globals.scss";
+@use "../../scss/menu-surface.scss" as menu;
+
+.account-menu {
+  @include menu.surface;
+  width: 260px;
+  max-height: none;
+  z-index: calc(globals.$modal-z-index + 1);
+
+  &__trigger {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    height: 40px;
+    margin-left: 6px;
+    padding: 0 globals.$spacing-unit 0 4px;
+    border: 1px solid globals.$border-color;
+    border-radius: 20px;
+    color: globals.$muted-color;
+    font-size: globals.$hint-font-size;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+
+    &:hover,
+    &[data-state="open"] {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+  }
+
+  &__trigger-avatar {
+    position: relative;
+    display: flex;
+  }
+
+  &__trigger-name {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+
+    @media (max-width: 899px) {
+      display: none;
+    }
+  }
+
+  &__chevron {
+    color: globals.$subtle-color;
+    transition: transform 0.15s ease;
+  }
+
+  &__trigger[data-state="open"] &__chevron {
+    transform: rotate(180deg);
+  }
+
+  &__dot {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: globals.$error-color;
+    box-shadow: 0 0 0 2px globals.$dark-background-color;
+  }
+
+  &__identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+  }
+
+  &__identity-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: globals.$muted-color;
+    font-weight: 500;
+  }
+
+  &__separator {
+    @include menu.separator;
+  }
+
+  &__item {
+    @include menu.row;
+    color: menu.$menu-row-text;
+    text-decoration: none;
+    outline: none;
+    cursor: pointer;
+    user-select: none;
+
+    svg {
+      flex-shrink: 0;
+      color: menu.$menu-row-icon;
+    }
+
+    &[data-highlighted] {
+      @include menu.row-highlight;
+
+      svg {
+        color: menu.$menu-row-highlight-text;
+      }
+    }
+
+    &--danger,
+    &--danger svg {
+      @include menu.danger-row;
+    }
+
+    &--danger[data-highlighted],
+    &--danger[data-highlighted] svg {
+      @include menu.danger-row-highlight;
+    }
+
+    // Leaderboards sits in the sidebar on wider windows.
+    &--phone {
+      display: none;
+
+      @media (max-width: 719px) {
+        display: flex;
+      }
+    }
+  }
+
+  &__icon-slot {
+    display: flex;
+    width: 16px;
+    color: menu.$menu-row-icon;
+  }
+
+  &__count {
+    margin-left: auto;
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+  }
+
+  &__external {
+    margin-left: auto;
+  }
+}

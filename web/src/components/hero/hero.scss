@@ -1,0 +1,59 @@
+@use "../../scss/globals.scss";
+
+// The banner video's own size, 3840x1240.
+$recap-banner-aspect-ratio: calc(3840 / 1240);
+// Where the banner's title block sits, from the top. Wide windows crop the
+// top and bottom around this line so the title stays in view.
+$recap-title-position-y: 45%;
+$hero-max-height: 300px;
+$hero-tall-window-min-height: 800px;
+$hero-tall-window-max-height: 400px;
+$hero-border-radius: 12px;
+$hero-hover-scale: 1.02;
+$hero-hover-duration: 0.2s;
+
+.hero {
+  position: relative;
+  display: block;
+  width: 100%;
+  // The banner's own ratio, so the height is known before the video loads
+  // and narrow windows show the whole frame.
+  aspect-ratio: $recap-banner-aspect-ratio;
+  max-height: $hero-max-height;
+  border-radius: $hero-border-radius;
+  overflow: hidden;
+  box-shadow: 0px 0px 15px 0px #000000;
+  cursor: pointer;
+  border: solid 1px globals.$border-color;
+  background-color: #000000;
+  flex-shrink: 0;
+
+  @media (min-height: $hero-tall-window-min-height) {
+    max-height: $hero-tall-window-max-height;
+  }
+
+  &__media {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center $recap-title-position-y;
+    transition: transform ease $hero-hover-duration;
+  }
+
+  &:hover &__media,
+  &:focus-visible &__media {
+    transform: scale($hero-hover-scale);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__media {
+      transition: none;
+    }
+
+    &:hover &__media,
+    &:focus-visible &__media {
+      transform: none;
+    }
+  }
+}

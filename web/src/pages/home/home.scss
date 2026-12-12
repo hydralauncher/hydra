@@ -1,0 +1,159 @@
+@use "../../scss/globals.scss";
+
+.home {
+  &__content {
+    width: 100%;
+    max-width: globals.$page-max-width;
+    margin-inline: auto;
+    padding: globals.$page-gutter;
+    display: flex;
+    flex-direction: column;
+    gap: calc(globals.$spacing-unit * 3);
+  }
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: globals.$spacing-unit calc(globals.$spacing-unit * 2);
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  // Segmented control. It scrolls sideways instead of wrapping when the
+  // labels don't fit (a 360px phone).
+  &__tabs {
+    display: flex;
+    gap: 2px;
+    max-width: 100%;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background-color: globals.$dark-background-color;
+    border: 1px solid globals.$border-color;
+    border-radius: 10px;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__tab {
+    flex-shrink: 0;
+    height: 32px;
+    padding: 0 calc(globals.$spacing-unit * 1.5);
+    border-radius: 7px;
+    white-space: nowrap;
+    font-size: globals.$body-font-size;
+    color: globals.$body-color;
+    background-color: transparent;
+    cursor: pointer;
+    transition:
+      background-color ease 0.15s,
+      color ease 0.15s;
+
+    &:hover {
+      color: globals.$muted-color;
+      background-color: rgba(255, 255, 255, 0.05);
+    }
+
+    &[aria-selected="true"] {
+      color: globals.$background-color;
+      background-color: globals.$muted-color;
+      font-weight: 500;
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  &__see-all {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 0.75);
+    margin-left: auto;
+    font-size: globals.$body-font-size;
+    color: globals.$body-color;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      color: globals.$muted-color;
+      text-decoration: underline;
+    }
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: calc(globals.$spacing-unit * 2);
+  }
+
+  &__card-skeleton {
+    width: 100%;
+    height: 180px;
+    box-shadow: 0px 0px 15px 0px #000000;
+    overflow: hidden;
+    border-radius: 4px;
+    z-index: 1;
+
+    @include globals.phone {
+      height: 116px;
+    }
+  }
+
+  &__no-results {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    grid-column: 1 / -1;
+  }
+
+  &__title-icon {
+    width: 24px;
+    height: 24px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__title-flame-icon {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    color: globals.$muted-color;
+  }
+
+  &__cards {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: calc(globals.$spacing-unit * 2);
+
+    @include globals.page-min-width(1000px) {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    @include globals.page-min-width(1350px) {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    @include globals.phone {
+      grid-template-columns: repeat(2, 1fr);
+      gap: globals.$spacing-unit;
+
+      .game-card {
+        height: 116px;
+      }
+    }
+  }
+}

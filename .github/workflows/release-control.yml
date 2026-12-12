@@ -1,0 +1,148 @@
+name: Release control (Hydra)
+
+# Changes a published release's rollout without a new build: rewrites and
+# re-signs the manifest on its GitHub release (release.yml made it). The apps
+# see the change once hydra-api's cache of GET /neo/releases expires (five
+# minutes).
+#
+# - halt / resume: stop or restart the rollout (installs that already
+#   updated keep the version);
+# - reschedule: a new schedule starting now;
+# - pull / unpull: list the version in neo/releases/pulled.json. A pulled
+#   version is never installed, and installs running it skip the rollout of
+#   the next release. Pulling also halts its own rollout. The newest stable
+#   release and the newest prerelease carry the list, so both are re-signed.
+#
+# Runs from main only, in the "release" environment (see release.yml); each
+# secret is set on the steps that use it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The release's version (without the v)"
+        required: true
+      action:
+        type: choice
+        options: [halt, resume, reschedule, pull, unpull]
+        required: true
+      schedule:
+        description: "reschedule: percentages, one step per interval"
+        default: "100"
+      step-hours:
+        description: "reschedule: hours between steps"
+        default: "24"
+
+concurrency:
+  group: neo-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  control:
+    name: ${{ inputs.action }} ${{ inputs.version }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    environment: release
+    env:
+      VERSION: ${{ inputs.version }}
+      ACTION: ${{ inputs.action }}
+      SCHEDULE: ${{ inputs.schedule }}
+      STEP_HOURS: ${{ inputs.step-hours }}
+      GH_TOKEN: ${{ github.token }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+    steps:
+      - name: Check the branch
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::release control runs from main, not $GITHUB_REF"
+            exit 1
+          fi
+
+      - name: Check out Git repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Write the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.NEO_RELEASE_SIGNING_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/signing-key.pem"
+          actual=$(python3 tools/release/manifest.py public-key --key "$RUNNER_TEMP/signing-key.pem")
+          if [ "$actual" != "$PUBLIC_KEY" ]; then
+            echo "::error::the signing key doesn't match HYDRA_UPDATE_PUBLIC_KEY"
+            exit 1
+          fi
+
+      - name: Update the pulled list
+        if: ${{ inputs.action == 'pull' || inputs.action == 'unpull' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          BUCKET: ${{ secrets.S3_BUILDS_BUCKET_NAME }}
+        run: |
+          # a missing list is empty; any other failure stops the run
+          if out=$(aws s3api head-object --bucket "$BUCKET" --key neo/releases/pulled.json --endpoint-url "$S3_ENDPOINT" 2>&1); then
+            aws s3 cp "s3://$BUCKET/neo/releases/pulled.json" pulled.json --endpoint-url "$S3_ENDPOINT" --only-show-errors
+          elif grep -qE "Not Found|404" <<< "$out"; then
+            echo '[]' > pulled.json
+          else
+            echo "::error::couldn't read neo/releases/pulled.json: $out"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os
+          pulled = set(json.load(open("pulled.json")))
+          version = os.environ["VERSION"]
+          if os.environ["ACTION"] == "pull":
+              pulled.add(version)
+          else:
+              pulled.discard(version)
+          json.dump(sorted(pulled), open("pulled.json", "w"))
+          print("pulled:", sorted(pulled))
+          PY
+          aws s3 cp pulled.json "s3://$BUCKET/neo/releases/pulled.json" \
+            --endpoint-url "$S3_ENDPOINT" --only-show-errors
+
+      - name: Rewrite and re-sign the manifests
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          BUCKET: ${{ secrets.S3_BUILDS_BUCKET_NAME }}
+        run: |
+          update() {
+            local tag=$1; shift
+            local dir="$RUNNER_TEMP/$tag"
+            mkdir -p "$dir"
+            gh release download "$tag" -p manifest.json -D "$dir" --clobber
+            python3 tools/release/manifest.py edit "$dir/manifest.json" "$@"
+            python3 tools/release/manifest.py sign "$dir/manifest.json" --key "$RUNNER_TEMP/signing-key.pem"
+            gh release upload "$tag" "$dir/manifest.json" "$dir/manifest.json.sig" --clobber
+            local version=${tag#v}
+            aws s3 cp "$dir/manifest.json" "s3://$BUCKET/neo/releases/$version/manifest.json" \
+              --endpoint-url "$S3_ENDPOINT" --only-show-errors
+            aws s3 cp "$dir/manifest.json.sig" "s3://$BUCKET/neo/releases/$version/manifest.json.sig" \
+              --endpoint-url "$S3_ENDPOINT" --only-show-errors
+            echo "updated $tag"
+          }
+          case "$ACTION" in
+            halt) update "v$VERSION" --halt ;;
+            resume) update "v$VERSION" --resume ;;
+            reschedule) update "v$VERSION" --resume --schedule "$SCHEDULE" --step-hours "$STEP_HOURS" ;;
+            pull|unpull)
+              stable=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+              beta=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+                --jq '[.[] | select(.prerelease and (.draft | not))][0].tag_name // empty')
+              for tag in $(printf '%s\n' "v$VERSION" "$stable" "$beta" | grep . | sort -u); do
+                update "$tag" --pulled pulled.json
+              done
+              ;;
+          esac
+          rm -f "$RUNNER_TEMP/signing-key.pem"

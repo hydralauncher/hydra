@@ -1,0 +1,66 @@
+[package]
+name = "hydra-core"
+description = "Hydra's core logic: library, preferences, Hydra API, auth"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-db = { path = "../hydra-db" }
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+reqwest.workspace = true
+base64 = "0.22"
+# Gzipped request bodies (`HydraApi::put_gzip`).
+flate2 = "1"
+prost = "0.14"
+# Title sorting that ignores case and accents.
+icu_collator = "2"
+icu_locale_core = "2"
+# ISO 8601 timestamps
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+# the realtime WebSocket over rustls with the OS roots
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+rustls.workspace = true
+rustls-platform-verifier = "0.7"
+# screenshots: upload compression, souvenir path hashes, client ids
+image.workspace = true
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+# Extended_Pictographic for emoji-only chat messages; already in the tree through
+# icu_collator.
+icu_properties = "2"
+# the Steam Community stats pages
+regex = "1"
+# Big Picture's achievement search (`normalize_search_text`: NFD); already in
+# the tree through hydra-bp-data
+unicode-normalization = "0.1"
+# the external link check (http / https only); already in the tree through
+# reqwest
+url = "2"
+# (image also crops profile pictures)
+# lossy WebP (quality 90) for profile crops, animated ones included (libwebp
+# built from source, statically linked)
+libwebp-sys = { version = "0.14", default-features = false, features = ["std"] }
+rayon = "=1.12.0"
+hydra-anim = { path = "../hydra-anim" }
+# `sanitize_html` / `sanitize_comment_html`: html5ever's parser, as browsers
+# parse HTML (already in the tree through hydra-bp-data and wry)
+dom_query = "0.28"
+crc32fast = "1"
+# Hydra Support's messages (Chatwoot's markdown); already in the tree through
+# hydra-gpui
+pulldown-cmark = { version = "0.13", default-features = false }
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+inotify = { version = "0.11", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"] }

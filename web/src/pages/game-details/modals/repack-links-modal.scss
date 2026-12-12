@@ -1,0 +1,75 @@
+@use "../../../scss/globals.scss";
+
+.repack-links-modal {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 2);
+  width: min(640px, 100%);
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+  }
+
+  &__group-title {
+    color: globals.$muted-color;
+    font-size: globals.$small-font-size;
+    font-weight: 600;
+  }
+
+  &__links {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__link {
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 1.5);
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    background-color: globals.$dark-background-color;
+    border: 1px solid globals.$border-color;
+    border-radius: 6px;
+
+    &--unavailable {
+      opacity: 0.5;
+    }
+  }
+
+  &__link-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+
+    code {
+      overflow: hidden;
+      color: globals.$body-color;
+      font-family: "Noto Sans Mono", ui-monospace, monospace;
+      font-size: globals.$small-font-size;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__link-label {
+    color: globals.$muted-color;
+    font-size: globals.$small-font-size;
+  }
+
+  &__link-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: globals.$spacing-unit;
+  }
+
+  &__copy-all {
+    align-self: flex-start;
+  }
+}

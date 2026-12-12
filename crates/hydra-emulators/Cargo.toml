@@ -1,0 +1,53 @@
+[package]
+name = "hydra-emulators"
+description = "Hydra's emulators: emulator installs, RetroArch, classic games and ROM import"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-core = { path = "../hydra-core" }
+hydra-db = { path = "../hydra-db" }
+# the RetroAchievements token (safeStorage)
+hydra-safe-storage = { path = "../hydra-safe-storage" }
+hydra-launch = { path = "../hydra-launch" }
+# 7-Zip for core and recompilation archives
+hydra-archive = { path = "../hydra-archive" }
+# the automatic cloud save after an emulator session
+hydra-cloud-save = { path = "../hydra-cloud-save" }
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+# CSO / GCZ blocks (raw deflate / zlib)
+flate2 = "1"
+# CHD hunks (zstd, cdzs)
+zstd = "0.14"
+uuid = { version = "1", features = ["v4"] }
+# the RetroArch battery swap keeps file times
+filetime = "0.2"
+# the release checksum and the ROM dump hashes ports publish
+sha2 = "0.10"
+# the emulators' achievement log lines
+regex = "1"
+sha1 = "0.11"
+# RPCS3's config.yml and vfs.yml (cloud saves)
+serde_yaml_ng = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+# the hostname a cloud emulation save is committed with
+gethostname = "1"
+# the Wii data.bin container (AES-128-CBC with the SD key, an MD5 field)
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+md5 = { package = "md-5", version = "0.10" }
+# PS4 PKGs: the RSA-wrapped keys, the image's XTS keys, the free space check
+num-bigint = "0.4"
+hmac = "0.12"
+fs2 = "0.4"
+log.workspace = true
+# the port's online name: NFD, the accents dropped
+unicode-normalization = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+# a log file's identity (stats.ino) for the port trophy watcher
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

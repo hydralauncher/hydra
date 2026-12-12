@@ -1,0 +1,145 @@
+@use "../../scss/globals.scss";
+@use "../../scss/menu-surface.scss" as menu;
+
+.dropdown-menu {
+  &__content {
+    background-color: globals.$dark-background-color;
+    border: 1px solid globals.$border-color;
+    border-radius: 6px;
+    min-width: 200px;
+    z-index: calc(globals.$modal-z-index + 1);
+    flex-direction: column;
+    align-items: center;
+    animation: dropdown-menu-fade-in 0.2s ease-out;
+  }
+
+  &__group {
+    width: 100%;
+    padding: 4px;
+  }
+
+  &__title-bar {
+    width: 100%;
+    padding: 4px 12px;
+    font-size: globals.$body-font-size;
+    font-weight: 500;
+    color: globals.$muted-color;
+  }
+
+  &__separator {
+    width: 100%;
+    height: 1px;
+    background-color: globals.$border-color;
+  }
+
+  &__item {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    border-radius: 4px;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    cursor: pointer;
+    transition: background-color 0.1s ease-in-out;
+    font-size: globals.$body-font-size;
+  }
+
+  &__item--disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  &:not(&__item--disabled) &__item:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+    color: globals.$muted-color;
+  }
+
+  &__item:focus {
+    background-color: rgba(255, 255, 255, 0.15);
+    outline: none;
+  }
+
+  // Red, like the context menu's destructive items. Kept after the
+  // hover and focus rules so it wins over them. The menu content renders
+  // in a portal, outside .dropdown-menu, so these rules don't nest under it.
+  &__item--danger,
+  &__item--danger:hover,
+  &__item--danger:focus {
+    color: globals.$error-color;
+  }
+
+  &__item--danger:hover,
+  &__item--danger:focus {
+    background-color: rgba(225, 29, 72, 0.18);
+  }
+
+  &__item-icon {
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+@keyframes dropdown-menu-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// The desktop app's menu surface, layered over the base look above.
+
+.dropdown-menu__content {
+  @include menu.surface;
+}
+
+.dropdown-menu__group {
+  padding: 0;
+}
+
+.dropdown-menu__title-bar {
+  padding: 8px 10px 4px;
+  color: menu.$menu-row-icon;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dropdown-menu__item {
+  @include menu.row;
+
+  .dropdown-menu__item-icon {
+    color: menu.$menu-row-icon;
+  }
+
+  &:hover,
+  &:focus {
+    @include menu.row-highlight;
+
+    .dropdown-menu__item-icon {
+      color: menu.$menu-row-highlight-text;
+    }
+  }
+}
+
+.dropdown-menu__item--danger,
+.dropdown-menu__item--danger .dropdown-menu__item-icon {
+  @include menu.danger-row;
+}
+
+.dropdown-menu__item--danger:hover,
+.dropdown-menu__item--danger:focus {
+  @include menu.danger-row-highlight;
+}
+
+.dropdown-menu__separator {
+  @include menu.separator;
+  width: auto;
+}

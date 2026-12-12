@@ -1,0 +1,76 @@
+@use "../../scss/globals.scss";
+
+.title-bar-search {
+  display: flex;
+  align-items: center;
+  gap: globals.$spacing-unit;
+  width: 100%;
+  max-width: 520px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background-color: globals.$background-color;
+  transition: border-color ease 0.2s;
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+
+  &--focused,
+  &--focused:hover {
+    border-color: #dadbe1;
+  }
+
+  &__icon {
+    flex-shrink: 0;
+    color: globals.$subtle-color;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: none;
+    outline: none;
+    background-color: transparent;
+    color: #dadbe1;
+    font-family: inherit;
+    font-size: globals.$hint-font-size;
+    text-overflow: ellipsis;
+    appearance: none;
+
+    &::placeholder {
+      color: globals.$subtle-color;
+    }
+
+    // The clear button below replaces the browser's own.
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+
+  &__shortcut {
+    flex-shrink: 0;
+    padding: 1px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: globals.$tiny-font-size;
+    line-height: 16px;
+    color: globals.$subtle-color;
+  }
+
+  &__clear {
+    display: flex;
+    padding: 4px;
+    flex-shrink: 0;
+    color: globals.$subtle-color;
+    cursor: pointer;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+  }
+}

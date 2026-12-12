@@ -1,0 +1,31 @@
+@use "../../scss/globals.scss";
+
+.not-found {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(globals.$spacing-unit * 2);
+  padding: calc(globals.$spacing-unit * 4);
+  text-align: center;
+
+  &__icon {
+    color: globals.$muted-color;
+    opacity: 0.8;
+  }
+
+  &__title {
+    font-size: 24px;
+    color: globals.$muted-color;
+  }
+
+  &__description {
+    color: globals.$body-color;
+  }
+
+  // A link drawn as the outline button (button.scss).
+  &__home-link {
+    text-decoration: none;
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noImplicitAny": false,
+    "noImplicitReturns": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "useDefineForClassFields": true,
+    "types": ["vite/client"],
+    "paths": {
+      "@renderer/*": ["./src/*"],
+      "@types": ["./types/index.ts"],
+      "@locales": ["./locales/index.ts"],
+      "@shared": ["./shared/index.ts"],
+      "@main/*": ["./src/platform/main/*"]
+    }
+  },
+  "include": ["src/**/*", "shared/**/*", "types/**/*", "locales/index.ts"]
+}

@@ -1,0 +1,576 @@
+{
+ "af": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}-{m}-{d}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "am": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ar": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}‏/{m}‏/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "as": {
+  "calendar": "gregory",
+  "digits": "০১২৩৪৫৬৭৮৯",
+  "date_numeric": "{d}-{m}-{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "az": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "be": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "bg": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y} г.",
+  "pad_day": false,
+  "pad_month": true
+ },
+ "bn": {
+  "calendar": "gregory",
+  "digits": "০১২৩৪৫৬৭৮৯",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "bs": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}. {m}. {y}.",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ca": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "cs": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}. {m}. {y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "cy": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "da": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "de": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "el": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "en-GB": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "en-US": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{m}/{d}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "es": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "es-419": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "et": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "eu": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}/{m}/{d}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "fa": {
+  "calendar": "persian",
+  "digits": "۰۱۲۳۴۵۶۷۸۹",
+  "date_numeric": "{y}/{m}/{d}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "fi": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "fil": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{m}/{d}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "fr": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "fr-CA": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}-{m}-{d}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "gl": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "gu": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "he": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "hi": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "hr": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}. {m}. {y}.",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "hu": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}. {m}. {d}.",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "hy": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "id": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "is": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "it": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "ja": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}/{m}/{d}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ka": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "kk": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "km": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "kn": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ko": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}. {m}. {d}.",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ky": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}-{d}-{m}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "lo": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "lt": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}-{m}-{d}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "lv": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}.",
+  "pad_day": false,
+  "pad_month": true
+ },
+ "mk": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y} г.",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ml": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "mn": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}.{m}.{d}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "mr": {
+  "calendar": "gregory",
+  "digits": "०१२३४५६७८९",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ms": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "my": {
+  "calendar": "gregory",
+  "digits": "၀၁၂၃၄၅၆၇၈၉",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "nb": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ne": {
+  "calendar": "gregory",
+  "digits": "०१२३४५६७८९",
+  "date_numeric": "{y}-{m}-{d}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "nl": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}-{m}-{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "or": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{m}/{d}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "pa": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "pl": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": true
+ },
+ "pt-BR": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "pt-PT": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "ro": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "ru": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "si": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}-{m}-{d}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "sk": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}. {m}. {y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "sl": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}. {m}. {y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "sq": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "sr": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}. {m}. {y}.",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "sr-Latn": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}. {m}. {y}.",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "sv": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}-{m}-{d}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "sw": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "ta": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "te": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "th": {
+  "calendar": "buddhist",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "tr": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "uk": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}.{m}.{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "ur": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "uz": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": true,
+  "pad_month": true
+ },
+ "vi": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "zh-CN": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}/{m}/{d}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "zh-HK": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{d}/{m}/{y}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "zh-TW": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}/{m}/{d}",
+  "pad_day": false,
+  "pad_month": false
+ },
+ "zu": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "date_numeric": "{y}-{m}-{d}",
+  "pad_day": true,
+  "pad_month": true
+ }
+}

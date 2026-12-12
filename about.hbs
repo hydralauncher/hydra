@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Hydra: third-party Rust crates</title>
+  <style>
+    body { font-family: sans-serif; max-width: 960px; margin: 2em auto; padding: 0 1em; color: #222; }
+    pre { white-space: pre-wrap; background: #f4f4f4; padding: 1em; font-size: 0.85em; }
+    li { margin: 0.2em 0; }
+  </style>
+</head>
+<body>
+  <h1>Hydra: third-party Rust crates</h1>
+  <p>Hydra is built from these Rust crates, under the licenses below. Hydra's
+  own license is in LICENSE and NOTICE; other bundled components have their
+  notices in this folder.</p>
+
+  <h2>Licenses</h2>
+  <ul>
+    {{#each overview}}
+    <li><a href="#{{id}}">{{name}}</a> ({{count}})</li>
+    {{/each}}
+  </ul>
+
+  <h2>License texts</h2>
+  {{#each licenses}}
+  <section>
+    <h3 id="{{id}}">{{name}}</h3>
+    <p>Used by:</p>
+    <ul>
+      {{#each used_by}}
+      <li><a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}} {{crate.version}}</a></li>
+      {{/each}}
+    </ul>
+    <pre>{{text}}</pre>
+  </section>
+  {{/each}}
+</body>
+</html>

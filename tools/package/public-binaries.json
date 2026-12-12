@@ -1,0 +1,21 @@
+{
+  "about": "Programs and libraries the Windows zip ships unsigned on purpose (tools/package/sign-windows.ps1): byte-for-byte copies of widely used public files, which Smart App Control lets run because Windows already knows them. A file listed here whose SHA-256 differs gets signed instead.",
+  "files": [
+    {
+      "path": "Hydra\\7z.exe",
+      "sha256": "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+      "source": "binaries/7z.exe: the official 7-Zip 26.06 x64 build"
+    },
+    {
+      "path": "Hydra\\7z.dll",
+      "sha256": "500db9eb17f3c21b729ba41dd02ecfe1823da05028c7e4ba129084cc74cc364e",
+      "source": "binaries/7z.dll: the official 7-Zip 26.06 x64 build"
+    }
+  ],
+  "folders": [
+    {
+      "path": "Hydra\\legendary",
+      "source": "Legendary's release, Python's embeddable package and pycryptodomex's wheel, as tools/package/prepare-legendary.py downloads them and checks their hashes (crates/hydra-epic/data/legendary-manifest.json)"
+    }
+  ]
+}

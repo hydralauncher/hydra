@@ -1,0 +1,72 @@
+pub const MAGIC: u32 = u32::from_le_bytes(*b"HOV4");
+pub const VERSION: u32 = 4;
+pub(crate) const FRAME_GENERATION_MASK: u32 = 0x7fff_ffff;
+pub const PAGE_SIZE: usize = 4096;
+pub const FRAME_SLOTS: usize = 2;
+pub const MAX_FRAME_WIDTH: u32 = 3840;
+pub const MAX_FRAME_HEIGHT: u32 = 2160;
+pub const BYTES_PER_PIXEL: usize = 4;
+pub const SLOT_SIZE: usize = MAX_FRAME_WIDTH as usize * MAX_FRAME_HEIGHT as usize * BYTES_PER_PIXEL;
+pub const MAPPING_SIZE: usize = PAGE_SIZE + FRAME_SLOTS * SLOT_SIZE;
+pub const PROCESS_SLOTS: usize = 32;
+pub const PROCESS_SLOT_SIZE: usize = 96;
+pub const HEARTBEAT_TIMEOUT_MS: u32 = 2500;
+
+pub const FORMAT_RGBA8_STRAIGHT: u32 = 1;
+
+pub(crate) mod header {
+    pub const MAGIC: usize = 0;
+    pub const VERSION: usize = 4;
+    pub const HEADER_SIZE: usize = 8;
+    pub const MAPPING_SIZE: usize = 12;
+    pub const HOST_PID: usize = 16;
+    pub const HOST_HEARTBEAT: usize = 20;
+    pub const VISIBLE: usize = 24;
+    pub const FRAME_SEQ: usize = 32;
+    pub const FRAME_SLOTS: usize = 40;
+    pub const FRAME_SLOT_STRIDE: usize = 48;
+    pub const PROCESS_TABLE: usize = 256;
+}
+
+pub(crate) mod frame_slot {
+    pub const WRITE_SEQ: usize = 0;
+    pub const WIDTH: usize = 4;
+    pub const HEIGHT: usize = 8;
+    pub const STRIDE: usize = 12;
+    pub const FORMAT: usize = 16;
+    pub const PLACE_X: usize = 20;
+    pub const PLACE_Y: usize = 24;
+    pub const CANVAS_WIDTH: usize = 28;
+    pub const CANVAS_HEIGHT: usize = 32;
+    pub const FRAME_SEQ: usize = 36;
+}
+
+pub(crate) mod process_slot {
+    pub const PID: usize = 0;
+    pub const NONCE: usize = 4;
+    pub const KIND: usize = 8;
+    pub const DLL_VERSION: usize = 12;
+    pub const HOOKS: usize = 16;
+    pub const SWAPCHAINS: usize = 20;
+    pub const PRESENTS: usize = 24;
+    pub const DRAWS: usize = 32;
+    pub const LAST_PRESENT_MS: usize = 40;
+    pub const LAST_DRAW_MS: usize = 44;
+    pub const VULKAN_PRESENT_MS: usize = 48;
+    pub const LAST_API: usize = 52;
+    pub const BACKBUFFER_WIDTH: usize = 56;
+    pub const BACKBUFFER_HEIGHT: usize = 60;
+    pub const QUEUE_EVIDENCE: usize = 64;
+    pub const LAST_ERROR: usize = 68;
+    pub const ERROR_COUNT: usize = 72;
+    pub const GL_DRAW_MS: usize = 76;
+    pub const DRAWN_SEQ: usize = 80;
+    pub const NEW_FRAMES: usize = 84;
+}
+
+const _: () = {
+    assert!(header::PROCESS_TABLE + PROCESS_SLOTS * PROCESS_SLOT_SIZE <= PAGE_SIZE);
+    assert!(header::FRAME_SLOTS + FRAME_SLOTS * header::FRAME_SLOT_STRIDE <= header::PROCESS_TABLE);
+    assert!(frame_slot::FRAME_SEQ + 4 <= header::FRAME_SLOT_STRIDE);
+    assert!(process_slot::NEW_FRAMES + 4 <= PROCESS_SLOT_SIZE);
+};

@@ -1,0 +1,5947 @@
+{
+ "pt-BR": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1} – {d2} de {m1}",
+  "range_cross": "{d1} de {m1} – {d2} de {m2}",
+  "range_cross_year": "{d1} de {m1} de {y1} – {d2} de {m2} de {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jan.",
+   "fev.",
+   "mar.",
+   "abr.",
+   "mai.",
+   "jun.",
+   "jul.",
+   "ago.",
+   "set.",
+   "out.",
+   "nov.",
+   "dez."
+  ],
+  "months": [
+   "jan.",
+   "fev.",
+   "mar.",
+   "abr.",
+   "mai.",
+   "jun.",
+   "jul.",
+   "ago.",
+   "set.",
+   "out.",
+   "nov.",
+   "dez."
+  ],
+  "weekdays": [
+   "seg.",
+   "ter.",
+   "qua.",
+   "qui.",
+   "sex.",
+   "sáb.",
+   "dom."
+  ],
+  "cell": "{w}, {d} de {m}",
+  "cell_months": [
+   "jan.",
+   "fev.",
+   "mar.",
+   "abr.",
+   "mai.",
+   "jun.",
+   "jul.",
+   "ago.",
+   "set.",
+   "out.",
+   "nov.",
+   "dez."
+  ],
+  "cell_weekdays": [
+   "seg.",
+   "ter.",
+   "qua.",
+   "qui.",
+   "sex.",
+   "sáb.",
+   "dom."
+  ],
+  "weekdays_narrow": [
+   "S",
+   "T",
+   "Q",
+   "Q",
+   "S",
+   "S",
+   "D"
+  ],
+  "weekdays_long": [
+   "segunda-feira",
+   "terça-feira",
+   "quarta-feira",
+   "quinta-feira",
+   "sexta-feira",
+   "sábado",
+   "domingo"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} de {m} de {y}",
+  "date_long_months": [
+   "janeiro",
+   "fevereiro",
+   "março",
+   "abril",
+   "maio",
+   "junho",
+   "julho",
+   "agosto",
+   "setembro",
+   "outubro",
+   "novembro",
+   "dezembro"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "agora"
+    },
+    "minute": {
+     "0": "este minuto"
+    },
+    "hour": {
+     "0": "esta hora"
+    },
+    "day": {
+     "0": "hoje",
+     "-1": "ontem",
+     "-2": "anteontem"
+    }
+   },
+   "minute": {
+    "one": "há {n} min.",
+    "other": "há {n} min."
+   },
+   "hour": {
+    "one": "há {n} h",
+    "other": "há {n} h"
+   },
+   "day": {
+    "other": "há {n} dias"
+   }
+  }
+ },
+ "pt-PT": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}/{m1} – {d2}/{m2}",
+  "range_cross": "{d1}/{m1} – {d2}/{m2}",
+  "range_cross_year": "{d1}/{m1}/{y1} – {d2}/{m2}/{y2}",
+  "range_days": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12"
+  ],
+  "months": [
+   "jan.",
+   "fev.",
+   "mar.",
+   "abr.",
+   "mai.",
+   "jun.",
+   "jul.",
+   "ago.",
+   "set.",
+   "out.",
+   "nov.",
+   "dez."
+  ],
+  "weekdays": [
+   "segunda",
+   "terça",
+   "quarta",
+   "quinta",
+   "sexta",
+   "sábado",
+   "domingo"
+  ],
+  "cell": "{w}, {d}/{m}",
+  "cell_months": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12"
+  ],
+  "cell_weekdays": [
+   "segunda",
+   "terça",
+   "quarta",
+   "quinta",
+   "sexta",
+   "sábado",
+   "domingo"
+  ],
+  "weekdays_narrow": [
+   "S",
+   "T",
+   "Q",
+   "Q",
+   "S",
+   "S",
+   "D"
+  ],
+  "weekdays_long": [
+   "segunda-feira",
+   "terça-feira",
+   "quarta-feira",
+   "quinta-feira",
+   "sexta-feira",
+   "sábado",
+   "domingo"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} de {m} de {y}",
+  "date_long_months": [
+   "janeiro",
+   "fevereiro",
+   "março",
+   "abril",
+   "maio",
+   "junho",
+   "julho",
+   "agosto",
+   "setembro",
+   "outubro",
+   "novembro",
+   "dezembro"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "agora"
+    },
+    "minute": {
+     "0": "este minuto"
+    },
+    "hour": {
+     "0": "esta hora"
+    },
+    "day": {
+     "0": "hoje",
+     "-1": "ontem",
+     "-2": "anteontem"
+    }
+   },
+   "minute": {
+    "one": "há {n} min",
+    "other": "há {n} min"
+   },
+   "hour": {
+    "one": "há {n} h",
+    "other": "há {n} h"
+   },
+   "day": {
+    "other": "há {n} dias"
+   }
+  }
+ },
+ "en": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{m1} {d1} – {d2}",
+  "range_cross": "{m1} {d1} – {m2} {d2}",
+  "range_cross_year": "{m1} {d1}, {y1} – {m2} {d2}, {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "May",
+   "Jun",
+   "Jul",
+   "Aug",
+   "Sep",
+   "Oct",
+   "Nov",
+   "Dec"
+  ],
+  "months": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "May",
+   "Jun",
+   "Jul",
+   "Aug",
+   "Sep",
+   "Oct",
+   "Nov",
+   "Dec"
+  ],
+  "weekdays": [
+   "Mon",
+   "Tue",
+   "Wed",
+   "Thu",
+   "Fri",
+   "Sat",
+   "Sun"
+  ],
+  "cell": "{w}, {m} {d}",
+  "cell_months": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "May",
+   "Jun",
+   "Jul",
+   "Aug",
+   "Sep",
+   "Oct",
+   "Nov",
+   "Dec"
+  ],
+  "cell_weekdays": [
+   "Mon",
+   "Tue",
+   "Wed",
+   "Thu",
+   "Fri",
+   "Sat",
+   "Sun"
+  ],
+  "weekdays_narrow": [
+   "M",
+   "T",
+   "W",
+   "T",
+   "F",
+   "S",
+   "S"
+  ],
+  "weekdays_long": [
+   "Monday",
+   "Tuesday",
+   "Wednesday",
+   "Thursday",
+   "Friday",
+   "Saturday",
+   "Sunday"
+  ],
+  "hour_minute": "{h}:{m} {p}",
+  "hour_cycle": "h12",
+  "day_periods": [
+   "AM",
+   "PM"
+  ],
+  "date_long": "{m} {d}, {y}",
+  "date_long_months": [
+   "January",
+   "February",
+   "March",
+   "April",
+   "May",
+   "June",
+   "July",
+   "August",
+   "September",
+   "October",
+   "November",
+   "December"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "now"
+    },
+    "minute": {
+     "0": "this minute"
+    },
+    "hour": {
+     "0": "this hour"
+    },
+    "day": {
+     "0": "today",
+     "-1": "yesterday"
+    }
+   },
+   "minute": {
+    "one": "{n} min. ago",
+    "other": "{n} min. ago"
+   },
+   "hour": {
+    "one": "{n} hr. ago",
+    "other": "{n} hr. ago"
+   },
+   "day": {
+    "other": "{n} days ago"
+   }
+  }
+ },
+ "de": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.–{d2}. {m1}",
+  "range_cross": "{d1}. {m1} – {d2}. {m2}",
+  "range_cross_year": "{d1}. {m1} {y1} – {d2}. {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "Jan.",
+   "Feb.",
+   "März",
+   "Apr.",
+   "Mai",
+   "Juni",
+   "Juli",
+   "Aug.",
+   "Sept.",
+   "Okt.",
+   "Nov.",
+   "Dez."
+  ],
+  "months": [
+   "Jan",
+   "Feb",
+   "Mär",
+   "Apr",
+   "Mai",
+   "Jun",
+   "Jul",
+   "Aug",
+   "Sep",
+   "Okt",
+   "Nov",
+   "Dez"
+  ],
+  "weekdays": [
+   "Mo",
+   "Di",
+   "Mi",
+   "Do",
+   "Fr",
+   "Sa",
+   "So"
+  ],
+  "cell": "{w}, {d}. {m}",
+  "cell_months": [
+   "Jan.",
+   "Feb.",
+   "März",
+   "Apr.",
+   "Mai",
+   "Juni",
+   "Juli",
+   "Aug.",
+   "Sept.",
+   "Okt.",
+   "Nov.",
+   "Dez."
+  ],
+  "cell_weekdays": [
+   "Mo.",
+   "Di.",
+   "Mi.",
+   "Do.",
+   "Fr.",
+   "Sa.",
+   "So."
+  ],
+  "weekdays_narrow": [
+   "M",
+   "D",
+   "M",
+   "D",
+   "F",
+   "S",
+   "S"
+  ],
+  "weekdays_long": [
+   "Montag",
+   "Dienstag",
+   "Mittwoch",
+   "Donnerstag",
+   "Freitag",
+   "Samstag",
+   "Sonntag"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}. {m} {y}",
+  "date_long_months": [
+   "Januar",
+   "Februar",
+   "März",
+   "April",
+   "Mai",
+   "Juni",
+   "Juli",
+   "August",
+   "September",
+   "Oktober",
+   "November",
+   "Dezember"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "jetzt"
+    },
+    "minute": {
+     "0": "in dieser Minute"
+    },
+    "hour": {
+     "0": "in dieser Stunde"
+    },
+    "day": {
+     "0": "heute",
+     "-1": "gestern",
+     "-2": "vorgestern"
+    }
+   },
+   "minute": {
+    "one": "vor {n} Min.",
+    "other": "vor {n} Min."
+   },
+   "hour": {
+    "one": "vor {n} Std.",
+    "other": "vor {n} Std."
+   },
+   "day": {
+    "other": "vor {n} Tagen"
+   }
+  }
+ },
+ "el": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "Ιαν",
+   "Φεβ",
+   "Μαρ",
+   "Απρ",
+   "Μαΐ",
+   "Ιουν",
+   "Ιουλ",
+   "Αυγ",
+   "Σεπ",
+   "Οκτ",
+   "Νοε",
+   "Δεκ"
+  ],
+  "months": [
+   "Ιαν",
+   "Φεβ",
+   "Μαρ",
+   "Απρ",
+   "Μαΐ",
+   "Ιουν",
+   "Ιουλ",
+   "Αυγ",
+   "Σεπ",
+   "Οκτ",
+   "Νοε",
+   "Δεκ"
+  ],
+  "weekdays": [
+   "Δευ",
+   "Τρί",
+   "Τετ",
+   "Πέμ",
+   "Παρ",
+   "Σάβ",
+   "Κυρ"
+  ],
+  "cell": "{w} {d} {m}",
+  "cell_months": [
+   "Ιαν",
+   "Φεβ",
+   "Μαρ",
+   "Απρ",
+   "Μαΐ",
+   "Ιουν",
+   "Ιουλ",
+   "Αυγ",
+   "Σεπ",
+   "Οκτ",
+   "Νοε",
+   "Δεκ"
+  ],
+  "cell_weekdays": [
+   "Δευ",
+   "Τρί",
+   "Τετ",
+   "Πέμ",
+   "Παρ",
+   "Σάβ",
+   "Κυρ"
+  ],
+  "weekdays_narrow": [
+   "Δ",
+   "Τ",
+   "Τ",
+   "Π",
+   "Π",
+   "Σ",
+   "Κ"
+  ],
+  "weekdays_long": [
+   "Δευτέρα",
+   "Τρίτη",
+   "Τετάρτη",
+   "Πέμπτη",
+   "Παρασκευή",
+   "Σάββατο",
+   "Κυριακή"
+  ],
+  "hour_minute": "{h}:{m} {p}",
+  "hour_cycle": "h12",
+  "day_periods": [
+   "π.μ.",
+   "μ.μ."
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "Ιανουαρίου",
+   "Φεβρουαρίου",
+   "Μαρτίου",
+   "Απριλίου",
+   "Μαΐου",
+   "Ιουνίου",
+   "Ιουλίου",
+   "Αυγούστου",
+   "Σεπτεμβρίου",
+   "Οκτωβρίου",
+   "Νοεμβρίου",
+   "Δεκεμβρίου"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "τώρα"
+    },
+    "minute": {
+     "0": "τρέχον λεπτό"
+    },
+    "hour": {
+     "0": "τρέχουσα ώρα"
+    },
+    "day": {
+     "0": "σήμερα",
+     "-1": "χθες",
+     "-2": "προχθές"
+    }
+   },
+   "minute": {
+    "one": "πριν από {n} λεπ.",
+    "other": "πριν από {n} λεπ."
+   },
+   "hour": {
+    "one": "πριν από {n} ώ.",
+    "other": "πριν από {n} ώ."
+   },
+   "day": {
+    "other": "πριν από {n} ημ."
+   }
+  }
+ },
+ "es": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "ene",
+   "feb",
+   "mar",
+   "abr",
+   "may",
+   "jun",
+   "jul",
+   "ago",
+   "sept",
+   "oct",
+   "nov",
+   "dic"
+  ],
+  "months": [
+   "ene",
+   "feb",
+   "mar",
+   "abr",
+   "may",
+   "jun",
+   "jul",
+   "ago",
+   "sept",
+   "oct",
+   "nov",
+   "dic"
+  ],
+  "weekdays": [
+   "lun",
+   "mar",
+   "mié",
+   "jue",
+   "vie",
+   "sáb",
+   "dom"
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "ene",
+   "feb",
+   "mar",
+   "abr",
+   "may",
+   "jun",
+   "jul",
+   "ago",
+   "sept",
+   "oct",
+   "nov",
+   "dic"
+  ],
+  "cell_weekdays": [
+   "lun",
+   "mar",
+   "mié",
+   "jue",
+   "vie",
+   "sáb",
+   "dom"
+  ],
+  "weekdays_narrow": [
+   "L",
+   "M",
+   "X",
+   "J",
+   "V",
+   "S",
+   "D"
+  ],
+  "weekdays_long": [
+   "lunes",
+   "martes",
+   "miércoles",
+   "jueves",
+   "viernes",
+   "sábado",
+   "domingo"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} de {m} de {y}",
+  "date_long_months": [
+   "enero",
+   "febrero",
+   "marzo",
+   "abril",
+   "mayo",
+   "junio",
+   "julio",
+   "agosto",
+   "septiembre",
+   "octubre",
+   "noviembre",
+   "diciembre"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "ahora"
+    },
+    "minute": {
+     "0": "este minuto"
+    },
+    "hour": {
+     "0": "esta hora"
+    },
+    "day": {
+     "0": "hoy",
+     "-1": "ayer",
+     "-2": "anteayer"
+    }
+   },
+   "minute": {
+    "one": "hace {n} min",
+    "other": "hace {n} min"
+   },
+   "hour": {
+    "one": "hace {n} h",
+    "other": "hace {n} h"
+   },
+   "day": {
+    "other": "hace {n} d"
+   }
+  }
+ },
+ "nl": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jan",
+   "feb",
+   "mrt",
+   "apr",
+   "mei",
+   "jun",
+   "jul",
+   "aug",
+   "sep",
+   "okt",
+   "nov",
+   "dec"
+  ],
+  "months": [
+   "jan",
+   "feb",
+   "mrt",
+   "apr",
+   "mei",
+   "jun",
+   "jul",
+   "aug",
+   "sep",
+   "okt",
+   "nov",
+   "dec"
+  ],
+  "weekdays": [
+   "ma",
+   "di",
+   "wo",
+   "do",
+   "vr",
+   "za",
+   "zo"
+  ],
+  "cell": "{w} {d} {m}",
+  "cell_months": [
+   "jan",
+   "feb",
+   "mrt",
+   "apr",
+   "mei",
+   "jun",
+   "jul",
+   "aug",
+   "sep",
+   "okt",
+   "nov",
+   "dec"
+  ],
+  "cell_weekdays": [
+   "ma",
+   "di",
+   "wo",
+   "do",
+   "vr",
+   "za",
+   "zo"
+  ],
+  "weekdays_narrow": [
+   "M",
+   "D",
+   "W",
+   "D",
+   "V",
+   "Z",
+   "Z"
+  ],
+  "weekdays_long": [
+   "maandag",
+   "dinsdag",
+   "woensdag",
+   "donderdag",
+   "vrijdag",
+   "zaterdag",
+   "zondag"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "januari",
+   "februari",
+   "maart",
+   "april",
+   "mei",
+   "juni",
+   "juli",
+   "augustus",
+   "september",
+   "oktober",
+   "november",
+   "december"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "nu"
+    },
+    "minute": {
+     "0": "binnen een minuut"
+    },
+    "hour": {
+     "0": "binnen een uur"
+    },
+    "day": {
+     "0": "vandaag",
+     "-1": "gisteren",
+     "-2": "eergisteren"
+    }
+   },
+   "minute": {
+    "one": "{n} min. geleden",
+    "other": "{n} min. geleden"
+   },
+   "hour": {
+    "one": "{n} uur geleden",
+    "other": "{n} uur geleden"
+   },
+   "day": {
+    "other": "{n} dgn geleden"
+   }
+  }
+ },
+ "fr": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "janv.",
+   "févr.",
+   "mars",
+   "avr.",
+   "mai",
+   "juin",
+   "juil.",
+   "août",
+   "sept.",
+   "oct.",
+   "nov.",
+   "déc."
+  ],
+  "months": [
+   "janv.",
+   "févr.",
+   "mars",
+   "avr.",
+   "mai",
+   "juin",
+   "juil.",
+   "août",
+   "sept.",
+   "oct.",
+   "nov.",
+   "déc."
+  ],
+  "weekdays": [
+   "lun.",
+   "mar.",
+   "mer.",
+   "jeu.",
+   "ven.",
+   "sam.",
+   "dim."
+  ],
+  "cell": "{w} {d} {m}",
+  "cell_months": [
+   "janv.",
+   "févr.",
+   "mars",
+   "avr.",
+   "mai",
+   "juin",
+   "juil.",
+   "août",
+   "sept.",
+   "oct.",
+   "nov.",
+   "déc."
+  ],
+  "cell_weekdays": [
+   "lun.",
+   "mar.",
+   "mer.",
+   "jeu.",
+   "ven.",
+   "sam.",
+   "dim."
+  ],
+  "weekdays_narrow": [
+   "L",
+   "M",
+   "M",
+   "J",
+   "V",
+   "S",
+   "D"
+  ],
+  "weekdays_long": [
+   "lundi",
+   "mardi",
+   "mercredi",
+   "jeudi",
+   "vendredi",
+   "samedi",
+   "dimanche"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "janvier",
+   "février",
+   "mars",
+   "avril",
+   "mai",
+   "juin",
+   "juillet",
+   "août",
+   "septembre",
+   "octobre",
+   "novembre",
+   "décembre"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "maintenant"
+    },
+    "minute": {
+     "0": "cette minute-ci"
+    },
+    "hour": {
+     "0": "cette heure-ci"
+    },
+    "day": {
+     "0": "aujourd’hui",
+     "-1": "hier",
+     "-2": "avant-hier"
+    }
+   },
+   "minute": {
+    "one": "il y a {n} min",
+    "other": "il y a {n} min"
+   },
+   "hour": {
+    "one": "il y a {n} h",
+    "other": "il y a {n} h"
+   },
+   "day": {
+    "other": "il y a {n} j"
+   }
+  }
+ },
+ "hu": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{m1} {d1}–{d2}.",
+  "range_cross": "{m1} {d1}. – {m2} {d2}.",
+  "range_cross_year": "{y1}. {m1} {d1}. – {y2}. {m2} {d2}.",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jan.",
+   "febr.",
+   "márc.",
+   "ápr.",
+   "máj.",
+   "jún.",
+   "júl.",
+   "aug.",
+   "szept.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "months": [
+   "jan.",
+   "febr.",
+   "márc.",
+   "ápr.",
+   "máj.",
+   "jún.",
+   "júl.",
+   "aug.",
+   "szept.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "weekdays": [
+   "H",
+   "K",
+   "Sze",
+   "Cs",
+   "P",
+   "Szo",
+   "V"
+  ],
+  "cell": "{m} {d}., {w}",
+  "cell_months": [
+   "jan.",
+   "febr.",
+   "márc.",
+   "ápr.",
+   "máj.",
+   "jún.",
+   "júl.",
+   "aug.",
+   "szept.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "cell_weekdays": [
+   "H",
+   "K",
+   "Sze",
+   "Cs",
+   "P",
+   "Szo",
+   "V"
+  ],
+  "weekdays_narrow": [
+   "H",
+   "K",
+   "Sz",
+   "Cs",
+   "P",
+   "Sz",
+   "V"
+  ],
+  "weekdays_long": [
+   "hétfő",
+   "kedd",
+   "szerda",
+   "csütörtök",
+   "péntek",
+   "szombat",
+   "vasárnap"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{y}. {m} {d}.",
+  "date_long_months": [
+   "január",
+   "február",
+   "március",
+   "április",
+   "május",
+   "június",
+   "július",
+   "augusztus",
+   "szeptember",
+   "október",
+   "november",
+   "december"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "most"
+    },
+    "minute": {
+     "0": "ebben a percben"
+    },
+    "hour": {
+     "0": "ebben az órában"
+    },
+    "day": {
+     "0": "ma",
+     "-1": "tegnap",
+     "-2": "tegnapelőtt"
+    }
+   },
+   "minute": {
+    "one": "{n} perccel ezelőtt",
+    "other": "{n} perccel ezelőtt"
+   },
+   "hour": {
+    "one": "{n} órával ezelőtt",
+    "other": "{n} órával ezelőtt"
+   },
+   "day": {
+    "other": "{n} napja"
+   }
+  }
+ },
+ "it": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "gen",
+   "feb",
+   "mar",
+   "apr",
+   "mag",
+   "giu",
+   "lug",
+   "ago",
+   "set",
+   "ott",
+   "nov",
+   "dic"
+  ],
+  "months": [
+   "gen",
+   "feb",
+   "mar",
+   "apr",
+   "mag",
+   "giu",
+   "lug",
+   "ago",
+   "set",
+   "ott",
+   "nov",
+   "dic"
+  ],
+  "weekdays": [
+   "lun",
+   "mar",
+   "mer",
+   "gio",
+   "ven",
+   "sab",
+   "dom"
+  ],
+  "cell": "{w} {d} {m}",
+  "cell_months": [
+   "gen",
+   "feb",
+   "mar",
+   "apr",
+   "mag",
+   "giu",
+   "lug",
+   "ago",
+   "set",
+   "ott",
+   "nov",
+   "dic"
+  ],
+  "cell_weekdays": [
+   "lun",
+   "mar",
+   "mer",
+   "gio",
+   "ven",
+   "sab",
+   "dom"
+  ],
+  "weekdays_narrow": [
+   "L",
+   "M",
+   "M",
+   "G",
+   "V",
+   "S",
+   "D"
+  ],
+  "weekdays_long": [
+   "lunedì",
+   "martedì",
+   "mercoledì",
+   "giovedì",
+   "venerdì",
+   "sabato",
+   "domenica"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "gennaio",
+   "febbraio",
+   "marzo",
+   "aprile",
+   "maggio",
+   "giugno",
+   "luglio",
+   "agosto",
+   "settembre",
+   "ottobre",
+   "novembre",
+   "dicembre"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "ora"
+    },
+    "minute": {
+     "0": "questo minuto"
+    },
+    "hour": {
+     "0": "quest’ora"
+    },
+    "day": {
+     "0": "oggi",
+     "-1": "ieri",
+     "-2": "l’altro ieri"
+    }
+   },
+   "minute": {
+    "one": "{n} min fa",
+    "other": "{n} min fa"
+   },
+   "hour": {
+    "one": "{n} h fa",
+    "other": "{n} h fa"
+   },
+   "day": {
+    "other": "{n} gg fa"
+   }
+  }
+ },
+ "pl": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1}–{d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1}–{d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "sty",
+   "lut",
+   "mar",
+   "kwi",
+   "maj",
+   "cze",
+   "lip",
+   "sie",
+   "wrz",
+   "paź",
+   "lis",
+   "gru"
+  ],
+  "months": [
+   "sty",
+   "lut",
+   "mar",
+   "kwi",
+   "maj",
+   "cze",
+   "lip",
+   "sie",
+   "wrz",
+   "paź",
+   "lis",
+   "gru"
+  ],
+  "weekdays": [
+   "pon.",
+   "wt.",
+   "śr.",
+   "czw.",
+   "pt.",
+   "sob.",
+   "niedz."
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "sty",
+   "lut",
+   "mar",
+   "kwi",
+   "maj",
+   "cze",
+   "lip",
+   "sie",
+   "wrz",
+   "paź",
+   "lis",
+   "gru"
+  ],
+  "cell_weekdays": [
+   "pon.",
+   "wt.",
+   "śr.",
+   "czw.",
+   "pt.",
+   "sob.",
+   "niedz."
+  ],
+  "weekdays_narrow": [
+   "P",
+   "W",
+   "Ś",
+   "C",
+   "P",
+   "S",
+   "N"
+  ],
+  "weekdays_long": [
+   "poniedziałek",
+   "wtorek",
+   "środa",
+   "czwartek",
+   "piątek",
+   "sobota",
+   "niedziela"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "stycznia",
+   "lutego",
+   "marca",
+   "kwietnia",
+   "maja",
+   "czerwca",
+   "lipca",
+   "sierpnia",
+   "września",
+   "października",
+   "listopada",
+   "grudnia"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "teraz"
+    },
+    "minute": {
+     "0": "ta minuta"
+    },
+    "hour": {
+     "0": "ta godzina"
+    },
+    "day": {
+     "0": "dzisiaj",
+     "-1": "wczoraj",
+     "-2": "przedwczoraj"
+    }
+   },
+   "minute": {
+    "one": "{n} min temu",
+    "few": "{n} min temu",
+    "many": "{n} min temu"
+   },
+   "hour": {
+    "one": "{n} godz. temu",
+    "few": "{n} godz. temu",
+    "many": "{n} godz. temu"
+   },
+   "day": {
+    "few": "{n} dni temu",
+    "many": "{n} dni temu"
+   }
+  }
+ },
+ "ru": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} г. – {d2} {m2} {y2} г.",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "янв.",
+   "февр.",
+   "мар.",
+   "апр.",
+   "мая",
+   "июн.",
+   "июл.",
+   "авг.",
+   "сент.",
+   "окт.",
+   "нояб.",
+   "дек."
+  ],
+  "months": [
+   "янв.",
+   "февр.",
+   "март",
+   "апр.",
+   "май",
+   "июнь",
+   "июль",
+   "авг.",
+   "сент.",
+   "окт.",
+   "нояб.",
+   "дек."
+  ],
+  "weekdays": [
+   "пн",
+   "вт",
+   "ср",
+   "чт",
+   "пт",
+   "сб",
+   "вс"
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "янв.",
+   "февр.",
+   "мар.",
+   "апр.",
+   "мая",
+   "июн.",
+   "июл.",
+   "авг.",
+   "сент.",
+   "окт.",
+   "нояб.",
+   "дек."
+  ],
+  "cell_weekdays": [
+   "пн",
+   "вт",
+   "ср",
+   "чт",
+   "пт",
+   "сб",
+   "вс"
+  ],
+  "weekdays_narrow": [
+   "П",
+   "В",
+   "С",
+   "Ч",
+   "П",
+   "С",
+   "В"
+  ],
+  "weekdays_long": [
+   "понедельник",
+   "вторник",
+   "среда",
+   "четверг",
+   "пятница",
+   "суббота",
+   "воскресенье"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y} г.",
+  "date_long_months": [
+   "января",
+   "февраля",
+   "марта",
+   "апреля",
+   "мая",
+   "июня",
+   "июля",
+   "августа",
+   "сентября",
+   "октября",
+   "ноября",
+   "декабря"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "сейчас"
+    },
+    "minute": {
+     "0": "в эту минуту"
+    },
+    "hour": {
+     "0": "в этот час"
+    },
+    "day": {
+     "0": "сегодня",
+     "-1": "вчера",
+     "-2": "позавчера"
+    }
+   },
+   "minute": {
+    "one": "{n} мин. назад",
+    "few": "{n} мин. назад",
+    "many": "{n} мин. назад"
+   },
+   "hour": {
+    "one": "{n} ч назад",
+    "few": "{n} ч назад",
+    "many": "{n} ч назад"
+   },
+   "day": {
+    "one": "{n} дн. назад",
+    "few": "{n} дн. назад",
+    "many": "{n} дн. назад"
+   }
+  }
+ },
+ "tr": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1} – {d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "Oca",
+   "Şub",
+   "Mar",
+   "Nis",
+   "May",
+   "Haz",
+   "Tem",
+   "Ağu",
+   "Eyl",
+   "Eki",
+   "Kas",
+   "Ara"
+  ],
+  "months": [
+   "Oca",
+   "Şub",
+   "Mar",
+   "Nis",
+   "May",
+   "Haz",
+   "Tem",
+   "Ağu",
+   "Eyl",
+   "Eki",
+   "Kas",
+   "Ara"
+  ],
+  "weekdays": [
+   "Pzt",
+   "Sal",
+   "Çar",
+   "Per",
+   "Cum",
+   "Cmt",
+   "Paz"
+  ],
+  "cell": "{d} {m} {w}",
+  "cell_months": [
+   "Oca",
+   "Şub",
+   "Mar",
+   "Nis",
+   "May",
+   "Haz",
+   "Tem",
+   "Ağu",
+   "Eyl",
+   "Eki",
+   "Kas",
+   "Ara"
+  ],
+  "cell_weekdays": [
+   "Pzt",
+   "Sal",
+   "Çar",
+   "Per",
+   "Cum",
+   "Cmt",
+   "Paz"
+  ],
+  "weekdays_narrow": [
+   "P",
+   "S",
+   "Ç",
+   "P",
+   "C",
+   "C",
+   "P"
+  ],
+  "weekdays_long": [
+   "Pazartesi",
+   "Salı",
+   "Çarşamba",
+   "Perşembe",
+   "Cuma",
+   "Cumartesi",
+   "Pazar"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "Ocak",
+   "Şubat",
+   "Mart",
+   "Nisan",
+   "Mayıs",
+   "Haziran",
+   "Temmuz",
+   "Ağustos",
+   "Eylül",
+   "Ekim",
+   "Kasım",
+   "Aralık"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "şimdi"
+    },
+    "minute": {
+     "0": "bu dakika"
+    },
+    "hour": {
+     "0": "bu saat"
+    },
+    "day": {
+     "0": "bugün",
+     "-1": "dün",
+     "-2": "evvelsi gün"
+    }
+   },
+   "minute": {
+    "one": "{n} dk. önce",
+    "other": "{n} dk. önce"
+   },
+   "hour": {
+    "one": "{n} sa. önce",
+    "other": "{n} sa. önce"
+   },
+   "day": {
+    "other": "{n} gün önce"
+   }
+  }
+ },
+ "be": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "сту",
+   "лют",
+   "сак",
+   "кра",
+   "мая",
+   "чэр",
+   "ліп",
+   "жні",
+   "вер",
+   "кас",
+   "ліс",
+   "сне"
+  ],
+  "months": [
+   "сту",
+   "лют",
+   "сак",
+   "кра",
+   "май",
+   "чэр",
+   "ліп",
+   "жні",
+   "вер",
+   "кас",
+   "ліс",
+   "сне"
+  ],
+  "weekdays": [
+   "пн",
+   "аў",
+   "ср",
+   "чц",
+   "пт",
+   "сб",
+   "нд"
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "сту",
+   "лют",
+   "сак",
+   "кра",
+   "мая",
+   "чэр",
+   "ліп",
+   "жні",
+   "вер",
+   "кас",
+   "ліс",
+   "сне"
+  ],
+  "cell_weekdays": [
+   "пн",
+   "аў",
+   "ср",
+   "чц",
+   "пт",
+   "сб",
+   "нд"
+  ],
+  "weekdays_narrow": [
+   "п",
+   "а",
+   "с",
+   "ч",
+   "п",
+   "с",
+   "н"
+  ],
+  "weekdays_long": [
+   "панядзелак",
+   "аўторак",
+   "серада",
+   "чацвер",
+   "пятніца",
+   "субота",
+   "нядзеля"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y} г.",
+  "date_long_months": [
+   "студзеня",
+   "лютага",
+   "сакавіка",
+   "красавіка",
+   "мая",
+   "чэрвеня",
+   "ліпеня",
+   "жніўня",
+   "верасня",
+   "кастрычніка",
+   "лістапада",
+   "снежня"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "цяпер"
+    },
+    "minute": {
+     "0": "у гэту хвіліну"
+    },
+    "hour": {
+     "0": "у гэту гадзіну"
+    },
+    "day": {
+     "0": "сёння",
+     "-1": "учора",
+     "-2": "пазаўчора"
+    }
+   },
+   "minute": {
+    "one": "{n} хв таму",
+    "few": "{n} хв таму",
+    "many": "{n} хв таму"
+   },
+   "hour": {
+    "one": "{n} гадз таму",
+    "few": "{n} гадз таму",
+    "many": "{n} гадз таму"
+   },
+   "day": {
+    "one": "{n} дзень таму",
+    "few": "{n} дні таму",
+    "many": "{n} дзён таму"
+   }
+  }
+ },
+ "uk": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2} рр.",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "січ.",
+   "лют.",
+   "бер.",
+   "квіт.",
+   "трав.",
+   "черв.",
+   "лип.",
+   "серп.",
+   "вер.",
+   "жовт.",
+   "лист.",
+   "груд."
+  ],
+  "months": [
+   "січ.",
+   "лют.",
+   "бер.",
+   "квіт.",
+   "трав.",
+   "черв.",
+   "лип.",
+   "серп.",
+   "вер.",
+   "жовт.",
+   "лист.",
+   "груд."
+  ],
+  "weekdays": [
+   "пн",
+   "вт",
+   "ср",
+   "чт",
+   "пт",
+   "сб",
+   "нд"
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "січ.",
+   "лют.",
+   "бер.",
+   "квіт.",
+   "трав.",
+   "черв.",
+   "лип.",
+   "серп.",
+   "вер.",
+   "жовт.",
+   "лист.",
+   "груд."
+  ],
+  "cell_weekdays": [
+   "пн",
+   "вт",
+   "ср",
+   "чт",
+   "пт",
+   "сб",
+   "нд"
+  ],
+  "weekdays_narrow": [
+   "П",
+   "В",
+   "С",
+   "Ч",
+   "П",
+   "С",
+   "Н"
+  ],
+  "weekdays_long": [
+   "понеділок",
+   "вівторок",
+   "середа",
+   "четвер",
+   "пʼятниця",
+   "субота",
+   "неділя"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y} р.",
+  "date_long_months": [
+   "січня",
+   "лютого",
+   "березня",
+   "квітня",
+   "травня",
+   "червня",
+   "липня",
+   "серпня",
+   "вересня",
+   "жовтня",
+   "листопада",
+   "грудня"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "зараз"
+    },
+    "minute": {
+     "0": "цієї хвилини"
+    },
+    "hour": {
+     "0": "цієї години"
+    },
+    "day": {
+     "0": "сьогодні",
+     "-1": "учора",
+     "-2": "позавчора"
+    }
+   },
+   "minute": {
+    "one": "{n} хв тому",
+    "few": "{n} хв тому",
+    "many": "{n} хв тому"
+   },
+   "hour": {
+    "one": "{n} год тому",
+    "few": "{n} год тому",
+    "many": "{n} год тому"
+   },
+   "day": {
+    "one": "{n} дн. тому",
+    "few": "{n} дн. тому",
+    "many": "{n} дн. тому"
+   }
+  }
+ },
+ "zh": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{m1}/{d1} – {m2}/{d2}",
+  "range_cross": "{m1}/{d1} – {m2}/{d2}",
+  "range_cross_year": "{y1}/{m1}/{d1} – {y2}/{m2}/{d2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "months": [
+   "1月",
+   "2月",
+   "3月",
+   "4月",
+   "5月",
+   "6月",
+   "7月",
+   "8月",
+   "9月",
+   "10月",
+   "11月",
+   "12月"
+  ],
+  "weekdays": [
+   "周一",
+   "周二",
+   "周三",
+   "周四",
+   "周五",
+   "周六",
+   "周日"
+  ],
+  "cell": "{m}月{d}日{w}",
+  "cell_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "cell_weekdays": [
+   "周一",
+   "周二",
+   "周三",
+   "周四",
+   "周五",
+   "周六",
+   "周日"
+  ],
+  "weekdays_narrow": [
+   "一",
+   "二",
+   "三",
+   "四",
+   "五",
+   "六",
+   "日"
+  ],
+  "weekdays_long": [
+   "星期一",
+   "星期二",
+   "星期三",
+   "星期四",
+   "星期五",
+   "星期六",
+   "星期日"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{y}年{m}月{d}日",
+  "date_long_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "现在"
+    },
+    "minute": {
+     "0": "此刻"
+    },
+    "hour": {
+     "0": "这一时间 / 此时"
+    },
+    "day": {
+     "0": "今天",
+     "-1": "昨天",
+     "-2": "前天"
+    }
+   },
+   "minute": {
+    "other": "{n}分钟前"
+   },
+   "hour": {
+    "other": "{n}小时前"
+   },
+   "day": {
+    "other": "{n}天前"
+   }
+  }
+ },
+ "id": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "Mei",
+   "Jun",
+   "Jul",
+   "Agu",
+   "Sep",
+   "Okt",
+   "Nov",
+   "Des"
+  ],
+  "months": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "Mei",
+   "Jun",
+   "Jul",
+   "Agu",
+   "Sep",
+   "Okt",
+   "Nov",
+   "Des"
+  ],
+  "weekdays": [
+   "Sen",
+   "Sel",
+   "Rab",
+   "Kam",
+   "Jum",
+   "Sab",
+   "Min"
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "Mei",
+   "Jun",
+   "Jul",
+   "Agu",
+   "Sep",
+   "Okt",
+   "Nov",
+   "Des"
+  ],
+  "cell_weekdays": [
+   "Sen",
+   "Sel",
+   "Rab",
+   "Kam",
+   "Jum",
+   "Sab",
+   "Min"
+  ],
+  "weekdays_narrow": [
+   "S",
+   "S",
+   "R",
+   "K",
+   "J",
+   "S",
+   "M"
+  ],
+  "weekdays_long": [
+   "Senin",
+   "Selasa",
+   "Rabu",
+   "Kamis",
+   "Jumat",
+   "Sabtu",
+   "Minggu"
+  ],
+  "hour_minute": "{h}.{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "Januari",
+   "Februari",
+   "Maret",
+   "April",
+   "Mei",
+   "Juni",
+   "Juli",
+   "Agustus",
+   "September",
+   "Oktober",
+   "November",
+   "Desember"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "sekarang"
+    },
+    "minute": {
+     "0": "mnt ini"
+    },
+    "hour": {
+     "0": "jam ini"
+    },
+    "day": {
+     "0": "hari ini",
+     "-1": "kemarin",
+     "-2": "selumbari"
+    }
+   },
+   "minute": {
+    "other": "{n} mnt lalu"
+   },
+   "hour": {
+    "other": "{n} jam lalu"
+   },
+   "day": {
+    "other": "{n} h lalu"
+   }
+  }
+ },
+ "ko": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{m1} {d1}일~{d2}일",
+  "range_cross": "{m1} {d1}일~{m2} {d2}일",
+  "range_cross_year": "{y1}년 {m1} {d1}일~{y2}년 {m2} {d2}일",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "1월",
+   "2월",
+   "3월",
+   "4월",
+   "5월",
+   "6월",
+   "7월",
+   "8월",
+   "9월",
+   "10월",
+   "11월",
+   "12월"
+  ],
+  "months": [
+   "1월",
+   "2월",
+   "3월",
+   "4월",
+   "5월",
+   "6월",
+   "7월",
+   "8월",
+   "9월",
+   "10월",
+   "11월",
+   "12월"
+  ],
+  "weekdays": [
+   "월",
+   "화",
+   "수",
+   "목",
+   "금",
+   "토",
+   "일"
+  ],
+  "cell": "{m} {d}일 ({w})",
+  "cell_months": [
+   "1월",
+   "2월",
+   "3월",
+   "4월",
+   "5월",
+   "6월",
+   "7월",
+   "8월",
+   "9월",
+   "10월",
+   "11월",
+   "12월"
+  ],
+  "cell_weekdays": [
+   "월",
+   "화",
+   "수",
+   "목",
+   "금",
+   "토",
+   "일"
+  ],
+  "weekdays_narrow": [
+   "월",
+   "화",
+   "수",
+   "목",
+   "금",
+   "토",
+   "일"
+  ],
+  "weekdays_long": [
+   "월요일",
+   "화요일",
+   "수요일",
+   "목요일",
+   "금요일",
+   "토요일",
+   "일요일"
+  ],
+  "hour_minute": "{p} {h}:{m}",
+  "hour_cycle": "h12",
+  "day_periods": [
+   "오전",
+   "오후"
+  ],
+  "date_long": "{y}년 {m} {d}일",
+  "date_long_months": [
+   "1월",
+   "2월",
+   "3월",
+   "4월",
+   "5월",
+   "6월",
+   "7월",
+   "8월",
+   "9월",
+   "10월",
+   "11월",
+   "12월"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "지금"
+    },
+    "minute": {
+     "0": "현재 분"
+    },
+    "hour": {
+     "0": "현재 시간"
+    },
+    "day": {
+     "0": "오늘",
+     "-1": "어제",
+     "-2": "그저께"
+    }
+   },
+   "minute": {
+    "other": "{n}분 전"
+   },
+   "hour": {
+    "other": "{n}시간 전"
+   },
+   "day": {
+    "other": "{n}일 전"
+   }
+  }
+ },
+ "da": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.–{d2}. {m1}",
+  "range_cross": "{d1}. {m1}–{d2}. {m2}",
+  "range_cross_year": "{d1}. {m1} {y1}–{d2}. {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jan.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "maj",
+   "jun.",
+   "jul.",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "months": [
+   "jan.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "maj",
+   "jun.",
+   "jul.",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "weekdays": [
+   "man.",
+   "tirs.",
+   "ons.",
+   "tors.",
+   "fre.",
+   "lør.",
+   "søn."
+  ],
+  "cell": "{w} {d}. {m}",
+  "cell_months": [
+   "jan.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "maj",
+   "jun.",
+   "jul.",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "cell_weekdays": [
+   "man.",
+   "tirs.",
+   "ons.",
+   "tors.",
+   "fre.",
+   "lør.",
+   "søn."
+  ],
+  "weekdays_narrow": [
+   "M",
+   "T",
+   "O",
+   "T",
+   "F",
+   "L",
+   "S"
+  ],
+  "weekdays_long": [
+   "mandag",
+   "tirsdag",
+   "onsdag",
+   "torsdag",
+   "fredag",
+   "lørdag",
+   "søndag"
+  ],
+  "hour_minute": "{h}.{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}. {m} {y}",
+  "date_long_months": [
+   "januar",
+   "februar",
+   "marts",
+   "april",
+   "maj",
+   "juni",
+   "juli",
+   "august",
+   "september",
+   "oktober",
+   "november",
+   "december"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "nu"
+    },
+    "minute": {
+     "0": "dette minut"
+    },
+    "hour": {
+     "0": "denne time"
+    },
+    "day": {
+     "0": "i dag",
+     "-1": "i går",
+     "-2": "i forgårs"
+    }
+   },
+   "minute": {
+    "one": "{n} min. siden",
+    "other": "{n} min. siden"
+   },
+   "hour": {
+    "one": "{n} time siden",
+    "other": "{n} timer siden"
+   },
+   "day": {
+    "other": "{n} dage siden"
+   }
+  }
+ },
+ "ar": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "يناير",
+   "فبراير",
+   "مارس",
+   "أبريل",
+   "مايو",
+   "يونيو",
+   "يوليو",
+   "أغسطس",
+   "سبتمبر",
+   "أكتوبر",
+   "نوفمبر",
+   "ديسمبر"
+  ],
+  "months": [
+   "يناير",
+   "فبراير",
+   "مارس",
+   "أبريل",
+   "مايو",
+   "يونيو",
+   "يوليو",
+   "أغسطس",
+   "سبتمبر",
+   "أكتوبر",
+   "نوفمبر",
+   "ديسمبر"
+  ],
+  "weekdays": [
+   "الاثنين",
+   "الثلاثاء",
+   "الأربعاء",
+   "الخميس",
+   "الجمعة",
+   "السبت",
+   "الأحد"
+  ],
+  "cell": "{w}، {d} {m}",
+  "cell_months": [
+   "يناير",
+   "فبراير",
+   "مارس",
+   "أبريل",
+   "مايو",
+   "يونيو",
+   "يوليو",
+   "أغسطس",
+   "سبتمبر",
+   "أكتوبر",
+   "نوفمبر",
+   "ديسمبر"
+  ],
+  "cell_weekdays": [
+   "الاثنين",
+   "الثلاثاء",
+   "الأربعاء",
+   "الخميس",
+   "الجمعة",
+   "السبت",
+   "الأحد"
+  ],
+  "weekdays_narrow": [
+   "ن",
+   "ث",
+   "ر",
+   "خ",
+   "ج",
+   "س",
+   "ح"
+  ],
+  "weekdays_long": [
+   "الاثنين",
+   "الثلاثاء",
+   "الأربعاء",
+   "الخميس",
+   "الجمعة",
+   "السبت",
+   "الأحد"
+  ],
+  "hour_minute": "{h}:{m} {p}",
+  "hour_cycle": "h12",
+  "day_periods": [
+   "ص",
+   "م"
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "يناير",
+   "فبراير",
+   "مارس",
+   "أبريل",
+   "مايو",
+   "يونيو",
+   "يوليو",
+   "أغسطس",
+   "سبتمبر",
+   "أكتوبر",
+   "نوفمبر",
+   "ديسمبر"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "الآن",
+     "-1": "قبل ثانية واحدة",
+     "-2": "قبل ثانيتين"
+    },
+    "minute": {
+     "0": "هذه الدقيقة",
+     "-1": "قبل دقيقة واحدة",
+     "-2": "قبل دقيقتين"
+    },
+    "hour": {
+     "0": "الساعة الحالية",
+     "-1": "قبل ساعة واحدة",
+     "-2": "قبل ساعتين"
+    },
+    "day": {
+     "0": "اليوم",
+     "-1": "أمس",
+     "-2": "أول أمس"
+    }
+   },
+   "minute": {
+    "few": "قبل {n} دقائق",
+    "many": "قبل {n} دقيقة",
+    "other": "قبل {n} دقيقة"
+   },
+   "hour": {
+    "few": "قبل {n} ساعات",
+    "many": "قبل {n} ساعة",
+    "other": "قبل {n} ساعة"
+   },
+   "day": {
+    "few": "قبل {n} أيام",
+    "many": "قبل {n} يومًا",
+    "other": "قبل {n} يوم"
+   }
+  }
+ },
+ "fa": {
+  "calendar": "persian",
+  "digits": "۰۱۲۳۴۵۶۷۸۹",
+  "range_same": "{d1} {m1} تا {d2} {m2}",
+  "range_cross": "{d1} {m1} تا {d2} {m2}",
+  "range_cross_year": "{d1} {m1} تا {d2} {m2}",
+  "range_days": [
+   "۱",
+   "۲",
+   "۳",
+   "۴",
+   "۵",
+   "۶",
+   "۷",
+   "۸",
+   "۹",
+   "۱۰",
+   "۱۱",
+   "۱۲",
+   "۱۳",
+   "۱۴",
+   "۱۵",
+   "۱۶",
+   "۱۷",
+   "۱۸",
+   "۱۹",
+   "۲۰",
+   "۲۱",
+   "۲۲",
+   "۲۳",
+   "۲۴",
+   "۲۵",
+   "۲۶",
+   "۲۷",
+   "۲۸",
+   "۲۹",
+   "۳۰",
+   "۳۱"
+  ],
+  "range_months": [
+   "فروردین",
+   "اردیبهشت",
+   "خرداد",
+   "تیر",
+   "مرداد",
+   "شهریور",
+   "مهر",
+   "آبان",
+   "آذر",
+   "دی",
+   "بهمن",
+   "اسفند"
+  ],
+  "months": [
+   "فروردین",
+   "اردیبهشت",
+   "خرداد",
+   "تیر",
+   "مرداد",
+   "شهریور",
+   "مهر",
+   "آبان",
+   "آذر",
+   "دی",
+   "بهمن",
+   "اسفند"
+  ],
+  "weekdays": [
+   "دوشنبه",
+   "سه‌شنبه",
+   "چهارشنبه",
+   "پنجشنبه",
+   "جمعه",
+   "شنبه",
+   "یکشنبه"
+  ],
+  "cell": "{w} {d} {m}",
+  "cell_months": [
+   "فروردین",
+   "اردیبهشت",
+   "خرداد",
+   "تیر",
+   "مرداد",
+   "شهریور",
+   "مهر",
+   "آبان",
+   "آذر",
+   "دی",
+   "بهمن",
+   "اسفند"
+  ],
+  "cell_weekdays": [
+   "دوشنبه",
+   "سه‌شنبه",
+   "چهارشنبه",
+   "پنجشنبه",
+   "جمعه",
+   "شنبه",
+   "یکشنبه"
+  ],
+  "weekdays_narrow": [
+   "د",
+   "س",
+   "چ",
+   "پ",
+   "ج",
+   "ش",
+   "ی"
+  ],
+  "weekdays_long": [
+   "دوشنبه",
+   "سه‌شنبه",
+   "چهارشنبه",
+   "پنجشنبه",
+   "جمعه",
+   "شنبه",
+   "یکشنبه"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "فروردین",
+   "اردیبهشت",
+   "خرداد",
+   "تیر",
+   "مرداد",
+   "شهریور",
+   "مهر",
+   "آبان",
+   "آذر",
+   "دی",
+   "بهمن",
+   "اسفند"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "اکنون"
+    },
+    "minute": {
+     "0": "همین دقیقه"
+    },
+    "hour": {
+     "0": "همین ساعت"
+    },
+    "day": {
+     "0": "امروز",
+     "-1": "دیروز",
+     "-2": "پریروز"
+    }
+   },
+   "minute": {
+    "one": "{n} دقیقه پیش",
+    "other": "{n} دقیقه پیش"
+   },
+   "hour": {
+    "one": "{n} ساعت پیش",
+    "other": "{n} ساعت پیش"
+   },
+   "day": {
+    "other": "{n} روز پیش"
+   }
+  }
+ },
+ "fi": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.–{d2}.{m1}.",
+  "range_cross": "{d1}.{m1}.–{d2}.{m2}.",
+  "range_cross_year": "{d1}.{m1}.{y1}–{d2}.{m2}.{y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "months": [
+   "tammi",
+   "helmi",
+   "maalis",
+   "huhti",
+   "touko",
+   "kesä",
+   "heinä",
+   "elo",
+   "syys",
+   "loka",
+   "marras",
+   "joulu"
+  ],
+  "weekdays": [
+   "ma",
+   "ti",
+   "ke",
+   "to",
+   "pe",
+   "la",
+   "su"
+  ],
+  "cell": "{w} {d}.{m}.",
+  "cell_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "cell_weekdays": [
+   "ma",
+   "ti",
+   "ke",
+   "to",
+   "pe",
+   "la",
+   "su"
+  ],
+  "weekdays_narrow": [
+   "M",
+   "T",
+   "K",
+   "T",
+   "P",
+   "L",
+   "S"
+  ],
+  "weekdays_long": [
+   "maanantai",
+   "tiistai",
+   "keskiviikko",
+   "torstai",
+   "perjantai",
+   "lauantai",
+   "sunnuntai"
+  ],
+  "hour_minute": "{h}.{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}. {m} {y}",
+  "date_long_months": [
+   "tammikuuta",
+   "helmikuuta",
+   "maaliskuuta",
+   "huhtikuuta",
+   "toukokuuta",
+   "kesäkuuta",
+   "heinäkuuta",
+   "elokuuta",
+   "syyskuuta",
+   "lokakuuta",
+   "marraskuuta",
+   "joulukuuta"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "nyt"
+    },
+    "minute": {
+     "0": "minuutin sisällä"
+    },
+    "hour": {
+     "0": "tunnin sisällä"
+    },
+    "day": {
+     "0": "tänään",
+     "-1": "eilen",
+     "-2": "toissap."
+    }
+   },
+   "minute": {
+    "one": "{n} min sitten",
+    "other": "{n} min sitten"
+   },
+   "hour": {
+    "one": "{n} t sitten",
+    "other": "{n} t sitten"
+   },
+   "day": {
+    "other": "{n} pv sitten"
+   }
+  }
+ },
+ "ro": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "ian.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "mai",
+   "iun.",
+   "iul.",
+   "aug.",
+   "sept.",
+   "oct.",
+   "nov.",
+   "dec."
+  ],
+  "months": [
+   "ian.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "mai",
+   "iun.",
+   "iul.",
+   "aug.",
+   "sept.",
+   "oct.",
+   "nov.",
+   "dec."
+  ],
+  "weekdays": [
+   "lun.",
+   "mar.",
+   "mie.",
+   "joi",
+   "vin.",
+   "sâm.",
+   "dum."
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "ian.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "mai",
+   "iun.",
+   "iul.",
+   "aug.",
+   "sept.",
+   "oct.",
+   "nov.",
+   "dec."
+  ],
+  "cell_weekdays": [
+   "lun.",
+   "mar.",
+   "mie.",
+   "joi",
+   "vin.",
+   "sâm.",
+   "dum."
+  ],
+  "weekdays_narrow": [
+   "L",
+   "M",
+   "M",
+   "J",
+   "V",
+   "S",
+   "D"
+  ],
+  "weekdays_long": [
+   "luni",
+   "marți",
+   "miercuri",
+   "joi",
+   "vineri",
+   "sâmbătă",
+   "duminică"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "ianuarie",
+   "februarie",
+   "martie",
+   "aprilie",
+   "mai",
+   "iunie",
+   "iulie",
+   "august",
+   "septembrie",
+   "octombrie",
+   "noiembrie",
+   "decembrie"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "acum"
+    },
+    "minute": {
+     "0": "minutul acesta"
+    },
+    "hour": {
+     "0": "ora aceasta"
+    },
+    "day": {
+     "0": "azi",
+     "-1": "ieri",
+     "-2": "alaltăieri"
+    }
+   },
+   "minute": {
+    "one": "acum {n} min.",
+    "few": "acum {n} min.",
+    "other": "acum {n} min."
+   },
+   "hour": {
+    "one": "acum {n} h",
+    "few": "acum {n} h",
+    "other": "acum {n} h"
+   },
+   "day": {
+    "few": "acum {n} zile",
+    "other": "acum {n} de zile"
+   }
+  }
+ },
+ "ca": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1} – {d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "de gen.",
+   "de febr.",
+   "de març",
+   "d’abr.",
+   "de maig",
+   "de juny",
+   "de jul.",
+   "d’ag.",
+   "de set.",
+   "d’oct.",
+   "de nov.",
+   "de des."
+  ],
+  "months": [
+   "gen.",
+   "febr.",
+   "març",
+   "abr.",
+   "maig",
+   "juny",
+   "jul.",
+   "ag.",
+   "set.",
+   "oct.",
+   "nov.",
+   "des."
+  ],
+  "weekdays": [
+   "dl.",
+   "dt.",
+   "dc.",
+   "dj.",
+   "dv.",
+   "ds.",
+   "dg."
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "de gen.",
+   "de febr.",
+   "de març",
+   "d’abr.",
+   "de maig",
+   "de juny",
+   "de jul.",
+   "d’ag.",
+   "de set.",
+   "d’oct.",
+   "de nov.",
+   "de des."
+  ],
+  "cell_weekdays": [
+   "dl.",
+   "dt.",
+   "dc.",
+   "dj.",
+   "dv.",
+   "ds.",
+   "dg."
+  ],
+  "weekdays_narrow": [
+   "dl.",
+   "dt.",
+   "dc.",
+   "dj.",
+   "dv.",
+   "ds.",
+   "dg."
+  ],
+  "weekdays_long": [
+   "dilluns",
+   "dimarts",
+   "dimecres",
+   "dijous",
+   "divendres",
+   "dissabte",
+   "diumenge"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} del {y}",
+  "date_long_months": [
+   "de gener",
+   "de febrer",
+   "de març",
+   "d’abril",
+   "de maig",
+   "de juny",
+   "de juliol",
+   "d’agost",
+   "de setembre",
+   "d’octubre",
+   "de novembre",
+   "de desembre"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "ara"
+    },
+    "minute": {
+     "0": "aquest minut"
+    },
+    "hour": {
+     "0": "aquesta hora"
+    },
+    "day": {
+     "0": "avui",
+     "-1": "ahir",
+     "-2": "abans-d’ahir"
+    }
+   },
+   "minute": {
+    "one": "fa {n} min",
+    "other": "fa {n} min"
+   },
+   "hour": {
+    "one": "fa {n} h",
+    "other": "fa {n} h"
+   },
+   "day": {
+    "other": "fa {n} dies"
+   }
+  }
+ },
+ "bg": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.{m1} – {d2}.{m2}",
+  "range_cross": "{d1}.{m1} – {d2}.{m2}",
+  "range_cross_year": "{d1}.{m1}.{y1} г. – {d2}.{m2}.{y2} г.",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12"
+  ],
+  "months": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12"
+  ],
+  "weekdays": [
+   "пн",
+   "вт",
+   "ср",
+   "чт",
+   "пт",
+   "сб",
+   "нд"
+  ],
+  "cell": "{w}, {d}.{m}",
+  "cell_months": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12"
+  ],
+  "cell_weekdays": [
+   "пн",
+   "вт",
+   "ср",
+   "чт",
+   "пт",
+   "сб",
+   "нд"
+  ],
+  "weekdays_narrow": [
+   "п",
+   "в",
+   "с",
+   "ч",
+   "п",
+   "с",
+   "н"
+  ],
+  "weekdays_long": [
+   "понеделник",
+   "вторник",
+   "сряда",
+   "четвъртък",
+   "петък",
+   "събота",
+   "неделя"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y} г.",
+  "date_long_months": [
+   "януари",
+   "февруари",
+   "март",
+   "април",
+   "май",
+   "юни",
+   "юли",
+   "август",
+   "септември",
+   "октомври",
+   "ноември",
+   "декември"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "сега"
+    },
+    "minute": {
+     "0": "в тази минута"
+    },
+    "hour": {
+     "0": "в този час"
+    },
+    "day": {
+     "0": "днес",
+     "-1": "вчера",
+     "-2": "онзи ден"
+    }
+   },
+   "minute": {
+    "one": "преди {n} мин",
+    "other": "преди {n} мин"
+   },
+   "hour": {
+    "one": "преди {n} ч",
+    "other": "преди {n} ч"
+   },
+   "day": {
+    "other": "преди {n} дни"
+   }
+  }
+ },
+ "kk": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{y1} ж. {d1} {m1} – {y2} ж. {d2} {m2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "қаң.",
+   "ақп.",
+   "нау.",
+   "сәу.",
+   "мам.",
+   "мау.",
+   "шіл.",
+   "там.",
+   "қыр.",
+   "қаз.",
+   "қар.",
+   "жел."
+  ],
+  "months": [
+   "қаң.",
+   "ақп.",
+   "нау.",
+   "сәу.",
+   "мам.",
+   "мау.",
+   "шіл.",
+   "там.",
+   "қыр.",
+   "қаз.",
+   "қар.",
+   "жел."
+  ],
+  "weekdays": [
+   "дс",
+   "сс",
+   "ср",
+   "бс",
+   "жм",
+   "сб",
+   "жс"
+  ],
+  "cell": "{d} {m}, {w}",
+  "cell_months": [
+   "қаң.",
+   "ақп.",
+   "нау.",
+   "сәу.",
+   "мам.",
+   "мау.",
+   "шіл.",
+   "там.",
+   "қыр.",
+   "қаз.",
+   "қар.",
+   "жел."
+  ],
+  "cell_weekdays": [
+   "дс",
+   "сс",
+   "ср",
+   "бс",
+   "жм",
+   "сб",
+   "жс"
+  ],
+  "weekdays_narrow": [
+   "Д",
+   "С",
+   "С",
+   "Б",
+   "Ж",
+   "С",
+   "Ж"
+  ],
+  "weekdays_long": [
+   "дүйсенбі",
+   "сейсенбі",
+   "сәрсенбі",
+   "бейсенбі",
+   "жұма",
+   "сенбі",
+   "жексенбі"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{y} ж. {d} {m}",
+  "date_long_months": [
+   "қаңтар",
+   "ақпан",
+   "наурыз",
+   "сәуір",
+   "мамыр",
+   "маусым",
+   "шілде",
+   "тамыз",
+   "қыркүйек",
+   "қазан",
+   "қараша",
+   "желтоқсан"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "қазір"
+    },
+    "minute": {
+     "0": "осы минут"
+    },
+    "hour": {
+     "0": "осы сағат"
+    },
+    "day": {
+     "0": "бүгін",
+     "-1": "кеше",
+     "-2": "алдыңғы күні"
+    }
+   },
+   "minute": {
+    "one": "{n} мин. бұрын",
+    "other": "{n} мин. бұрын"
+   },
+   "hour": {
+    "one": "{n} сағ. бұрын",
+    "other": "{n} сағ. бұрын"
+   },
+   "day": {
+    "other": "{n} күн бұрын"
+   }
+  }
+ },
+ "cs": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}. {m1}. – {d2}. {m2}.",
+  "range_cross": "{d1}. {m1}. – {d2}. {m2}.",
+  "range_cross_year": "{d1}.{m1}.{y1} – {d2}.{m2}.{y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "months": [
+   "led",
+   "úno",
+   "bře",
+   "dub",
+   "kvě",
+   "čvn",
+   "čvc",
+   "srp",
+   "zář",
+   "říj",
+   "lis",
+   "pro"
+  ],
+  "weekdays": [
+   "po",
+   "út",
+   "st",
+   "čt",
+   "pá",
+   "so",
+   "ne"
+  ],
+  "cell": "{w} {d}. {m}.",
+  "cell_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "cell_weekdays": [
+   "po",
+   "út",
+   "st",
+   "čt",
+   "pá",
+   "so",
+   "ne"
+  ],
+  "weekdays_narrow": [
+   "P",
+   "Ú",
+   "S",
+   "Č",
+   "P",
+   "S",
+   "N"
+  ],
+  "weekdays_long": [
+   "pondělí",
+   "úterý",
+   "středa",
+   "čtvrtek",
+   "pátek",
+   "sobota",
+   "neděle"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}. {m} {y}",
+  "date_long_months": [
+   "ledna",
+   "února",
+   "března",
+   "dubna",
+   "května",
+   "června",
+   "července",
+   "srpna",
+   "září",
+   "října",
+   "listopadu",
+   "prosince"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "nyní"
+    },
+    "minute": {
+     "0": "tuto minutu"
+    },
+    "hour": {
+     "0": "tuto hodinu"
+    },
+    "day": {
+     "0": "dnes",
+     "-1": "včera",
+     "-2": "předevčírem"
+    }
+   },
+   "minute": {
+    "one": "před {n} min",
+    "few": "před {n} min",
+    "other": "před {n} min"
+   },
+   "hour": {
+    "one": "před {n} h",
+    "few": "před {n} h",
+    "other": "před {n} h"
+   },
+   "day": {
+    "few": "před {n} dny",
+    "other": "před {n} dny"
+   }
+  }
+ },
+ "nb": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.–{d2}. {m1}",
+  "range_cross": "{d1}. {m1}–{d2}. {m2}",
+  "range_cross_year": "{d1}. {m1} {y1}–{d2}. {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jan.",
+   "feb.",
+   "mars",
+   "apr.",
+   "mai",
+   "juni",
+   "juli",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "des."
+  ],
+  "months": [
+   "jan",
+   "feb",
+   "mar",
+   "apr",
+   "mai",
+   "jun",
+   "jul",
+   "aug",
+   "sep",
+   "okt",
+   "nov",
+   "des"
+  ],
+  "weekdays": [
+   "man.",
+   "tir.",
+   "ons.",
+   "tor.",
+   "fre.",
+   "lør.",
+   "søn."
+  ],
+  "cell": "{w} {d}. {m}",
+  "cell_months": [
+   "jan.",
+   "feb.",
+   "mars",
+   "apr.",
+   "mai",
+   "juni",
+   "juli",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "des."
+  ],
+  "cell_weekdays": [
+   "man.",
+   "tir.",
+   "ons.",
+   "tor.",
+   "fre.",
+   "lør.",
+   "søn."
+  ],
+  "weekdays_narrow": [
+   "M",
+   "T",
+   "O",
+   "T",
+   "F",
+   "L",
+   "S"
+  ],
+  "weekdays_long": [
+   "mandag",
+   "tirsdag",
+   "onsdag",
+   "torsdag",
+   "fredag",
+   "lørdag",
+   "søndag"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}. {m} {y}",
+  "date_long_months": [
+   "januar",
+   "februar",
+   "mars",
+   "april",
+   "mai",
+   "juni",
+   "juli",
+   "august",
+   "september",
+   "oktober",
+   "november",
+   "desember"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "nå"
+    },
+    "minute": {
+     "0": "dette minuttet"
+    },
+    "hour": {
+     "0": "denne timen"
+    },
+    "day": {
+     "0": "i dag",
+     "-1": "i går",
+     "-2": "i forgårs"
+    }
+   },
+   "minute": {
+    "one": "for {n} min siden",
+    "other": "for {n} min siden"
+   },
+   "hour": {
+    "one": "for {n} t siden",
+    "other": "for {n} t siden"
+   },
+   "day": {
+    "other": "for {n} d. siden"
+   }
+  }
+ },
+ "et": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.–{d2}. {m1}",
+  "range_cross": "{d1}. {m1} – {d2}. {m2}",
+  "range_cross_year": "{d1}. {m1} {y1} – {d2}. {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jaan",
+   "veebr",
+   "märts",
+   "apr",
+   "mai",
+   "juuni",
+   "juuli",
+   "aug",
+   "sept",
+   "okt",
+   "nov",
+   "dets"
+  ],
+  "months": [
+   "jaan",
+   "veebr",
+   "märts",
+   "apr",
+   "mai",
+   "juuni",
+   "juuli",
+   "aug",
+   "sept",
+   "okt",
+   "nov",
+   "dets"
+  ],
+  "weekdays": [
+   "E",
+   "T",
+   "K",
+   "N",
+   "R",
+   "L",
+   "P"
+  ],
+  "cell": "{w}, {d}. {m}",
+  "cell_months": [
+   "jaan",
+   "veebr",
+   "märts",
+   "apr",
+   "mai",
+   "juuni",
+   "juuli",
+   "aug",
+   "sept",
+   "okt",
+   "nov",
+   "dets"
+  ],
+  "cell_weekdays": [
+   "E",
+   "T",
+   "K",
+   "N",
+   "R",
+   "L",
+   "P"
+  ],
+  "weekdays_narrow": [
+   "E",
+   "T",
+   "K",
+   "N",
+   "R",
+   "L",
+   "P"
+  ],
+  "weekdays_long": [
+   "esmaspäev",
+   "teisipäev",
+   "kolmapäev",
+   "neljapäev",
+   "reede",
+   "laupäev",
+   "pühapäev"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}. {m} {y}",
+  "date_long_months": [
+   "jaanuar",
+   "veebruar",
+   "märts",
+   "aprill",
+   "mai",
+   "juuni",
+   "juuli",
+   "august",
+   "september",
+   "oktoober",
+   "november",
+   "detsember"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "nüüd"
+    },
+    "minute": {
+     "0": "praegusel minutil"
+    },
+    "hour": {
+     "0": "praegusel tunnil"
+    },
+    "day": {
+     "0": "täna",
+     "-1": "eile",
+     "-2": "üleeile"
+    }
+   },
+   "minute": {
+    "one": "{n} min eest",
+    "other": "{n} min eest"
+   },
+   "hour": {
+    "one": "{n} t eest",
+    "other": "{n} t eest"
+   },
+   "day": {
+    "other": "{n} p eest"
+   }
+  }
+ },
+ "uz": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1} – {d2}-{m1}",
+  "range_cross": "{d1}-{m1} – {d2}-{m2}",
+  "range_cross_year": "{d1}-{m1}, {y1} – {d2}-{m2}, {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "yan",
+   "fev",
+   "mar",
+   "apr",
+   "may",
+   "iyn",
+   "iyl",
+   "avg",
+   "sen",
+   "okt",
+   "noy",
+   "dek"
+  ],
+  "months": [
+   "Yan",
+   "Fev",
+   "Mar",
+   "Apr",
+   "May",
+   "Iyn",
+   "Iyl",
+   "Avg",
+   "Sen",
+   "Okt",
+   "Noy",
+   "Dek"
+  ],
+  "weekdays": [
+   "Dush",
+   "Sesh",
+   "Chor",
+   "Pay",
+   "Jum",
+   "Shan",
+   "Yak"
+  ],
+  "cell": "{w}, {d}-{m}",
+  "cell_months": [
+   "yan",
+   "fev",
+   "mar",
+   "apr",
+   "may",
+   "iyn",
+   "iyl",
+   "avg",
+   "sen",
+   "okt",
+   "noy",
+   "dek"
+  ],
+  "cell_weekdays": [
+   "Dush",
+   "Sesh",
+   "Chor",
+   "Pay",
+   "Jum",
+   "Shan",
+   "Yak"
+  ],
+  "weekdays_narrow": [
+   "D",
+   "S",
+   "C",
+   "P",
+   "J",
+   "S",
+   "Y"
+  ],
+  "weekdays_long": [
+   "dushanba",
+   "seshanba",
+   "chorshanba",
+   "payshanba",
+   "juma",
+   "shanba",
+   "yakshanba"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}-{m}, {y}",
+  "date_long_months": [
+   "yanvar",
+   "fevral",
+   "mart",
+   "aprel",
+   "may",
+   "iyun",
+   "iyul",
+   "avgust",
+   "sentabr",
+   "oktabr",
+   "noyabr",
+   "dekabr"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "hozir"
+    },
+    "minute": {
+     "0": "shu daqiqada"
+    },
+    "hour": {
+     "0": "shu soatda"
+    },
+    "day": {
+     "0": "bugun",
+     "-1": "kecha"
+    }
+   },
+   "minute": {
+    "one": "{n} daqiqa oldin",
+    "other": "{n} daqiqa oldin"
+   },
+   "hour": {
+    "one": "{n} soat oldin",
+    "other": "{n} soat oldin"
+   },
+   "day": {
+    "other": "{n} kun oldin"
+   }
+  }
+ },
+ "sv": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}–{d2} {m1}",
+  "range_cross": "{d1} {m1}–{d2} {m2}",
+  "range_cross_year": "{d1} {m1} {y1}–{d2} {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jan.",
+   "feb.",
+   "mars",
+   "apr.",
+   "maj",
+   "juni",
+   "juli",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "months": [
+   "jan.",
+   "feb.",
+   "mars",
+   "apr.",
+   "maj",
+   "juni",
+   "juli",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "weekdays": [
+   "mån",
+   "tis",
+   "ons",
+   "tors",
+   "fre",
+   "lör",
+   "sön"
+  ],
+  "cell": "{w} {d} {m}",
+  "cell_months": [
+   "jan.",
+   "feb.",
+   "mars",
+   "apr.",
+   "maj",
+   "juni",
+   "juli",
+   "aug.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "cell_weekdays": [
+   "mån",
+   "tis",
+   "ons",
+   "tors",
+   "fre",
+   "lör",
+   "sön"
+  ],
+  "weekdays_narrow": [
+   "M",
+   "T",
+   "O",
+   "T",
+   "F",
+   "L",
+   "S"
+  ],
+  "weekdays_long": [
+   "måndag",
+   "tisdag",
+   "onsdag",
+   "torsdag",
+   "fredag",
+   "lördag",
+   "söndag"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m} {y}",
+  "date_long_months": [
+   "januari",
+   "februari",
+   "mars",
+   "april",
+   "maj",
+   "juni",
+   "juli",
+   "augusti",
+   "september",
+   "oktober",
+   "november",
+   "december"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "nu"
+    },
+    "minute": {
+     "0": "denna minut"
+    },
+    "hour": {
+     "0": "denna timme"
+    },
+    "day": {
+     "0": "i dag",
+     "-1": "i går",
+     "-2": "i förrgår"
+    }
+   },
+   "minute": {
+    "one": "för {n} min sen",
+    "other": "för {n} min sen"
+   },
+   "hour": {
+    "one": "för {n} tim sedan",
+    "other": "för {n} tim sedan"
+   },
+   "day": {
+    "other": "för {n} d sedan"
+   }
+  }
+ },
+ "lv": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.–{d2}. {m1}",
+  "range_cross": "{d1}. {m1} – {d2}. {m2}",
+  "range_cross_year": "{y1}. gada {d1}. {m1} – {y2}. gada {d2}. {m2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "janv.",
+   "febr.",
+   "marts",
+   "apr.",
+   "maijs",
+   "jūn.",
+   "jūl.",
+   "aug.",
+   "sept.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "months": [
+   "janv.",
+   "febr.",
+   "marts",
+   "apr.",
+   "maijs",
+   "jūn.",
+   "jūl.",
+   "aug.",
+   "sept.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "weekdays": [
+   "Pirmd.",
+   "Otrd.",
+   "Trešd.",
+   "Ceturtd.",
+   "Piektd.",
+   "Sestd.",
+   "Svētd."
+  ],
+  "cell": "{w}, {d}. {m}",
+  "cell_months": [
+   "janv.",
+   "febr.",
+   "marts",
+   "apr.",
+   "maijs",
+   "jūn.",
+   "jūl.",
+   "aug.",
+   "sept.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "cell_weekdays": [
+   "pirmd.",
+   "otrd.",
+   "trešd.",
+   "ceturtd.",
+   "piektd.",
+   "sestd.",
+   "svētd."
+  ],
+  "weekdays_narrow": [
+   "P",
+   "O",
+   "T",
+   "C",
+   "P",
+   "S",
+   "S"
+  ],
+  "weekdays_long": [
+   "Pirmdiena",
+   "Otrdiena",
+   "Trešdiena",
+   "Ceturtdiena",
+   "Piektdiena",
+   "Sestdiena",
+   "Svētdiena"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{y}. gada {d}. {m}",
+  "date_long_months": [
+   "janvāris",
+   "februāris",
+   "marts",
+   "aprīlis",
+   "maijs",
+   "jūnijs",
+   "jūlijs",
+   "augusts",
+   "septembris",
+   "oktobris",
+   "novembris",
+   "decembris"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "tagad"
+    },
+    "minute": {
+     "0": "šajā minūtē"
+    },
+    "hour": {
+     "0": "šajā stundā"
+    },
+    "day": {
+     "0": "šodien",
+     "-1": "vakar",
+     "-2": "aizvakar"
+    }
+   },
+   "minute": {
+    "zero": "pirms {n} min.",
+    "one": "pirms {n} min.",
+    "other": "pirms {n} min."
+   },
+   "hour": {
+    "zero": "pirms {n} st.",
+    "one": "pirms {n} st.",
+    "other": "pirms {n} st."
+   },
+   "day": {
+    "zero": "pirms {n} d.",
+    "one": "pirms {n} d.",
+    "other": "pirms {n} d."
+   }
+  }
+ },
+ "vi": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1} – {d2} {m1}",
+  "range_cross": "{d1} {m1} – {d2} {m2}",
+  "range_cross_year": "{d1} {m1}, {y1} – {d2} {m2}, {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "thg 1",
+   "thg 2",
+   "thg 3",
+   "thg 4",
+   "thg 5",
+   "thg 6",
+   "thg 7",
+   "thg 8",
+   "thg 9",
+   "thg 10",
+   "thg 11",
+   "thg 12"
+  ],
+  "months": [
+   "Tháng 1",
+   "Tháng 2",
+   "Tháng 3",
+   "Tháng 4",
+   "Tháng 5",
+   "Tháng 6",
+   "Tháng 7",
+   "Tháng 8",
+   "Tháng 9",
+   "Tháng 10",
+   "Tháng 11",
+   "Tháng 12"
+  ],
+  "weekdays": [
+   "Thứ 2",
+   "Thứ 3",
+   "Thứ 4",
+   "Thứ 5",
+   "Thứ 6",
+   "Thứ 7",
+   "CN"
+  ],
+  "cell": "{w}, {d} {m}",
+  "cell_months": [
+   "thg 1",
+   "thg 2",
+   "thg 3",
+   "thg 4",
+   "thg 5",
+   "thg 6",
+   "thg 7",
+   "thg 8",
+   "thg 9",
+   "thg 10",
+   "thg 11",
+   "thg 12"
+  ],
+  "cell_weekdays": [
+   "Thứ 2",
+   "Thứ 3",
+   "Thứ 4",
+   "Thứ 5",
+   "Thứ 6",
+   "Thứ 7",
+   "CN"
+  ],
+  "weekdays_narrow": [
+   "T2",
+   "T3",
+   "T4",
+   "T5",
+   "T6",
+   "T7",
+   "CN"
+  ],
+  "weekdays_long": [
+   "Thứ Hai",
+   "Thứ Ba",
+   "Thứ Tư",
+   "Thứ Năm",
+   "Thứ Sáu",
+   "Thứ Bảy",
+   "Chủ Nhật"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d} {m}, {y}",
+  "date_long_months": [
+   "tháng 1",
+   "tháng 2",
+   "tháng 3",
+   "tháng 4",
+   "tháng 5",
+   "tháng 6",
+   "tháng 7",
+   "tháng 8",
+   "tháng 9",
+   "tháng 10",
+   "tháng 11",
+   "tháng 12"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "bây giờ"
+    },
+    "minute": {
+     "0": "phút này"
+    },
+    "hour": {
+     "0": "giờ này"
+    },
+    "day": {
+     "0": "hôm nay",
+     "-1": "hôm qua",
+     "-2": "Hôm kia"
+    }
+   },
+   "minute": {
+    "other": "{n} phút trước"
+   },
+   "hour": {
+    "other": "{n} giờ trước"
+   },
+   "day": {
+    "other": "{n} ngày trước"
+   }
+  }
+ },
+ "ja": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{m1}/{d1}～{m2}/{d2}",
+  "range_cross": "{m1}/{d1}～{m2}/{d2}",
+  "range_cross_year": "{y1}/{m1}/{d1}～{y2}/{m2}/{d2}",
+  "range_days": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "01",
+   "02",
+   "03",
+   "04",
+   "05",
+   "06",
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12"
+  ],
+  "months": [
+   "1月",
+   "2月",
+   "3月",
+   "4月",
+   "5月",
+   "6月",
+   "7月",
+   "8月",
+   "9月",
+   "10月",
+   "11月",
+   "12月"
+  ],
+  "weekdays": [
+   "月",
+   "火",
+   "水",
+   "木",
+   "金",
+   "土",
+   "日"
+  ],
+  "cell": "{m}月{d}日({w})",
+  "cell_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "cell_weekdays": [
+   "月",
+   "火",
+   "水",
+   "木",
+   "金",
+   "土",
+   "日"
+  ],
+  "weekdays_narrow": [
+   "月",
+   "火",
+   "水",
+   "木",
+   "金",
+   "土",
+   "日"
+  ],
+  "weekdays_long": [
+   "月曜日",
+   "火曜日",
+   "水曜日",
+   "木曜日",
+   "金曜日",
+   "土曜日",
+   "日曜日"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{y}年{m}月{d}日",
+  "date_long_months": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "今"
+    },
+    "minute": {
+     "0": "1 分以内"
+    },
+    "hour": {
+     "0": "1 時間以内"
+    },
+    "day": {
+     "0": "今日",
+     "-1": "昨日",
+     "-2": "一昨日"
+    }
+   },
+   "minute": {
+    "other": "{n} 分前"
+   },
+   "hour": {
+    "other": "{n} 時間前"
+   },
+   "day": {
+    "other": "{n} 日前"
+   }
+  }
+ },
+ "sl": {
+  "calendar": "gregory",
+  "digits": "0123456789",
+  "range_same": "{d1}.–{d2}. {m1}",
+  "range_cross": "{d1}. {m1}–{d2}. {m2}",
+  "range_cross_year": "{d1}. {m1} {y1}–{d2}. {m2} {y2}",
+  "range_days": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31"
+  ],
+  "range_months": [
+   "jan.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "maj",
+   "jun.",
+   "jul.",
+   "avg.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "months": [
+   "jan.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "maj",
+   "jun.",
+   "jul.",
+   "avg.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "weekdays": [
+   "pon.",
+   "tor.",
+   "sre.",
+   "čet.",
+   "pet.",
+   "sob.",
+   "ned."
+  ],
+  "cell": "{w}, {d}. {m}",
+  "cell_months": [
+   "jan.",
+   "feb.",
+   "mar.",
+   "apr.",
+   "maj",
+   "jun.",
+   "jul.",
+   "avg.",
+   "sep.",
+   "okt.",
+   "nov.",
+   "dec."
+  ],
+  "cell_weekdays": [
+   "pon.",
+   "tor.",
+   "sre.",
+   "čet.",
+   "pet.",
+   "sob.",
+   "ned."
+  ],
+  "weekdays_narrow": [
+   "p",
+   "t",
+   "s",
+   "č",
+   "p",
+   "s",
+   "n"
+  ],
+  "weekdays_long": [
+   "ponedeljek",
+   "torek",
+   "sreda",
+   "četrtek",
+   "petek",
+   "sobota",
+   "nedelja"
+  ],
+  "hour_minute": "{h}:{m}",
+  "hour_cycle": "h23",
+  "day_periods": [
+   "",
+   ""
+  ],
+  "date_long": "{d}. {m} {y}",
+  "date_long_months": [
+   "januar",
+   "februar",
+   "marec",
+   "april",
+   "maj",
+   "junij",
+   "julij",
+   "avgust",
+   "september",
+   "oktober",
+   "november",
+   "december"
+  ],
+  "relative_short": {
+   "auto": {
+    "second": {
+     "0": "zdaj"
+    },
+    "minute": {
+     "0": "to minuto"
+    },
+    "hour": {
+     "0": "v tej uri"
+    },
+    "day": {
+     "0": "danes",
+     "-1": "včeraj",
+     "-2": "predvčerajšnjim"
+    }
+   },
+   "minute": {
+    "one": "pred {n} min.",
+    "two": "pred {n} min.",
+    "few": "pred {n} min.",
+    "other": "pred {n} min."
+   },
+   "hour": {
+    "one": "pred {n} uro",
+    "two": "pred {n} urama",
+    "few": "pred {n} urami",
+    "other": "pred {n} urami"
+   },
+   "day": {
+    "one": "pred {n} dnevom",
+    "two": "pred {n} dnevoma",
+    "few": "pred {n} dnevi",
+    "other": "pred {n} dnevi"
+   }
+  }
+ }
+}

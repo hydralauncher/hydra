@@ -1,0 +1,560 @@
+@use "../../scss/globals.scss";
+
+$sidebar-width: 240px;
+$rail-width: 72px;
+$sidebar-padding: 12px;
+$nav-menu-gap: calc(globals.$spacing-unit / 2);
+$nav-label-font-size: calc(40px / 3);
+$nav-label-line-height: 18px;
+// Blocks the rail folds away keep this width, so nothing in them re-wraps
+// while the edge moves.
+$content-width: $sidebar-width - 2 * $sidebar-padding;
+
+// Motion. Icons sit on the rail's center line in both states (16px icons
+// 16px in, 20px game icons 14px in), so only the edge moves.
+$ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+$ease-accelerate: cubic-bezier(0.4, 0, 1, 1);
+$ease-decelerate: cubic-bezier(0, 0, 0.2, 1);
+$expand-duration: 300ms;
+// Keep equal to SIDEBAR_COLLAPSE_MS in sidebar-state.ts.
+$collapse-duration: 240ms;
+// Text leaves before the edge takes its room, and returns once there is room.
+$text-out-duration: 100ms;
+$text-in-duration: 180ms;
+$text-in-delay: 120ms;
+// With reduced motion, sizes change at once and text only crossfades.
+$crossfade-duration: 150ms;
+
+.sidebar {
+  position: sticky;
+  top: var(--app-header-height);
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: $sidebar-width;
+  height: calc(100dvh - var(--app-header-height));
+  padding: $sidebar-padding;
+  overflow: hidden;
+  background-color: globals.$dark-background-color;
+  border-right: 1px solid globals.$border-color;
+  color: globals.$muted-color;
+  user-select: none;
+  transition: box-shadow $expand-duration $ease-emphasized;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      width $expand-duration $ease-emphasized,
+      box-shadow $expand-duration $ease-emphasized;
+  }
+
+  &__nav {
+    flex-shrink: 0;
+
+    .sidebar__menu {
+      gap: $nav-menu-gap;
+    }
+  }
+
+  &__menu {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__menu-item {
+    display: flex;
+    min-width: 0;
+
+    &--muted {
+      opacity: globals.$disabled-opacity;
+
+      &:hover {
+        opacity: 1;
+      }
+    }
+  }
+
+  &__menu-item-button {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0 10px 0 16px;
+    border-radius: 6px;
+    color: globals.$body-color;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.07);
+      color: globals.$muted-color;
+    }
+
+    &--active,
+    &--active:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+      color: globals.$muted-color;
+    }
+
+    svg {
+      flex-shrink: 0;
+    }
+  }
+
+  &__nav &__menu-item-button,
+  &__settings {
+    font-size: $nav-label-font-size;
+    line-height: $nav-label-line-height;
+  }
+
+  &__menu-item-button-label,
+  &__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+
+  // Text the rail hides. It fades back in once the edge has made room.
+  &__menu-item-button-label,
+  &__label,
+  &__game-badge,
+  &__game-favorite-icon {
+    transition:
+      opacity $crossfade-duration linear,
+      visibility 0s;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        opacity $text-in-duration $ease-decelerate $text-in-delay,
+        transform $text-in-duration $ease-decelerate $text-in-delay,
+        visibility 0s;
+    }
+  }
+
+  // Blocks the rail folds to no height, so the favorites below slide up
+  // into the rail instead of jumping.
+  &__collapsible {
+    display: grid;
+    grid-template-rows: 1fr;
+    flex-shrink: 0;
+    transition:
+      opacity $crossfade-duration linear,
+      visibility 0s;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        grid-template-rows $expand-duration $ease-emphasized,
+        opacity $text-in-duration $ease-decelerate $text-in-delay,
+        visibility 0s;
+    }
+  }
+
+  &__collapsible-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  // Shows on the rail only, between the sections and the favorites.
+  &__divider {
+    flex-shrink: 0;
+    height: 1px;
+    margin: 0 4px;
+    background-color: globals.$border-color;
+    opacity: 0;
+    transition: opacity $crossfade-duration linear;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 80ms $ease-accelerate;
+    }
+  }
+
+  &__library {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    margin-top: $sidebar-padding;
+
+    .text-field-container {
+      flex: none;
+    }
+  }
+
+  &__library-top {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    width: $content-width;
+    padding: globals.$spacing-unit 0 2px;
+  }
+
+  &__library-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: globals.$spacing-unit;
+    padding: 0 10px 0 14px;
+  }
+
+  &__library-title {
+    margin: 0;
+    color: globals.$subtle-color;
+    font-size: globals.$tiny-font-size;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  &__library-open {
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+    text-decoration: none;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__library-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin-right: -6px;
+    padding: 6px 6px 0 0;
+  }
+
+  &__library-empty {
+    margin: 0;
+    padding: 4px 10px 4px 14px;
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+
+    a {
+      color: globals.$body-color;
+    }
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__group-title {
+    margin: 0;
+    padding: 4px 10px 4px 14px;
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  &__group &__menu-item-button,
+  &__game-list &__menu-item-button {
+    min-height: 32px;
+    padding-left: 14px;
+    font-size: globals.$hint-font-size;
+  }
+
+  &__game-list {
+    position: relative;
+    flex: 1;
+    min-height: 120px;
+    overflow: hidden;
+  }
+
+  &__game-list-scroll {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+  }
+
+  &__game-list-empty {
+    margin: 0;
+    padding: 12px 10px 12px 14px;
+    font-size: globals.$small-font-size;
+    color: globals.$subtle-color;
+  }
+
+  &__game-icon {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    border-radius: 4px;
+    object-fit: contain;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    display: block;
+  }
+
+  &__game-icon-container {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    flex-shrink: 0;
+  }
+
+  // Favorites grow a little on the rail, where they are the only content.
+  &__group &__game-icon-container {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform $expand-duration $ease-emphasized;
+    }
+  }
+
+  &__game-favorite-icon {
+    flex-shrink: 0;
+    color: globals.$body-color;
+    opacity: 0.85;
+  }
+
+  &__game-badge {
+    flex-shrink: 0;
+    padding: 1px 5px;
+    border: 1px solid rgba(34, 197, 94, 0.5);
+    border-radius: 6px;
+    background-color: rgba(34, 197, 94, 0.15);
+    color: rgb(187, 247, 208);
+    font-size: globals.$tiny-font-size;
+    font-weight: 600;
+  }
+
+  &__game-list-skeleton {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  &__game-skeleton {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    height: 34px;
+    padding: 0 10px 0 14px;
+  }
+
+  &__game-skeleton-icon {
+    display: flex;
+    flex-shrink: 0;
+    line-height: 0;
+  }
+
+  &__game-skeleton-title {
+    flex: 1;
+    min-width: 0;
+    line-height: 0;
+  }
+
+  &__footer {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    padding-top: globals.$spacing-unit;
+  }
+
+  &__settings {
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 0 0 6px 6px;
+    padding-top: 1px;
+  }
+
+  &__desktop-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: $content-width;
+    margin-bottom: globals.$spacing-unit;
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    background-color: #151517;
+  }
+
+  &__desktop-card-dismiss {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    padding: 6px;
+    border-radius: 6px;
+    color: globals.$subtle-color;
+    cursor: pointer;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+  }
+
+  &__desktop-card-title {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    padding-right: 20px;
+    color: globals.$muted-color;
+    font-size: globals.$hint-font-size;
+    font-weight: 500;
+  }
+
+  &__desktop-card-body {
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+    line-height: 17px;
+  }
+
+  &__desktop-card-link {
+    color: globals.$muted-color;
+    font-size: globals.$small-font-size;
+    font-weight: 500;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+// The rail: icons only, labels as tooltips, favorites as icons. Text fades
+// out before the edge moves in; folded blocks collapse with the edge.
+@mixin rail {
+  width: $rail-width;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition-duration: $collapse-duration;
+  }
+
+  .sidebar__menu-item-button-label,
+  .sidebar__label,
+  .sidebar__game-badge,
+  .sidebar__game-favorite-icon {
+    opacity: 0;
+    visibility: hidden;
+    text-overflow: clip;
+    transition:
+      opacity $crossfade-duration linear,
+      visibility 0s linear $crossfade-duration;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateX(-4px);
+      transition:
+        opacity $text-out-duration $ease-accelerate,
+        transform $text-out-duration $ease-accelerate,
+        visibility 0s linear $text-out-duration;
+    }
+  }
+
+  .sidebar__collapsible {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity $crossfade-duration linear,
+      visibility 0s linear $crossfade-duration;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        grid-template-rows $collapse-duration $ease-emphasized,
+        opacity $text-out-duration $ease-accelerate,
+        visibility 0s linear $text-out-duration;
+    }
+  }
+
+  .sidebar__divider {
+    opacity: 1;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 160ms $ease-decelerate 80ms;
+    }
+  }
+
+  // A scrollbar would push the rail's rows off its center line.
+  .sidebar__library-scroll {
+    scrollbar-width: none;
+  }
+
+  .sidebar__group .sidebar__game-icon-container {
+    transform: scale(1.2);
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition-duration: $collapse-duration;
+    }
+  }
+}
+
+:root[data-sidebar="rail"] .sidebar:not(.sidebar--overlay) {
+  @include rail;
+}
+
+@media (max-width: 1099px) {
+  // A closing overlay keeps its place over the page while it folds back.
+  .sidebar:not(.sidebar--overlay),
+  .sidebar--overlay-closing {
+    @include rail;
+  }
+
+  // Opened from the header toggle: the full sidebar over the page.
+  .sidebar--overlay {
+    position: fixed;
+    top: var(--app-header-height);
+    left: 0;
+    z-index: calc(globals.$title-bar-z-index + 1);
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .sidebar--overlay-closing {
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0);
+  }
+
+  // Keeps the page from shifting while the overlay covers the rail.
+  .sidebar--overlay + .container {
+    margin-left: $rail-width;
+  }
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: var(--app-header-height) 0 0;
+  z-index: globals.$title-bar-z-index;
+  background-color: rgba(0, 0, 0, 0.45);
+  animation: sidebar-backdrop-in 200ms $ease-decelerate;
+  transition: opacity $collapse-duration $ease-accelerate;
+
+  &--closing {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@keyframes sidebar-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+// Phones use the bottom tab bar.
+@media (max-width: 719px) {
+  .sidebar,
+  .sidebar-backdrop {
+    display: none;
+  }
+}

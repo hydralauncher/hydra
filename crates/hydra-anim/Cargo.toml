@@ -1,0 +1,10 @@
+[package]
+name = "hydra-anim"
+description = "Animated image frames (GIF, animated WebP, APNG): read from the file and scaled; built optimized in dev builds too"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+image.workspace = true
