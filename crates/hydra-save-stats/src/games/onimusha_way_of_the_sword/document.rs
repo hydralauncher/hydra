@@ -7,11 +7,14 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
 use super::names;
 
 /// Internal enum names (`PLSKILL_00`, `ACHIEVEMENT_015`, `STAGE100_03`).
+#[cfg(feature = "schemas")]
 const NAME: &str = r"^[A-Za-z0-9_]{1,64}$";
 /// English names (`Get Stuffed`).
+#[cfg(feature = "schemas")]
 const LABEL: &str = r"^[A-Za-z0-9 &.,:'()+\-/!?]{1,64}$";
 
 // ----------------------------------------------------------------- bounds --
@@ -25,8 +28,10 @@ pub const MAX_FILES_PER_SET: usize = 64;
 /// Characters of a file's relative path (Windows `MAX_PATH`).
 pub const MAX_PATH_CHARS: usize = 260;
 /// Highest number in a save file name: `data###Slot.bin` has three digits.
+#[cfg(feature = "schemas")]
 pub const MAX_FILE_NUMBER: i32 = 999;
 /// Sanity bound of a file's slice counts; a real save has 45.
+#[cfg(feature = "schemas")]
 pub const MAX_SLICES: u32 = 4096;
 /// `_UserSaveData` entries counted.
 pub const MAX_SLOT_ENTRIES: usize = 256;
@@ -54,6 +59,7 @@ pub const MAX_ITEMS: usize = 512;
 /// `_Amulets` entries kept.
 pub const MAX_CHARMS: usize = 256;
 /// Lion Dog names kept (the game has `names::LION_DOGS_TOTAL`).
+#[cfg(feature = "schemas")]
 pub const MAX_LION_DOGS: usize = 64;
 /// Load-screen text parts longer than this are dropped.
 pub const MAX_TEXT_CHARS: usize = 128;

@@ -5,6 +5,7 @@
 use serde::Serialize;
 
 /// 2100-01-01: no real save is newer.
+#[cfg(feature = "schemas")]
 const MAX_MS: i64 = 4_102_444_800_000;
 
 #[derive(Debug, Clone, Serialize)]

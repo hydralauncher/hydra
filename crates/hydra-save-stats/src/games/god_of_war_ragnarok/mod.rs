@@ -69,6 +69,7 @@ const SAVE_PREFIX: &str = "GOWRSAVE";
 /// Longest save number, in digits.
 const MAX_NUMBER_DIGITS: usize = 4;
 /// The highest save number of [`MAX_NUMBER_DIGITS`] digits.
+#[cfg(feature = "schemas")]
 const MAX_SAVE_NUMBER: u32 = 10_u32.pow(MAX_NUMBER_DIGITS as u32) - 1;
 
 /// The file header and the record header; the state stream starts here.
@@ -195,10 +196,13 @@ const MAX_TIME: u64 = 4_102_444_800;
 /// Milliseconds per second, for `saved_at_ms`.
 const MS_PER_SECOND: i64 = 1000;
 /// [`MIN_TIME`] in milliseconds, the schema's lower bound of `saved_at_ms`.
+#[cfg(feature = "schemas")]
 const MIN_TIME_MS: i64 = MIN_TIME as i64 * MS_PER_SECOND;
 /// [`MAX_TIME`] in milliseconds, the schema's upper bound of `saved_at_ms`.
+#[cfg(feature = "schemas")]
 const MAX_TIME_MS: i64 = MAX_TIME as i64 * MS_PER_SECOND;
 /// Longest title: the field less its closing NUL.
+#[cfg(feature = "schemas")]
 const MAX_TITLE_CHARS: usize = santa_monica::TITLE_BYTES - 1;
 
 // Attribute rows (u64 name hashes).
@@ -242,6 +246,7 @@ const UPGRADE_LEVELS: usize = 5;
 const MAX_UPGRADE_LEVEL: u32 = UPGRADE_LEVELS as u32;
 /// Iðunn Apples, and Horns of Blood Mead, in the game: the cost of every
 /// level, 15 of each.
+#[cfg(feature = "schemas")]
 const UPGRADE_ITEMS: u32 = levels_cost(MAX_UPGRADE_LEVEL);
 
 // Journal counters of the favors, with their totals.

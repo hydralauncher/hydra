@@ -4,10 +4,11 @@
 use serde::Serialize;
 
 use super::tables::{
-    CaseSize, Category, Chapter, Character, ClearMode, Costume, Difficulty, MAX_CASE_COLUMNS,
-    MAX_CASE_ROWS, MercenariesCharacter, MercenariesStage, PartnerCostume, SaveKind, Scenario,
-    ShootingGame, Unlock,
+    CaseSize, Category, Chapter, Character, ClearMode, Costume, Difficulty, MercenariesCharacter,
+    MercenariesStage, PartnerCostume, SaveKind, Scenario, ShootingGame, Unlock,
 };
+#[cfg(feature = "schemas")]
+use super::tables::{MAX_CASE_COLUMNS, MAX_CASE_ROWS};
 
 #[derive(Debug, Default, Serialize)]
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]

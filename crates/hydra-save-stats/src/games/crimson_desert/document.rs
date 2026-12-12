@@ -5,8 +5,11 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
 use super::container::{VERSION_1, VERSION_2};
+#[cfg(feature = "schemas")]
 use super::reflect::MAX_BLOCKS;
+#[cfg(feature = "schemas")]
 use super::tables::{LAST_CHAPTER, MAIN_QUEST_COUNT};
 
 /// Save folders (Steam accounts) read per snapshot.
@@ -14,6 +17,7 @@ pub const MAX_ACCOUNTS: usize = 16;
 /// Slot folders listed per snapshot.
 pub const MAX_SLOTS: usize = 256;
 /// The highest slot number a folder name holds (four digits).
+#[cfg(feature = "schemas")]
 pub const MAX_SLOT: u32 = 9999;
 /// Lobby save times kept, Unix-style seconds: 2025-01-01 up to 2100-01-01.
 pub const MIN_SAVED_AT: i64 = 1_735_689_600;
@@ -28,9 +32,11 @@ pub const MAX_COPPER: u64 = 1_000_000_000_000;
 /// Gold bars, the same way.
 pub const MAX_GOLD_BARS: u64 = 1_000_000_000;
 /// Skill points earned or unspent.
+#[cfg(feature = "schemas")]
 pub const MAX_SKILL_POINTS: u32 = 100_000;
 /// The highest skill-point owner type kept, and so the most characters.
 pub const MAX_OWNER: u8 = 7;
+#[cfg(feature = "schemas")]
 pub const MAX_CHARACTERS: usize = MAX_OWNER as usize + 1;
 /// Skill nodes learned per character.
 pub const MAX_SKILL_NODES: u32 = 10_000;

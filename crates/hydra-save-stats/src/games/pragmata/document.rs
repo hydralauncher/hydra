@@ -7,8 +7,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 /// Internal id names (`It00025`, `chp_m020`, `ST1Cleared`).
+#[cfg(feature = "schemas")]
 const NAME: &str = r"^[A-Za-z0-9_]{1,64}$";
 /// English names (`Upgrade Components`).
+#[cfg(feature = "schemas")]
 const LABEL: &str = r"^[A-Za-z0-9 &.,:'()+\-/!?]{1,64}$";
 
 #[derive(Debug, Clone, Default, Serialize)]

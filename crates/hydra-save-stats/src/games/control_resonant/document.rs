@@ -7,8 +7,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 /// Internal names (`zone_downtown`, `perfect_dodge`, `common_material_a`).
+#[cfg(feature = "schemas")]
 pub const NAME: &str = r"^[a-z0-9_]{1,64}$";
 /// English item names from the public table (`Corrupted Element`).
+#[cfg(feature = "schemas")]
 pub const LABEL: &str = r"^[A-Za-z ]{1,40}$";
 
 #[derive(Debug, Clone, Serialize)]

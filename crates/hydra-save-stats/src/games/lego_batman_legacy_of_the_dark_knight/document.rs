@@ -9,6 +9,7 @@
 use serde::Serialize;
 
 /// Tags and tag segments: `Story.06.01C`, `BoyWonder`.
+#[cfg(feature = "schemas")]
 const ID: &str = r"^[A-Za-z0-9_.\-]{1,128}$";
 /// Longest id `ID` takes, in bytes.
 pub const MAX_ID_LEN: usize = 128;
@@ -19,10 +20,12 @@ pub const MAX_DIFFICULTY_LEN: usize = 32;
 /// the game has 4 per account.
 pub const MAX_SLOTS: usize = 16;
 /// Sanity bound of a slot's `n` (two digits); the game uses 0 to 3.
+#[cfg(feature = "schemas")]
 pub const MAX_SLOT_INDEX: u32 = 99;
 /// Sanity bound of the play time: 100,000 hours, in seconds.
 pub const MAX_PLAYTIME_SECONDS: u64 = 360_000_000;
 /// Completion is a percent.
+#[cfg(feature = "schemas")]
 pub const MAX_PERCENT: f64 = 100.0;
 /// Sanity bound of the studs held.
 pub const MAX_STUDS: u64 = 1_000_000_000_000;

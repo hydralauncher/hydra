@@ -142,12 +142,15 @@ const MIN_TIME: u64 = 946_684_800;
 /// End of the save times accepted, in Unix seconds: 2100-01-01.
 const MAX_TIME: u64 = 4_102_444_800;
 /// Longest title: the field less its closing NUL.
+#[cfg(feature = "schemas")]
 const MAX_TITLE_CHARS: usize = santa_monica::TITLE_BYTES - 1;
 /// Milliseconds per second, for `saved_at_ms`.
 const MS_PER_SECOND: i64 = 1000;
 /// [`MIN_TIME`] in milliseconds, the schema's lower bound of `saved_at_ms`.
+#[cfg(feature = "schemas")]
 const MIN_TIME_MS: i64 = MIN_TIME as i64 * MS_PER_SECOND;
 /// [`MAX_TIME`] in milliseconds, the schema's upper bound of `saved_at_ms`.
+#[cfg(feature = "schemas")]
 const MAX_TIME_MS: i64 = MAX_TIME as i64 * MS_PER_SECOND;
 
 // Iðunn Apples and Horns of Blood Mead: attribute ids, whose game names

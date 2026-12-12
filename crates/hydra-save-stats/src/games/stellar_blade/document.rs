@@ -7,8 +7,10 @@
 use serde::Serialize;
 
 /// Ids and aliases: game row names such as `Quest_Epic_02` or `BS_Green_Suit`.
+#[cfg(feature = "schemas")]
 const ID: &str = r"^[A-Za-z0-9_.\-]{1,128}$";
 /// Latest `FDateTime` we accept, in Unix milliseconds (year 2100).
+#[cfg(feature = "schemas")]
 const MAX_MS: i64 = 4_102_444_800_000;
 
 /// A game alias with its English name.

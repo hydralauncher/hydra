@@ -3,26 +3,34 @@
 
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
 use super::{MAX_BOSSES, MAX_SLOTS};
 
 /// The latest date a JavaScript `Date` holds, in Unix milliseconds.
+#[cfg(feature = "schemas")]
 const MAX_DATE_MS: i64 = 8_640_000_000_000_000;
 /// Play times are clamped to `u32::MAX` seconds.
 pub(super) const MAX_SECONDS: u64 = u32::MAX as u64;
 /// Counters are Unreal `int32` values.
+#[cfg(feature = "schemas")]
 const MAX_COUNT: u32 = i32::MAX as u32;
 /// Chapter numbers have at most two digits.
+#[cfg(feature = "schemas")]
 const MAX_CHAPTER: u32 = 99;
 /// Bound on a shrine upgrade level (the game's go up to 6).
+#[cfg(feature = "schemas")]
 const MAX_UPGRADE_LEVEL: u32 = 255;
 /// Bound on omamori held and on a record's counts; the readers clamp to it
 /// so an edited save still gives a document the schema accepts.
 pub(super) const MAX_PROGRESS: u32 = 4096;
 /// Bound on values the GVAS reader skipped.
+#[cfg(feature = "schemas")]
 const MAX_UNKNOWN_VALUES: u32 = 1_000_000;
 /// Bound on bytes after the save object (64 MiB).
+#[cfg(feature = "schemas")]
 const MAX_TRAILING_BYTES: u64 = 64 * 1024 * 1024;
 /// Bound on the nested lists read from one save (4 are read).
+#[cfg(feature = "schemas")]
 const MAX_NESTED_LISTS: u32 = 16;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

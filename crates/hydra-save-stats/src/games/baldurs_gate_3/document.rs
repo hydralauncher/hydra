@@ -3,13 +3,18 @@
 
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
 const UUID: &str = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 /// Script and level ids: letters, digits and underscores.
+#[cfg(feature = "schemas")]
 const SCRIPT_ID: &str = r"^[A-Za-z0-9_]+$";
+#[cfg(feature = "schemas")]
 const SNAKE: &str = r"^[a-z0-9_]+$";
 /// Display names: any text without control characters.
+#[cfg(feature = "schemas")]
 const DISPLAY_NAME: &str = r"^[^\x00-\x1F]+$";
 /// Template names: ids, a few with spaces, dots or dashes.
+#[cfg(feature = "schemas")]
 const TEMPLATE_NAME: &str = r"^[A-Za-z0-9_ .\-]+$";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

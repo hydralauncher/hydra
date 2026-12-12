@@ -13,6 +13,7 @@ use serde::Serialize;
 
 /// Internal names: save points, weapons, memos (`End_Bliss_Nathan_Note_NG+`),
 /// achievements. The 64 is `super::MAX_NAME_BYTES`.
+#[cfg(feature = "schemas")]
 const NAME: &str = r"^[A-Za-z0-9_+.\-]{1,64}$";
 
 // ----------------------------------------------------------------- bounds --
@@ -23,17 +24,21 @@ pub const MAX_SAVE_SETS: usize = 16;
 /// Slots per save set. The game numbers slots 0 to 12 on real saves.
 pub const MAX_SLOTS: usize = 64;
 /// Highest slot number: the file name's number has at most three digits.
+#[cfg(feature = "schemas")]
 pub const MAX_SLOT_NUMBER: u32 = 999;
 /// Files listed per save set: up to `MAX_SLOTS` slots and the two
 /// account-wide files, with room to spare.
+#[cfg(feature = "schemas")]
 pub const MAX_FILES_LISTED: usize = 80;
 /// Longest masked relative path, in characters (Windows `MAX_PATH`).
+#[cfg(feature = "schemas")]
 pub const MAX_PATH_LEN: usize = 260;
 /// Play time cap, in seconds (10,000 hours).
 pub const MAX_PLAY_TIME_SECONDS: u64 = 36_000_000;
 /// Playthrough records kept from `PersistentData.sav`.
 pub const MAX_PLAYTHROUGHS: usize = 64;
 /// Highest index into `progress.playthroughs`.
+#[cfg(feature = "schemas")]
 pub const MAX_PLAYTHROUGH_INDEX: u32 = MAX_PLAYTHROUGHS as u32 - 1;
 /// Deaths per playthrough.
 pub const MAX_DEATHS: u32 = 1_000_000;

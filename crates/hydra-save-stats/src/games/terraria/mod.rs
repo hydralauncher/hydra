@@ -148,6 +148,7 @@ pub struct Item {
 }
 
 /// Every `Item.kind` value.
+#[cfg(feature = "schemas")]
 const SLOT_KINDS: [&str; 26] = [
     "hotbar",
     "main",

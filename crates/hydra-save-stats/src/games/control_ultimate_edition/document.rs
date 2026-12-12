@@ -8,6 +8,7 @@ use serde::Serialize;
 
 /// The sector names files and Control Points use (`hub`, `maintenance`,
 /// `awe`...), lowercased.
+#[cfg(feature = "schemas")]
 pub const SECTOR: &str = r"^[a-z0-9_]{1,32}$";
 
 #[derive(Debug, Clone, Serialize)]

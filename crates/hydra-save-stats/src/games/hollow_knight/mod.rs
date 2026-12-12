@@ -80,10 +80,15 @@ const MAX_LIST: usize = 1024;
 /// Caps the `sceneData` entries walked (real saves hold a few thousand).
 const MAX_SCENE_ITEMS: usize = 50_000;
 
+#[cfg(feature = "schemas")]
 const SCENE_RE: &str = r"^[A-Za-z0-9_]{1,64}$";
+#[cfg(feature = "schemas")]
 const LABEL_RE: &str = r"^[A-Za-z0-9_ ().'&-]{1,64}$";
+#[cfg(feature = "schemas")]
 const KEY_RE: &str = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$";
+#[cfg(feature = "schemas")]
 const VERSION_RE: &str = r"^[0-9]{1,5}(\.[0-9]{1,6}){1,4}$";
+#[cfg(feature = "schemas")]
 const ZONE_RE: &str = r"^[a-z0-9_]{1,32}$";
 
 // ---------------------------------------------------------------------------

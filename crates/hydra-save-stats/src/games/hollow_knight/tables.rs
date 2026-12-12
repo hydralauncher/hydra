@@ -106,6 +106,7 @@ pub const CHARMS: [&str; 40] = [
 ];
 
 /// Every charm form the document can name.
+#[cfg(feature = "schemas")]
 pub const CHARM_FORMS: [&str; 46] = [
     "gathering_swarm",
     "wayward_compass",
@@ -347,6 +348,7 @@ pub const JOURNAL: &[JournalEntry] = &[
 ];
 
 /// Journal ids the document can name.
+#[cfg(feature = "schemas")]
 pub const JOURNAL_IDS: [&str; 169] = {
     let mut ids = [""; 169];
     let mut i = 0;
@@ -406,6 +408,7 @@ pub const STATUES: [(&str, &str); 45] = [
     ("Zote", "zote"),
 ];
 
+#[cfg(feature = "schemas")]
 pub const STATUE_IDS: [&str; 45] = {
     let mut ids = [""; 45];
     let mut i = 0;
@@ -466,6 +469,7 @@ pub const BOSSES: [(&str, &str); 37] = [
     ("pure_vessel", "killedHollowKnightPrime"),
 ];
 
+#[cfg(feature = "schemas")]
 pub const BOSS_IDS: [&str; 37] = {
     let mut ids = [""; 37];
     let mut i = 0;
@@ -531,6 +535,7 @@ pub const DREAM_WARRIORS: [(&str, &str, &str, &str, &str); 7] = [
     ),
 ];
 
+#[cfg(feature = "schemas")]
 pub const DREAM_WARRIOR_IDS: [&str; 7] = [
     "xero", "gorb", "elder_hu", "marmu", "no_eyes", "markoth", "galien",
 ];
@@ -655,6 +660,7 @@ pub const KEY_ITEMS: [(&str, &str); 24] = [
     ("collectors_map", "hasPinGrub"),
 ];
 
+#[cfg(feature = "schemas")]
 pub const KEY_ITEM_IDS: [&str; 24] = {
     let mut ids = [""; 24];
     let mut i = 0;
@@ -680,6 +686,7 @@ pub const SEER_REWARDS: [(&str, &str); 10] = [
     ("ascension", "dreamReward9"),
 ];
 
+#[cfg(feature = "schemas")]
 pub const SEER_REWARD_IDS: [&str; 10] = {
     let mut ids = [""; 10];
     let mut i = 0;
@@ -2059,6 +2066,7 @@ pub const COLLECTIBLES: [Collectible; 202] = [
     ),
 ];
 
+#[cfg(feature = "schemas")]
 pub const COLLECTIBLE_IDS: [&str; 202] = {
     let mut ids = [""; 202];
     let mut i = 0;

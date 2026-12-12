@@ -8,6 +8,7 @@ use serde::Serialize;
 /// Sanity cap on money totals in cents ($100 billion). The game clamps money
 /// only at `float.MaxValue`; the Magnate achievement is at $10 million net
 /// worth, so this sits four orders of magnitude above anything earned in play.
+#[cfg(feature = "schemas")]
 pub const MAX_MONEY_CENTS: i64 = 10_000_000_000_000;
 
 #[derive(Debug, Serialize)]

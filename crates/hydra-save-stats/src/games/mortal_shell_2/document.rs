@@ -11,10 +11,12 @@
 
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
 use super::tables;
 
 /// Tags, classes and UniqueIDs: `CharacterId.Player.Shell.Tiel`,
 /// `ID_Support_GoldBoost_C`.
+#[cfg(feature = "schemas")]
 const ID: &str = r"^[A-Za-z0-9_.\-]{1,128}$";
 
 // ---------------------------------------------------------------------------
@@ -31,6 +33,7 @@ pub const MAX_SLOTS: usize = 24;
 /// Characters of a slot's relative path.
 pub const MAX_PATH_CHARS: usize = 512;
 /// Highest slot (`n`) or backup (`k`) number in a file name: two digits.
+#[cfg(feature = "schemas")]
 pub const MAX_FILE_INDEX: u32 = 99;
 /// Characters of the build branch kept.
 pub const MAX_BRANCH_CHARS: usize = 64;
@@ -81,6 +84,7 @@ pub const MAX_BUILD_SOCKETS: usize = 8;
 /// Sockets read in the support build.
 pub const MAX_SUPPORT_SOCKETS: usize = 16;
 /// Highest socket position, from 0: the support build has the most sockets.
+#[cfg(feature = "schemas")]
 pub const MAX_SOCKET_SLOT: usize = MAX_SUPPORT_SOCKETS - 1;
 /// Save objects read in one file; real files have up to about 5,600.
 pub const MAX_OBJECTS: u32 = 65_536;

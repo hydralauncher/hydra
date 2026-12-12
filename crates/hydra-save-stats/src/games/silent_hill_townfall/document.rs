@@ -3,29 +3,38 @@
 
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
 use super::{CHARACTERS, MAX_KILL_TYPES, MAX_SAVES, missions::MISSIONS};
 
 /// The latest date a JavaScript `Date` holds, in Unix milliseconds.
+#[cfg(feature = "schemas")]
 const MAX_DATE_MS: i64 = 8_640_000_000_000_000;
 /// Play times, durations and distances are clamped to `u32::MAX` whole
 /// units.
 pub(super) const MAX_AMOUNT: u64 = u32::MAX as u64;
 /// Counters are Unreal `int32` values.
+#[cfg(feature = "schemas")]
 const MAX_COUNT: u32 = i32::MAX as u32;
 /// Story missions in the game.
+#[cfg(feature = "schemas")]
 const MISSION_COUNT: usize = MISSIONS.len();
 /// Bound on a mission id.
+#[cfg(feature = "schemas")]
 const MAX_MISSION_ID: u32 = 100_000;
 /// Bound on a mission name's length.
+#[cfg(feature = "schemas")]
 const MAX_MISSION_NAME_LEN: usize = 64;
 /// Kill-by-type entries at most: `MAX_KILL_TYPES` per character.
+#[cfg(feature = "schemas")]
 const MAX_KILLS_BY_TYPE: usize = CHARACTERS.len() * MAX_KILL_TYPES as usize;
 /// Bound on a collectible count; the reader clamps to it so an edited save
 /// still gives a document the schema accepts.
 pub(super) const MAX_PROGRESS: u32 = 4096;
 /// Bound on values the GVAS reader skipped.
+#[cfg(feature = "schemas")]
 const MAX_UNKNOWN_VALUES: u32 = 1_000_000;
 /// Bound on bytes after the save object (64 MiB).
+#[cfg(feature = "schemas")]
 const MAX_TRAILING_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 /// Ten years: a sanity cap for any stored duration.
+#[cfg(feature = "schemas")]
 pub const MAX_SECONDS: u64 = 315_360_000;
 /// 2019-01-01T00:00:00Z, the month the game came out.
 pub const MIN_UNIX_MS: i64 = 1_546_300_800_000;

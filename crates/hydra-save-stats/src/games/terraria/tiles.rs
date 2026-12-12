@@ -14,6 +14,7 @@ use super::net;
 /// The game's tile arrays hold at most 8400 x 2400 cells.
 const MAX_WIDTH: usize = 8400;
 const MAX_HEIGHT: usize = 2400;
+#[cfg(feature = "schemas")]
 const MAX_CELLS: u32 = 8400 * 2400;
 
 /// `TileID.Sets.HallowCountCollection`, `CorruptCountCollection` and `CrimsonCountCollection`.

@@ -7,26 +7,37 @@
 use serde::Serialize;
 
 use super::tables::{
-    Campaign, CasePerk, CaseSize, Chapter, ClearRank, Difficulty, ItemCategory, MAX_CASE_COLUMNS,
-    MAX_CASE_ROWS, MercenariesCharacter, MercenariesRank, MercenariesStage,
+    Campaign, CasePerk, CaseSize, Chapter, ClearRank, Difficulty, ItemCategory,
+    MercenariesCharacter, MercenariesRank, MercenariesStage,
 };
+#[cfg(feature = "schemas")]
+use super::tables::{MAX_CASE_COLUMNS, MAX_CASE_ROWS};
 
 /// 999:59:59, the game's cap on a run's clock (RE4CabbyCodes `kPlayTimeMax`).
+#[cfg(feature = "schemas")]
 const MAX_RUN_SECONDS: u64 = 999 * 3600 + 59 * 60 + 59;
+#[cfg(feature = "schemas")]
 const MAX_RUN_MS: u64 = MAX_RUN_SECONDS * 1000 + 999;
 /// 9999:59:59, the most the results screen shows for the profile's total
 /// play time.
+#[cfg(feature = "schemas")]
 const MAX_PROFILE_SECONDS: u64 = 9999 * 3600 + 59 * 60 + 59;
+#[cfg(feature = "schemas")]
 const MAX_PROFILE_MS: u64 = MAX_PROFILE_SECONDS * 1000 + 999;
 /// `ChainsawSaveDataDefinition.SAVE_COUNT_MAX`.
+#[cfg(feature = "schemas")]
 const MAX_SAVES: u32 = 99_999;
 /// What one chapter's results hold (`GameStatsDefinition`): 9,999 kills,
 /// deaths and hits taken, 999,999 shots.
+#[cfg(feature = "schemas")]
 const MAX_CHAPTER_COUNT: u32 = 9_999;
+#[cfg(feature = "schemas")]
 const MAX_CHAPTER_SHOTS: u32 = 999_999;
 /// No cap found for grapple uses; a sanity bound per chapter.
+#[cfg(feature = "schemas")]
 const MAX_CHAPTER_HOOK_SHOTS: u32 = 99_999;
 /// A run's totals add up at most 16 finished chapters and the current one.
+#[cfg(feature = "schemas")]
 const RUN_CHAPTERS: u32 = 17;
 
 #[derive(Debug, Default, Serialize)]

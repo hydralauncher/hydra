@@ -14,8 +14,6 @@
 //! A parser runs on the calling thread only and starts no threads, so it runs
 //! at whatever priority the caller set.
 
-#![cfg_attr(not(feature = "schemas"), allow(dead_code, unused_imports))]
-
 pub mod bytes;
 mod formats;
 mod games;

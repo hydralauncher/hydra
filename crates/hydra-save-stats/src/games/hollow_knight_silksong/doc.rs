@@ -4,13 +4,19 @@
 use serde::Serialize;
 
 /// A raw save id (scene name, tool id, quest id, flag name).
+#[cfg(feature = "schemas")]
 const ID: &str = r"^[A-Za-z0-9_ ()&'.,-]{1,64}$";
 /// A playerData field name.
+#[cfg(feature = "schemas")]
 const FIELD: &str = r"^[A-Za-z][A-Za-z0-9_]{0,63}$";
+#[cfg(feature = "schemas")]
 const SNAKE: &str = r"^[a-z0-9_]{1,48}$";
 /// A display name the game shows (area, character, map).
+#[cfg(feature = "schemas")]
 const NAME: &str = r"^[A-Za-z0-9' &-]{1,48}$";
+#[cfg(feature = "schemas")]
 const DATE: &str = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
+#[cfg(feature = "schemas")]
 const VERSION: &str = r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,6}$";
 
 #[derive(Debug, Serialize)]

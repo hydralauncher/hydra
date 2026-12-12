@@ -7,15 +7,20 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 /// Read-only regex for internal enum names (`cp_A000`, `ID0010`, `it10_02_000`).
+#[cfg(feature = "schemas")]
 const NAME: &str = r"^[A-Za-z0-9_]{1,64}$";
 /// English item and character names (`Body Armor Lv.II`, `S&S M232`).
+#[cfg(feature = "schemas")]
 const LABEL: &str = r"^[A-Za-z0-9 &.,:'()+\-/!?#★]{1,64}$";
 /// `SocketA` to `SocketZ`: where a part fits on a weapon.
+#[cfg(feature = "schemas")]
 const SOCKET: &str = r"^Socket[A-Z]$";
 /// The largest case grid: Leon's case after its one upgrade, 13 columns by
 /// 8 rows (Game8, "Case Upgrade (8x13)"). It bounds every hand board: Grace's
 /// layout is not published, but she holds at most 16 cells.
+#[cfg(feature = "schemas")]
 const MAX_CASE_COLUMN: i32 = 12;
+#[cfg(feature = "schemas")]
 const MAX_CASE_ROW: i32 = 7;
 
 #[derive(Debug, Clone, Default, Serialize)]
