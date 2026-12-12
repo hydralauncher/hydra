@@ -718,6 +718,7 @@ impl ProfilePage {
         let (photo, loaded) = self.draft_photo();
         let selected = self.selected_frame();
         let loading = self.edit.owned.loading && self.edit.owned.frames.is_empty();
+        let locked = self.edit.saving;
         if loading && !crate::components::gamification::reduced_motion() {
             window.request_animation_frame();
         }
@@ -729,6 +730,7 @@ impl ProfilePage {
                 false,
             )
             .selected(selected.is_none())
+            .disabled(locked)
             .on_click(cx.listener(|page, _, _, cx| {
                 page.edit.frame = Some(None);
                 cx.notify();
@@ -754,6 +756,7 @@ impl ProfilePage {
                     false,
                 )
                 .selected(selected.as_deref() == Some(frame.key.as_str()))
+                .disabled(locked)
                 .on_click(cx.listener(move |page, _, _, cx| {
                     page.edit.frame = Some(Some(key.clone()));
                     cx.notify();
@@ -770,10 +773,8 @@ impl ProfilePage {
                     false,
                 )
                 .hint(Some(tr("user_profile.see_in_shop_hint")))
+                .disabled(locked)
                 .on_click(cx.listener(|page, _, _, cx| {
-                    if page.edit.saving {
-                        return;
-                    }
                     page.close_edit(cx);
                     crate::shell::navigate("/shop", cx);
                 }))
