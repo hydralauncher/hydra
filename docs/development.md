@@ -136,7 +136,7 @@ Optional environment:
 ## Releasing
 
 The **Release** workflow (`.github/workflows/release.yml`, run by hand)
-ships the version in `Cargo.toml` (`[workspace.metadata.hydra]`): bump it in
+ships the version in `VERSION`: bump it in
 a pull request first. It builds the shipping packages, uploads them to the
 builds bucket under `neo/releases/<version>/`, signs the manifest
 (`tools/release/manifest.py`) and creates the GitHub release `v<version>`.
@@ -192,7 +192,8 @@ update reports off.
 ## Layout
 
 ```
-Cargo.toml                    workspace (shared dependency versions, the app version)
+Cargo.toml                    workspace (shared dependency versions, profiles)
+VERSION                       the app version (read by hydra-core, hydra-gpui, tools/package)
 crates/hydra-gpui/            the app (binary `hydra`)
   src/main.rs                 startup, windows, arguments
   src/shell.rs                the main window: title bar, sidebar, routes, layers

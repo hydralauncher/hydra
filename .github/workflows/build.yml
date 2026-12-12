@@ -191,15 +191,9 @@ jobs:
         id: deps
         uses: ./.github/actions/windows-deps
 
-      # .cargo/config.toml from .github/cargo/: rust-lld, and for per-commit
-      # packages hydra-gpui at opt-level 1. Before rust-cache, whose key
-      # includes the file.
       - name: Cargo settings
-        run: |
-          New-Item -ItemType Directory -Force .cargo | Out-Null
-          $files = @(".github/cargo/windows.toml")
-          if ("${{ inputs.full-release }}" -ne "true") { $files += ".github/cargo/per-commit.toml" }
-          Get-Content $files | Set-Content -Encoding utf8 .cargo/config.toml
+        if: ${{ !inputs.full-release }}
+        run: Add-Content -Encoding utf8 .cargo/config.toml ("`n" + (Get-Content -Raw .github/cargo/per-commit.toml))
 
       # the release build's cache (the lint job's clippy only checks), saved by
       # main's builds only; pull requests restore it
@@ -310,7 +304,7 @@ jobs:
       # before rust-cache, whose key includes the file
       - name: Cargo settings
         if: ${{ !inputs.full-release }}
-        run: mkdir -p .cargo && cp .github/cargo/per-commit.toml .cargo/config.toml
+        run: printf '\n' >> .cargo/config.toml && cat .github/cargo/per-commit.toml >> .cargo/config.toml
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
