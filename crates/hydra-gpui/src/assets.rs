@@ -104,6 +104,14 @@ pub fn icon(name: &str) -> SharedString {
     SharedString::from(format!("icons/{name}.svg"))
 }
 
+pub fn octicon(name: &str) -> Option<&'static str> {
+    let path = format!("icons/octicons/{name}.svg");
+    EMBEDDED
+        .iter()
+        .find(|(n, _)| *n == path)
+        .map(|(n, _)| &n["icons/".len()..n.len() - ".svg".len()])
+}
+
 /// Raw bytes of an embedded asset (`images/flags/br.svg`).
 pub fn bytes(path: &str) -> Option<&'static [u8]> {
     EMBEDDED.iter().find(|(n, _)| *n == path).map(|(_, b)| *b)
