@@ -8,9 +8,6 @@ const KEYS: &[&str] = &[
     "MAIN_VITE_API_URL",
     "MAIN_VITE_AUTH_URL",
     "MAIN_VITE_CHECKOUT_URL",
-    // analytics; without both, nothing is sent
-    "HYDRA_POSTHOG_TOKEN",
-    "HYDRA_ANALYTICS_CONFIG_URL",
 ];
 
 fn main() {
