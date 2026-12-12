@@ -3319,6 +3319,8 @@
     "empty_shop": "No frames on sale right now.",
     "purchased_title": "−{{price}} coins · {{kind}} {{name}}",
     "purchased_hint": "Bought. It's in your collection now.",
+    "already_owned_title": "Already in your collection",
+    "already_owned_hint": "You weren't charged.",
     "purchase_failed": "Couldn't complete the purchase",
     "purchase_failed_hint": "Your balance didn't change.",
     "confirming": "Confirming…",
