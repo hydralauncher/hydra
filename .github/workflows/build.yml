@@ -459,11 +459,11 @@ jobs:
             echo "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
             exit 1
           fi
-          package_args=(--out "$GITHUB_WORKSPACE/dist")
+          set -- --out "$GITHUB_WORKSPACE/dist"
           if [ "${{ steps.vulkan-layer-cache.outputs.cache-hit }}" = true ]; then
-            package_args+=(--skip-vulkan-layer)
+            set -- "$@" --skip-vulkan-layer
           fi
-          bash tools/package/package-linux.sh "${package_args[@]}"
+          bash tools/package/package-linux.sh "$@"
 
       - name: Keep the AppImage and the deb
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
