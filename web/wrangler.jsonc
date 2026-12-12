@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Hydra in the browser, served as Workers static assets: `yarn build`
+  // writes dist/, and every path without a file gets index.html (the app
+  // routes on the client). Only game and profile pages run the Worker
+  // (worker/index.ts), which writes their link-preview tags into index.html;
+  // every other request is a static asset and runs no code.
+  //
+  // The DNS records for these hostnames are proxied placeholders managed in
+  // hydra-api/infra (dns/hydralauncher-gg.ts); this file owns the routes.
+  "name": "hydra-web-app",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-27",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/game/*", "/profile/*"],
+  },
+  "routes": [
+    { "pattern": "app.hydralauncher.gg/*", "zone_name": "hydralauncher.gg" },
+  ],
+  "vars": { "API_URL": "https://api.hydralauncher.gg" },
+  "observability": { "enabled": true },
+  "env": {
+    // Deployed as the hydra-web-app-staging Worker. Built against the staging
+    // API and Hydra Auth, so it keeps its own browser database (hydra-db-staging).
+    "staging": {
+      "routes": [
+        {
+          "pattern": "staging.hydralauncher.gg/*",
+          "zone_name": "hydralauncher.gg",
+        },
+      ],
+      "vars": { "API_URL": "https://api-staging.hydralauncher.gg" },
+    },
+  },
+}

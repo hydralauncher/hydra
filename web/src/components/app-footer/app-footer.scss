@@ -1,0 +1,41 @@
+@use "../../scss/globals.scss";
+
+.app-footer {
+  width: 100%;
+  margin-top: auto;
+  border-top: 1px solid globals.$border-color;
+  background-color: globals.$dark-background-color;
+  user-select: none;
+
+  &__content {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: globals.$spacing-unit calc(globals.$spacing-unit * 3);
+    max-width: globals.$page-max-width;
+    margin: 0 auto;
+    padding: 20px globals.$page-gutter;
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+  }
+
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: globals.$spacing-unit 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    a {
+      color: globals.$subtle-color;
+      text-decoration: none;
+
+      &:hover {
+        color: globals.$muted-color;
+        text-decoration: underline;
+      }
+    }
+  }
+}

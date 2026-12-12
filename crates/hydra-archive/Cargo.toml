@@ -1,0 +1,14 @@
+[package]
+name = "hydra-archive"
+description = "Archive extraction for Hydra: hatchzip in place, with 7-Zip as the fallback"
+version.workspace = true
+edition = "2021"
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+# src/in_place_extraction.rs. The `rar` feature compiles UnRAR's C++ source,
+# which is under its own license (LICENSE-UNRAR, in this folder): free for
+# extracting RAR archives, not for building a RAR compressor.
+hatchzip-core = { version = "=0.1.8", features = ["rar"] }

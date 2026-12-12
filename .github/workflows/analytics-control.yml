@@ -1,0 +1,188 @@
+name: Analytics control
+
+# Changes who the analytics track, without a new build:
+# edits neo/analytics.json in the builds bucket, the remote settings file that
+# The desktop app and the web app read at startup and then once a day. Only what is filled
+# in changes. The file is cached for five minutes.
+#
+# - enabled: off stops both apps, whatever the percentages say;
+# - percent: usage events; errors-percent: error events; detail-percent: the
+#   share that also sends each screen and click as its own event. 0 to 100,
+#   decimals work (0.5), for the app picked;
+# - user-id: one account to look at, whatever the percentages say, for user-days
+#   days, in both apps. Its own switch still wins. The file is public, so it
+#   holds a hash of the id.
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "The app the percentages are for"
+        type: choice
+        options: [neo, web, both]
+        required: true
+      enabled:
+        description: "The switch for both apps"
+        type: choice
+        options: [unchanged, "on", "off"]
+        default: unchanged
+      percent:
+        description: "Usage events, 0 to 100 (empty: unchanged)"
+        required: false
+      errors-percent:
+        description: "Error events, 0 to 100 (empty: unchanged)"
+        required: false
+      detail-percent:
+        description: "Single screens and clicks, 0 to 100 (empty: unchanged)"
+        required: false
+      user-id:
+        description: "One account to look at: its public user id (empty: unchanged)"
+        required: false
+      user-action:
+        description: "What to do with that account"
+        type: choice
+        options: [add, remove]
+        default: add
+      user-days:
+        description: "For how many days, 1 to 30 (when added)"
+        default: "14"
+        required: false
+
+concurrency:
+  group: analytics-control
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  control:
+    name: Change the settings (${{ inputs.app }})
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    # Waits for a reviewer's approval, like a release: the settings change who
+    # is tracked in every install.
+    environment: release
+    env:
+      APP: ${{ inputs.app }}
+      ENABLED: ${{ inputs.enabled }}
+      PERCENT: ${{ inputs.percent }}
+      ERRORS_PERCENT: ${{ inputs.errors-percent }}
+      DETAIL_PERCENT: ${{ inputs.detail-percent }}
+      USER_ACTION: ${{ inputs.user-action }}
+      USER_DAYS: ${{ inputs.user-days }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+      BUCKET: ${{ secrets.S3_BUILDS_BUCKET_NAME }}
+      KEY: neo/analytics.json
+    steps:
+      - name: Check the branch
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::analytics control runs from main, not $GITHUB_REF"
+            exit 1
+          fi
+
+      - name: Read the settings
+        run: |
+          # a missing file starts at zero; any other failure stops the run
+          if out=$(aws s3api head-object --bucket "$BUCKET" --key "$KEY" --endpoint-url "$S3_ENDPOINT" 2>&1); then
+            aws s3 cp "s3://$BUCKET/$KEY" analytics.json --endpoint-url "$S3_ENDPOINT" --only-show-errors
+          elif grep -qE "Not Found|404" <<< "$out"; then
+            echo '{"version": 1, "enabled": true}' > analytics.json
+          else
+            echo "::error::couldn't read $KEY: $out"
+            exit 1
+          fi
+          echo "before:"
+          cat analytics.json
+
+      - name: Change them
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, sys
+          from datetime import datetime, timedelta, timezone
+
+          def stop(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          def percentage(name, value):
+              # plain decimals only: float() also takes nan, inf and 1e1
+              if not re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,4})?", value) or float(value) > 100:
+                  stop(f"{name} must be a number from 0 to 100, not {value!r}")
+              number = float(value)
+              return int(number) if number.is_integer() else number
+
+          asked = {}
+          for key, variable in (
+              ("percent", "PERCENT"),
+              ("errorsPercent", "ERRORS_PERCENT"),
+              ("detailPercent", "DETAIL_PERCENT"),
+          ):
+              value = os.environ[variable].strip()
+              if value:
+                  asked[key] = percentage(variable.lower().replace("_", "-"), value)
+          enabled = {"unchanged": None, "on": True, "off": False}[os.environ["ENABLED"]]
+          # Not from the environment: the run's log would show it.
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"]))
+          user = (event["inputs"].get("user-id") or "").strip()
+          print(f"::add-mask::{user}" if user else "no user id")
+          if user and not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", user):
+              stop("user-id must be a public user id")
+          days = os.environ["USER_DAYS"].strip()
+          if user and not (re.fullmatch(r"[0-9]{1,2}", days) and 1 <= int(days) <= 30):
+              stop(f"user-days must be a whole number from 1 to 30, not {days!r}")
+          if not asked and enabled is None and not user:
+              stop("nothing to change: fill in a percentage or a user id, or turn it on or off")
+
+          try:
+              settings = json.load(open("analytics.json"))
+          except ValueError as error:
+              stop(f"the stored file isn't JSON ({error}): nothing was changed")
+          if not isinstance(settings, dict) or settings.get("version") != 1:
+              stop("the stored file isn't version 1: nothing was changed")
+
+          if enabled is not None:
+              settings["enabled"] = enabled
+          settings.setdefault("enabled", True)
+          for app in ("neo", "web"):
+              share = settings.setdefault(app, {})
+              for key in ("percent", "errorsPercent", "detailPercent"):
+                  share.setdefault(key, 0)
+              if os.environ["APP"] in (app, "both"):
+                  share.update(asked)
+
+          # accounts whose days are over leave the file
+          today = datetime.now(timezone.utc).date()
+          users = [u for u in settings.get("users", []) if u["until"] >= today.isoformat()]
+          if user:
+              digest = hashlib.sha256(f"hydra-analytics:{user}".encode()).hexdigest()
+              users = [u for u in users if u["hash"] != digest]
+              if os.environ["USER_ACTION"] == "add":
+                  until = today + timedelta(days=int(days))
+                  users.append({"hash": digest, "until": until.isoformat()})
+              if len(users) > 20:
+                  stop("20 accounts are listed already: remove one first")
+          settings["users"] = users
+
+          with open("analytics.json", "w") as file:
+              json.dump(settings, file, indent=2)
+              file.write("\n")
+          PY
+          echo "after:"
+          cat analytics.json
+
+      - name: Upload them
+        run: |
+          aws s3 cp analytics.json "s3://$BUCKET/$KEY" \
+            --endpoint-url "$S3_ENDPOINT" --only-show-errors \
+            --content-type application/json --cache-control max-age=300
+          {
+            echo '```json'
+            cat analytics.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,148 @@
+@use "../../scss/globals.scss";
+@use "./library-dropdown" as dropdown;
+
+// Shared by the Filters and Sort menus, which hold everything the toolbar
+// used to show as separate controls.
+.library-toolbar-menu {
+  &__trigger {
+    @include dropdown.trigger(&);
+    flex-shrink: 0;
+    min-width: 0;
+    white-space: nowrap;
+
+    &[data-state="open"] .library-toolbar-menu__chevron {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__trigger-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__chevron {
+    @include dropdown.chevron;
+  }
+
+  &__active-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: globals.$muted-color;
+    flex-shrink: 0;
+  }
+
+  &__content {
+    @include dropdown.content;
+    display: flex;
+    flex-direction: column;
+    min-width: min(280px, calc(100vw - 2 * #{globals.$spacing-unit}));
+    // Reaching the end of a long list must not scroll the page under it.
+    overscroll-behavior: contain;
+  }
+
+  &__label {
+    padding: 8px 12px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  &__separator {
+    height: 1px;
+    margin: 4px;
+    background-color: globals.$border-color;
+  }
+
+  &__list {
+    max-height: calc(34px * 6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  &__item {
+    @include dropdown.item;
+    padding-right: 32px;
+
+    &:hover,
+    &[data-highlighted] {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    &--muted {
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    &[data-disabled] {
+      opacity: 0.4;
+      cursor: default;
+      background-color: transparent;
+    }
+  }
+
+  &__item-label {
+    @include dropdown.item-label;
+  }
+
+  &__item-count {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  &__item-indicator {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    display: flex;
+    color: #fff;
+    pointer-events: none;
+    transform: translateY(-50%) scale(1);
+    opacity: 1;
+    transition:
+      transform 0.15s ease-out,
+      opacity 0.15s ease-out;
+
+    &[data-state="unchecked"] {
+      transform: translateY(-50%) scale(0.4);
+      opacity: 0;
+    }
+  }
+
+  &__views {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 0 4px 4px;
+  }
+
+  &__view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 0 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 12px;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color 0.1s ease-in-out,
+      color 0.1s ease-in-out;
+
+    &:hover,
+    &[data-highlighted] {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+
+    &[data-state="checked"] {
+      border-color: rgba(255, 255, 255, 0.12);
+      background-color: rgba(255, 255, 255, 0.06);
+      color: #fff;
+    }
+  }
+}

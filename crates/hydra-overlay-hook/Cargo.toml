@@ -1,0 +1,34 @@
+[package]
+name = "hydra-overlay-hook"
+description = "The DLL Hydra injects into a game it launches: hooks the game's DXGI present and OpenGL swap and draws Hydra's overlay frame on DirectX 11, DirectX 12 and OpenGL"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+hydra-overlay-protocol = { path = "../hydra-overlay-protocol" }
+hydra-overlay-targets = { path = "../hydra-overlay-targets" }
+minhook = "0.9"
+windows = { version = "=0.61.3", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D10",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_OpenGL",
+    "Win32_Security",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -1,0 +1,83 @@
+// The desktop app's one menu surface ("Crisp"), shared by every list menu:
+// crates/hydra-gpui/src/components/menu_surface.rs.
+
+$menu-row-text: #d0d1d7;
+$menu-row-icon: #8e919b;
+$menu-row-highlight-text: #f0f1f7;
+$menu-danger-text: #f2667f;
+$menu-danger-highlight-text: #ff8a9e;
+$menu-open-ease: cubic-bezier(0.2, 0, 0, 1);
+$menu-close-ease: cubic-bezier(0.4, 0, 1, 1);
+$menu-max-height: 360px;
+
+@mixin surface {
+  padding: 4px;
+  background-color: rgba(18, 18, 20, 0.86);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  min-width: 200px;
+  max-width: 360px;
+  max-height: $menu-max-height;
+  overflow-y: auto;
+  animation: menu-surface-open 140ms $menu-open-ease;
+}
+
+// Closes over 90ms to scale .98 and transparent, taking no more input.
+@mixin surface-closing {
+  animation: menu-surface-close 90ms $menu-close-ease forwards;
+  pointer-events: none;
+}
+
+@mixin row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: $menu-row-text;
+  font-size: 13px;
+  // Highlights switch instantly, like the desktop app.
+  transition: none;
+}
+
+@mixin row-highlight {
+  background-color: rgba(255, 255, 255, 0.07);
+  color: $menu-row-highlight-text;
+}
+
+@mixin danger-row {
+  color: $menu-danger-text;
+}
+
+@mixin danger-row-highlight {
+  background-color: rgba(225, 29, 72, 0.16);
+  color: $menu-danger-highlight-text;
+}
+
+@mixin separator {
+  height: 1px;
+  margin: 4px 10px;
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+@keyframes menu-surface-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes menu-surface-close {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}

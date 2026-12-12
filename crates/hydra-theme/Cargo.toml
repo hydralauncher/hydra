@@ -1,0 +1,29 @@
+[package]
+name = "hydra-theme"
+description = "Custom themes (hydrathemes.shop): the themes sublevel, a tolerant CSS parser and a cascade over a virtual copy of the DOM store themes are written for, so their CSS styles the native UI"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-db = { path = "../hydra-db" }
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+# Theme timestamps as the JSON dates the Electron app keeps in LevelDB.
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+# The CSS tokenizer and rule/declaration parser (Servo's; already in the
+# tree through dom_query).
+cssparser = "0.37"
+# Selector matching against the virtual copy of the Electron app's DOM
+# (html5ever + Servo's selectors; already in the tree through hydra-bp-data).
+dom_query = "0.28"
+# ids for new themes
+uuid = { version = "1", features = ["v4"] }
+# `url(data:…;base64,…)` images and font files
+base64 = "0.22"
+# cache file names for downloaded fonts
+sha2 = "0.10"
+flate2 = "1"

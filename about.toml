@@ -1,0 +1,41 @@
+# cargo-about's configuration: the license texts of the Rust crates compiled
+# into Hydra, for licenses/THIRD-PARTY-RUST.html in the packages
+# (tools/package/package-windows.ps1 and package-linux.sh run
+# `cargo about generate`, with about.hbs as the template).
+#
+# Hydra's own crates (publish = false) are left out: LICENSE and NOTICE cover
+# them. Dev-dependencies never reach a package. When a new dependency brings
+# a license that isn't listed here, cargo-about fails; add the license after
+# checking it allows shipping in Hydra.
+
+# For a crate offered under several licenses, the first one listed here wins.
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "0BSD",
+  "MIT-0",
+  "Unlicense",
+  "CC0-1.0",
+  "WTFPL",
+  "BSL-1.0",
+  "Unicode-3.0",
+  "MPL-2.0",
+  "NCSA",
+  "bzip2-1.0.6",
+  "CDLA-Permissive-2.0",
+]
+
+# The platforms Hydra ships for (the 32-bit achievement hook included).
+targets = [
+  "x86_64-pc-windows-msvc",
+  "i686-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+]
+
+ignore-dev-dependencies = true
+private = { ignore = true }

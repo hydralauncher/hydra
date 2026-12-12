@@ -1,0 +1,747 @@
+@use "../../scss/globals.scss";
+
+$rival-surface: #1a1a1a;
+$rival-hint-color: #8e919b;
+$rival-face-border: solid 2px rgba(13, 13, 13, 0.9);
+$rival-enter: 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+.leaderboards-rival {
+  &__rail {
+    width: 336px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(globals.$spacing-unit * 2);
+    padding: calc(globals.$spacing-unit * 2.5) calc(globals.$spacing-unit * 2)
+      calc(globals.$spacing-unit * 4);
+    border-right: solid 1px globals.$border-color;
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    &--stats {
+      padding-top: calc(globals.$spacing-unit * 2);
+      border-top: solid 1px globals.$border-color;
+    }
+  }
+
+  &__group-title {
+    margin: 0 0 6px;
+    padding: 0 globals.$spacing-unit;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    font-weight: 600;
+    color: globals.$body-color;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 1.5);
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    border-radius: 4px;
+    color: globals.$body-color;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+    }
+
+    &--selected,
+    &--selected:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  &__item-skeleton {
+    display: block;
+    height: 60px;
+    border-radius: 4px;
+  }
+
+  &__cover,
+  &__tile {
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 4px;
+  }
+
+  &__cover {
+    position: relative;
+    width: 44px;
+    height: 66px;
+    background-color: $rival-surface;
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.2s ease;
+    }
+  }
+
+  &__item:hover &__cover img {
+    transform: scale(1.06);
+  }
+
+  &__tile {
+    width: 44px;
+    height: 44px;
+    background-image: linear-gradient(180deg, #161616, #111111);
+
+    canvas {
+      display: block;
+    }
+  }
+
+  &__item-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  &__item-title {
+    font-weight: 600;
+    color: globals.$muted-color;
+    overflow-wrap: anywhere;
+  }
+
+  &__item-value {
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__item-race {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    color: $rival-hint-color;
+
+    > span:last-child {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    &--closest {
+      font-weight: 700;
+      color: globals.$muted-color;
+    }
+  }
+
+  &__item-faces {
+    flex-shrink: 0;
+    display: inline-flex;
+    gap: 2px;
+  }
+
+  &__rank {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    strong {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 800;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: globals.$tiny-font-size;
+      line-height: 14px;
+      color: $rival-hint-color;
+    }
+  }
+
+  &__rank &__rank-number--gold {
+    color: globals.$rank-gold-color;
+  }
+
+  &__rank &__rank-number--silver {
+    color: globals.$rank-silver-color;
+  }
+
+  &__rank &__rank-number--bronze {
+    color: globals.$rank-bronze-color;
+  }
+
+  &__hero {
+    container: rival-hero / inline-size;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    border-radius: 4px;
+    background-color: $rival-surface;
+
+    // The shade that keeps the text readable over the art.
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-image: linear-gradient(
+        180deg,
+        rgba(18, 18, 18, 0.2) 0%,
+        rgba(18, 18, 18, 0.55) 26%,
+        rgba(18, 18, 18, 0.9) 52%,
+        rgba(18, 18, 18, 0.97) 100%
+      );
+    }
+  }
+
+  &__hero-skeleton {
+    display: block;
+    height: 220px;
+    margin: calc(globals.$spacing-unit * 3);
+    border-radius: 4px;
+  }
+
+  &__art {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    display: flex;
+    gap: 3px;
+
+    // The week's games side by side, cut on a slant.
+    &--slices {
+      left: -6%;
+      right: -6%;
+      transform: skewX(-10deg);
+    }
+  }
+
+  &__art-slice {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background-color: $rival-surface;
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 50% 28%;
+    }
+  }
+
+  &__art--slices &__art-slice img {
+    transform: skewX(10deg) scale(1.3);
+  }
+
+  &__heading {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 2px;
+    min-height: 124px;
+    padding: calc(globals.$spacing-unit * 3) calc(globals.$spacing-unit * 3) 0;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.9),
+      0 0 12px rgba(0, 0, 0, 0.6);
+
+    h2 {
+      margin: 0;
+      font-size: 30px;
+      line-height: 36px;
+      font-weight: 800;
+      color: #ffffff;
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      margin: 0;
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+  }
+
+  &__face-off {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(150px, auto) minmax(0, 1fr);
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 2);
+    padding: 28px calc(globals.$spacing-unit * 3)
+      calc(globals.$spacing-unit * 3);
+  }
+
+  &__who {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 2);
+    color: globals.$body-color;
+    text-decoration: none;
+
+    &--viewer {
+      animation: leaderboards-rival-from-left $rival-enter;
+    }
+
+    &--rival {
+      flex-direction: row-reverse;
+      text-align: right;
+      animation: leaderboards-rival-from-right $rival-enter;
+    }
+  }
+
+  a#{&}__who:hover &__who-name {
+    text-decoration: underline;
+  }
+
+  &__face {
+    flex-shrink: 0;
+
+    .profile-avatar {
+      border: $rival-face-border;
+    }
+  }
+
+  &__cutoff {
+    width: 96px;
+    height: 96px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: $rival-face-border;
+    border-radius: 4px;
+    background-color: #262626;
+    font-size: 28px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  &__who-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__who-name {
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 800;
+    color: #ffffff;
+    overflow-wrap: break-word;
+  }
+
+  &__who-value {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: globals.$muted-color;
+  }
+
+  &__who-place {
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__who--rival &__who-place {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  &__gap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+    animation: leaderboards-rival-pop $rival-enter;
+    animation-delay: 0.1s;
+
+    strong {
+      font-size: 44px;
+      line-height: 48px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      white-space: nowrap;
+    }
+
+    span {
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+  }
+
+  &__callout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2);
+    margin: 0 calc(globals.$spacing-unit * 3);
+    padding: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2);
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.05);
+
+    p {
+      flex: 1 1 260px;
+      margin: 0;
+      font-size: 18px;
+      line-height: 26px;
+      color: globals.$muted-color;
+    }
+
+    b {
+      font-weight: 700;
+    }
+  }
+
+  // A link that looks like the outline button.
+  &__link-button {
+    color: globals.$muted-color;
+    text-decoration: none;
+  }
+
+  &__chaser {
+    min-height: 18px;
+    margin: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 3)
+      calc(globals.$spacing-unit * 2.5);
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+
+    b {
+      font-weight: 700;
+      color: globals.$muted-color;
+    }
+  }
+
+  &__standing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 2);
+    padding: 28px calc(globals.$spacing-unit * 3)
+      calc(globals.$spacing-unit * 2);
+  }
+
+  &__standing-text {
+    flex: 1 1 280px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    p {
+      margin: 0;
+      font-size: 18px;
+      line-height: 26px;
+      color: globals.$muted-color;
+    }
+
+    small {
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+    }
+
+    b {
+      font-weight: 700;
+      color: globals.$muted-color;
+    }
+  }
+
+  &__standing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: globals.$spacing-unit;
+    padding: 0 calc(globals.$spacing-unit * 3) calc(globals.$spacing-unit * 3);
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+
+    h2 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 700;
+      color: globals.$muted-color;
+    }
+
+    .leaderboard-row--viewer:not(.leaderboard-row--banner) {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  &__rows {
+    display: flex;
+    flex-direction: column;
+    gap: calc(globals.$spacing-unit / 2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__list-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: globals.$spacing-unit;
+    padding: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2)
+      globals.$spacing-unit;
+    border-top: solid 1px globals.$border-color;
+
+    .leaderboard-section__see-all:disabled {
+      opacity: globals.$disabled-opacity;
+      cursor: default;
+    }
+  }
+}
+
+@keyframes leaderboards-rival-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+
+@keyframes leaderboards-rival-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+@keyframes leaderboards-rival-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaderboards-rival__who,
+  .leaderboards-rival__gap {
+    animation: none;
+  }
+
+  .leaderboards-rival__item,
+  .leaderboards-rival__cover img {
+    transition: none;
+  }
+}
+
+// Narrow pages: the rail becomes one row of cards above the board that
+// scrolls sideways.
+// Too narrow for a face beside its numbers: the faces sit at the edges with
+// the gap between them, and each player's numbers go under their face.
+@container rival-hero (max-width: 720px) {
+  .leaderboards-rival__face-off {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .leaderboards-rival__who {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: globals.$spacing-unit;
+
+    &--rival {
+      align-items: flex-end;
+    }
+  }
+
+  .leaderboards-rival__gap {
+    min-height: 96px;
+    justify-content: center;
+  }
+}
+
+// No room for the gap between the faces: it goes under them, on a row of its
+// own, where a long one wraps.
+@container rival-hero (max-width: 600px) {
+  .leaderboards-rival__face-off {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .leaderboards-rival__gap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 0;
+
+    strong {
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+  }
+}
+
+@include globals.page-max-width(900px) {
+  .leaderboards-rival__rail {
+    width: 100%;
+    flex-direction: row;
+    align-items: stretch;
+    gap: globals.$spacing-unit;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+    padding: calc(globals.$spacing-unit * 1.5) globals.$page-gutter;
+    border-right: 0;
+    border-bottom: solid 1px globals.$border-color;
+  }
+
+  .leaderboards-rival__group {
+    display: contents;
+  }
+
+  .leaderboards-rival__group-title {
+    display: none;
+  }
+
+  .leaderboards-rival__item,
+  .leaderboards-rival__item-skeleton {
+    flex: 0 0 168px;
+  }
+
+  .leaderboards-rival__item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "art rank"
+      "body body";
+    align-items: start;
+    gap: globals.$spacing-unit;
+    padding: calc(globals.$spacing-unit * 1.5);
+    background-color: rgba(255, 255, 255, 0.03);
+  }
+
+  .leaderboards-rival__cover {
+    width: 32px;
+    height: 48px;
+  }
+
+  .leaderboards-rival__cover,
+  .leaderboards-rival__tile {
+    grid-area: art;
+  }
+
+  .leaderboards-rival__item-body {
+    grid-area: body;
+  }
+
+  .leaderboards-rival__rank {
+    grid-area: rank;
+  }
+
+  .leaderboards-rival__group--stats .leaderboards__side-item {
+    width: auto;
+    align-self: center;
+    white-space: nowrap;
+  }
+}
+
+@include globals.phone {
+  // The scope is the page's only filter here, so it takes the full width.
+  .leaderboards .leaderboards__toggles,
+  .leaderboards .leaderboards__selector {
+    width: 100%;
+  }
+
+  .leaderboards .leaderboards__selector-option {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .leaderboards-rival__rail {
+    padding-inline: calc(globals.$spacing-unit * 2);
+  }
+
+  .leaderboards-rival__heading {
+    min-height: 96px;
+    padding: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 2) 0;
+
+    h2 {
+      font-size: 24px;
+      line-height: 30px;
+    }
+  }
+
+  .leaderboards-rival__face-off {
+    gap: globals.$spacing-unit;
+    padding: calc(globals.$spacing-unit * 2.5) calc(globals.$spacing-unit * 2);
+  }
+
+  // The avatar sets its size inline.
+  .leaderboards-rival__face-off .profile-avatar,
+  .leaderboards-rival__cutoff {
+    width: 72px !important;
+    height: 72px !important;
+  }
+
+  .leaderboards-rival__gap {
+    min-height: 72px;
+    justify-content: center;
+
+    strong {
+      font-size: 28px;
+      line-height: 32px;
+    }
+  }
+
+  .leaderboards-rival__callout {
+    margin: 0 calc(globals.$spacing-unit * 2);
+
+    p {
+      font-size: 16px;
+      line-height: 24px;
+    }
+
+    .button {
+      flex: 1 1 100%;
+    }
+  }
+
+  .leaderboards-rival__chaser {
+    margin-inline: calc(globals.$spacing-unit * 2);
+  }
+
+  .leaderboards-rival__standing {
+    padding-inline: calc(globals.$spacing-unit * 2);
+  }
+
+  .leaderboards-rival__standing-actions {
+    padding: 0 calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 2);
+
+    .button {
+      flex: 1 1 100%;
+    }
+  }
+
+  .leaderboards-rival__list .leaderboard-row__strip--plain {
+    width: 36px;
+  }
+
+  .leaderboards-rival__list-footer .leaderboard-section__see-all {
+    min-height: 44px;
+  }
+}

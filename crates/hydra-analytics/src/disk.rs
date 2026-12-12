@@ -1,0 +1,191 @@
+//! The files in `<userData>/analytics/`. Every write is a new file renamed
+//! over the old one, so a crash or power cut leaves the old or the new.
+
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Nothing this crate writes is bigger.
+const MAX_READ: u64 = 1024 * 1024;
+const BUCKETS: u64 = 10_000;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+    /// 0..10000, drawn once, never sent.
+    pub bucket: u16,
+    pub anonymous_id: String,
+    /// The signed-in user's public id.
+    #[serde(default)]
+    pub user: Option<String>,
+    /// `$identify` was queued for `user`.
+    #[serde(default)]
+    pub identified: bool,
+    /// The day (since 1970) the counts below are of.
+    #[serde(default)]
+    pub day: i64,
+    #[serde(default)]
+    pub events: u32,
+    #[serde(default)]
+    pub errors: u32,
+}
+
+impl State {
+    pub fn draw() -> Self {
+        // the low 48 bits of a v4 UUID are all random
+        let random = Uuid::new_v4().as_u128() as u64 & 0xffff_ffff_ffff;
+        State {
+            bucket: (random % BUCKETS) as u16,
+            anonymous_id: Uuid::new_v4().to_string(),
+            user: None,
+            identified: false,
+            day: 0,
+            events: 0,
+            errors: 0,
+        }
+    }
+
+    fn is_valid(&self) -> bool {
+        u64::from(self.bucket) < BUCKETS && Uuid::parse_str(&self.anonymous_id).is_ok()
+    }
+}
+
+/// What to write; `None` leaves a file as it is.
+#[derive(Default)]
+pub struct Snapshot {
+    pub state: Option<String>,
+    pub queue: Option<String>,
+    /// Empty removes the file.
+    pub counters: Option<String>,
+    /// The crash file's lines are in the queue now.
+    pub remove_crashes: bool,
+}
+
+pub struct Files {
+    dir: PathBuf,
+}
+
+impl Files {
+    pub fn new(dir: PathBuf) -> Self {
+        Files { dir }
+    }
+
+    pub fn crashes(&self) -> PathBuf {
+        self.dir.join("crash.jsonl")
+    }
+
+    fn state(&self) -> PathBuf {
+        self.dir.join("state.json")
+    }
+
+    fn queue(&self) -> PathBuf {
+        self.dir.join("queue.jsonl")
+    }
+
+    fn counters(&self) -> PathBuf {
+        self.dir.join("counters.json")
+    }
+
+    /// The stored state, or a new one, stored. `None` when the folder can't be
+    /// used: an install that can't keep its bucket is never tracked.
+    pub fn load_state(&self) -> Option<State> {
+        match read(&self.state()) {
+            Ok(text) => {
+                if let Some(state) = serde_json::from_str::<State>(&text)
+                    .ok()
+                    .filter(State::is_valid)
+                {
+                    return Some(state);
+                }
+            }
+            // not text: what a failing disk left
+            Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => {}
+            Err(_) => return None,
+        }
+        let state = State::draw();
+        std::fs::create_dir_all(&self.dir).ok()?;
+        let text = serde_json::to_string(&state).ok()?;
+        write(&self.state(), &text).ok()?;
+        Some(state)
+    }
+
+    /// The queue's lines, the last session's summary, and its crashes.
+    pub fn load_leftovers(&self) -> (String, String, String) {
+        let text = |path: &Path| read(path).unwrap_or_default();
+        (
+            text(&self.queue()),
+            text(&self.counters()),
+            text(&self.crashes()),
+        )
+    }
+
+    /// The queue first: a crash in between sends something twice rather than
+    /// never.
+    pub fn save(&self, snapshot: &Snapshot) {
+        let put = |path: &Path, text: &Option<String>| match text.as_deref() {
+            None => {}
+            Some("") => {
+                let _ = std::fs::remove_file(path);
+            }
+            Some(text) => {
+                let _ = write(path, text);
+            }
+        };
+        put(&self.queue(), &snapshot.queue);
+        put(&self.counters(), &snapshot.counters);
+        put(&self.state(), &snapshot.state);
+        if snapshot.remove_crashes {
+            let _ = std::fs::remove_file(self.crashes());
+        }
+    }
+
+    /// Everything but the state.
+    pub fn remove_events(&self) {
+        for path in [self.queue(), self.counters(), self.crashes()] {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    /// The folder: a crash handler can't make it.
+    pub fn create(&self) {
+        let _ = std::fs::create_dir_all(&self.dir);
+    }
+
+    pub fn exists(&self) -> bool {
+        self.dir.exists()
+    }
+
+    /// Opting out: nothing stays.
+    pub fn wipe(&self) {
+        self.remove_events();
+        for path in [self.state(), self.queue(), self.counters()] {
+            let _ = std::fs::remove_file(temporary(&path));
+        }
+        let _ = std::fs::remove_file(self.state());
+        let _ = std::fs::remove_dir(&self.dir);
+    }
+}
+
+fn temporary(path: &Path) -> PathBuf {
+    path.with_extension("tmp")
+}
+
+fn read(path: &Path) -> std::io::Result<String> {
+    let mut text = String::new();
+    std::fs::File::open(path)?
+        .take(MAX_READ)
+        .read_to_string(&mut text)?;
+    Ok(text)
+}
+
+fn write(path: &Path, text: &str) -> std::io::Result<()> {
+    let temporary = temporary(path);
+    let mut file = std::fs::File::create(&temporary)?;
+    file.write_all(text.as_bytes())?;
+    // on the disk before its name is
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&temporary, path)
+}

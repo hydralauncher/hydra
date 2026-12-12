@@ -1,0 +1,181 @@
+name: AUR package
+
+# Moves the AUR package hydra-launcher-bin to a stable release: renders
+# packaging/aur/PKGBUILD with the release's deb (the one its signed manifest
+# lists, in the builds bucket under neo/releases/<version>/), writes its
+# .SRCINFO and pushes both to the AUR. release.yml calls it after a stable
+# release; run it by hand to retry one or to ship a PKGBUILD change (same
+# version: pkgrel goes up).
+#
+# The AUR key (AUR_SSH_PRIVATE_KEY) lives in the release environment, like
+# the release's other secrets: each run waits for its reviewers. Without the
+# key the job pushes nothing, with a warning.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "A stable version that is out, such as 5.0.1"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aur
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the AUR package
+    if: github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    container: archlinux:base-devel@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      BUILDS_URL: ${{ secrets.BUILDS_URL }}
+      PACKAGE: hydra-launcher-bin
+    steps:
+      - name: Check the settings
+        id: settings
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$VERSION isn't a stable version"
+            exit 1
+          fi
+          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then
+            echo "::warning::the release environment has no AUR_SSH_PRIVATE_KEY: the AUR package stays as it is"
+            echo "push=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$BUILDS_URL" ]; then
+            echo "::error::BUILDS_URL isn't set (hydra-api infra, github/neo.ts)"
+            exit 1
+          else
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install the tools
+        if: steps.settings.outputs.push == 'true'
+        run: |
+          pacman -Syu --noconfirm --needed git openssh jq
+          # makepkg refuses to run as root
+          useradd -m builder
+
+      - name: Check out Git repository
+        if: steps.settings.outputs.push == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Find the release's deb
+        if: steps.settings.outputs.push == 'true'
+        id: deb
+        run: |
+          base="${BUILDS_URL%/}/neo/releases/$VERSION"
+          curl -fsSL "$base/manifest.json" -o "$RUNNER_TEMP/manifest.json"
+          jq -e --arg v "$VERSION" '.version == $v and .channel == "stable"' "$RUNNER_TEMP/manifest.json" > /dev/null || {
+            echo "::error::$base/manifest.json isn't the stable $VERSION"
+            exit 1
+          }
+          url=$(jq -r '[.artifacts[] | select(.platform == "linux" and .kind == "deb")] | if length == 1 then .[0].url else empty end' "$RUNNER_TEMP/manifest.json")
+          sha512=$(jq -r '.artifacts[] | select(.platform == "linux" and .kind == "deb") | .sha512' "$RUNNER_TEMP/manifest.json")
+          file=${url##*/}
+          # the PKGBUILD downloads from this address, so the manifest has to agree
+          if [ "$url" != "https://builds.hydralauncher.gg/neo/releases/$VERSION/$file" ] || ! [[ "$file" =~ ^[A-Za-z0-9._-]+\.deb$ ]]; then
+            echo "::error::unexpected deb in the manifest: '$url'"
+            exit 1
+          fi
+          curl -fsSL "$url" -o "$RUNNER_TEMP/$file"
+          if [ "$(openssl dgst -sha512 -binary "$RUNNER_TEMP/$file" | base64 -w0)" != "$sha512" ]; then
+            echo "::error::$file doesn't match the manifest's SHA-512"
+            exit 1
+          fi
+          sha256=$(sha256sum "$RUNNER_TEMP/$file" | cut -d' ' -f1)
+          {
+            echo "file=$file"
+            echo "sha256=$sha256"
+          } >> "$GITHUB_OUTPUT"
+          echo "$file, SHA-256 $sha256"
+
+      - name: Clone the AUR package
+        if: steps.settings.outputs.push == 'true'
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          ssh="$RUNNER_TEMP/aur-ssh"
+          install -d -m 700 "$ssh"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$ssh/key"
+          chmod 600 "$ssh/key"
+          # the host key aur.archlinux.org publishes
+          # (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4)
+          echo "aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN" > "$ssh/known_hosts"
+          echo "GIT_SSH_COMMAND=ssh -i $ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh/known_hosts -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
+          GIT_SSH_COMMAND="ssh -i $ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh/known_hosts -o StrictHostKeyChecking=yes" \
+            git clone "ssh://aur@aur.archlinux.org/$PACKAGE.git" "$RUNNER_TEMP/aur"
+
+      - name: Render the PKGBUILD
+        if: steps.settings.outputs.push == 'true'
+        env:
+          FILE: ${{ steps.deb.outputs.file }}
+          SHA256: ${{ steps.deb.outputs.sha256 }}
+        run: |
+          aur="$RUNNER_TEMP/aur"
+          render() {
+            sed -e "s/^pkgver=.*/pkgver=$VERSION/" \
+              -e "s/^pkgrel=.*/pkgrel=$1/" \
+              -e "s/^_file=.*/_file=$FILE/" \
+              -e "s/^sha256sums=.*/sha256sums=('$SHA256')/" \
+              packaging/aur/PKGBUILD
+          }
+          current=$(sed -n 's/^pkgver=//p' "$aur/PKGBUILD" 2>/dev/null || true)
+          # a retry of an older release must not take the package back
+          if [ -n "$current" ] && [ "$(vercmp "$VERSION" "$current")" -lt 0 ]; then
+            echo "::error::the AUR package is already $current, newer than $VERSION"
+            exit 1
+          fi
+          pkgrel=1
+          if [ "$current" = "$VERSION" ]; then
+            # same version: keep pkgrel if nothing changed, or raise it
+            pkgrel=$(sed -n 's/^pkgrel=//p' "$aur/PKGBUILD")
+            if ! render "$pkgrel" | cmp -s - "$aur/PKGBUILD"; then
+              pkgrel=$((pkgrel + 1))
+            fi
+          fi
+          render "$pkgrel" > "$aur/PKGBUILD"
+          for field in pkgver pkgrel _file; do
+            grep -q "^$field=" "$aur/PKGBUILD" || { echo "::error::the PKGBUILD has no $field"; exit 1; }
+          done
+          # makepkg runs as builder; git, as root, then needs to trust the folder
+          chown -R builder "$aur"
+          git config --global --add safe.directory "$aur"
+          (cd "$aur" && runuser -u builder -- makepkg --printsrcinfo > .SRCINFO)
+          git -C "$aur" --no-pager diff --stat
+
+      - name: Push to the AUR
+        if: steps.settings.outputs.push == 'true'
+        run: |
+          cd "$RUNNER_TEMP/aur"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "The AUR package is already $VERSION with this PKGBUILD"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Update to $VERSION"
+          git push origin HEAD:master
+          echo "### AUR: $PACKAGE $(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^pkgrel=//p' PKGBUILD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the AUR key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/aur-ssh"

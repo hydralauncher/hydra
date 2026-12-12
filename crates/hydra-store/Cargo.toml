@@ -1,0 +1,16 @@
+[package]
+name = "hydra-store"
+description = "Store data for Hydra: Steam store API client, Hydra API artwork, Steam HTML to native blocks"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tl = "0.7"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+dom_query = "0.28"

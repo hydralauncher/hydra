@@ -1,0 +1,70 @@
+[package]
+name = "hydra-save-stats"
+description = "Reads game save files into a typed, per-game stats document (money, deaths, playtime, completion, map progress and every other field we can decode). Each game has its own module and Cargo feature; its JSON output matches that game's metadata contract on hydra-api. Pure Rust with no I/O in the parsers."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[features]
+default = ["all-games"]
+all-games = ["clair-obscur-expedition-33", "cuphead", "sekiro", "elden-ring", "red-dead-redemption-2", "cyberpunk-2077", "marvels-spider-man-remastered", "marvels-spider-man-2", "ghost-of-tsushima", "black-myth-wukong", "resident-evil-4-2005", "007-first-light", "balatro", "baldurs-gate-3", "dark-souls-3", "dark-souls-remastered", "days-gone", "euro-truck-simulator-2", "geometry-dash", "grand-theft-auto-4", "grand-theft-auto-5", "grand-theft-auto-san-andreas-definitive", "hollow-knight", "hollow-knight-silksong", "lies-of-p", "marvels-spider-man-miles-morales", "repo", "resident-evil-2-remake", "resident-evil-4-remake", "resident-evil-requiem", "schedule-1", "stardew-valley", "stellar-blade", "terraria", "the-last-of-us-part-1", "the-witcher-3", "valheim", "pragmata", "the-last-of-us-part-2-remastered", "onimusha-way-of-the-sword", "mortal-shell-2", "god-of-war", "god-of-war-ragnarok", "crimson-desert", "lego-batman-legacy-of-the-dark-knight", "control-ultimate-edition", "control-resonant", "silent-hill-f", "silent-hill-townfall", "silent-hill-2", "the-blood-of-dawnwalker"]
+clair-obscur-expedition-33 = []
+cuphead = []
+sekiro = []
+elden-ring = []
+red-dead-redemption-2 = []
+cyberpunk-2077 = []
+marvels-spider-man-remastered = []
+marvels-spider-man-2 = []
+ghost-of-tsushima = []
+black-myth-wukong = []
+resident-evil-4-2005 = []
+007-first-light = []
+balatro = []
+baldurs-gate-3 = ["dep:ruzstd"]
+dark-souls-3 = []
+dark-souls-remastered = []
+days-gone = []
+euro-truck-simulator-2 = []
+geometry-dash = []
+grand-theft-auto-4 = []
+grand-theft-auto-5 = []
+grand-theft-auto-san-andreas-definitive = []
+hollow-knight = []
+hollow-knight-silksong = []
+lies-of-p = []
+marvels-spider-man-miles-morales = []
+repo = []
+resident-evil-2-remake = []
+resident-evil-4-remake = []
+resident-evil-requiem = []
+schedule-1 = []
+stardew-valley = []
+stellar-blade = []
+terraria = []
+the-last-of-us-part-1 = []
+the-witcher-3 = []
+valheim = []
+pragmata = []
+the-last-of-us-part-2-remastered = []
+onimusha-way-of-the-sword = []
+mortal-shell-2 = []
+god-of-war = []
+god-of-war-ragnarok = []
+crimson-desert = []
+lego-batman-legacy-of-the-dark-knight = []
+control-ultimate-edition = []
+control-resonant = []
+silent-hill-f = []
+silent-hill-townfall = []
+silent-hill-2 = []
+the-blood-of-dawnwalker = []
+
+[dependencies]
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+serde.workspace = true
+serde_json.workspace = true
+schemars = { version = "1", default-features = false, features = ["derive", "std"] }
+# Baldur's Gate 3 packs its save members with zstd; pure Rust, MIT, no dependencies without its default features.
+ruzstd = { version = "0.9", default-features = false, features = ["std"], optional = true }

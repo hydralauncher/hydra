@@ -1,0 +1,106 @@
+name: Web app deploy
+
+# Builds web/ and deploys it to Cloudflare Workers static assets
+# (web/wrangler.jsonc). Every push to main that touches the app or its
+# translations goes to staging.hydralauncher.gg; production
+# (app.hydralauncher.gg) deploys only when this workflow is run by hand.
+#
+# hydra-api/infra (github/neo-web.ts) manages the Cloudflare secrets and the
+# WEB_* variables below. The Workers token is CLOUDFLARE_WORKERS_API_TOKEN:
+# hydralauncher/hydra's CLOUDFLARE_API_TOKEN is the Electron app's Pages token.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "assets/locales/**"
+      - ".github/workflows/web-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Where to deploy"
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.environment || 'staging' }})
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      TARGET: ${{ inputs.environment || 'staging' }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # production runs what main has been reviewed into, never another
+      # branch
+      - name: Check the branch
+        if: env.TARGET == 'production'
+        # web/ isn't checked out yet
+        working-directory: .
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::production deploys only from main, not $GITHUB_REF"
+            exit 1
+          fi
+
+      - name: Check out Git repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.21.0
+          cache: "yarn"
+          cache-dependency-path: web/yarn.lock
+
+      - name: Enable Corepack (Yarn)
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --ignore-scripts
+
+      # The API URL must stay same-site with the app (api.hydralauncher.gg,
+      # api-staging.hydralauncher.gg): the session cookie is SameSite=Strict.
+      - name: Build
+        env:
+          VITE_API_URL: ${{ env.TARGET == 'production' && vars.WEB_API_URL || vars.WEB_STAGING_API_URL }}
+          VITE_AUTH_URL: ${{ env.TARGET == 'production' && vars.WEB_AUTH_URL || vars.WEB_STAGING_AUTH_URL }}
+          VITE_CHECKOUT_URL: ${{ env.TARGET == 'production' && vars.WEB_CHECKOUT_URL || vars.WEB_STAGING_CHECKOUT_URL }}
+          # Analytics: production only.
+          VITE_BUILD_COMMIT: ${{ github.sha }}
+          VITE_POSTHOG_TOKEN: ${{ env.TARGET == 'production' && vars.WEB_POSTHOG_TOKEN || '' }}
+          VITE_ANALYTICS_CONFIG_URL: ${{ env.TARGET == 'production' && vars.WEB_ANALYTICS_CONFIG_URL || '' }}
+        run: yarn build
+
+      - name: Keep staging out of search engines
+        if: env.TARGET == 'staging'
+        run: |
+          printf '\n/*\n  X-Robots-Tag: noindex\n' >> dist/_headers
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
+        run: |
+          if [ "$TARGET" = production ]; then
+            yarn wrangler deploy
+          else
+            yarn wrangler deploy --env staging
+          fi

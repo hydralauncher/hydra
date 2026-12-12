@@ -1,0 +1,45 @@
+//! Shared controls.
+
+pub mod badge;
+pub mod binary_not_found;
+pub mod button;
+pub mod checkbox;
+pub mod classic_disc;
+pub mod classics_onboarding;
+pub mod content_report;
+pub mod context_menu;
+pub mod cover;
+pub mod download_icon;
+pub mod dropdown;
+pub mod error_fallback;
+pub mod feedback_modal;
+pub mod focus;
+pub mod game_card;
+pub mod gamification;
+pub mod grow;
+pub mod guide_link;
+pub mod image_crop;
+pub mod inline_edit;
+pub(crate) mod input_viewport;
+pub mod leaderboard_notification;
+pub mod like_burst;
+pub mod menu_keys;
+pub mod menu_surface;
+pub mod modal;
+pub mod prompt;
+pub mod ra_connect;
+pub mod rich_editor;
+pub mod scroll_area;
+pub mod select;
+pub mod selectable_text;
+pub mod skeleton;
+pub mod smooth_wheel;
+pub mod text_field;
+pub mod title_tip;
+pub mod toast;
+pub mod tooltip;
+pub mod transform_check;
+pub mod window_title_bar;
+
+pub use button::{Button, ButtonTheme, button};
+pub use scroll_area::ScrollArea;

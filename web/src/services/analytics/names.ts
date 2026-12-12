@@ -1,0 +1,179 @@
+import type { SettingsCategoryId } from "@shared";
+
+/**
+ * Every screen, button and input name analytics may send. The desktop app uses the same
+ * names: a new one goes into both lists. Anything that is
+ * not here counts as "other", so ids, titles and typed text can't be sent.
+ */
+export const OTHER = "other";
+
+const SETTINGS_SCREENS = [
+  "settings.general",
+  "settings.downloads",
+  "settings.download_sources",
+  "settings.notifications",
+  "settings.content_gameplay",
+  "settings.screenshots",
+  "settings.integrations",
+  "settings.compatibility",
+  "settings.account_privacy",
+  "settings.big_picture",
+  "settings.emulation",
+] as const satisfies readonly `settings.${SettingsCategoryId}`[];
+
+export const SCREEN_NAMES = [
+  "home",
+  "catalogue",
+  "library",
+  "game",
+  ...SETTINGS_SCREENS,
+  "profile",
+  "achievements",
+  "notifications",
+  "shop",
+  "leaderboards",
+  "window.theme_editor",
+  "window.retroachievements",
+  OTHER,
+] as const;
+
+export type ScreenName = (typeof SCREEN_NAMES)[number];
+
+/** The values of `data-track`. */
+export const BUTTON_NAMES = [
+  // Header, sidebar, bottom bar
+  "nav_home",
+  "nav_catalogue",
+  "nav_library",
+  "nav_leaderboards",
+  "nav_notifications",
+  "nav_profile",
+  "nav_settings",
+  "sidebar_toggle",
+  "sidebar_game",
+  "account_menu",
+  "friends_toggle",
+  "search_history",
+  "search_suggestion",
+  "sign_in",
+  "sign_out",
+  "get_desktop",
+  "help_center",
+
+  // Game cards, on any screen
+  "game_card",
+  "game_menu",
+  "add_to_library",
+
+  // Home
+  "home_hero",
+  "home_tab",
+  "home_see_all",
+
+  // Catalogue
+  "catalogue_mode",
+  "catalogue_filters",
+  "catalogue_filter",
+  "catalogue_clear_filters",
+  "catalogue_page",
+
+  // Library
+  "library_category",
+  "library_display",
+  "library_filters",
+  "library_new_collection",
+
+  // Game page
+  "download_options",
+  "download_option",
+  "download_link_open",
+  "download_link_copy",
+  "game_copy_link",
+  "game_favorite",
+  "game_pin",
+  "game_options",
+  "game_media",
+  "game_achievements",
+  "game_screenshots",
+  "game_ranking",
+  "game_similar",
+  "review_submit",
+  "review_upvote",
+  "review_downvote",
+  "review_reply",
+  "review_sort",
+  "review_load_more",
+
+  // Profile
+  "profile_tab",
+  "profile_edit",
+  "profile_gift",
+  "profile_copy_code",
+  "profile_badges",
+  "profile_friends",
+  "mission_claim",
+  "mission_swap",
+  "souvenir_open",
+  "souvenir_like",
+
+  // Friends and chat
+  "friend_add",
+  "friend_request_send",
+  "friend_request_accept",
+  "friend_request_refuse",
+  "friend_request_cancel",
+  "friend_remove",
+  "friend_block",
+  "friend_profile",
+  "chat_open",
+  "chat_close",
+  "chat_send",
+  "chat_emoji",
+  "chat_image",
+
+  // Notifications
+  "notification_open",
+  "notifications_filter",
+  "notifications_mark_read",
+  "notifications_clear",
+
+  // Leaderboards
+  "leaderboards_board",
+  "leaderboards_option",
+  "leaderboards_load_more",
+
+  // Shop
+  "shop_tab",
+  "shop_item",
+  "shop_buy",
+
+  // Settings
+  "settings_category",
+  "source_add",
+  "source_remove",
+  "source_remove_all",
+  "sources_sync",
+  "theme_create",
+  "theme_store",
+  "theme_set",
+  "integration_connect",
+  "integration_disconnect",
+  "integration_sync",
+
+  // Hydra Cloud
+  "cloud_open",
+  "cloud_checkout",
+  "cloud_gift_accept",
+
+  OTHER,
+] as const;
+
+export type ButtonName = (typeof BUTTON_NAMES)[number];
+
+/** How a button was pressed. A browser has no `controller`. */
+export type InputName = "mouse" | "keyboard" | "controller";
+
+const buttonNames: ReadonlySet<string> = new Set(BUTTON_NAMES);
+
+export const toButtonName = (value: string): ButtonName =>
+  buttonNames.has(value) ? (value as ButtonName) : OTHER;

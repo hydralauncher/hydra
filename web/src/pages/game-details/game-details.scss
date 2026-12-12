@@ -1,0 +1,207 @@
+@use "../../scss/globals.scss";
+
+.game-details {
+  &__wrapper {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    transition: all ease 0.3s;
+
+    &--blurred {
+      filter: blur(20px);
+    }
+  }
+
+  // One centered column: the hero card, its action panel, and the main
+  // column and rail under them all stop growing at $detail-page-max-width.
+  &__container {
+    width: 100%;
+    max-width: globals.$detail-page-max-width;
+    height: 100%;
+    margin-inline: auto;
+    padding: globals.$page-gutter globals.$page-gutter 0;
+    display: flex;
+    flex-direction: column;
+    z-index: 1;
+
+    @include globals.phone {
+      padding: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 2) 0;
+    }
+  }
+
+  // The main column and the rail.
+  &__description-container {
+    display: flex;
+    width: 100%;
+    flex: 1;
+    min-width: 0;
+    padding-block: globals.$page-gutter;
+    gap: globals.$page-gutter;
+
+    // Too narrow for a rail: it follows the main column at full width.
+    @include globals.page-max-width(1000px) {
+      flex-direction: column;
+    }
+  }
+
+  &__description-content {
+    width: 100%;
+    min-height: 100%;
+    min-width: 0;
+    flex: 1;
+    overflow: clip;
+    overflow-clip-margin: calc(globals.$spacing-unit * 1.5);
+    display: flex;
+    flex-direction: column;
+    gap: calc(globals.$spacing-unit * 1.5);
+  }
+
+  // Scrolled to by `#reviews`: clear of the header and the stuck panel.
+  &__reviews {
+    scroll-margin-top: calc(var(--app-header-height) + 104px);
+
+    @include globals.phone {
+      scroll-margin-top: calc(var(--app-header-height) + 136px);
+    }
+  }
+
+  &__description-title {
+    font-size: 20px;
+    font-weight: 600;
+    @include globals.page-column;
+  }
+
+  &__description {
+    user-select: text;
+    line-height: 22px;
+    font-size: globals.$body-font-size;
+    @include globals.page-column;
+    overflow-x: auto;
+    min-height: auto;
+    transition: max-height 0.3s ease-in-out;
+
+    &--clamped {
+      max-height: 300px;
+      overflow: hidden;
+    }
+
+    &--collapsed {
+      max-height: 300px;
+      overflow: hidden;
+      position: relative;
+
+      &::after {
+        content: "";
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 60px;
+        background: linear-gradient(transparent, globals.$background-color);
+        pointer-events: none;
+      }
+    }
+
+    &--expanded {
+      max-height: none;
+    }
+
+    img,
+    video {
+      border-radius: 4px;
+      margin-top: globals.$spacing-unit;
+      margin-bottom: calc(globals.$spacing-unit * 3);
+      display: block !important;
+      max-width: 100% !important;
+      width: auto !important;
+      height: auto !important;
+      object-fit: contain !important;
+      box-sizing: border-box !important;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    a {
+      color: globals.$body-color;
+    }
+
+    .bb_tag {
+      margin-top: calc(globals.$spacing-unit * 2);
+      margin-bottom: calc(globals.$spacing-unit * 2);
+    }
+
+    .bb_paragraph {
+      min-height: 1lh;
+    }
+  }
+
+  &__description-toggle {
+    background: none;
+    border: 1px solid globals.$border-color;
+    color: globals.$body-color;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: globals.$body-font-size;
+    margin-top: calc(globals.$spacing-unit * 1.5);
+    transition: all 0.2s ease;
+    align-self: center;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  // Fills the hero box, which is shorter on phones.
+  &__hero-skeleton {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    line-height: 0;
+  }
+
+  // Skeleton-specific styles
+  &__skeleton {
+    .react-loading-skeleton {
+      background: linear-gradient(90deg, #1c1c1c 25%, #2a2a2a 50%, #1c1c1c 75%);
+      background-size: 200% 100%;
+      animation: skeleton-loading 1.5s infinite;
+    }
+
+    // Ensure skeleton elements maintain proper spacing
+    .description-header {
+      margin-bottom: calc(globals.$spacing-unit * 1.5);
+    }
+
+    // Hero panel skeleton spacing
+    .hero-panel__content {
+      display: flex;
+      flex-direction: column;
+      gap: calc(globals.$spacing-unit * 0.5);
+    }
+
+    // Review items skeleton spacing
+    .review-item-skeleton {
+      border: 1px solid globals.$border-color;
+      border-radius: 8px;
+      padding: calc(globals.$spacing-unit * 1);
+      margin-bottom: calc(globals.$spacing-unit * 1);
+    }
+
+    // Sidebar section spacing
+    .sidebar-section-skeleton {
+      margin-bottom: calc(globals.$spacing-unit * 1.5);
+    }
+  }
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

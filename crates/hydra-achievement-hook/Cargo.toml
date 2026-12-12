@@ -1,0 +1,25 @@
+[package]
+name = "hydra-achievement-hook"
+description = "The DLL Hydra injects into supported RAGE games (reads their achievement state and records unlocks for Hydra's achievement watcher), and the helper that starts games inside Wine prefixes with it"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+minhook = "0.9"
+serde_json = { workspace = true }
+windows = { version = "=0.61.3", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Environment",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }

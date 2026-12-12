@@ -1,0 +1,221 @@
+@use "../../scss/globals.scss";
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: globals.$title-bar-z-index;
+  display: flex;
+  align-items: center;
+  gap: calc(globals.$spacing-unit * 2);
+  width: 100%;
+  height: var(--app-header-height);
+  min-height: var(--app-header-height);
+  padding-right: calc(globals.$spacing-unit * 2);
+  background-color: globals.$dark-background-color;
+  border-bottom: 1px solid globals.$border-color;
+  user-select: none;
+
+  // The toggle sits on the rail's icon column; the mark follows it.
+  &__brand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    padding-left: 18px;
+  }
+
+  &__home {
+    display: flex;
+    align-items: center;
+    padding: 6px;
+    border-radius: 6px;
+  }
+
+  &__icon-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    color: globals.$body-color;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+  }
+
+  &__search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-width: 0;
+
+    .title-bar-search {
+      max-width: 520px;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  &__phone-search {
+    display: none;
+  }
+
+  &__friends {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 8px;
+    color: globals.$body-color;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+  }
+
+  &__online-count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background-color: globals.$success-color;
+    color: #ffffff;
+    font-size: globals.$tiny-font-size;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  &__unread-dot {
+    position: absolute;
+    top: 6px;
+    left: 20px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: globals.$error-color;
+    box-shadow: 0 0 0 2px globals.$dark-background-color;
+  }
+
+  &__bell-count {
+    position: absolute;
+    top: 3px;
+    right: 1px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background-color: globals.$error-color;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    box-shadow: 0 0 0 2px globals.$dark-background-color;
+  }
+
+  &__account {
+    display: flex;
+  }
+
+  &__text-link {
+    padding: 0 globals.$spacing-unit;
+    color: globals.$body-color;
+    font-size: globals.$hint-font-size;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+
+    @media (max-width: 899px) {
+      display: none;
+    }
+  }
+
+  &__sign-in {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background-color: globals.$muted-color;
+    color: globals.$background-color;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      background-color: #dadbe1;
+    }
+  }
+}
+
+// Phones: the bottom tab bar holds the sections and the account; the header
+// keeps the mark, a search button and the bell. Search opens over the header.
+@media (max-width: 719px) {
+  .app-header {
+    gap: 4px;
+    padding-right: globals.$spacing-unit;
+
+    &__sidebar-toggle,
+    &__friends,
+    &__account {
+      display: none;
+    }
+
+    &__brand {
+      flex: 1;
+      padding-left: 10px;
+    }
+
+    &__phone-search {
+      display: inline-flex;
+      width: 44px;
+      height: 44px;
+    }
+
+    &__bell {
+      width: 44px;
+      height: 44px;
+    }
+
+    &__search {
+      display: none;
+    }
+
+    .title-bar-search__shortcut {
+      display: none;
+    }
+
+    &--searching &__search {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      padding: 0 globals.$spacing-unit;
+      background-color: globals.$dark-background-color;
+
+      .title-bar-search {
+        max-width: none;
+        height: 40px;
+      }
+    }
+  }
+}

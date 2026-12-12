@@ -1,0 +1,24 @@
+[package]
+name = "hydra-gamepad"
+description = "Gamepad input for Big Picture: controller snapshots (XInput, gilrs) and the gamepad service, layouts, repeat and hold logic"
+version.workspace = true
+edition = "2021"
+license-file.workspace = true
+publish.workspace = true
+
+[features]
+default = ["gilrs"]
+# Controllers XInput does not drive (DualSense / DualShock over HID, Switch
+# Pro, generic pads) on Windows, and every controller on Linux.
+gilrs = ["dep:gilrs"]
+
+[dependencies]
+log.workspace = true
+regex = "1"
+# MIT OR Apache-2.0. No default features: the SDL mapping database is still
+# bundled, serde is not needed.
+gilrs = { version = "0.11", default-features = false, features = ["wgi"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["build-from-source-static", "no-default-subsystems", "sdl-joystick", "sdl-hidapi"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_Input", "Win32_UI_Input_XboxController"] }

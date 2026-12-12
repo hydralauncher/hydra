@@ -1,21 +1,23 @@
 <div align="center">
 
-[<img src="https://raw.githubusercontent.com/hydralauncher/hydra/refs/heads/main/resources/icon.png" width="144"/>](https://help.hydralauncher.gg)
+[<img src="resources/icon.png" width="144"/>](https://hydralauncher.gg)
 
   <h1 align="center">Hydra Launcher</h1>
 
   <p align="center">
-    <strong>Hydra Launcher is an open-source gaming platform created to be the single tool that you need in order to manage your gaming library, from PC games to the classics. Hydra is written in Node.js (Electron, React, Typescript) and Rust, with libtorrent providing the torrent engine.</strong>
+    <strong>Hydra Launcher is a gaming platform created to be the single tool that you need in order to manage your gaming library, from PC games to the classics.</strong>
   </p>
 
-[![build](https://img.shields.io/github/actions/workflow/status/hydralauncher/hydra/build.yml)](https://github.com/hydralauncher/hydra/actions)
-[![release](https://img.shields.io/github/package-json/v/hydralauncher/hydra)](https://github.com/hydralauncher/hydra/releases)
-[![chocolatey](https://img.shields.io/chocolatey/v/hydralauncher.svg)](https://community.chocolatey.org/packages/hydralauncher)
-[![aur](https://img.shields.io/aur/version/hydra-launcher-bin)](https://aur.archlinux.org/packages/hydra-launcher-bin)
+[![build](https://img.shields.io/github/actions/workflow/status/hydralauncher/hydra/build.yml?branch=main)](https://github.com/hydralauncher/hydra/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/hydralauncher/hydra)](https://github.com/hydralauncher/hydra/releases)
 
-![Hydra Launcher Home Page](./docs/screenshot.png)
+![Hydra Launcher Home Page](docs/screenshot.png)
 
 </div>
+
+## Download
+
+Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg). There are no official macOS builds for now.
 
 ## Features
 
@@ -73,26 +75,14 @@
 - Big Picture mode for controller-first play on the TV or a handheld
 - Decky Loader plugin for Steam Deck
 - Run Windows games on Linux through Proton and UMU, with per-game Proton versions, Wine prefixes, Winetricks, GameMode and MangoHud
-- Custom themes with a built-in editor and a theme store
+- [Custom themes](https://hydralauncher.gg/docs/custom-themes) with a built-in editor and a theme store
 - Available in more than 30 languages
 
 ## Build from source and contributing
 
-Please, refer to our Documentation pages: [docs.hydralauncher.gg](https://docs.hydralauncher.gg/knowledge)
+Please refer to our documentation: [hydralauncher.gg/docs](https://hydralauncher.gg/docs/building-from-source)
 
-Official builds are published for Windows and Linux only. There are no official macOS builds for now.
-
-### Local development requirements
-
-- Node.js + Yarn
-- Rust toolchain (for `hydra-native`)
-- Git and a C++ toolchain (Visual Studio C++ Build Tools on Windows, GCC/Clang on Linux). The native build obtains CMake and CTest automatically through vcpkg.
-
-After installing dependencies, `postinstall` builds the Rust native addon automatically (`hydra-native/hydra-native.node`).
-
-The native build includes a Rust wrapper around pinned libtorrent. Development and packaged torrenting no longer require Python.
-
-On Windows x64 and Linux x64, the libtorrent bridge comes prebuilt from `native/torrent-bridge/prebuilt`, so installs skip compiling libtorrent through vcpkg. Other platforms build it from source. When a branch push changes `native/torrent-bridge` or `scripts/build-torrent-bridge.cjs`, the "Torrent bridge prebuilts" workflow rebuilds the binaries and commits them to that branch; until then, installs build the bridge from source. Set `HYDRA_TORRENT_BRIDGE_FROM_SOURCE=1` to always build it from source.
+Hydra doesn't accept outside pull requests. Issues are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Contributors
 
@@ -102,4 +92,4 @@ On Windows x64 and Linux x64, the libtorrent bridge comes prebuilt from `native/
 
 ## License
 
-Hydra is licensed under the [MIT License](LICENSE).
+Hydra is licensed under the [Apache License 2.0 with the Commons Clause](LICENSE): you may use, change and share Hydra, but you may not sell it. Versions published before this license change stay under the MIT License. Some bundled components keep their own licenses; [NOTICE](NOTICE) lists them.

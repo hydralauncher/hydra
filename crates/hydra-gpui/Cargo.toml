@@ -1,0 +1,135 @@
+[package]
+name = "hydra-gpui"
+description = "The Hydra desktop app, drawn with GPUI CE"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hydra"
+path = "src/main.rs"
+
+[dependencies]
+# Big Picture's language picker: locale-aware sorting and the search's accent
+# folding
+icu_collator = "2"
+unicode-normalization = "0.1"
+anyhow = "1"
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui_elements.workspace = true
+
+hydra-db = { path = "../hydra-db" }
+# custom themes (hydrathemes.shop): the CSS engine and the themes sublevel
+hydra-theme = { path = "../hydra-theme" }
+hydra-core = { path = "../hydra-core" }
+# usage and error events
+hydra-analytics = { path = "../hydra-analytics" }
+hydra-anim = { path = "../hydra-anim" }
+hydra-i18n = { path = "../hydra-i18n" }
+# Big Picture's focus and navigation logic
+hydra-bp-data = { path = "../hydra-bp-data" }
+hydra-bp-nav = { path = "../hydra-bp-nav" }
+# Big Picture's controllers and its stores and helpers
+hydra-gamepad = { path = "../hydra-gamepad" }
+hydra-media = { path = "../hydra-media" }
+hydra-store = { path = "../hydra-store" }
+hydra-archive = { path = "../hydra-archive" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# parsing the recompilation README's HTML to sanitize it
+tl = "0.7"
+hydra-launch = { path = "../hydra-launch" }
+hydra-emulators = { path = "../hydra-emulators" }
+hydra-cloud-save = { path = "../hydra-cloud-save" }
+hydra-save-stats = { path = "../hydra-save-stats" }
+hydra-downloads = { path = "../hydra-downloads" }
+# torrent downloads and seeding: the libtorrent bridge
+hydra-torrent = { path = "../hydra-torrent" }
+# the Epic Games integration (Legendary, the session store, the sync)
+hydra-epic = { path = "../hydra-epic" }
+# in-game screenshots: the hotkey, foreground detection, frame capture
+hydra-capture = { path = "../hydra-capture" }
+# the auto-updater: feed, verified download, install
+hydra-update = { path = "../hydra-update" }
+uuid = { version = "1", features = ["v4"] }
+
+image.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+flate2 = "1"
+# the logs sent to Hydra Support (Chatwoot takes .zip, not .gz); already in
+# the tree through hydra-update
+zip = "9"
+base64 = "0.22"
+# the same resvg GPUI rasterizes its SVGs with (the notification trophy and icons)
+resvg = { version = "0.48.1", default-features = false }
+# the level-up number's glyph outlines (the same ttf-parser gpui-ce uses)
+ttf-parser = "0.25"
+thumbhash = "0.1"
+smallvec = "1"
+futures = "0.3"
+log.workspace = true
+sys-locale = "0.3"
+rfd = "0.15"
+dirs = "6"
+fs2 = "0.4"
+lyon = "1.0"
+if-addrs = "0.13"
+# the single-instance lock: one app per data folder (a local socket)
+interprocess = "2"
+# the hoster page's answers (hydra-downloads' Browser trait)
+tokio = { version = "1", features = ["sync"] }
+
+[features]
+# A console-subsystem exe (stderr visible), for measuring and debugging.
+console = []
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+# The auth window: the auth site in an OS webview (WebView2 / WKWebView).
+# Linux uses WebKitGTK in its own GTK window (below).
+wry = "0.57"
+raw-window-handle = "0.6"
+
+[target.'cfg(not(windows))'.dependencies]
+# OS notifications: libnotify-style D-Bus notifications
+notify-rust = "4"
+
+[target.'cfg(windows)'.dependencies]
+gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
+windows = { version = "=0.61.3", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+# OS notifications: Windows toasts
+tauri-winrt-notification = "0.8"
+winreg = "0.55"
+# the system tray (Linux uses a StatusNotifierItem instead)
+tray-icon = "0.26"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Power", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_NetworkManagement_IpHelper"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+serde.workspace = true
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "time"] }
+gpui_wgpu = { package = "gpui_ce_wgpu", version = "0.3.0", features = ["offscreen-renderer"] }
+# The Linux tray: a StatusNotifierItem over D-Bus, served from its own thread
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+# the chat badge on the launcher (the Unity LauncherEntry signal)
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# the tray icon's color: changes of the Plasma style
+inotify = { version = "0.11", default-features = false }
+# The auth window on Linux: WebKitGTK in its own GTK window (the gtk wry uses)
+wry = "0.57"
+gtk = "0.18"
+# the Hydra Cloud page as a child of the main X window (an Xlib handle for wry)
+raw-window-handle = "0.6"
+# analytics' screen size on X11: the monitor under the window (gpui's display
+# is the X screen, every monitor together). gpui_ce_linux builds it with randr.
+x11rb = { version = "0.13.2", default-features = false, features = ["randr"] }
+
+[build-dependencies]
+# the Windows exe's icon and version info (resources/hydra.*)
+embed-resource = "3"

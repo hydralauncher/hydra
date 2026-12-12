@@ -1,0 +1,72 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["third_party/rusty-leveldb"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license-file = "LICENSE"
+publish = false
+
+# The app's version (the crates keep their own 0.1.0): hydra-core reports
+# it (the API, the updater), hydra-gpui stamps it into the Windows
+# executable and tools/package names the packages after it. The Release
+# workflow ships this version.
+[workspace.metadata.hydra]
+version = "5.0.0"
+
+[workspace.dependencies]
+gpui = { package = "gpui-ce", version = "0.3.0" }
+gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
+gpui_elements = { package = "gpui_ce_elements", version = "0.3.0" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "avif-native", "ico", "bmp"] }
+# avif-native: Steam serves description images as AVIF; decoded with system dav1d (an FFmpeg dependency already).
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "http2", "charset", "system-proxy", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The logging facade: every crate logs through it, hydra-core::logger writes the log files.
+log = "0.4"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+# Keep the symbol table (no DWARF): panic and crash backtraces in QA logs
+# name functions instead of printing <unknown>.
+strip = "debuginfo"
+
+# Image decoding is painfully slow unoptimized; keep dependencies fast in dev builds.
+[profile.dev.package."*"]
+opt-level = 3
+
+# The animated image decoders compile where they are instantiated (generic
+# over the reader): their crate is optimized in dev builds too.
+[profile.dev.package.hydra-anim]
+opt-level = 3
+
+[profile.dev.package.hydra-achievement-hook]
+opt-level = 3
+
+# ffmpeg-sys-next's bindgen overflows the 1 MB main-thread stack of an
+# unoptimized build script on Windows.
+[profile.release.build-override]
+opt-level = 3
+
+[profile.dev.build-override]
+opt-level = 3
+
+# gpui-ce 0.3.0 with Hydra's patches, from hydralauncher/gpui-ce (its
+# gpui-ce/HYDRA-PATCHES.md says what changed). A git dependency rather than a
+# folder here, so Cargo and CI's caches treat it like any other dependency;
+# to change a patch, commit there and bump `rev` here.
+[patch.crates-io]
+gpui-ce = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui_ce_elements = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui_ce_parley = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui_ce_render = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+# The Linux renderer, for the mask / transform groups and Chromium's grayscale text
+# (HYDRA-PATCHES.md, "gpui_ce_wgpu 0.3.0").
+gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+rusty-leveldb = { path = "third_party/rusty-leveldb" }

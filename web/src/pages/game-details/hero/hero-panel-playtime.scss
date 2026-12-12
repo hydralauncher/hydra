@@ -1,0 +1,15 @@
+@use "../../../scss/globals.scss";
+
+.hero-panel-playtime {
+  &__play-time {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+  }
+
+  &__manual-warning {
+    color: globals.$warning-color;
+    flex-shrink: 0;
+  }
+}

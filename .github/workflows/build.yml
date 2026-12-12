@@ -1,297 +1,568 @@
-name: Build
+name: Build (Hydra)
 
-env:
-  STAGING_ARTIFACT_RETENTION_DAYS: 3
-  PRODUCTION_ARTIFACT_RETENTION_DAYS: 7
-  ARTIFACT_COMPRESSION_LEVEL: 0
+# Every pull request and every push to main lints Hydra (rustfmt, clippy) and
+# builds its Windows zip and Linux AppImage and deb with tools/package/
+# (release builds), uploads
+# them to the builds bucket on R2 and posts them to Discord. They're also
+# kept as this run's artifacts; only the newest set is kept (the Free plan's
+# 500 MB of artifact storage holds about one), so the prune job deletes older
+# artifacts of each name, except those of runs still going. Releases name
+# theirs hydra-release-*, so no other build deletes them, and release.yml
+# deletes them once they're out.
+#
+# The web job checks the browser app in web/ (Prettier, the type check and
+# the production build) when web/ or the translations it shares change.
+#
+# A change to docs/, Markdown or web/ alone builds no packages, but the
+# workflow still runs: CI done, the one check main requires, has to report on
+# every pull request. A path filter would leave it pending.
 
 on:
   pull_request:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      full-release:
+        description: "Shipping profile (thin LTO, one codegen unit): much slower to build"
+        type: boolean
+        default: false
+  # release.yml builds the shipping packages through this workflow
+  workflow_call:
+    inputs:
+      full-release:
+        type: boolean
+        default: false
 
+# A newer push cancels a pull request's build; on main the newer build waits
+# instead, so every main commit gets its packages.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+# The API, auth and checkout URLs and the analytics token and settings URL
+# the app bakes in (hydra-core's build.rs) and the release feed's public key
+# (hydra-update's build.rs) are repository variables, and the publish job's R2 and Discord settings are
+# secrets; hydra-api's infra sets both (infra/pulumi/hydra/github/neo.ts).
+# The packages use the production API. Only builds of main and releases get
+# the analytics settings: every other build sends nothing.
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # a failed release keeps its packages for a retry, so not for long
+  ARTIFACT_RETENTION_DAYS: ${{ github.workflow == 'Release (Hydra)' && '2' || '7' }}
+  ARTIFACT_PREFIX: ${{ github.workflow == 'Release (Hydra)' && 'hydra-release' || 'hydra' }}
+  # Per-commit packages build the release profile without its slowest
+  # parts: thin LTO and one codegen unit compile each crate on one core and
+  # took most of the first package run (Linux 44+ minutes). A manual run
+  # with full-release builds the shipping profile from Cargo.toml.
+  CARGO_PROFILE_RELEASE_LTO: ${{ inputs.full-release && 'thin' || 'false' }}
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.full-release && '1' || '16' }}
+
+# Both packages carry Legendary: package-windows.ps1 and package-linux.sh run
+# tools/package/prepare-legendary.py, which downloads the pinned release (and,
+# on Linux, its private Python and glibc) from
+# crates/hydra-epic/data/legendary-manifest.json and checks their hashes.
 
 jobs:
-  build:
-    strategy:
-      matrix:
-        os: [windows-2022, ubuntu-latest]
-      fail-fast: false
-
-    runs-on: ${{ matrix.os }}
-
+  # Whether there is anything to build: a pull request or a push to main that
+  # only touches docs/, Markdown or web/ skips the lint and the packages, and
+  # one that touches neither web/ nor the translations skips the web job.
+  # Every other run (a release, a run by hand) builds everything.
+  changes:
+    name: Changes
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+      web: ${{ steps.files.outputs.web }}
     steps:
-      - name: Check out Git repository
-        uses: actions/checkout@v4
+      - name: List the changed files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          # the most files the pull request files API lists
+          PR_FILES_MAX: "3000"
+          # the most files a compare lists
+          COMPARE_FILES_MAX: "300"
+        run: |
+          set -euo pipefail
+          # an empty list builds: the API couldn't tell (too many files, an
+          # unknown base) or the event has no files
+          files=""
+          if [ "$EVENT" = pull_request ]; then
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename')
+            if [ "$(grep -c . <<< "$files")" -ge "$PR_FILES_MAX" ]; then files=""; fi
+          elif [ "$EVENT" = push ] && [ -n "${BEFORE//0/}" ]; then
+            # a force push can drop BEFORE
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" \
+              --jq 'if (.files | length) >= ($ENV.COMPARE_FILES_MAX | tonumber) then empty else .files[].filename end') || files=""
+          fi
+          if [ -n "$files" ] && ! grep -qvE '^(docs/|web/)|\.md$' <<< "$files"; then
+            code=false
+          else
+            code=true
+          fi
+          if [ -n "$files" ] && ! grep -qE '^(web/|assets/locales/|\.github/workflows/build\.yml$)' <<< "$files"; then
+            web=false
+          else
+            web=true
+          fi
+          {
+            echo "code=$code"
+            echo "web=$web"
+          } >> "$GITHUB_OUTPUT"
+          echo "Something to build: $code; the web app: $web"
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.21.0
-          cache: "yarn"
+  # rustfmt and clippy; Hydra has no tests. A release skips it: its commit was
+  # linted on main.
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && github.workflow != 'Release (Hydra)'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    container: ubuntu:24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      # small debug info keeps the target cache and the runner's disk in check
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: "1"
+    steps:
+      # no git in the container yet: checkout downloads the files instead
+      - name: Check out Git repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install system packages
+        uses: ./.github/actions/linux-deps
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy, rustfmt
 
-      - name: Prepare native caches
-        id: native-cache
-        shell: pwsh
-        run: |
-          $cacheDir = Join-Path $env:RUNNER_TEMP "hydra-vcpkg-archives"
-          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
-          "VCPKG_DEFAULT_BINARY_CACHE=$cacheDir" >> $env:GITHUB_ENV
-          $arch = $env:RUNNER_ARCH.ToLowerInvariant()
-          $platform = if ($env:RUNNER_OS -eq "Windows") { "windows-static" } else { "linux" }
-          $image = "$env:ImageOS-$env:ImageVersion"
-          "image=$image" >> $env:GITHUB_OUTPUT
-          "prefix=v1-vcpkg-$env:RUNNER_OS-$image-$arch-$arch-$platform" >> $env:GITHUB_OUTPUT
+      - name: Format
+        run: cargo fmt --all --check
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: native/hydra-native -> target
-          shared-key: native-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-cache.outputs.image }}
+          shared-key: neo-linux-clippy-ubuntu-24.04
+          key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
           cache-bin: false
+          save-if: ${{ github.event_name == 'push' }}
+          cache-on-failure: true
 
-      # A current committed bridge needs no vcpkg packages at all.
-      - name: Check prebuilt torrent bridge
-        id: torrent-bridge
-        run: node scripts/torrent-bridge-prebuilt.cjs check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets
 
-      # vcpkg checks each package ABI, including the compiler and build flags.
-      # Keep fallback restores within the same runner image and target triplet.
-      - name: Restore vcpkg binary packages
-        if: steps.torrent-bridge.outputs.current != 'true'
-        id: vcpkg-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: ${{ steps.native-cache.outputs.prefix }}-${{ hashFiles('native/torrent-bridge/**/vcpkg*.json', 'native/torrent-bridge/**/triplets/**') }}
-          restore-keys: |
-            ${{ steps.native-cache.outputs.prefix }}-
+  windows:
+    name: Windows zip
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: blacksmith-4vcpu-windows-2025
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Install Linux native build prerequisites
-        if: runner.os == 'Linux'
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Install FFmpeg and the build environment
+        id: deps
+        uses: ./.github/actions/windows-deps
+
+      # .cargo/config.toml from .github/cargo/: rust-lld, and for per-commit
+      # packages hydra-gpui at opt-level 1. Before rust-cache, whose key
+      # includes the file.
+      - name: Cargo settings
         run: |
-          rustup target add x86_64-pc-windows-gnu
-          sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config curl zip unzip tar autoconf automake libtool gcc-mingw-w64-x86-64
+          New-Item -ItemType Directory -Force .cargo | Out-Null
+          $files = @(".github/cargo/windows.toml")
+          if ("${{ inputs.full-release }}" -ne "true") { $files += ".github/cargo/per-commit.toml" }
+          Get-Content $files | Set-Content -Encoding utf8 .cargo/config.toml
 
-      - name: Install dependencies
-        run: yarn --frozen-lockfile
-
-      # Save before packaging so later failures do not discard compiled dependencies.
-      - name: Save vcpkg binary packages
-        if: steps.torrent-bridge.outputs.current != 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      # the release build's cache (the lint job's clippy only checks), saved by
+      # main's builds only; pull requests restore it
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+          shared-key: neo-windows-release-${{ steps.deps.outputs.image }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
 
-      - name: Build Linux
-        if: matrix.os == 'ubuntu-latest'
+      - name: Cache Legendary downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: legendary/.downloads
+          key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
+
+      # writes licenses/THIRD-PARTY-RUST.html into the package
+      # (about.toml); a pinned release, checked against its hash
+      - name: Install cargo-about
+        env:
+          CARGO_ABOUT_SHA256: 9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02
         run: |
-          yarn build:linux
-        env:
-          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_STAGING_API_URL }}
-          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_STAGING_AUTH_URL }}
-          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_STAGING_CHECKOUT_URL }}
-          MAIN_VITE_NIMBUS_API_URL: ${{ vars.MAIN_VITE_NIMBUS_API_URL }}
-          RENDERER_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          MAIN_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          RENDERER_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-          RENDERER_VITE_REAL_DEBRID_REFERRAL_ID: ${{ vars.RENDERER_VITE_REAL_DEBRID_REFERRAL_ID }}
-          RENDERER_VITE_TORBOX_REFERRAL_CODE: ${{ vars.RENDERER_VITE_TORBOX_REFERRAL_CODE }}
+          $name = "cargo-about-0.9.3-x86_64-pc-windows-msvc"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.tar.gz"
+          Invoke-WebRequest -Uri "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$name.tar.gz" -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne $env:CARGO_ABOUT_SHA256) { throw "cargo-about: hash mismatch" }
+          # Windows' own tar: Git's GNU tar reads C: as a remote host
+          & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $env:RUNNER_TEMP $name >> $env:GITHUB_PATH
 
-      - name: Build Windows
-        if: matrix.os == 'windows-2022'
-        run: yarn build:win
+      - name: Build and package
         env:
-          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_STAGING_API_URL }}
-          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_STAGING_AUTH_URL }}
-          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_STAGING_CHECKOUT_URL }}
-          MAIN_VITE_NIMBUS_API_URL: ${{ vars.MAIN_VITE_NIMBUS_API_URL }}
-          RENDERER_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          MAIN_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          RENDERER_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-          RENDERER_VITE_REAL_DEBRID_REFERRAL_ID: ${{ vars.RENDERER_VITE_REAL_DEBRID_REFERRAL_ID }}
-          RENDERER_VITE_TORBOX_REFERRAL_CODE: ${{ vars.RENDERER_VITE_TORBOX_REFERRAL_CODE }}
+          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
+          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
+          HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+          HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
+          HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
+          SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
+        run: |
+          # packages of main and releases reach users: without the key, their
+          # updater would accept an unsigned manifest
+          if ($env:SHIPPING -eq "true" -and -not $env:HYDRA_UPDATE_PUBLIC_KEY) {
+            Write-Output "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
+            exit 1
+          }
+          tools/package/package-windows.ps1 -OutDir "$env:GITHUB_WORKSPACE\dist"
 
-      - name: Upload build
+      - name: Keep the zip
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.ARTIFACT_PREFIX }}-windows-x64
+          # a rerun of this job replaces its own artifact
+          overwrite: true
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          compression-level: 0
+          path: dist/*.zip
+
+  linux:
+    name: Linux AppImage and deb
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    container: ubuntu:24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      # git before the checkout: the packages are named after the commit
+      - name: Install git
         env:
-          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
+
+      - name: Check out Git repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # the checkout belongs to another user inside the container
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Install system packages
+        uses: ./.github/actions/linux-deps
+
+      # what packaging needs on top (mingw for the Epic prerequisite runner;
+      # dpkg-dev comes with build-essential)
+      - name: Install packaging tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: apt-get install -y --no-install-recommends python3 python3-venv file gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-pc-windows-gnu,i686-pc-windows-gnu
+
+      - name: Install zig and cargo-zigbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zigbuild"
+          "$RUNNER_TEMP/zigbuild/bin/pip" install --no-cache-dir ziglang==0.14.1 cargo-zigbuild==0.20.1
+          echo "$RUNNER_TEMP/zigbuild/bin" >> "$GITHUB_PATH"
+
+      # hydra-gpui at opt-level 1 for per-commit packages (.github/cargo/),
+      # before rust-cache, whose key includes the file
+      - name: Cargo settings
+        if: ${{ !inputs.full-release }}
+        run: mkdir -p .cargo && cp .github/cargo/per-commit.toml .cargo/config.toml
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: neo-linux-release-ubuntu-24.04
+          key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      # sccache (GitHub's cache, keyed by content) keeps the workspace's
+      # library crates that a change doesn't touch. Linux only: on Windows,
+      # sccache passes the full rustc command line, which Cargo's build-dir
+      # layout pushes past the 32767-character limit. After rust-cache, so
+      # RUSTC_WRAPPER isn't part of its key.
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+
+      - name: Use sccache
+        run: |
+          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+
+      # a pinned release, checked against its hash: the AppImage it builds
+      # ships to users
+      - name: Download linuxdeploy
+        env:
+          LINUXDEPLOY_RELEASE: 1-alpha-20251107-1
+          LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/linuxdeploy-x86_64.AppImage" \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_RELEASE/linuxdeploy-x86_64.AppImage"
+          echo "$LINUXDEPLOY_SHA256  $RUNNER_TEMP/linuxdeploy-x86_64.AppImage" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/linuxdeploy-x86_64.AppImage"
+          echo "LINUXDEPLOY=$RUNNER_TEMP/linuxdeploy-x86_64.AppImage" >> "$GITHUB_ENV"
+
+      # Linux packages carry it (Epic prerequisites run through it)
+      - name: Build the Epic prerequisite runner
+        run: bash tools/package/build-epic-prerequisite-runner.sh
+
+      - name: Build the Wine helpers
+        run: bash tools/package/build-wine-helpers.sh
+
+      - name: Cache Legendary downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: legendary/.downloads
+          key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
+
+      # writes licenses/THIRD-PARTY-RUST.html into the packages
+      # (about.toml); a pinned release, checked against its hash
+      - name: Install cargo-about
+        env:
+          CARGO_ABOUT_SHA256: 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
+        run: |
+          name=cargo-about-0.9.3-x86_64-unknown-linux-musl
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$name.tar.gz"
+          echo "$CARGO_ABOUT_SHA256  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      - name: Build and package
+        env:
+          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
+          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
+          HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+          HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
+          HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
+          SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
+        run: |
+          # packages of main and releases reach users: without the key, their
+          # updater would accept an unsigned manifest
+          if [ "$SHIPPING" = true ] && [ -z "$HYDRA_UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
+            exit 1
+          fi
+          bash tools/package/package-linux.sh --out "$GITHUB_WORKSPACE/dist"
+
+      - name: Keep the AppImage and the deb
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.ARTIFACT_PREFIX }}-linux-x86_64
+          overwrite: true
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          compression-level: 0
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+
+  # Uploads the packages to the builds bucket on R2 and posts them to Discord
+  # (tools/package/publish-builds.sh).
+  publish:
+    name: Upload to R2 and post to Discord
+    needs: [windows, linux]
+    # Pull requests from forks and Dependabot's get no secrets
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Download the packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: hydra-*
+          path: ${{ runner.temp }}/hydra-packages
+          merge-multiple: true
+
+      - name: Upload and notify
+        env:
           S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
           S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
           S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           S3_BUILDS_BUCKET_NAME: ${{ secrets.S3_BUILDS_BUCKET_NAME }}
           BUILDS_URL: ${{ secrets.BUILDS_URL }}
           BUILD_WEBHOOK_URL: ${{ secrets.BUILD_WEBHOOK_URL }}
-          GITHUB_ACTOR: ${{ github.actor }}
+          BUILD_FLAVOR: ${{ inputs.full-release && 'release' || 'production' }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           GITHUB_ACTOR_ID: ${{ github.actor_id }}
-          BUILD_FLAVOR: staging
-        run: node scripts/upload-build.cjs
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash tools/package/publish-builds.sh "$RUNNER_TEMP/hydra-packages"
 
-      - name: Create artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Build-staging-${{ matrix.os }}
-          retention-days: ${{ env.STAGING_ARTIFACT_RETENTION_DAYS }}
-          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
-          path: |
-            dist/*-portable.exe
-            dist/*.zip
-            dist/*.dmg
-            dist/*.deb
-            dist/*.rpm
-            dist/*.tar.gz
-            dist/*.yml
-            dist/*.blockmap
-            dist/*.AppImage
+  # Deletes the older artifacts of each name this run uploaded, so only the
+  # newest packages count against the artifact storage. A run that is still
+  # going keeps its artifacts: its publish job may not have them yet. Releases
+  # skip this: a failed one needs its packages until it is retried.
+  prune:
+    name: Keep only the newest packages
+    needs: [changes, windows, linux]
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && github.workflow != 'Release (Hydra)' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete older package artifacts
+        run: |
+          mine=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name')
+          for name in hydra-windows-x64 hydra-linux-x86_64; do
+            if ! grep -qx "$name" <<< "$mine"; then
+              echo "$name: not uploaded by this run, older ones kept"
+              continue
+            fi
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" \
+              --jq ".artifacts[] | select(.workflow_run.id != $GITHUB_RUN_ID) | \"\(.id) \(.workflow_run.id)\"" |
+            while read -r id run; do
+              status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .status) || status=unknown
+              if [ "$status" != completed ]; then
+                echo "$name: run $run is $status, artifact $id kept"
+                continue
+              fi
+              echo "$name: deleting artifact $id"
+              # another run may have deleted it; a release doesn't stop for that
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" ||
+                echo "$name: couldn't delete artifact $id"
+            done
+          done
 
-  build-production:
-    if: github.event_name == 'push'
-
-    strategy:
-      matrix:
-        os: [windows-2022, ubuntu-latest]
-      fail-fast: false
-
-    runs-on: ${{ matrix.os }}
-
+  # The browser app in web/: Prettier, the type check and the production
+  # build. No tests. A release skips it: it ships the desktop app only.
+  web:
+    name: Web app
+    needs: changes
+    if: needs.changes.outputs.web == 'true' && github.workflow != 'Release (Hydra)'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    defaults:
+      run:
+        working-directory: web
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22.21.0
+          node-version: 24.21.0
           cache: "yarn"
+          cache-dependency-path: web/yarn.lock
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Prepare native caches
-        id: native-cache
-        shell: pwsh
-        run: |
-          $cacheDir = Join-Path $env:RUNNER_TEMP "hydra-vcpkg-archives"
-          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
-          "VCPKG_DEFAULT_BINARY_CACHE=$cacheDir" >> $env:GITHUB_ENV
-          $arch = $env:RUNNER_ARCH.ToLowerInvariant()
-          $platform = if ($env:RUNNER_OS -eq "Windows") { "windows-static" } else { "linux" }
-          $image = "$env:ImageOS-$env:ImageVersion"
-          "image=$image" >> $env:GITHUB_OUTPUT
-          "prefix=v1-vcpkg-$env:RUNNER_OS-$image-$arch-$arch-$platform" >> $env:GITHUB_OUTPUT
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: native/hydra-native -> target
-          shared-key: native-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-cache.outputs.image }}
-          cache-bin: false
-
-      # A current committed bridge needs no vcpkg packages at all.
-      - name: Check prebuilt torrent bridge
-        id: torrent-bridge
-        run: node scripts/torrent-bridge-prebuilt.cjs check
-
-      # vcpkg checks each package ABI, including the compiler and build flags.
-      # Keep fallback restores within the same runner image and target triplet.
-      - name: Restore vcpkg binary packages
-        if: steps.torrent-bridge.outputs.current != 'true'
-        id: vcpkg-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: ${{ steps.native-cache.outputs.prefix }}-${{ hashFiles('native/torrent-bridge/**/vcpkg*.json', 'native/torrent-bridge/**/triplets/**') }}
-          restore-keys: |
-            ${{ steps.native-cache.outputs.prefix }}-
-
-      - name: Install Linux native build prerequisites
-        if: runner.os == 'Linux'
-        run: |
-          rustup target add x86_64-pc-windows-gnu
-          sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config curl zip unzip tar autoconf automake libtool gcc-mingw-w64-x86-64
+      - name: Enable Corepack (Yarn)
+        run: corepack enable
 
       - name: Install dependencies
-        run: yarn --frozen-lockfile
+        run: yarn install --frozen-lockfile --ignore-scripts
 
-      # Save before packaging so later failures do not discard compiled dependencies.
-      - name: Save vcpkg binary packages
-        if: steps.torrent-bridge.outputs.current != 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+      - name: Format
+        run: yarn format-check
 
-      - name: Build Linux
-        if: matrix.os == 'ubuntu-latest'
+      - name: Type check and build
+        run: yarn build
+
+  # The one check main requires. It passes when every job above passed, or
+  # was skipped because there was nothing for it to check (the lint and the
+  # web app also in a release), and fails on anything else.
+  done:
+    name: CI done
+    needs: [changes, lint, windows, linux, web]
+    if: ${{ !cancelled() }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the jobs
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          LINT: ${{ needs.lint.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          LINUX: ${{ needs.linux.result }}
+          WEB_CHANGED: ${{ needs.changes.outputs.web }}
+          WEB: ${{ needs.web.result }}
+          RELEASE: ${{ github.workflow == 'Release (Hydra)' }}
         run: |
-          yarn build:linux
-        env:
-          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
-          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
-          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
-          MAIN_VITE_NIMBUS_API_URL: ${{ vars.MAIN_VITE_NIMBUS_API_URL }}
-          RENDERER_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          MAIN_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          RENDERER_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-          RENDERER_VITE_REAL_DEBRID_REFERRAL_ID: ${{ vars.RENDERER_VITE_REAL_DEBRID_REFERRAL_ID }}
-          RENDERER_VITE_TORBOX_REFERRAL_CODE: ${{ vars.RENDERER_VITE_TORBOX_REFERRAL_CODE }}
-
-      - name: Build Windows
-        if: matrix.os == 'windows-2022'
-        run: yarn build:win
-        env:
-          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
-          MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
-          MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
-          MAIN_VITE_NIMBUS_API_URL: ${{ vars.MAIN_VITE_NIMBUS_API_URL }}
-          RENDERER_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          MAIN_VITE_EXTERNAL_RESOURCES_URL: ${{ vars.EXTERNAL_RESOURCES_URL }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          RENDERER_VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-          RENDERER_VITE_REAL_DEBRID_REFERRAL_ID: ${{ vars.RENDERER_VITE_REAL_DEBRID_REFERRAL_ID }}
-          RENDERER_VITE_TORBOX_REFERRAL_CODE: ${{ vars.RENDERER_VITE_TORBOX_REFERRAL_CODE }}
-
-      - name: Upload build
-        env:
-          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
-          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
-          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
-          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
-          S3_BUILDS_BUCKET_NAME: ${{ secrets.S3_BUILDS_BUCKET_NAME }}
-          BUILDS_URL: ${{ secrets.BUILDS_URL }}
-          BUILD_WEBHOOK_URL: ${{ secrets.BUILD_WEBHOOK_URL }}
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_ACTOR_ID: ${{ github.actor_id }}
-          BUILD_FLAVOR: production
-        run: node scripts/upload-build.cjs
-
-      - name: Create artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Build-production-${{ matrix.os }}
-          retention-days: ${{ env.PRODUCTION_ARTIFACT_RETENTION_DAYS }}
-          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
-          path: |
-            dist/*-portable.exe
-            dist/*.zip
-            dist/*.dmg
-            dist/*.deb
-            dist/*.rpm
-            dist/*.tar.gz
-            dist/*.yml
-            dist/*.blockmap
-            dist/*.AppImage
+          if [ "$CHANGES" != success ]; then
+            echo "::error::Changes: $CHANGES"
+            exit 1
+          fi
+          failed=0
+          # check <job> <result> <whether it had to run>
+          check() {
+            if [ "$2" = success ] || { [ "$2" = skipped ] && [ "$3" != true ]; }; then
+              return
+            fi
+            echo "::error::$1: $2"
+            failed=1
+          }
+          lint_needed=$CODE
+          web_needed=$WEB_CHANGED
+          if [ "$RELEASE" = true ]; then
+            lint_needed=false
+            web_needed=false
+          fi
+          check Lint "$LINT" "$lint_needed"
+          check "Windows zip" "$WINDOWS" "$CODE"
+          check "Linux AppImage and deb" "$LINUX" "$CODE"
+          check "Web app" "$WEB" "$web_needed"
+          exit "$failed"

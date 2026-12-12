@@ -1,0 +1,32 @@
+[package]
+name = "hydra-update"
+description = "Hydra's auto-updater: the release feed, the verified download, staging and the install on restart or quit"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-core = { path = "../hydra-core" }
+log.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# electron-builder's latest*.yml (the same YAML crate as hydra-core)
+serde_yaml_ng = "0.10"
+# the sha512 (base64) of each release file
+sha2 = "0.10"
+base64 = "0.22"
+# the release feed's Ed25519 signature (ring is already rustls' provider)
+ring = "0.17"
+semver = "1"
+# the rollout schedule's times
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+# the Windows release is the app folder in a zip (hatchzip-core's zip)
+zip = "9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Storage_FileSystem"] }

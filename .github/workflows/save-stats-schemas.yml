@@ -1,0 +1,67 @@
+name: Save stats schemas
+
+# Attaches save-stats-schemas.json (the JSON Schema of every game document
+# crates/hydra-save-stats emits) to a GitHub release. hydra-api pulls it with
+# `pnpm save-stats:sync <tag>` and validates uploaded save stats against it.
+#
+# release.yml calls it after publishing: a release created with github.token
+# does not start release-triggered workflows. The release trigger covers
+# releases made by hand. Releases of the old Electron app (tagged from its
+# release/* branches) have no save stats crate and are skipped.
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        description: Existing release tag to attach the schemas to
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach the schemas to
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  attach:
+    name: Attach schemas
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the release
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check for the save stats crate
+        id: crate
+        run: |
+          if [ -f crates/hydra-save-stats/Cargo.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$TAG has no crates/hydra-save-stats: nothing to attach"
+          fi
+
+      - name: Install Rust
+        if: steps.crate.outputs.present == 'true'
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      # Only this crate builds: it has no system dependencies.
+      - name: Export schemas
+        if: steps.crate.outputs.present == 'true'
+        run: cargo run --locked --release -p hydra-save-stats --example export_schemas -- save-stats-schemas.json
+
+      - name: Upload to the release
+        if: steps.crate.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" save-stats-schemas.json --clobber

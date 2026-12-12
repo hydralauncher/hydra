@@ -1,0 +1,817 @@
+@use "../../scss/globals.scss";
+@use "sass:math";
+
+// Wide row layout: fixed columns right of the title, so dates, rarity and
+// points line up down the list.
+$wide-list-min-width: 880px;
+$icon-size: 64px;
+$unlocked-column-width: 140px;
+$rarity-column-width: 180px;
+$points-column-width: 80px;
+// A row's inline padding plus its border: cells under the toolbar and the
+// column labels line up with the rows' content.
+$row-inset: calc(globals.$spacing-unit * 1.5 + 1px);
+$compare-main-min-width: 390px;
+$compare-stat-min-width: 96px;
+$compare-stat-max-width: 140px;
+$compare-columns: minmax($compare-main-min-width, 1fr)
+  repeat(
+    var(--compare-stat-columns),
+    minmax($compare-stat-min-width, $compare-stat-max-width)
+  );
+$compare-columns-narrow: repeat(var(--compare-stat-columns), minmax(0, 1fr));
+$compare-gutter: (globals.$spacing-unit * 1.5 + 1px) * 2;
+
+@function compare-layout-min-width($stat-columns) {
+  @return $compare-gutter + $compare-main-min-width +
+    ($compare-stat-min-width + globals.$spacing-unit * 2) * $stat-columns;
+}
+
+.achievements {
+  &__list-container {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    // Rows switch between the wide and narrow layouts on the list's own
+    // width, so the app sidebar and the social dock count.
+    container-name: achievement-list;
+    container-type: inline-size;
+  }
+
+  // Sticks under the app header while the list scrolls by, like the game
+  // page's hero panel.
+  &__toolbar {
+    position: sticky;
+    top: var(--app-header-height);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: globals.$spacing-unit * 2;
+    // Reaches into the page gutter, so the stuck background covers the rows
+    // edge to edge while the controls stay lined up with the hero card.
+    margin-inline: calc(-1 * globals.$spacing-unit * 2);
+    padding: globals.$spacing-unit * 2;
+    transition:
+      background-color ease 0.2s,
+      box-shadow ease 0.2s;
+
+    &--stuck {
+      background-color: globals.$dark-background-color;
+      box-shadow: 0px 8px 15px -8px rgba(0, 0, 0, 0.8);
+    }
+
+    &-search {
+      display: flex;
+      width: 360px;
+      max-width: 100%;
+    }
+
+    &-end {
+      display: flex;
+      align-items: center;
+      gap: globals.$spacing-unit * 2;
+      margin-left: auto;
+    }
+
+    &-retro-achievements.retro-achievements-connect-banner {
+      width: auto;
+      padding: 0;
+    }
+  }
+
+  &__compare-sticky {
+    position: sticky;
+    top: var(--app-header-height);
+    z-index: 2;
+    // Reaches into the page gutter, so the stuck background covers the rows
+    // edge to edge while the cells stay lined up with them.
+    margin-inline: calc(-1 * globals.$spacing-unit * 2);
+    padding-inline: globals.$spacing-unit * 2;
+    transition:
+      background-color ease 0.2s,
+      box-shadow ease 0.2s;
+
+    &--stuck {
+      background-color: globals.$dark-background-color;
+      box-shadow: 0px 8px 15px -8px rgba(0, 0, 0, 0.8);
+    }
+  }
+
+  &__compare-grid {
+    display: grid;
+    grid-template-columns: $compare-columns;
+    align-items: center;
+    column-gap: globals.$spacing-unit * 2;
+    padding: globals.$spacing-unit * 2 $row-inset;
+    border-bottom: solid 1px globals.$border-color;
+
+    &--points {
+      padding-top: globals.$spacing-unit * 1.5;
+      padding-bottom: globals.$spacing-unit * 1.5;
+    }
+  }
+
+  &__compare-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: globals.$spacing-unit * 1.5 globals.$spacing-unit * 2;
+    min-width: 0;
+
+    .achievements__toolbar-search {
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-right: 0;
+    }
+  }
+
+  &__compare-selects {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: globals.$spacing-unit * 1.5 globals.$spacing-unit * 2;
+    min-width: 0;
+  }
+
+  &__compare-row-label {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    color: globals.$body-color;
+    white-space: nowrap;
+  }
+
+  &__compare-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+
+    .achievements__item-stats {
+      grid-template-columns: 18px 6ch;
+      width: auto;
+    }
+  }
+
+  &__compare-global-badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    color: globals.$muted-color;
+    background-color: globals.$dark-background-color;
+    border: solid 1px globals.$border-color;
+  }
+
+  &__compare-points {
+    gap: 4px;
+    color: globals.$muted-color;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  &__compare-main {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit * 2;
+    min-width: 0;
+  }
+
+  &__compare-avatar {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    object-fit: cover;
+
+    &--empty {
+      color: globals.$body-color;
+      background-color: globals.$background-color;
+    }
+  }
+
+  &__compare-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: globals.$spacing-unit;
+    width: 100%;
+    min-width: 0;
+    color: globals.$body-color;
+    opacity: 0.5;
+
+    &--unlocked {
+      color: globals.$muted-color;
+      opacity: 1;
+    }
+
+    small {
+      color: globals.$body-color;
+      font-size: globals.$tiny-font-size;
+      text-align: center;
+    }
+  }
+
+  &__list {
+    list-style: none;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    padding: globals.$spacing-unit * 2 0;
+    width: 100%;
+  }
+
+  &__empty {
+    padding: globals.$spacing-unit * 6 globals.$spacing-unit * 2;
+    text-align: center;
+    color: globals.$body-color;
+  }
+
+  &__list--virtual {
+    position: relative;
+    display: block;
+    padding: 0;
+
+    > li {
+      width: auto;
+    }
+  }
+
+  &__set {
+    display: flex;
+    flex-direction: column;
+
+    &--spaced {
+      padding-top: globals.$spacing-unit;
+    }
+  }
+
+  &__set-header {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit * 1.5;
+    width: 100%;
+    min-height: 40px;
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5 + 1px);
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: globals.$muted-color;
+    cursor: pointer;
+    text-align: left;
+
+    &:hover {
+      background-color: globals.$dark-background-color;
+    }
+
+    &:focus {
+      outline: none;
+    }
+
+    &:focus-visible {
+      box-shadow: inset 0 0 0 1px #dadbe1;
+    }
+
+    &--compare {
+      display: grid;
+      grid-template-columns: $compare-columns;
+      column-gap: globals.$spacing-unit * 2;
+    }
+  }
+
+  &__set-title {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit * 1.5;
+    min-width: 0;
+  }
+
+  &__set-chevron {
+    flex-shrink: 0;
+    color: globals.$body-color;
+    transition: transform ease 0.15s;
+
+    &--collapsed {
+      transform: rotate(-90deg);
+    }
+  }
+
+  &__set-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__set-progress {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: globals.$spacing-unit * 1.5;
+  }
+
+  &__set-count {
+    color: globals.$body-color;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &__set-progress-track {
+    width: 160px;
+    height: 6px;
+    background-color: rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  &__set-progress-bar {
+    height: 100%;
+    background-color: globals.$muted-color;
+    border-radius: 4px;
+    transition: width 0.2s ease;
+
+    &--platinum {
+      @include globals.platinum-gradient;
+    }
+  }
+
+  &__set-percentage {
+    min-width: 5ch;
+    color: globals.$body-color;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+
+    &--completed {
+      color: globals.$brand-teal;
+    }
+  }
+
+  &__item {
+    display: flex;
+    transition: all ease 0.1s;
+    color: globals.$muted-color;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 8px;
+    border: solid 1px transparent;
+    padding: globals.$spacing-unit * 1.5;
+    gap: globals.$spacing-unit * 2;
+    align-items: center;
+    text-align: left;
+    // A light tint, so rows read as cards on any part of the page gradient.
+    background-color: rgba(255, 255, 255, 0.03);
+
+    &:hover {
+      background-color: globals.$border-color;
+      text-decoration: none;
+    }
+
+    &--unlocked {
+      border-color: rgba(255, 255, 255, 0.06);
+    }
+
+    &--concealed {
+      border-style: dashed;
+      border-color: globals.$border-color;
+    }
+
+    &.achievements__compare-row {
+      display: grid;
+      grid-template-columns: $compare-columns;
+      column-gap: globals.$spacing-unit * 2;
+    }
+
+    &--revealed &-icon,
+    &--revealed &-content {
+      animation: achievement-reveal 0.25s ease-out;
+    }
+
+    &-reveal {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      align-items: center;
+      gap: globals.$spacing-unit * 2;
+      padding: 0;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+
+      &:hover .achievements__item-description {
+        color: globals.$muted-color;
+      }
+    }
+
+    &-icon {
+      position: relative;
+      flex-shrink: 0;
+      width: 64px;
+      height: 64px;
+
+      &--concealed {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        color: globals.$body-color;
+        background-color: globals.$background-color;
+        border: solid 1px globals.$border-color;
+      }
+    }
+
+    &-image {
+      width: 64px;
+      height: 64px;
+      border-radius: 6px;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+
+      &--locked {
+        filter: grayscale(100%);
+      }
+
+      &--loaded {
+        opacity: 1;
+      }
+
+      &--loaded.achievements__item-image--locked {
+        opacity: 0.6;
+      }
+
+      &-skeleton {
+        position: absolute;
+        inset: 0;
+        display: block;
+        line-height: 1;
+
+        span {
+          display: block;
+          height: 100%;
+          border-radius: 6px;
+        }
+      }
+    }
+
+    &-check {
+      position: absolute;
+      right: -5px;
+      bottom: -5px;
+      display: flex;
+      border-radius: 50%;
+      color: #fff;
+      background-color: globals.$dark-background-color;
+      box-shadow: 0 0 0 2px globals.$dark-background-color;
+    }
+
+    &-souvenir {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+
+      &:hover {
+        .achievements__item-souvenir-image {
+          filter: brightness(0.6);
+        }
+
+        .achievements__item-souvenir-overlay {
+          opacity: 1;
+        }
+      }
+
+      &-image {
+        width: 120px;
+        height: 64px;
+        border-radius: 6px;
+        object-fit: cover;
+        transition: filter 0.2s ease;
+      }
+
+      &-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        color: globals.$muted-color;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        pointer-events: none;
+      }
+    }
+
+    &-content {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      gap: 4px;
+    }
+
+    &-title {
+      display: flex;
+      align-items: center;
+      gap: globals.$spacing-unit;
+      color: globals.$muted-color;
+      font-weight: 600;
+    }
+
+    &-description {
+      color: globals.$body-color;
+      overflow-wrap: anywhere;
+    }
+
+    &-unlock-time {
+      display: block;
+      overflow: hidden;
+      color: globals.$body-color;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    &-hardcore-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px globals.$spacing-unit;
+      border-radius: 4px;
+      font-size: globals.$tiny-font-size;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: globals.$warning-color;
+      background-color: rgba(255, 193, 7, 0.12);
+      flex-shrink: 0;
+    }
+
+    &-hidden-icon {
+      display: flex;
+      color: globals.$body-color;
+      opacity: 0.8;
+
+      &:hover {
+        opacity: 1;
+      }
+
+      svg {
+        width: 12px;
+        height: 12px;
+      }
+    }
+
+    &-stats {
+      display: grid;
+      flex-shrink: 0;
+      grid-template-columns: auto auto;
+      justify-content: start;
+      align-items: center;
+      gap: globals.$spacing-unit;
+      width: 88px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    &-percentage,
+    &-points {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      align-items: center;
+      justify-items: start;
+      padding: 0;
+      font-weight: 600;
+      white-space: nowrap;
+      line-height: 1;
+
+      svg {
+        justify-self: center;
+      }
+    }
+
+    &-percentage {
+      color: globals.$muted-color;
+    }
+
+    &-points {
+      color: globals.$body-color;
+
+      &-icon {
+        width: 18px;
+        height: 18px;
+      }
+    }
+  }
+
+  &__progress-bar {
+    width: 100%;
+    height: 8px;
+    transition: all ease 0.2s;
+
+    &::-webkit-progress-bar {
+      background-color: globals.$border-color;
+      border-radius: 4px;
+    }
+
+    &::-webkit-progress-value {
+      background-color: globals.$muted-color;
+      border-radius: 4px;
+    }
+  }
+
+  &__profile-avatar {
+    height: 54px;
+    width: 54px;
+    border-radius: 4px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-color: globals.$background-color;
+    position: relative;
+    object-fit: cover;
+
+    &--small {
+      height: 32px;
+      width: 32px;
+    }
+  }
+
+  &__subscription-button {
+    text-decoration: none;
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    gap: math.div(globals.$spacing-unit, 2);
+    color: globals.$muted-color;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  // Column labels over the wide row layout.
+  &__columns {
+    display: none;
+    align-items: center;
+    gap: globals.$spacing-unit * 2;
+    padding: globals.$spacing-unit * 2 $row-inset 0;
+    color: globals.$subtle-color;
+    font-size: globals.$tiny-font-size;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    &-achievement {
+      flex: 1;
+      min-width: 0;
+      padding-left: $icon-size + globals.$spacing-unit * 2;
+    }
+
+    &-unlocked {
+      flex-shrink: 0;
+      width: $unlocked-column-width;
+    }
+
+    &-stats {
+      display: grid;
+      flex-shrink: 0;
+      grid-template-columns: $rarity-column-width $points-column-width;
+      column-gap: globals.$spacing-unit * 3;
+    }
+
+    &-points {
+      grid-column: 2;
+      text-align: right;
+    }
+  }
+
+  // The Unlocked column; on narrow lists the date stays under the title.
+  &__item-unlocked {
+    display: none;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 2px;
+    width: $unlocked-column-width;
+    font-variant-numeric: tabular-nums;
+
+    &-day {
+      color: globals.$body-color;
+      font-size: globals.$hint-font-size;
+    }
+
+    &-time {
+      color: globals.$subtle-color;
+      font-size: globals.$small-font-size;
+    }
+  }
+
+  &__item-rarity-bar {
+    display: none;
+    height: 4px;
+    border-radius: 2px;
+    background-color: globals.$border-color;
+    overflow: hidden;
+
+    &-fill {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background-color: globals.$subtle-color;
+    }
+  }
+
+  // Wide lists: the date, rarity and points get their own columns, lined up
+  // under the labels. The comparison list keeps its own grid.
+  @container achievement-list (min-width: #{$wide-list-min-width}) {
+    &__list-container:not(.achievements__list-container--compare) {
+      .achievements__columns {
+        display: flex;
+      }
+
+      .achievements__item-unlocked {
+        display: flex;
+      }
+
+      .achievements__item-unlock-time {
+        display: none;
+      }
+
+      .achievements__item-stats {
+        grid-template-columns: $rarity-column-width $points-column-width;
+        column-gap: globals.$spacing-unit * 3;
+        width: auto;
+      }
+
+      .achievements__item-percentage {
+        grid-column: 1;
+        grid-template-columns: 16px auto;
+        justify-content: start;
+        gap: 6px globals.$spacing-unit;
+      }
+
+      .achievements__item-rarity-bar {
+        display: block;
+        grid-column: 1 / -1;
+        width: 100%;
+      }
+
+      .achievements__item-points {
+        grid-column: 2;
+        grid-template-columns: 18px auto;
+        justify-content: end;
+        column-gap: globals.$spacing-unit;
+      }
+    }
+  }
+
+  @each $count in 1, 2, 3 {
+    @container (max-width: #{compare-layout-min-width($count) - 1px}) {
+      &__list-container--stats-#{$count} &__compare-grid,
+      &__list-container--stats-#{$count} &__set-header--compare,
+      &__list-container--stats-#{$count} &__item.achievements__compare-row {
+        grid-template-columns: $compare-columns-narrow;
+        row-gap: globals.$spacing-unit * 1.5;
+
+        > :first-child {
+          grid-column: 1 / -1;
+        }
+      }
+    }
+  }
+}
+
+@keyframes achievement-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievements__item--revealed .achievements__item-icon,
+  .achievements__item--revealed .achievements__item-content {
+    animation: none;
+  }
+
+  .achievements__item-image {
+    transition: none;
+  }
+}

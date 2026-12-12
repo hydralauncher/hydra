@@ -1,0 +1,59 @@
+import { FriendsSnapshotCache, WindowManager, logger } from "@main/services";
+import { SSEClient } from "@main/services/sse/sse-client";
+import { ChatUnreadStore } from "@main/services/chat/chat-unread-store";
+import { ChatOfficialMessages } from "@main/services/chat/chat-official-messages";
+import { clearChatSenderProfiles } from "@main/services/chat/chat-sender-profiles";
+import { ChatTaskbarBadge } from "@main/services/chat/chat-taskbar-badge";
+import { closeChatNotifications } from "@main/services/notifications";
+
+import { ipc } from "./ipc";
+import { syncLibrary } from "./library";
+import { restoreSession, sessionEvents } from "./session";
+import { downloadSources } from "./user";
+
+const startSignedInServices = () => {
+  SSEClient.close();
+  SSEClient.connect();
+  void syncLibrary().catch((error) =>
+    logger.error("Failed to sync the library", error)
+  );
+  void downloadSources
+    .syncFromProfile()
+    .catch((error) => logger.error("Failed to sync download sources", error));
+};
+
+const stopSignedInServices = () => {
+  SSEClient.close();
+  FriendsSnapshotCache.clear();
+  ChatUnreadStore.clear();
+  ChatOfficialMessages.stop();
+  clearChatSenderProfiles();
+  closeChatNotifications();
+  ChatTaskbarBadge.clear();
+  WindowManager.closeChatWindow();
+  WindowManager.closeFriendsWindow();
+};
+
+let started = false;
+
+/**
+ * Startup and account changes: restore the session, open the realtime socket,
+ * and sync the library.
+ */
+export const startPlatform = async ({ background = false } = {}) => {
+  if (started) return;
+  started = true;
+
+  sessionEvents.on("signIn", () => {
+    startSignedInServices();
+    ipc.send("on-signin");
+  });
+  sessionEvents.on("signOut", () => {
+    stopSignedInServices();
+    ipc.send("on-signout");
+  });
+
+  const user = await restoreSession();
+  // Secondary tabs (the theme editor) skip the socket and the library sync.
+  if (user && !background) startSignedInServices();
+};
