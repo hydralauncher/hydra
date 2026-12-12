@@ -13,6 +13,8 @@ use crate::theme::{self, hex, white};
 
 const CHIP_GAP: f32 = 8.0;
 const MORE_WIDTH: f32 = 120.0;
+const MORE_VALUE_CHROME: f32 = 32.0;
+const MORE_LABEL_MAX: f32 = 220.0;
 const CHIP_CHROME: f32 = 50.0;
 const COMPACT_CHIP: f32 = 36.0;
 
@@ -88,16 +90,30 @@ impl ShopPage {
         if total <= width {
             return count;
         }
-        let mut used = widths[0] + CHIP_GAP + MORE_WIDTH;
-        let mut visible = 0;
-        for chip in &widths[1..] {
-            if used + chip + CHIP_GAP > width {
-                break;
+        let fit = |reserved: f32| {
+            let mut used = widths[0] + CHIP_GAP + reserved;
+            let mut visible = 0;
+            for chip in &widths[1..] {
+                if used + chip + CHIP_GAP > width {
+                    break;
+                }
+                used += chip + CHIP_GAP;
+                visible += 1;
             }
-            used += chip + CHIP_GAP;
-            visible += 1;
+            visible
+        };
+        let visible = fit(MORE_WIDTH);
+        let selected = self
+            .selected
+            .as_ref()
+            .and_then(|slug| chips.iter().position(|c| c.slug.as_ref() == Some(slug)));
+        match selected {
+            Some(index) if index > visible => {
+                let label = text_width(&chips[index].title, window).min(MORE_LABEL_MAX);
+                fit(MORE_WIDTH + MORE_VALUE_CHROME + label)
+            }
+            _ => visible,
         }
-        visible
     }
 
     fn render_chip(
