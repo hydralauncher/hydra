@@ -20,14 +20,14 @@ globetter = "=0.2.0"
 globset = "=0.4.15"
 indexmap = { version = "2.14", features = ["serde"] }
 rayon = "=1.12.0"
-reqwest = { version = "0.13", default-features = false, features = ["stream", "charset", "http2", "system-proxy", "rustls-no-provider", "blocking", "json"] }
+reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng = "0.10"
 sha2 = "0.10"
 time = { version = "=0.3.47", features = ["parsing"] }
-tokio = { version = "1.52", features = ["fs", "rt", "rt-multi-thread", "sync", "macros", "time"] }
+tokio.workspace = true
 unicode-normalization = "0.1.25"
 uuid = { version = "1.11.0", features = ["v4"] }
 walkdir = "=2.5.0"
@@ -35,7 +35,7 @@ walkdir = "=2.5.0"
 # Orchestration
 log.workspace = true
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono.workspace = true
 dirs = "6"
 
 [target.'cfg(windows)'.dependencies]

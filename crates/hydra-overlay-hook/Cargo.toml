@@ -13,7 +13,7 @@ crate-type = ["cdylib"]
 hydra-overlay-protocol = { path = "../hydra-overlay-protocol" }
 hydra-overlay-targets = { path = "../hydra-overlay-targets" }
 minhook = "0.9"
-windows = { version = "=0.61.3", features = [
+windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D10",
