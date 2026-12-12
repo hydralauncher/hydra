@@ -2,7 +2,7 @@
 // the repository's `.env` (`include!`d, so it needs no build dependency).
 
 fn emit_build_env(manifest: &std::path::Path, keys: &[&str]) {
-    let helper = manifest.join("../hydra-core/dotenv_build.rs");
+    let helper = manifest.join("../../tools/build-support/dotenv.rs");
     println!("cargo:rerun-if-changed={}", helper.display());
     let dotenv = manifest.join("../../.env");
     println!("cargo:rerun-if-changed={}", dotenv.display());

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-include!("../hydra-core/dotenv_build.rs");
+include!("../../tools/build-support/dotenv.rs");
 
 const KEYS: &[&str] = &[
     // the folder holding latest.yml / latest-linux.yml and the release files
