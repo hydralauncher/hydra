@@ -733,6 +733,39 @@ pub fn load_processed(
     });
 }
 
+pub fn load_frame_asset(
+    url: String,
+    max_bytes: u64,
+    still: bool,
+    process: impl Fn(DynamicImage) -> RgbaImage + Send + Sync + 'static,
+    done: impl FnOnce(Option<Picture>, &mut gpui::App) + Send + 'static,
+) {
+    crate::app::loader().run(move |http| {
+        let source: Source = if url.starts_with("http") {
+            url.clone().into()
+        } else {
+            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        };
+        let picture = media::fetch_capped(http, &source, max_bytes).and_then(|bytes| {
+            let process = Arc::new(process);
+            if !still
+                && let Some(anim) = AnimatedImage::open_at(Some(&url), &bytes, {
+                    let process = process.clone();
+                    move |frame| process(DynamicImage::ImageRgba8(frame))
+                })
+            {
+                return Some(Picture::Animated(anim));
+            }
+            let image = media::open_bytes(&bytes)?;
+            Some(Picture::Still(render_image(process(image))))
+        });
+        if picture.is_none() {
+            log::warn!(target: "renderer", "image: failed to load {url}");
+        }
+        crate::ui_thread::invoke(move |cx| done(picture, cx));
+    });
+}
+
 pub fn load_processed_result(
     url: String,
     process: impl FnOnce(DynamicImage) -> RgbaImage + Send + 'static,

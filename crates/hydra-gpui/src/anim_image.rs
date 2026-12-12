@@ -45,7 +45,7 @@ use gpui::{
 use image::{Frames, RgbaImage};
 
 use hydra_anim::maybe_animated;
-pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_width, scale};
+pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_inside_premultiplied, fit_width};
 use hydra_media::webm::{self, Webm};
 
 /// Frames decoded past the one on screen.
@@ -67,10 +67,39 @@ enum Source {
     Webm(Arc<Webm>),
 }
 
+type ParsedWebms = Mutex<HashMap<String, (usize, u64, Weak<Webm>)>>;
+
+fn shared_webm(url: &str, bytes: &[u8]) -> Option<Arc<Webm>> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    static PARSED: OnceLock<ParsedWebms> = OnceLock::new();
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let fingerprint = (bytes.len(), hasher.finish());
+    let parsed = PARSED.get_or_init(Default::default);
+    if let Some((len, hash, weak)) = parsed.lock().unwrap().get(url)
+        && (*len, *hash) == fingerprint
+        && let Some(webm) = weak.upgrade()
+    {
+        return Some(webm);
+    }
+    let webm = Webm::parse(bytes)?;
+    let mut parsed = parsed.lock().unwrap();
+    parsed.retain(|_, (_, _, weak)| weak.strong_count() > 0);
+    parsed.insert(
+        url.to_string(),
+        (fingerprint.0, fingerprint.1, Arc::downgrade(&webm)),
+    );
+    Some(webm)
+}
+
 impl Source {
-    fn of(bytes: &[u8]) -> Option<Self> {
+    fn of(bytes: &[u8], url: Option<&str>) -> Option<Self> {
         if webm::is_webm(bytes) {
-            return Webm::parse(bytes).map(Source::Webm);
+            let webm = match url {
+                Some(url) => shared_webm(url, bytes),
+                None => Webm::parse(bytes),
+            };
+            return webm.filter(|webm| webm.len() > 1).map(Source::Webm);
         }
         maybe_animated(bytes).then(|| Source::Image(Arc::from(bytes)))
     }
@@ -235,7 +264,15 @@ impl AnimatedImage {
         bytes: &[u8],
         process: impl Fn(RgbaImage) -> RgbaImage + Send + 'static,
     ) -> Option<Self> {
-        let source = Source::of(bytes)?;
+        Self::open_at(None, bytes, process)
+    }
+
+    pub fn open_at(
+        url: Option<&str>,
+        bytes: &[u8],
+        process: impl Fn(RgbaImage) -> RgbaImage + Send + 'static,
+    ) -> Option<Self> {
+        let source = Source::of(bytes, url)?;
         // the least busy decoder thread, by the source pixels it decodes
         let load = source.pixels();
         let thread = (0..threads())
@@ -254,6 +291,15 @@ impl AnimatedImage {
             LOAD[thread].fetch_sub(load, Ordering::Relaxed);
         }
         opened
+    }
+
+    pub fn seen_within(&self, window: Duration) -> bool {
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .last_seen
+            .is_some_and(|seen| seen.elapsed() <= window)
     }
 
     /// Its size in device pixels (every frame has it).

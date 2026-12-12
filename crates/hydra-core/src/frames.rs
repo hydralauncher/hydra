@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -141,7 +142,11 @@ pub enum FrameError {
 
 impl FrameError {
     pub fn from_api(error: ApiError) -> Self {
-        match error.code() {
+        let code = match &error {
+            ApiError::Status { body, .. } => crate::api::response_code(body.as_ref()),
+            _ => None,
+        };
+        match code.as_deref() {
             Some(ERROR_UNAVAILABLE) => FrameError::Unavailable,
             Some(ERROR_NOT_FOUND) => FrameError::NotFound,
             Some(ERROR_NOT_OWNED) => FrameError::NotOwned,
@@ -202,6 +207,12 @@ fn request(
     body: &Value,
 ) -> Result<Value, ApiError> {
     if gamification::mocked() {
+        if let Some(ms) = std::env::var("HYDRA_GAMIFICATION_MOCK_LATENCY_MS")
+            .ok()
+            .and_then(|ms| ms.parse().ok())
+        {
+            std::thread::sleep(Duration::from_millis(ms));
+        }
         let full = crate::api::path_with_query(path, query)?;
         let now = chrono::Utc::now().timestamp_millis();
         return gamification::mock_request(method, &full, body, now).unwrap_or(Err(
@@ -505,20 +516,26 @@ fn assets_base() -> Option<String> {
 }
 
 fn asset_of(collection: &MockCollection, key: &str) -> (String, AssetType) {
-    let (extension, kind) = if collection.video {
+    let base = assets_base();
+    let on_disk = |extension: &str| {
+        base.as_ref().is_some_and(|base| {
+            std::path::Path::new(&format!("{base}/{key}.{extension}")).is_file()
+        })
+    };
+    let video = if on_disk("webm") {
+        true
+    } else if on_disk("webp") {
+        false
+    } else {
+        collection.video
+    };
+    let (extension, kind) = if video {
         ("webm", AssetType::Video)
     } else {
         ("webp", AssetType::Image)
     };
-    let Some(base) = assets_base() else {
-        return (String::new(), kind);
-    };
-    for (candidate, candidate_kind) in [("webm", AssetType::Video), ("webp", AssetType::Image)] {
-        if std::path::Path::new(&format!("{base}/{key}.{candidate}")).is_file() {
-            return (format!("{base}/{key}.{candidate}"), candidate_kind);
-        }
-    }
-    (format!("{base}/{key}.{extension}"), kind)
+    let url = base.map_or_else(String::new, |base| format!("{base}/{key}.{extension}"));
+    (url, kind)
 }
 
 fn find(key: &str) -> Option<(&'static MockCollection, usize)> {
@@ -529,6 +546,22 @@ fn find(key: &str) -> Option<(&'static MockCollection, usize)> {
             .position(|f| f.0 == key)
             .map(|index| (collection, index))
     })
+}
+
+fn listed_in(variable: &str, slug: &str) -> bool {
+    std::env::var(variable).is_ok_and(|slugs| slugs.split(',').any(|listed| listed.trim() == slug))
+}
+
+fn in_shop(slug: &str) -> bool {
+    !listed_in("HYDRA_GAMIFICATION_MOCK_OFF_SHOP", slug)
+}
+
+fn in_inventory(slug: &str) -> bool {
+    !listed_in("HYDRA_GAMIFICATION_MOCK_OFF_INVENTORY", slug)
+}
+
+fn equipped_in_inventory(key: &str) -> bool {
+    find(key).is_some_and(|(collection, _)| in_inventory(collection.slug))
 }
 
 fn start_coins() -> i64 {
@@ -555,18 +588,27 @@ fn with_state<T>(now_ms: i64, work: impl FnOnce(&mut MockState) -> T) -> T {
             Some(key) if find(key).is_some() => Some(key.to_string()),
             _ => Some("orbit-duo".to_string()),
         };
-        let mut owned: Vec<(String, i64)> = [
-            "metal-gold",
-            "orbit-duo",
-            "pulse-purple",
-            "neon-sign",
-            "bolt-yellow",
-            "sakura-pink",
-        ]
-        .iter()
-        .enumerate()
-        .map(|(i, key)| (key.to_string(), now_ms - (i as i64 + 1) * 3 * DAY_MS))
-        .collect();
+        let all = std::env::var_os("HYDRA_GAMIFICATION_MOCK_OWNED_ALL").is_some_and(|v| v == "1");
+        let keys: Vec<&str> = if all {
+            CATALOGUE
+                .iter()
+                .flat_map(|collection| collection.frames.iter().map(|frame| frame.0))
+                .collect()
+        } else {
+            vec![
+                "metal-gold",
+                "orbit-duo",
+                "pulse-purple",
+                "neon-sign",
+                "bolt-yellow",
+                "sakura-pink",
+            ]
+        };
+        let mut owned: Vec<(String, i64)> = keys
+            .iter()
+            .enumerate()
+            .map(|(i, key)| (key.to_string(), now_ms - (i as i64 + 1) * 3 * DAY_MS))
+            .collect();
         if let Some(key) = &equipped
             && !owned.iter().any(|(k, _)| k == key)
         {
@@ -588,7 +630,7 @@ fn iso(ms: i64) -> String {
 }
 
 fn error(status: u16, code: &str, extra: Value) -> Result<Value, ApiError> {
-    let mut body = json!({ "code": code, "message": code });
+    let mut body = json!({ "message": code });
     if let (Some(map), Some(more)) = (body.as_object_mut(), extra.as_object()) {
         map.extend(more.clone());
     }
@@ -611,6 +653,7 @@ fn mock_shop(locale: &str, now_ms: i64) -> Value {
         let collections: Vec<ShopCollection> = CATALOGUE
             .iter()
             .enumerate()
+            .filter(|(_, collection)| in_shop(collection.slug))
             .map(|(index, collection)| {
                 let released = iso(now_ms - (index as i64 * 17 + 2) * DAY_MS);
                 ShopCollection {
@@ -664,6 +707,9 @@ fn mock_owned(locale: &str, now_ms: i64) -> Value {
             .into_iter()
             .filter_map(|(key, at)| {
                 let (collection, index) = find(key)?;
+                if !in_inventory(collection.slug) {
+                    return None;
+                }
                 let (asset_url, asset_type) = asset_of(collection, key);
                 let names = collection.frames[index];
                 Some(OwnedFrame {
@@ -677,7 +723,10 @@ fn mock_owned(locale: &str, now_ms: i64) -> Value {
             })
             .collect();
         json!(OwnedFrames {
-            equipped_frame_key: state.equipped.clone(),
+            equipped_frame_key: state
+                .equipped
+                .clone()
+                .filter(|key| equipped_in_inventory(key)),
             frames,
         })
     })
@@ -692,6 +741,9 @@ fn mock_purchase(key: &str, now_ms: i64) -> Result<Value, ApiError> {
     with_state(now_ms, |state| {
         let was_purchased = !state.owned.iter().any(|(k, _)| k == key);
         if was_purchased {
+            if !in_shop(collection.slug) {
+                return error(409, ERROR_UNAVAILABLE, json!({}));
+            }
             if balance < price {
                 return error(
                     409,
@@ -711,6 +763,9 @@ fn mock_purchase(key: &str, now_ms: i64) -> Result<Value, ApiError> {
 }
 
 fn mock_equip(body: &Value, now_ms: i64) -> Result<Value, ApiError> {
+    if std::env::var_os("HYDRA_GAMIFICATION_MOCK_EQUIP_ERROR").is_some_and(|v| v == "1") {
+        return error(409, ERROR_UNAVAILABLE, json!({}));
+    }
     let key = body.get("frameKey").and_then(Value::as_str);
     if let Some(key) = key {
         if find(key).is_none() {
@@ -719,6 +774,9 @@ fn mock_equip(body: &Value, now_ms: i64) -> Result<Value, ApiError> {
         let owned = with_state(now_ms, |s| s.owned.iter().any(|(k, _)| k == key));
         if !owned {
             return error(409, ERROR_NOT_OWNED, json!({}));
+        }
+        if !equipped_in_inventory(key) {
+            return error(409, ERROR_UNAVAILABLE, json!({}));
         }
     }
     with_state(now_ms, |state| {
@@ -755,6 +813,9 @@ pub fn mock_profile(profile: &mut Value, is_me: bool) {
     let now = chrono::Utc::now().timestamp_millis();
     let frame = with_state(now, |state| state.equipped.clone()).and_then(|key| {
         let (collection, _) = find(&key)?;
+        if !in_inventory(collection.slug) {
+            return None;
+        }
         let (asset_url, asset_type) = asset_of(collection, &key);
         (!asset_url.is_empty()).then_some(EquippedFrame {
             key,
