@@ -1,6 +1,6 @@
 //! The profile hero: the banner or the avatar's color gradient, the avatar,
-//! the name with the friend code button, the current game, the gift/banner
-//! buttons and the frosted action panel.
+//! the name with the friend code button, the current game, the gift button
+//! and the frosted action panel.
 
 use std::time::Instant;
 
@@ -141,7 +141,7 @@ pub(super) fn visibility_badge(concealed: bool) -> Div {
         )
 }
 
-fn rgba_u8(c: [u8; 4]) -> gpui::Rgba {
+pub(super) fn rgba_u8(c: [u8; 4]) -> gpui::Rgba {
     theme::rgba8(c[0], c[1], c[2], c[3] as f32 / 255.0)
 }
 
@@ -215,16 +215,8 @@ impl ProfilePage {
                 .profile
                 .as_ref()
                 .is_some_and(|p| flag(p, "canReceiveCloudGift"));
-        let viewer_subscriber = app::session(cx).read(cx).has_subscription;
-        let has_banner_url = self.profile.as_ref().is_some_and(|p| {
-            p.get("backgroundImageUrl")
-                .and_then(Value::as_str)
-                .is_some_and(|s| !s.is_empty())
-        });
         let current = self.current_game(cx);
         let pills = self.render_pills(now, window, cx);
-        let banner_uploading = self.edit.banner_uploading;
-        let banner_anchor = self.edit.banner_anchor.clone();
         let busy = self.busy;
         // the copy button: 28px, 105px while hovered or after a copy
         let expanded_target = if self.copy_hovered || self.copied {
@@ -440,7 +432,10 @@ impl ProfilePage {
                 ])
             })
             .when(framed, |d| d.mr(px(18.)))
-            .on_hover(cx.listener(|page, hovered: &bool, _, cx| {
+            .on_hover(cx.listener(move |page, hovered: &bool, _, cx| {
+                if framed {
+                    return;
+                }
                 page.avatar_glow
                     .set(if *hovered { 1.0 } else { 0.0 }, Instant::now());
                 cx.notify();
@@ -449,13 +444,14 @@ impl ProfilePage {
             // button.profile-hero__avatar-button (the theme's shadow replaces
             // the tweened glow)
             .map(|d| {
-                crate::custom_theme::apply::surface(
+                if framed {
+                    return d;
+                }
+                let d = crate::custom_theme::apply::surface(
                     d,
                     crate::custom_theme::slot::PROFILE_AVATAR_BUTTON,
                     4.,
-                )
-            })
-            .map(|d| {
+                );
                 crate::custom_theme::apply::with_hover(
                     d,
                     crate::custom_theme::slot::PROFILE_AVATAR_BUTTON,
@@ -683,72 +679,6 @@ impl ProfilePage {
                         .when(!busy, |b| {
                             b.on_click(cx.listener(|page, _, _, cx| page.gift(cx)))
                         }),
-                    ),
-                )
-            })
-            .when(me, |d| {
-                let label = if !viewer_subscriber {
-                    tr("user_profile.upload_banner")
-                } else if has_banner_url {
-                    tr("user_profile.change_banner")
-                } else {
-                    tr("user_profile.upload_banner")
-                };
-                let after = viewer_subscriber && has_banner_url;
-                let label = if viewer_subscriber && !has_banner_url && banner_uploading {
-                    tr("user_profile.uploading_banner")
-                } else {
-                    label
-                };
-                d.child(
-                    div().absolute().top(px(16.)).right(px(16.)).child(
-                        div()
-                            .id("profile-banner-button")
-                            .map(crate::components::focus::keyboard_button)
-                            .h(px(40.))
-                            .px(px(17.))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .rounded(px(8.))
-                            .border_1()
-                            .border_color(hex(theme::BODY))
-                            .bg(black(0.3))
-                            .shadow(vec![
-                                BoxShadow::new(px(0.), px(0.), black(0.8)).blur_radius(px(10.)),
-                            ])
-                            .hover(|s| s.bg(black(0.26)))
-                            .cursor_pointer()
-                            .text_size(px(theme::BUTTON_SIZE))
-                            .text_color(hex(theme::MUTED))
-                            .relative()
-                            .when(!banner_uploading, |b| {
-                                b.on_click(cx.listener(|page, _, _, cx| page.banner_clicked(cx)))
-                            })
-                            .when(banner_uploading, |b| b.opacity(theme::DISABLED_OPACITY))
-                            .child({
-                                let cell = banner_anchor.clone();
-                                gpui::canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
-                                    .absolute()
-                                    .inset_0()
-                            })
-                            .when(!after, |b| {
-                                b.child(
-                                    svg()
-                                        .path(icon("upload"))
-                                        .size(px(16.))
-                                        .text_color(hex(theme::MUTED)),
-                                )
-                            })
-                            .child(label)
-                            .when(after, |b| {
-                                b.child(
-                                    svg()
-                                        .path(icon("more-vertical"))
-                                        .size(px(16.))
-                                        .text_color(hex(theme::MUTED)),
-                                )
-                            }),
                     ),
                 )
             })

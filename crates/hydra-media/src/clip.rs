@@ -45,14 +45,27 @@ pub(crate) struct TempFile(pub(crate) PathBuf);
 
 impl TempFile {
     pub(crate) fn new(bytes: &[u8]) -> Option<TempFile> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "hydra-clip-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::write(&path, bytes).ok()?;
-        Some(TempFile(path))
+        use std::hash::{BuildHasher, Hasher, RandomState};
+        use std::io::Write;
+        for _ in 0..8 {
+            let random = RandomState::new().build_hasher().finish();
+            let path = std::env::temp_dir()
+                .join(format!("hydra-clip-{}-{random:016x}", std::process::id()));
+            let Ok(mut file) = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            else {
+                continue;
+            };
+            if file.write_all(bytes).is_err() {
+                drop(file);
+                let _ = std::fs::remove_file(&path);
+                return None;
+            }
+            return Some(TempFile(path));
+        }
+        None
     }
 }
 

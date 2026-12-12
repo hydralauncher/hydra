@@ -4,6 +4,8 @@
 //! filters and pinned games, the right rail).
 
 mod edit;
+mod edit_banners;
+mod edit_view;
 mod forms;
 mod hero;
 mod library;
@@ -16,6 +18,7 @@ mod reviews;
 mod screenshots;
 pub(crate) mod souvenir_requests;
 pub(crate) mod souvenirs;
+mod tabs;
 mod trails;
 
 use std::collections::{HashMap, HashSet};
@@ -25,8 +28,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, RenderImage, ScrollWheelEvent, SharedString, StatefulInteractiveElement,
-    Styled, Task, Window, canvas, div, prelude::*, px, svg,
+    Pixels, Render, RenderImage, ScrollWheelEvent, SharedString, Styled, Task, Window, div,
+    prelude::*, px, svg,
 };
 use hydra_core::api::Options;
 use hydra_core::profile::{self, Platform, Relation, Sort, Tab};
@@ -152,9 +155,7 @@ pub struct ProfilePage {
     copy_hovered: bool,
     /// The copy button holds a press (its hover stays through it).
     copy_pressed: bool,
-    tab_x: Tween,
-    tab_w: Tween,
-    tab_bounds: [BoundsCell; 5],
+    tabs: tabs::TabStrip,
     /// the rail's sections, the missions sidebar's (missions::SECTIONS),
     /// then the rail's Level box (rail::LEVEL_SECTION)
     section_open: [bool; 8],
@@ -174,10 +175,6 @@ pub struct ProfilePage {
 }
 
 impl gpui::EventEmitter<NavEvent> for ProfilePage {}
-
-fn tab_curve(t: f32) -> f32 {
-    theme::cubic_bezier(0.2, 0.9, 0.3, 1.0, t)
-}
 
 /// A kept profile whose requests went out less than this ago is shown as it
 /// is; older, it is shown and asked again.
@@ -258,9 +255,7 @@ impl ProfilePage {
             avatar_glow: Tween::new(0.0, 300.0, theme::ease),
             copy_hovered: false,
             copy_pressed: false,
-            tab_x: Tween::new(0.0, 350.0, tab_curve),
-            tab_w: Tween::new(0.0, 350.0, tab_curve),
-            tab_bounds: Default::default(),
+            tabs: tabs::TabStrip::default(),
             section_open: [true; 8],
             section_tweens: std::array::from_fn(|_| Tween::new(1.0, 300.0, theme::ease)),
             section_cells: Default::default(),
@@ -629,6 +624,33 @@ impl ProfilePage {
             .and_then(|u| u.get("id").and_then(Value::as_str).map(str::to_string))
             .is_some_and(|id| id == text(&profile, "id"));
         crate::souvenir_sync::refresh(me);
+        if me && let Some(user_id) = Self::signed_in_user_id() {
+            edit_banners::preload(&user_id, cx.entity().downgrade());
+        }
+        static DEV_EDIT_OPENED: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if first
+            && me
+            && let Ok(tab) = std::env::var("HYDRA_DEV_PROFILE_EDIT")
+            && !DEV_EDIT_OPENED.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            self.open_edit_at(
+                if tab.starts_with("banner") {
+                    edit::EditTab::Banner
+                } else if tab.starts_with("frames") {
+                    edit::EditTab::Frames
+                } else {
+                    edit::EditTab::Photo
+                },
+                cx,
+            );
+            match tab.as_str() {
+                "banner-none" => self.edit.banner = edit::BannerDraft::None,
+                "photo-none" => self.edit.photo = edit::PhotoDraft::None,
+                "photo-pixel" => self.edit.photo = edit::PhotoDraft::Pixel,
+                _ => {}
+            }
+        }
         let avatar_url = opt_text(&profile, "profileImageUrl").map(str::to_string);
         let banner_url = opt_text(&profile, "backgroundImageUrl").map(str::to_string);
         let previous_avatar = self
@@ -1057,150 +1079,26 @@ impl ProfilePage {
             tabs.push((Tab::Missions, tr("user_profile.missions_tab"), 0));
         }
         let shown = self.shown_tab();
-        let active = tabs.iter().position(|(t, _, _)| *t == shown).unwrap_or(0);
-        if let Some(b) = self.tab_bounds[active].get() {
-            let parent = self.tab_bounds[0]
-                .get()
-                .map(|b| f32::from(b.origin.x))
-                .unwrap_or(0.0);
-            let x = f32::from(b.origin.x) - parent;
-            let w = f32::from(b.size.width);
-            if self.tab_w.target() == 0.0 {
-                self.tab_x.jump(x);
-                self.tab_w.jump(w);
-            } else {
-                self.tab_x.set(x, now);
-                self.tab_w.set(w, now);
-            }
-        }
-        if self.tab_x.running(now) || self.tab_w.running(now) {
-            window.request_animation_frame();
-            crate::shell::animating();
-        }
-        let (ix, iw) = (self.tab_x.value(now), self.tab_w.value(now));
-        // the row stays inside the main column (a narrow window used to push
-        // the last tab under the rail)
-        div()
-            .relative()
-            .h(px(36.))
-            .overflow_hidden()
-            .border_b_1()
-            .border_color(theme::white(0.1))
-            .child(
-                div()
-                    .h(px(35.))
-                    .flex()
-                    .gap(px(8.))
-                    .children(
-                        tabs.into_iter()
-                            .enumerate()
-                            .map(|(i, (tab, label, count))| {
-                                let is_active = tab == shown;
-                                let cell = self.tab_bounds[i].clone();
-                                div()
-                                    .id(("profile-tab", i))
-                                    .map(crate::components::focus::keyboard_button)
-                                    .relative()
-                                    .h_full()
-                                    .px(px(16.))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .cursor_pointer()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(if is_active {
-                                        hex(theme::MUTED)
-                                    } else {
-                                        hex(theme::SUBTLE)
-                                    })
-                                    // button.profile-content__tab {--active}
-                                    .map(|d| {
-                                        let slot = if is_active {
-                                            crate::custom_theme::slot::PROFILE_TAB_ACTIVE
-                                        } else {
-                                            crate::custom_theme::slot::PROFILE_TAB
-                                        };
-                                        crate::custom_theme::apply::text(
-                                            crate::custom_theme::apply::surface(d, slot, 0.),
-                                            slot,
-                                        )
-                                    })
-                                    .transitions(|t| {
-                                        crate::custom_theme::apply::eased(
-                                            {
-                                                t.text_color(gpui::MotionDurationExt::with_easing(
-                                                    gpui::millis(200),
-                                                    theme::ease,
-                                                ))
-                                            },
-                                            crate::custom_theme::slot::PROFILE_TAB,
-                                        )
-                                    })
-                                    .when(!is_active, |d| {
-                                        d.hover(|s| {
-                                            crate::custom_theme::apply::hover(
-                                                s.text_color(hex(theme::BODY)),
-                                                crate::custom_theme::slot::PROFILE_TAB,
-                                            )
-                                        })
-                                    })
-                                    .on_click(
-                                        cx.listener(move |page, _, _, cx| page.set_tab(tab, cx)),
-                                    )
-                                    .child(label)
-                                    .when(count > 0, |d| {
-                                        // __tab-badge: weight 600, line-height 1
-                                        d.child(
-                                            div()
-                                                .h(px(18.))
-                                                .min_w(px(18.))
-                                                .px(px(4.))
-                                                .rounded_full()
-                                                .bg(theme::white(0.15))
-                                                .flex()
-                                                .items_center()
-                                                .justify_center()
-                                                .text_size(px(theme::TINY_SIZE))
-                                                .line_height(gpui::relative(1.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(theme::white(0.9))
-                                                .child(count.to_string()),
-                                        )
-                                    })
-                                    .child(
-                                        canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
-                                            .absolute()
-                                            .inset_0(),
-                                    )
-                            }),
-                    ),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(33.))
-                    .left(px(ix))
-                    .w(px(iw))
-                    .h(px(2.))
-                    .bg(hex(0xffffff))
-                    // div.profile-content__tab-underline (its width follows
-                    // the active tab)
-                    .map(|d| {
-                        crate::custom_theme::apply::boxed(
-                            crate::custom_theme::apply::surface(
-                                d,
-                                crate::custom_theme::slot::PROFILE_TAB_UNDERLINE,
-                                0.,
-                            ),
-                            crate::custom_theme::slot::PROFILE_TAB_UNDERLINE,
-                            crate::custom_theme::apply::BoxProps {
-                                height: true,
-                                ..Default::default()
-                            },
-                        )
-                    }),
-            )
-            .into_any_element()
+        let order: Vec<Tab> = tabs.iter().map(|(tab, _, _)| *tab).collect();
+        let items = tabs
+            .into_iter()
+            .map(|(tab, label, count)| tabs::TabItem {
+                label,
+                count,
+                active: tab == shown,
+            })
+            .collect();
+        let mut strip = std::mem::take(&mut self.tabs);
+        let row = strip.render(
+            "profile-tab",
+            items,
+            now,
+            window,
+            Rc::new(move |page: &mut ProfilePage, index, cx| page.set_tab(order[index], cx)),
+            cx,
+        );
+        self.tabs = strip;
+        row
     }
 }
 

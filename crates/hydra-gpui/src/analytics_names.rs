@@ -530,8 +530,16 @@ fn exact(id: &str) -> Option<&'static str> {
         "profile-tab" => "profile_tab",
         "profile-edit" => "profile_edit",
         "edit-save" => "profile_edit_save",
-        "edit-avatar" | "profile-avatar" => "profile_avatar",
-        "profile-banner-button" => "profile_banner",
+        "edit-cancel" => "profile_edit_cancel",
+        "edit-profile-tab" => "profile_edit_tab",
+        "edit-photo-upload" => "profile_photo_upload",
+        "edit-photo-new" | "edit-photo-current" | "edit-photo-pixel" | "edit-photo-none" => {
+            "profile_photo_choice"
+        }
+        "edit-banner-upload" => "profile_banner_upload",
+        "edit-banner-new" | "edit-banner-current" | "edit-banner-none" => "profile_banner_choice",
+        "edit-frame-shop" => "shop_open",
+        "profile-avatar" => "profile_avatar",
         "profile-gift" => "profile_gift",
         "profile-shop" | "gamification-coins-pill" => "shop_open",
         "gamification-level-pill" => "profile_level",
@@ -669,8 +677,7 @@ fn exact(id: &str) -> Option<&'static str> {
         | "settings-souvenirs-visibility"
         | "settings-screenshots-visibility"
         | "settings-comments-policy"
-        | "account-gifts"
-        | "edit-privacy-settings" => "settings_privacy",
+        | "account-gifts" => "settings_privacy",
         "account-update-email" | "account-update-password" => "settings_account",
         "settings-prefix-change" | "settings-prefix-clear" => "settings_wine_prefix",
         "settings-common-redist" | "compatibility-common-redist" => "settings_common_redist",
@@ -1001,6 +1008,8 @@ const PREFIXES: &[(&str, &str)] = &[
     ("shop-title-", "shop_section_toggle"),
     ("shop-author-", "shop_author"),
     ("shop-dot-", "shop_carousel_page"),
+    ("edit-banner-game-", "profile_banner_game"),
+    ("edit-frame-", "profile_frame_choice"),
     // settings, integrations, emulators
     ("settings-cat-", "settings_category"),
     ("tabs-item-settings-page-tabs-", "settings_category"),

@@ -396,6 +396,10 @@ pub fn relation(profile: &Value, is_me: bool) -> Relation {
     }
 }
 
+pub fn shows_hours(seconds: f64) -> bool {
+    seconds / 60.0 >= MAX_MINUTES_TO_SHOW_IN_PLAYTIME
+}
+
 /// The play time line: minutes under two hours, else hours. `format_number`
 /// writes a whole number in the UI language. Returns the i18n key and the
 /// amount.
@@ -405,7 +409,7 @@ pub fn play_time(
     format_number: impl Fn(f64) -> String,
 ) -> (&'static str, String) {
     let minutes = seconds / 60.0;
-    if minutes < MAX_MINUTES_TO_SHOW_IN_PLAYTIME {
+    if !shows_hours(seconds) {
         let key = if short {
             "amount_minutes_short"
         } else {
@@ -554,7 +558,7 @@ pub fn friend_code(input: &str) -> String {
 /// The edit profile modal's display name check: the i18n key of the error
 /// (or None when valid).
 pub fn display_name_error(name: &str) -> Option<&'static str> {
-    let length = name.chars().count();
+    let length = name.encode_utf16().count();
     if name.is_empty() {
         Some("required_field")
     } else if length < 3 {
