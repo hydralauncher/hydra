@@ -9,13 +9,6 @@ edition = "2024"
 license-file = "LICENSE"
 publish = false
 
-# The app's version (the crates keep their own 0.1.0): hydra-core reports
-# it (the API, the updater), hydra-gpui stamps it into the Windows
-# executable and tools/package names the packages after it. The Release
-# workflow ships this version.
-[workspace.metadata.hydra]
-version = "5.0.0"
-
 [workspace.dependencies]
 gpui = { package = "gpui-ce", version = "0.3.0" }
 gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
@@ -36,8 +29,50 @@ codegen-units = 1
 # name functions instead of printing <unknown>.
 strip = "debuginfo"
 
-# Image decoding is painfully slow unoptimized; keep dependencies fast in dev builds.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev-full]
+inherits = "dev"
+debug = 2
+
+[profile.dev-full.package.hydra-save-stats]
+debug = 2
+
 [profile.dev.package."*"]
+opt-level = 1
+debug = 0
+
+# Image decoding, rendering, and text shaping are slow unoptimized; keep them at opt-level 3 in dev builds.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.moxcms]
+opt-level = 3
+[profile.dev.package.resvg]
+opt-level = 3
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.dav1d]
+opt-level = 3
+[profile.dev.package.gpui-ce]
+opt-level = 3
+[profile.dev.package.gpui_ce_parley]
+opt-level = 3
+[profile.dev.package.gpui_ce_render]
+opt-level = 3
+[profile.dev.package.gpui_ce_wgpu]
+opt-level = 3
+[profile.dev.package.gpui_ce_windows]
 opt-level = 3
 
 # The animated image decoders compile where they are instantiated (generic
@@ -48,13 +83,18 @@ opt-level = 3
 [profile.dev.package.hydra-achievement-hook]
 opt-level = 3
 
+# Large pure-Rust save parsers: skip dev debuginfo to cut ~600 MB of rlib/incremental bloat and speed up dev builds.
+[profile.dev.package.hydra-save-stats]
+debug = 0
+
 # ffmpeg-sys-next's bindgen overflows the 1 MB main-thread stack of an
 # unoptimized build script on Windows.
 [profile.release.build-override]
 opt-level = 3
 
 [profile.dev.build-override]
-opt-level = 3
+opt-level = 1
+debug = 0
 
 # gpui-ce 0.3.0 with Hydra's patches, from hydralauncher/gpui-ce (its
 # gpui-ce/HYDRA-PATCHES.md says what changed). A git dependency rather than a
