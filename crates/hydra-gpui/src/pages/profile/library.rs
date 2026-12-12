@@ -22,6 +22,7 @@ use super::{ProfilePage, flag, format_number, game_details_path, num, opt_text, 
 use crate::app::{self, tr};
 use crate::assets::icon;
 use crate::components::dropdown::{self, Item};
+use crate::components::filter_trigger::Lead;
 use crate::components::skeleton::skeleton;
 use crate::theme::{self, Tween, black, hex, white};
 
@@ -30,12 +31,6 @@ const PLAYTIME: &str = crate::custom_theme::slot::LIBRARY_GAME_PLAYTIME;
 const COVER_WIDTH_STEP: u32 = 64;
 const COVER_HEIGHT_PER_WIDTH: f32 = 1.5;
 const GRID_POSITION_EPSILON: f32 = 0.5;
-
-thread_local! {
-    /// The filter triggers' chevron turns, by trigger id.
-    static CHEVRONS: std::cell::RefCell<std::collections::HashMap<&'static str, Tween>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
-}
 
 /// One card's picture plan: the URL to load (the catalogue copy at the
 /// card's width when the API sent one), its ThumbHash, classics framing.
@@ -847,82 +842,14 @@ impl ProfilePage {
         window: &mut Window,
         cx: &gpui::App,
     ) -> gpui::Stateful<Div> {
-        let open = anchor
-            .get()
-            .is_some_and(|b| dropdown::open_anchor(cx) == Some(b));
-        let now = Instant::now();
-        let turn = CHEVRONS.with(|c| {
-            let mut c = c.borrow_mut();
-            let tween = c
-                .entry(id)
-                .or_insert_with(|| Tween::new(0.0, 150.0, theme::ease));
-            tween.set(if open { 1.0 } else { 0.0 }, now);
-            if tween.running(now) {
-                window.request_animation_frame();
-            }
-            tween.value(now)
-        });
-        let motion = gpui::millis(150).with_easing(theme::ease);
-        div()
-            .id(id)
-            .map(crate::components::focus::keyboard_button)
-            .relative()
-            .h(px(36.))
-            .px(px(13.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(if open { white(0.2) } else { theme::border() })
-            .bg(white(if open { 0.07 } else { 0.04 }))
-            .transitions(move |t| t.bg(motion.clone()).border_color(motion.clone()))
-            .when(!open, |d| {
-                d.hover(|s| s.bg(white(0.07)).border_color(white(0.14)))
-            })
-            .cursor_pointer()
-            .text_size(px(theme::HINT_SIZE))
-            .child(div().text_color(white(0.45)).child(placeholder))
-            .child(if glyph == "classics" {
-                // the classics icon carries its own gradient stroke
-                img(icon(glyph))
-                    .size(px(14.))
-                    .flex_none()
-                    .into_any_element()
-            } else {
-                svg()
-                    .path(icon(glyph))
-                    .size(px(14.))
-                    .flex_none()
-                    .text_color(white(0.95))
-                    .into_any_element()
-            })
-            .child(
-                div()
-                    .max_w(px(220.))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(white(0.95))
-                    .child(label),
-            )
-            .child(
-                div().pl(px(2.)).child(
-                    svg()
-                        .path(icon("chevron-down-14"))
-                        .size(px(14.))
-                        .text_color(white(0.5))
-                        .with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            std::f32::consts::PI * turn,
-                        ))),
-                ),
-            )
-            .child(
-                canvas(move |b, _, _| anchor.set(Some(b)), |_, _, _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
+        crate::components::filter_trigger::filter_trigger(
+            id,
+            placeholder,
+            Some((Lead::Icon(glyph), label)),
+            anchor,
+            window,
+            cx,
+        )
     }
 
     /// div.profile-content__section-header > h2 + badge
