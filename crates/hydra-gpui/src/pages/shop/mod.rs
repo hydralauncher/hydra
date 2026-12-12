@@ -16,11 +16,11 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyElement, Bounds, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels,
     Render, RenderImage, ScrollWheelEvent, SharedString, Styled, Subscription, Task, Window, div,
-    px,
+    prelude::*, px,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::frames::{self, FrameError, ShopCollection, ShopFrame};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use self::data::{Sort, Tab};
 use self::dev::Hooks;
@@ -83,7 +83,6 @@ enum Phase {
 struct ModalState {
     key: String,
     anim: ModalAnim,
-    pending: bool,
 }
 
 pub struct ShopPage {
@@ -103,6 +102,9 @@ pub struct ShopPage {
     icons: HashMap<String, Slot>,
     appear: HashMap<String, Instant>,
     modal: Option<ModalState>,
+    inflight: Option<String>,
+    language: String,
+    requested: bool,
     refetched_reset: Option<String>,
     missions_loading: bool,
     avatar_url: Option<String>,
@@ -115,7 +117,7 @@ pub struct ShopPage {
     bar_height: Rc<Cell<f32>>,
     sort_anchor: BoundsCell,
     more_anchor: BoundsCell,
-    chip_widths: HashMap<(String, bool), f32>,
+    chip_widths: HashMap<String, f32>,
     rail_visible: usize,
     started: Instant,
     hooks: Hooks,
@@ -149,10 +151,6 @@ impl ShopPage {
                 }));
             },
         ));
-        let weak = cx.weak_entity();
-        cx.defer(move |cx| {
-            let _ = weak.update(cx, |page, cx| page.open(cx));
-        });
         ShopPage {
             phase: Phase::Loading,
             generation: 0,
@@ -170,6 +168,9 @@ impl ShopPage {
             icons: HashMap::new(),
             appear: HashMap::new(),
             modal: None,
+            inflight: None,
+            language: String::new(),
+            requested: false,
             refetched_reset: None,
             missions_loading: false,
             avatar_url: None,
@@ -202,32 +203,38 @@ impl ShopPage {
         self.sections.clear();
         self.appear.clear();
         self.modal = None;
+        self.inflight = None;
         self.redirected = false;
         self.started = Instant::now();
         self.dirty = true;
         self.scroll.reset();
+        self.requested = false;
+        self.phase = Phase::Loading;
         gamification::refresh(cx);
-        if self.hooks.skeleton {
-            self.phase = Phase::Loading;
-        } else {
-            self.load(cx);
-        }
         cx.notify();
     }
 
     pub fn close(&mut self) {
         self.modal = None;
+        self.inflight = None;
         self.debounce = None;
         self.generation += 1;
         self.appear.clear();
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
-        self.phase = Phase::Loading;
+    fn load(&mut self, silent: bool, cx: &mut Context<Self>) {
+        if !gamification::shop_enabled() {
+            return;
+        }
+        self.requested = true;
+        if !silent || self.phase != Phase::Ready {
+            self.phase = Phase::Loading;
+        }
         self.generation += 1;
         let generation = self.generation;
         let api = app::api();
         let locale = app::i18n().language().to_string();
+        self.language = locale.clone();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "shop-frames",
@@ -246,14 +253,15 @@ impl ShopPage {
                         }
                         Err(error) => {
                             log::error!(target: "renderer", "shop frames: {error:?}");
-                            page.phase = Phase::Failed;
+                            if page.phase == Phase::Loading {
+                                page.phase = Phase::Failed;
+                            }
                         }
                     }
                     cx.notify();
                 });
             },
         );
-        cx.notify();
     }
 
     fn load_icons(&mut self, cx: &mut Context<Self>) {
@@ -342,11 +350,17 @@ impl ShopPage {
     }
 
     fn open_modal(&mut self, key: String, cx: &mut Context<Self>) {
+        let short = self.find(&key).is_some_and(|(_, frame)| {
+            gamification::progress()
+                .is_some_and(|p| data::frame_state(frame, p.coins) == data::FrameState::Short)
+        });
         self.modal = Some(ModalState {
             key,
             anim: ModalAnim::opening(),
-            pending: false,
         });
+        if short {
+            self.refetch_missions(cx);
+        }
         cx.notify();
     }
 
@@ -357,15 +371,40 @@ impl ShopPage {
         cx.notify();
     }
 
+    fn finish_request(&mut self, key: &str) -> bool {
+        if self.inflight.as_deref() == Some(key) {
+            self.inflight = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn recover(&mut self, error: &FrameError, key: &str, equipping: bool, cx: &mut Context<Self>) {
+        match error {
+            FrameError::InsufficientCoins { .. } => {
+                gamification::refresh(cx);
+                self.refetch_missions(cx);
+            }
+            FrameError::NotFound | FrameError::Unavailable => self.load(true, cx),
+            FrameError::NotOwned if equipping => {
+                for collection in self.collections.iter_mut() {
+                    for frame in collection.frames.iter_mut().filter(|f| f.key == key) {
+                        frame.is_owned = false;
+                        frame.is_equipped = false;
+                    }
+                }
+                self.dirty = true;
+            }
+            _ => {}
+        }
+    }
+
     fn buy(&mut self, key: String, cx: &mut Context<Self>) {
-        let Some(modal) = self.modal.as_mut() else {
-            return;
-        };
-        if modal.pending {
+        if self.inflight.is_some() {
             return;
         }
-        modal.pending = true;
-        let Some((collection, frame)) = self.find(&key) else {
+        let Some((_, frame)) = self.find(&key) else {
             return;
         };
         let kind = ts(
@@ -377,7 +416,7 @@ impl ShopPage {
         );
         let price = frame.price;
         let name = frame.name.clone();
-        let _ = collection;
+        self.inflight = Some(key.clone());
         let api = app::api();
         let weak = cx.entity().downgrade();
         let slow = self.hooks.slow;
@@ -392,11 +431,11 @@ impl ShopPage {
             },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if let Some(modal) = page.modal.as_mut() {
-                        modal.pending = false;
+                    if !page.finish_request(&key) {
+                        return;
                     }
                     match result {
-                        Ok(_) => {
+                        Ok(purchase) => {
                             for collection in page.collections.iter_mut() {
                                 for frame in collection.frames.iter_mut() {
                                     if frame.key == key {
@@ -405,6 +444,7 @@ impl ShopPage {
                                 }
                             }
                             page.dirty = true;
+                            gamification::apply_reward(&json!({ "coins": purchase.coins }), cx);
                             gamification::refresh(cx);
                             toast::show(
                                 toast::Kind::Success,
@@ -426,6 +466,7 @@ impl ShopPage {
                         }
                         Err(error) => {
                             log::warn!(target: "renderer", "shop purchase: {error:?}");
+                            page.recover(&error, &key, false, cx);
                             toast::show(
                                 toast::Kind::Error,
                                 ts("purchase_failed"),
@@ -443,13 +484,10 @@ impl ShopPage {
     }
 
     fn equip(&mut self, key: String, remove: bool, cx: &mut Context<Self>) {
-        let Some(modal) = self.modal.as_mut() else {
-            return;
-        };
-        if modal.pending {
+        if self.inflight.is_some() {
             return;
         }
-        modal.pending = true;
+        self.inflight = Some(key.clone());
         let api = app::api();
         let weak = cx.entity().downgrade();
         let target = (!remove).then(|| key.clone());
@@ -458,8 +496,8 @@ impl ShopPage {
             move || frames::equip(&api, target.as_deref()),
             move |result: Result<Option<String>, FrameError>, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if let Some(modal) = page.modal.as_mut() {
-                        modal.pending = false;
+                    if !page.finish_request(&key) {
+                        return;
                     }
                     match result {
                         Ok(_) => {
@@ -481,6 +519,7 @@ impl ShopPage {
                         }
                         Err(error) => {
                             log::warn!(target: "renderer", "shop equip: {error:?}");
+                            page.recover(&error, &key, true, cx);
                             toast::error(ts("equip_failed"), cx);
                         }
                     }
@@ -506,7 +545,7 @@ impl ShopPage {
             if let Some(url) = avatar_url {
                 let weak = cx.entity().downgrade();
                 let key = url.clone();
-                let device = (132.0 * app::scale()).ceil() as u32;
+                let device = (72.0 * app::scale()).ceil() as u32;
                 let (tx, rx) = std::sync::mpsc::channel::<([u8; 4], [u8; 4])>();
                 crate::images::load_processed(
                     url,
@@ -514,16 +553,9 @@ impl ShopPage {
                         let rgba = img.to_rgba8();
                         let average = hydra_core::profile::average_color(rgba.as_raw());
                         let _ = tx.send(hydra_core::profile::hero_gradient(average));
-                        image::imageops::resize(
-                            &image::DynamicImage::ImageRgba8(rgba).resize_to_fill(
-                                device,
-                                device,
-                                image::imageops::FilterType::Triangle,
-                            ),
-                            device,
-                            device,
-                            image::imageops::FilterType::Triangle,
-                        )
+                        image::DynamicImage::ImageRgba8(rgba)
+                            .resize_to_fill(device, device, image::imageops::FilterType::Triangle)
+                            .to_rgba8()
                     },
                     move |image, cx| {
                         let _ = weak.update(cx, |page, cx| {
@@ -615,18 +647,16 @@ impl ShopPage {
             .text_color(hex(SUBTLE))
             .flex()
             .flex_col()
-            .items_start()
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .justify_center()
-                    .child(ts("load_failed")),
-            )
+            .items_center()
+            .gap(px(16.))
+            .child(ts("load_failed"))
             .child(
                 button("shop-retry", ButtonTheme::Outline)
                     .label(ts("try_again"))
-                    .on_click(cx.listener(|page, _, _, cx| page.load(cx))),
+                    .on_click(cx.listener(|page, _, _, cx| {
+                        page.load(false, cx);
+                        cx.notify();
+                    })),
             )
             .into_any_element()
     }
@@ -641,6 +671,7 @@ impl ShopPage {
             .text_color(hex(SUBTLE))
             .flex()
             .justify_center()
+            .map(|d| crate::custom_theme::apply::base(d, crate::custom_theme::slot::SHOP_EMPTY))
             .child(text)
             .into_any_element()
     }
@@ -691,9 +722,7 @@ impl ShopPage {
 }
 
 fn daily_expired(resets_at: &str) -> bool {
-    chrono::DateTime::parse_from_rfc3339(resets_at)
-        .map(|t| t.timestamp_millis() <= app::now_ms())
-        .unwrap_or(false)
+    hydra_core::library::parse_iso_millis(resets_at).is_some_and(|t| t <= app::now_ms())
 }
 
 fn dots_texture(scale: f32) -> Arc<RenderImage> {
@@ -730,6 +759,14 @@ impl Render for ShopPage {
             }
             return div().into_any_element();
         }
+        if !self.requested && !self.hooks.skeleton {
+            self.load(false, cx);
+        } else if self.requested
+            && self.phase != Phase::Loading
+            && app::i18n().language() != self.language
+        {
+            self.load(true, cx);
+        }
         let (Some(progress), Some(user)) = (gamification::progress(), app::user_details()) else {
             return div().into_any_element();
         };
@@ -764,6 +801,7 @@ impl Render for ShopPage {
             .id("shop-page")
             .relative()
             .size_full()
+            .map(|d| crate::custom_theme::apply::base(d, crate::custom_theme::slot::SHOP))
             .on_scroll_wheel(cx.listener(|page, ev: &ScrollWheelEvent, _, cx| {
                 if page.scroll.wheel(ev) {
                     cx.notify();

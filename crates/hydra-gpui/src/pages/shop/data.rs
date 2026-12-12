@@ -103,14 +103,9 @@ pub fn frame_state(frame: &ShopFrame, coins: i64) -> FrameState {
     }
 }
 
-fn millis(text: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(text)
-        .ok()
-        .map(|t| t.timestamp_millis())
-}
-
 pub fn is_new(frame: &ShopFrame, now_ms: i64) -> bool {
-    millis(&frame.released_at).is_some_and(|released| now_ms - released < NEW_FRAME_DAYS * DAY_MS)
+    hydra_core::library::parse_iso_millis(&frame.released_at)
+        .is_some_and(|released| now_ms - released < NEW_FRAME_DAYS * DAY_MS)
 }
 
 fn updated_time(collection: &ShopCollection) -> i64 {
@@ -118,7 +113,7 @@ fn updated_time(collection: &ShopCollection) -> i64 {
         .updated_at
         .as_deref()
         .or(collection.released_at.as_deref())
-        .and_then(millis)
+        .and_then(hydra_core::library::parse_iso_millis)
         .unwrap_or(0)
 }
 

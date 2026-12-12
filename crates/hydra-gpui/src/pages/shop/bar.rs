@@ -14,6 +14,7 @@ use crate::components::filter_trigger::{Lead, filter_trigger};
 use crate::components::gamification::{coin_icon, number};
 use crate::components::scroll_area::GUTTER;
 use crate::components::title_tip::title;
+use crate::custom_theme::{apply, slot};
 use crate::theme::{self, hex, white};
 
 pub const COMPACT_WIDTH: f32 = 900.0;
@@ -35,6 +36,7 @@ impl ShopPage {
             .border_color(line())
             .rounded(px(8.))
             .bg(hex(CHROME))
+            .map(|d| apply::base(d, slot::SHOP_TABS))
             .children(Tab::ALL.into_iter().map(|tab| {
                 let active = self.tab == tab;
                 let label = ts(&format!("tab_{}", tab.key()));
@@ -57,6 +59,16 @@ impl ShopPage {
                     .text_color(color)
                     .text_size(px(theme::HINT_SIZE))
                     .font_weight(FontWeight::SEMIBOLD)
+                    .map(|d| {
+                        apply::base(
+                            d,
+                            if active {
+                                slot::SHOP_TAB_ACTIVE
+                            } else {
+                                slot::SHOP_TAB
+                            },
+                        )
+                    })
                     .cursor_pointer()
                     .transitions(move |t| t.bg(motion.clone()).text_color(motion.clone()))
                     .when(!active, |d| d.hover(|s| s.text_color(hex(INK))))
@@ -136,6 +148,7 @@ impl ShopPage {
             .rounded(px(8.))
             .bg(hex(CHROME))
             .text_color(hex(SUBTLE))
+            .map(|d| apply::base(d, slot::SHOP_SEARCH))
             .transitions(|t| t.border_color(gpui::millis(150).with_easing(theme::ease)))
             .focus(|s| s.border_color(line_strong()))
             .cursor_text()
@@ -211,6 +224,7 @@ impl ShopPage {
                 .text_size(px(theme::HINT_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(hex(INK))
+                .map(|d| apply::base(d, slot::SHOP_BALANCE))
                 .child(coin_icon(16.))
                 .child(number(coins)),
             label,
@@ -236,6 +250,7 @@ impl ShopPage {
             .pt(px(24.))
             .pb(px(12.))
             .bg(hex(theme::BACKGROUND))
+            .map(|d| apply::base(d, slot::SHOP_BAR))
             .flex()
             .flex_wrap()
             .items_center()

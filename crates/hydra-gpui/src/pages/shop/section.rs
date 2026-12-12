@@ -10,11 +10,12 @@ use gpui::{
     StatefulInteractiveElement, Styled, StyledImage, Window, canvas, div, img, prelude::*, px, svg,
 };
 
-use super::card::{self, Shown};
+use super::card::{self, Live, Shown};
 use super::icon::{Slot, glyph_name};
 use super::{INK, SUBTLE, ShopPage, line, line_strong, ts, ts_with};
 use crate::assets::icon;
 use crate::components::title_tip::title;
+use crate::custom_theme::{apply, slot};
 use crate::scroll::SmoothScroll;
 use crate::theme::{self, Tween, hex, white};
 
@@ -25,10 +26,11 @@ const CARD_GAP: f32 = 16.0;
 const PITCH: f32 = card::WIDTH + CARD_GAP;
 const ROW_TOP: f32 = 2.0;
 const DEFAULT_ROW_HEIGHT: f32 = 234.0;
-const NEAR_VERTICAL: f32 = 60.0;
-const NEAR_HORIZONTAL: f32 = PITCH / 2.0;
-const LIVE_BUDGET: usize = 44;
+pub const LIVE_BUDGET: usize = 44;
+const BUILD_MARGIN: f32 = PITCH;
 const STEP_COOLDOWN_MS: u64 = 280;
+const WHEEL_THRESHOLD: f32 = 24.0;
+const WHEEL_IDLE_MS: u64 = 160;
 const GLIDE_MS: f32 = 300.0;
 
 fn delayed(t: f32) -> f32 {
@@ -43,6 +45,8 @@ pub struct SectionState {
     chevron: Tween,
     scroll: SmoothScroll,
     last_step: Option<Instant>,
+    wheel_acc: f32,
+    wheel_at: Option<Instant>,
     max_x: f32,
     client: f32,
     row_height: Rc<Cell<f32>>,
@@ -58,6 +62,8 @@ impl Default for SectionState {
             chevron: Tween::new(0.0, 150.0, theme::ease),
             scroll: SmoothScroll::default(),
             last_step: None,
+            wheel_acc: 0.0,
+            wheel_at: None,
             max_x: 0.0,
             client: 0.0,
             row_height: Rc::new(Cell::new(DEFAULT_ROW_HEIGHT)),
@@ -171,7 +177,6 @@ fn header_icon(slot: Option<&Slot>, glyph: &'static str) -> AnyElement {
 struct Row {
     index: usize,
     y: f32,
-    height: f32,
 }
 
 impl ShopPage {
@@ -190,11 +195,24 @@ impl ShopPage {
         };
         let now = Instant::now();
         if state
+            .wheel_at
+            .is_none_or(|t| now.duration_since(t) > Duration::from_millis(WHEEL_IDLE_MS))
+        {
+            state.wheel_acc = 0.0;
+        }
+        state.wheel_at = Some(now);
+        if state
             .last_step
             .is_some_and(|t| now.duration_since(t) < Duration::from_millis(STEP_COOLDOWN_MS))
         {
+            state.wheel_acc = 0.0;
             return;
         }
+        state.wheel_acc += delta;
+        if state.wheel_acc.abs() < WHEEL_THRESHOLD {
+            return;
+        }
+        let delta = std::mem::take(&mut state.wheel_acc);
         let here = state.scroll.target();
         let next = if delta > 0.0 {
             (((here + 0.5) / PITCH).floor() + 1.0) * PITCH
@@ -238,7 +256,13 @@ impl ShopPage {
         let rail = self.render_rail(window, cx);
         let width = self.content_width();
         let offset = self.scroll.settle(now);
-        let viewport_h = self.scroll.viewport_height();
+        let viewport_h = match self.scroll.viewport_height() {
+            h if h > 0.0 => h,
+            _ => f32::from(window.viewport_size().height),
+        };
+        let labels = card::Labels::new();
+        let modal_open = self.modal.is_some();
+        let mut budget = LIVE_BUDGET;
         let dots = self.dots(window.scale_factor());
         let now_ms = crate::app::now_ms();
         let total: usize = self.visible.iter().map(Vec::len).sum();
@@ -272,12 +296,10 @@ impl ShopPage {
                     0.0
                 }
                 + SECTION_MARGIN;
-            rows.push(Row { index, y, height });
+            rows.push(Row { index, y });
             y += height;
         }
 
-        let mut seen: HashSet<String> = HashSet::new();
-        let mut live = 0usize;
         let mut appear = std::mem::take(&mut self.appear);
         let mut sections: Vec<AnyElement> = Vec::with_capacity(rows.len());
         for row in &rows {
@@ -316,40 +338,57 @@ impl ShopPage {
             let collapsed = state.collapsed;
             let row_cell = state.row_height.clone();
 
-            let near_vertical = row.y + row.height > offset - NEAR_VERTICAL
-                && row.y < offset + viewport_h + NEAR_VERTICAL;
+            let row_h = row_cell.get();
+            let row_top = row.y + HEADER_HEIGHT + BODY_GAP;
+            let on_screen_v = row_top < offset + viewport_h && row_top + row_h > offset;
             let cards: Vec<AnyElement> = if body {
-                visible
+                let bylines = labels.byline(collection);
+                let tall = visible.iter().any(|&i| {
+                    let frame = &collection.frames[i];
+                    frame.is_owned && !frame.is_equipped
+                });
+                let first =
+                    (((x - BUILD_MARGIN) / PITCH).floor().max(0.0) as usize).min(visible.len());
+                let last = (((x + width + BUILD_MARGIN) / PITCH).ceil().max(0.0) as usize)
+                    .clamp(first, visible.len());
+                let spacer = (first > 0).then(|| {
+                    div()
+                        .w(px(first as f32 * PITCH - CARD_GAP))
+                        .h(px(1.))
+                        .flex_none()
+                        .into_any_element()
+                });
+                let built = visible[first..last]
                     .iter()
                     .enumerate()
-                    .map(|(position, &frame_index)| {
+                    .map(|(i, &frame_index)| {
                         let frame = &collection.frames[frame_index];
-                        let left = position as f32 * PITCH;
-                        let near = near_vertical
-                            && left + card::WIDTH > x - NEAR_HORIZONTAL
-                            && left < x + width + NEAR_HORIZONTAL;
-                        let near = near && live < LIVE_BUDGET;
-                        live += usize::from(near);
+                        let left = (first + i) as f32 * PITCH;
+                        let on_screen = on_screen_v && left + card::WIDTH > x && left < x + width;
+                        let live = if on_screen && !modal_open && budget > 0 {
+                            budget -= 1;
+                            Live::Animated
+                        } else {
+                            Live::Still
+                        };
                         let started = *appear.entry(frame.key.clone()).or_insert(now);
-                        seen.insert(frame.key.clone());
                         let t = (now.duration_since(started).as_secs_f32() * 1000.0
                             / card::APPEAR_MS)
                             .min(1.0);
-                        if t < 1.0 && !crate::components::gamification::reduced_motion() {
+                        let reduced = crate::components::gamification::reduced_motion();
+                        if t < 1.0 && !reduced {
                             *animating = true;
                         }
-                        let appear_t = if crate::components::gamification::reduced_motion() {
-                            1.0
-                        } else {
-                            theme::ease_out(t)
-                        };
+                        let appear_t = if reduced { 1.0 } else { theme::ease_out(t) };
                         card::render(
                             Shown {
                                 frame,
-                                collection,
+                                labels: &labels,
+                                byline: &bylines,
                                 coins,
                                 now_ms,
-                                near,
+                                live,
+                                tall,
                                 appear: appear_t,
                                 dots: dots.clone(),
                             },
@@ -357,8 +396,8 @@ impl ShopPage {
                             window,
                             cx,
                         )
-                    })
-                    .collect()
+                    });
+                spacer.into_iter().chain(built).collect()
             } else {
                 Vec::new()
             };
@@ -368,6 +407,7 @@ impl ShopPage {
                 .flex()
                 .items_center()
                 .gap(px(12.))
+                .map(|d| apply::base(d, slot::SHOP_COLLECTION_HEADER))
                 .child(header_icon(slot.as_ref(), glyph))
                 .child(
                     div()
@@ -385,6 +425,7 @@ impl ShopPage {
                                 .text_size(px(20.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(hex(INK))
+                                .map(|d| apply::base(d, slot::SHOP_COLLECTION_TITLE))
                                 .child(collection.title.clone()),
                         )
                         .child(
@@ -404,7 +445,6 @@ impl ShopPage {
                     d.child(self.render_dots(&slug, pages, current, cx))
                 });
 
-            let row_h = row_cell.get();
             let slug_wheel = slug.clone();
             let carousel = div()
                 .id(SharedString::from(format!("shop-row-{slug}")))
@@ -412,6 +452,7 @@ impl ShopPage {
                 .w_full()
                 .h(px(row_h))
                 .overflow_hidden()
+                .map(|d| apply::base(d, slot::SHOP_CAROUSEL))
                 .on_scroll_wheel(cx.listener(move |page, ev: &ScrollWheelEvent, _, cx| {
                     page.carousel_wheel(&slug_wheel, ev, cx)
                 }))
@@ -445,6 +486,7 @@ impl ShopPage {
                     .flex()
                     .flex_col()
                     .mb(px(SECTION_MARGIN))
+                    .map(|d| apply::base(d, slot::SHOP_COLLECTION))
                     .child(header)
                     .when(body, |d| {
                         d.child(
@@ -468,7 +510,17 @@ impl ShopPage {
                     .into_any_element(),
             );
         }
-        appear.retain(|key, _| seen.contains(key));
+        let alive: HashSet<&str> = rows
+            .iter()
+            .flat_map(|row| {
+                let collection = &self.collections[row.index];
+                self.visible[row.index]
+                    .iter()
+                    .map(|&i| collection.frames[i].key.as_str())
+            })
+            .collect();
+        appear.retain(|key, _| alive.contains(key.as_str()));
+        drop(alive);
         self.appear = appear;
 
         div()
@@ -509,6 +561,7 @@ impl ShopPage {
             .gap(px(4.))
             .text_size(px(theme::SMALL_SIZE))
             .text_color(hex(SUBTLE))
+            .map(|d| apply::base(d, slot::SHOP_COLLECTION_AUTHOR))
             .child(ts("by"))
             .child(who)
             .into_any_element()

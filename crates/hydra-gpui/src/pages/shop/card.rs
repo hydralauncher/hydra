@@ -11,9 +11,10 @@ use lyon::tessellation::{LineCap, LineJoin};
 
 use super::data::{self, FrameState};
 use super::{CHROME, INK, SUBTLE, ShopPage, line, line_strong, ts, ts_with};
-use crate::components::gamification::frame::framed_avatar_asset;
+use crate::components::gamification::frame::{framed_avatar_asset, framed_avatar_asset_still};
 use crate::components::gamification::{coin_icon, number};
-use crate::theme::{self, Tween, hex, mix, white};
+use crate::custom_theme::{apply, slot};
+use crate::theme::{self, Tween, hex, mix};
 
 pub const WIDTH: f32 = 220.0;
 pub const ART_HEIGHT: f32 = 140.0;
@@ -25,12 +26,56 @@ struct Hover {
     lift: Tween,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Live {
+    Animated,
+    Still,
+}
+
+pub struct Labels {
+    equip: SharedString,
+    equipped_on_profile: SharedString,
+    tag_equipped: SharedString,
+    tag_new: SharedString,
+    in_collection: SharedString,
+    kind_animated: SharedString,
+    kind_simple: SharedString,
+}
+
+impl Labels {
+    pub fn new() -> Labels {
+        Labels {
+            equip: ts("equip"),
+            equipped_on_profile: ts("equipped_on_profile"),
+            tag_equipped: ts("tag_equipped"),
+            tag_new: ts("tag_new"),
+            in_collection: ts("in_collection"),
+            kind_animated: ts("kind_animated"),
+            kind_simple: ts("kind_simple"),
+        }
+    }
+
+    pub fn byline(&self, collection: &ShopCollection) -> [SharedString; 2] {
+        [&self.kind_animated, &self.kind_simple].map(|kind| {
+            ts_with(
+                "kind_by_author",
+                &[
+                    ("kind", kind.to_string().into()),
+                    ("author", collection.author.name.clone().into()),
+                ],
+            )
+        })
+    }
+}
+
 pub struct Shown<'a> {
     pub frame: &'a ShopFrame,
-    pub collection: &'a ShopCollection,
+    pub labels: &'a Labels,
+    pub byline: &'a [SharedString; 2],
     pub coins: i64,
     pub now_ms: i64,
-    pub near: bool,
+    pub live: Live,
+    pub tall: bool,
     pub appear: f32,
     pub dots: Arc<RenderImage>,
 }
@@ -51,10 +96,15 @@ fn price(muted: bool) -> gpui::Div {
         })
 }
 
-fn render_price(frame: &ShopFrame, coins: i64) -> AnyElement {
+fn render_price(shown: &Shown) -> AnyElement {
+    let (frame, coins) = (shown.frame, shown.coins);
+    let row = |muted: bool| {
+        let d = price(muted).map(|d| apply::base(d, slot::SHOP_PRICE));
+        if shown.tall { d.min_h(px(28.)) } else { d }
+    };
     match data::frame_state(frame, coins) {
-        FrameState::Owned if frame.is_equipped => price(true)
-            .child(ts("equipped_on_profile"))
+        FrameState::Owned if frame.is_equipped => row(true)
+            .child(shown.labels.equipped_on_profile.clone())
             .into_any_element(),
         FrameState::Owned => price(false)
             .self_start()
@@ -65,9 +115,10 @@ fn render_price(frame: &ShopFrame, coins: i64) -> AnyElement {
             .rounded(px(6.))
             .text_size(px(theme::SMALL_SIZE))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(ts("equip"))
+            .map(|d| apply::base(d, slot::SHOP_PRICE))
+            .child(shown.labels.equip.clone())
             .into_any_element(),
-        FrameState::Short => price(true)
+        FrameState::Short => row(true)
             .child(coin_icon(16.))
             .child(ts_with(
                 "price_short",
@@ -77,7 +128,7 @@ fn render_price(frame: &ShopFrame, coins: i64) -> AnyElement {
                 ],
             ))
             .into_any_element(),
-        FrameState::Buy => price(false)
+        FrameState::Buy => row(false)
             .child(coin_icon(16.))
             .child(number(frame.price))
             .into_any_element(),
@@ -124,11 +175,12 @@ fn render_tag(shown: &Shown) -> Option<AnyElement> {
             .text_size(px(theme::TINY_SIZE))
             .line_height(px(14.))
             .font_weight(FontWeight::BOLD)
+            .map(|d| apply::base(d, slot::SHOP_TAG))
             .child(text)
             .into_any_element()
     };
     if frame.is_equipped {
-        return Some(tag(ts("tag_equipped")));
+        return Some(tag(shown.labels.tag_equipped.clone()));
     }
     if frame.is_owned {
         let check = div()
@@ -144,10 +196,11 @@ fn render_tag(shown: &Shown) -> Option<AnyElement> {
             .justify_center()
             .child(owned_check());
         return Some(
-            crate::components::title_tip::title(check, ts("in_collection")).into_any_element(),
+            crate::components::title_tip::title(check, shown.labels.in_collection.clone())
+                .into_any_element(),
         );
     }
-    data::is_new(frame, shown.now_ms).then(|| tag(ts("tag_new")))
+    data::is_new(frame, shown.now_ms).then(|| tag(shown.labels.tag_new.clone()))
 }
 
 pub fn render(
@@ -168,15 +221,9 @@ pub fn render(
     );
     let (lift, lifting) = state.update(cx, |h, _| (h.lift.value(now), h.lift.running(now)));
     *animating |= lifting;
-    let asset = if shown.near {
-        framed_avatar_asset(FRAME_SIZE, None, &frame.asset(), window)
-    } else {
-        div()
-            .size(px(FRAME_SIZE))
-            .flex_none()
-            .rounded(px(4.))
-            .bg(white(0.035))
-            .into_any_element()
+    let asset = match shown.live {
+        Live::Animated => framed_avatar_asset(FRAME_SIZE, None, &frame.asset(), window),
+        Live::Still => framed_avatar_asset_still(FRAME_SIZE, None, &frame.asset(), window),
     };
     let art = div()
         .relative()
@@ -187,6 +234,7 @@ pub fn render(
         .flex()
         .items_center()
         .justify_center()
+        .map(|d| apply::base(d, slot::SHOP_ITEM_ART))
         .child(
             img(shown.dots.clone())
                 .absolute()
@@ -197,11 +245,11 @@ pub fn render(
         )
         .child(asset)
         .children(render_tag(&shown));
-    let kind = ts(if frame.asset_type == AssetType::Video {
-        "kind_animated"
+    let byline = if frame.asset_type == AssetType::Video {
+        &shown.byline[0]
     } else {
-        "kind_simple"
-    });
+        &shown.byline[1]
+    };
     let meta = div()
         .flex()
         .flex_col()
@@ -209,17 +257,12 @@ pub fn render(
         .pt(px(12.))
         .px(px(16.))
         .pb(px(16.))
+        .map(|d| apply::base(d, slot::SHOP_ITEM_META))
         .child(
             div()
                 .text_size(px(theme::SMALL_SIZE))
                 .text_color(hex(SUBTLE))
-                .child(ts_with(
-                    "kind_by_author",
-                    &[
-                        ("kind", kind.to_string().into()),
-                        ("author", shown.collection.author.name.clone().into()),
-                    ],
-                )),
+                .child(byline.clone()),
         )
         .child(
             div()
@@ -228,7 +271,7 @@ pub fn render(
                 .text_color(hex(INK))
                 .child(frame.name.clone()),
         )
-        .child(render_price(frame, shown.coins));
+        .child(render_price(&shown));
     let hover_state = state.clone();
     let open_key = key.clone();
     let transform = (shown.appear < 1.0 || lift > 0.0).then(|| {
@@ -246,6 +289,7 @@ pub fn render(
         .rounded(px(4.))
         .overflow_hidden()
         .bg(hex(theme::BACKGROUND))
+        .map(|d| apply::surface(d, slot::SHOP_ITEM, 4.))
         .cursor_pointer()
         .when(shown.appear < 1.0, |d| d.opacity(shown.appear))
         .when_some(transform, |d, t| d.transform(t))

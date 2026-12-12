@@ -1,6 +1,3 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MotionDurationExt,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
@@ -11,6 +8,7 @@ use super::{CHROME, INK, ShopPage, line, line_strong, ts, ts_with};
 use crate::components::dropdown::{self, Align, Item};
 use crate::components::filter_trigger::{Lead, filter_trigger_bordered};
 use crate::components::title_tip::title;
+use crate::custom_theme::{apply, slot};
 use crate::theme::{self, hex, white};
 
 const CHIP_GAP: f32 = 8.0;
@@ -18,17 +16,12 @@ const MORE_WIDTH: f32 = 120.0;
 const CHIP_CHROME: f32 = 50.0;
 const COMPACT_CHIP: f32 = 36.0;
 
-thread_local! {
-    static IDS: RefCell<HashMap<String, &'static str>> = RefCell::new(HashMap::new());
-}
-
-fn static_id(slug: &str) -> &'static str {
-    IDS.with(|ids| {
-        *ids.borrow_mut()
-            .entry(slug.to_string())
-            .or_insert_with(|| Box::leak(slug.to_string().into_boxed_str()))
-    })
-}
+const MENU_IDS: [&str; 64] = [
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+    "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
+    "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48",
+    "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63",
+];
 
 fn text_width(text: &str, window: &mut Window) -> f32 {
     let run = window.text_style().to_run(text.len());
@@ -85,10 +78,9 @@ impl ShopPage {
                 if i > 0 && compact {
                     return COMPACT_CHIP;
                 }
-                let key = (chip.title.to_string(), false);
                 *self
                     .chip_widths
-                    .entry(key)
+                    .entry(chip.title.to_string())
                     .or_insert_with(|| text_width(&chip.title, window) + CHIP_CHROME)
             })
             .collect();
@@ -151,6 +143,16 @@ impl ShopPage {
                         .hover(|s| s.border_color(line_strong()).text_color(hex(INK)))
                 }
             })
+            .map(|d| {
+                apply::base(
+                    d,
+                    if selected {
+                        slot::SHOP_CHIP_ACTIVE
+                    } else {
+                        slot::SHOP_CHIP
+                    },
+                )
+            })
             .transitions(move |t| {
                 t.bg(motion.clone())
                     .border_color(motion.clone())
@@ -202,7 +204,6 @@ impl ShopPage {
                 (lead, chip.title.clone())
             });
             let anchor = self.more_anchor.clone();
-            let opener = anchor.clone();
             filter_trigger_bordered(
                 "shop-rail-more",
                 ts_with(
@@ -215,15 +216,13 @@ impl ShopPage {
                 window,
                 cx,
             )
-            .on_click(cx.listener(move |page, _, _, cx| {
-                let _ = &opener;
-                page.open_more(cx);
-            }))
+            .on_click(cx.listener(|page, _, _, cx| page.open_more(cx)))
             .flex_none()
         });
         div()
             .relative()
             .mb(px(super::RAIL_MARGIN))
+            .map(|d| apply::base(d, slot::SHOP_RAIL))
             .child(
                 div()
                     .flex()
@@ -245,21 +244,28 @@ impl ShopPage {
         let Some(anchor) = self.more_anchor.get() else {
             return;
         };
+        if self.dirty {
+            self.rebuild();
+        }
         let chips = self.chips();
         let start = (1 + self.rail_visible).min(chips.len());
-        let items: Vec<Item> = chips[start..]
+        let hidden: Vec<(&str, &Chip)> = chips[start..]
             .iter()
-            .filter_map(|chip| {
-                let slug = chip.slug.as_deref()?;
+            .filter_map(|chip| Some((chip.slug.as_deref()?, chip)))
+            .take(MENU_IDS.len())
+            .collect();
+        let slugs: Vec<String> = hidden.iter().map(|(slug, _)| slug.to_string()).collect();
+        let items: Vec<Item> = hidden
+            .iter()
+            .enumerate()
+            .map(|(i, (slug, chip))| {
                 let image = match &chip.slot {
                     Some(Slot::Ready(image)) => Some(image.clone()),
                     _ => None,
                 };
-                Some(
-                    Item::new(static_id(slug), chip.title.clone(), chip.glyph)
-                        .checked(self.selected.as_deref() == Some(slug))
-                        .image(image),
-                )
+                Item::new(MENU_IDS[i], chip.title.clone(), chip.glyph)
+                    .checked(self.selected.as_deref() == Some(*slug))
+                    .image(image)
             })
             .collect();
         let weak = cx.entity().downgrade();
@@ -268,7 +274,10 @@ impl ShopPage {
             anchor,
             Align::End,
             move |id, _, cx| {
-                let slug = id.to_string();
+                let Some(slug) = id.parse::<usize>().ok().and_then(|i| slugs.get(i)).cloned()
+                else {
+                    return;
+                };
                 let _ = weak.update(cx, |page, cx| page.select(Some(slug), cx));
             },
             cx,
