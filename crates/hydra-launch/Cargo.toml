@@ -14,14 +14,14 @@ hydra-overlay-host = { path = "../hydra-overlay-host" }
 serde.workspace = true
 serde_json.workspace = true
 # The process listing (processes.rs).
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo.workspace = true
 
 # The umu-launcher updater: the GitHub release, its sha256 digest, the tarball.
 reqwest.workspace = true
 sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
 zip = "9"
-base64 = "0.22"
+base64.workspace = true
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]

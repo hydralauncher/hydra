@@ -16,7 +16,7 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 hydra-overlay-targets = { path = "../hydra-overlay-targets" }
-winreg = "0.55"
+winreg.workspace = true
 windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
     "Win32_Security",

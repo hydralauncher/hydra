@@ -39,19 +39,22 @@ impl Snapshot {
 }
 
 pub(crate) struct Scanner {
-    system: System,
+    system: Option<System>,
     inspector: Inspector,
 }
 
 impl Scanner {
     pub(crate) fn new() -> Self {
         Self {
-            system: System::new(),
+            system: System::new().ok(),
             inspector: Inspector::new(),
         }
     }
 
     pub(crate) fn scan(&mut self) -> Snapshot {
+        let Some(system) = &mut self.system else {
+            return Snapshot::default();
+        };
         let kind = ProcessRefreshKind::nothing()
             .with_exe(UpdateKind::OnlyIfNotSet)
             .with_cmd(UpdateKind::OnlyIfNotSet);
@@ -60,11 +63,10 @@ impl Scanner {
         } else {
             kind.with_environ(UpdateKind::OnlyIfNotSet)
         };
-        self.system
-            .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
         let mut processes = HashMap::new();
         let mut alive = Vec::new();
-        for process in self.system.processes().values() {
+        for process in system.processes().values() {
             let id = ProcessId {
                 pid: process.pid().as_u32(),
                 start_time: process.start_time(),
@@ -105,7 +107,7 @@ fn entry(
 }
 
 pub(crate) fn process_id(pid: u32) -> Option<ProcessId> {
-    let mut system = System::new();
+    let mut system = System::new().ok()?;
     let id = sysinfo::Pid::from_u32(pid);
     system.refresh_processes_specifics(
         ProcessesToUpdate::Some(&[id]),
