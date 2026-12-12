@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{App, RenderImage, SharedString, WeakEntity};
-use hydra_core::profile_banners::{self, TopGame};
+use hydra_core::profile_banners::{self, TopGame, TopGames};
 
 use super::ProfilePage;
 use crate::anim_image::Picture;
@@ -30,6 +30,7 @@ const STALE_AFTER: Duration = Duration::from_secs(300);
 struct Entry {
     started: Instant,
     ready: bool,
+    retry: bool,
     banners: Vec<Banner>,
     remaining: usize,
     waiters: Vec<WeakEntity<ProfilePage>>,
@@ -81,7 +82,7 @@ fn finish_art(user_id: &str, key: &str, art: Option<Picture>, cx: &mut App) {
             entry.ready = true;
         }
         let waiters = if entry.ready {
-            std::mem::take(&mut entry.waiters)
+            entry.waiters.clone()
         } else {
             Vec::new()
         };
@@ -92,7 +93,11 @@ fn finish_art(user_id: &str, key: &str, art: Option<Picture>, cx: &mut App) {
     }
 }
 
-fn load_art(user_id: String, game: &TopGame) {
+fn load_art(user_id: String, game: &TopGame, cx: &mut App) {
+    if game.art_url.is_empty() {
+        finish_art(&user_id, &game.key, None, cx);
+        return;
+    }
     let key = game.key.clone();
     let failed_user = user_id.clone();
     let failed_key = key.clone();
@@ -118,7 +123,8 @@ fn load_icon(user_id: String, key: String, url: String, cx: &mut App) {
     });
 }
 
-fn loaded(user_id: String, games: Vec<TopGame>, cx: &mut App) {
+fn loaded(user_id: String, top: TopGames, cx: &mut App) {
+    let TopGames { games, complete } = top;
     let banners: Vec<Banner> = games
         .iter()
         .map(|game| Banner {
@@ -132,10 +138,11 @@ fn loaded(user_id: String, games: Vec<TopGame>, cx: &mut App) {
         .collect();
     let waiters = with_entry(&user_id, |entry| {
         entry.remaining = banners.len();
+        entry.retry = !complete;
         entry.ready = banners.is_empty();
         entry.banners = banners;
         if entry.ready {
-            std::mem::take(&mut entry.waiters)
+            entry.waiters.clone()
         } else {
             Vec::new()
         }
@@ -144,7 +151,7 @@ fn loaded(user_id: String, games: Vec<TopGame>, cx: &mut App) {
         notify(waiters, cx);
     }
     for game in &games {
-        load_art(user_id.clone(), game);
+        load_art(user_id.clone(), game, cx);
         if let Some(url) = game.icon_url.clone() {
             load_icon(user_id.clone(), game.key.clone(), url, cx);
         }
@@ -158,7 +165,7 @@ pub(super) fn preload(user_id: &str, page: WeakEntity<ProfilePage>) {
             if !entry.ready && !stale {
                 entry.waiters.push(page.clone());
             }
-            stale
+            stale || (entry.ready && entry.retry)
         })
     });
     if existing == Some(false) {
@@ -170,6 +177,7 @@ pub(super) fn preload(user_id: &str, page: WeakEntity<ProfilePage>) {
             Entry {
                 started: Instant::now(),
                 ready: false,
+                retry: false,
                 banners: Vec::new(),
                 remaining: 0,
                 waiters: vec![page],
