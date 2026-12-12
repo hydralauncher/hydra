@@ -473,6 +473,8 @@ jobs:
           HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
           HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
           SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
+          # xz level 1 uses 3 MiB blocks so dpkg-deb runs in parallel across all cores
+          PER_COMMIT_DEB_LEVEL: "1"
         run: |
           # packages of main and releases reach users: without the key, their
           # updater would accept an unsigned manifest
@@ -485,7 +487,7 @@ jobs:
             set -- "$@" --skip-vulkan-layer
           fi
           if [ "${{ inputs.full-release }}" != true ]; then
-            set -- "$@" --deb-level 1
+            set -- "$@" --deb-level "$PER_COMMIT_DEB_LEVEL"
           fi
           bash tools/package/package-linux.sh "$@"
 
