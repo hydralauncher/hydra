@@ -53,6 +53,7 @@ pub mod log_payload;
 pub mod logger;
 pub mod process;
 pub mod profile;
+pub mod profile_banners;
 pub mod profile_image;
 pub mod realtime;
 pub mod repacks;
