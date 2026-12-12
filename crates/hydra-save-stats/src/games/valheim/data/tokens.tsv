@@ -1,0 +1,1577 @@
+$ancient_chest	Ancient Coffin
+$animal_fish1	Perch
+$animal_fish10	Northern Salmon
+$animal_fish11	Magmafish
+$animal_fish12	Pufferfish
+$animal_fish2	Pike
+$animal_fish3	Tuna
+$animal_fish4	Tetra
+$animal_fish5	Trollfish
+$animal_fish6	Giant Herring
+$animal_fish7	Grouper
+$animal_fish8	Coral Cod
+$animal_fish9	Anglerfish
+$blackice_core	Malicious Ice
+$blackice_triggeritem	Malicious Ice
+$customization_beard01	Majestic
+$customization_beard02	Twin Braids
+$customization_beard03	Short
+$customization_beard04	Straight
+$customization_beard05	Single Braid
+$customization_beard06	Loose Braid
+$customization_beard07	Split Shave
+$customization_beard08	Thick
+$customization_beard09	Trobadour
+$customization_beard10	Top Braid
+$customization_beard11	Facewarmer
+$customization_beard12	Royal
+$customization_beard13	Triplets
+$customization_beard14	Split Braid
+$customization_beard15	Mini Braid
+$customization_beard16	Stonedweller
+$customization_beard17	Neat
+$customization_beard18	Jarl Braids
+$customization_beard19	Bushy
+$customization_beard20	Spiky
+$customization_beard21	Tidy
+$customization_beard22	Mustache
+$customization_beard23	Crumb Catcher
+$customization_beard24	Waxed
+$customization_beard25	Trimmed
+$customization_beard26	Handlebar
+$customization_hair01	Windswept
+$customization_hair02	High Ponytail
+$customization_hair03	Pigtails
+$customization_hair04	Low Ponytail
+$customization_hair05	Short
+$customization_hair06	Long and Loose
+$customization_hair07	Dragonslayer
+$customization_hair08	Parted
+$customization_hair09	Old One-Eye
+$customization_hair10	Side Swept
+$customization_hair11	Long Braid
+$customization_hair12	Matronly
+$customization_hair13	Twin Braids
+$customization_hair14	Speed Demon
+$customization_hair15	Pulled Back Curls
+$customization_hair16	Gathered Braids
+$customization_hair17	Neat Braids
+$customization_hair18	Royal Braids
+$customization_hair19	Painter Curls
+$customization_hair20	Tidy Curls
+$customization_hair21	Twin Buns
+$customization_hair22	Single Bun
+$customization_hair23	Short Curls
+$customization_hair24	Shaved and Braided
+$customization_hair25	Knot
+$customization_hair26	Short Locs
+$customization_hair27	Strength Braids
+$customization_hair28	Merchant's Braid
+$customization_hair29	Tucked Back
+$customization_hair30	Loose Waves
+$customization_hair31	Gathered Locs
+$customization_hair32	Mullet
+$customization_hair33	Vinland Shave
+$customization_hair34	Castellan
+$customization_hair35	Champion
+$customization_hair36	Chronicler
+$customization_hair37	Sunbringer
+$customization_hair38	Masculine
+$customization_nobeard	No Beard
+$customization_nohair	No Hair
+$elaking_trashpile	Pile of Rubble
+$enemy_abomination	Abomination
+$enemy_asksvin	Asksvin
+$enemy_asksvin_hatchling	Asksvin Hatchling
+$enemy_aspect_bonemass	Aspect of the Writhing Dead
+$enemy_aspect_dragon	Aspect of the Dragon Mother
+$enemy_aspect_eikthyr	Aspect of the Lightning Stag
+$enemy_aspect_fader	Aspect of the Emerald Flame
+$enemy_aspect_gdking	Aspect of the Living Forest
+$enemy_aspect_goblinking	Aspect of the Twisted Soul
+$enemy_aspect_seekerqueen	Aspect of the Crawling Matriarch
+$enemy_babyseeker	Seeker Brood
+$enemy_barka	Barka
+$enemy_bat	Bat
+$enemy_bigblob	Hexahedric Pulp
+$enemy_bjorn	Bear
+$enemy_blob	Blob
+$enemy_blobelite	Oozer
+$enemy_blobfrost	Frost Blob
+$enemy_bloblava	Lava Blob
+$enemy_blobmork	Shapeless Pulp
+$enemy_blobmorkmini	Tiny Pulp
+$enemy_blobtar	Growth
+$enemy_boar	Boar
+$enemy_boarpiggy	Piggy
+$enemy_bonemass	Bonemass
+$enemy_bonemawserpent	Bonemaw
+$enemy_charred_archer	Charred Marksman
+$enemy_charred_mage	Charred Warlock
+$enemy_charred_melee	Charred Warrior
+$enemy_charred_melee_Fader	Summoned Charred Warrior
+$enemy_charred_twitcher	Charred Twitcher
+$enemy_charred_twitcher_summoned	Summoned Twitcher
+$enemy_charredspawnercross	Effigy of Malice
+$enemy_charredtwitcherspawner	Monument of Torment
+$enemy_chicken	Chicken
+$enemy_deathsquito	Deathsquito
+$enemy_deer	Deer
+$enemy_dragon	Moder
+$enemy_drake	Drake
+$enemy_draugr	Draugr
+$enemy_draugrelite	Draugr Elite
+$enemy_draugrspawner	Body Pile
+$enemy_dvergr	Dvergr Rogue
+$enemy_dvergr_deepnorth	Imprisoned Dvergr
+$enemy_dvergr_mage	Dvergr Mage
+$enemy_eikthyr	Eikthyr
+$enemy_elaking	Elaking
+$enemy_elakingmole	Eyeless One
+$enemy_fader	Fader
+$enemy_fallenvalkyrie	Fallen Valkyrie
+$enemy_fallenwarrior	Fallen Warrior
+$enemy_fenring	Fenring
+$enemy_fenringcultist	Cultist
+$enemy_frozenking	Kall Fimbulbringer
+$enemy_frozenking_p3	Kall Fimbulbringer
+$enemy_frysling	Frysling
+$enemy_gdking	The Elder
+$enemy_gemgoblin	Riktig Fuling
+$enemy_ghost	Ghost
+$enemy_ghost_void	The Void
+$enemy_gjall	Gjall
+$enemy_goblin	Fuling
+$enemy_goblin_deepnorth	Captive Fuling
+$enemy_goblinbrute	Fuling Berserker
+$enemy_goblinking	Yagluth
+$enemy_goblinshaman	Fuling Shaman
+$enemy_greydwarf	Greydwarf
+$enemy_greydwarfbrute	Greydwarf Brute
+$enemy_greydwarfshaman	Greydwarf Shaman
+$enemy_greydwarfspawner	Greydwarf Nest
+$enemy_greyling	Greyling
+$enemy_hare	Hare
+$enemy_hen	Hen
+$enemy_holespawner	Wardrobe Shaft
+$enemy_jotun_warrior	Krigen
+$enemy_jotun_witch	Hexen
+$enemy_kvastur	Kvastur
+$enemy_leech	Leech
+$enemy_lox	Lox
+$enemy_loxcalf	Lox Calf
+$enemy_mistile	Mistile
+$enemy_moose	Moose
+$enemy_moosecalf	Moose Calf
+$enemy_morgen	Morgen
+$enemy_neck	Neck
+$enemy_seal	Seal
+$enemy_seal_baby	Baby Seal
+$enemy_seeker	Seeker
+$enemy_seekerbrute	Seeker Soldier
+$enemy_seekerqueen	The Queen
+$enemy_serpent	Serpent
+$enemy_shadowperson	Shadow
+$enemy_skeleton	Skeleton
+$enemy_skeleton_summoned	Skelett
+$enemy_skeletonpoison	Rancid Remains
+$enemy_skeletonspawner	Evil Bone Pile
+$enemy_stonegolem	Stone Golem
+$enemy_summonedroot	Summoned Root
+$enemy_summonedtroll	Summoned Troll
+$enemy_surtling	Surtling
+$enemy_tick	Tick
+$enemy_troll	Troll
+$enemy_trollfrost	Gammeltroll
+$enemy_ulv	Ulv
+$enemy_unbjorn	Vile
+$enemy_volture	Volture
+$enemy_wolf	Wolf
+$enemy_wolfcub	Wolf Cub
+$enemy_wraith	Wraith
+$faderlocation_bellholder	Bell Holder
+$guardianstone_name	Sacrificial Stone
+$hover_memorialstone	Ancestral Memorial
+$hud_remove	Remove
+$item_Dyrnwyn_blade	Dyrnwyn Blade Fragment
+$item_Dyrnwyn_hilt	Dyrnwyn Hilt Fragment
+$item_Dyrnwyn_tip	Dyrnwyn Tip Fragment
+$item_UndeadBjornRibcage	Vile Ribcage
+$item_amber	Amber
+$item_amberpearl	Amber Pearl
+$item_ancientcoin	Ancient Coin
+$item_ancientgemstone_black	Draumyx
+$item_ancientgemstone_green	Grimvarn
+$item_ancientgemstone_orange	Solryth
+$item_ancientgemstone_purple	Veydris
+$item_ancientroot	Ancient Root
+$item_ancientseed	Ancient Seed
+$item_arrow_bloodgold	Bloodgold Arrow
+$item_arrow_bronze	Bronzehead Arrow
+$item_arrow_carapace	Carapace Arrow
+$item_arrow_charred	Charred Arrow
+$item_arrow_fire	Fire Arrow
+$item_arrow_flint	Flinthead Arrow
+$item_arrow_frost	Frost Arrow
+$item_arrow_iron	Ironhead Arrow
+$item_arrow_needle	Needle Arrow
+$item_arrow_obsidian	Obsidian Arrow
+$item_arrow_poison	Poison Arrow
+$item_arrow_silver	Silver Arrow
+$item_arrow_wood	Wood Arrow
+$item_askbladder	Asksvin Bladder
+$item_askhide	Asksvin Hide
+$item_asksvin_egg	Asksvin Egg
+$item_asksvin_meat	Asksvin Tail
+$item_asksvin_meat_cooked	Cooked Asksvin Tail
+$item_asksvincarrionneck	Asksvin Neck
+$item_asksvincarrionpelvic	Asksvin Pelvis
+$item_asksvincarrionribcage	Asksvin Ribcage
+$item_asksvincarrionskull	Asksvin Skull
+$item_atgeir_blackmetal	Black Metal Atgeir
+$item_atgeir_bronze	Bronze Atgeir
+$item_atgeir_gold	Nord Atgeir
+$item_atgeir_gold_bloodlightning	Thunderblood Atgeir
+$item_atgeir_gold_frostfire	Frostfire Atgeir
+$item_atgeir_gold_uncooked	Cast: Nord Atgeir
+$item_atgeir_himminafl	Himminafl
+$item_atgeir_iron	Iron Atgeir
+$item_atgeir_wood	Wooden Atgeir
+$item_axe2h_gold	Nord Greataxe
+$item_axe2h_gold_bloodlightning	Thunderblood Greataxe
+$item_axe2h_gold_frostfire	Frostfire Greataxe
+$item_axe_berzerkr	Berserkir Axes
+$item_axe_berzerkr_blood	Bleeding Berserkir Axes
+$item_axe_berzerkr_lightning	Thundering Berserkir Axes
+$item_axe_berzerkr_nature	Primal Berserkir Axes
+$item_axe_blackmetal	Black Metal Axe
+$item_axe_bronze	Bronze Axe
+$item_axe_early	Early Axes
+$item_axe_flint	Flint Axe
+$item_axe_gold	Nord Axe
+$item_axe_gold_bloodlightning	Thunderblood Axe
+$item_axe_gold_frostfire	Frostfire Axe
+$item_axe_gold_uncooked	Cast: Nord Axe
+$item_axe_iron	Iron Axe
+$item_axe_jotunbane	Jotun Bane
+$item_axe_stone	Stone Axe
+$item_axe_wood	Wooden Axe
+$item_axehead1	Curious Axe Head
+$item_axehead2	Mysterious Axe Head
+$item_bakedpoteitr	Baked Poteitr
+$item_bakedpoteitr_uncooked	Unbaked Poteitr
+$item_barberkit	Barber Kit
+$item_barkabranch	Frozen Branch
+$item_barley	Barley
+$item_barleyflour	Barley Flour
+$item_barleywine	Fire Resistance Barley Wine
+$item_barleywinebase	Barley Wine Base: Fire Resistance
+$item_barrelrings	Barrel Hoops
+$item_battleaxe	Battleaxe
+$item_battleaxe_blackmetal	Black Metal Battleaxe
+$item_battleaxe_crystal	Crystal Battleaxe
+$item_battleaxe_gold_uncooked	Cast: Nord Greataxe
+$item_battleaxe_skullsplittur	Skull Splittur
+$item_battleaxe_wood	Wooden Battleaxe
+$item_beechseeds	Beech Seeds
+$item_bell	Bell
+$item_bellfragment	Bell Fragment
+$item_beltstrength	Megingjord
+$item_bilebag	Bilebag
+$item_bilebomb	Bile Bomb
+$item_birchseeds	Birch Seeds
+$item_bjorn_meat	Bear Meat
+$item_bjorn_meat_cooked	Cooked Bear Meat
+$item_bjornhide	Bear Hide
+$item_bjornpaw	Bear Paw
+$item_blackcore	Black Core
+$item_blackmarble	Black Marble
+$item_blackmetal	Black Metal
+$item_blackmetalscrap	Black Metal Scrap
+$item_blacksoup	Black Soup
+$item_blackwood	Ashwood
+$item_blobvial	Corked Vial
+$item_bloodbag	Bloodbag
+$item_bloodclot	Blood Clot
+$item_bloodgoldkey	Intricate Key
+$item_bloodpudding	Blood Pudding
+$item_blubber	Seal Blubber
+$item_blubber_cooked	Cooked Seal Blubber
+$item_blueberries	Blueberries
+$item_boar_meat	Boar Meat
+$item_boar_meat_cooked	Cooked Boar Meat
+$item_boarjerky	Boar Jerky
+$item_bolt_blackmetal	Black Metal Bolt
+$item_bolt_bloodgold	Bloodgold Bolt
+$item_bolt_bone	Bone Bolt
+$item_bolt_carapace	Carapace Bolt
+$item_bolt_charred	Charred Bolt
+$item_bolt_iron	Iron Bolt
+$item_bomb_dynamite	Ember Charge
+$item_bombblob_frost	Blob Bomb: Frost
+$item_bombblob_lava	Blob Bomb: Lava
+$item_bombblob_morkhalla	Blob Bomb: Pulp
+$item_bombblob_poison	Blob Bomb: Poison
+$item_bombblob_poisonelite	Blob Bomb: Elite Poison
+$item_bombblob_tar	Blob Bomb: Tar
+$item_bonefragments	Bone Fragments
+$item_bonemawmeat	Bonemaw Meat
+$item_bonemawmeat_cooked	Cooked Bonemaw Meat
+$item_bonemawscale	Bonemaw Scale
+$item_bonemawtooth	Bonemaw Tooth
+$item_bow	Crude Bow
+$item_bow_ashlands	Ash Fang
+$item_bow_ashlandsblood	Blood Fang
+$item_bow_ashlandsroot	Root Fang
+$item_bow_ashlandsstorm	Storm Fang
+$item_bow_draugrfang	Draugr Fang
+$item_bow_finewood	Finewood Bow
+$item_bow_gold	Nord Bow
+$item_bow_gold_bloodlightning	Thunderblood Bow
+$item_bow_gold_frostfire	Frostfire Bow
+$item_bow_gold_uncooked	Cast: Nord Bow
+$item_bow_huntsman	Huntsman Bow
+$item_bow_snipesnap	Spinesnap
+$item_bread	Bread
+$item_breaddough	Bread Dough
+$item_bronze	Bronze
+$item_bronzenails	Bronze Nails
+$item_bronzescrap	Scrap Bronze
+$item_bug_meat	Seeker Meat
+$item_bug_meat_cooked	Cooked Seeker Meat
+$item_candlewick	Candle Wick
+$item_cape_ash	Ashen Cape
+$item_cape_asksvin	Asksvin Cloak
+$item_cape_deepnorth	Moose Hide Cape
+$item_cape_deepnorth_mage	Cape of the Caller
+$item_cape_deerhide	Deer Hide Cape
+$item_cape_feather	Feather Cape
+$item_cape_linen	Linen Cape
+$item_cape_lox	Lox Cape
+$item_cape_odin	Cape of Oden
+$item_cape_trollhide	Troll Hide Cape
+$item_cape_wolf	Wolf Fur Cape
+$item_carapace	Carapace
+$item_carrot	Carrot
+$item_carrotseeds	Carrot Seeds
+$item_carrotsoup	Carrot Soup
+$item_catapult_ammo	Explosive Payload
+$item_catapult_bloodgold_ammo	Bloodgold Payload
+$item_catapult_training_ammo	Grausten Payload
+$item_celestialfeather	Celestial Feather
+$item_ceramicplate	Ceramic Plate
+$item_chain	Chain
+$item_charcoalresin	Charcoal Resin
+$item_charredbone	Charred Bone
+$item_charredcogwheel	Charred Cogwheel
+$item_charredskull	Charred Skull
+$item_chest_berserker	Patterns of the Bear
+$item_chest_berserker_undead	Vilebone Cage
+$item_chest_bronze	Bronze Plate Tunic
+$item_chest_carapace	Carapace Breastplate
+$item_chest_dress1	Plain Brown Dress
+$item_chest_dress10	Simple Undyed Dress
+$item_chest_dress2	Brown Dress with Shawl
+$item_chest_dress3	Brown Dress with Beads
+$item_chest_dress4	Plain Blue Dress
+$item_chest_dress5	Blue Dress with Shawl
+$item_chest_dress6	Blue Dress with Beads
+$item_chest_dress7	Plain Yellow Dress
+$item_chest_dress8	Yellow Dress with Shawl
+$item_chest_dress9	Yellow Dress with Beads
+$item_chest_fenris	Fenris Coat
+$item_chest_flametal	Flametal Breastplate
+$item_chest_harvester1	Harvest Tunic
+$item_chest_harvester2	Harvest Dress
+$item_chest_heavy_deepnorth	Breastplate of the Protector
+$item_chest_heavy_gold_uncooked	Cast: Breastplate of the Protector
+$item_chest_hildir1	Hildir's Brass Chest
+$item_chest_hildir2	Hildir's Silver Chest
+$item_chest_hildir3	Hildir's Bronze Chest
+$item_chest_iron	Iron Scale Mail
+$item_chest_leather	Leather Tunic
+$item_chest_lox	Lox Fur Jacket
+$item_chest_mage	Eitr-weave Robe
+$item_chest_mage_ashlands	Robes of Embla
+$item_chest_mage_deepnorth	Robes of the Caller
+$item_chest_mage_gold_uncooked	Cast: Robes of the Caller
+$item_chest_medium_ashlands	Breastplate of Ask
+$item_chest_medium_deepnorth	Chestpiece of the Vanguard
+$item_chest_medium_gold_uncooked	Cast: Chestpiece of the Vanguard
+$item_chest_pcuirass	Padded Cuirass
+$item_chest_rags	Rag Tunic
+$item_chest_root	Root Harnesk
+$item_chest_trollleather	Troll Leather Tunic
+$item_chest_tunic1	Plain Blue Tunic
+$item_chest_tunic10	Simple Undyed Tunic
+$item_chest_tunic2	Blue Tunic with Cape
+$item_chest_tunic3	Blue Tunic with Beads
+$item_chest_tunic4	Plain Red Tunic
+$item_chest_tunic5	Red Tunic with Cape
+$item_chest_tunic6	Red Tunic with Beads
+$item_chest_tunic7	Plain Yellow Tunic
+$item_chest_tunic8	Yellow Tunic with Cape
+$item_chest_tunic9	Yellow Tunic with Beads
+$item_chest_wolf	Wolf Hide Chestpiece
+$item_chicken_egg	Egg
+$item_chicken_meat	Chicken Meat
+$item_chicken_meat_cooked	Cooked Chicken Meat
+$item_chitin	Chitin
+$item_cloudberries	Cloudberries
+$item_club	Club
+$item_coal	Coal
+$item_coins	Coins
+$item_copper	Copper
+$item_copperore	Copper Ore
+$item_copperscrap	Copper Scrap
+$item_crossbow_arbalest	Arbalest
+$item_crossbow_bloodlightning_gold	Thunderblood Crossbow
+$item_crossbow_frostfire_gold	Frostfire Crossbow
+$item_crossbow_gold	Nord Crossbow
+$item_crossbow_gold_uncooked	Cast: Nord Crossbow
+$item_crossbow_ripper	Ripper
+$item_crossbow_ripper_blood	Wound Ripper
+$item_crossbow_ripper_lightning	Storm Ripper
+$item_crossbow_ripper_nature	Root Ripper
+$item_crownjewel	Crown Jewel
+$item_cryptkey	Swamp Key
+$item_crystal	Crystal
+$item_cultivator	Cultivator
+$item_curedsquirrelhamstring	Cured Squirrel Hamstring
+$item_dandelion	Dandelion
+$item_deer_meat	Deer Meat
+$item_deer_meat_cooked	Cooked Deer Meat
+$item_deerhide	Deer Hide
+$item_deerstew	Deer Stew
+$item_demister	Wisplight
+$item_destructible_gucksack	Guck Sack
+$item_destructible_unstablelavarock	Unstable Lava Rock
+$item_dragonegg	Dragon Egg
+$item_dragontear	Dragon Tear
+$item_dvergrkey	Sealbreaker
+$item_dvergrkeyfragment	Sealbreaker Fragment
+$item_dvergrneedle	Dvergr Extractor
+$item_dvergrtankard	Dvergr Tankard
+$item_ectoplasm	Ectoplasm
+$item_egg_cooked	Cooked Egg
+$item_eitr	Refined Eitr
+$item_elakinghairbundle	Elaking Hair Bundle
+$item_elderbark	Ancient Bark
+$item_entrails	Entrails
+$item_eyescream	Eyescream
+$item_fader_drop	Fader Relic
+$item_faderember	Embers
+$item_feastashlands	Ashlands Gourmet Bowl
+$item_feastblackforest	Black Forest Buffet Platter
+$item_feastdeepnorth	Northern Morning Fare
+$item_feaster	Serving Tray
+$item_feastmeadows	Whole Roasted Meadow Boar
+$item_feastmistlands	Mushrooms Galore  la Mistlands
+$item_feastmountains	Hearty Mountain Logger's Stew
+$item_feastoceans	Sailor's Bounty
+$item_feastplains	Plains Pie Picnic
+$item_feastswamps	Swamp Dweller's Delight
+$item_feathers	Feathers
+$item_fiddleheadfern	Fiddlehead
+$item_fierysvinstew	Fiery Svinstew
+$item_finewood	Finewood
+$item_fircone	Fir Cone
+$item_fircone_big	Timberwood Cone
+$item_fireworkrocket_blue	Blue Fireworks
+$item_fireworkrocket_cyan	Cyan Fireworks
+$item_fireworkrocket_green	Green Fireworks
+$item_fireworkrocket_purple	Purple Fireworks
+$item_fireworkrocket_red	Red Fireworks
+$item_fireworkrocket_white	Basic Fireworks
+$item_fireworkrocket_yellow	Yellow Fireworks
+$item_fish_cooked	Cooked Fish
+$item_fish_raw	Raw Fish
+$item_fishandbread	Fish 'n' Bread
+$item_fishandbreaduncooked	Uncooked Fish 'n' Bread
+$item_fishingbait	Fishing Bait
+$item_fishingbait_ashlands	Hot Fishing Bait
+$item_fishingbait_cave	Cold Fishing Bait
+$item_fishingbait_deepnorth	Frosty Fishing Bait
+$item_fishingbait_forest	Mossy Fishing Bait
+$item_fishingbait_mistlands	Misty Fishing Bait
+$item_fishingbait_ocean	Heavy Fishing Bait
+$item_fishingbait_plains	Stingy Fishing Bait
+$item_fishingbait_swamp	Sticky Fishing Bait
+$item_fishingrod	Fishing Rod
+$item_fishsoup	Fish Soup
+$item_fishwraps	Fish Wraps
+$item_fistweapon_bjorn	Paws of the Bear
+$item_fistweapon_bjorn_undead	Vilebone Maulclaws
+$item_fistweapon_fenris	Flesh Rippers
+$item_fistweapon_frostfire_gold	Frostfire Knucklechains
+$item_fistweapon_gold	Nord Knucklechains
+$item_fistweapon_gold_bloodlightning	Thunderblood Knucklechains
+$item_fistweapon_gold_uncooked	Cast: Nord Knucklechains
+$item_flametal	Flametal
+$item_flametal_old	Ancient Metal
+$item_flametalore	Flametal Ore
+$item_flametalore_old	Glowing Metal Ore
+$item_flax	Flax
+$item_flint	Flint
+$item_fragrantbundle	Fragrant Bundle
+$item_freezegland	Freeze Gland
+$item_freshseaweed	Fresh Seaweed
+$item_frostcore	Frostcore
+$item_frostorbs_uncooked	Cast: Northern Vengeance
+$item_frostwood	Timberwood
+$item_frozenfuel	Liquid Frost
+$item_frozenking_drop	Sacrificial Blood
+$item_gemstone_blue	Iolite
+$item_gemstone_green	Jade
+$item_gemstone_red	Bloodstone
+$item_glowworm	Luminous Larva
+$item_goblintotem	Fuling Totem
+$item_gold	Bloodgold
+$item_goldore	Petrified Tissue
+$item_graplinghook	Grappling Hook
+$item_grausten	Grausten
+$item_greydwarfeye	Greydwarf Eye
+$item_guck	Guck
+$item_hammer	Hammer
+$item_hardantler	Hard Antler
+$item_hardrock	Mysterious Rock
+$item_hare_meat	Hare Meat
+$item_hare_meat_cooked	Cooked Hare Meat
+$item_hatefulblood	Malicious Blood
+$item_helmet_berserker	Headdress of the Bear
+$item_helmet_berserker_undead	Vilebone Visage
+$item_helmet_bronze	Bronze Helmet
+$item_helmet_carapace	Carapace Helmet
+$item_helmet_celebration	Celebratory Cap
+$item_helmet_crown_of_valheim	Crown of Valheim
+$item_helmet_drake	Drake Helmet
+$item_helmet_dverger	Dverger Circlet
+$item_helmet_fenris	Fenris Hood
+$item_helmet_fishinghat	Fishing Hat
+$item_helmet_flametal	Flametal Helmet
+$item_helmet_hat1	Blue Tied Headscarf
+$item_helmet_hat10	Simple Purple Cap
+$item_helmet_hat2	Green Twisted Headscarf
+$item_helmet_hat3	Brown Fur Cap
+$item_helmet_hat4	Extravagant Green Cap
+$item_helmet_hat5	Simple Red Cap
+$item_helmet_hat6	Yellow Tied Headscarf
+$item_helmet_hat7	Red Twisted Headscarf
+$item_helmet_hat8	Grey Fur Cap
+$item_helmet_hat9	Extravagant Orange Cap
+$item_helmet_heavy_deepnorth	Helmet of the Protector
+$item_helmet_heavy_gold_uncooked	Cast: Helmet of the Protector
+$item_helmet_iron	Iron Helmet
+$item_helmet_leather	Leather Helmet
+$item_helmet_lox	Lox Fur Hood
+$item_helmet_mage	Eitr-weave Hood
+$item_helmet_mage_ashlands	Hood of Embla
+$item_helmet_mage_deepnorth	Headdress of the Caller
+$item_helmet_mage_gold_uncooked	Cast: Headdress of the Caller
+$item_helmet_medium_ashlands	Hood of Ask
+$item_helmet_medium_deepnorth	Hood of the Vanguard
+$item_helmet_medium_gold_uncooked	Cast: Hood of the Vanguard
+$item_helmet_midsummercrown	Midsummer Crown
+$item_helmet_odin	Hood of Oden
+$item_helmet_padded	Padded Helmet
+$item_helmet_root	Root Mask
+$item_helmet_rootcrown	Crown of Roots
+$item_helmet_strawhat	Straw Hat
+$item_helmet_sweatband	Headband
+$item_helmet_trollleather	Troll Leather Hood
+$item_helmet_witchhat	Pointy Hat
+$item_helmet_yule	Yule Hat
+$item_hildirkey1	Hildir's Brass Key
+$item_hildirkey2	Hildir's Silver Key
+$item_hildirkey3	Hildir's Bronze Key
+$item_hoe	Hoe
+$item_honey	Honey
+$item_honeyglazedchicken	Honey Glazed Chicken
+$item_honeyglazedchickenuncooked	Uncooked Honey Glazed Chicken
+$item_hook	Hook
+$item_ice	Ice
+$item_iron	Iron
+$item_ironnails	Iron Nails
+$item_ironore	Iron Ore
+$item_ironpit	Iron Pit
+$item_ironscrap	Scrap Iron
+$item_jotunpuffs	Jotun Puffs
+$item_juteblue	Blue Jute
+$item_jutered	Red Jute
+$item_kale	Kale
+$item_kalechips	Kale Chips
+$item_kalechips_uncooked	Raw Kale Chips
+$item_kaleseeds	Kale Seeds
+$item_keys_gold_uncooked	Cast: Intricate Key
+$item_knife_blackmetal	Black Metal Knife
+$item_knife_butcher	Butcher Knife
+$item_knife_chitin	Abyssal Razor
+$item_knife_copper	Copper Knife
+$item_knife_flint	Flint Knife
+$item_knife_gold	Nord Dagger
+$item_knife_gold_bloodlightning	Thunderblood Dagger
+$item_knife_gold_frostfire	Frostfire Dagger
+$item_knife_gold_uncooked	Cast: Nord Dagger
+$item_knife_silver	Silver Knife
+$item_knife_skollandhati	Skoll and Hati
+$item_knife_void	Voidcaller
+$item_knife_wood	Wooden Knife
+$item_lantern	Dvergr Lantern
+$item_lanternDN	Salvaged Lantern
+$item_lavabomb	Basalt Bomb
+$item_leatherscraps	Leather Scraps
+$item_leatherstraps	Leather Straps
+$item_legs_berserker	Loincloth of the Bear
+$item_legs_berserker_undead	Vilebone Drapes
+$item_legs_bronze	Bronze Plate Leggings
+$item_legs_carapace	Carapace Greaves
+$item_legs_fenris	Fenris Leggings
+$item_legs_flametal	Flametal Greaves
+$item_legs_heavy_deepnorth	Trousers of the Protector
+$item_legs_heavy_gold_uncooked	Cast: Trousers of the Protector
+$item_legs_iron	Iron Greaves
+$item_legs_leather	Leather Trousers
+$item_legs_lox	Lox Fur Trousers
+$item_legs_mage	Eitr-weave Trousers
+$item_legs_mage_ashlands	Trousers of Embla
+$item_legs_mage_deepnorth	Trousers of the Caller
+$item_legs_mage_gold_uncooked	Cast: Trousers of the Caller
+$item_legs_medium_ashlands	Trousers of Ask
+$item_legs_medium_deepnorth	Trousers of the Vanguard
+$item_legs_medium_gold_uncooked	Cast: Trousers of the Vanguard
+$item_legs_pgreaves	Padded Greaves
+$item_legs_rags	Rag Trousers
+$item_legs_root	Root Leggings
+$item_legs_trollleather	Troll Leather Trousers
+$item_legs_wolf	Wolf Hide Trousers
+$item_linenthread	Linen Thread
+$item_lingonberries	Lingonberries
+$item_lingondricka	Lingonberry Juice
+$item_loxmeat	Lox Meat
+$item_loxmeat_cooked	Cooked Lox Meat
+$item_loxpelt	Lox Pelt
+$item_loxpie	Lox Meat Pie
+$item_loxpie_uncooked	Unbaked Lox Pie
+$item_mace2h_gold_bloodlightning	Thunderblood Sledge
+$item_mace2h_gold_frostfire	Frostfire Sledge
+$item_mace_bronze	Bronze Mace
+$item_mace_eldner	Flametal Mace
+$item_mace_eldner_blood	Bloodgeon
+$item_mace_eldner_lightning	Storm Star
+$item_mace_eldner_nature	Klossen
+$item_mace_gold	Nord Mace
+$item_mace_gold_bloodlightning	Thunderblood Mace
+$item_mace_gold_frostfire	Frostfire Mace
+$item_mace_gold_uncooked	Cast: Nord Mace
+$item_mace_iron	Iron Mace
+$item_mace_needle	Porcupine
+$item_mace_silver	Frostner
+$item_mace_wood	Wooden Mace
+$item_magecap	Magecap
+$item_magicallystuffedmushroom	Stuffed Mushroom
+$item_magicallystuffedmushroomuncooked	Uncooked Stuffed Mushroom
+$item_mandible	Mandible
+$item_marinatedgreens	Marinated Greens
+$item_mashedmeat	Mashed Meat
+$item_mead_bugrepellent	Anti-Sting Concoction
+$item_mead_bzerker	Berserkir Mead
+$item_mead_eitr_lingering	Lingering Eitr Mead
+$item_mead_eitr_minor	Minor Eitr Mead
+$item_mead_frostres	Frost Resistance Mead
+$item_mead_hasty	Tonic of Ratatosk
+$item_mead_hp_lingering	Lingering Healing Mead
+$item_mead_hp_major	Major Healing Mead
+$item_mead_hp_medium	Medium Healing Mead
+$item_mead_hp_minor	Minor Healing Mead
+$item_mead_lightfoot	Lightfoot Mead
+$item_mead_poisonres	Poison Resistance Mead
+$item_mead_stamina_lingering	Lingering Stamina Mead
+$item_mead_stamina_medium	Medium Stamina Mead
+$item_mead_stamina_minor	Minor Stamina Mead
+$item_mead_strength	Mead of Troll Endurance
+$item_mead_swimmer	Draught of Vananidir
+$item_mead_tamer	Brew of Animal Whispers
+$item_mead_tasty	Tasty Mead
+$item_mead_trollpheromones	Love Potion
+$item_meadbasebugrepellent	Mead Base: Anti-Sting
+$item_meadbasebzerker	Mead base: Berserkir
+$item_meadbaseeitr	Mead Base: Minor Eitr
+$item_meadbaseeitr_lingering	Mead Base: Lingering Eitr
+$item_meadbasefrostresist	Mead Base: Frost Resistance
+$item_meadbasehasty	Mead base: Ratatosk
+$item_meadbasehealth	Mead Base: Minor Healing
+$item_meadbasehealth_lingering	Mead Base: Lingering Health
+$item_meadbasehealth_major	Mead Base: Major Healing
+$item_meadbasehealth_medium	Mead Base: Medium Healing
+$item_meadbaselightfoot	Mead Base: Lightfoot
+$item_meadbasepoisonresist	Mead Base: Poison Resistance
+$item_meadbasestamina	Mead Base: Minor Stamina
+$item_meadbasestamina_lingering	Mead Base: Lingering Stamina
+$item_meadbasestamina_medium	Mead Base: Medium Stamina
+$item_meadbasestrength	Mead Base: Troll Endurance
+$item_meadbaseswimmer	Mead Base: Vananidir
+$item_meadbasetamer	Mead Base: Animal Whispers
+$item_meadbasetasty	Mead Base: Tasty
+$item_meat_rotten	Rotten Meat
+$item_meatballsmashedpoteitr	Meatballs and Poteitr
+$item_meatplatter	Meat Platter
+$item_meatplatteruncooked	Uncooked Meat Platter
+$item_mechanicalspring	Mechanical Spring
+$item_memorialcoal	Memorial Coal
+$item_mincemeatsauce	Minced Meat Sauce
+$item_mistharesupreme	Misthare Supreme
+$item_mistharesupremeuncooked	Uncooked Misthare Supreme
+$item_mold_armor_gold_chest	Mould: Breastplate of the Protector
+$item_mold_armor_gold_helmet	Mould: Helmet of the Protector
+$item_mold_armor_gold_legs	Mould: Trousers of the Protector
+$item_mold_armor_mage_chest	Mould: Robes of the Caller
+$item_mold_armor_mage_helmet	Mould: Headdress of the Caller
+$item_mold_armor_mage_legs	Mould: Trousers of the Caller
+$item_mold_armor_medium_chest	Mould: Chestpiece of the Vanguard
+$item_mold_armor_medium_helmet	Mould: Hood of the Vanguard
+$item_mold_armor_medium_legs	Mould: Trousers of the Vanguard
+$item_mold_atgeir	Mould: Nord Atgeir
+$item_mold_axe	Mould: Nord Axe
+$item_mold_axe2h	Mould: Nord Greataxe
+$item_mold_bow	Mould: Nord Bow
+$item_mold_crossbow	Mould: Nord Crossbow
+$item_mold_fistweapon	Mould: Nord Knucklechains
+$item_mold_keys	Mould: Intricate Key
+$item_mold_knife	Mould: Nord Dagger
+$item_mold_mace	Mould: Nord Mace
+$item_mold_mace2h	Mould: Nord Sledge
+$item_mold_shield_buckler	Mould: Nord Buckler
+$item_mold_shield_round	Mould: Nord Shield
+$item_mold_shield_tower	Mould: Nord Greatshield
+$item_mold_spear	Mould: Nord Spear
+$item_mold_stafffrostorbs	Mould: Northern Vengeance
+$item_mold_stafforbofahri	Mould: Echo Spike
+$item_mold_staffspiritcaller	Mould: Spirit Caller
+$item_mold_staffthunderblood	Mould: Lightning Strike
+$item_mold_sword	Mould: Nord Sword
+$item_mold_sword2h	Mould: Nord Greatsword
+$item_moleclaws	Long Claws
+$item_moltencore	Molten Core
+$item_moose_meat	Moose Meat
+$item_moose_meat_cooked	Cooked Moose Meat
+$item_moosehide	Moose Hide
+$item_moosekebab	Meat In Bread
+$item_moosesinew	Moose Sinew
+$item_morgenheart	Morgen Heart
+$item_morgensinew	Morgen Sinew
+$item_mushroom_bzerker	Toadstool
+$item_mushroomblue	Blue Mushroom
+$item_mushroomcommon	Mushroom
+$item_mushroomomelette	Mushroom Omelette
+$item_mushroomyellow	Yellow Mushroom
+$item_necktail	Neck Tail
+$item_necktailgrilled	Grilled Neck Tail
+$item_needle	Needle
+$item_nornthread	Nornathread
+$item_oakseeds	Acorns
+$item_oat	Oats
+$item_oatflour	Oat Flour
+$item_oatmeallingonberryjam	Oatmeal
+$item_oatmilk	Oat Milk
+$item_oatseeds	Oat Seeds
+$item_obsidian	Obsidian
+$item_onion	Onion
+$item_onionseeds	Onion Seeds
+$item_onionsoup	Onion Soup
+$item_ooze	Ooze
+$item_ooze_mork	Dead Pulp
+$item_oozebomb	Ooze Bomb
+$item_orbfrostfire	Frostfire Essence
+$item_orbthunderblood	Thunderblood Essence
+$item_ovenpancake	Oven Pancake
+$item_ovenpancake_uncooked	Oven Pancake Batter
+$item_pancakes	Pancakes
+$item_pickable_bogiron	Bog Iron
+$item_pickable_branch	Branch
+$item_pickable_hairstrands	Fenris Hair
+$item_pickable_meatpile	Meat Pile
+$item_pickable_meteorite	Meteorite
+$item_pickable_obsidian	Obsidian
+$item_pickable_skeletalremains	Skeletal Remains
+$item_pickable_sulfurrock	Sulfur Rock
+$item_pickaxe_antler	Antler Pickaxe
+$item_pickaxe_blackmetal	Black Metal Pickaxe
+$item_pickaxe_bronze	Bronze Pickaxe
+$item_pickaxe_iron	Iron Pickaxe
+$item_pickaxe_stone	Stone Pickaxe
+$item_pinecone	Pine Cone
+$item_piquantpie	Piquant Pie
+$item_piquantpie_uncooked	Uncooked Piquant Pie
+$item_pot_shard_green	Pot Shard
+$item_poteitr	Poteitr
+$item_poteitrseeds	Seed Poteitr
+$item_powdereddragonegg	Powdered Dragon Eggshells
+$item_proustitepowder	Proustite Powder
+$item_pukeberries	Bukeperries
+$item_pulledbear	Pulled Bear
+$item_pungentpebbles	Pungent Pebbles
+$item_queenbee	Queen Bee
+$item_queensjam	Queen's Jam
+$item_raspberries	Raspberries
+$item_resin	Resin
+$item_roastedcrustpie	Roasted Crust Pie
+$item_roastedcrustpie_uncooked	Uncooked Roasted Crust Pie
+$item_root	Root
+$item_roundlog	Corewood
+$item_royaljelly	Royal Jelly
+$item_ruby	Ruby
+$item_saddleasksvin	Asksvin Saddle
+$item_saddlelox	Lox Saddle
+$item_saddlemoose	Moose Saddle
+$item_salad	Salad
+$item_sap	Sap
+$item_sausages	Sausages
+$item_scalehide	Scale Hide
+$item_scorchingmedley	Scorching Medley
+$item_scythe	Scythe
+$item_scythehandle	Scythe Handle
+$item_sealhide	Seal Pelt
+$item_sealsoup	Seal Meat Soup
+$item_seekeraspic	Seeker Aspic
+$item_seekerqueen_drop	Majestic Carapace
+$item_serpentmeat	Serpent Meat
+$item_serpentmeatcooked	Cooked Serpent Meat
+$item_serpentscale	Serpent Scale
+$item_serpentstew	Serpent Stew
+$item_sharpeningstone	Sharpening Stone
+$item_shield_banded	Banded Shield
+$item_shield_blackmetal	Black Metal Shield
+$item_shield_blackmetal_tower	Black Metal Tower Shield
+$item_shield_bonetower	Bone Tower Shield
+$item_shield_bronzebuckler	Bronze Buckler
+$item_shield_buckler_gold_uncooked	Cast: Nord Buckler
+$item_shield_carapace	Carapace Shield
+$item_shield_carapacebuckler	Carapace Buckler
+$item_shield_flametal	Flametal Shield
+$item_shield_flametal_tower	Flametal Tower Shield
+$item_shield_gold	Nord Shield
+$item_shield_gold_tower	Nord Greatshield
+$item_shield_goldbuckler	Nord Buckler
+$item_shield_iron_square	Iron Shield
+$item_shield_iron_tower	Iron Tower Shield
+$item_shield_ironbuckler	Iron Buckler
+$item_shield_knight	Knight shield UNUSED
+$item_shield_roots	Shield of Roots
+$item_shield_round_gold_uncooked	Cast: Nord Shield
+$item_shield_serpentscale	Serpent Scale Shield
+$item_shield_silver	Silver Shield
+$item_shield_tower_gold_uncooked	Cast: Nord Greatshield
+$item_shield_wood	Wood Shield
+$item_shield_woodtower	Wood Tower Shield
+$item_shieldcore	Shield Core
+$item_shocklatesmoothie	Muckshake
+$item_silver	Silver
+$item_silvernecklace	Silver Necklace
+$item_silverore	Silver Ore
+$item_sizzlingberrybroth	Sizzling Berry Broth
+$item_sledge_demolisher	Demolisher
+$item_sledge_gold	Nord Sledge
+$item_sledge_gold_uncooked	Cast: Nord Sledge
+$item_sledge_iron	Iron Sledge
+$item_sledge_wood	Wooden Sledge
+$item_smokebomb	Smoke Bomb
+$item_smokedfish	Smoked Fish
+$item_smokedmoosemeat	Smoked Moose Meat
+$item_smokepuff	Smoke Puff
+$item_snowball	Snowball
+$item_snowshovel	Snow Shovel
+$item_softtissue	Soft Tissue
+$item_sparkler	Sparkler
+$item_sparklingshroomshake	Sparkling Shroomshake
+$item_spear_ancientbark	Ancient Bark Spear
+$item_spear_bronze	Bronze Spear
+$item_spear_carapace	Carapace Spear
+$item_spear_chitin	Abyssal Harpoon
+$item_spear_flint	Flint Spear
+$item_spear_gold	Nord Spear
+$item_spear_gold_bloodlightning	Thunderblood Spear
+$item_spear_gold_frostfire	Frostfire Spear
+$item_spear_gold_uncooked	Cast: Nord Spear
+$item_spear_splitner	Splitnir
+$item_spear_splitner_blood	Splitnir the Bleeding
+$item_spear_splitner_lightning	Splitnir the Storming
+$item_spear_splitner_nature	Splitnir the Primal
+$item_spear_wolffang	Fang Spear
+$item_spear_wood	Wooden Spear
+$item_spiceashlands	Fiery Spice Powder
+$item_spicedeepnorth	Seasoning of the Gourd
+$item_spiceforests	Woodland Herb Blend
+$item_spicemistlands	Herbs of the Hidden Hills
+$item_spicemountains	Mountain Peak Pepper Powder
+$item_spiceoceans	Seafarer's Herbs
+$item_spiceplains	Grasslands Herbalist Harvest
+$item_spicymarmalade	Spicy Marmalade
+$item_staff_frostorbs	Northern Vengeance
+$item_staff_lightning	Dundr
+$item_staff_orbofahri	Echo Spike
+$item_staff_orbofahri_uncooked	Cast: Echo Spike
+$item_staff_spiritcaller	Spirit Caller
+$item_staff_spiritcaller_uncooked	Cast: Spirit Caller
+$item_staff_thunderblood	Lightning Strike
+$item_staff_thunderblood_uncooked	Cast: Lightning Strike
+$item_staffclusterbomb	Staff of Fracturing
+$item_stafffireball	Staff of Embers
+$item_staffgreenroots	Staff of the Wild
+$item_stafficeshards	Staff of Frost
+$item_staffredtroll	Trollstav
+$item_staffshield	Staff of Protection
+$item_staffskeleton	Dead Raiser
+$item_stagbreaker	Stagbreaker
+$item_stone	Stone
+$item_stonerock	Rock
+$item_sulfurstone	Sulfur
+$item_surtlingcore	Surtling Core
+$item_sword2h_gold	Nord Greatsword
+$item_sword2h_gold_bloodlightning	Thunderblood Greatsword
+$item_sword2h_gold_frostfire	Frostfire Greatsword
+$item_sword2h_gold_uncooked	Cast: Nord Greatsword
+$item_sword_blackmetal	Black Metal Sword
+$item_sword_bronze	Bronze Sword
+$item_sword_dyrnwyn	Dyrnwyn
+$item_sword_fire	Dyrnwyn
+$item_sword_gold	Nord Sword
+$item_sword_gold_bloodlightning	Thunderblood Sword
+$item_sword_gold_frostfire	Frostfire Sword
+$item_sword_gold_uncooked	Cast: Nord Sword
+$item_sword_iron	Iron Sword
+$item_sword_krom	Krom
+$item_sword_mistwalker	Mistwalker
+$item_sword_niedhogg	Nidhgg
+$item_sword_niedhogg_blood	Nidhgg the Bleeding
+$item_sword_niedhogg_lightning	Nidhgg the Thundering
+$item_sword_niedhogg_nature	Nidhgg the Primal
+$item_sword_silver	Silver Sword
+$item_sword_slayer	Slayer
+$item_sword_slayer_blood	Brutal Slayer
+$item_sword_slayer_lightning	Scourging Slayer
+$item_sword_slayer_nature	Primal Slayer
+$item_sword_wood	Wooden Sword
+$item_sword_wood_2h	Wooden Greatsword
+$item_tankard	Tankard
+$item_tankard_anniversary	Horn of Celebration
+$item_tankard_odin	Mead Horn of Oden
+$item_tar	Tar
+$item_thistle	Thistle
+$item_thunderstone	Thunder Stone
+$item_tin	Tin
+$item_tinore	Tin Ore
+$item_torch	Torch
+$item_trinketblackdamagedealth	Bracelets of the Brave
+$item_trinketblackdtamina	Evasion Mantle
+$item_trinketbloodgoldhealth	Neckstabber
+$item_trinketbloodgoldstamina	Witch Crown
+$item_trinketbronzehealth	Heart of the Forest
+$item_trinketbronzestamina	Bronze Pendant
+$item_trinketcarapaceeitr	Pulsating Earrings
+$item_trinketchitinswim	Fins of Destiny
+$item_trinketflametaleitr	Jrmundling
+$item_trinketflametalstaminahealth	Brimstone
+$item_trinketironhealth	Iron Brooch
+$item_trinketironstamina	Nimble Anklet
+$item_trinketscalestaminadamage	Resounding Shackle
+$item_trinketsilverdamage	Wolf Sight
+$item_trinketsilverresist	Crystal Heart
+$item_trollhide	Troll Hide
+$item_trophy_abomination	Abomination Trophy
+$item_trophy_asksvin	Asksvin Trophy
+$item_trophy_barka	Barka Trophy
+$item_trophy_bjorn	Bear Trophy
+$item_trophy_bjorn_undead	Vile Trophy
+$item_trophy_blob	Blob Trophy
+$item_trophy_blob_frost	Frost Blob Trophy
+$item_trophy_blob_lava	Lava Blob Trophy
+$item_trophy_blob_morkhalla	Pulp Trophy
+$item_trophy_boar	Boar Trophy
+$item_trophy_bonemass	Bonemass Trophy
+$item_trophy_bonemaw	Bonemaw Trophy
+$item_trophy_brutebro	Thungr Trophy
+$item_trophy_charredarcher	Marksman Trophy
+$item_trophy_charredmage	Warlock Trophy
+$item_trophy_charredmelee	Warrior Trophy
+$item_trophy_cultist	Cultist Trophy
+$item_trophy_cultist_hildir	Geirrhafa Trophy
+$item_trophy_deathsquito	Deathsquito Trophy
+$item_trophy_deer	Deer Trophy
+$item_trophy_dragonqueen	Moder Trophy
+$item_trophy_draugr	Draugr Trophy
+$item_trophy_draugrelite	Draugr Elite Trophy
+$item_trophy_dvergr	Dvergr Trophy
+$item_trophy_eikthyr	Eikthyr Trophy
+$item_trophy_elaking	Elaking Trophy
+$item_trophy_elder	The Elder Trophy
+$item_trophy_fader	Fader Trophy
+$item_trophy_fallenvalkyrie	Fallen Valkyrie Trophy
+$item_trophy_fenring	Fenring Trophy
+$item_trophy_ghost	Ghost Trophy
+$item_trophy_gjall	Gjall Trophy
+$item_trophy_goblin	Fuling Trophy
+$item_trophy_goblinbrute	Fuling Berserker Trophy
+$item_trophy_goblinking	Yagluth Trophy
+$item_trophy_goblinshaman	Fuling Shaman Trophy
+$item_trophy_greydwarf	Greydwarf Trophy
+$item_trophy_greydwarfbrute	Greydwarf Brute Trophy
+$item_trophy_greydwarfshaman	Greydwarf Shaman Trophy
+$item_trophy_growth	Growth Trophy
+$item_trophy_hare	Hare Trophy
+$item_trophy_hatchling	Drake Trophy
+$item_trophy_jotunwarrior	Krigen Trophy
+$item_trophy_jotunwitch	Hexen Trophy
+$item_trophy_leech	Leech Trophy
+$item_trophy_lox	Lox Trophy
+$item_trophy_mole	Eyeless One Trophy
+$item_trophy_moose	Moose Trophy
+$item_trophy_morgen	Morgen Trophy
+$item_trophy_neck	Neck Trophy
+$item_trophy_seal	Seal Trophy
+$item_trophy_seeker	Seeker Trophy
+$item_trophy_seeker_brute	Seeker Soldier Trophy
+$item_trophy_seekerqueen	The Queen Trophy
+$item_trophy_serpent	Serpent Trophy
+$item_trophy_sgolem	Stone Golem Trophy
+$item_trophy_shamanbro	Zil Trophy
+$item_trophy_skeleton	Skeleton Trophy
+$item_trophy_skeleton_hildir	Brenna Trophy
+$item_trophy_skeletonpoison	Rancid Remains Trophy
+$item_trophy_surtling	Surtling Trophy
+$item_trophy_tick	Tick Trophy
+$item_trophy_troll	Troll Trophy
+$item_trophy_ulv	Ulv Trophy
+$item_trophy_volture	Volture Trophy
+$item_trophy_wolf	Wolf Trophy
+$item_trophy_wraith	Wraith Trophy
+$item_trophy_writhan	Writhan Trophy
+$item_turnip	Turnip
+$item_turnipseeds	Turnip Seeds
+$item_turnipstew	Turnip Stew
+$item_turretbolt	Black Metal Missile
+$item_turretbolt_bloodgold	Bloodgold Missile
+$item_turretbolt_flametal	Flametal Missile
+$item_turretboltwood	Wooden Missile
+$item_vikingcupcake	Frosted Sweetbread
+$item_vikingcupcake_uncooked	Unbaked Sweetbread
+$item_vineberry	Vineberry Cluster
+$item_vineberryseeds	Vineberry Seeds
+$item_vinegreenseeds	Ivy Seeds
+$item_volture_meat	Volture Meat
+$item_volture_meat_cooked	Cooked Volture Meat
+$item_voltureegg	Volture Egg
+$item_wishbone	Wishbone
+$item_wisp	Wisp
+$item_witheredbone	Withered Bone
+$item_wolf_meat	Wolf Meat
+$item_wolf_meat_cooked	Cooked Wolf Meat
+$item_wolf_skewer	Wolf Skewer
+$item_wolfclaw	Fenris Claw
+$item_wolffang	Wolf Fang
+$item_wolfhairbundle	Fenris Hair
+$item_wolfjerky	Wolf Jerky
+$item_wolfpelt	Wolf Pelt
+$item_wood	Wood
+$item_writhanroots	Writhan Roots
+$item_yagluththing	Torn Spirit
+$item_yggdrasilporridge	Yggdrasil Porridge
+$item_yggdrasilwood	Yggdrasil Wood
+$item_ymirremains	Ymir Flesh
+$largebone	Large Bone
+$morkhalla_drawbridge	Drawbridge
+$npc_haldor	Haldor
+$npc_hildir	Hildir
+$piece_BlackwoodStakewall	Ashwood Stakewall
+$piece_ancient_pot	Ancient Pot
+$piece_archerytarget	Archery Target
+$piece_armorstand	Armour Stand
+$piece_artisan_ext1	Artisan Press
+$piece_artisanstation	Artisan Table
+$piece_ashwood_archedwall	Ashwood Arched Wall
+$piece_ashwood_beam_1m	Ashwood Beam 1 m
+$piece_ashwood_beam_2m	Ashwood Beam 2 m
+$piece_ashwood_bed	Ashwood Bed
+$piece_ashwood_decowall	Ashwood Decorative Wall
+$piece_ashwood_decowall_divider	Ashwood Divider
+$piece_ashwood_decowall_tree	Ashwood Decorative Window
+$piece_ashwood_door	Ashwood Door
+$piece_ashwood_floor_1x1	Ashwood Floor 1x1
+$piece_ashwood_floor_2x2	Ashwood Floor 2x2
+$piece_ashwood_floor_deco	Ashwood Decorative Floor
+$piece_ashwood_halfwall	Ashwood Half Wall
+$piece_ashwood_pole_1m	Ashwood Pole 1 m
+$piece_ashwood_pole_2m	Ashwood Pole 2 m
+$piece_ashwood_quarterwall	Ashwood Quarter Wall
+$piece_ashwood_wall	Ashwood Wall
+$piece_ashwoodarch_big	Ashwood Arch
+$piece_ashwoodarch_bottom	Ashwood Bottom Arch
+$piece_ashwoodarch_top	Ashwood Top Arch
+$piece_ashwoodbeam26	Ashwood Beam 26
+$piece_ashwoodbeam45	Ashwood Beam 45
+$piece_ashwoodbeam67	Ashwood Beam 67
+$piece_ashwoodcross26	Ashwood Roof Cross 26
+$piece_ashwoodcross45	Ashwood Roof Cross 45
+$piece_ashwoodstair	Ashwood Stair
+$piece_ashwoodwallroof67	Ashwood Wall 67
+$piece_ashwoodwallroof67upsidedown	Ashwood Wall 67 (Inverted)
+$piece_ashwoodwallroof_26	Ashwood Wall 26
+$piece_ashwoodwallroof_26_upsidedown	Ashwood Wall 26 (Inverted)
+$piece_ashwoodwallroof_45	Ashwood Wall 45
+$piece_ashwoodwallroof_45_upsidedown	Ashwood Wall 45 (Inverted)
+$piece_ashwoodwallrooftop67	Ashwood Roof Cross 67
+$piece_asksvinskeleton	Asksvin Skeleton
+$piece_banner01	Black Banner
+$piece_banner02	Blue Banner
+$piece_banner03	White and Red Striped Banner
+$piece_banner04	Red Banner
+$piece_banner05	Green Banner
+$piece_banner06	Blue, Red and White Banner
+$piece_banner07	White and Blue Striped Banner
+$piece_banner08	Yellow Banner
+$piece_banner09	Purple Banner
+$piece_banner10	Orange Banner
+$piece_banner11	White Banner
+$piece_barber	Barber Station
+$piece_bathtub	Hot Tub
+$piece_bed	Bed
+$piece_bed02	Dragon Bed
+$piece_beehive	Beehive
+$piece_bench01	Wood Bench
+$piece_bench_runed	Carved Bench
+$piece_benchlog	Sitting Log
+$piece_birdnest	Birds' Nest
+$piece_blackforge	Black Forge
+$piece_blackforge_ext1	Black Forge Cooler
+$piece_blackforge_ext2	Vice
+$piece_blackforge_ext3	Metal Cutter
+$piece_blackforge_ext4	Gem Cutter
+$piece_blackforge_ext5	Smith's Aprons
+$piece_blackmarble1x1	Black Marble 1x1x1
+$piece_blackmarble2x1x1	Black Marble 2x1x1
+$piece_blackmarble2x2_enforced	Enforced Black Marble
+$piece_blackmarble2x2x1	Black Marble 2x2x1
+$piece_blackmarble2x2x2	Black Marble 2x2x2
+$piece_blackmarble_arch	Black Marble Arch
+$piece_blackmarble_base1	Black Marble Plinth
+$piece_blackmarble_base2	Black Marble Wide Plinth
+$piece_blackmarble_basecorner	Black Marble Plinth Corner
+$piece_blackmarble_bench	Black Marble Bench
+$piece_blackmarble_bronze_head1	Bronze Head 1
+$piece_blackmarble_bronze_head2	Bronze Head 2
+$piece_blackmarble_column_1	Black Marble Column Small
+$piece_blackmarble_column_2	Black Marble Column Wide
+$piece_blackmarble_column_3	Black Marble Column Tall
+$piece_blackmarble_floor	Black Marble Floor
+$piece_blackmarble_floor4x4	Black Marble Floor 4x4
+$piece_blackmarble_floor_triangle	Black Marble Floor Triangle
+$piece_blackmarble_head_big1	Black Marble Large Head 1
+$piece_blackmarble_head_big2	Black Marble Large Head 2
+$piece_blackmarble_inverted_slope1x2	Black Marble Slope (Inverted)
+$piece_blackmarble_out1	Black Marble Cornice
+$piece_blackmarble_out2	Black Marble Cornice Wide
+$piece_blackmarble_outcorner	Black Marble Cornice Corner
+$piece_blackmarble_slope1x2	Black Marble Slope
+$piece_blackmarble_stair	Black Marble Stair
+$piece_blackmarble_stair_corner_left	Black Marble Stair Left
+$piece_blackmarble_stair_corner_right	Black Marble Stair Right
+$piece_blackmarble_table	Black Marble Table
+$piece_blackmarble_throne	Black Marble Throne
+$piece_blackmarble_tile_floor_1x1	Black Marble Floor Tile Small
+$piece_blackmarble_tile_floor_2x2	Black Marble Floor Tile Large
+$piece_blackmarble_tile_wall_1x1	Black Marble Wall Tile Small
+$piece_blackmarble_tile_wall_2x2	Black Marble Wall Tile Large
+$piece_blackmarble_tile_wall_2x4	Black Marble Wall Tile Tall
+$piece_blackmarble_tip	Black Marble Quarter Spire
+$piece_blackmetalbarstack	Black Metal Stack
+$piece_blackwoodbench01	Ashwood Bench
+$piece_blackwoodstack	Ashwood Stack
+$piece_blastfurnace	Blast Furnace
+$piece_bloodgoldbarstack	Bloodgold Stack
+$piece_bone_throne	Bone Throne
+$piece_bonestack	Bone Stack
+$piece_bonfire	Bonfire
+$piece_brazierceiling01	Hanging Brazier
+$piece_brazierfloor01	Standing Brazier
+$piece_brazierfloor02	Blue Standing Brazier
+$piece_bronzebarstack	Bronze Stack
+$piece_candle	Resin Candle
+$piece_cartographytable	Cartography Table
+$piece_cauldron	Cauldron
+$piece_cauldron_ext1_spice	Spice Rack
+$piece_cauldron_ext3_butchertable	Butcher's Table
+$piece_cauldron_ext4_pans	Pots and Pans
+$piece_cauldron_ext5_mortarandpestle	Mortar and Pestle
+$piece_cauldron_ext6_rollingpins	Rolling Pins and Cutting Boards
+$piece_cauldron_ext7_smoker	Smoker
+$piece_celebrationgarland	Flower Garland
+$piece_chair	Wood Chair
+$piece_chair_runed	Carved Chair
+$piece_charcoalkiln	Charcoal Kiln
+$piece_charredballista	Skugg
+$piece_charredchest	Charred Chest
+$piece_chest	Reinforced Chest
+$piece_chestbarrel	Barrel
+$piece_chestblackmetal	Black Metal Chest
+$piece_chestgrausten	Grausten Chest
+$piece_chestprivate	Personal Chest
+$piece_chesttreasure	Treasure Chest
+$piece_chestwarderobe	Wardrobe
+$piece_chestwood	Chest
+$piece_clothdoor	Red Jute Curtain
+$piece_coalpile	Coal Pile
+$piece_cookingstation	Cooking Station
+$piece_cookingstation_iron	Iron Cooking Station
+$piece_copperbarstack	Copper Stack
+$piece_crate	Crate
+$piece_crate_long	Dvergr Component Crate
+$piece_crystalwall1x1	Crystal Wall 1x1
+$piece_cultivate	Cultivate
+$piece_darkwoodarch	Darkwood Arch
+$piece_darkwoodbeam	Darkwood Beam 2 m
+$piece_darkwoodbeam4	Darkwood Beam 4 m
+$piece_darkwoodbeam_26	Darkwood Beam 26
+$piece_darkwoodbeam_45	Darkwood Beam 45
+$piece_darkwoodchair	Darkwood Chair
+$piece_darkwooddecowall	Carved Darkwood Divider
+$piece_darkwoodgate	Darkwood Gate
+$piece_darkwoodpole	Darkwood Pole 2m
+$piece_darkwoodpole4	Darkwood Pole 4m
+$piece_darkwoodraven	Raven Adornment
+$piece_darkwoodroof26	Shingle Roof 26
+$piece_darkwoodroof45	Shingle Roof 45
+$piece_darkwoodroof67	Shingle Roof 67
+$piece_darkwoodrooficorner	Shingle Roof Inner Corner 26
+$piece_darkwoodrooficorner45	Shingle Roof Inner Corner 45
+$piece_darkwoodrooficorner67	Shingle Roof Inner Corner 67
+$piece_darkwoodroofocorner	Shingle Roof Outer Corner 26
+$piece_darkwoodroofocorner45	Shingle Roof Outer Corner 45
+$piece_darkwoodroofocorner67	Shingle Roof Outer Corner 67
+$piece_darkwoodrooftop	Shingle Roof Ridge 26
+$piece_darkwoodrooftop45	Shingle Roof Ridge 45
+$piece_darkwoodrooftop67	Shingle Roof Ridge 67
+$piece_darkwoodwolf	Wolf Adornment
+$piece_deco_stave_wall	Lathed Timber Wall
+$piece_deposit_copper	Copper Deposit
+$piece_deposit_goldvein	Petrified Gammeltroll
+$piece_deposit_obsidian	Obsidian Deposit
+$piece_deposit_silver	Silver Deposit
+$piece_deposit_silvervein	Silver Vein
+$piece_deposit_tin	Tin Deposit
+$piece_drawbridge_dn	Timberwood Drawbridge
+$piece_drawbridge_log	Rustic Drawbridge
+$piece_dv_gate	Old Dvergr Gate
+$piece_dvergr_door	Dvergr Door
+$piece_dvergr_lantern	Dvergr Wall Lantern
+$piece_dvergr_lantern_pole	Dvergr Pole Lantern
+$piece_dvergr_metal_wall	Dvergr Metal Wall
+$piece_dvergr_pole	Dvergr Pole
+$piece_dvergr_sharpstakes	Dvergr Sharp Stakes
+$piece_dvergr_spiralstair	Dvergr Spiral Staircase Left
+$piece_dvergr_spiralstair_right	Dvergr Spiral Staircase Right
+$piece_dvergr_stake_wall	Dvergr Stakewall
+$piece_dvergr_woodwall	Dvergr Wall
+$piece_eitrrefinery	Eitr Refinery
+$piece_faderember	Eternal Pyre
+$piece_fairylightgarland	Fey Lights
+$piece_fermenter	Fermenter
+$piece_firepit	Campfire
+$piece_firepit_iron	Iron Fire Pit
+$piece_flametal_beam	Flametal Beam
+$piece_flametal_pillar	Flametal Pillar
+$piece_flametalbarstack	Flametal Stack
+$piece_flametalgate	Flametal Gate
+$piece_flintpile	Flint Pile
+$piece_forge	Forge
+$piece_forge_ext1	Forge Bellows
+$piece_forge_ext2	Anvils
+$piece_forge_ext3	Grinding Wheel
+$piece_forge_ext4	Smith's Anvil
+$piece_forge_ext5	Forge Cooler
+$piece_forge_ext6	Forge Tool Rack
+$piece_frostfoundry	Frost Foundry
+$piece_frostkiln	Frigid Kiln
+$piece_giant_bone	Petrified Bone
+$piece_giant_brain	Soft Tissue
+$piece_giant_helmet	Ancient Armour
+$piece_giant_sword	Ancient Sword
+$piece_grausten_archmedium	Grausten Medium Arch
+$piece_grausten_archsmall	Grausten Small Arch
+$piece_grausten_beammedium	Grausten Medium Beam
+$piece_grausten_beamsmall	Grausten Small Beam
+$piece_grausten_floor1x1	Grausten Floor 1x1
+$piece_grausten_floor2x2	Grausten Floor 2x2
+$piece_grausten_floor4x4	Grausten Floor 4x4
+$piece_grausten_pillarmedium	Grausten Medium Pillar
+$piece_grausten_pillarsmall	Grausten Small Pillar
+$piece_grausten_pillartapered	Grausten Tapered Pillar
+$piece_grausten_pillartaperedinverted	Grausten Tapered Pillar (Inverted)
+$piece_grausten_roof45	Grausten Roof
+$piece_grausten_roof45_arch	Grausten Arched Roof
+$piece_grausten_roof45_archcorner	Grausten Arched Roof Corner
+$piece_grausten_roof45_archcorner2	Grausten Arched Roof Corner
+$piece_grausten_roof45_corner	Grausten Roof Corner
+$piece_grausten_roof45_corner2	Grausten Roof Corner
+$piece_grausten_stair	Grausten Stairs
+$piece_grausten_stoneladder	Grausten Steep Stairs
+$piece_grausten_wall1x2	Grausten Wall 1x2
+$piece_grausten_wall2x2	Grausten Wall 2x2
+$piece_grausten_wall4x2	Grausten Wall 4x2
+$piece_grausten_wallarch	Grausten Wall Arch
+$piece_grausten_wallarchinv	Grausten Wall Arch (Inverted)
+$piece_grausten_window2x2	Grausten Window 2x2
+$piece_grausten_window4x2	Grausten Window 4x2
+$piece_graustenpile	Grausten Pile
+$piece_groundtorch	Standing Iron Torch
+$piece_groundtorchblue	Standing Blue-burning Iron Torch
+$piece_groundtorchdemister	Wisp Torch
+$piece_groundtorchgreen	Standing Green-burning Iron Torch
+$piece_groundtorchwood	Standing Wood Torch
+$piece_guardstone	Ward
+$piece_hanging_cloth_blue1	Blue Jute Drapes
+$piece_hanging_cloth_blue2	Blue Jute Curtain
+$piece_hearth	Hearth
+$piece_hexagonalgate	Hexagonal Gate
+$piece_hoodedlantern	Hooded Lantern
+$piece_icecube	Ice Block
+$piece_incinerator	Obliterator
+$piece_ironbarstack	Iron Stack
+$piece_ironfloor	Cage Floor 2x2
+$piece_ironfloorSmall	Cage Floor 1x1
+$piece_irongate	Iron Gate
+$piece_ironwall	Cage Wall 2x2
+$piece_ironwallSmall	Cage Wall 1x1
+$piece_ironwoodbeam67	Wood Iron Beam 67
+$piece_itemstand	Item Stand
+$piece_jackoturnip	Jack-o-turnip
+$piece_jotungate	Gates of Mrkhalla
+$piece_jute_carpet	Red Jute Carpet
+$piece_juteblue_carpet	Blue Jute Carpet
+$piece_lavalantern	Lava Lantern
+$piece_levelground	Level Ground
+$piece_logbeam2	Log Beam 2 m
+$piece_logbeam4	Log Beam 4 m
+$piece_logpole2	Log Pole 2 m
+$piece_logpole4	Log Pole 4 m
+$piece_magetable	Galdr Table
+$piece_magetable_ext	Rune Table
+$piece_magetable_ext2	Unfading Candles
+$piece_magetable_ext3	Feathery Wreath
+$piece_magetable_ext4	Standing Loom
+$piece_marblepile	Black Marble Pile
+$piece_maypole	Maypole
+$piece_meadcauldron	Mead Ketill
+$piece_mistletoe	Mistletoe
+$piece_moose_throne	Antler Throne
+$piece_morkborg_gate	Gates of Mrkhalla
+$piece_morkhallachestancient	Ancient Chest
+$piece_mudpile	Muddy Scrap Pile
+$piece_obsidianpile	Obsidian Pile
+$piece_offerbowl_frozenking	Strange Bowl
+$piece_oven	Stone Oven
+$piece_path	Pathen
+$piece_pavedroad	Paved Road
+$piece_portal	Portal
+$piece_portal_stone	Portal  Stone
+$piece_pot_large_cracked	Large Clay Pot
+$piece_pot_large_green	Large Green Pot
+$piece_pot_large_red	Large Red Pot
+$piece_pot_medium_cracked	Medium Clay Pot
+$piece_pot_medium_green	Medium Green Pot
+$piece_pot_medium_red	Medium Red Pot
+$piece_pot_small_cracked	Small Clay Pot
+$piece_pot_small_green	Small Green Pot
+$piece_pot_small_red	Small Red Pot
+$piece_preptable	Food Preparation Table
+$piece_queendoor	Dvergr Vault
+$piece_raise	Raise Ground
+$piece_repair	Repair
+$piece_replant	Grass
+$piece_rock_01	Ornamental Boulder
+$piece_rock_02	Decorative Boulder
+$piece_rug_asksvin	Asksvin Rug
+$piece_rug_bjorn	Bearskin Rug
+$piece_rug_deer	Deer Rug
+$piece_rug_hare	Hare Rug
+$piece_rug_lox	Lox Rug
+$piece_rug_moose	Moose Hide Carpet
+$piece_rug_seal	Sealskin Rug
+$piece_rug_straw	Straw
+$piece_rug_wolf	Wolf Rug
+$piece_sapcollector	Sap Extractor
+$piece_sapling_barley	Barley
+$piece_sapling_carrot	Carrot
+$piece_sapling_flax	Flax
+$piece_sapling_kale	Kale
+$piece_sapling_oat	Oat Straw
+$piece_sapling_onion	Onion
+$piece_sapling_poteitr	Poteitr
+$piece_sapling_seedcarrot	Seed-carrot
+$piece_sapling_seedkale	Seed Kale
+$piece_sapling_seedonion	Seed-onion
+$piece_sapling_seedturnip	Seed-turnip
+$piece_sapling_turnip	Turnip
+$piece_sapling_vineash	Ashvine
+$piece_sapling_vinegreen	Ivy
+$piece_scale_26	Scalewood Wall 26 Left
+$piece_scale_26_flipped	Scalewood Wall 26 Right
+$piece_scale_26_upsidedown	Scalewood Wall 26 Right (Inverted)
+$piece_scale_26_upsidedown_flipped	Scalewood Wall 26 Left (Inverted)
+$piece_scale_45	Scalewood Wall 45 Left
+$piece_scale_45_flipped	Scalewood Wall 45 Right
+$piece_scale_45_upsidedown	Scalewood Wall 45 Right (Inverted)
+$piece_scale_45_upsidedown_flipped	Scalewood Wall 45 Left (Inverted)
+$piece_scale_67	Scalewood Wall 67 Left
+$piece_scale_67_flipped	Scalewood Wall 67 Right
+$piece_scale_67_upsidedown	Scalewood Wall 67 Right (Inverted)
+$piece_scale_67_upsidedown_flipped	Scalewood Wall 67 Left (Inverted)
+$piece_scale_halfwall	Scalewood Half Wall
+$piece_scale_quarterwall	Scalewood Quarter Wall
+$piece_scale_wall	Scalewood Wall
+$piece_sconce	Sconce
+$piece_secretdoor	Hidden Door
+$piece_sharpstakes	Sharp Stakes
+$piece_shieldgenerator	Shield Generator
+$piece_sign	Sign
+$piece_silverbarstack	Silver Stack
+$piece_skullpile	Pile of Skulls
+$piece_smelter	Smelter
+$piece_snowlantern	Snow Lantern
+$piece_spinningwheel	Spinning Wheel
+$piece_stakewall	Stakewall
+$piece_stave_deco_beam_2m	Decorated Timber Beam 2m
+$piece_stave_deco_pole_2m	Decorated Timber Pole 2m
+$piece_stave_pole_2m	Timber Pole 2m
+$piece_stave_pole_4m	Timber Pole 4m
+$piece_stave_wall	Timber Wall
+$piece_stavebeam2	Timber Beam 2m
+$piece_stavebeam26	Timber Beam 26
+$piece_stavebeam4	Timber Beam 4m
+$piece_stavebeam45	Timber Beam 45
+$piece_stavebeam67	Timber Beam 67
+$piece_stavecross26	Timber Roof Cross 26
+$piece_stavecross45	Timber Roof Cross 45
+$piece_stavedecobeam26	Decorated Timber Beam 26
+$piece_stavedecobeam45	Decorated Timber Beam 45
+$piece_stavedecobeam67	Decorated Timber Beam 67
+$piece_stavegate	Timberwood Gate
+$piece_stavewallrooftop67	Timber Roof Cross 67
+$piece_stonearch	Stone Arch
+$piece_stonecutter	Stonecutter
+$piece_stonefence	Stone Fence
+$piece_stonefloor2x2	Stone Floor 2x2
+$piece_stonefloor4x4	Stone Floor 4x4
+$piece_stonepile	Stone Pile
+$piece_stonepillar	Stone Pillar
+$piece_stonestair	Stone Stair
+$piece_stonethrone	Stone Throne
+$piece_stonewall1x1	Stone Wall 1x1
+$piece_stonewall2x1	Stone Wall 2x1
+$piece_stonewall4x2	Stone Wall 4x2
+$piece_stool	Stool
+$piece_table	Table
+$piece_table_oak	Long Heavy Table
+$piece_table_round	Round Table
+$piece_table_runed	Long Carved Table
+$piece_table_runed_small	Square Carved Table
+$piece_throne01	Raven Throne
+$piece_tinbarstack	Tin Stack
+$piece_trainingdummy	T.W.I.G.
+$piece_trap	Trap
+$piece_treasure_pile	Coin Pile
+$piece_treasure_stack	Coin Stack
+$piece_turret	Ballista
+$piece_upgradestation	Forge of Potential
+$piece_windmill	Windmill
+$piece_wisplure	Wisp Fountain
+$piece_woodbeam1	Wood Beam 1 m
+$piece_woodbeam2	Wood Beam 2 m
+$piece_woodbeam26	Wood Beam 26
+$piece_woodbeam45	Wood Beam 45
+$piece_woodbeam67	Wood Beam 67
+$piece_woodcorestack	Corewood Stack
+$piece_wooddoor	Wood Door
+$piece_wooddragon	Wood Dragon Adornment
+$piece_woodfence	Roundpole Fence
+$piece_woodfencegate	Roundpole Gate
+$piece_woodfinestack	Finewood Stack
+$piece_woodfloor1x1	Wood Floor 1x1
+$piece_woodfloor2x2	Wood Floor 2x2
+$piece_woodfroststack	Timberwood Stack
+$piece_woodgate	Wood Gate
+$piece_woodironbeam	Wood Iron Beam
+$piece_woodironbeam_26	Wood Iron Beam 26
+$piece_woodironbeam_45	Wood Iron Beam 45
+$piece_woodironpole	Wood Iron Pole
+$piece_woodledge	Wood Ledge
+$piece_woodlog26	Log Beam 26
+$piece_woodlog45	Log Beam 45
+$piece_woodlog67	Log Beam 67
+$piece_woodpole	Wood Pole 1 m
+$piece_woodpole2	Wood Pole 2 m
+$piece_woodroof26	Thatch Roof 26
+$piece_woodroof45	Thatch Roof 45
+$piece_woodroof67	Thatch Roof 67
+$piece_woodrooficorner	Thatch Roof Inner Corner 26
+$piece_woodrooficorner45	Thatch Roof Inner Corner 45
+$piece_woodrooficorner67	Thatch Roof Inner Corner 67
+$piece_woodroofocorner	Thatch Roof Outer Corner 26
+$piece_woodroofocorner45	Thatch Roof Outer Corner 45
+$piece_woodroofocorner67	Thatch Roof Outer Corner 67
+$piece_woodrooftop	Thatch Roof Ridge 26
+$piece_woodrooftop45	Thatch Roof Ridge 45
+$piece_woodrooftop67	Thatch Roof Ridge 67
+$piece_woodstack	Wood Stack
+$piece_woodstair	Wood Stairs
+$piece_woodstepladder	Wood Ladder
+$piece_woodwall	Wood Wall
+$piece_woodwallhalf	Wood Wall Half
+$piece_woodwallquarter	Wood Wall 1x1
+$piece_woodwallroof	Wood Wall 26
+$piece_woodwallroof45	Wood Wall 45
+$piece_woodwallroof45_upsidedown	Wood Wall 45 (Inverted)
+$piece_woodwallroof67	Wood Wall 67
+$piece_woodwallroof67upsidedown	Wood Wall 67 (Inverted)
+$piece_woodwallroof_upsidedown	Wood Wall 26 (Inverted)
+$piece_woodwallrooftop	Wood Roof Cross 26
+$piece_woodwallrooftop45	Wood Roof Cross 45
+$piece_woodwallrooftop67	Wood Roof Cross 67
+$piece_woodwindowshutter	Wood Shutter
+$piece_workbench	Workbench
+$piece_workbench_ext1	Chopping Block
+$piece_workbench_ext2	Tanning Rack
+$piece_workbench_ext3	Adze
+$piece_workbench_ext4	Tool Shelf
+$piece_yggdrasilstack	Yggdrasil Wood Stack
+$piece_yulecrown	Yule Wreath
+$piece_yulegarland	Yule Garland
+$piece_yuleklapp	Yuleklapp
+$piece_yuletree	Yule Tree
+$prop_ancienttree	Ancient Tree
+$prop_ancienttreeroot	Ancient Root
+$prop_ashlandstree	Scorched Tree
+$prop_beech	Beech
+$prop_beech_sapling	Beech sapling
+$prop_birch	Birch
+$prop_birch_sapling	Birch Sapling
+$prop_eggcup	Offering Bowl
+$prop_fir	Fir
+$prop_fir_big_sapling	Timberwood Sapling
+$prop_fir_sapling	Fir Sapling
+$prop_oak	Oak
+$prop_oak_sapling	Oak Sapling
+$prop_pine	Pine
+$prop_pine_sapling	Pine Sapling
+$prop_pine_snow	Timber Tree
+$prop_timberwoodtree	Timber Tree
+$prop_treelog	Log
+$prop_treestump	Stump
+$prop_yggashoot	Yggdrasil Shoot
+$se_lightning_name	Lightning
+$ship_cargo	Cargo
+$ship_karve	Karve
+$ship_longship	Longship
+$ship_longship_ashlands	Drakkar
+$ship_raft	Raft
+$tool_batteringram	Battering Ram
+$tool_cart	Cart
+$tool_catapult	Catapult
