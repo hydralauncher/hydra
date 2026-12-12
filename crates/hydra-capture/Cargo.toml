@@ -18,7 +18,7 @@ sysinfo = { version = "0.37.2", default-features = false, features = ["system"] 
 [target.'cfg(windows)'.dependencies]
 # Desktop duplication, windows, focus and input, plus Windows Graphics Capture
 # (window capture).
-windows = { version = "=0.61.3", features = [
+windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
