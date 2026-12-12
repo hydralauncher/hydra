@@ -177,11 +177,6 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-    env:
-      # Short target dir so every --extern/-L path is ~30 chars shorter and
-      # sccache's CreateProcessW command line stays well under Windows's
-      # 32,767-character limit.
-      CARGO_TARGET_DIR: C:\t
     defaults:
       run:
         shell: pwsh
@@ -207,33 +202,33 @@ jobs:
         run: Add-Content -Encoding utf8 .cargo/config.toml ("`n" + (Get-Content -Raw .github/cargo/per-commit.toml))
 
       # the release build's cache (the lint job's clippy only checks), saved by
-      # main's builds only; pull requests restore it. rust-cache v2.9.3 ignores
-      # CARGO_TARGET_DIR and joins workspace target paths with path.join (not
-      # path.resolve), so traverse up to the C: drive root to cache C:\t.
+      # main's builds only; pull requests restore it
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: neo-windows-release-${{ steps.deps.outputs.image }}
-          workspaces: . -> ../../../../../../t
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
       # Exact-key cache for the 32-bit achievement hook DLL on per-commit builds
       # (full-release always builds every binary fresh from source). Placed after
-      # rust-cache so restore runs after C:\t restore and post-save runs before
-      # rust-cache cleans C:\t.
+      # rust-cache so restore runs after target/ restore and post-save runs before
+      # rust-cache cleans target/.
       - name: Cache 32-bit achievement hook
         if: ${{ !inputs.full-release }}
         id: achievement-hook-32-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: C:\t\i686-pc-windows-msvc\release\hydra_achievement_hook.dll
+          path: target/i686-pc-windows-msvc/release/hydra_achievement_hook.dll
           key: achievement-hook-win32-${{ steps.deps.outputs.image }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-windows.ps1') }}
 
       # sccache (GitHub's cache, keyed by content) keeps the workspace's
-      # library crates that a change doesn't touch. After rust-cache, so
-      # RUSTC_WRAPPER isn't part of its key.
+      # library crates that a change doesn't touch. Uses RUSTC_WORKSPACE_WRAPPER
+      # (not RUSTC_WRAPPER) so external crates stay cached by rust-cache and
+      # ffmpeg-sys-next (~150 KB of --cfg flags) invokes rustc via response file
+      # instead of hitting Windows's 32,767-char CreateProcessW limit. After
+      # rust-cache, so RUSTC_WORKSPACE_WRAPPER isn't part of its key.
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
@@ -242,7 +237,7 @@ jobs:
       - name: Use sccache
         run: |
           "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
-          "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
+          "RUSTC_WORKSPACE_WRAPPER=sccache" >> $env:GITHUB_ENV
 
       # On per-commit builds, cache the prepared Legendary directory directly to
       # skip re-extracting thousands of Python files. Shipping full-release builds
