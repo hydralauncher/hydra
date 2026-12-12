@@ -42,9 +42,13 @@ strip = "debuginfo"
 [profile.dev]
 debug = "line-tables-only"
 
-# Full debugger symbols on demand (`cargo run --profile dev-full -p hydra-gpui`).
+# Full debugger symbols for workspace crates on demand (`cargo run --profile dev-full -p hydra-gpui`).
+# Third-party dependencies keep `debug = 0` from `dev` so `dev-full` stays fast and compact.
 [profile.dev-full]
 inherits = "dev"
+debug = 2
+
+[profile.dev-full.package.hydra-save-stats]
 debug = 2
 
 # Keep third-party dependencies fast enough in dev builds without paying full
