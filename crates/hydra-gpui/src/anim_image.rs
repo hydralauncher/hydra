@@ -45,9 +45,7 @@ use gpui::{
 use image::{Frames, RgbaImage};
 
 use hydra_anim::maybe_animated;
-pub use hydra_anim::{
-    chromium_delay, fill, fit_inside, fit_inside_premultiplied, fit_width, scale,
-};
+pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_inside_premultiplied, fit_width};
 use hydra_media::webm::{self, Webm};
 
 /// Frames decoded past the one on screen.
