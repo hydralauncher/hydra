@@ -98,7 +98,6 @@ debug = 0
 # at opt-level = 3.
 [profile.release.build-override]
 opt-level = 1
-codegen-units = 16
 
 [profile.dev.build-override]
 opt-level = 1
