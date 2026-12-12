@@ -11,7 +11,7 @@ use crate::clip::TempFile;
 const EBML_MAGIC: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
 const ALPHA_BLOCK_ID: u64 = 1;
 const FALLBACK_DELAY: Duration = Duration::from_millis(33);
-const MIN_DELAY: Duration = Duration::from_millis(1);
+const MIN_DELAY: Duration = Duration::from_millis(8);
 const MAX_DELAY: Duration = Duration::from_secs(10);
 const MAX_PIXELS: i64 = 2048 * 2048;
 const MAX_UNITS: usize = 3600;
