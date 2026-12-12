@@ -43,11 +43,27 @@ fn debug() -> bool {
     std::env::var("HYDRA_ANALYTICS_DEBUG").is_ok_and(|v| v == "1")
 }
 
+/// PostHog's project token (public: it can only add events). Empty: no analytics.
+fn posthog_token() -> String {
+    config::runtime_or(
+        "HYDRA_POSTHOG_TOKEN",
+        env!("HYDRA_BUILD_HYDRA_POSTHOG_TOKEN"),
+    )
+}
+
+/// The analytics' remote settings file. Empty: no analytics.
+fn analytics_config_url() -> String {
+    config::runtime_or(
+        "HYDRA_ANALYTICS_CONFIG_URL",
+        env!("HYDRA_BUILD_HYDRA_ANALYTICS_CONFIG_URL"),
+    )
+}
+
 /// The switch shows: this build can send (or debug mode is on).
 pub fn available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
-        debug() || !config::posthog_token().is_empty() && !config::analytics_config_url().is_empty()
+        debug() || !posthog_token().is_empty() && !analytics_config_url().is_empty()
     })
 }
 
@@ -70,8 +86,8 @@ pub fn init(user_data: &Path, enabled: bool, language: &str) {
         enabled,
         debug,
         host: hydra_analytics::HOST.into(),
-        token: config::posthog_token(),
-        settings_url: config::analytics_config_url(),
+        token: posthog_token(),
+        settings_url: analytics_config_url(),
         app_version: config::app_version(),
         locale: hydra_i18n::I18n::new(language)
             .resolved_language()
