@@ -560,18 +560,27 @@ fn with_state<T>(now_ms: i64, work: impl FnOnce(&mut MockState) -> T) -> T {
             Some(key) if find(key).is_some() => Some(key.to_string()),
             _ => Some("orbit-duo".to_string()),
         };
-        let mut owned: Vec<(String, i64)> = [
-            "metal-gold",
-            "orbit-duo",
-            "pulse-purple",
-            "neon-sign",
-            "bolt-yellow",
-            "sakura-pink",
-        ]
-        .iter()
-        .enumerate()
-        .map(|(i, key)| (key.to_string(), now_ms - (i as i64 + 1) * 3 * DAY_MS))
-        .collect();
+        let all = std::env::var_os("HYDRA_GAMIFICATION_MOCK_OWNED_ALL").is_some_and(|v| v == "1");
+        let keys: Vec<&str> = if all {
+            CATALOGUE
+                .iter()
+                .flat_map(|collection| collection.frames.iter().map(|frame| frame.0))
+                .collect()
+        } else {
+            vec![
+                "metal-gold",
+                "orbit-duo",
+                "pulse-purple",
+                "neon-sign",
+                "bolt-yellow",
+                "sakura-pink",
+            ]
+        };
+        let mut owned: Vec<(String, i64)> = keys
+            .iter()
+            .enumerate()
+            .map(|(i, key)| (key.to_string(), now_ms - (i as i64 + 1) * 3 * DAY_MS))
+            .collect();
         if let Some(key) = &equipped
             && !owned.iter().any(|(k, _)| k == key)
         {
