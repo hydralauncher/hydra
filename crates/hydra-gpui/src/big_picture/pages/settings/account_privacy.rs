@@ -95,9 +95,11 @@ pub fn load(_cx: &mut App) {
 }
 
 static SAVING: AtomicBool = AtomicBool::new(false);
+static UNBLOCKING: AtomicBool = AtomicBool::new(false);
 
 fn save(key: &'static str, value: &str) {
     if SAVING.swap(true, Ordering::Relaxed) {
+        log::debug!("big picture: account and privacy: {key} ignored, a save is in progress");
         return;
     }
     let screenshot_field = key == "screenshotsVisibility" || key == "screenshotCommentsPolicy";
@@ -116,7 +118,11 @@ fn save(key: &'static str, value: &str) {
                 cx,
             );
         } else {
-            toast::show_error("Couldn't save your changes", settings_toast(), cx);
+            toast::show_error(
+                tr("settings.changes_save_failed").to_string(),
+                settings_toast(),
+                cx,
+            );
         }
         cx.refresh_windows();
     });
@@ -346,9 +352,13 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
                             .on_click({
                                 let id = user.id.clone();
                                 Handler::new(move |_, _| {
+                                    if UNBLOCKING.swap(true, Ordering::Relaxed) {
+                                        return;
+                                    }
                                     crate::pages::settings::account::unblock(
                                         id.clone(),
                                         |unblocked, cx| {
+                                            UNBLOCKING.store(false, Ordering::Relaxed);
                                             if unblocked {
                                                 toast::show_success(
                                                     tr("settings.user_unblocked").to_string(),
