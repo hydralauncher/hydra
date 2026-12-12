@@ -204,11 +204,11 @@ enum Lookup {
     Load(u32),
 }
 
-fn asset_picture(frame: &FrameAsset, pixels: u32) -> Option<Picture> {
+fn asset_picture(frame: &FrameAsset, pixels: u32, still: bool) -> Option<Picture> {
     if frame.asset_url.is_empty() {
         return None;
     }
-    let still = super::reduced_motion();
+    let still = still || super::reduced_motion();
     let key: Key = (frame.asset_url.clone(), pixels, still);
     let lookup = ASSETS.with(|a| {
         let mut cache = a.borrow_mut();
@@ -263,13 +263,7 @@ fn framed(
     let canvas = canvas_size(size);
     let overhang = (canvas - size) / 2.0;
     let pixels = (canvas * window.scale_factor()).ceil().max(1.0) as u32;
-    let picture = asset_picture(frame, pixels).map(|picture| {
-        if still {
-            Picture::Still(picture.still())
-        } else {
-            picture
-        }
-    });
+    let picture = asset_picture(frame, pixels, still);
     div()
         .relative()
         .size(px(size))
