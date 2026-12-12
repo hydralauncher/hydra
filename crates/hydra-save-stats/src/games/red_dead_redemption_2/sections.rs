@@ -73,9 +73,9 @@ impl Name {
 fn item_name(id: u32) -> Option<Name> {
     static TABLE: OnceLock<HashMap<u32, &'static str>> = OnceLock::new();
     let table = TABLE.get_or_init(|| {
-        names::ITEMS
-            .iter()
-            .map(|&name| (joaat_lower(name), name))
+        crate::table_data::lines(names::ITEMS_RAW)
+            .into_iter()
+            .map(|name| (joaat_lower(name), name))
             .collect()
     });
     table.get(&id).map(|&name| Name::known(name))

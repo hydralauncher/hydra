@@ -1591,19 +1591,19 @@ fn progress(head: &Head, flags: &Flags, tail: Option<&Tail>) -> Progress {
         places_discovered: flags.counted(
             tables::PLACE_NAMES
                 .iter()
-                .map(|&(flag, dlc)| (flag, dlc, named(names::PLACES, flag))),
+                .map(|&(flag, dlc)| (flag, dlc, named(names::places(), flag))),
             true,
         ),
         cookbooks: flags.counted(
             tables::COOKBOOKS
                 .iter()
-                .map(|&(flag, dlc)| (flag, dlc, named(names::COOKBOOKS, flag))),
+                .map(|&(flag, dlc)| (flag, dlc, named(names::cookbooks(), flag))),
             true,
         ),
         summoning_pools: flags.counted(
             tables::SUMMONING_POOLS
                 .iter()
-                .map(|&(flag, dlc)| (flag, dlc, named(names::SUMMONING_POOLS, flag))),
+                .map(|&(flag, dlc)| (flag, dlc, named(names::summoning_pools(), flag))),
             true,
         ),
         colosseums: flags.named(COLOSSEUMS),
@@ -1616,17 +1616,17 @@ fn progress(head: &Head, flags: &Flags, tail: Option<&Tail>) -> Progress {
         ),
         ashes_of_war: flags.counted(
             items::ash_of_war_flags()
-                .map(|(flag, dlc)| (flag, dlc, named(names::ASHES_OF_WAR, flag))),
+                .map(|(flag, dlc)| (flag, dlc, named(names::ashes_of_war(), flag))),
             true,
         ),
         crystal_tears: flags.counted(
             items::crystal_tear_flags()
-                .map(|(flag, dlc)| (flag, dlc, named(names::CRYSTAL_TEARS, flag))),
+                .map(|(flag, dlc)| (flag, dlc, named(names::crystal_tears(), flag))),
             true,
         ),
         bell_bearings: flags.counted(
             items::bell_bearing_flags()
-                .map(|(flag, dlc)| (flag, dlc, named(names::BELL_BEARINGS, flag))),
+                .map(|(flag, dlc)| (flag, dlc, named(names::bell_bearings(), flag))),
             true,
         ),
         npcs: npcs(flags),
@@ -1829,9 +1829,9 @@ fn inventory(raw: &slot::Inventory, gaitems: &Gaitems, namer: Namer) -> Inventor
         for item in list {
             match classify(item.handle, item.quantity, gaitems, namer) {
                 Some(Entry::Weapon(weapon)) => doc.weapons.push(weapon),
-                Some(Entry::Armor(id)) => doc.armor.push(namer.item(names::ARMOR, id)),
-                Some(Entry::Talisman(id)) => doc.talismans.push(namer.item(names::TALISMANS, id)),
-                Some(Entry::AshOfWar(id)) => doc.ashes_of_war.push(namer.item(names::GEMS, id)),
+                Some(Entry::Armor(id)) => doc.armor.push(namer.item(names::armor(), id)),
+                Some(Entry::Talisman(id)) => doc.talismans.push(namer.item(names::talismans(), id)),
+                Some(Entry::AshOfWar(id)) => doc.ashes_of_war.push(namer.item(names::gems(), id)),
                 Some(Entry::Goods(id)) => {
                     let stack = Stack {
                         id,
@@ -2036,13 +2036,13 @@ fn equipment(head: &Head, gaitems: &Gaitems, namer: Namer) -> Option<Equipment> 
         active_right: u32_le(head.arm_style, 8)?,
         left_hand: hands(&[0, 2, 4]),
         right_hand: hands(&[1, 3, 5]),
-        arrows: named(names::WEAPONS, &[6, 8]),
-        bolts: named(names::WEAPONS, &[7, 9]),
-        head: id(12).map(|id| namer.item(names::ARMOR, id)),
-        chest: id(13).map(|id| namer.item(names::ARMOR, id)),
-        arms: id(14).map(|id| namer.item(names::ARMOR, id)),
-        legs: id(15).map(|id| namer.item(names::ARMOR, id)),
-        talismans: named(names::TALISMANS, &[17, 18, 19, 20, 21]),
+        arrows: named(names::weapons(), &[6, 8]),
+        bolts: named(names::weapons(), &[7, 9]),
+        head: id(12).map(|id| namer.item(names::armor(), id)),
+        chest: id(13).map(|id| namer.item(names::armor(), id)),
+        arms: id(14).map(|id| namer.item(names::armor(), id)),
+        legs: id(15).map(|id| namer.item(names::armor(), id)),
+        talismans: named(names::talismans(), &[17, 18, 19, 20, 21]),
         quick_items: (0..10)
             .map(|slot| goods(head.equipped_items, slot * 8))
             .collect(),
@@ -2108,10 +2108,10 @@ fn world(head: &Head, tail: Option<&Tail>, flags: &Flags, convergence: bool) -> 
             .checked_sub(1000)
             .filter(|_| !convergence)
             .and_then(|entity| {
-                let found = names::GRACE_ENTITIES
+                let found = names::grace_entities()
                     .binary_search_by_key(&entity, |&(entity, _)| entity)
                     .ok()?;
-                names::GRACE_ENTITIES.get(found)
+                names::grace_entities().get(found)
             })
             .map(|&(_, flag)| grace(flag)),
         spawn_point_entity_id: tail.map(|tail| tail.spawn_point),
@@ -2159,7 +2159,7 @@ fn world(head: &Head, tail: Option<&Tail>, flags: &Flags, convergence: bool) -> 
         unlocked_regions: head
             .regions
             .iter()
-            .map(|&id| named(names::REGIONS, id))
+            .map(|&id| named(names::regions(), id))
             .collect(),
         gestures_unlocked: (0..64)
             .filter_map(|slot| u32_le(head.gestures, slot * 4))
@@ -2246,10 +2246,10 @@ fn named(table: &'static [(u32, &'static str)], id: u32) -> Named {
 }
 
 fn grace(flag: u32) -> Grace {
-    let row = names::GRACES
+    let row = names::graces()
         .binary_search_by_key(&flag, |&(flag, ..)| flag)
         .ok()
-        .and_then(|found| names::GRACES.get(found));
+        .and_then(|found| names::graces().get(found));
     Grace {
         id: flag,
         name: row.map(|&(_, name, _)| name),
@@ -2261,7 +2261,7 @@ fn grace(flag: u32) -> Grace {
 fn gesture(id: u32) -> Named {
     Named {
         id,
-        name: lookup(names::GESTURES, id | 1),
+        name: lookup(names::gestures(), id | 1),
     }
 }
 
@@ -2285,13 +2285,13 @@ impl Namer {
 
     /// Weapon ids are base + affinity * 100 + level; the table names the base.
     fn weapon(self, id: u32) -> Option<&'static str> {
-        self.name(names::WEAPONS, id - id % 10_000)
+        self.name(names::weapons(), id - id % 10_000)
     }
 
     /// Spirit ashes are named by their +0 id.
     fn goods(self, id: u32) -> Option<&'static str> {
         let key = items::spirit_ash(id).map_or(id, |(base, _)| base);
-        self.name(names::GOODS, key)
+        self.name(names::goods(), key)
     }
 
     fn goods_item(self, id: u32) -> Item {
@@ -2310,7 +2310,7 @@ impl Namer {
                 .get(((id % 10_000) / 100) as usize)
                 .copied(),
             level: id % 100,
-            ash_of_war: gem.map(|gem| self.item(names::GEMS, gem)),
+            ash_of_war: gem.map(|gem| self.item(names::gems(), gem)),
         }
     }
 }

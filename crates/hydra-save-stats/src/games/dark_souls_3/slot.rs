@@ -6,7 +6,7 @@ use serde::Serialize;
 use crate::bytes::{u16_le, u32_le};
 
 use super::Card;
-use super::names::{ARMOR, GESTURES, GOODS, RINGS, WEAPONS, lookup};
+use super::names::{GESTURES, armor, goods, lookup, rings, weapons};
 use super::tables::{
     AREAS, ASHEN_GRAVE, Area, BONFIRES, BOSSES, Boss, BossInfo, CLASSES, COVENANT_RANK_REWARDS,
     COVENANTS, Class, Covenant, DLC_OWNED, Dlc, ENDINGS, Ending, GIFTS, Gift, INFUSIONS, Infusion,
@@ -989,11 +989,11 @@ fn weapon_parts(id: u32) -> (Option<Infusion>, Option<u32>) {
 /// +0, so the reinforcement is dropped before the lookup.
 fn item_name(category: ItemCategory, id: u32) -> Option<&'static str> {
     match category {
-        ItemCategory::Weapon if id >= INFUSABLE_FROM => lookup(&WEAPONS, id - id % 100),
-        ItemCategory::Weapon => lookup(&WEAPONS, id),
-        ItemCategory::Armor => lookup(&ARMOR, id),
-        ItemCategory::Ring => lookup(&RINGS, id),
-        ItemCategory::Goods => lookup(&GOODS, id),
+        ItemCategory::Weapon if id >= INFUSABLE_FROM => lookup(weapons(), id - id % 100),
+        ItemCategory::Weapon => lookup(weapons(), id),
+        ItemCategory::Armor => lookup(armor(), id),
+        ItemCategory::Ring => lookup(rings(), id),
+        ItemCategory::Goods => lookup(goods(), id),
     }
 }
 

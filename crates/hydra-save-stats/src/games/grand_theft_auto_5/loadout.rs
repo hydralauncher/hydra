@@ -18,7 +18,7 @@
 
 use serde::Serialize;
 
-use super::clothing_names::CLOTHING;
+use super::clothing_names::clothing;
 use super::pso::Node;
 use super::stats::Stats;
 use super::tables::{
@@ -244,7 +244,7 @@ fn clothing_by_look(
     drawable: i64,
     texture: i64,
 ) -> Option<u32> {
-    CLOTHING
+    clothing()
         .iter()
         .find(|(c, s, _, a, d, t, _)| {
             usize::from(*c) == character
@@ -258,10 +258,11 @@ fn clothing_by_look(
 
 fn clothing_by_item(character: usize, slot: u8, item: u32) -> Option<&'static str> {
     let key = (character, slot, item);
-    CLOTHING
+    let table = clothing();
+    table
         .binary_search_by(|(c, s, i, ..)| (usize::from(*c), *s, u32::from(*i)).cmp(&key))
         .ok()
-        .and_then(|index| CLOTHING.get(index))
+        .and_then(|index| table.get(index))
         .map(|row| row.6)
 }
 
