@@ -310,8 +310,8 @@ if want appimage; then
       "${args[@]}" \
       --output appimage
   )
-  # what linuxdeploy bundled
-  python3 -I "$HERE/check-package.py" "$APPDIR" "$HOME_DIR"
+  # scan only usr/lib for libraries newly bundled by linuxdeploy ($PAYLOAD in usr/bin was already checked above)
+  python3 -I "$HERE/check-package.py" "$APPDIR/usr/lib" "$HOME_DIR"
   mv "$WORK/$OUTPUT" "$OUT/"
   results+=("$OUT/$OUTPUT ($(du -m "$OUT/$OUTPUT" | cut -f1) MB, $(ls "$APPDIR/usr/lib" | wc -l) bundled libraries)")
 fi
