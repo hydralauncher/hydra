@@ -106,12 +106,12 @@ debug = 0
 # folder here, so Cargo and CI's caches treat it like any other dependency;
 # to change a patch, commit there and bump `rev` here.
 [patch.crates-io]
-gpui-ce = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_elements = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_parley = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_render = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui-ce = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_elements = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_parley = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_render = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
 # The Linux renderer, for the mask / transform groups and Chromium's grayscale text
 # (HYDRA-PATCHES.md, "gpui_ce_wgpu 0.3.0").
-gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
 rusty-leveldb = { path = "third_party/rusty-leveldb" }
