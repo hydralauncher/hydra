@@ -14,7 +14,7 @@ publish = false
 # executable and tools/package names the packages after it. The Release
 # workflow ships this version.
 [workspace.metadata.hydra]
-version = "5.0.0"
+version = "5.0.1"
 
 [workspace.dependencies]
 gpui = { package = "gpui-ce", version = "0.3.0" }
