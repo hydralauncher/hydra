@@ -1,6 +1,6 @@
 // Build-time configuration: values come from the environment or from the
 // repository's `.env` (never committed), and the app version from the
-// workspace's `[workspace.metadata.hydra]`.
+// repository's root `VERSION` file.
 
 use std::path::Path;
 
@@ -33,27 +33,12 @@ fn main() {
         );
     }
 
-    let manifest = root.join("Cargo.toml");
-    println!("cargo:rerun-if-changed={}", manifest.display());
-    let version = std::fs::read_to_string(&manifest)
+    let version_file = root.join("VERSION");
+    println!("cargo:rerun-if-changed={}", version_file.display());
+    let version = std::fs::read_to_string(&version_file)
         .ok()
-        .and_then(|text| app_version(&text))
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
         .unwrap_or_else(|| "0.0.0".into());
     println!("cargo:rustc-env=HYDRA_APP_VERSION={version}");
-}
-
-/// `version` under `[workspace.metadata.hydra]` in the workspace manifest.
-fn app_version(manifest: &str) -> Option<String> {
-    let mut in_table = false;
-    for line in manifest.lines().map(str::trim) {
-        if line.starts_with('[') {
-            in_table = line == "[workspace.metadata.hydra]";
-        } else if in_table
-            && let Some((key, value)) = line.split_once('=')
-            && key.trim() == "version"
-        {
-            return Some(value.trim().trim_matches('"').to_string());
-        }
-    }
-    None
 }
