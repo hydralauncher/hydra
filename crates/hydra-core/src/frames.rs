@@ -501,12 +501,25 @@ fn assets_base() -> Option<String> {
 }
 
 fn asset_of(collection: &MockCollection, key: &str) -> (String, AssetType) {
-    let (extension, kind) = if collection.video {
+    let base = assets_base();
+    let on_disk = |extension: &str| {
+        base.as_ref().is_some_and(|base| {
+            std::path::Path::new(&format!("{base}/{key}.{extension}")).is_file()
+        })
+    };
+    let video = if on_disk("webm") {
+        true
+    } else if on_disk("webp") {
+        false
+    } else {
+        collection.video
+    };
+    let (extension, kind) = if video {
         ("webm", AssetType::Video)
     } else {
         ("webp", AssetType::Image)
     };
-    let url = assets_base().map_or_else(String::new, |base| format!("{base}/{key}.{extension}"));
+    let url = base.map_or_else(String::new, |base| format!("{base}/{key}.{extension}"));
     (url, kind)
 }
 
