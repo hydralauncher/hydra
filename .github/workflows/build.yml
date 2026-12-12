@@ -280,7 +280,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/third-party-rust/THIRD-PARTY-RUST.html
-          key: third-party-rust-win-${{ env.ABOUT_VERSION }}-${{ hashFiles('Cargo.lock', 'about.toml', 'about.hbs') }}
+          key: third-party-rust-win-${{ env.ABOUT_VERSION }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'third_party/**', 'about.toml', 'about.hbs') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the package
       # (about.toml); a pinned release, checked against its hash
@@ -510,7 +510,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/third-party-rust/THIRD-PARTY-RUST.html
-          key: third-party-rust-linux-${{ env.ABOUT_VERSION }}-${{ hashFiles('Cargo.lock', 'about.toml', 'about.hbs') }}
+          key: third-party-rust-linux-${{ env.ABOUT_VERSION }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/*/Cargo.toml', 'third_party/**', 'about.toml', 'about.hbs') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the packages
       # (about.toml); a pinned release, checked against its hash
