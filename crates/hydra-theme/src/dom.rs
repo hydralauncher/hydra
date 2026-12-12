@@ -550,7 +550,10 @@ html @html
       div.edit-profile-modal__tabs
        div.profile-content__tabs
         div.profile-content__tab-wrapper
-         button.profile-content__tab @profile-tab
+         button.profile-content__tab @edit-profile-tab
+        div.profile-content__tab-wrapper
+         button.profile-content__tab.profile-content__tab--active @edit-profile-tab-active
+         div.profile-content__tab-underline @edit-profile-tab-underline
       div.edit-profile-modal__pane
        div.edit-profile-modal__name
        div.edit-profile-modal__section-header
@@ -1034,6 +1037,9 @@ pub mod slots {
     pub const REPACK_TITLE: &str = "repack-title";
     pub const REPACK_INFO: &str = "repack-info";
     pub const EDIT_PROFILE_PREVIEW: &str = "edit-profile-preview";
+    pub const EDIT_PROFILE_TAB: &str = "edit-profile-tab";
+    pub const EDIT_PROFILE_TAB_ACTIVE: &str = "edit-profile-tab-active";
+    pub const EDIT_PROFILE_TAB_UNDERLINE: &str = "edit-profile-tab-underline";
     pub const EDIT_PROFILE_TILE: &str = "edit-profile-tile";
     pub const EDIT_PROFILE_TILE_SELECTED: &str = "edit-profile-tile-selected";
     pub const EDIT_PROFILE_FOOTER: &str = "edit-profile-footer";

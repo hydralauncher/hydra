@@ -14,7 +14,7 @@ use super::edit::{BannerDraft, EditTab, PhotoDraft, string_field};
 use super::edit_banners::{self, Banner};
 use super::pills::Pills;
 use super::rail::profile_avatar;
-use super::tabs::TabItem;
+use super::tabs::{EDIT_TAB_SLOTS, TabItem};
 use super::{ProfilePage, hero};
 use crate::anim_image::Picture;
 use crate::app::{self, tr, tr_count};
@@ -316,12 +316,10 @@ fn grid(tiles: Vec<Tile>, content_w: f32, wide: bool, locked: bool) -> AnyElemen
         .flex()
         .flex_wrap()
         .gap(px(GRID_GAP))
-        .children(
-            tiles.into_iter().map(|tile| {
-                let disabled = locked || tile.disabled;
-                tile.disabled(disabled).render(width)
-            }),
-        )
+        .children(tiles.into_iter().map(|tile| {
+            let disabled = locked || tile.disabled;
+            tile.disabled(disabled).render(width)
+        }))
         .into_any_element()
 }
 
@@ -450,7 +448,7 @@ impl ProfilePage {
             .collect();
         let mut strip = std::mem::take(&mut self.edit.tabs);
         let tab_row = strip.render(
-            "edit-profile-tab",
+            EDIT_TAB_SLOTS,
             items,
             now,
             window,

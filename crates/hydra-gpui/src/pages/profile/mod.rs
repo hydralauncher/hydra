@@ -1083,7 +1083,7 @@ impl ProfilePage {
             .collect();
         let mut strip = std::mem::take(&mut self.tabs);
         let row = strip.render(
-            "profile-tab",
+            tabs::PAGE_TAB_SLOTS,
             items,
             now,
             window,
