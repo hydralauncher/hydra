@@ -349,7 +349,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: binaries/epic-prerequisite-runner/x64
-          key: epic-runner-ubuntu-24.04-${{ steps.rustc.outputs.version }}-${{ hashFiles('epic-prerequisite-runner/**', 'tools/package/build-epic-prerequisite-runner.sh') }}
+          key: epic-runner-ubuntu-24.04-${{ steps.rustc.outputs.version }}-${{ hashFiles('epic-prerequisite-runner/src/**', 'epic-prerequisite-runner/Cargo.toml', 'epic-prerequisite-runner/Cargo.lock', 'tools/package/build-epic-prerequisite-runner.sh') }}
 
       - name: Cache Wine helpers
         if: ${{ !inputs.full-release }}
