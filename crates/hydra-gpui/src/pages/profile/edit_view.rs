@@ -150,6 +150,7 @@ impl Tile {
             .child(self.art);
         let selected = self.selected;
         let disabled = self.disabled;
+        let outline_id = SharedString::from(format!("{}-outline", self.id));
         let tile = div()
             .id(self.id)
             .map(crate::components::focus::keyboard_button)
@@ -184,6 +185,7 @@ impl Tile {
             .flex_none()
             .child(
                 div()
+                    .id(outline_id)
                     .absolute()
                     .top(px(-4.))
                     .left(px(-4.))
@@ -339,7 +341,7 @@ fn played_hint(seconds: f64) -> SharedString {
         tr_count(
             "user_profile.hours_played",
             hours.round(),
-            &[("amount", app::i18n().format_number(hours).into())],
+            &[("amount", app::i18n().format_number(hours.round()).into())],
         )
     }
 }
