@@ -12,7 +12,8 @@ name: Release (Hydra)
 # Halting, resuming, rescheduling and pulling a release: release-control.yml.
 #
 # Code signing (the sign-windows job, tools/package/sign-windows.ps1): the
-# release environment's ES_* eSigner secrets.
+# release environment's ES_* eSigner secrets. Stable releases only: a beta
+# ships its Windows zip unsigned and never reaches SSL.com.
 #
 # Settings (hydra-api's infra, infra/pulumi/hydra/github/neo.ts): the R2
 # secrets build.yml uses, NEO_RELEASE_SIGNING_KEY (the Ed25519 private key,
@@ -69,6 +70,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       CHANNEL: ${{ inputs.channel }}
+      BUILDS_URL: ${{ secrets.BUILDS_URL }}
+      # tries again after a dropped connection or a 5xx from the builds bucket
+      MANIFEST_CHECK_RETRIES: "3"
     steps:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,6 +99,24 @@ jobs:
           fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
             echo "::error::v$version is already released: bump the version in VERSION"
+            exit 1
+          fi
+          # Releases before this repository had them (5.0.0 shipped from
+          # another one) have no tag here, but their manifest is in the
+          # builds bucket, and publishing the version again would overwrite
+          # the files installs download. Anything but a 404 stops the run.
+          if [ -z "$BUILDS_URL" ]; then
+            echo "::error::the BUILDS_URL secret is missing"
+            exit 1
+          fi
+          manifest="${BUILDS_URL%/}/neo/releases/$version/manifest.json"
+          status=$(curl -s -o /dev/null -w '%{http_code}' --retry "$MANIFEST_CHECK_RETRIES" --retry-all-errors "$manifest") || true
+          if [ "$status" = 200 ]; then
+            echo "::error::$version is already released ($manifest): bump the version in VERSION, or rerun the failed jobs of the run that published it"
+            exit 1
+          fi
+          if [ "$status" != 404 ]; then
+            echo "::error::couldn't check $manifest (HTTP ${status:-none})"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -125,9 +147,14 @@ jobs:
   # unsigned, with a warning; with only some of them it fails. Where the
   # environment has required reviewers, the run waits for an approval
   # here and again at publish (each job in the environment asks).
+  #
+  # Beta releases skip this job and ship the unsigned zip from build.yml. The
+  # updater checks the manifest's Ed25519 signature, not Authenticode, so it
+  # takes either.
   sign-windows:
     name: Sign the Windows zip
     needs: [check, build]
+    if: inputs.channel == 'stable'
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 30
     environment: release
@@ -232,9 +259,15 @@ jobs:
           compression-level: 0
           path: ${{ runner.temp }}/windows/*.zip
 
+  # sign-windows is skipped on beta, which would skip this job too without
+  # the condition; on stable it must have succeeded
   publish:
     name: Upload, sign and release
     needs: [check, build, sign-windows]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+      (needs.sign-windows.result == 'success' ||
+      (inputs.channel == 'beta' && needs.sign-windows.result == 'skipped')) }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 20
     environment: release
@@ -379,9 +412,11 @@ jobs:
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
             done
 
+  # a skipped sign-windows (beta) would skip this job too without the condition
   schemas:
     name: Attach the save stats schemas
     needs: [check, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/save-stats-schemas.yml
