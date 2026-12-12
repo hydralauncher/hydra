@@ -3306,7 +3306,16 @@
     "search_placeholder": "Search frames or collections",
     "all_collections": "All",
     "more_collections": "{{count}} more",
-    "empty_results": "No frames found."
+    "empty_results": "No frames found.",
+    "featured_chip": "Featured this week",
+    "buy_for": "Buy for",
+    "missing_coins_one": "{{amount}} coin short",
+    "missing_coins_other": "{{amount}} coins short",
+    "level_required": "Level {{level}}",
+    "tab_simple": "Simple",
+    "hide_owned": "Hide the ones you own",
+    "empty_category": "You already own every frame in this category.",
+    "locked_row": "Available from Level {{level}}. You are Level {{current}}."
   },
   "leaderboard": {
     "title": "Ranking",
