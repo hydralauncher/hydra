@@ -36,8 +36,8 @@ hydra-gamepad = { path = "../hydra-gamepad" }
 hydra-media = { path = "../hydra-media" }
 hydra-store = { path = "../hydra-store" }
 hydra-archive = { path = "../hydra-archive" }
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
-pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+chrono.workspace = true
+pulldown-cmark.workspace = true
 # parsing the recompilation README's HTML to sanitize it
 tl = "0.7"
 hydra-launch = { path = "../hydra-launch" }
@@ -82,7 +82,7 @@ if-addrs = "0.13"
 # the single-instance lock: one app per data folder (a local socket)
 interprocess = "2"
 # the hoster page's answers (hydra-downloads' Browser trait)
-tokio = { version = "1", features = ["sync"] }
+tokio.workspace = true
 
 [features]
 # A console-subsystem exe (stderr visible), for measuring and debugging.
@@ -103,7 +103,7 @@ notify-rust = "4"
 
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
-windows = { version = "=0.61.3", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 # OS notifications: Windows toasts
 tauri-winrt-notification = "0.8"
 winreg = "0.55"

@@ -22,10 +22,13 @@ gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
 gpui_elements = { package = "gpui_ce_elements", version = "0.3.0" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "avif-native", "ico", "bmp"] }
 # avif-native: Steam serves description images as AVIF; decoded with system dav1d (an FFmpeg dependency already).
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "http2", "charset", "system-proxy", "rustls-no-provider"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "http2", "charset", "system-proxy", "rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+tokio = { version = "1", features = ["fs", "rt", "rt-multi-thread", "sync", "macros", "time"] }
 # The logging facade: every crate logs through it, hydra-core::logger writes the log files.
 log = "0.4"
 
@@ -61,12 +64,12 @@ opt-level = 3
 # folder here, so Cargo and CI's caches treat it like any other dependency;
 # to change a patch, commit there and bump `rev` here.
 [patch.crates-io]
-gpui-ce = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_elements = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_parley = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_render = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
-gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui-ce = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_elements = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_parley = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_render = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
+gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
 # The Linux renderer, for the mask / transform groups and Chromium's grayscale text
 # (HYDRA-PATCHES.md, "gpui_ce_wgpu 0.3.0").
-gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "c3da4b2442ea37feffb1132cce24384569591768" }
+gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "8a481f31b9d5e019096ada3bf0c41eb85fff42c8" }
 rusty-leveldb = { path = "third_party/rusty-leveldb" }

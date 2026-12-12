@@ -9,6 +9,6 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
-tokio = { version = "1", features = ["sync"] }
+tokio.workspace = true
 reqwest.workspace = true
 log.workspace = true
