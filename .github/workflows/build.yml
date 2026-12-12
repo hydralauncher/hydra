@@ -235,6 +235,23 @@ jobs:
           path: target/i686-pc-windows-msvc/release/hydra_achievement_hook.dll
           key: achievement-hook-win32-${{ steps.deps.outputs.image }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-windows.ps1') }}
 
+      # sccache (GitHub's cache, keyed by content) keeps the workspace's
+      # library crates that a change doesn't touch. Requires sccache >= v0.20.0
+      # (mozilla/sccache#3026) so long rustc command lines from Cargo's build-dir
+      # layout pass through a response file on Windows. Uses
+      # RUSTC_WORKSPACE_WRAPPER so external deps stay cached by rust-cache
+      # without redundant GHA cache uploads. After rust-cache, so
+      # RUSTC_WORKSPACE_WRAPPER isn't part of its key.
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+
+      - name: Use sccache
+        run: |
+          "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
+          "RUSTC_WORKSPACE_WRAPPER=sccache" >> $env:GITHUB_ENV
+
       # On per-commit builds, cache the prepared Legendary directory directly to
       # skip re-extracting thousands of Python files. Shipping full-release builds
       # cache only the raw archives so every archive is sha256-verified against
@@ -391,14 +408,12 @@ jobs:
           key: vulkan-layer-ubuntu-24.04-${{ steps.rustc.outputs.version }}-zig${{ env.ZIGLANG_VERSION }}-zigbuild${{ env.ZIGBUILD_VERSION }}-${{ hashFiles('crates/hydra-overlay-vulkan/**', 'crates/hydra-overlay-protocol/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-linux.sh') }}
 
       # sccache (GitHub's cache, keyed by content) keeps the workspace's
-      # library crates that a change doesn't touch. Linux only: on Windows,
-      # sccache passes the full rustc command line, which Cargo's build-dir
-      # layout pushes past the 32767-character limit. After rust-cache, so
+      # library crates that a change doesn't touch. After rust-cache, so
       # RUSTC_WRAPPER isn't part of its key.
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
-          version: v0.19.0
+          version: v0.21.0
 
       - name: Use sccache
         run: |
