@@ -11,8 +11,8 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, BoxShadow, Context, Div, FontWeight, InteractiveElement, IntoElement,
-    MotionDurationExt, ParentElement, RenderImage, SharedString, StatefulInteractiveElement,
-    Styled, Window, canvas, div, img, linear_color_stop, linear_gradient, prelude::*, px, svg,
+    ParentElement, RenderImage, SharedString, StatefulInteractiveElement, Styled, Window, canvas,
+    div, img, linear_color_stop, linear_gradient, prelude::*, px, svg,
 };
 use hydra_core::profile::{self, Platform, Sort};
 use serde_json::Value;
