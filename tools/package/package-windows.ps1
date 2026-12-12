@@ -106,10 +106,9 @@ if (-not $SkipBuild) {
 $exe = Join-Path $TargetDir "$profileDir\hydra.exe"
 if (-not (Test-Path $exe)) { throw "no $profileDir build at $exe" }
 
-# the app's version: [workspace.metadata.hydra] in Cargo.toml
-$manifest = Get-Content (Join-Path $repo "Cargo.toml") -Raw
-$version = [regex]::Match($manifest, '(?ms)^\[workspace\.metadata\.hydra\][^\[]*?^version\s*=\s*"([^"]+)"').Groups[1].Value
-if (-not $version) { throw "no version under [workspace.metadata.hydra] in Cargo.toml" }
+# the app's version: root VERSION file
+$version = (Get-Content (Join-Path $repo "VERSION") -Raw).Trim()
+if (-not $version) { throw "no version in VERSION" }
 $commit = (& git -C $repo rev-parse --short HEAD 2>$null)
 $commit = if ($LASTEXITCODE -eq 0 -and $commit) { $commit.Trim() } else { "local" }
 $name = "Hydra-Neo-$version-$commit-windows-x64"
