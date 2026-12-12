@@ -485,6 +485,11 @@ jobs:
           HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
           HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
           SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
+          # Per-commit packages (PRs and main Discord builds, matching
+          # per-commit.toml / lto=false) use xz level 1 (3 MiB blocks, parallel
+          # across all cores: ~7s vs ~67s, ~116 MB vs ~92 MB). full-release
+          # shipping releases keep package-linux.sh's default -z9.
+          PER_COMMIT_DEB_LEVEL: "1"
         run: |
           # packages of main and releases reach users: without the key, their
           # updater would accept an unsigned manifest
@@ -495,6 +500,9 @@ jobs:
           set -- --out "$GITHUB_WORKSPACE/dist"
           if [ "${{ steps.vulkan-layer-cache.outputs.cache-hit }}" = true ]; then
             set -- "$@" --skip-vulkan-layer
+          fi
+          if [ "${{ inputs.full-release }}" != true ]; then
+            set -- "$@" --deb-level "$PER_COMMIT_DEB_LEVEL"
           fi
           bash tools/package/package-linux.sh "$@"
 
