@@ -72,6 +72,10 @@ fn overlay() -> gpui::Rgba {
     white(0.08)
 }
 
+fn account_changed(auth: u64) -> bool {
+    !app::api().is_generation_current(auth)
+}
+
 fn ts(key: &str) -> SharedString {
     tr(&format!("shop.{key}"))
 }
@@ -242,6 +246,7 @@ impl ShopPage {
         self.generation += 1;
         let generation = self.generation;
         let api = app::api();
+        let auth = api.auth_generation();
         let locale = app::i18n().language().to_string();
         self.language = locale.clone();
         let weak = cx.entity().downgrade();
@@ -251,6 +256,11 @@ impl ShopPage {
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.generation != generation {
+                        return;
+                    }
+                    if account_changed(auth) {
+                        page.load(false, cx);
+                        cx.notify();
                         return;
                     }
                     match result {
@@ -453,6 +463,7 @@ impl ShopPage {
         let name = frame.name.clone();
         let id = self.begin_request(&key);
         let api = app::api();
+        let auth = api.auth_generation();
         let weak = cx.entity().downgrade();
         let slow = self.hooks.slow;
         let request = key.clone();
@@ -467,6 +478,11 @@ impl ShopPage {
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if !page.finish_request(id) {
+                        return;
+                    }
+                    if account_changed(auth) {
+                        page.load(false, cx);
+                        cx.notify();
                         return;
                     }
                     match result {
@@ -524,6 +540,7 @@ impl ShopPage {
         }
         let id = self.begin_request(&key);
         let api = app::api();
+        let auth = api.auth_generation();
         let weak = cx.entity().downgrade();
         let target = (!remove).then(|| key.clone());
         ui_thread::spawn(
@@ -532,6 +549,11 @@ impl ShopPage {
             move |result: Result<Option<String>, FrameError>, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if !page.finish_request(id) {
+                        return;
+                    }
+                    if account_changed(auth) {
+                        page.load(false, cx);
+                        cx.notify();
                         return;
                     }
                     match result {
