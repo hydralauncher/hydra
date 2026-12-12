@@ -3285,6 +3285,8 @@
     "empty_shop": "Nenhuma moldura à venda agora.",
     "purchased_title": "−{{price}} moedas · {{kind}} {{name}}",
     "purchased_hint": "Comprado. Já está na sua coleção.",
+    "already_owned_title": "Já está na sua coleção",
+    "already_owned_hint": "Você não foi cobrado.",
     "purchase_failed": "Não foi possível concluir a compra",
     "purchase_failed_hint": "Seu saldo não foi alterado.",
     "confirming": "Confirmando…",

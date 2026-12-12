@@ -507,23 +507,34 @@ impl ShopPage {
                             page.dirty = true;
                             gamification::apply_reward(&json!({ "coins": purchase.coins }), cx);
                             gamification::refresh(cx);
-                            toast::show(
-                                toast::Kind::Success,
-                                ts_with(
-                                    "purchased_title",
-                                    &[
-                                        (
-                                            "price",
-                                            crate::components::gamification::number(price).into(),
-                                        ),
-                                        ("kind", kind.to_string().into()),
-                                        ("name", name.clone().into()),
-                                    ],
-                                ),
-                                Some(ts("purchased_hint")),
-                                toast::DEFAULT_MS,
-                                cx,
-                            );
+                            if purchase.was_purchased {
+                                toast::show(
+                                    toast::Kind::Success,
+                                    ts_with(
+                                        "purchased_title",
+                                        &[
+                                            (
+                                                "price",
+                                                crate::components::gamification::number(price)
+                                                    .into(),
+                                            ),
+                                            ("kind", kind.to_string().into()),
+                                            ("name", name.clone().into()),
+                                        ],
+                                    ),
+                                    Some(ts("purchased_hint")),
+                                    toast::DEFAULT_MS,
+                                    cx,
+                                );
+                            } else {
+                                toast::show(
+                                    toast::Kind::Success,
+                                    ts("already_owned_title"),
+                                    Some(ts("already_owned_hint")),
+                                    toast::DEFAULT_MS,
+                                    cx,
+                                );
+                            }
                         }
                         Err(error) => {
                             log::warn!(target: "renderer", "shop purchase: {error:?}");
