@@ -70,6 +70,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CHANNEL: ${{ inputs.channel }}
       BUILDS_URL: ${{ secrets.BUILDS_URL }}
+      # tries again after a dropped connection or a 5xx from the builds bucket
+      MANIFEST_CHECK_RETRIES: "3"
     steps:
       - name: Check out Git repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -107,7 +109,7 @@ jobs:
             exit 1
           fi
           manifest="${BUILDS_URL%/}/neo/releases/$version/manifest.json"
-          status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors "$manifest") || true
+          status=$(curl -s -o /dev/null -w '%{http_code}' --retry "$MANIFEST_CHECK_RETRIES" --retry-all-errors "$manifest") || true
           if [ "$status" = 200 ]; then
             echo "::error::$version is already released ($manifest): bump the version in Cargo.toml, or rerun the failed jobs of the run that published it"
             exit 1
