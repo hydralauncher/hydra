@@ -336,40 +336,62 @@ const RETRY_DELAYS: [std::time::Duration; 2] = [
 /// twice: a cover, icon or banner that failed once would stay blank for the
 /// rest of the session (the views remember failures so they fall back to
 /// other art). Not found and other client errors fail at once.
+enum Failure {
+    Request(reqwest::Error),
+    Read(std::io::Error),
+    TooLarge,
+}
+
 fn download(http: &reqwest::blocking::Client, url: &str, max: u64) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut attempt = 0;
     loop {
-        let result = http
-            .get(url)
-            .header(reqwest::header::ACCEPT, CHROMIUM_IMAGE_ACCEPT)
-            .send()
-            .and_then(|r| r.error_for_status())
-            .and_then(|r| {
-                if max == u64::MAX {
-                    return r.bytes().map(|bytes| Some(bytes.to_vec()));
-                }
-                if r.content_length().is_some_and(|length| length > max) {
-                    return Ok(None);
-                }
-                let mut body = Vec::new();
-                match r.take(max + 1).read_to_end(&mut body) {
-                    Ok(_) if body.len() as u64 <= max => Ok(Some(body)),
-                    _ => Ok(None),
-                }
-            });
-        let error = match result {
-            Ok(Some(bytes)) => return Some(bytes),
-            Ok(None) => {
+        let result = (|| {
+            let response = http
+                .get(url)
+                .header(reqwest::header::ACCEPT, CHROMIUM_IMAGE_ACCEPT)
+                .send()
+                .and_then(|r| r.error_for_status())
+                .map_err(Failure::Request)?;
+            if max == u64::MAX {
+                return response
+                    .bytes()
+                    .map(|bytes| bytes.to_vec())
+                    .map_err(Failure::Request);
+            }
+            if response.content_length().is_some_and(|length| length > max) {
+                return Err(Failure::TooLarge);
+            }
+            let mut body = Vec::new();
+            response
+                .take(max + 1)
+                .read_to_end(&mut body)
+                .map_err(Failure::Read)?;
+            if body.len() as u64 > max {
+                return Err(Failure::TooLarge);
+            }
+            Ok(body)
+        })();
+        let (transient, error) = match result {
+            Ok(bytes) => return Some(bytes),
+            Err(Failure::TooLarge) => {
                 log::warn!("image: {url} is larger than {max} bytes");
                 return None;
             }
-            Err(error) => error,
-        };
-        let transient = match error.status() {
-            Some(status) => status.is_server_error() || matches!(status.as_u16(), 408 | 425 | 429),
-            None => {
-                error.is_timeout() || error.is_connect() || error.is_request() || error.is_body()
+            Err(Failure::Read(error)) => (true, error.to_string()),
+            Err(Failure::Request(error)) => {
+                let transient = match error.status() {
+                    Some(status) => {
+                        status.is_server_error() || matches!(status.as_u16(), 408 | 425 | 429)
+                    }
+                    None => {
+                        error.is_timeout()
+                            || error.is_connect()
+                            || error.is_request()
+                            || error.is_body()
+                    }
+                };
+                (transient, error.to_string())
             }
         };
         match RETRY_DELAYS.get(attempt).filter(|_| transient) {
