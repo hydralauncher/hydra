@@ -16,7 +16,7 @@ uuid = { version = "1", features = ["v4"] }
 # the account list holds hashes of the ids
 sha2 = "0.10"
 # ISO timestamps and the settings response's Date header
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

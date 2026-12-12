@@ -39,7 +39,7 @@ impl InjectError {
     }
 
     pub(crate) fn last_os_error(operation: &'static str) -> Self {
-        Self::windows(operation)(windows::core::Error::from_win32())
+        Self::windows(operation)(windows::core::Error::from_thread())
     }
 }
 
