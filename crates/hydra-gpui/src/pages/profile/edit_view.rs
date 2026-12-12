@@ -473,6 +473,13 @@ impl ProfilePage {
         let footer = self.edit_footer(cx);
         div()
             .size_full()
+            .on_action(cx.listener(
+                |page, _: &gpui_elements::editable_text::actions::Enter, _, cx| {
+                    if !page.edit.saving {
+                        page.save_profile(cx);
+                    }
+                },
+            ))
             .flex()
             .flex_col()
             .child(div().px(px(16.)).pt(px(16.)).child(preview))
