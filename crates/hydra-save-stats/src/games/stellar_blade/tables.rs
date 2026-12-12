@@ -1178,3 +1178,18 @@ fn compare_ci(left: &str, right: &str) -> Ordering {
     let right = right.bytes().map(|byte| byte.to_ascii_lowercase());
     left.cmp(right)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::assert_all_lines_parsed;
+
+    #[test]
+    fn embedded_tables_integrity() {
+        let table = names();
+        assert_all_lines_parsed(include_str!("data/names.tsv"), table, 1498);
+        assert!(table.windows(2).all(|w| compare_ci(w[0].0, w[1].0) != Ordering::Greater));
+        let (first_key, first_name) = table[0];
+        assert_eq!(name_of(first_key), Some(first_name));
+    }
+}

@@ -70,3 +70,37 @@ pub fn by_id(id: &str) -> Option<(&'static str, Option<Rarity>)> {
     let at = table.binary_search_by(|entry| entry.0.cmp(id)).ok()?;
     table.get(at).and_then(|entry| name_at(entry.1))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
+
+    #[test]
+    fn embedded_tables_integrity() {
+        let raw_names = include_str!("data/names.tsv");
+        let loaded_names = names();
+        assert_all_lines_parsed(raw_names, loaded_names, 3926);
+        assert!(loaded_names.iter().all(|(name, _)| !name.is_empty()));
+        assert!(table_data::lines(raw_names).into_iter().all(|line| {
+            let Some((_, code)) = line.split_once('\t') else {
+                return false;
+            };
+            code.is_empty() || parse_rarity(code).is_some()
+        }));
+
+        assert_eq!(include_bytes!("data/templates.bin").len(), 4185 * 16);
+        assert_eq!(include_bytes!("data/template_names.bin").len(), 4185 * 2);
+        let tpl = templates();
+        let tpl_names = template_names();
+        assert_eq!(tpl.len(), 4185);
+        assert_eq!(tpl_names.len(), 4185);
+        assert_sorted_by_key(tpl, |&id| id);
+        assert!(tpl_names.iter().all(|&idx| name_at(idx).is_some()));
+
+        let ids = by_id_table();
+        assert_all_lines_parsed(include_str!("data/by_id.tsv"), ids, 1235);
+        assert_sorted_by_key(ids, |&(id, _)| id);
+        assert!(ids.iter().all(|&(_, idx)| name_at(idx).is_some()));
+    }
+}

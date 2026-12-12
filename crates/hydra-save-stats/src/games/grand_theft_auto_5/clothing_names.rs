@@ -30,3 +30,14 @@ pub fn clothing() -> &'static [ClothingRow] {
             .collect()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::assert_all_lines_parsed;
+
+    #[test]
+    fn embedded_tables_integrity() {
+        assert_all_lines_parsed(include_str!("data/clothing.tsv"), clothing(), 1754);
+    }
+}

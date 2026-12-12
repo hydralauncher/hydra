@@ -75,3 +75,22 @@ pub fn lookup(table: &[(u32, &'static str)], id: u32) -> Option<&'static str> {
         .and_then(|index| table.get(index))
         .map(|&(_, name)| name)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
+
+    #[test]
+    fn embedded_tables_integrity() {
+        for (raw, loaded, expected) in [
+            (include_str!("data/weapons.tsv"), weapons(), 2457),
+            (include_str!("data/armor.tsv"), armor(), 399),
+            (include_str!("data/rings.tsv"), rings(), 126),
+            (include_str!("data/goods.tsv"), goods(), 420),
+        ] {
+            assert_all_lines_parsed(raw, loaded, expected);
+            assert_sorted_by_key(loaded, |&(id, _)| id);
+        }
+    }
+}

@@ -124,3 +124,58 @@ pub fn attachment_slots() -> &'static [(u64, &'static str)] {
     static TABLE: OnceLock<Vec<(u64, &'static str)>> = OnceLock::new();
     TABLE.get_or_init(|| table_data::u64_str(include_str!("data/attachment_slots.tsv")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
+
+    #[test]
+    fn embedded_tables_integrity() {
+        assert_eq!(include_bytes!("data/item_ids.bin").len(), 11462 * 8);
+        assert_eq!(include_bytes!("data/item_name_ends.bin").len(), 11462 * 4);
+        assert_eq!(ITEM_INFO.len(), 11462);
+
+        let ids = item_ids();
+        let ends = item_name_ends();
+        assert_eq!(ids.len(), 11462);
+        assert_eq!(ends.len(), 11462);
+        assert_sorted_by_key(ids, |&id| id);
+        assert_sorted_by_key(ends, |&end| end);
+        assert_eq!(*ends.last().unwrap() as usize, ITEM_NAMES.len());
+        assert!(
+            ends.iter()
+                .all(|&end| ITEM_NAMES.is_char_boundary(end as usize))
+        );
+        assert!(ITEM_INFO.iter().all(|&info| {
+            usize::from(info & 0x0f) <= ITEM_KINDS.len()
+                && usize::from(info >> 4) <= ITEM_QUALITIES.len()
+        }));
+
+        let perks = perk_names();
+        assert_all_lines_parsed(include_str!("data/perk_names.tsv"), perks, 191);
+        assert_sorted_by_key(perks, |&(k, _)| k);
+
+        let raw_ft = include_str!("data/fast_travel_points.tsv");
+        let ft = fast_travel_points();
+        assert_all_lines_parsed(raw_ft, ft, 232);
+        assert_sorted_by_key(ft, |&(id, ..)| id);
+        assert!(
+            table_data::lines(raw_ft)
+                .into_iter()
+                .all(|line| matches!(line.split('\t').nth(1), Some("0" | "1")))
+        );
+
+        let ft_names = fast_travel_names();
+        assert_all_lines_parsed(include_str!("data/fast_travel_names.tsv"), ft_names, 108);
+        assert_sorted_by_key(ft_names, |&(id, _)| id);
+
+        let quests = quest_titles();
+        assert_all_lines_parsed(include_str!("data/quest_titles.tsv"), quests, 310);
+        assert_sorted_by_key(quests, |&(k, _)| k);
+
+        let slots = attachment_slots();
+        assert_all_lines_parsed(include_str!("data/attachment_slots.tsv"), slots, 164);
+        assert_sorted_by_key(slots, |&(id, _)| id);
+    }
+}

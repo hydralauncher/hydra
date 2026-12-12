@@ -44,3 +44,24 @@ pub fn item_stats() -> &'static [ItemStatRow] {
             .collect()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
+
+    #[test]
+    fn embedded_tables_integrity() {
+        let p = prefabs();
+        assert_all_lines_parsed(include_str!("data/prefabs.tsv"), p, 2236);
+        assert_sorted_by_key(p, |&(k, _)| k);
+
+        let t = tokens();
+        assert_all_lines_parsed(include_str!("data/tokens.tsv"), t, 1577);
+        assert_sorted_by_key(t, |&(k, _)| k);
+
+        let stats = item_stats();
+        assert_all_lines_parsed(include_str!("data/item_stats.tsv"), stats, 808);
+        assert_sorted_by_key(stats, |&(k, ..)| k);
+    }
+}

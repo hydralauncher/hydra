@@ -232,3 +232,25 @@ pub fn mod_starts() -> &'static [(u32, u8, u16)] {
             .collect()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
+
+    #[test]
+    fn embedded_tables_integrity() {
+        let rows = vehicles();
+        assert_all_lines_parsed(include_str!("data/vehicles.tsv"), rows, 859);
+        assert_sorted_by_key(rows, |&(hash, ..)| hash);
+        assert!(
+            rows.iter()
+                .all(|&(_, name, class)| !name.is_empty() && usize::from(class) < CLASSES.len())
+        );
+
+        assert_eq!(include_bytes!("data/mod_starts.bin").len(), 8325 * 7);
+        let starts = mod_starts();
+        assert_eq!(starts.len(), 8325);
+        assert_sorted_by_key(starts, |&(hash, part, _)| (hash, part));
+    }
+}

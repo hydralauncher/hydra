@@ -53,10 +53,14 @@ pub fn wall(id: u16) -> Option<&'static str> {
     )
 }
 
+fn item_keys() -> &'static [(&'static str, u16)] {
+    static TABLE: OnceLock<Vec<(&'static str, u16)>> = OnceLock::new();
+    TABLE.get_or_init(|| table_data::str_u16(include_str!("data/item_keys.tsv")))
+}
+
 /// `ItemID` from the internal name Journey research is saved under.
 pub fn item_by_key(key: &str) -> Option<i32> {
-    static TABLE: OnceLock<Vec<(&'static str, u16)>> = OnceLock::new();
-    let table = TABLE.get_or_init(|| table_data::str_u16(include_str!("data/item_keys.tsv")));
+    let table = item_keys();
     let index = table.binary_search_by(|(probe, _)| probe.cmp(&key)).ok()?;
     table.get(index).map(|(_, id)| i32::from(*id))
 }
@@ -84,3 +88,40 @@ static LEGACY_ITEMS: [u16; 49] = [
     3496, 3495, 3494, 3493, 3492, 3491, 3490, 3489, 3488, 3487, 3486, 3485, 3484, 3483, 3482, 3481,
     3480,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
+
+    #[test]
+    fn embedded_tables_integrity() {
+        assert_eq!(
+            table_data::lines(include_str!("data/items.txt")).len(),
+            6196
+        );
+        assert_eq!(
+            table_data::lines(include_str!("data/prefixes.txt")).len(),
+            98
+        );
+        assert_eq!(table_data::lines(include_str!("data/buffs.txt")).len(), 401);
+        assert_eq!(table_data::lines(include_str!("data/tiles.txt")).len(), 754);
+        assert_eq!(table_data::lines(include_str!("data/walls.txt")).len(), 367);
+
+        assert_eq!(item(1), Some("Iron Pickaxe"));
+        assert!(item(6195).is_some());
+        assert!(item(6196).is_none());
+        assert!(prefix(1).is_some());
+        assert!(buff(1).is_some());
+        assert!(tile(0).is_some());
+        assert!(wall(1).is_some());
+
+        let keys = item_keys();
+        assert_all_lines_parsed(include_str!("data/item_keys.tsv"), keys, 6195);
+        assert_sorted_by_key(keys, |&(key, _)| key);
+        assert!(
+            keys.iter().all(|&(key, id)| item(i32::from(id)).is_some()
+                && item_by_key(key) == Some(i32::from(id)))
+        );
+    }
+}

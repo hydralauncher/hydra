@@ -242,3 +242,44 @@ pub(super) const ENSHA: (&str, &str, u32) = (
     "Ensha of the Royal Remains",
     11109656,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::table_data::test_helpers::{assert_all_lines_parsed, assert_sorted_by_key};
+
+    #[test]
+    fn embedded_tables_integrity() {
+        for (raw, loaded, expected) in [
+            (include_str!("data/weapons.tsv"), weapons(), 561),
+            (include_str!("data/armor.tsv"), armor(), 743),
+            (include_str!("data/talismans.tsv"), talismans(), 155),
+            (include_str!("data/gems.tsv"), gems(), 116),
+            (include_str!("data/goods.tsv"), goods(), 1351),
+            (include_str!("data/gestures.tsv"), gestures(), 56),
+            (include_str!("data/places.tsv"), places(), 288),
+            (include_str!("data/cookbooks.tsv"), cookbooks(), 104),
+            (include_str!("data/bell_bearings.tsv"), bell_bearings(), 62),
+            (
+                include_str!("data/summoning_pools.tsv"),
+                summoning_pools(),
+                213,
+            ),
+            (include_str!("data/ashes_of_war.tsv"), ashes_of_war(), 116),
+            (include_str!("data/crystal_tears.tsv"), crystal_tears(), 40),
+            (include_str!("data/regions.tsv"), regions(), 230),
+        ] {
+            assert_all_lines_parsed(raw, loaded, expected);
+            assert_sorted_by_key(loaded, |&(id, _)| id);
+        }
+        assert_eq!(weapons()[0], (110000, "Unarmed"));
+
+        let g = graces();
+        assert_all_lines_parsed(include_str!("data/graces.tsv"), g, 419);
+        assert_sorted_by_key(g, |&(id, ..)| id);
+
+        let ge = grace_entities();
+        assert_all_lines_parsed(include_str!("data/grace_entities.tsv"), ge, 419);
+        assert_sorted_by_key(ge, |&(id, _)| id);
+    }
+}

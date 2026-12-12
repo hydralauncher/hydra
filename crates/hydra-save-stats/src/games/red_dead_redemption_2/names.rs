@@ -1146,3 +1146,15 @@ pub static SPECIES: [(&str, &str); 208] = [
     ("at_fpike_legendary", "legendary_northern_pike"),
     ("at_fsalmon_legendary", "legendary_sockeye_salmon"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_tables_integrity() {
+        let items = crate::table_data::lines(ITEMS_RAW);
+        assert_eq!(items.len(), 3554);
+        assert!(items.iter().all(|name| !name.is_empty()));
+    }
+}
