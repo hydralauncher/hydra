@@ -228,6 +228,10 @@ jobs:
           if ($zip.Count -ne 1) { throw "expected one Windows zip, found $($zip.Count)" }
           tools/package/sign-windows.ps1 prepare -Zip $zip[0].FullName -Work "$env:RUNNER_TEMP/signing"
 
+      # eSigner refuses a batch_sign of files it hasn't scanned ("hash needs to
+      # be scanned first before submitting for signing"), unlike a single
+      # sign (hydra-installer's). malware_block makes the action run
+      # scan_code on each file in dir_path before the batch.
       - name: Sign
         if: steps.settings.outputs.sign == 'true' && steps.prepare.outputs.count != '0'
         uses: sslcom/esigner-codesign@cf5f6c1d38ad10f47e3ed9aca873f429b1a8d85b # v1.3.2
@@ -239,7 +243,7 @@ jobs:
           totp_secret: ${{ secrets.ES_TOTP_SECRET }}
           dir_path: ${{ runner.temp }}\signing\to-sign
           output_path: ${{ runner.temp }}\signing\signed
-          malware_block: false
+          malware_block: true
           environment_name: PROD
           clean_logs: true
 
