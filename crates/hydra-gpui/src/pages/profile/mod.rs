@@ -637,6 +637,8 @@ impl ProfilePage {
             self.open_edit_at(
                 if tab.starts_with("banner") {
                     edit::EditTab::Banner
+                } else if tab.starts_with("frames") {
+                    edit::EditTab::Frames
                 } else {
                     edit::EditTab::Photo
                 },
