@@ -82,6 +82,7 @@ jobs:
     outputs:
       code: ${{ steps.files.outputs.code }}
       web: ${{ steps.files.outputs.web }}
+      save_stats: ${{ steps.files.outputs.save_stats }}
     steps:
       - name: List the changed files
         id: files
@@ -118,11 +119,17 @@ jobs:
           else
             web=true
           fi
+          if [ -n "$files" ] && ! grep -qE '^(crates/hydra-save-stats/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/build\.yml$)' <<< "$files"; then
+            save_stats=false
+          else
+            save_stats=true
+          fi
           {
             echo "code=$code"
             echo "web=$web"
+            echo "save_stats=$save_stats"
           } >> "$GITHUB_OUTPUT"
-          echo "Something to build: $code; the web app: $web"
+          echo "Something to build: $code; the web app: $web; save-stats schemas: $save_stats"
 
   # rustfmt and clippy; Hydra has no tests. A release skips it: its commit was
   # linted on main.
@@ -155,19 +162,27 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # Cache workspace crate metadata (.rmeta/.fingerprint) too so unchanged
+      # workspace crates (notably hydra-save-stats) aren't re-checked from
+      # scratch on every run. Bumped shared-key so the first push to main
+      # populates a cache with workspace crates instead of hitting the older
+      # deps-only cache as up-to-date.
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: neo-linux-clippy-ubuntu-24.04
+          shared-key: neo-linux-clippy-ws-ubuntu-24.04
           key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ github.event_name == 'push' }}
           cache-on-failure: true
 
       - name: Clippy
-        run: |
-          cargo clippy --locked --workspace --all-targets
-          cargo clippy --locked -p hydra-save-stats --features schemas --all-targets
+        run: cargo clippy --locked --workspace --all-targets
+
+      - name: Clippy (save-stats schemas)
+        if: needs.changes.outputs.save_stats == 'true'
+        run: cargo clippy --locked -p hydra-save-stats --features schemas --all-targets
 
   windows:
     name: Windows zip
