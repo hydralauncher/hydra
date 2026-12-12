@@ -310,13 +310,18 @@ fn columns(content_w: f32, min: f32) -> (usize, f32) {
     (count, width)
 }
 
-fn grid(tiles: Vec<Tile>, content_w: f32, wide: bool) -> AnyElement {
+fn grid(tiles: Vec<Tile>, content_w: f32, wide: bool, locked: bool) -> AnyElement {
     let (_, width) = columns(content_w, if wide { TILE_WIDE_MIN } else { TILE_MIN });
     div()
         .flex()
         .flex_wrap()
         .gap(px(GRID_GAP))
-        .children(tiles.into_iter().map(|tile| tile.render(width)))
+        .children(
+            tiles.into_iter().map(|tile| {
+                let disabled = locked || tile.disabled;
+                tile.disabled(disabled).render(width)
+            }),
+        )
         .into_any_element()
 }
 
@@ -741,7 +746,7 @@ impl ProfilePage {
                     "",
                     FieldTheme::Primary,
                     None,
-                    true,
+                    !self.edit.saving,
                     error.is_some(),
                 ))
                 .child(match error {
@@ -762,7 +767,7 @@ impl ProfilePage {
                 tr("user_profile.photo_tab_hint"),
                 false,
             ))
-            .child(grid(tiles, content_w, false))
+            .child(grid(tiles, content_w, false, self.edit.saving))
             .into_any_element()
     }
 
@@ -775,7 +780,7 @@ impl ProfilePage {
         let user = app::user_details();
         let has_banner = string_field(user.as_ref(), "backgroundImageUrl").is_some();
         let draft = self.edit.banner;
-        let downloading = self.edit.downloading.is_some();
+        let downloading = self.edit.downloading.is_some() || self.edit.saving;
         let mut tiles = vec![
             Tile::upload(
                 "edit-banner-upload",
@@ -840,7 +845,7 @@ impl ProfilePage {
                 tr("user_profile.banner_tab_hint"),
                 false,
             ))
-            .child(grid(tiles, content_w, true))
+            .child(grid(tiles, content_w, true, self.edit.saving))
             .children(games)
             .into_any_element()
     }
