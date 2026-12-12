@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       full-release:
-        description: "Shipping profile (thin LTO, one codegen unit): much slower to build"
+        description: "Shipping profile (thin LTO): slower to build"
         type: boolean
         default: false
   # release.yml builds the shipping packages through this workflow
@@ -44,8 +44,8 @@ concurrency:
 permissions:
   contents: read
 
-# The API, auth and checkout URLs and the analytics token and settings URL
-# the app bakes in (hydra-core's build.rs) and the release feed's public key
+# The API, auth and checkout URLs (hydra-core's build.rs), the analytics token
+# and settings URL (hydra-gpui's build.rs), and the release feed's public key
 # (hydra-update's build.rs) are repository variables, and the publish job's R2 and Discord settings are
 # secrets; hydra-api's infra sets both (infra/pulumi/hydra/github/neo.ts).
 # The packages use the production API. Only builds of main and releases get
@@ -57,12 +57,10 @@ env:
   # a failed release keeps its packages for a retry, so not for long
   ARTIFACT_RETENTION_DAYS: ${{ github.workflow == 'Release (Hydra)' && '2' || '7' }}
   ARTIFACT_PREFIX: ${{ github.workflow == 'Release (Hydra)' && 'hydra-release' || 'hydra' }}
-  # Per-commit packages build the release profile without its slowest
-  # parts: thin LTO and one codegen unit compile each crate on one core and
-  # took most of the first package run (Linux 44+ minutes). A manual run
-  # with full-release builds the shipping profile from Cargo.toml.
+  # Per-commit packages build the release profile without thin LTO. A manual run
+  # with full-release builds the shipping profile from Cargo.toml (thin LTO with
+  # the default 16 codegen units so LLVM and ThinLTO run in parallel).
   CARGO_PROFILE_RELEASE_LTO: ${{ inputs.full-release && 'thin' || 'false' }}
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.full-release && '1' || '16' }}
 
 # Both packages carry Legendary: package-windows.ps1 and package-linux.sh run
 # tools/package/prepare-legendary.py, which downloads the pinned release (and,
