@@ -53,6 +53,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["105600"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -65,79 +66,82 @@ const MAX_ACHIEVEMENT_FILES: usize = 100;
 /// A map file is a few MiB at most for a large world.
 const MAX_MAP_BYTES: u64 = 32 * 1024 * 1024;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub players: Vec<Player>,
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub worlds: Vec<World>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 100)))]
     pub achievements: Vec<Achievements>,
     /// Map files whose character file is not in the snapshot (usually a deleted character).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 2000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2000)))]
     pub orphan_maps: Vec<MapStats>,
     pub files: Files,
 }
 
 /// Files seen but not turned into a player or world.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Files {
     /// The game's `.bak` copies of the previous save.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub backups: u32,
     /// tModLoader `.tplr`/`.twld`/`.tmap`/`.tmod` mod data.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub tmodloader: u32,
     /// Steam's `achievements-steam.dat`, encrypted with a per-account key.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub steam_achievements: u32,
     /// `.plr`, `.wld`, `.map` or `achievements.dat` files that did not decode.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub unreadable: u32,
 }
 
 /// One item stack in a slot. Empty slots are left out.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     /// Index in the game's array for this container.
-    #[schemars(range(min = 0, max = 4095))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4095)))]
     pub slot: u16,
     /// What the slot is for, from the game's equipment and inventory layout.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = SLOT_KINDS))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = SLOT_KINDS)))]
     pub kind: Option<&'static str>,
     /// Row in the container's grid, top row 0 (the hotbar is row 0 of the inventory; banks are
     /// 10 x 4; coins and ammo are each one column of four).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub row: Option<u8>,
     /// Column in the container's grid, left column 0.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub column: Option<u8>,
     /// `ItemID`; 6195 is the last item of 1.4.5/1.4.6.
-    #[schemars(range(min = 1, max = 6195))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 6195)))]
     pub id: i32,
     /// English name from the Terraria Wiki item list.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 100)))]
     pub name: Option<&'static str>,
     /// Absent for equipment slots, which hold one item.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 9999)))]
     pub stack: Option<i32>,
     /// `PrefixID` (reforge), 0 to 97.
     #[serde(skip_serializing_if = "is_zero")]
-    #[schemars(range(min = 0, max = 97))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 97)))]
     pub prefix: u8,
     /// English prefix name, such as "Legendary".
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 32)))]
     pub prefix_name: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub favorited: bool,
@@ -281,12 +285,13 @@ fn is_zero(value: &u8) -> bool {
 }
 
 /// A raw game id with a name when the document knows one.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Named {
     pub id: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub name: Option<&'static str>,
 }
 

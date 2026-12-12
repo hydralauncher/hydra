@@ -69,7 +69,8 @@ impl Globals<'_> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum DrugRunState {
     NotDone,
@@ -79,15 +80,17 @@ pub enum DrugRunState {
     Unknown,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DrugRun {
-    #[schemars(range(min = 1, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10)))]
     pub id: u8,
     pub state: DrugRunState,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ExportState {
     NotDelivered,
@@ -103,66 +106,70 @@ pub enum ExportState {
 
 /// One of Brucie's ten exotic exports. Which car each slot asks for is shuffled per
 /// playthrough and kept outside the globals, so only the slot's state is known.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ExoticExport {
-    #[schemars(range(min = 1, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10)))]
     pub slot: u8,
     pub state: ExportState,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MostWantedTarget {
     /// The record's index in the police database.
-    #[schemars(range(max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 99)))]
     pub id: u8,
     /// The first and last name GXT keys without their `PD_` prefix (`LYLE`, `RIVAS`); the
     /// text table that spells them out is not in any public dump.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Z0-9_]{1,13}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[A-Z0-9_]{1,13}$")))]
     pub first_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Z0-9_]{1,13}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[A-Z0-9_]{1,13}$")))]
     pub last_name: Option<String>,
     pub killed: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RandomCharacter {
     /// Script id minus 38.
-    #[schemars(range(max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 13)))]
     pub id: u8,
-    #[schemars(regex(pattern = r"^[a-z]{1,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z]{1,16}$")))]
     pub name: &'static str,
     /// Encounters the character has.
-    #[schemars(range(min = 1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 3)))]
     pub encounters: u8,
     pub met: bool,
     /// The script still lets the character appear.
     pub can_appear: bool,
     /// The encounter the character offers next (1-3), when started and not finished.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 3)))]
     pub next_encounter: Option<u8>,
     pub finished: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Checklists {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 14, max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 14, max = 14)))]
     pub random_characters: Option<Vec<RandomCharacter>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 30, max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 30, max = 30)))]
     pub most_wanted: Option<Vec<MostWantedTarget>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 10, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 10, max = 10)))]
     pub drug_runs: Option<Vec<DrugRun>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 10, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 10, max = 10)))]
     pub exotic_exports: Option<Vec<ExoticExport>>,
 }
 

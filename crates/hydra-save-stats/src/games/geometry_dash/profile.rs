@@ -20,18 +20,22 @@ const WEEKLY_ID_OFFSET: i64 = 100_000;
 /// The game grants one demon key per 500 orbs collected (`GS_20`).
 const ORBS_PER_DEMON_KEY: i64 = 500;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The save holds no timestamp of its own; this is the file's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// `binaryVersion`: the game build that wrote the file.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub binary_version: Option<i64>,
     /// The account login is present (its values are never read).
     pub logged_in: bool,
@@ -43,7 +47,7 @@ pub struct Profile {
     /// `GLM_01` with `GS_10` and the `unique_` coin keys: the 22 classic main
     /// levels, The Challenge, the four Tower levels, the mobile spin-off
     /// levels and the unreleased Explorers when the save holds them.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub official_levels: Vec<OfficialLevelEntry>,
     /// `GLM_03`: online levels kept in the saved list.
     pub online_levels: LevelGroup,
@@ -58,19 +62,19 @@ pub struct Profile {
     pub icons: Icons,
     pub quests: Quests,
     /// Opened reward chests by group, with what they paid out.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub chests: Vec<ChestGroup>,
     /// `GS_21` four-digit chest ids: one-off chests (The Challenge, Demon
     /// Guardian, social links, treasure room key milestones).
-    #[schemars(length(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 100)))]
     pub special_chests: Vec<SpecialChest>,
     /// `GS_21` `o_secret_<n>`: reward codes redeemed (the index the game
     /// gives each code, not the code text).
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub secret_code_ids: Vec<i64>,
     /// `GS_30`: one marker per secret code and timely chest claimed. Its
     /// purpose is not documented; it mirrors `GS_21`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub reward_markers: u32,
     pub list_rewards: ListRewards,
     pub shop: Shop,
@@ -79,149 +83,154 @@ pub struct Profile {
     pub library: Library,
     pub settings: Settings,
     /// `GS_value` stats with ids this parser does not name.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub other_stats: Vec<IdValue>,
     pub checks: Checks,
 }
 
 /// `GS_value`, the stats page and profile counters.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     /// 1.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub jumps: i64,
     /// 2.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub attempts: i64,
     /// 3: main levels completed in normal mode.
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub completed_official_levels: i64,
     /// 4: online levels completed in normal mode.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub completed_online_levels: i64,
     /// 5.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub demons: i64,
     /// 6. Wiki: capped at 16,777,215.
-    #[schemars(range(min = 0, max = 16777215))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16777215)))]
     pub stars: i64,
     /// 7.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub completed_map_packs: i64,
     /// 8: secret (gold) coins.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub secret_coins: i64,
     /// 9: icons destroyed on the main menu.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub menu_icons_destroyed: i64,
     /// 10.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub liked_levels: i64,
     /// 11: levels the player suggested a star rating for.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub rated_levels: i64,
     /// 12: verified (silver) user coins.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub user_coins: i64,
     /// 13: diamonds earned over the account's life.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub diamonds: i64,
     /// 14: mana orbs on hand.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub orbs: i64,
     /// 15: daily levels completed.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub completed_daily_levels: i64,
     /// 21: demon keys on hand.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub demon_keys: i64,
     /// 22: mana orbs collected over the account's life.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub total_orbs: i64,
     /// 28.
-    #[schemars(range(min = 0, max = 16777215))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16777215)))]
     pub moons: i64,
     /// 29: gd-docs calls it diamond shards. It equals stat 13 in most saves
     /// and is lower in a few; its exact use is not confirmed.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub diamond_shards: i64,
     /// 40.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub completed_gauntlets: i64,
     /// 41: level list rewards claimed.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub list_rewards: i64,
     /// 42: insane-rated levels completed.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub completed_insane_levels: i64,
     /// 43: gold keys on hand (gd-docs: wraith chest keys).
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub gold_keys: i64,
     /// `GS_20` (outside `GS_value`): demon keys earned over the account's
     /// life, one per 500 orbs collected.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub demon_keys_earned: Option<i64>,
 }
 
 /// Shards of Power on hand; each kind stops at 100 (Wiki "Collectibles").
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Shards {
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub fire: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub ice: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub poison: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub shadow: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub lava: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub earth: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub blood: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub metal: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub light: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub soul: i64,
 }
 
 /// Paths of Power (2.2): one is active and earns one point per star or moon.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Paths {
     /// `GS_26`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["fire", "ice", "poison", "shadow", "lava", "earth", "blood", "metal", "light", "soul"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["fire", "ice", "poison", "shadow", "lava", "earth", "blood", "metal", "light", "soul"])))]
     pub active: Option<&'static str>,
-    #[schemars(length(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 10)))]
     pub list: Vec<PathEntry>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PathEntry {
-    #[schemars(extend("enum" = ["fire", "ice", "poison", "shadow", "lava", "earth", "blood", "metal", "light", "soul"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["fire", "ice", "poison", "shadow", "lava", "earth", "blood", "metal", "light", "soul"])))]
     pub path: &'static str,
     /// `GS_value` 30-39: stars and moons earned while the path was active.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub progress: i64,
     /// Rank 0-10, one per 100 points (Wiki "Paths").
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub rank: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SecretCoins {
     /// `unique_<level>_<n>` keys of official levels (main, Tower and
     /// spin-off levels have three coins each).
-    #[schemars(range(min = 0, max = 132))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 132)))]
     pub official_level_coins: u32,
     /// `unique_secret04`: the coin on the main menu "Coming soon" page.
     pub scroll_coin: bool,
@@ -230,260 +239,282 @@ pub struct SecretCoins {
     /// `unique_secretB03`: the glubfub puzzle in the Vault of Secrets.
     pub glubfub_coin: bool,
     /// Other `unique_` keys.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub other_keys: u32,
     /// Coins paid by completed map packs: one per pack, two per demon pack.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub map_pack_coins: u32,
 }
 
 /// `GS_completed`: one key per completion or reward, by prefix.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Completion {
     /// `n_`: official levels completed in normal mode.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub official_level_ids: Vec<i64>,
     /// `c_`: online levels completed in normal mode.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub online_levels: u32,
     /// `demon_` keys. The game writes one for each rated demon beaten, and
     /// also for every level it marks completed and claimed, so this is not
     /// a demon count (see `checks.demonsFromRecords`).
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub demon_entries: u32,
     /// `star_`: levels whose stars were paid out.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub star_levels: u32,
     /// `d_`: daily, weekly and event levels completed.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub timely_levels: u32,
     /// `ddemon_`: the timely version of `demon_`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub timely_demon_entries: u32,
     /// `dstar_` below 100000: dailies whose stars were paid out.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub daily_star_levels: u32,
     /// `dstar_` at 100000 and above: weeklies and events.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub weekly_star_levels: u32,
     /// `g_`: gauntlet levels completed.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub gauntlet_levels: u32,
     /// `gdemon_`: the gauntlet version of `demon_`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub gauntlet_demon_entries: u32,
     /// `gstar_`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub gauntlet_star_levels: u32,
     /// `e_`: added with 2.2 event levels; meaning not confirmed.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub event_entries: u32,
     /// Keys with a prefix this parser does not know.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub other_keys: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct OfficialLevelEntry {
-    #[schemars(range(min = 1, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 2147483647)))]
     pub id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["stereo_madness", "back_on_track", "polargeist", "dry_out", "base_after_base", "cant_let_go", "jumper", "time_machine", "cycles", "xstep", "clutterfunk", "theory_of_everything", "electroman_adventures", "clubstep", "electrodynamix", "hexagon_force", "blast_processing", "theory_of_everything_2", "geometrical_dominator", "deadlocked", "fingerdash", "dash", "explorers", "the_seven_seas", "viking_arena", "airborne_robots", "payload", "beast_mode", "machina", "years", "frontlines", "space_pirates", "striker", "embers", "round_1", "monster_dance_off", "the_challenge", "press_start", "nock_em", "power_trip", "the_tower", "the_sewers", "the_cellar", "the_secret_hollow"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["stereo_madness", "back_on_track", "polargeist", "dry_out", "base_after_base", "cant_let_go", "jumper", "time_machine", "cycles", "xstep", "clutterfunk", "theory_of_everything", "electroman_adventures", "clubstep", "electrodynamix", "hexagon_force", "blast_processing", "theory_of_everything_2", "geometrical_dominator", "deadlocked", "fingerdash", "dash", "explorers", "the_seven_seas", "viking_arena", "airborne_robots", "payload", "beast_mode", "machina", "years", "frontlines", "space_pirates", "striker", "embers", "round_1", "monster_dance_off", "the_challenge", "press_start", "nock_em", "power_trip", "the_tower", "the_sewers", "the_cellar", "the_secret_hollow"])))]
     pub name: Option<&'static str>,
     pub platformer: bool,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub attempts: i64,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub jumps: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub normal_percent: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub practice_percent: i64,
     /// `GS_10`: percent up to which mana orbs were paid out.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub orb_percent: Option<i64>,
     /// `k107`: best Tower time, milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub best_time_ms: Option<i64>,
     /// `unique_<id>_<1..3>` keys.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub coins: u32,
     /// `GS_completed` `n_<id>`.
     pub completed: bool,
     /// `k88`: new best runs that led to the record.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub record_steps: Option<u32>,
     /// `k88` steps add up to `normalPercent` or to the leaderboard record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record_steps_match: Option<bool>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LevelGroup {
     /// Entries in the dict, before the list cap.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub count: u32,
     /// Sum of `attempts` over all entries.
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub attempts: i64,
     /// Sum of `jumps` over all entries.
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub jumps: i64,
-    #[schemars(length(max = 5000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5000)))]
     pub levels: Vec<PlayedLevel>,
 }
 
 /// `GS_3` (verified) and `GS_4` (not yet verified) keys `<level>_<n>`.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct UserCoins {
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub verified: u32,
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub pending: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MapPacks {
     /// `GS_completed` `pack_<id>`.
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub completed_ids: Vec<i64>,
     /// `GS_5` stars of the completed packs.
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub stars_earned: i64,
     /// `GS_5` entries: star values the game keeps for every pack it has
     /// seen, completed or not.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub known_packs: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Gauntlets {
     /// `GS_21` keys `g_<id>`: gauntlets whose chest was opened.
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub completed: Vec<GauntletEntry>,
     /// `GS_32`: gauntlets unlocked (some start locked).
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub unlocked_ids: Vec<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GauntletEntry {
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub id: i64,
     /// gd-docs `gauntlet.md` (MIT); newer gauntlets have no name there.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 32)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievements {
     /// Entries at 100 percent.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub unlocked: u32,
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub in_progress: u32,
     /// `reportedAchievements`, ids without the `geometry.ach.` prefix.
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub list: Vec<Achievement>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievement {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9._-]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9._-]{1,64}$"))
+    )]
     pub id: String,
     /// Progress, clamped to 100: counting achievements (stars, user coins)
     /// keep growing past their goal in the save.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub percent: i64,
     /// How it is earned (gd-docs `achievement.md`, MIT).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 200)))]
     pub description: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Icons {
     pub selected: SelectedIcons,
     /// `valueKeeper` unlock keys per kind.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub unlocked: Vec<IconUnlocks>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SelectedIcons {
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub cube: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub ship: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub ball: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub ufo: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub wave: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub robot: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub spider: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub swing: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub jetpack: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub death_effect: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub trail: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub ship_fire: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub color_1: i64,
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub color_2: i64,
     /// -1 when the glow follows the secondary color.
-    #[schemars(range(min = -1, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 10000)))]
     pub glow_color: i64,
     pub glow: bool,
     /// `playerIconType`: the form shown on the profile.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub icon_type: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IconUnlocks {
-    #[schemars(extend("enum" = ["cube", "ship", "ball", "ufo", "wave", "robot", "spider", "swing", "jetpack", "death_effect", "trail", "ship_fire", "color", "color_2"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["cube", "ship", "ball", "ufo", "wave", "robot", "spider", "swing", "jetpack", "death_effect", "trail", "ship_fire", "color", "color_2"])))]
     pub kind: &'static str,
     /// Icons of this kind in the current game.
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub total: u32,
     /// Icons the save shows as owned. Icons granted by default and icons
     /// the game unlocks from achievement progress alone are not stored.
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub count: u32,
-    #[schemars(length(max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 10000)))]
     pub icons: Vec<OwnedIcon>,
 }
 
 /// Icons have no names in the game; the kit shows them by number.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct OwnedIcon {
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub id: u32,
     /// `valueKeeper` unlock key (achievement, path and vault unlocks).
     pub unlock_flag: bool,
@@ -494,51 +525,60 @@ pub struct OwnedIcon {
     /// How the game hands this icon out, per the Geometry Dash Wiki "Icons"
     /// page.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["achievement", "shop", "chest", "gauntlet", "path", "vault", "default", "not_yet_obtainable"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["achievement", "shop", "chest", "gauntlet", "path", "vault", "default", "not_yet_obtainable"])))]
     pub source: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Quests {
     /// `GS_12`.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub active: Vec<Quest>,
     /// `GS_15`.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub upcoming: Vec<Quest>,
     /// `GS_14` keys starting `c`: quest rewards claimed.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub claimed: u32,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub claimed_diamonds: i64,
     /// `GS_14` keys starting `d`: daily levels whose diamonds were paid.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub daily_level_rewards: u32,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub daily_level_diamonds: i64,
 }
 
 /// `GJChallengeItem` (gd-docs `quests.md`).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Quest {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["orbs", "coins", "stars"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["orbs", "coins", "stars"])))]
     pub kind: Option<&'static str>,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub progress: i64,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub goal: i64,
     /// Diamonds.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub reward: i64,
     /// 1 top, 2 middle, 3 bottom.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub position: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ChestGroup {
     /// `GS_11` type 1 (`daily_small`, 4 hour) and 2 (`daily_large`, 24
@@ -546,152 +586,182 @@ pub struct ChestGroup {
     /// levels; `GS_22` Geometry Dash World ad chests (plain orb counts);
     /// `GS_21` split into gauntlet (`g_`), secret code (`o_secret_`), timely
     /// (`d<id>`) and special (four digits) chests.
-    #[schemars(extend("enum" = ["daily_small", "daily_large", "treasure_room", "weekly", "event", "world_ad", "gauntlet", "secret_code", "timely", "special"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["daily_small", "daily_large", "treasure_room", "weekly", "event", "world_ad", "gauntlet", "secret_code", "timely", "special"])))]
     pub group: &'static str,
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub opened: u32,
     pub rewards: RewardTotals,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SpecialChest {
-    #[schemars(range(min = 0, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9999)))]
     pub id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["the_challenge", "demon_guardian", "chamber_of_time", "treasure_room_50_keys", "treasure_room_100_keys", "treasure_room_200_keys", "youtube", "twitter", "facebook", "twitch", "discord", "free_version_ad", "zolguroth", "help_button", "reddit"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["the_challenge", "demon_guardian", "chamber_of_time", "treasure_room_50_keys", "treasure_room_100_keys", "treasure_room_200_keys", "youtube", "twitter", "facebook", "twitch", "discord", "free_version_ad", "zolguroth", "help_button", "reddit"])))]
     pub name: Option<&'static str>,
 }
 
 /// What a group of chests paid out (`GJRewardObject` item types).
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RewardTotals {
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub orbs: i64,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub diamonds: i64,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub demon_keys: i64,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub gold_keys: i64,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub shards: i64,
     /// Icons, colors and other unlocks.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub items: u32,
 }
 
 /// `GS_27` keys `lr_<list>`: diamonds from level list rewards.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ListRewards {
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub claimed: u32,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub diamonds: i64,
 }
 
 /// `GS_6`: shop purchases `<item>_<type>` with their price.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Shop {
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub purchases: u32,
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub spent: i64,
-    #[schemars(length(max = 2000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2000)))]
     pub items: Vec<Purchase>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Purchase {
     /// `GS_6` key: the shop listing.
-    #[schemars(range(min = 0, max = 65535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65535)))]
     pub listing_id: i64,
     /// Price paid (orbs, or diamond shards in the diamond shop).
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub price: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["shopkeeper", "scratch", "potbor", "mechanic", "diamond", "paths"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["shopkeeper", "scratch", "potbor", "mechanic", "diamond", "paths"])))]
     pub shop: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["cube", "color", "color_2", "ship", "ball", "ufo", "wave", "robot", "spider", "trail", "death_effect", "special_item", "swing", "jetpack", "ship_fire"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["cube", "color", "color_2", "ship", "ball", "ufo", "wave", "robot", "spider", "trail", "death_effect", "special_item", "swing", "jetpack", "ship_fire"])))]
     pub unlock_kind: Option<&'static str>,
     /// Icon number, or special item id.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub unlock_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["master_emblem", "path_of_fire", "path_of_ice", "path_of_poison", "path_of_shadow", "path_of_lava", "path_of_earth", "path_of_blood", "path_of_metal", "path_of_light", "path_of_souls", "music_unlocker", "robot_animation_slow", "robot_animation_fast", "spider_animation_fast", "music_customizer"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["master_emblem", "path_of_fire", "path_of_ice", "path_of_poison", "path_of_shadow", "path_of_lava", "path_of_earth", "path_of_blood", "path_of_metal", "path_of_light", "path_of_souls", "music_unlocker", "robot_animation_slow", "robot_animation_fast", "spider_animation_fast", "music_customizer"])))]
     pub special_item: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Secrets {
     /// `unlockValueKeeper` flags that are set.
-    #[schemars(length(max = 64), extend("items" = {"enum": ["the_challenge_unlocked", "glubfub_hint_1", "glubfub_hint_2", "the_challenge_completed", "treasure_room_unlocked", "chamber_of_time_unlocked", "chamber_of_time_discovered", "master_emblem_shown", "gatekeeper_dialog", "scratch_dialog", "secret_shop_unlocked", "demon_guardian_dialog", "demon_guardian_freed", "demon_key_1", "demon_key_2", "demon_key_3", "shopkeeper_dialog", "world_online_levels", "demon_guardian_discovered", "community_shop_unlocked", "potbor_dialog", "youtube_chest_unlocked", "facebook_chest_unlocked", "twitter_chest_unlocked", "explorers_unlocked", "twitch_chest_unlocked", "discord_chest_unlocked", "clicked_the_tower", "entered_the_tower", "accepted_terms_of_service", "zolguroth_encountered", "reddit_chest_unlocked", "tower_floor_1_completed", "diamond_shop_unlocked", "mechanic_unlocked", "mechanic_dialog", "diamond_shopkeeper_dialog"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64), extend("items" = {"enum": ["the_challenge_unlocked", "glubfub_hint_1", "glubfub_hint_2", "the_challenge_completed", "treasure_room_unlocked", "chamber_of_time_unlocked", "chamber_of_time_discovered", "master_emblem_shown", "gatekeeper_dialog", "scratch_dialog", "secret_shop_unlocked", "demon_guardian_dialog", "demon_guardian_freed", "demon_key_1", "demon_key_2", "demon_key_3", "shopkeeper_dialog", "world_online_levels", "demon_guardian_discovered", "community_shop_unlocked", "potbor_dialog", "youtube_chest_unlocked", "facebook_chest_unlocked", "twitter_chest_unlocked", "explorers_unlocked", "twitch_chest_unlocked", "discord_chest_unlocked", "clicked_the_tower", "entered_the_tower", "accepted_terms_of_service", "zolguroth_encountered", "reddit_chest_unlocked", "tower_floor_1_completed", "diamond_shop_unlocked", "mechanic_unlocked", "mechanic_dialog", "diamond_shopkeeper_dialog"]})))]
     pub unlocked: Vec<&'static str>,
     /// Other set `ugv_` ids.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub other_unlock_ids: Vec<i64>,
 }
 
 /// Counts only: the entries hold other players' ids.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Community {
     /// `GLM_06`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub followed_creators: u32,
     /// `GLM_12`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub liked_items: u32,
     /// `GLM_13`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub rated_levels: u32,
     /// `GLM_15`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub rated_demons: u32,
     /// `GLM_14`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub reported_levels: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Library {
     /// `GLM_18`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub saved_level_folders: u32,
     /// `GLM_19`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub created_level_folders: u32,
     /// `GLM_20`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub smart_templates: u32,
     /// `GLM_22`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub favorite_lists: u32,
     /// `MDLM_001`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub downloaded_songs: u32,
     /// `customObjectDict`: editor custom objects.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub custom_objects: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     /// `bootups`: times the game was started.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub bootups: i64,
     pub rated_game: bool,
     /// `hasRP`: 1 moderator, 2 elder moderator.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub moderator: i64,
     pub clicked_editor: bool,
     pub clicked_practice: bool,
@@ -700,47 +770,53 @@ pub struct Settings {
     pub show_song_markers: bool,
     /// `resolution`: gd-docs enum, 0 for native.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 64)))]
     pub resolution: Option<i64>,
     /// `resolution` as width x height (gd-docs `enums.md`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[0-9]{3,4}x[0-9]{3,4}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[0-9]{3,4}x[0-9]{3,4}$"))
+    )]
     pub resolution_size: Option<&'static str>,
     /// `texQuality`: 0 auto, 1 low, 2 medium, 3 high.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub texture_quality: Option<i64>,
     /// `customFPSTarget`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub fps_target: Option<f64>,
     /// `valueKeeper` `gv_<id>` options that are on.
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub game_variables: Vec<GameVariable>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GameVariable {
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub id: u32,
     /// gd-docs `gv.md` (MIT).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IdValue {
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub id: i64,
     pub value: i64,
 }
 
 /// Invariants a hand edit tends to break. Counts "from records" are rebuilt
 /// from the per-level keys that paid them, the way the game adds them up.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Checks {
     /// Mana orbs on hand never exceed orbs collected in levels (stat 22)
@@ -748,7 +824,7 @@ pub struct Checks {
     pub orbs_within_earned: bool,
     /// Stat 22 plus chest orbs minus orbs on hand: what the shops and paths
     /// took. Negative only in edited saves.
-    #[schemars(range(min = -9007199254740991i64, max = 9007199254740991i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -9007199254740991i64, max = 9007199254740991i64)))]
     pub orbs_spent: i64,
     /// Every shard count is at most 100.
     pub shards_within_cap: bool,
@@ -756,13 +832,19 @@ pub struct Checks {
     pub official_levels_match: bool,
     /// Official demons completed plus `demon_`/`gdemon_` keys whose `GS_9`
     /// stars are 10 plus `ddemon_` keys whose `GS_17` stars are 10.
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub demons_from_records: i64,
     /// Stat 5 equals `demonsFromRecords`.
     pub demons_match: bool,
     /// Official insane levels completed plus star keys whose recorded stars
     /// are 8 or 9.
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub insane_from_records: i64,
     /// Stat 42 equals `insaneFromRecords`.
     pub insane_levels_match: bool,
@@ -781,21 +863,24 @@ pub struct Checks {
     pub demon_keys_match: Option<bool>,
     /// Stars of `star_`/`gstar_` (`GS_9`, or the official table),
     /// `dstar_` (`GS_17`) and `pack_` (`GS_5`) keys.
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub stars_from_records: i64,
     /// Star keys with no recorded value (level deleted from the cache, or a
     /// spin-off level whose payout is not known).
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub star_records_missing: u32,
     /// Stats 6 plus 28 (stars and moons) equal `starsFromRecords`; `None`
     /// when records are missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stars_match: Option<bool>,
     /// Levels whose `k87` leaderboard seed does not match its record.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub invalid_leaderboard_seeds: u32,
     /// Official level coin keys for levels or coins that do not exist.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub unknown_official_coins: u32,
 }
 

@@ -51,24 +51,27 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["2215430"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
 const MAX_SAVE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_SLOTS: usize = 256;
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One entry per story save file, newest file first.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub slots: Vec<Slot>,
     /// The Legends-only profile (`user.sav`), when the snapshot has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SlotKind {
     Auto,
@@ -78,20 +81,21 @@ pub enum SlotKind {
     Other,
 }
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     pub kind: SlotKind,
     /// `manual_0003` is 3, `backup_05` is 5.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 999999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 999999)))]
     pub number: Option<u32>,
     /// File modification time from the snapshot (the save has no own timestamp
     /// besides the run start).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4102444800000_i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4102444800000_i64)))]
     pub saved_at_ms: Option<i64>,
     pub format: Format,
     pub integrity: Integrity,
@@ -113,20 +117,21 @@ pub struct Slot {
     pub resources: Option<Resources>,
     /// The trophy/achievement stat table (hashed names; 18 of 20 named).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub achievement_stats: Vec<AchievementStat>,
     /// The named stats of that table as typed, bounded fields.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub challenges: Option<Challenges>,
 }
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4102444800000_i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4102444800000_i64)))]
     pub saved_at_ms: Option<i64>,
     pub format: Format,
     #[serde(skip_serializing_if = "Option::is_none")]

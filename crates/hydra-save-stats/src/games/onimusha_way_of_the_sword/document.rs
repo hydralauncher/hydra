@@ -3,6 +3,7 @@
 //! entries per slot) with headroom for updates and DLC; see the module comment
 //! in `mod.rs` for what is left out and why.
 
+#[cfg(feature = "schemas")]
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -57,16 +58,18 @@ pub const MAX_LION_DOGS: usize = 64;
 /// Load-screen text parts longer than this are dropped.
 pub const MAX_TEXT_CHARS: usize = 128;
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One per save location in the snapshot (Steam Cloud folder per account,
     /// emulator folder), in snapshot order.
-    #[schemars(length(min = 1, max = MAX_SETS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_SETS)))]
     pub save_sets: Vec<SaveSet>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveSet {
     pub location: Location,
@@ -74,17 +77,18 @@ pub struct SaveSet {
     pub key_source: KeySource,
     /// Files whose every slice passed its CityHash64 (their tree may still
     /// be bad).
-    #[schemars(range(max = MAX_FILES_PER_SET))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_FILES_PER_SET)))]
     pub decrypted_files: u32,
     /// Every `data###Slot.bin` of the set with its container checks.
-    #[schemars(length(max = MAX_FILES_PER_SET))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_FILES_PER_SET)))]
     pub files: Vec<FileInfo>,
     /// The files that passed every check, by file number.
-    #[schemars(length(max = MAX_FILES_PER_SET))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_FILES_PER_SET)))]
     pub saves: Vec<SaveData>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Location {
     SteamUserdata,
@@ -92,7 +96,8 @@ pub enum Location {
     Other,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum KeySource {
     /// The snapshot's own store user id.
@@ -105,22 +110,24 @@ pub enum KeySource {
     None,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FileInfo {
-    #[schemars(length(min = 1, max = MAX_PATH_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_PATH_CHARS)))]
     pub file: String,
     /// The number in the file name (`data000Slot.bin` is 0).
-    #[schemars(range(min = 0, max = MAX_FILE_NUMBER))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_FILE_NUMBER)))]
     pub number: i32,
-    #[schemars(range(min = 0, max = crate::source::MAX_READ_BYTES))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = crate::source::MAX_READ_BYTES)))]
     pub size: u64,
     pub integrity: Integrity,
 }
 
 /// The checks a file must pass, in order; the first one that fails is the
 /// `failure`, and a file with a failure gives no save.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// `DSSS` magic, version 2, flavor 0x10, a footer.
@@ -129,7 +136,7 @@ pub struct Integrity {
     pub flavor: Option<u32>,
     /// Plain length the footer declares.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = crate::source::MAX_READ_BYTES))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = crate::source::MAX_READ_BYTES)))]
     pub declared_length: Option<u64>,
     /// The file is exactly as long as Onimusha's seed lays out the declared
     /// length (slice sizes come from the seed, not the key).
@@ -139,12 +146,12 @@ pub struct Integrity {
     /// Every slice's CityHash64 matched with one candidate's key.
     pub decrypted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_SLICES))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SLICES)))]
     pub slices_verified: Option<u32>,
     /// Slices whose header ElGamal `c1` values are the game encoder's
     /// constant (g^20 mod p).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_SLICES))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SLICES)))]
     pub slices_elgamal_valid: Option<u32>,
     /// The object tree parsed and ended exactly at the end of the body.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -157,7 +164,8 @@ pub struct Integrity {
     pub failure: Option<Failure>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     /// Not a DSSS file of flavor 0x10.
@@ -186,40 +194,43 @@ pub enum Failure {
 /// An enum value as the save stores it: `id` is the stored value, `name` the
 /// internal name when known, `label` its English name when a source has it
 /// (achievements, and the six Lion Dog sword skins in `cosmetics`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IdRef {
     pub id: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = NAME))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = NAME)))]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = LABEL))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = LABEL)))]
     pub label: Option<&'static str>,
 }
 
 /// One decrypted `data###Slot.bin`: account-wide data and the slots.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveData {
-    #[schemars(length(min = 1, max = MAX_PATH_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_PATH_CHARS)))]
     pub file: String,
-    #[schemars(range(min = 0, max = MAX_FILE_NUMBER))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_FILE_NUMBER)))]
     pub number: i32,
     pub profile: Profile,
     /// Entries in `_UserSaveData`, used or not.
-    #[schemars(range(max = MAX_SLOT_ENTRIES))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SLOT_ENTRIES)))]
     pub slot_entries: u32,
     /// The entries in use (`_ResourceData.PlayTime` above 0), in save order.
     /// Real saves have 21 entries: 20 manual slots, then the autosave.
-    #[schemars(length(max = MAX_SLOTS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_SLOTS)))]
     pub slots: Vec<Slot>,
 }
 
 // ---------------------------------------------------------------- profile --
 
 /// `_SystemSaveData._Data`: what the account keeps across slots.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     /// The achievements the account has earned. Absent when no
@@ -229,20 +240,20 @@ pub struct Profile {
     /// `_Achievement`: the account's progress on the counting achievements,
     /// in save order: the entries with a `FixedId`, which real saves give
     /// only to the same 17 (`ACHIEVEMENT_020` and `037` to `052`).
-    #[schemars(length(max = MAX_ACHIEVEMENTS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ACHIEVEMENTS)))]
     pub counting_achievements: Vec<CountingAchievement>,
     /// `_System.ClearedDifficulties` (a hidden number): the difficulties the
     /// account has finished the game on, as a mask with bit 0 Story, bit 1
     /// Action and bit 2 Carnage. Absent when another bit is set.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = DIFFICULTY_COUNT))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = DIFFICULTY_COUNT)))]
     pub cleared_difficulties: Option<Vec<Difficulty>>,
     /// `_System.Cosmetics`: the looks Change Appearance offers (sword, outfit
     /// and cloak skins, DLC skins included), shared by every slot. Item ids;
     /// empty entries left out. Grows with progress on real saves. The six
     /// sword skins the Lion Dog reports give (`SWORDSKIN_00` to `_05`, one
     /// per six reported) have their English `label`.
-    #[schemars(length(max = MAX_COSMETICS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_COSMETICS)))]
     pub cosmetics: Vec<IdRef>,
 }
 
@@ -253,21 +264,23 @@ pub struct Profile {
 /// on the other 5, one set holds the other (one file was started over or
 /// written later). "Peerless" (all the others) is set only on the account
 /// that has the other 51.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievements {
     /// Earned, by `EnumId`, in game order. Here `id` is the `EnumId` (in
     /// `countingAchievements` it is the `FixedId`).
-    #[schemars(length(max = names::ACHIEVEMENTS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = names::ACHIEVEMENTS_TOTAL)))]
     pub earned: Vec<IdRef>,
-    #[schemars(range(max = names::ACHIEVEMENTS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = names::ACHIEVEMENTS_TOTAL)))]
     pub count: u32,
     /// 52, the game's achievements (Steam's list has the same 52 names).
-    #[schemars(range(min = names::ACHIEVEMENTS_TOTAL, max = names::ACHIEVEMENTS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = names::ACHIEVEMENTS_TOTAL, max = names::ACHIEVEMENTS_TOTAL)))]
     pub total: u32,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CountingAchievement {
     /// `FixedId`.
@@ -286,7 +299,8 @@ pub struct CountingAchievement {
 /// A difficulty, from its GUID in `_System.Difficulties` or its bit in
 /// `ClearedDifficulties`. Each GUID matched the difficulty the slot's load
 /// screen names on every real slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
     Story,
@@ -296,12 +310,13 @@ pub enum Difficulty {
 
 // ------------------------------------------------------------------- slot --
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// Position in `_UserSaveData`: 0 to 19 are the manual slots 1 to 20,
     /// 20 the autosave.
-    #[schemars(range(max = MAX_SLOT_ENTRIES - 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SLOT_ENTRIES - 1)))]
     pub index: u32,
     /// The autosave: the `Subtitle` number is 101 (manual slots show their
     /// slot number, 1 to 20). On real saves that is always the last entry (20
@@ -316,22 +331,22 @@ pub struct Slot {
     /// times 2^24, and equals the load screen's play time on every real
     /// slot. Absent when the low 24 bits are not 0.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_PLAY_SECONDS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_PLAY_SECONDS)))]
     pub play_time_seconds: Option<u64>,
     /// `_ResourceData.SoulAmount` (a hidden number): red souls, the currency.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_SOULS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SOULS)))]
     pub red_souls: Option<u64>,
     /// `_UserSystemParam.ClearCount` (a hidden number): times this slot has
     /// finished the game. On real saves never above the number of
     /// `clearedDifficulties`, and above 0 on some slot exactly when the
     /// account has one.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_CLEARS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_CLEARS)))]
     pub clear_count: Option<u64>,
     /// Flags set in `_StoryParam._MissionClearFlag`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_BITS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BITS)))]
     pub missions_cleared: Option<u32>,
     /// The Mysteries of Kyoto among those flags (the eight `MS_1#####`
     /// missions). Absent like `missionsCleared`.
@@ -342,22 +357,22 @@ pub struct Slot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chance_encounters: Option<Missions>,
     /// `_PlayerStatus.ActivatedNodes`: skill tree nodes learned.
-    #[schemars(range(max = MAX_COUNTED))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNTED)))]
     pub skill_nodes_activated: u32,
     /// `_PlayerStatus.ActivatedEnhancementStage`: equipment enhancement
     /// stages reached.
-    #[schemars(range(max = MAX_COUNTED))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNTED)))]
     pub enhancement_stages_activated: u32,
     /// `_Items`: every used entry (on hand, in storage, or a key item with no
     /// count).
-    #[schemars(length(max = MAX_ITEMS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ITEMS)))]
     pub items: Vec<ItemStack>,
     /// The Oni Armaments among `items` (six armaments and the Oni bow).
     pub oni_armaments: Collection,
     /// The Genma notes among `items`.
     pub genma_notes: Collection,
     /// `_Amulets`: every charm held.
-    #[schemars(length(max = MAX_CHARMS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_CHARMS)))]
     pub charms: Vec<Charm>,
     /// The 15 charms the game hands out in play (not the five bonus-content
     /// ones), from `charms`.
@@ -365,7 +380,7 @@ pub struct Slot {
     /// `_MysteryParam.ReleasedSubMysteryFlags` (`SUB_IDBit`): the Lion Dogs
     /// released, by `app.MysteryDef` name. The game has 36.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = MAX_LION_DOGS), inner(regex(pattern = NAME)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_LION_DOGS), inner(regex(pattern = NAME))))]
     pub lion_dogs_released: Option<Vec<&'static str>>,
     /// The Lion Dogs as counts. Absent when `ReleasedSubMysteryFlags` or
     /// `ReportSubMysteryFlags` is missing.
@@ -374,11 +389,11 @@ pub struct Slot {
     /// Flags set in `_ReleasedWarpMirror._ReleasedIndex`: warp mirrors
     /// released.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_BITS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BITS)))]
     pub warp_mirrors_released: Option<u32>,
     /// Flags set in `_MapCache._VisitArea`: map areas visited.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_BITS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BITS)))]
     pub areas_visited: Option<u32>,
 }
 
@@ -388,25 +403,30 @@ pub struct Slot {
 /// time and difficulty are in the fields above. A part is absent when the
 /// text does not have exactly that many parts, or when the part is empty,
 /// too long or holds control characters.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LoadScreen {
     /// Absent when the game wrote none, as on most autosaves.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TEXT_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TEXT_CHARS)))]
     pub place: Option<String>,
     /// The save date, local time, as `YYYY-MM-DDTHH:MM:SS`. The game writes
     /// `MM/DD/YYYY HH:MM:SS` in every language; absent when the text has
     /// another shape.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"))
+    )]
     pub saved_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TEXT_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TEXT_CHARS)))]
     pub objective: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemStack {
     /// `ItemID` (`app.ItemEnum.ID_Fixed`).
@@ -417,7 +437,8 @@ pub struct ItemStack {
     pub in_storage: u32,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Charm {
     /// `SeriesId` (`app.AmuletEnum.SERIES_Fixed`).
@@ -434,69 +455,73 @@ pub struct Charm {
 /// achievement is earned exactly when a slot has every flag of its kind, and
 /// its "first one" achievement exactly when a slot has one, on every real
 /// account.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Missions {
     /// `app.MissionDef.ID` names, in flag order.
-    #[schemars(length(max = names::CHANCE_ENCOUNTERS_TOTAL), inner(regex(pattern = NAME)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = names::CHANCE_ENCOUNTERS_TOTAL), inner(regex(pattern = NAME))))]
     pub cleared: Vec<&'static str>,
-    #[schemars(range(max = names::CHANCE_ENCOUNTERS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = names::CHANCE_ENCOUNTERS_TOTAL)))]
     pub count: u32,
     /// 8 Mysteries of Kyoto, or 18 Chance Encounters.
-    #[schemars(range(
+    #[cfg_attr(feature = "schemas", schemars(range(
         min = names::MYSTERIES_TOTAL,
         max = names::CHANCE_ENCOUNTERS_TOTAL
-    ))]
+    )))]
     pub total: u32,
 }
 
 /// Items of one collection held (an `_Items` entry of the id, whatever its
 /// count). The collection's achievement ("Oni Armory", "Genma-ologist") is
 /// earned exactly when a slot holds all of them, on every real account.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     /// Internal item names (`PLSKILL_00`, `ENEMYBOOK_000`), in id order.
-    #[schemars(length(max = names::GENMA_NOTES_TOTAL), inner(regex(pattern = NAME)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = names::GENMA_NOTES_TOTAL), inner(regex(pattern = NAME))))]
     pub held: Vec<&'static str>,
-    #[schemars(range(max = names::GENMA_NOTES_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = names::GENMA_NOTES_TOTAL)))]
     pub count: u32,
     /// 7 Oni Armaments, or 23 Genma notes.
-    #[schemars(range(min = names::ONI_ARMAMENTS_TOTAL, max = names::GENMA_NOTES_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = names::ONI_ARMAMENTS_TOTAL, max = names::GENMA_NOTES_TOTAL)))]
     pub total: u32,
 }
 
 /// The standard charms: held, and at level 3 ("Charmed Life" is earned
 /// exactly when a slot has all 15 at level 3, on every real account).
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StandardCharms {
-    #[schemars(range(max = names::STANDARD_CHARMS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = names::STANDARD_CHARMS_TOTAL)))]
     pub held: u32,
-    #[schemars(range(max = names::STANDARD_CHARMS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = names::STANDARD_CHARMS_TOTAL)))]
     pub max_level: u32,
     /// 15.
-    #[schemars(range(
+    #[cfg_attr(feature = "schemas", schemars(range(
         min = names::STANDARD_CHARMS_TOTAL,
         max = names::STANDARD_CHARMS_TOTAL
-    ))]
+    )))]
     pub total: u32,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LionDogs {
     /// The names in `lionDogsReleased`. "No Dog Left Behind" (the first) is
     /// earned exactly when a slot has one, and "For the Love of Dog" (all)
     /// exactly when a slot has 36, on every real account.
-    #[schemars(range(max = names::LION_DOGS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = names::LION_DOGS_TOTAL)))]
     pub released: u32,
     /// `ReportSubMysteryFlags`: the released Lion Dogs the player has reported
     /// (always among the released on real saves). Every six reported give a
     /// sword skin (see `cosmetics`).
-    #[schemars(range(max = names::LION_DOGS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = names::LION_DOGS_TOTAL)))]
     pub reported: u32,
     /// 36.
-    #[schemars(range(min = names::LION_DOGS_TOTAL, max = names::LION_DOGS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = names::LION_DOGS_TOTAL, max = names::LION_DOGS_TOTAL)))]
     pub total: u32,
 }

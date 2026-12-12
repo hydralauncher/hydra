@@ -67,6 +67,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["367520"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -89,52 +90,57 @@ const ZONE_RE: &str = r"^[a-z0-9_]{1,32}$";
 // Document
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// `user1.dat` ... `user4.dat`, in slot order.
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub slots: Vec<Slot>,
     /// The per-version copies (`user<N>_<version>.dat`).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub backups: Vec<Backup>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared: Option<Shared>,
     /// Steam emulator records found next to the saves.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub emulator: Vec<EmulatorFile>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
-    #[schemars(range(min = 1, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 4)))]
     pub slot: u8,
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The save holds no timestamp of its own; this is the file's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// Game version that wrote the slot (`version`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = VERSION_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = VERSION_RE)))]
     pub version: Option<String>,
     /// `profileID`, the slot number the game recorded.
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub profile_id: i64,
     /// `playTime`, whole seconds.
-    #[schemars(range(min = 0, max = 36_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 36_000_000)))]
     pub play_time_seconds: i64,
     /// `completionPercentage`, the figure the save menu shows.
-    #[schemars(range(min = 0, max = 112))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 112)))]
     pub completion_percent: f64,
     /// The same figure recounted from the fields with the game's formula.
-    #[schemars(range(min = 0, max = 112))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 112)))]
     pub completion_recount: i64,
     /// `permadeathMode`: 0 normal, 1 Steel Soul, 2 Steel Soul after the
     /// Knight died (the slot can no longer be played).
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub permadeath_mode: i64,
     /// `bossRushMode`: a Godseeker mode file (Godhome only).
     pub godseeker_mode: bool,
@@ -168,7 +174,8 @@ pub struct Slot {
 
 /// Checks a game-written slot passes. A false value means an edited or a
 /// modded save, or a file another tool wrote.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// False for a plain JSON file (decrypted by an editor, or a console copy).
@@ -187,134 +194,139 @@ pub struct Integrity {
     /// `profileID` equals the slot of the file name.
     pub profile_id_matches_slot: bool,
     /// Developer switches that are on (never set by the shipped game).
-    #[schemars(length(max = 6), extend("items" = {"enum": ["awardAllAchievements", "isInvincible", "infiniteAirJump", "invinciTest", "fillJournal", "betaEnd"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6), extend("items" = {"enum": ["awardAllAchievements", "isInvincible", "infiniteAirJump", "invinciTest", "fillJournal", "betaEnd"]})))]
     pub debug_flags: Vec<&'static str>,
     /// The Modding API wrote this slot (`CurrentMaxHealth` or `modData`).
     pub modding_api: bool,
     /// Mods the Modding API recorded in the file.
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub loaded_mods: u32,
     /// Top-level keys besides `playerData` and `sceneData` and the Modding
     /// API's own.
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub unknown_top_level_keys: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Health {
     /// `health`: masks filled at the save (full on a bench).
-    #[schemars(range(min = 0, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 11)))]
     pub masks: i64,
     /// `maxHealth`: masks including Fragile / Unbreakable Heart.
-    #[schemars(range(min = 1, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 11)))]
     pub max_masks: i64,
     /// `maxHealthBase`: 5 plus one per four mask shards.
-    #[schemars(range(min = 5, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 5, max = 9)))]
     pub base_masks: i64,
     /// `maxHealthCap`, the game's constant 9.
-    #[schemars(range(min = 5, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 5, max = 9)))]
     pub mask_cap: i64,
     /// `heartPieces`: shards toward the next mask.
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub mask_shards_held: i64,
     /// Shards found in total: four per extra mask plus the loose ones.
-    #[schemars(range(min = 0, max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 16)))]
     pub mask_shards_collected: i64,
     /// `healthBlue`: Lifeblood masks at the save.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub lifeblood_masks: i64,
     /// `joniHealthBlue`: Lifeblood masks from Joni's Blessing.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub joni_lifeblood_masks: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Soul {
     /// `MPCharge`: soul in the main vessel.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub soul: i64,
     /// `maxMP`: 99, or 66 while the shade holds part of the vessel.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub max_soul: i64,
     /// `MPReserve`: soul in the extra vessels.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub reserve_soul: i64,
     /// `MPReserveMax`: 33 per extra Soul Vessel.
-    #[schemars(range(min = 0, max = 99), extend("multipleOf" = 33))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99), extend("multipleOf" = 33)))]
     pub reserve_max: i64,
     /// `vesselFragments`: fragments toward the next vessel.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub vessel_fragments_held: i64,
     /// Fragments found in total: three per vessel plus the loose ones.
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub vessel_fragments_collected: i64,
     /// `soulLimited`: the shade is out, the vessel is cracked.
     pub soul_limited: bool,
     /// `focusMP_amount`: soul one heal costs.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub focus_cost: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Geo {
     /// `geo`; `PlayerData.AddGeo` caps it at 9,999,999.
-    #[schemars(range(min = 0, max = 9_999_999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9_999_999)))]
     pub geo: i64,
     /// `geoPool`: geo the shade carries.
-    #[schemars(range(min = 0, max = 9_999_999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9_999_999)))]
     pub shade_geo: i64,
     pub bank: Bank,
     /// `fountainGeo`: geo thrown into the Ancient Basin fountain (3,000
     /// summons the vessel fragment).
-    #[schemars(range(min = 0, max = 3000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3000)))]
     pub fountain_geo: i64,
 }
 
 /// Millibelle's bank.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bank {
     /// `bankerAccountPurchased`.
     pub account_opened: bool,
     /// `bankerBalance`. Deposits stop at 4,500 but real saves hold other
     /// values once she has robbed the Knight, so only a sanity bound.
-    #[schemars(range(min = -9_999_999, max = 9_999_999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -9_999_999, max = 9_999_999)))]
     pub balance: i64,
     /// `bankerTheft`: 0 until Millibelle robs the Knight, then 1 or 2.
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub theft: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Shade {
-    #[schemars(regex(pattern = SCENE_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = SCENE_RE)))]
     pub scene: String,
     /// `shadeMapZone`, the `MapZone` name in lower case.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = ZONE_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = ZONE_RE)))]
     pub map_zone: Option<String>,
-    #[schemars(range(min = -100_000, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100_000, max = 100_000)))]
     pub x: f64,
-    #[schemars(range(min = -100_000, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100_000, max = 100_000)))]
     pub y: f64,
     /// `shadeHealth`: hits it takes.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub health: i64,
     /// `shadeMP`.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub soul: i64,
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub fireball_level: i64,
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub quake_level: i64,
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub scream_level: i64,
     /// `shadeSpecialType`.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub special_type: i64,
     /// `shadeMapPos`: where the map draws the shade, in map units.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -323,47 +335,51 @@ pub struct Shade {
 
 /// A point on the in-game map, in the map's own units (about ±20 across the
 /// kingdom).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub struct MapPoint {
-    #[schemars(range(min = -1000, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1000, max = 1000)))]
     pub x: f64,
-    #[schemars(range(min = -1000, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1000, max = 1000)))]
     pub y: f64,
 }
 
 /// A point inside a room, in Unity units.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub struct RoomPoint {
-    #[schemars(range(min = -100_000, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100_000, max = 100_000)))]
     pub x: f64,
-    #[schemars(range(min = -100_000, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100_000, max = 100_000)))]
     pub y: f64,
 }
 
 /// A `GlobalEnums` value with its name when known.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EnumValue {
-    #[schemars(range(min = -1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 1000)))]
     pub id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = ZONE_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = ZONE_RE)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Location {
     /// `respawnScene`: the room the Knight wakes in.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = SCENE_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = SCENE_RE)))]
     pub respawn_scene: Option<String>,
     /// `respawnMarkerName`: the bench or marker object.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = LABEL_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = LABEL_RE)))]
     pub respawn_marker: Option<String>,
     /// `respawnType`: 1 a bench, 0 a marker.
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub respawn_type: i64,
     /// `atBench`.
     pub at_bench: bool,
@@ -372,25 +388,26 @@ pub struct Location {
     /// `currentArea`, raw. It is not a `MapZone` value (it pairs with
     /// Dirtmouth at 1, the Crossroads at 2 and Greenpath at 3) and no public
     /// source lists its values.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub current_area: i64,
     /// `environmentType`: footstep and particle set of the room.
     pub environment: EnumValue,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Nail {
     /// `nailDamage`: 5, 9, 13, 17 or 21.
-    #[schemars(range(min = 5, max = 21))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 5, max = 21)))]
     pub damage: i64,
     /// `nailSmithUpgrades`.
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub upgrades: i64,
     /// `honedNail`.
     pub honed: bool,
     /// `beamDamage`: Grubberfly's Elegy beam.
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub beam_damage: i64,
     /// `hasCyclone`.
     pub cyclone_slash: bool,
@@ -403,103 +420,111 @@ pub struct Nail {
 }
 
 /// Spell levels: 0 none, 1 base, 2 upgraded.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Spells {
     /// `fireballLevel`: Vengeful Spirit, then Shade Soul.
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub vengeful_spirit: i64,
     /// `quakeLevel`: Desolate Dive, then Descending Dark.
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub desolate_dive: i64,
     /// `screamLevel`: Howling Wraiths, then Abyss Shriek.
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub howling_wraiths: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Items {
     /// Equipment and key items held.
-    #[schemars(length(max = 24), extend("items" = {"enum": tables::KEY_ITEM_IDS.as_slice()}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 24), extend("items" = {"enum": tables::KEY_ITEM_IDS.as_slice()})))]
     pub key_items: Vec<&'static str>,
     /// `gaveSlykey`: the Shopkeeper's Key went back to Sly.
     pub shopkeepers_key_used: bool,
     /// `usedWhiteKey`: the Elegant Key opened the Mansion.
     pub elegant_key_used: bool,
     /// `simpleKeys` held; four exist.
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub simple_keys: i64,
     /// `rancidEggs` held: 21 in the world plus Tuk's, who sells only below 80.
-    #[schemars(range(min = 0, max = 101))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 101)))]
     pub rancid_eggs: i64,
     /// `ore`: Pale Ore held; six exist.
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub pale_ore: i64,
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub relics: Vec<Relic>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Relic {
-    #[schemars(extend("enum" = ["wanderers_journal", "hallownest_seal", "kings_idol", "arcane_egg"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["wanderers_journal", "hallownest_seal", "kings_idol", "arcane_egg"])))]
     pub id: &'static str,
     /// `trinket<N>`: held now.
-    #[schemars(range(min = 0, max = 17))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 17)))]
     pub held: i64,
     /// `soldTrinket<N>`: sold to Lemm.
-    #[schemars(range(min = 0, max = 17))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 17)))]
     pub sold: i64,
     /// `foundTrinket<N>`: picked one up at least once.
     pub found: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Charms {
     /// `charmSlots`: notches, 3 at the start and 11 at most.
-    #[schemars(range(min = 3, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 3, max = 11)))]
     pub notches: i64,
     /// `charmSlotsFilled`: notches the equipped charms use (one overcharm
     /// can push it past the notches).
-    #[schemars(range(min = 0, max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 15)))]
     pub notches_used: i64,
     /// `charmsOwned` as the game last counted it.
-    #[schemars(range(min = 0, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 40)))]
     pub owned_count: i64,
     /// `overcharmed`.
     pub overcharmed: bool,
     /// `canOvercharm`.
     pub can_overcharm: bool,
     /// `royalCharmState`: 1-2 White Fragment, 3 Kingsoul, 4 Void Heart.
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub royal_charm_state: i64,
     /// `salubraBlessing`.
     pub salubra_blessing: bool,
     /// `equippedCharms`: charm numbers in the order worn.
-    #[schemars(length(max = 40), inner(range(min = 1, max = 40)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 40), inner(range(min = 1, max = 40)))
+    )]
     pub equipped_order: Vec<i64>,
     /// All 40 charms.
-    #[schemars(length(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 40)))]
     pub list: Vec<Charm>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Charm {
     /// The game's charm number.
-    #[schemars(range(min = 1, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 40)))]
     pub number: u8,
     /// The charm's current form.
-    #[schemars(extend("enum" = tables::CHARM_FORMS.as_slice()))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = tables::CHARM_FORMS.as_slice())))]
     pub id: &'static str,
     /// `gotCharm_<N>`.
     pub owned: bool,
     /// `equippedCharm_<N>`.
     pub equipped: bool,
     /// `charmCost_<N>` in notches.
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub cost: i64,
     /// `newCharm_<N>`: not looked at in the inventory yet.
     pub new: bool,
@@ -507,28 +532,30 @@ pub struct Charm {
     pub broken: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bosses {
     /// Bosses beaten, by their own flags.
-    #[schemars(length(max = 37), extend("items" = {"enum": tables::BOSS_IDS.as_slice()}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 37), extend("items" = {"enum": tables::BOSS_IDS.as_slice()})))]
     pub defeated: Vec<&'static str>,
-    #[schemars(range(min = 0, max = 37))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 37)))]
     pub defeated_count: u32,
     pub dreamers: Dreamers,
-    #[schemars(length(max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 7)))]
     pub warrior_dreams: Vec<WarriorDream>,
     /// `whiteDefenderDefeats`: the fight repeats, so this keeps counting.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub white_defender_defeats: i64,
     /// `greyPrinceDefeats`: his level rises to 10, the count goes on.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub grey_prince_defeats: i64,
     /// `unchainedHollowKnight`: all three Dreamers fallen.
     pub hollow_knight_unchained: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Dreamers {
     /// `lurienDefeated`.
@@ -538,17 +565,18 @@ pub struct Dreamers {
     /// `hegemolDefeated`: Herrah.
     pub herrah: bool,
     /// `guardiansDefeated`.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub count: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WarriorDream {
-    #[schemars(extend("enum" = tables::DREAM_WARRIOR_IDS.as_slice()))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = tables::DREAM_WARRIOR_IDS.as_slice())))]
     pub id: &'static str,
     /// 0 not beaten, 1 beaten, 2 beaten and its essence taken.
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub state: i64,
     /// `<NAME>_encountered`.
     pub encountered: bool,
@@ -556,30 +584,31 @@ pub struct WarriorDream {
     pub journal: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Essence {
     /// `dreamOrbs`. Dream-nailing ordinary enemies keeps giving essence, so
     /// there is no cap; this is a sanity bound.
-    #[schemars(range(min = 0, max = 999_999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 999_999)))]
     pub essence: i64,
     /// `dreamOrbsSpent`, raw (real saves hold negative values).
-    #[schemars(range(min = -999_999, max = 999_999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -999_999, max = 999_999)))]
     pub essence_spent: i64,
     /// Seer rewards taken, in essence order.
-    #[schemars(length(max = 10), extend("items" = {"enum": tables::SEER_REWARD_IDS.as_slice()}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 10), extend("items" = {"enum": tables::SEER_REWARD_IDS.as_slice()})))]
     pub seer_rewards: Vec<&'static str>,
     /// `mothDeparted`: the Seer ascended (2,400 essence).
     pub seer_ascended: bool,
     /// `scenesEncounteredDreamPlantC`: Whispering Roots completed.
-    #[schemars(length(max = 32), inner(regex(pattern = SCENE_RE)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32), inner(regex(pattern = SCENE_RE))))]
     pub roots_completed: Vec<String>,
     /// `scenesEncounteredDreamPlant`: Whispering Roots found.
-    #[schemars(range(min = 0, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 32)))]
     pub roots_found: u32,
     /// The Dreamgate, when one is placed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = SCENE_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = SCENE_RE)))]
     pub dreamgate_scene: Option<String>,
     /// `dreamGateX`, `dreamGateY`: the Dreamgate inside its room.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -589,24 +618,26 @@ pub struct Essence {
     pub dreamgate_map_position: Option<MapPoint>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Grubs {
     /// `grubsCollected`.
-    #[schemars(range(min = 0, max = 46))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 46)))]
     pub rescued: i64,
     /// `grubRewards`: grubs the Grubfather has paid for.
-    #[schemars(range(min = 0, max = 46))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 46)))]
     pub rewards: i64,
     /// `finalGrubRewardCollected`.
     pub final_reward: bool,
     /// `scenesGrubRescued`: rooms where a grub was freed.
-    #[schemars(length(max = 64), inner(regex(pattern = SCENE_RE)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64), inner(regex(pattern = SCENE_RE))))]
     pub scenes: Vec<String>,
 }
 
 /// The three trials of the Colosseum of Fools.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Colosseum {
     pub warrior_opened: bool,
@@ -617,7 +648,8 @@ pub struct Colosseum {
     pub fool_completed: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GrimmTroupe {
     /// `nightmareLanternLit`.
@@ -625,13 +657,13 @@ pub struct GrimmTroupe {
     /// `troupeInTown`.
     pub troupe_in_town: bool,
     /// `grimmChildLevel`: 1-4 Grimmchild, 5 Carefree Melody (banished).
-    #[schemars(range(min = 0, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
     pub grimmchild_level: i64,
     /// `flamesCollected` toward the current level.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub flames_held: i64,
     /// `scenesFlameCollected`.
-    #[schemars(length(max = 32), inner(regex(pattern = SCENE_RE)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32), inner(regex(pattern = SCENE_RE))))]
     pub flame_scenes: Vec<String>,
     /// `killedGrimm`.
     pub grimm_defeated: bool,
@@ -651,7 +683,8 @@ pub struct GrimmTroupe {
     pub grimmchild_awoken: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Godhome {
     /// `godseekerUnlocked`.
@@ -660,29 +693,30 @@ pub struct Godhome {
     pub godtuner: bool,
     /// `ordealAchieved`: the Eternal Ordeal's goal reached.
     pub eternal_ordeal: bool,
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub pantheons: Vec<Pantheon>,
     /// Hall of Gods statues with any progress.
-    #[schemars(length(max = 45))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 45)))]
     pub statues: Vec<Statue>,
-    #[schemars(range(min = 0, max = 45))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 45)))]
     pub statues_attuned: u32,
-    #[schemars(range(min = 0, max = 45))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 45)))]
     pub statues_ascended: u32,
-    #[schemars(range(min = 0, max = 45))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 45)))]
     pub statues_radiant: u32,
     /// `unlockedBossScenes`: boss scenes opened in the Hall.
-    #[schemars(length(max = 64), inner(regex(pattern = LABEL_RE)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64), inner(regex(pattern = LABEL_RE))))]
     pub unlocked_boss_scenes: Vec<String>,
     /// `currentBossSequence`: the last pantheon run the game recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_run: Option<PantheonRun>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Pantheon {
-    #[schemars(extend("enum" = tables::PANTHEONS.as_slice()))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = tables::PANTHEONS.as_slice())))]
     pub id: &'static str,
     pub can_unlock: bool,
     pub unlocked: bool,
@@ -697,10 +731,11 @@ pub struct Pantheon {
     pub bound_soul: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Statue {
-    #[schemars(extend("enum" = tables::STATUE_IDS.as_slice()))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = tables::STATUE_IDS.as_slice())))]
     pub id: &'static str,
     pub seen: bool,
     pub unlocked: bool,
@@ -714,21 +749,23 @@ pub struct Statue {
     pub alt_version: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PantheonRun {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = tables::PANTHEONS.as_slice()))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = tables::PANTHEONS.as_slice())))]
     pub pantheon: Option<&'static str>,
     /// Bitmask of the bindings chosen.
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub bindings: i64,
-    #[schemars(range(min = 0, max = 360_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 360_000)))]
     pub timer_seconds: f64,
     pub knight_damaged: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct DelicateFlower {
     /// `hasXunFlower`.
@@ -736,7 +773,7 @@ pub struct DelicateFlower {
     /// `xunFlowerBroken`.
     pub broken: bool,
     /// `xunFlowerBrokeTimes`.
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub times_broken: i64,
     /// `xunFlowerGiven`: given to the Grey Mourner.
     pub given_to_grey_mourner: bool,
@@ -749,144 +786,150 @@ pub struct DelicateFlower {
     pub given_to_emilitia: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MapProgress {
     /// `hasMap`.
     pub has_map: bool,
     /// `mapAllRooms`.
     pub all_rooms: bool,
-    #[schemars(length(max = 14), extend("items" = {"enum": ["dirtmouth", "forgotten_crossroads", "greenpath", "fog_canyon", "queens_gardens", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "deepnest", "howling_cliffs", "kingdoms_edge", "resting_grounds", "ancient_basin"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 14), extend("items" = {"enum": ["dirtmouth", "forgotten_crossroads", "greenpath", "fog_canyon", "queens_gardens", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "deepnest", "howling_cliffs", "kingdoms_edge", "resting_grounds", "ancient_basin"]})))]
     pub area_maps: Vec<&'static str>,
-    #[schemars(length(max = 11), extend("items" = {"enum": ["bench", "cocoon", "whispering_root", "guardian", "black_egg", "vendor", "hot_spring", "stag_station", "tram", "warriors_grave", "grub"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 11), extend("items" = {"enum": ["bench", "cocoon", "whispering_root", "guardian", "black_egg", "vendor", "hot_spring", "stag_station", "tram", "warriors_grave", "grub"]})))]
     pub pins: Vec<&'static str>,
-    #[schemars(length(max = 20), extend("items" = {"enum": ["dirtmouth", "forgotten_crossroads", "greenpath", "fungal_wastes", "the_hive", "infected_crossroads", "city_of_tears", "crystal_peak", "queens_gardens", "fog_canyon", "deepnest", "resting_grounds", "royal_waterways", "ancient_basin", "kingdoms_edge", "white_palace", "howling_cliffs", "the_abyss", "godhome", "crystal_peak_lift"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 20), extend("items" = {"enum": ["dirtmouth", "forgotten_crossroads", "greenpath", "fungal_wastes", "the_hive", "infected_crossroads", "city_of_tears", "crystal_peak", "queens_gardens", "fog_canyon", "deepnest", "resting_grounds", "royal_waterways", "ancient_basin", "kingdoms_edge", "white_palace", "howling_cliffs", "the_abyss", "godhome", "crystal_peak_lift"]})))]
     pub areas_visited: Vec<&'static str>,
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     pub markers: Vec<Marker>,
     /// `scenesVisited`: every room entered.
-    #[schemars(length(max = 1024), inner(regex(pattern = SCENE_RE)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024), inner(regex(pattern = SCENE_RE))))]
     pub scenes_visited: Vec<String>,
     /// `scenesMapped`: rooms drawn on the map. The game seeds it with the
     /// rooms no area map covers (houses, dream rooms, cinematics).
-    #[schemars(length(max = 1024), inner(regex(pattern = SCENE_RE)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024), inner(regex(pattern = SCENE_RE))))]
     pub scenes_mapped: Vec<String>,
     /// Map completion per area map, over the rooms the game ties to it.
-    #[schemars(length(max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 14)))]
     pub areas: Vec<MapArea>,
     /// Rooms the area maps cover, all areas.
-    #[schemars(range(min = 0, max = 334))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 334)))]
     pub rooms_total: u32,
     /// Of those, the ones drawn.
-    #[schemars(range(min = 0, max = 334))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 334)))]
     pub rooms_mapped: u32,
     /// `roomsMapped` over `roomsTotal`.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub mapped_percent: f64,
     /// `scenesEncounteredBench`.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub benches_seen: u32,
     /// `scenesEncounteredCocoon`: Lifeblood cocoons seen.
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub cocoons_seen: u32,
 }
 
 /// One area map's rooms.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MapArea {
-    #[schemars(extend("enum" = ["dirtmouth", "forgotten_crossroads", "greenpath", "fog_canyon", "queens_gardens", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "deepnest", "howling_cliffs", "kingdoms_edge", "resting_grounds", "ancient_basin"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["dirtmouth", "forgotten_crossroads", "greenpath", "fog_canyon", "queens_gardens", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "deepnest", "howling_cliffs", "kingdoms_edge", "resting_grounds", "ancient_basin"])))]
     pub id: &'static str,
     /// `map<Area>`: the area's map is bought.
     pub map_owned: bool,
     /// Rooms the game ties to this map.
-    #[schemars(range(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 64)))]
     pub rooms: u32,
     /// Of those, the ones entered (`scenesVisited`).
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub rooms_visited: u32,
     /// Of those, the ones drawn (`scenesMapped`).
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub rooms_mapped: u32,
     /// `roomsMapped` over `rooms`.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub mapped_percent: f64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Marker {
-    #[schemars(extend("enum" = ["shell", "scarab", "token", "gleaming"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["shell", "scarab", "token", "gleaming"])))]
     pub id: &'static str,
     /// `hasMarker_<c>`.
     pub owned: bool,
     /// `spareMarkers_<c>`.
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub spare: i64,
     /// `placedMarkers_<c>`: markers on the map.
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub placed: u32,
     /// Where they sit on the map, in placing order.
-    #[schemars(length(max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6)))]
     pub positions: Vec<MapPoint>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Travel {
     /// Stag stations opened.
-    #[schemars(length(max = 11), extend("items" = {"enum": ["dirtmouth", "forgotten_crossroads", "greenpath", "queens_station", "queens_gardens", "city_storerooms", "kings_station", "resting_grounds", "distant_village", "hidden_station", "stag_nest"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 11), extend("items" = {"enum": ["dirtmouth", "forgotten_crossroads", "greenpath", "queens_station", "queens_gardens", "city_storerooms", "kings_station", "resting_grounds", "distant_village", "hidden_station", "stag_nest"]})))]
     pub stations: Vec<&'static str>,
     /// `stationsOpened`, the game's counter.
-    #[schemars(range(min = 0, max = 11))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 11)))]
     pub stations_opened: i64,
     /// `stagPosition`: the station the stag waits at, -1 before the first.
-    #[schemars(range(min = -1, max = 20))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 20)))]
     pub stag_position: i64,
     /// `openedTramLower`: the Deepnest-Basin line.
     pub tram_lower_opened: bool,
     /// `openedTramRestingGrounds`: the Crossroads-Resting Grounds line.
     pub tram_upper_opened: bool,
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub tram_lower_position: i64,
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub tram_upper_position: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Journal {
     /// `hasJournal`.
     pub has_journal: bool,
     /// `journalEntriesCompleted` as the game last counted it.
-    #[schemars(range(min = 0, max = 164))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 164)))]
     pub entries_completed: i64,
     /// `journalNotesCompleted`.
-    #[schemars(range(min = 0, max = 164))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 164)))]
     pub notes_completed: i64,
     /// `journalEntriesTotal`: 146 plus the entries that only show once met.
-    #[schemars(range(min = 0, max = 164))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 164)))]
     pub entries_total: i64,
     /// Entries with any progress.
-    #[schemars(length(max = 169))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 169)))]
     pub entries: Vec<JournalEntry>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct JournalEntry {
-    #[schemars(extend("enum" = tables::JOURNAL_IDS.as_slice()))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = tables::JOURNAL_IDS.as_slice())))]
     pub id: &'static str,
     /// `killed<X>`: the entry is unlocked.
     pub killed: bool,
     /// Kills the Hunter's notes take: the value the game starts `kills<X>` at.
-    #[schemars(range(min = 0, max = 45))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 45)))]
     pub kills_required: i64,
     /// Kills counted so far; the count stops at `killsRequired`.
-    #[schemars(range(min = 0, max = 45))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 45)))]
     pub kills: i64,
     /// `kills<X>`: kills still needed for the Hunter's notes.
-    #[schemars(range(min = 0, max = 45))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 45)))]
     pub kills_left: i64,
     /// Unlocked with no kills left.
     pub notes: bool,
@@ -894,132 +937,144 @@ pub struct JournalEntry {
     pub new: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collectibles {
-    #[schemars(length(max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 15)))]
     pub kinds: Vec<KindCount>,
     /// Every collectible taken, from the catalogue.
-    #[schemars(length(max = 202), extend("items" = {"enum": tables::COLLECTIBLE_IDS.as_slice()}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 202), extend("items" = {"enum": tables::COLLECTIBLE_IDS.as_slice()})))]
     pub found: Vec<&'static str>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct KindCount {
-    #[schemars(extend("enum" = ["grub", "mask_shard", "vessel_fragment", "pale_ore", "charm_notch", "simple_key", "rancid_egg", "wanderers_journal", "hallownest_seal", "kings_idol", "arcane_egg", "whispering_root", "grimmkin_flame", "map", "stag"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["grub", "mask_shard", "vessel_fragment", "pale_ore", "charm_notch", "simple_key", "rancid_egg", "wanderers_journal", "hallownest_seal", "kings_idol", "arcane_egg", "whispering_root", "grimmkin_flame", "map", "stag"])))]
     pub kind: &'static str,
-    #[schemars(range(min = 0, max = 46))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 46)))]
     pub found: u32,
-    #[schemars(range(min = 1, max = 46))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 46)))]
     pub total: u32,
 }
 
 /// `sceneData`: the state of objects room by room.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SceneSummary {
     /// Rooms with any stored object.
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub rooms: u32,
     /// `persistentBoolItems`: walls, levers, items and one-off enemies.
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub objects: u32,
     /// Of those, the ones broken, pulled or taken.
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub objects_activated: u32,
     /// `persistentIntItems`.
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub counters: u32,
     /// `geoRocks` seen.
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub geo_rocks: u32,
     /// Geo rocks with no hits left.
-    #[schemars(range(min = 0, max = 50_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50_000)))]
     pub geo_rocks_broken: u32,
 }
 
 /// Every other `playerData` field that is not at its zero value, by its
 /// PlayerData name: NPC conversations, doors, levers, walls and the like.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct OtherFields {
     /// Booleans that are true.
-    #[schemars(length(max = 2000), inner(regex(pattern = KEY_RE)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 2000), inner(regex(pattern = KEY_RE))))]
     pub flags: Vec<String>,
     /// Integers that are not 0.
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub ints: Vec<NamedInt>,
     /// Decimals that are not 0.
-    #[schemars(length(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 200)))]
     pub floats: Vec<NamedFloat>,
     /// Strings that are not empty.
-    #[schemars(length(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 200)))]
     pub strings: Vec<NamedText>,
     /// Lists and objects the typed sections do not read, with their size.
-    #[schemars(length(max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 200)))]
     pub lists: Vec<NamedCount>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub struct NamedInt {
-    #[schemars(regex(pattern = KEY_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = KEY_RE)))]
     pub id: String,
-    #[schemars(range(min = -2_147_483_648i64, max = 2_147_483_647i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648i64, max = 2_147_483_647i64)))]
     pub value: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub struct NamedFloat {
-    #[schemars(regex(pattern = KEY_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = KEY_RE)))]
     pub id: String,
-    #[schemars(range(min = -1.0e9, max = 1.0e9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1.0e9, max = 1.0e9)))]
     pub value: f64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub struct NamedText {
-    #[schemars(regex(pattern = KEY_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = KEY_RE)))]
     pub id: String,
-    #[schemars(regex(pattern = LABEL_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = LABEL_RE)))]
     pub value: String,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub struct NamedCount {
-    #[schemars(regex(pattern = KEY_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = KEY_RE)))]
     pub id: String,
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub items: u32,
 }
 
 /// One `user<N>_<version>.dat` copy.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Backup {
-    #[schemars(range(min = 1, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 4)))]
     pub slot: u8,
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// The version in the file name.
-    #[schemars(regex(pattern = VERSION_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = VERSION_RE)))]
     pub file_version: String,
     /// False when the file did not decode.
     pub readable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = VERSION_RE))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = VERSION_RE)))]
     pub version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 36_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 36_000_000)))]
     pub play_time_seconds: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 112))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 112)))]
     pub completion_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub permadeath_mode: Option<i64>,
     /// The Modding API wrote this copy.
     pub modding_api: bool,
@@ -1028,54 +1083,63 @@ pub struct Backup {
 }
 
 /// `shared.dat`: settings and unlocks shared by every slot.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Shared {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     pub encrypted: bool,
     pub trailer_valid: bool,
     pub padding_valid: bool,
     /// Achievements the game recorded as unlocked.
-    #[schemars(length(max = 63), extend("items" = {"enum": tables::ACHIEVEMENTS.as_slice()}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 63), extend("items" = {"enum": tables::ACHIEVEMENTS.as_slice()})))]
     pub achievements: Vec<&'static str>,
     /// `menuStyle`: the title screen style picked.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub menu_style: Option<i64>,
     /// `steelSoulMenu`: Steel Soul offered on the new game menu.
     pub steel_soul_unlocked: bool,
     /// `RecBossRushMode`: Godseeker mode offered on the new game menu.
     pub godseeker_mode_unlocked: bool,
     /// Other keys, raw.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub other: Vec<NamedText>,
 }
 
 /// One Steam emulator file.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorFile {
-    #[schemars(extend("enum" = ["gse_achievements", "codex_achievements", "rune_achievements"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["gse_achievements", "codex_achievements", "rune_achievements"])))]
     pub kind: &'static str,
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// Achievements marked earned.
-    #[schemars(length(max = 63))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 63)))]
     pub achievements: Vec<EmulatorAchievement>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAchievement {
-    #[schemars(extend("enum" = tables::ACHIEVEMENTS.as_slice()))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = tables::ACHIEVEMENTS.as_slice())))]
     pub id: &'static str,
     /// Unix seconds of the unlock, when recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000i64))
+    )]
     pub unlocked_at: Option<i64>,
 }
 

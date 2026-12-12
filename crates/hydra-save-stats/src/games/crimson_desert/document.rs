@@ -1,6 +1,7 @@
 //! The Crimson Desert document. Bounds come from the corpus (40 real
 //! snapshots) with headroom; see the module comment in `mod.rs`.
 
+#[cfg(feature = "schemas")]
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -41,11 +42,12 @@ pub const MAX_BLOCKS_READ: usize = 5;
 /// saves so far).
 pub const MAX_DAMAGED_ROWS: u32 = 10_000;
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// Every save slot of the snapshot, newest first.
-    #[schemars(length(min = 1, max = MAX_SLOTS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_SLOTS)))]
     pub slots: Vec<SlotInfo>,
     /// The newest slot's `save.save` that passed every check. Absent when no
     /// save of the snapshot did.
@@ -63,7 +65,8 @@ pub struct Document {
 }
 
 /// `EnumSelectGameDifficultyOption` `_select`: `Easy`, `Normal` or `Hard`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
     Easy,
@@ -71,7 +74,8 @@ pub enum Difficulty {
     Hard,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SlotKind {
     /// `slot0` to `slot99`: the game's autosaves.
@@ -80,21 +84,22 @@ pub enum SlotKind {
     Manual,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SlotInfo {
     /// Which save folder (one per Steam account) of the snapshot the slot is
     /// in, counted from 0 in snapshot order. The account id is never output.
-    #[schemars(range(max = MAX_ACCOUNTS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ACCOUNTS)))]
     pub account: u32,
     /// The number in the slot folder's name (`slot<n>`).
-    #[schemars(range(max = MAX_SLOT))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SLOT)))]
     pub slot: u32,
     pub kind: SlotKind,
     /// `lobby.save` `_generatedTime`: when the game wrote the slot, as the
     /// player's local clock read, in Unix-style seconds with no time zone.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = MIN_SAVED_AT, max = MAX_SAVED_AT))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = MIN_SAVED_AT, max = MAX_SAVED_AT)))]
     pub saved_at_local: Option<i64>,
     /// The slot has a `save.save`.
     pub has_save: bool,
@@ -108,7 +113,8 @@ pub struct SlotInfo {
     pub lobby_failure: Option<Failure>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     /// No `SAVE` header, a header field out of range, or bytes past the
@@ -129,25 +135,29 @@ pub enum Failure {
     Skipped,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Save {
-    #[schemars(range(max = MAX_ACCOUNTS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ACCOUNTS)))]
     pub account: u32,
-    #[schemars(range(max = MAX_SLOT))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SLOT)))]
     pub slot: u32,
     pub kind: SlotKind,
     /// `InventoryItemContentsSaveData._savedGameVersion` as
     /// `major.minor.patch` (`2.06.01`). Saves from game versions before 1.08
     /// do not carry it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[0-9]{1,3}\.[0-9]{2}\.[0-9]{2}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[0-9]{1,3}\.[0-9]{2}\.[0-9]{2}$"))
+    )]
     pub game_version: Option<String>,
     pub story: Story,
     pub money: Money,
     pub skills: Skills,
     /// `KnowledgeSaveData._list`: knowledge entries learned.
-    #[schemars(range(max = MAX_KNOWLEDGE))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_KNOWLEDGE)))]
     pub knowledge: u32,
     /// Whole in-game days since the world clock started:
     /// `TransformSaveData` `_fieldTimeRaw` of the field the player is in,
@@ -155,12 +165,13 @@ pub struct Save {
     /// (`MercenaryClanSaveData._currentFarmUpdateDay`) on every real save.
     /// The world clock, not play time.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_WORLD_DAYS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_WORLD_DAYS)))]
     pub world_days: Option<u32>,
     pub integrity: Integrity,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Story {
     /// The furthest chapter the story has opened: the highest chapter with
@@ -171,21 +182,22 @@ pub struct Story {
     pub chapter: Chapter,
     /// Main story quests completed (state 5, or 6), out of `questsTotal`. Each
     /// holds several of the game's on-screen story missions (168 in all).
-    #[schemars(range(max = MAIN_QUEST_COUNT))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAIN_QUEST_COUNT)))]
     pub quests_completed: u32,
-    #[schemars(range(min = MAIN_QUEST_COUNT, max = MAIN_QUEST_COUNT))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = MAIN_QUEST_COUNT, max = MAIN_QUEST_COUNT)))]
     pub quests_total: u32,
     /// The epilogue's quest ("Journey's End") is completed.
     pub finished: bool,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Chapter {
     /// 0 is the prologue, 1 to 12 the chapters, 13 the epilogue.
-    #[schemars(range(max = LAST_CHAPTER))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = LAST_CHAPTER)))]
     pub number: u8,
-    #[schemars(regex(pattern = r"^[A-Za-z' ]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[A-Za-z' ]{1,32}$")))]
     pub title: &'static str,
 }
 
@@ -193,74 +205,78 @@ pub struct Chapter {
 /// item 1 (`Money_Copper`). The unit comes from the bank's own ledger
 /// (`_currentDefaultMoneyCount`), which counts the banked coins plus
 /// 50,000 per gold bar, and a gold bar is worth 500 silver.
-#[derive(Debug, Clone, Copy, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Money {
     /// In the inventory (bag 2).
-    #[schemars(range(max = MAX_COPPER))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COPPER)))]
     pub carried_copper: u64,
     /// In the bank (bag 10).
-    #[schemars(range(max = MAX_COPPER))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COPPER)))]
     pub banked_copper: u64,
     /// In personal storage (bag 8).
-    #[schemars(range(max = MAX_COPPER))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COPPER)))]
     pub stored_copper: u64,
     /// Gold bars (item 53) in any bag; real saves keep them in the bank.
-    #[schemars(range(max = MAX_GOLD_BARS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_GOLD_BARS)))]
     pub gold_bars: u64,
 }
 
 /// Abyss Artifacts spent on skills, from `KnowledgeSaveData`.
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Skills {
     /// `_skillPointSaveDataList[]._elapsedSkillPoint` (game 2.00 up): skill
     /// points earned, the same for every character. Each character's spent
     /// plus unspent points add up to it on every real save.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_SKILL_POINTS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SKILL_POINTS)))]
     pub points_earned: Option<u32>,
     /// One entry per character with skills or points.
-    #[schemars(length(max = MAX_CHARACTERS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_CHARACTERS)))]
     pub characters: Vec<CharacterSkills>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CharacterSkills {
     /// `_skillPointOwnerType`: 0 is Kliff (saves before 2.00 have only his
     /// skills, and 2.00 files them under 0); 1 and 2 are the other two
     /// playable characters, which one is which not known.
-    #[schemars(range(max = MAX_OWNER))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_OWNER)))]
     pub owner: u8,
     /// Skill nodes learned (`_skillLearnSaveDataList` rows).
-    #[schemars(range(max = MAX_SKILL_NODES))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SKILL_NODES)))]
     pub nodes: u32,
     /// Points spent on them (sum of `_usedArtifactCount`).
-    #[schemars(range(max = MAX_POINTS_SPENT))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_POINTS_SPENT)))]
     pub points_spent: u64,
     /// `_currentSkillPoint` (game 2.00 up): points not spent yet.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = MAX_SKILL_POINTS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SKILL_POINTS)))]
     pub points_unspent: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// Container version (2 on every real save).
-    #[schemars(range(min = VERSION_1, max = VERSION_2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = VERSION_1, max = VERSION_2)))]
     pub container_version: u16,
     /// Blocks in the body's block table.
-    #[schemars(range(max = MAX_BLOCKS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BLOCKS)))]
     pub blocks: u32,
     /// Blocks decoded field by field: the five the document reads, when the
     /// save has them (early saves lack some).
-    #[schemars(range(max = MAX_BLOCKS_READ))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BLOCKS_READ)))]
     pub blocks_read: u32,
     /// Mission rows the game wrote without their array markers, read up to
     /// their first variable-size field (see `reflect.rs`). None on real
     /// saves so far.
-    #[schemars(range(max = MAX_DAMAGED_ROWS))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_DAMAGED_ROWS)))]
     pub damaged_rows: u32,
 }

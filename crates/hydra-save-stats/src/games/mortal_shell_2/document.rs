@@ -88,17 +88,19 @@ pub const MAX_OBJECTS: u32 = 65_536;
 pub const MAX_UNKNOWN_VALUES: u32 = 1_000_000;
 
 /// A tag or class with its English name.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Named {
-    #[schemars(regex(pattern = ID))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = ID)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TEXT_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TEXT_CHARS)))]
     pub name: Option<&'static str>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One entry per save slot and folder: `WorldState_<n>.sav`, or the
@@ -107,30 +109,34 @@ pub struct Document {
     /// unreadable. Demo slots (`Demo_WorldState_<n>.sav`) are entries of
     /// their own. The game has 3 slots; a snapshot can hold the save folder
     /// root and a Steam id folder.
-    #[schemars(length(min = 1, max = MAX_SLOTS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_SLOTS)))]
     pub slots: Vec<Slot>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// Relative path, with a Steam id folder written as `<id>`.
-    #[schemars(length(min = 1, max = MAX_PATH_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_PATH_CHARS)))]
     pub file: String,
     /// The `n` of `WorldState_<n>.sav`. The game has slots 0 to 2; sanity
     /// bound 99.
-    #[schemars(range(min = 0, max = MAX_FILE_INDEX))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_FILE_INDEX)))]
     pub slot_index: u32,
     /// From the demo (`Demo_` file name prefix).
     pub demo: bool,
     /// Which file the slot was read from: `main` (`WorldState_<n>.sav`),
     /// `last_good` (`SpartaLastGood_<n>.sav`), `last_good_bak` (its `.bak`
     /// copy) or `backup` (`WorldState_Backup_<n>_<k>.sav`).
-    #[schemars(regex(pattern = r"^(main|last_good|last_good_bak|backup)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(main|last_good|last_good_bak|backup)$"))
+    )]
     pub source: &'static str,
     /// The `k` of `WorldState_Backup_<n>_<k>.sav`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = MAX_FILE_INDEX))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_FILE_INDEX)))]
     pub backup_index: Option<u32>,
     pub build: Build,
     /// The player save object (`BP_SpartaPlayerSaveObject`). Absent when the
@@ -144,46 +150,51 @@ pub struct Slot {
     pub integrity: Integrity,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Build {
     /// Unreal Engine version from the GVAS header (`5.6.1`).
-    #[schemars(regex(pattern = r"^\d{1,5}\.\d{1,5}\.\d{1,5}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^\d{1,5}\.\d{1,5}\.\d{1,5}$"))
+    )]
     pub engine: String,
     /// Build branch from the header (`++Sparta-Depot+Main+CL<n>+<n>`), cut
     /// to 64 characters.
-    #[schemars(length(max = MAX_BRANCH_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_BRANCH_CHARS)))]
     pub branch: String,
     /// `SaveGameFileVersion` (3 for UE5).
-    #[schemars(range(min = 0, max = MAX_SAVE_GAME_VERSION))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_SAVE_GAME_VERSION)))]
     pub save_game_version: u32,
     /// UE4 object version (522 for UE5 builds).
-    #[schemars(range(min = 0, max = MAX_UE4_VERSION))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_UE4_VERSION)))]
     pub ue4_version: u32,
     /// UE5 object version (1017 for 5.6). Absent in UE4-style headers.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = MIN_UE5_VERSION, max = MAX_UE5_VERSION))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = MIN_UE5_VERSION, max = MAX_UE5_VERSION)))]
     pub ue5_version: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     /// `TotalDeaths`. Sanity bound.
-    #[schemars(range(min = 0, max = MAX_DEATHS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_DEATHS)))]
     pub deaths: u32,
     /// `TotalPlayTimeSeconds`, whole seconds. On the corpus it never goes
     /// down from one copy of a slot to a newer one, and never grows faster
     /// than the time between their saves. Absent for a demo slot: the demo
     /// does not keep it. Sanity bound 100,000 hours.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = MAX_PLAY_SECONDS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_PLAY_SECONDS)))]
     pub play_time_seconds: Option<u64>,
     /// `NewGamePlus`: the New Game+ cycle, 0 on a first run. Real saves have
     /// 0 and 1, and 1 only with all ten boss achievements. Absent for a demo
     /// slot. Sanity bound.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = MAX_NEW_GAME_PLUS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_NEW_GAME_PLUS)))]
     pub new_game_plus: Option<u32>,
     /// `CurrentLevel` of the progression component's save object
     /// (`BPSO_Progression`): the level its skill points come from (the
@@ -191,7 +202,7 @@ pub struct Player {
     /// down across copies of a slot. Absent when the file has no such
     /// object. Sanity bound.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = MAX_LEVEL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_LEVEL)))]
     pub level: Option<u32>,
     pub achievements: Achievements,
     /// Absent when `slayerSealLockout` is set: no achievement is earned
@@ -206,7 +217,7 @@ pub struct Player {
     pub unlocks: Unlocks,
     /// `WeaponStats[tag].PermanentStats["UpgradeStat.Weapon.Level"]`: the
     /// Tarforge level of every weapon and sidearm the save has stats for.
-    #[schemars(length(max = MAX_WEAPON_LEVELS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_WEAPON_LEVELS)))]
     pub weapon_levels: Vec<WeaponLevel>,
     pub beacons: Beacons,
     pub lute_tracks: LuteTracks,
@@ -219,31 +230,33 @@ pub struct Player {
 /// record does not hold; see `Achievements`). On the corpus it never goes
 /// down from one copy of a slot to a newer one, except where New Game+
 /// starts, which starts it over. A demo slot counts the demo's ova.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Ova {
     /// Never above `total`; real saves reach it.
-    #[schemars(range(min = 0, max = tables::OVA_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = tables::OVA_TOTAL)))]
     pub count: u32,
     /// 196.
-    #[schemars(range(min = tables::OVA_TOTAL, max = tables::OVA_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = tables::OVA_TOTAL, max = tables::OVA_TOTAL)))]
     pub total: u32,
 }
 
 /// `DropItems` keys of the map piece items: the map pieces held. They are
 /// kept through New Game+ and never go down across copies on the corpus.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MapPieces {
     /// Item classes (`ID_MapPiece_City_1_C` ... `_City_6_C`,
     /// `ID_MapPiece_Forest_1_C` ... `_Forest_5_C`), in that order.
-    #[schemars(length(max = tables::MAP_PIECES_TOTAL))]
-    #[schemars(inner(regex(pattern = ID)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = tables::MAP_PIECES_TOTAL)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(regex(pattern = ID))))]
     pub held: Vec<&'static str>,
-    #[schemars(range(min = 0, max = tables::MAP_PIECES_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = tables::MAP_PIECES_TOTAL)))]
     pub count: u32,
     /// 11.
-    #[schemars(range(min = tables::MAP_PIECES_TOTAL, max = tables::MAP_PIECES_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = tables::MAP_PIECES_TOTAL, max = tables::MAP_PIECES_TOTAL)))]
     pub total: u32,
 }
 
@@ -254,37 +267,40 @@ pub struct MapPieces {
 /// that hold a whole collection (all 196 ova, the 11 map pieces, the five
 /// lute tracks, every shell, weapon or sidearm) never have them. `count` can
 /// therefore be below what the platform shows.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievements {
     /// Three-digit ids whose value is true, sorted. The game's are `001` to
     /// `054` without `030` (demo saves also have `055`). Kept through New
     /// Game+.
-    #[schemars(length(max = MAX_EARNED))]
-    #[schemars(inner(regex(pattern = r"^\d{3}$")))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_EARNED)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(regex(pattern = r"^\d{3}$"))))]
     pub earned: Vec<String>,
     /// Earned ids from `001` to `054` other than `030`; never above `total`.
-    #[schemars(range(min = 0, max = tables::ACHIEVEMENTS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = tables::ACHIEVEMENTS_TOTAL)))]
     pub count: u32,
     /// 53: Steam's list for the game has the same 53 ids.
-    #[schemars(range(min = tables::ACHIEVEMENTS_TOTAL, max = tables::ACHIEVEMENTS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = tables::ACHIEVEMENTS_TOTAL, max = tables::ACHIEVEMENTS_TOTAL)))]
     pub total: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Bosses {
     /// Boss achievements (`020` to `029`, one per boss, the tenth is the
     /// final boss) earned. The save has no boss tally of its own: no real
     /// save holds `TotalBossesDefeated`.
-    #[schemars(range(min = 0, max = tables::BOSSES_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = tables::BOSSES_TOTAL)))]
     pub defeated: u32,
     /// 10.
-    #[schemars(range(min = tables::BOSSES_TOTAL, max = tables::BOSSES_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = tables::BOSSES_TOTAL, max = tables::BOSSES_TOTAL)))]
     pub total: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Unlocks {
     /// `CharacterId.Player.Shell.*` keys.
@@ -294,178 +310,187 @@ pub struct Unlocks {
     /// Sidearm `Weapon.*` keys.
     pub sidearms: UnlockGroup,
     /// `Weapon.Seal.*` keys (`Weapon.Seal.Default`, `Weapon.Seal.Slayer`...).
-    #[schemars(length(max = MAX_SEALS))]
-    #[schemars(inner(regex(pattern = ID)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_SEALS)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(regex(pattern = ID))))]
     pub seals: Vec<String>,
     /// Every other key whose flag is true (unknown `Weapon.*` tags included).
-    #[schemars(length(max = MAX_OTHER_UNLOCKS))]
-    #[schemars(inner(regex(pattern = ID)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_OTHER_UNLOCKS)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(regex(pattern = ID))))]
     pub other: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct UnlockGroup {
     /// In save order. Only the tags the achievement counts have a name.
-    #[schemars(length(max = MAX_GROUP_UNLOCKS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_GROUP_UNLOCKS)))]
     pub unlocked: Vec<Named>,
     /// Unlocked tags the achievement counts; never above `total`.
-    #[schemars(range(min = 0, max = tables::UNLOCK_GROUP_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = tables::UNLOCK_GROUP_TOTAL)))]
     pub count: u32,
     /// 8.
-    #[schemars(range(min = tables::UNLOCK_GROUP_TOTAL, max = tables::UNLOCK_GROUP_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = tables::UNLOCK_GROUP_TOTAL, max = tables::UNLOCK_GROUP_TOTAL)))]
     pub total: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WeaponLevel {
     /// The weapon tag (`Weapon.MartyrsBlade`).
-    #[schemars(regex(pattern = ID))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = ID)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TEXT_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TEXT_CHARS)))]
     pub name: Option<&'static str>,
     /// `weapon` or `sidearm`; absent for a tag the table does not know.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^(weapon|sidearm)$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^(weapon|sidearm)$")))]
     pub kind: Option<&'static str>,
     /// Tarforge level, 0 when the stat is absent. Real saves go up to 21;
     /// sanity bound 99.
-    #[schemars(range(min = 0, max = MAX_WEAPON_LEVEL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_WEAPON_LEVEL)))]
     pub level: u32,
     /// Its `EquipmentUnlockState` flag is true.
     pub unlocked: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Beacons {
     /// `CleansedLandingAreas`: landing area names (`LandingArea_...`,
     /// `LZ_...`), in save order. Always among `reached` on real saves. Both
     /// lists start over in New Game+.
-    #[schemars(length(max = MAX_BEACONS))]
-    #[schemars(inner(regex(pattern = ID)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_BEACONS)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(regex(pattern = ID))))]
     pub cleansed: Vec<String>,
     /// Never above 256 (the list's cap). Real saves have up to 60, so this
     /// is not the "every beacon" achievement's count (46).
-    #[schemars(range(min = 0, max = MAX_BEACONS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_BEACONS)))]
     pub cleansed_count: u32,
     /// `UnlockedLandingAreas`: landing areas reached.
-    #[schemars(length(max = MAX_BEACONS))]
-    #[schemars(inner(regex(pattern = ID)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_BEACONS)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(regex(pattern = ID))))]
     pub reached: Vec<String>,
-    #[schemars(range(min = 0, max = MAX_BEACONS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_BEACONS)))]
     pub reached_count: u32,
     /// `CurrentSpawnLocation`: where the player respawns, as the key of its
     /// text in the game's landing area or location string table.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TEXT_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TEXT_CHARS)))]
     pub current_spawn: Option<String>,
 }
 
 /// `PlayedLuteTracks`: a map of track to played.
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LuteTracks {
     /// Keys whose value is true, as the save writes them (`0` to `4`).
-    #[schemars(length(max = MAX_LUTE_TRACKS))]
-    #[schemars(inner(length(min = 1, max = MAX_TEXT_CHARS)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_LUTE_TRACKS)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(length(min = 1, max = MAX_TEXT_CHARS))))]
     pub played: Vec<String>,
-    #[schemars(range(min = 0, max = MAX_LUTE_TRACKS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_LUTE_TRACKS)))]
     pub count: u32,
     /// 5.
-    #[schemars(range(min = tables::LUTE_TRACKS_TOTAL, max = tables::LUTE_TRACKS_TOTAL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = tables::LUTE_TRACKS_TOTAL, max = tables::LUTE_TRACKS_TOTAL)))]
     pub total: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Tarstones {
     /// `TarstoneLevels`: a stone is owned when it is a key there.
-    #[schemars(length(max = MAX_TARSTONES))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TARSTONES)))]
     pub owned: Vec<Tarstone>,
     /// Owned stones. Real saves have up to 69.
-    #[schemars(range(min = 0, max = MAX_TARSTONES))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_TARSTONES)))]
     pub count: u32,
     /// 73, what the "every tarstone" achievement asks for.
-    #[schemars(range(min = tables::TARSTONES_FOR_ACHIEVEMENT, max = tables::TARSTONES_FOR_ACHIEVEMENT))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = tables::TARSTONES_FOR_ACHIEVEMENT, max = tables::TARSTONES_FOR_ACHIEVEMENT)))]
     pub total_for_achievement: u32,
     /// `TarstoneBuilds`: the stones socketed in each weapon, shell
     /// (`CharacterId.Player.Shell.*`) and dark form, one entry per key the
     /// save has, empty builds included.
-    #[schemars(length(max = MAX_BUILDS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_BUILDS)))]
     pub builds: Vec<TarstoneBuild>,
     /// `TarstoneSupportBuild`: the support sockets.
-    #[schemars(length(max = MAX_SUPPORT_SOCKETS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_SUPPORT_SOCKETS)))]
     pub support: Vec<Socket>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Tarstone {
     /// Item class (`ID_Melee_InflictBleed_C`). Stones added by updates have
     /// no name or group.
-    #[schemars(regex(pattern = ID))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = ID)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TEXT_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TEXT_CHARS)))]
     pub name: Option<&'static str>,
     /// `melee_combat`, `melee_infusion`, `melee_ability`, `sidearm_combat`,
     /// `sidearm_infusion`, `sidearm_ability`, `support` or `fragile`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z_]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{1,32}$")))]
     pub group: Option<&'static str>,
     /// The level the game shows: stored `Level` (0 to `TarstoneMaxLevel`,
     /// which is 2) plus one. Sanity bound 10.
-    #[schemars(range(min = 1, max = MAX_TARSTONE_LEVEL))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_TARSTONE_LEVEL)))]
     pub level: u32,
     /// `exp`, tempering experience. Sanity bound.
-    #[schemars(range(min = 0, max = MAX_TARSTONE_EXP))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_TARSTONE_EXP)))]
     pub exp: u32,
     /// `Durability`, when the save has it. Sanity bound.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = MAX_TARSTONE_COUNTER))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_TARSTONE_COUNTER)))]
     pub durability: Option<u32>,
     /// `Stacks`, when the save has it. Sanity bound.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = MAX_TARSTONE_COUNTER))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_TARSTONE_COUNTER)))]
     pub stacks: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TarstoneBuild {
     pub weapon: Named,
     /// Filled sockets only.
-    #[schemars(length(max = MAX_BUILD_SOCKETS))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_BUILD_SOCKETS)))]
     pub sockets: Vec<Socket>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Socket {
     /// Socket position, from 0. Real builds have up to 3 sockets, the
     /// support build 4.
-    #[schemars(range(min = 0, max = MAX_SOCKET_SLOT))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_SOCKET_SLOT)))]
     pub slot: u32,
     pub stone: Named,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// The whole file read: the save object, every save object after it and
     /// the trailer, to the last byte.
     pub complete: bool,
     /// Save objects read. Real files have up to about 5,600.
-    #[schemars(range(min = 0, max = MAX_OBJECTS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_OBJECTS)))]
     pub objects: u32,
     /// Values the GVAS reader could not decode and skipped. 0 on every real
     /// file.
-    #[schemars(range(min = 0, max = MAX_UNKNOWN_VALUES))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_UNKNOWN_VALUES)))]
     pub unknown_values: u32,
     /// Bytes left where the reading stopped; 0 when `complete`.
-    #[schemars(range(min = 0, max = crate::source::MAX_READ_BYTES))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = crate::source::MAX_READ_BYTES)))]
     pub trailing_bytes: u64,
 }

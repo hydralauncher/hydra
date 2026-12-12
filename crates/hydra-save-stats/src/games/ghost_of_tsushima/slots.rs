@@ -18,22 +18,23 @@ const MAX_GRID_CELLS: usize = 1 << 20;
 const XP_ENTRY: &[u8] = b"\x02\x00\x00\x00Xp";
 const MAX_COUNTERS: u32 = 64;
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerState {
     /// Index of the slot that carries the run (0-based).
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub slot_index: u32,
-    #[schemars(range(min = 1, max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8)))]
     pub slot_count: u32,
     /// Script variables in the slot's store (quest blackboard; names are hashed).
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub script_variables: u32,
     /// `BOK_*` ids held by script variables (challenge-like objectives such as
     /// `BOK_KillWithBrutalStance`); meaning not confirmed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(min = 1, max = 64))]
-    #[schemars(inner(length(min = 1, max = 256)))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
+    #[cfg_attr(feature = "schemas", schemars(inner(length(min = 1, max = 256))))]
     pub bok_ids: Vec<String>,
     pub fog: Fog,
     /// The four region flags in save order (izuhara, toyotama, kamiagata, iki).
@@ -41,25 +42,27 @@ pub struct PlayerState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region_flags: Option<RegionFlags>,
     /// Entries in the trader stock list (traders by region and hub).
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub trader_stock_entries: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub counters: Option<Counters>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Fog {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"columns": {"type": "integer", "const": 80}, "rows": {"type": "integer", "const": 320}, "cellSize": {"type": "integer", "const": 5000}, "cells": {"type": "integer", "const": 25600}, "revealedCells": {"type": "integer", "maximum": 25600}, "clearedCells": {"type": "integer", "maximum": 25600}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"columns": {"type": "integer", "const": 80}, "rows": {"type": "integer", "const": 320}, "cellSize": {"type": "integer", "const": 5000}, "cells": {"type": "integer", "const": 25600}, "revealedCells": {"type": "integer", "maximum": 25600}, "clearedCells": {"type": "integer", "maximum": 25600}}}])))]
     pub tsushima: Option<FogGrid>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"columns": {"type": "integer", "const": 80}, "rows": {"type": "integer", "const": 80}, "cellSize": {"type": "integer", "const": 5000}, "cells": {"type": "integer", "const": 6400}, "revealedCells": {"type": "integer", "maximum": 6400}, "clearedCells": {"type": "integer", "maximum": 6400}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"columns": {"type": "integer", "const": 80}, "rows": {"type": "integer", "const": 80}, "cellSize": {"type": "integer", "const": 5000}, "cells": {"type": "integer", "const": 6400}, "revealedCells": {"type": "integer", "maximum": 6400}, "clearedCells": {"type": "integer", "maximum": 6400}}}])))]
     pub iki: Option<FogGrid>,
 }
 
 /// One fog-of-war grid: one byte per cell, 255 = hidden, 0 = fully revealed.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FogGrid {
     pub columns: u32,
@@ -73,11 +76,12 @@ pub struct FogGrid {
     pub cleared_cells: u32,
     /// `revealedCells / cells`, 0-100 with two decimals. The grid includes sea
     /// cells that never reveal, so 100 is out of reach.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub revealed_percent: f64,
 }
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RegionFlags {
     pub izuhara: bool,
@@ -87,7 +91,8 @@ pub struct RegionFlags {
 }
 
 /// One progression counter: the game stores three `u32` per name.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Tally {
     /// Third value: the balance the game shows (total legend XP, points left to
@@ -101,76 +106,78 @@ pub struct Tally {
 }
 
 /// The counters block by the game's own names.
-#[derive(Debug, Clone, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Counters {
     /// Legend XP earned on Tsushima (`Xp`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000000}, "spent": {"type": "integer", "maximum": 10000000}, "aux": {"type": "integer", "maximum": 10000000}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000000}, "spent": {"type": "integer", "maximum": 10000000}, "aux": {"type": "integer", "maximum": 10000000}}}])))]
     pub xp: Option<Tally>,
     /// Legend XP earned on Iki Island (`XpIki`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000000}, "spent": {"type": "integer", "maximum": 10000000}, "aux": {"type": "integer", "maximum": 10000000}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000000}, "spent": {"type": "integer", "maximum": 10000000}, "aux": {"type": "integer", "maximum": 10000000}}}])))]
     pub xp_iki: Option<Tally>,
     /// Technique points (`Talent`): `spent` and `balance` left to spend.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 1000}, "spent": {"type": "integer", "maximum": 1000}, "aux": {"type": "integer", "maximum": 1000}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 1000}, "spent": {"type": "integer", "maximum": 1000}, "aux": {"type": "integer", "maximum": 1000}}}])))]
     pub talent: Option<Tally>,
     /// Hot springs bathed in, Tsushima and Iki (`HealthPiece`; equals the
     /// `hot_springs` achievement stat).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 20}, "spent": {"type": "integer", "maximum": 20}, "aux": {"type": "integer", "maximum": 20}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 20}, "spent": {"type": "integer", "maximum": 20}, "aux": {"type": "integer", "maximum": 20}}}])))]
     pub health_piece: Option<Tally>,
     /// `SamuraiPoint`: equals the `bamboo_strikes` achievement stat; that name
     /// is inferred from the totals (16 + 4), not confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 20}, "spent": {"type": "integer", "maximum": 20}, "aux": {"type": "integer", "maximum": 20}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 20}, "spent": {"type": "integer", "maximum": 20}, "aux": {"type": "integer", "maximum": 20}}}])))]
     pub samurai_point: Option<Tally>,
     /// Inari shrines (fox dens) followed (`OmamoriSlotPiece`; 49 exist).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 49}, "spent": {"type": "integer", "maximum": 49}, "aux": {"type": "integer", "maximum": 49}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 49}, "spent": {"type": "integer", "maximum": 49}, "aux": {"type": "integer", "maximum": 49}}}])))]
     pub omamori_slot_piece: Option<Tally>,
     /// `ZanshinHealPiece` (zero across the corpus).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 1000}, "spent": {"type": "integer", "maximum": 1000}, "aux": {"type": "integer", "maximum": 1000}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 1000}, "spent": {"type": "integer", "maximum": 1000}, "aux": {"type": "integer", "maximum": 1000}}}])))]
     pub zanshin_heal_piece: Option<Tally>,
     /// Ghost weapon unlocks (`NinjaToolUnlock`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 6}, "spent": {"type": "integer", "maximum": 6}, "aux": {"type": "integer", "maximum": 6}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 6}, "spent": {"type": "integer", "maximum": 6}, "aux": {"type": "integer", "maximum": 6}}}])))]
     pub ninja_tool_unlock: Option<Tally>,
     /// Stance points from Mongol leaders (`StanceUnlock`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000}, "spent": {"type": "integer", "maximum": 10000}, "aux": {"type": "integer", "maximum": 10000}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000}, "spent": {"type": "integer", "maximum": 10000}, "aux": {"type": "integer", "maximum": 10000}}}])))]
     pub stance_unlock: Option<Tally>,
     /// `LeaderHeads`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000}, "spent": {"type": "integer", "maximum": 10000}, "aux": {"type": "integer", "maximum": 10000}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 10000}, "spent": {"type": "integer", "maximum": 10000}, "aux": {"type": "integer", "maximum": 10000}}}])))]
     pub leader_heads: Option<Tally>,
     /// `SideMissionGift`: grows with side tales completed (61 + 7 exist).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 68}, "spent": {"type": "integer", "maximum": 68}, "aux": {"type": "integer", "maximum": 68}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 68}, "spent": {"type": "integer", "maximum": 68}, "aux": {"type": "integer", "maximum": 68}}}])))]
     pub side_mission_gift: Option<Tally>,
     /// Iki Island animal sanctuaries, 3 of each kind (`CharmedCats`,
     /// `CharmedDeer`, `CharmedMonkeys`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 3}, "spent": {"type": "integer", "maximum": 3}, "aux": {"type": "integer", "maximum": 3}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 3}, "spent": {"type": "integer", "maximum": 3}, "aux": {"type": "integer", "maximum": 3}}}])))]
     pub charmed_cats: Option<Tally>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 3}, "spent": {"type": "integer", "maximum": 3}, "aux": {"type": "integer", "maximum": 3}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 3}, "spent": {"type": "integer", "maximum": 3}, "aux": {"type": "integer", "maximum": 3}}}])))]
     pub charmed_deer: Option<Tally>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 3}, "spent": {"type": "integer", "maximum": 3}, "aux": {"type": "integer", "maximum": 3}}}]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("allOf" = [{"type": "object", "additionalProperties": true, "properties": {"balance": {"type": "integer", "maximum": 3}, "spent": {"type": "integer", "maximum": 3}, "aux": {"type": "integer", "maximum": 3}}}])))]
     pub charmed_monkeys: Option<Tally>,
     /// Names this parser does not know yet (a later patch could add some).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(min = 1, max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 32)))]
     pub other: Vec<NamedTally>,
 }
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NamedTally {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub id: String,
     #[serde(flatten)]
     pub tally: Tally,

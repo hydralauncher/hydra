@@ -24,31 +24,35 @@ const CHUNK_SIDE: usize = 64;
 /// 64 x 64 `MapTile` structs of 4 bytes: type u16, light u8, color and flags u8.
 const CHUNK_BYTES: usize = CHUNK_SIDE * CHUNK_SIDE * 4;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MapStats {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
-    #[schemars(range(min = 1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 1000)))]
     pub release: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revision: Option<u32>,
     pub world_id: i32,
-    #[schemars(length(max = MAX_TEXT))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub world_name: String,
-    #[schemars(range(min = 1, max = 8400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 8400)))]
     pub width: i32,
-    #[schemars(range(min = 1, max = 2400))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 2400)))]
     pub height: i32,
-    #[schemars(range(min = 0, max = 20_160_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 20_160_000)))]
     pub tiles_revealed: u64,
-    #[schemars(range(min = 1, max = 20_160_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 20_160_000)))]
     pub tiles_total: u64,
     /// Share of the world's tiles this character has revealed, 0 to 100.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub revealed_percent: f64,
     /// Tiles stored as 64 x 64 zlib chunks instead of one run-length stream.
     pub chunked: bool,

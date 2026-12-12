@@ -125,7 +125,8 @@ macro_rules! script_group {
         $( $(#[$fmeta:meta])* $field:ident : $conv:ident ( $member:literal ) ),* $(,)?
     }) => {
         $(#[$meta])*
-        #[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+        #[derive(Debug, Default, Serialize)]
+        #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
         #[serde(rename_all = "camelCase")]
         pub struct $name {
             $(
@@ -150,64 +151,69 @@ macro_rules! script_group {
 
 // ---------------------------------------------------------------- story missions
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MissionRecord {
     /// The game's mission enum value (record position).
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub index: u32,
     /// Mission code, lower-cased (`arm1`, `fh2b`...); missing for unused records.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9]{2,6}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9]{2,6}$")))]
     pub id: Option<String>,
     pub completed: bool,
     /// Position in the shared story and Strangers and Freaks completion order (from 0).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub order: Option<i64>,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub fails: i64,
     /// Fails since the last checkpoint progress.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub fails_no_progress: i64,
     /// fStatCompletion: share of the mission's medal objectives met, 0 to 100.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub objectives_percent: Option<f64>,
     /// The FL_CO_<code> stat: a flag set of up to 7 bits the game writes when the mission
     /// is passed (most likely which medal objectives were met).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub flow_bits: Option<i64>,
     /// iScore as stored; its packing is not decoded.
     pub score_raw: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Story {
     /// Mission records marked completed.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub missions_completed: u32,
     /// FLOW_CUSTOM_STRUCT.iMissionsCompleted, the game's own counter.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub missions_counter: Option<i64>,
     /// FLOW_CUSTOM_STRUCT.iMissionGolds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub gold_medals_counter: Option<i64>,
     /// FLOW_STRUCT.flowCompleted: the story flow has run to its end.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flow_completed: Option<bool>,
     /// The ending played, from which finale mission is completed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^(kill_trevor|kill_michael|deathwish)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(kill_trevor|kill_michael|deathwish)$"))
+    )]
     pub ending: Option<String>,
     /// INT_MISS_CHOICE_FINALE as stored (2 for the third ending; 0 before the choice).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ending_choice_raw: Option<i64>,
-    #[schemars(length(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 100)))]
     pub missions: Vec<MissionRecord>,
 }
 
@@ -256,35 +262,37 @@ pub fn story(globals: &Node<'_, '_>, stats: &Stats) -> Option<Story> {
 
 // ---------------------------------------------------------------- strangers and freaks
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StrangerRecord {
     /// The record's script name without `RC_`, lower-cased (`epsilon_3`, `thelastone`).
-    #[schemars(regex(pattern = r"^[a-z0-9_]{3,20}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{3,20}$")))]
     pub id: String,
     pub completed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub order: Option<i64>,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub fails_no_progress: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub objectives_percent: Option<f64>,
     /// RC_FLAGS as stored; bit 3 is "passed".
     pub flags: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StrangersAndFreaks {
-    #[schemars(range(min = 0, max = 63))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 63)))]
     pub completed: u32,
     /// iRCMissionsCompleted, the game's own counter.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub counter: Option<i64>,
-    #[schemars(length(max = 63))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 63)))]
     pub missions: Vec<StrangerRecord>,
 }
 
@@ -318,41 +326,49 @@ pub fn strangers(globals: &Node<'_, '_>) -> Option<StrangersAndFreaks> {
 
 // ---------------------------------------------------------------- 100% checklist
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ChecklistGroup {
     /// CompPercentage_Grouping as stored.
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     pub category: i64,
     /// Counts towards the completion percent (categories 1, 3, 7, 9, 11, 13).
     pub required: bool,
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub completed: u32,
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub total: u32,
     /// Sum of the completed entries' weights.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub points: f64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub max_points: f64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Checklist {
     /// Game_Complete_Percentage, the script's copy of the completion percent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub completion_percent: Option<f64>,
     /// Has_100_Percent_Been_Reached.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reached_100_percent: Option<bool>,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub groups: Vec<ChecklistGroup>,
     /// Labels of the completed entries (`M_ARM1`, `SC_RC_EPS3`...).
-    #[schemars(length(max = 1024), inner(regex(pattern = r"^[A-Za-z0-9_]{1,31}$")))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 1024), inner(regex(pattern = r"^[A-Za-z0-9_]{1,31}$")))
+    )]
     pub completed: Vec<String>,
-    #[schemars(length(max = 1024), inner(regex(pattern = r"^[A-Za-z0-9_]{1,31}$")))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 1024), inner(regex(pattern = r"^[A-Za-z0-9_]{1,31}$")))
+    )]
     pub incomplete: Vec<String>,
 }
 
@@ -429,15 +445,19 @@ pub fn checklist(globals: &Node<'_, '_>) -> Option<Checklist> {
 
 // ---------------------------------------------------------------- collectibles
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Found {
-    #[schemars(range(min = 0, max = 70))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 70)))]
     pub found: u32,
-    #[schemars(range(min = 1, max = 70))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 70)))]
     pub total: u32,
     /// Which ones (0-based, in the game's own list order).
-    #[schemars(length(max = 70), inner(range(max = 69)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 70), inner(range(max = 69)))
+    )]
     pub ids: Vec<u32>,
 }
 
@@ -449,7 +469,8 @@ fn found(ids: Vec<u32>, total: u32) -> Found {
     }
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collectibles {
     /// Packed story bools 705-754.
@@ -485,7 +506,7 @@ pub struct Collectibles {
     pub base_jumps: Option<Found>,
     /// STUNT_JUMPS_iStuntJumpsCompleted (of 50).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 50))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 50)))]
     pub stunt_jumps: Option<i64>,
     /// WILDLIFE_PHOTOGRAPHY_FLAGS as stored.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -556,44 +577,49 @@ pub fn collectibles(globals: &Node<'_, '_>, stats: &Stats) -> Collectibles {
 
 // ---------------------------------------------------------------- heists
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Heist {
-    #[schemars(regex(pattern = r"^(jewel_store|docks|rural_bank|agency|finale)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(jewel_store|docks|rural_bank|agency|finale)$"))
+    )]
     pub id: String,
     /// The approach picked, by the game's HEIST_CHOICE enum name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z_]{1,20}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{1,20}$")))]
     pub approach: Option<String>,
     /// INT_HEIST_CHOICE_* as stored (0 before the choice).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 64)))]
     pub approach_raw: Option<i64>,
     /// End screen: the take before losses, in dollars.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub potential_take: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub actual_take: Option<i64>,
     /// Michael's, Franklin's and Trevor's cut.
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub player_takes: Vec<i64>,
-    #[schemars(length(max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
     pub player_percents: Vec<f64>,
     /// Hired crew cuts, by crew slot.
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub crew_takes: Vec<i64>,
     /// Hired crew end state per slot, as stored.
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub crew_status: Vec<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CrewMember {
     /// The game's crew member enum value (1-13).
-    #[schemars(range(min = 0, max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 31)))]
     pub id: u32,
     pub unlocked: bool,
     pub dead: bool,
@@ -604,25 +630,27 @@ pub struct CrewMember {
     pub stats_b: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CrewPick {
     /// The approach (`CREW_ARRAY_<name>`, lower-cased).
-    #[schemars(regex(pattern = r"^[a-z_]{1,24}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{1,24}$")))]
     pub approach: String,
     /// Crew member ids per slot (0 = empty).
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub crew: Vec<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Heists {
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub heists: Vec<Heist>,
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub crew: Vec<CrewMember>,
-    #[schemars(length(max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 9)))]
     pub crew_picks: Vec<CrewPick>,
     /// Crew_Used_Bitset as stored.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -709,15 +737,19 @@ pub fn heists(globals: &Node<'_, '_>) -> Option<Heists> {
 
 // ---------------------------------------------------------------- businesses
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Property {
     /// `PROPERTY_<name>` lower-cased (`towing_impound`, `bar_hookies`...).
-    #[schemars(regex(pattern = r"^[a-z_]{3,24}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{3,24}$")))]
     pub id: String,
     /// michael, franklin or trevor; missing when nobody owns it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^(michael|franklin|trevor)$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^(michael|franklin|trevor)$"))
+    )]
     pub owner: Option<String>,
     /// propertyOwner as stored (145 = nobody).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -727,15 +759,15 @@ pub struct Property {
     pub bought: Option<bool>,
     /// PROP_EARNED_<code>: income collected, dollars.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub earned: Option<i64>,
     /// PROP_MISSIONS_<code>: business missions done.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub missions: Option<i64>,
     /// The last weekly payment, dollars.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub last_income: Option<i64>,
 }
 
@@ -768,17 +800,17 @@ pub fn properties(globals: &Node<'_, '_>, stats: &Stats) -> Vec<Property> {
 
 script_group! {
     DartsStats {
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         games: int("DARTS_iTotalDartGames"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         wins: int("DARTS_iDartGamesWon"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         losses: int("DARTS_iDartGamesLoss"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         darts_thrown: int("DARTS_iDartsThrown"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         bullseyes: int("DARTS_iNumBullseyes"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         one_eighties: int("DARTS_iNumOneEighties"),
         /// DARTS_fWinPct as stored (a 0-1 fraction).
         win_rate: float("DARTS_fWinPct"),
@@ -789,20 +821,20 @@ script_group! {
 script_group! {
     GolfStats {
         /// GOLF_iBestRound: fewest strokes in a 9-hole round.
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         best_round: int("GOLF_iBestRound"),
         /// Metres.
         longest_drive: float("GOLF_fLongestDrive"),
         longest_putt: float("GOLF_fLongestPutt"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         rounds_played: int("GOLF_iNumRoundsPlayedSP"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         wins: int("GOLF_iNumGolfWins"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         holes_played: int("GOLF_iNumHolesPlayed"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         putts: int("GOLF_iNumPuttsTotal"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         fairway_drives: int("GOLF_iNumFairwayDrivesTotal"),
         average_putts: float("GOLF_fAveragePutts"),
         average_fairway_drives: float("GOLF_fAverageFairwayDrives"),
@@ -813,31 +845,31 @@ script_group! {
 
 script_group! {
     TennisStats {
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         matches_won: int("TENNIS_iMatchesWon"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         matches_lost: int("TENNIS_iMatchesLost"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         sets_won: int("TENNIS_iSetsWon"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         sets_lost: int("TENNIS_iSetsLost"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         games_won: int("TENNIS_iGamesWon"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         games_lost: int("TENNIS_iGamesLost"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         points: int("TENNIS_iTotalPoints"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         aces: int("TENNIS_iTotalAces"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         aced: int("TENNIS_iTotalAced"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         faults: int("TENNIS_iTotalFaults"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         out_of_bounds: int("TENNIS_iTotalOOB"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         highest_deuce: int("TENNIS_iHighestDeuce"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         power_swings: int("TENNIS_iSwingsForStrength"),
     }
 }
@@ -846,7 +878,7 @@ script_group! {
     /// Lester's five assassination missions: how many are done and each one's time, seconds.
     AssassinationStats {
         /// ASSASSIN_iCurRank: the next assassination to play, so the number done.
-        #[schemars(range(min = 0, max = 5))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 5)))]
         completed: int("ASSASSIN_iCurRank"),
         hotel_seconds: float("ASSASSIN_HotelMissionTime"),
         multi_target_seconds: float("ASSASSIN_MultiMissionTime"),
@@ -858,7 +890,7 @@ script_group! {
 
 script_group! {
     TowingStats {
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         jobs_completed: int("TOWING_iJobsCompleted"),
         abandoned_done: flag("TOWING_iAbandonCompleted"),
         train_done: flag("TOWING_iTrainCompleted"),
@@ -872,11 +904,11 @@ script_group! {
 script_group! {
     /// Trevor's arms trafficking: ground and air ranks (5 jobs each for the checklist).
     TraffickingStats {
-        #[schemars(range(min = 0, max = 64))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
         ground_rank: int("TRAFFICKING_iGndRank"),
-        #[schemars(range(min = 0, max = 64))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
         air_rank: int("TRAFFICKING_SAVED_iAirRank"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         repeats_completed: int("TRAFFICKING_iNumRepeatComplete"),
     }
 }
@@ -892,9 +924,9 @@ script_group! {
 script_group! {
     /// Stock car races (Country Race): best time in milliseconds, races done.
     StockCarStats {
-        #[schemars(range(min = 0, max = 64))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
         current_race: int("COUNTRY_RACE_iCurrentRace"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         best_time_ms: int("COUNTRY_RACE_iBestTime"),
         stallion_unlocked: flag("COUNTRY_RACE_bStallionUnlocked"),
         gauntlet_unlocked: flag("COUNTRY_RACE_bGauntletUnlocked"),
@@ -910,7 +942,7 @@ script_group! {
         /// EPSDESERT_DISTANCE_RUN: metres run in the desert for the Epsilon robes.
         epsilon_desert_meters: float("EPSDESERT_DISTANCE_RUN"),
         /// g_iCurrentEpsilonPayment: dollars donated so far.
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         epsilon_donated: int("g_iCurrentEpsilonPayment"),
         epsilon_cash_stolen: flag("g_bStoleEpsilonCash"),
         /// EPSCAR_STAGE: Epsilon car deliveries bitset.
@@ -919,35 +951,37 @@ script_group! {
         murder_mystery_progress: int("MURDER_MYSTERY_PROGRESS"),
         peyote_progression_complete: flag("PEYOTE_PROGRESSION_COMPLETE"),
         /// HUNTING_HISCORE_FREE_MODE: free-mode hunting high score.
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         hunting_high_score: int("HUNTING_HISCORE_FREE_MODE"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         hunting_gold_time_ms: int("HUNTING_LOWEST_TIME_GOLD"),
-        #[schemars(range(min = 0, max = 2147483647))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
         rc_events: int("RC_EVENTS"),
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Rampage {
     /// Rampage 1-5.
-    #[schemars(range(min = 1, max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 5)))]
     pub number: u32,
     /// MedalIndex: -1 not played, 0 none, 1 bronze, 2 silver, 3 gold.
-    #[schemars(range(min = -1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 3)))]
     pub medal: i64,
-    #[schemars(range(min = -1, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 2147483647)))]
     pub high_score: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Lesson {
-    #[schemars(regex(pattern = r"^[a-z_]{3,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z_]{3,32}$")))]
     pub id: String,
     /// eMedal: 0 none, 1 bronze, 2 silver, 3 gold.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub medal: i64,
     pub passed: bool,
     /// ElapsedTime of the best attempt, seconds.
@@ -958,11 +992,12 @@ pub struct Lesson {
     pub landing_distance: Option<f64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Course {
     /// Course index in the game's list.
-    #[schemars(range(min = 0, max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 31)))]
     pub index: u32,
     /// Rank or medal as stored.
     pub rank: i64,
@@ -984,21 +1019,22 @@ fn courses(ranks: Vec<i64>, times: Vec<f64>) -> Vec<Course> {
         .collect()
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Activities {
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     pub rampages: Vec<Rampage>,
     /// Triathlons (3).
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub triathlons: Vec<Course>,
     /// Off-road races, storage order; the per-race best place is in `offroadBestPlaces`.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub offroad_races: Vec<Course>,
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub offroad_best_places: Vec<i64>,
     /// SPTT: stunt plane time trials (5).
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub stunt_plane_trials: Vec<Course>,
     /// iSeaRaceWon bitset.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1020,15 +1056,15 @@ pub struct Activities {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trafficking: Option<TraffickingStats>,
     /// TAXI_MISSION_PASSED0-9: Taxi job passes by job type.
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub taxi_jobs_passed: Vec<i64>,
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub taxi_jobs_failed: Vec<i64>,
     /// Bail bond (Maude) failures by bounty, as stored.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub bail_bond_fails: Vec<i64>,
     /// Times each of the 19 stores was robbed.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub stores_robbed: Vec<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extras: Option<ExtraProgress>,
@@ -1172,33 +1208,34 @@ pub fn flow_flags(globals: &Node<'_, '_>) -> Vec<String> {
         .collect()
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Shops {
     /// Visits per shop type.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub barber_visits: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub clothes_shop_visits: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub tattoo_parlour_visits: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub mod_shop_visits: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub gun_shop_visits: Option<i64>,
     /// SHOP_TYPES_VISITED: one bit per shop type entered at least once.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4294967295u32))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u32)))]
     pub shop_types_visited_bits: Option<i64>,
     /// CONTENT_VEHICLES, CONTENT_WEAPONS, CONTENT_GAME...: how many DLC items of each kind
     /// the shops had registered at the last check (used to badge new stock), in the order
     /// vehicles, weapons, clothes, hairdos, tattoos, game.
-    #[schemars(length(max = 6), inner(range(min = -1, max = 65535)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6), inner(range(min = -1, max = 65535))))]
     pub dlc_content_counts: Vec<i64>,
 }
 
@@ -1242,27 +1279,29 @@ const BOOTY_CALLS: [(&str, &str); 10] = [
     ("BC_HITCHER_GIRL", "ursula"),
 ];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BootyCall {
-    #[schemars(regex(pattern = r"^[a-z]{2,16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z]{2,16}$")))]
     pub contact: String,
     /// How much she likes the character (the game unlocks the booty call at a threshold).
-    #[schemars(range(min = 0, max = 100000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100000)))]
     pub like: i64,
     /// Her number is in the character's phone.
     pub unlocked: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StripClub {
     /// Vanilla Unicorn reputation (starts at 50).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub reputation: Option<i64>,
     /// Contacts with any like or an unlocked number.
-    #[schemars(length(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 10)))]
     pub booty_calls: Vec<BootyCall>,
 }
 

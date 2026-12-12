@@ -53,6 +53,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["1593500"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -172,16 +173,18 @@ const UPGRADES: u32 = 3;
 /// Iðunn Apples, and Horns of Blood Mead, in the game: nine of each.
 const UPGRADE_ITEMS: u32 = UPGRADES * ITEMS_PER_UPGRADE;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// One entry per `game.sav` with at least one used slot, the one with the
     /// newest slot first. Several entries mean several account folders.
-    #[schemars(length(min = 1, max = MAX_FILES))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_FILES)))]
     pub saves: Vec<Save>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Save {
     /// Game build from the file header (4757534 for the current PC version).
@@ -191,24 +194,25 @@ pub struct Save {
     /// other file does.
     pub story_completed: bool,
     /// Used slots, newest first.
-    #[schemars(length(min = 1, max = SLOTS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = SLOTS)))]
     pub slots: Vec<Slot>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// Physical slot in the file (0-19), not the load menu's order.
-    #[schemars(range(min = 0, max = SLOTS - 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = SLOTS - 1)))]
     pub index: u32,
     /// Save time from the slot record.
-    #[schemars(range(min = MIN_TIME_MS, max = MAX_TIME_MS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = MIN_TIME_MS, max = MAX_TIME_MS)))]
     pub saved_at_ms: i64,
     pub build: u32,
     /// "Realm - Area - Objective" in the game's language, as the load menu
     /// shows it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TITLE_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TITLE_CHARS)))]
     pub title: Option<String>,
     /// Realm of the checkpoint (`S+0x138`). The index matches the realm the
     /// title names in every slot of the corpus.
@@ -233,7 +237,8 @@ pub struct Slot {
     pub integrity: Integrity,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
     /// Give Me a Story (0).
@@ -260,7 +265,8 @@ impl Difficulty {
 
 /// From the hero attribute table. A field is absent when the table has no
 /// row for it, which is how the game stores "never had any".
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// XP left to spend (`EconomyXP`); it drops when skills are bought.
@@ -273,17 +279,18 @@ pub struct Progress {
     /// upgrades + apples not yet used in every slot of the corpus; a value
     /// above 9 is dropped.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = UPGRADE_ITEMS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = UPGRADE_ITEMS)))]
     pub idunn_apples: Option<u32>,
     /// Horns of Blood Mead found, of 9 (three per rage upgrade). Equals 3 ×
     /// rage upgrades + horns not yet used in every slot of the corpus; a value
     /// above 9 is dropped.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = UPGRADE_ITEMS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = UPGRADE_ITEMS)))]
     pub horns_of_blood_mead: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// The difficulty in the record header equals the one in the second

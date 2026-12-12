@@ -50,6 +50,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["12210"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -67,14 +68,16 @@ const TLAD_GLOBALS: u32 = 39_279;
 const TLAD_BIT: u8 = 2;
 const TBOGT_BITS: [u8; 2] = [3, 4];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
-    #[schemars(length(min = 1, max = 48))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 48)))]
     pub slots: Vec<Slot>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Storage {
     /// `Documents/Rockstar Games/GTA IV/Profiles`: Complete Edition with Social Club.
@@ -86,28 +89,34 @@ pub enum Storage {
     Other,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SlotKind {
     Manual,
     Autosave,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LastMission {
     /// The pause menu's save title: the last mission passed, in the game's language. The
     /// episodes prefix it (`TLAD - `).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub title: Option<String>,
     /// The same mission as a language-independent GXT key (stat 494: `M_29`, `E1M_3`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))
+    )]
     pub gxt_key: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Collectible {
     /// IV: flying rats.
@@ -117,37 +126,42 @@ pub enum Collectible {
 }
 
 /// The headline numbers in one shape for every story.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// The stats screen's game progress (stat 0, 133 or 187 by story).
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub completion_percent: f64,
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub playing_time_seconds: i64,
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub missions_passed: i64,
     pub collectible: Collectible,
-    #[schemars(range(min = 0, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 200)))]
     pub collectibles_found: i64,
     /// 200 pigeons in IV, 50 seagulls in each episode.
-    #[schemars(range(min = 50, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 50, max = 200)))]
     pub collectibles_total: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Slot {
     /// The save's file name (`SGTA400`).
-    #[schemars(regex(pattern = r"^SGTA4[0-9]{2}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^SGTA4[0-9]{2}$")))]
     pub file: String,
     pub storage: Storage,
-    #[schemars(range(max = 15))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 15)))]
     pub slot: u8,
     pub kind: SlotKind,
     /// The file's modification time (the save holds no real-world date).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     pub episode: Episode,
     pub format: Format,

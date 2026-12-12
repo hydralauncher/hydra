@@ -2,6 +2,7 @@
 //! from gta-reversed `eStats.h`, caps from `CStats::IsStatCapped`); edit the
 //! table, not this file, when a field changes.
 
+#[cfg(feature = "schemas")]
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -9,7 +10,8 @@ use super::blocks::StatsBlock;
 use super::doc::{FlagStat, PedKills, Race, RadioListen};
 
 /// Every CStats value. Stat ids are in the field docs.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     pub body: Body,
@@ -28,714 +30,798 @@ pub struct Stats {
     pub territory: Territory,
     pub world: World,
     /// Street, air, dirt-track and stadium race records.
-    #[schemars(length(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 40)))]
     pub races: Vec<Race>,
     /// Kills per ped type (`PedsKilledOfThisType`), all 32 types in order.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub kills_by_ped_type: Vec<PedKills>,
     /// Radio listening time per station (`FavoriteRadioStationList`, stored in ms).
-    #[schemars(length(max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 14)))]
     pub radio_listen_time: Vec<RadioListen>,
     /// Int stats 302-343. In the Definitive Edition these hold 0/1 progress
     /// flags, so the PC names of ids 320-337 no longer fit; named ones carry
     /// their gta-reversed name.
-    #[schemars(length(max = 42))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 42)))]
     pub flag_stats: Vec<FlagStat>,
 }
 
 /// Body, fitness and gym stats.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Body {
     /// Fat, capped at 1000 by CStats::IncrementStat. Stat 21.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub fat: f64,
     /// Stamina, capped at 1000. Stat 22.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub stamina: f64,
     /// Muscle, capped at 1000. Stat 23.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub muscle: f64,
     /// Max health stat, capped at 1000. Stat 24.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub max_health: f64,
     /// Sex appeal, capped at 1000. Stat 25.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub sex_appeal: f64,
     /// Appearance, capped at 1000. Stat 80.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub appearance: f64,
     /// Lung capacity, capped at 1000. Stat 225.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub lung_capacity: i64,
     /// Luck, capped at 1000. Stat 233.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub luck: i64,
     /// Energy, capped at 1000. Stat 165.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub energy: i64,
     /// Armor stat, capped at 1000. Stat 164.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub armor: i64,
     /// Calories. Stat 245.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub calories: i64,
     /// Body type id. Stat 199.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub body_type: i64,
     /// Gym visits. Stat 198.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub times_visited_gym: i64,
     /// Meals eaten. Stat 200.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub meals_eaten: i64,
     /// Heaviest bench press weight (lb, as the gym shows it). Stat 46.
-    #[schemars(range(min = 0.0, max = 100_000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 100_000.0)))]
     pub heaviest_bench_press: f64,
     /// Heaviest dumbbell weight. Stat 47.
-    #[schemars(range(min = 0.0, max = 100_000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 100_000.0)))]
     pub heaviest_dumbbells: f64,
     /// Lightest weight. Stat 50.
-    #[schemars(range(min = 0.0, max = 100_000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 100_000.0)))]
     pub lightest_weight: f64,
     /// Treadmill distance. Stat 28.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub distance_on_treadmill: f64,
     /// Exercise bike distance. Stat 29.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub distance_on_exercise_bike: f64,
     /// Longest treadmill session. Stat 44.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub longest_treadmill_seconds: i64,
     /// Longest exercise bike session. Stat 45.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub longest_exercise_bike_seconds: i64,
 }
 
 /// Vehicle skills and gambling skill.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Skills {
     /// Driving skill, capped at 1000. Stat 160.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub driving: i64,
     /// Flying skill, capped at 1000. Stat 223.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub flying: i64,
     /// Motorbike skill, capped at 1000. Stat 229.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub bike: i64,
     /// Cycling skill, capped at 1000. Stat 230.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub cycling: i64,
     /// Gambling skill (not capped). Stat 81.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub gambling: f64,
 }
 
 /// Weapon skills, 0-1000 (hitman at 1000).
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WeaponSkills {
     /// Pistol skill; 1000 is hitman. Stat 69.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub pistol: f64,
     /// Silenced pistol skill. Stat 70.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub silenced_pistol: f64,
     /// Desert Eagle skill. Stat 71.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub desert_eagle: f64,
     /// Shotgun skill. Stat 72.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub shotgun: f64,
     /// Sawn-off shotgun skill. Stat 73.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub sawn_off_shotgun: f64,
     /// Combat shotgun skill. Stat 74.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub combat_shotgun: f64,
     /// Micro SMG / Tec-9 skill. Stat 75.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub machine_pistol: f64,
     /// SMG skill. Stat 76.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub smg: f64,
     /// AK-47 skill. Stat 77.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub ak47: f64,
     /// M4 skill. Stat 78.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub m4: f64,
     /// Rifle skill. Stat 79.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub rifle: f64,
 }
 
 /// Respect stats.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Respect {
     /// Total respect (not capped). Stat 64.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub total: f64,
     /// Girlfriend respect, capped at 1000. Stat 65.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub girlfriend: f64,
     /// Clothes respect, capped at 1000. Stat 66.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub clothes: f64,
     /// Fitness respect, capped at 1000. Stat 67.
-    #[schemars(range(min = 0.0, max = 1000.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1000.0)))]
     pub fitness: f64,
     /// Respect from missions and gang activity. Stat 68.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub missions: f64,
     /// Mission respect points earned. Stat 224.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub mission_progress: i64,
     /// Mission respect points available. Stat 228.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub mission_progress_total: i64,
 }
 
 /// Distances (metres) and vehicle times.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Travel {
     /// Distance on foot. Stat 3.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub on_foot: f64,
     /// Distance by car. Stat 4.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub by_car: f64,
     /// Distance by motorbike. Stat 5.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub by_motorbike: f64,
     /// Distance by boat. Stat 6.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub by_boat: f64,
     /// Distance by golf cart. Stat 7.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub by_golf_cart: f64,
     /// Distance by helicopter. Stat 8.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub by_helicopter: f64,
     /// Distance by plane. Stat 9.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub by_plane: f64,
     /// Distance swimming. Stat 26.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub swimming: f64,
     /// Distance by bicycle. Stat 27.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub by_bicycle: f64,
     /// Longest wheelie distance. Stat 10.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub longest_wheelie_distance: f64,
     /// Longest stoppie distance. Stat 11.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub longest_stoppie_distance: f64,
     /// Longest distance on two wheels. Stat 12.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub longest_two_wheels_distance: f64,
     /// Longest wheelie time. Stat 17.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub longest_wheelie_seconds: i64,
     /// Longest stoppie time. Stat 18.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub longest_stoppie_seconds: i64,
     /// Longest time on two wheels. Stat 19.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub longest_two_wheels_seconds: i64,
     /// Flight time (stored in milliseconds). Stat 169.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub flight_seconds: i64,
     /// Jetpack time (stored in milliseconds). Stat 173.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub jetpack_seconds: i64,
     /// Time spent underwater. Stat 63.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub underwater_seconds: i64,
 }
 
 /// Money spent and earned, whole dollars.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Money {
     /// Spent on weapons. Stat 13.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub weapons: i64,
     /// Spent on clothes. Stat 14.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub fashion: i64,
     /// Spent on property. Stat 15.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub property: i64,
     /// Spent on repairs and resprays. Stat 16.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub auto_repair_and_painting: i64,
     /// Spent on food. Stat 20.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub food: i64,
     /// Spent on tattoos. Stat 30.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub tattoos: i64,
     /// Spent at barbers. Stat 31.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub hairdressing: i64,
     /// Spent on girlfriends. Stat 32.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub girlfriends: i64,
     /// Spent on prostitutes. Stat 33.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub prostitutes: i64,
     /// Spent on furniture. Stat 34.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub furniture: i64,
     /// Spent gambling. Stat 35.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub spent_gambling: i64,
     /// Made from pimping. Stat 36.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub made_from_pimping: i64,
     /// Won gambling. Stat 37.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub won_gambling: i64,
     /// Biggest gambling win. Stat 38.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub biggest_gambling_win: i64,
     /// Biggest gambling loss. Stat 39.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub biggest_gambling_loss: i64,
     /// Largest burglary haul. Stat 40.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub largest_burglary_swag: i64,
     /// Made from burglary. Stat 41.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub made_from_burglary: i64,
     /// Spent building property. Stat 42.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub spent_building_property: i64,
     /// Wage bill. Stat 53.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub wage_bill: i64,
     /// Spent at strip clubs. Stat 54.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub strip_clubs: i64,
     /// Spent on car mods. Stat 55.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub car_modification: i64,
     /// Spent on drugs. Stat 61.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub drugs: i64,
     /// Total shopping spend. Stat 62.
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 1_000_000_000_000_i64))
+    )]
     pub total_shopping: i64,
     /// Cost of property damaged. Stat 125.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub property_damaged: i64,
     /// Taxi fares earned. Stat 149.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub made_in_taxi: i64,
     /// Trucking earnings. Stat 162.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub made_in_truck: i64,
     /// Quarry earnings. Stat 201.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub made_in_quarry: i64,
 }
 
 /// Kills, destruction and shooting.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Combat {
     /// People killed by others. Stat 120.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub people_wasted_by_others: i64,
     /// People the player killed. Stat 121.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub people_wasted: i64,
     /// Road vehicles destroyed. Stat 122.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub road_vehicles_destroyed: i64,
     /// Boats destroyed. Stat 123.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub boats_destroyed: i64,
     /// Planes and helicopters destroyed. Stat 124.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub aircraft_destroyed: i64,
     /// Bullets fired. Stat 126.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub bullets_fired: i64,
     /// Kilograms of explosives used. Stat 127.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub explosives_used_kg: i64,
     /// Bullets that hit. Stat 128.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub bullets_hit: i64,
     /// Tires popped with gunfire. Stat 129.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub tires_popped: i64,
     /// Headshots. Stat 130.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub headshots: i64,
     /// Total legitimate kills. Stat 177.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub legitimate_kills: i64,
     /// Kills since the last checkpoint (folded into legitimate kills on save). Stat 176.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub kills_since_last_checkpoint: i64,
     /// Recruited gang members killed. Stat 163.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub recruited_gang_members_killed: i64,
     /// Enemy gang members killed. Stat 239.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub enemy_gang_members_killed: i64,
     /// Friendly gang members killed. Stat 240.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub friendly_gang_members_killed: i64,
     /// Fires started. Stat 216.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub fires_started: i64,
     /// Times drowned. Stat 170.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub times_drowned: i64,
 }
 
 /// Police, wanted level and cheats.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Crime {
     /// Wanted stars attained. Stat 131.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub wanted_stars_attained: i64,
     /// Wanted stars evaded. Stat 132.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub wanted_stars_evaded: i64,
     /// Times busted. Stat 133.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub times_busted: i64,
     /// Hospital visits (times wasted). Stat 135.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub hospital_visits: i64,
     /// Police bribes collected. Stat 182.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub police_bribes: i64,
     /// Cars stolen. Stat 183.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub cars_stolen: i64,
     /// Vehicle resprays. Stat 138.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub vehicle_resprays: i64,
     /// Cheat codes entered. Stat 137.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub times_cheated: i64,
     /// Longest chase with five or more stars. Stat 51.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub longest_five_star_chase_seconds: i64,
     /// Last chase with five or more stars. Stat 52.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub last_five_star_chase_seconds: i64,
 }
 
 /// Mission and rampage counters.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Missions {
     /// Mission attempts. Stat 146.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub attempts: i64,
     /// Missions passed. Stat 147.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub passed: i64,
     /// Missions in the game. Stat 148.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub total: i64,
     /// Rampages attempted. Stat 167.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub rampages_attempted: i64,
     /// Rampages passed. Stat 168.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub rampages_passed: i64,
     /// Assassinations. Stat 155.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub assassinations: i64,
     /// Longest mission. Stat 58.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub longest_mission_seconds: i64,
     /// Quickest mission. Stat 59.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub quickest_mission_seconds: i64,
     /// Average mission time. Stat 60.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub average_mission_seconds: i64,
     /// Time spent shopping. Stat 56.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub shopping_seconds: i64,
     /// Time spent gambling. Stat 57.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub gambling_seconds: i64,
 }
 
 /// Vehicle sub-missions, side jobs and businesses.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Jobs {
     /// Taxi passengers dropped off. Stat 150.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub passengers_dropped_off: i64,
     /// People saved as paramedic. Stat 151.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub people_saved_in_ambulance: i64,
     /// Criminals killed on vigilante. Stat 152.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub criminals_killed_on_vigilante: i64,
     /// Fires extinguished. Stat 153.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub fires_extinguished: i64,
     /// Courier packages delivered. Stat 154.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub packages_delivered: i64,
     /// Highest vigilante level (12 completes it). Stat 157.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub highest_vigilante_level: i64,
     /// Highest paramedic level (12 completes it). Stat 158.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub highest_paramedic_level: i64,
     /// Highest firefighter level (12 completes it). Stat 159.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub highest_firefighter_level: i64,
     /// Trucking missions passed. Stat 161.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub truck_missions_passed: i64,
     /// Girls pimped. Stat 171.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub girls_pimped: i64,
     /// Pimping level (10 completes it). Stat 210.
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub pimping_level: i64,
     /// Most cars parked in valet parking. Stat 175.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub most_cars_parked_valet: i64,
     /// Time to complete the quarry missions. Stat 202.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub quarry_seconds: i64,
     /// Ammu-Nation challenge levels (3 rounds of 4). Stat 174.
-    #[schemars(range(min = 0, max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 12)))]
     pub shooting_range_levels_passed: i64,
     /// Vehicles exported. Stat 213.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub vehicles_exported: i64,
     /// Vehicles imported. Stat 214.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub vehicles_imported: i64,
     /// Houses burgled. Stat 191.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub houses_burgled: i64,
     /// Safes cracked. Stat 192.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub safes_cracked: i64,
     /// Burglar status. Stat 193.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub burglar_status: i64,
     /// Stolen items sold. Stat 194.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub stolen_items_sold: i64,
     /// Drugs sold. Stat 217.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub drugs_sold: i64,
     /// Drugs bought. Stat 218.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub drugs_bought: i64,
 }
 
 /// Minigames, rampages and two-player records.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Minigames {
     /// Last dance score. Stat 156.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub last_dance_score: i64,
     /// Eight balls potted in pool. Stat 195.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub pool_eight_balls: i64,
     /// Pool wins. Stat 196.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub pool_wins: i64,
     /// Pool losses. Stat 197.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub pool_losses: i64,
     /// Highest basketball score. Stat 215.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub highest_basketball_score: i64,
     /// Furthest basketball hoop. Stat 2.
-    #[schemars(range(min = 0.0, max = 1.0e12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 1.0e12)))]
     pub furthest_hoop: f64,
     /// Kickstart best score. Stat 211.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub kickstart_best_score: i64,
     /// Blood Bowl kills. Stat 178.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub bloodring_kills: i64,
     /// Time in the Blood Bowl. Stat 179.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub bloodring_seconds: i64,
     /// Keepie-uppy best. Stat 251.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub keepie_uppy_best: i64,
     /// Furniture purchased. Stat 203.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub furniture_purchased: i64,
     /// Favourite console game id. Stat 204.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub favorite_console_game: i64,
     /// Best civilian peds killed on a rampage. Stat 205.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub rampage_civilians_killed: i64,
     /// Best police peds killed on a rampage. Stat 206.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub rampage_police_killed: i64,
     /// Best civilian vehicles destroyed on a rampage. Stat 207.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub rampage_civilian_vehicles: i64,
     /// Best police vehicles destroyed on a rampage. Stat 208.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub rampage_police_vehicles: i64,
     /// Best tanks destroyed on a rampage. Stat 209.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub rampage_tanks: i64,
     /// Two-player rampage best. Stat 246.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub two_player_rampage_seconds: i64,
     /// Two-player car rampage best. Stat 247.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub two_player_car_rampage_seconds: i64,
     /// Two-player on-foot rampage best. Stat 248.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub two_player_on_foot_rampage_seconds: i64,
     /// Two-player chopper rampage best. Stat 249.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub two_player_chopper_rampage_seconds: i64,
     /// Two-player bike rampage best. Stat 250.
-    #[schemars(range(min = 0, max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967)))]
     pub two_player_bike_rampage_seconds: i64,
 }
 
 /// Insane stunts and unique stunt jumps.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stunts {
     /// Longest insane stunt jump. Stat 139.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_insane_jump_distance: i64,
     /// Highest insane stunt jump. Stat 140.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_insane_jump_height: i64,
     /// Most flips in an insane stunt. Stat 141.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_insane_jump_flips: i64,
     /// Most rotation in an insane stunt (degrees). Stat 142.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_insane_jump_rotation: i64,
     /// Best insane stunt: 1 single, 2 double, 3 triple, 4 quadruple. Stat 143.
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub best_insane_stunt: i64,
     /// Unique stunt jumps found (70). Stat 144.
-    #[schemars(range(min = 0, max = 70))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 70)))]
     pub unique_jumps_found: i64,
     /// Unique stunt jumps completed (70). Stat 145.
-    #[schemars(range(min = 0, max = 70))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 70)))]
     pub unique_jumps_done: i64,
 }
 
 /// Girlfriend progress and dating.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Girlfriends {
     /// Denise progress, 0-100. Stat 252.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub progress_denise: i64,
     /// Michelle progress. Stat 253.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub progress_michelle: i64,
     /// Helena progress. Stat 254.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub progress_helena: i64,
     /// Barbara progress. Stat 255.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub progress_barbara: i64,
     /// Katie progress. Stat 256.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub progress_katie: i64,
     /// Millie progress. Stat 257.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub progress_millie: i64,
     /// Current girlfriends. Stat 184.
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub current_girlfriends: i64,
     /// Girls dated. Stat 186.
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub girls_dated: i64,
     /// Disastrous dates. Stat 185.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub disastrous_dates: i64,
     /// Times scored with a girl. Stat 187.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub times_scored: i64,
     /// Successful dates. Stat 188.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub successful_dates: i64,
     /// Girls dumped. Stat 189.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub girls_dumped: i64,
     /// Prostitutes visited. Stat 190.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub prostitutes_visited: i64,
 }
 
 /// Gang territory counters.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Territory {
     /// Territories taken over. Stat 234.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub taken_over: i64,
     /// Territories lost. Stat 235.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub lost: i64,
     /// Territories held now. Stat 236.
-    #[schemars(range(min = 0, max = 380))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 380)))]
     pub held: i64,
     /// Most territories held. Stat 237.
-    #[schemars(range(min = 0, max = 380))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 380)))]
     pub highest_held: i64,
     /// Gang members recruited. Stat 238.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub gang_members_recruited: i64,
 }
 
 /// Other counters.
-#[derive(Serialize, JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct World {
     /// In-game days passed. Stat 134.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub days_passed: i64,
     /// Safehouse visits. Stat 136.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub safehouse_visits: i64,
     /// Photographs taken. Stat 166.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub photographs_taken: i64,
     /// No-more-hurricanes flag. Stat 180.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub no_more_hurricanes: i64,
     /// Game gore rating. Stat 226.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub gore_rating: i64,
     /// Game sex rating. Stat 227.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub sex_rating: i64,
 }
 

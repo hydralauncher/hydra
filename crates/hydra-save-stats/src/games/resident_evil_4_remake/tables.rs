@@ -4,7 +4,8 @@
 use serde::Serialize;
 
 /// `chainsaw.CampaignManager.Difficulty`: Rank_10..Rank_40.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
     Assisted,
@@ -31,7 +32,8 @@ impl Difficulty {
 
 /// `chainsaw.GameClearRankDefinition.GameClearRank`. The results screen
 /// shows SS as "S+"; guides list S+, S, A and B as the ranks a clear gets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ClearRank {
     D,
@@ -56,7 +58,8 @@ impl ClearRank {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Campaign {
     /// Leon's story (`Campaign1001`).
@@ -82,7 +85,8 @@ pub const SEPARATE_WAYS_CHAPTERS: [i64; 9] = [
 ];
 
 /// `chainsaw.ChapterID` values of the two stories.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 pub enum Chapter {
     #[serde(rename = "chapter_1")]
     Chapter1,
@@ -174,7 +178,8 @@ pub fn main_chapter_number(id: i64) -> Option<u32> {
 
 /// `chainsaw.MercenariesDefine.StageKind` (`MerStage_00`-`03`), named in the
 /// order of the stage select (Fandom wiki): Village, Castle, Island, Docks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum MercenariesStage {
     Village,
@@ -198,7 +203,8 @@ impl MercenariesStage {
 /// `chainsaw.MercenariesDefine.PlayerCharacterWithCostumeKind` (`Chi0_0`,
 /// `Chi0_1`, `Chi1_0`, ... `Chi5_0`: character and costume), named in the
 /// order of the character select (Fandom wiki).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum MercenariesCharacter {
     Leon,
@@ -230,7 +236,8 @@ impl MercenariesCharacter {
 
 /// `chainsaw.MercenariesDefine.ScoreRank`. The game shows SS as "S+" and SSS
 /// as "S++" (200,000 S, 500,000 S+, 1,000,000 S++ on every stage).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum MercenariesRank {
     C,
@@ -258,7 +265,8 @@ impl MercenariesRank {
 
 /// What an item id is, from its `it_smNN` / `it_wpNNNN` asset family
 /// (`chainsaw.ItemID` names; families checked against biorand's item list).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ItemCategory {
     /// `sm70`.
@@ -675,7 +683,8 @@ pub fn item_footprint(id: i64) -> Option<(u32, u32)> {
 }
 
 /// `chainsaw.AttacheCaseSize`: the case size steps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum CaseSize {
     S,
@@ -722,7 +731,8 @@ impl CaseSize {
 /// descriptions, as Evil Resource quotes them on each case's page; the
 /// save does not hold the perk (it is in the game's
 /// `AttacheCaseSkinEffectSingleSettingData`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum CasePerk {
     /// Silver: "Increased drop rate for handgun ammo."

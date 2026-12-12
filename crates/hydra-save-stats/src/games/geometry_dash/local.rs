@@ -15,64 +15,75 @@ const LENGTHS: [&str; 6] = ["tiny", "short", "medium", "long", "xl", "platformer
 /// Verification time is stored in physics steps (gd-docs: 240 per second).
 const STEPS_PER_SECOND: i64 = 240;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LocalLevels {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// `LLM_02`: the game's binary version when the file was written.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub binary_version: Option<i64>,
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub level_count: u32,
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub verified_levels: u32,
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub uploaded_levels: u32,
     /// Sum of `objectCount` over all levels.
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub total_objects: i64,
     /// Sum of `editorSeconds` over all levels.
-    #[schemars(range(min = 0, max = 9007199254740991i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 9007199254740991i64))
+    )]
     pub total_editor_seconds: i64,
-    #[schemars(length(max = 5000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5000)))]
     pub levels: Vec<CreatedLevel>,
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub list_count: u32,
-    #[schemars(length(max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1000)))]
     pub lists: Vec<CreatedList>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedLevel {
     /// Position in the editor's list (`k_<n>` key).
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub index: u32,
     /// `k2`, as the player typed it (the game caps names at 20 characters).
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub name: String,
     /// `k16`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub version: Option<i64>,
     /// `k46`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub revision: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["tiny", "short", "medium", "long", "xl", "platformer"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["tiny", "short", "medium", "long", "xl", "platformer"])))]
     pub length: Option<&'static str>,
     /// `k48`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub object_count: Option<i64>,
     /// `k4` size in bytes, as stored (compressed level string).
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub level_data_bytes: u64,
     /// `k14`.
     pub verified: bool,
@@ -84,61 +95,62 @@ pub struct CreatedLevel {
     pub two_player: bool,
     /// `k64`: user coins placed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub coins: Option<i64>,
     /// `k8` official song index or `k45` custom song id.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub official_song: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub custom_song_id: Option<i64>,
     /// `k42`: id of the level this one was copied from.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub original_id: Option<i64>,
     /// `k66`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub requested_stars: Option<i64>,
     /// `k18`, `k36`, `k19`, `k20`: play-testing in normal and practice mode.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub attempts: i64,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub jumps: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub normal_percent: i64,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub practice_percent: i64,
     /// `k80`.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub editor_seconds: i64,
     /// `k81`: editor time of the copies this level grew from.
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub editor_seconds_copies: i64,
     /// `k95` converted from physics steps.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub verification_seconds: Option<i64>,
     /// `k84`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub folder: Option<i64>,
     /// `k47`: edited outside the game's editor.
     pub modified_externally: bool,
     /// `k50`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub binary_version: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedList {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub name: String,
     /// Ids in `k96`.
-    #[schemars(range(min = 0, max = 4294967295u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4294967295u64)))]
     pub level_count: u32,
     pub uploaded: bool,
 }

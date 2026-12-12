@@ -32,36 +32,39 @@ pub enum Layout {
     Profile,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Platform {
     Pc,
     Ps4,
 }
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Format {
     /// Always 334 (`0x14E`).
-    #[schemars(range(min = 334, max = 334))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 334, max = 334)))]
     pub magic: u32,
     /// Save format version: 46 (PS4 before an update), 48 (PS4), 49 (PC).
     /// Game updates can write others.
     pub format_version: u32,
     /// Meaningful bytes as the header claims (story saves only).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8388608))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8388608)))]
     pub content_size: Option<u32>,
     /// Platform the save was last written for, from the marker at 0x188.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
     /// Build hash at 0x180 (the same on PC and PS4; changes with game builds).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     pub build_hash: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// Stored checksum equals `sum(bytes[16..content]) + content + magic +

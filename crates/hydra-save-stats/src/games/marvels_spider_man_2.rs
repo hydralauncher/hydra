@@ -49,6 +49,7 @@ pub const GAME: crate::Game = crate::Game {
     contract_version: 1,
     steam_app_ids: &["2651280"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -811,10 +812,11 @@ const ACTIVITY_GROUPS: [(&str, &str); 19] = [
     ("k", "crime_firsts"),
 ];
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Document {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     slots: Vec<Slot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     profile: Option<Profile>,
@@ -823,93 +825,104 @@ struct Document {
     achievements: Option<Achievements>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Achievements {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     file: String,
-    #[schemars(extend("enum" = ["ini", "json"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["ini", "json"])))]
     format: &'static str,
-    #[schemars(range(min = 0, max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 43)))]
     unlocked: u32,
     /// Unlocked achievements by Steam API name, in file order.
-    #[schemars(length(max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 43)))]
     entries: Vec<Achievement>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Achievement {
-    #[schemars(regex(pattern = r"^[ -~]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[ -~]{1,64}$")))]
     id: String,
     /// Unix seconds. The PC release is 2025-01-30; 2020-01-01 to 2100 is a sanity window
     /// for wrong clocks.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1_577_836_800_u64, max = 4_102_444_800_u64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 1_577_836_800_u64, max = 4_102_444_800_u64))
+    )]
     unlocked_at: Option<u64>,
 }
 
 /// An item config asset id, with its name and hero when the catalogue knows them.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct ConfigRef {
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     id: String,
     /// Internal config name (`LifeLink`, `i30_Miles_ITSV_Suit`, ...).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[ -~]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[ -~]{1,64}$")))]
     name: Option<&'static str>,
     /// The hero the config is for.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["peter", "miles", "both", "mary_jane", "venom", "other"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["peter", "miles", "both", "mary_jane", "venom", "other"])))]
     hero: Option<&'static str>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Equipment {
     /// Per hero: the suit worn and the four combat ability slots.
-    #[schemars(length(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
     heroes: Vec<HeroEquipment>,
     /// Gadgets on the four face buttons of the gadget wheel.
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     gadgets: Vec<GadgetSlot>,
     /// Suit and visor mods in the stat slots, empty slots left out.
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     mods: Vec<ConfigRef>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct HeroEquipment {
-    #[schemars(extend("enum" = ["peter", "miles", "venom", "character_4"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["peter", "miles", "venom", "character_4"])))]
     hero: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     suit: Option<ConfigRef>,
-    #[schemars(length(max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4)))]
     abilities: Vec<AbilitySlot>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct AbilitySlot {
-    #[schemars(range(min = 1, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 4)))]
     slot: u32,
     ability: ConfigRef,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct GadgetSlot {
-    #[schemars(extend("enum" = ["square", "triangle", "circle", "cross"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["square", "triangle", "circle", "cross"])))]
     button: &'static str,
     gadget: ConfigRef,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Profile {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     new_game_plus_unlocked: Option<bool>,
@@ -917,31 +930,32 @@ struct Profile {
     #[serde(skip_serializing_if = "Option::is_none")]
     game_complete_seen: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 31)))]
     last_slot: Option<u32>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Slot {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     file: String,
-    #[schemars(range(min = 0, max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 31)))]
     slot: u32,
-    #[schemars(extend("enum" = ["autosave", "manual"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["autosave", "manual"])))]
     kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     manual_index: Option<u32>,
     integrity: Integrity,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0.0, max = 100.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 100.0)))]
     completion_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 360_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 360_000_000)))]
     playtime_seconds: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 360_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 360_000_000)))]
     speedrun_time_seconds: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     new_game_plus: Option<NewGamePlus>,
@@ -958,21 +972,21 @@ struct Slot {
     #[serde(skip_serializing_if = "Option::is_none")]
     story: Option<Story>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 13))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 13)))]
     activities: Vec<ActivityGroup>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     collectibles: Vec<Collectible>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 14)))]
     districts: Vec<District>,
     #[serde(skip_serializing_if = "Option::is_none")]
     crimes: Option<Crimes>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     challenges: Vec<Challenge>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     awards: Vec<Award>,
     #[serde(skip_serializing_if = "Option::is_none")]
     map: Option<Map>,
@@ -986,85 +1000,90 @@ struct Slot {
 
 /// `PodcastSystem`: one `PlayedState` per episode. State 7 is taken as played: its count
 /// rises with playtime to the full list while state 4 falls to 0.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Podcasts {
     // The list holds 42 episodes in every corpus file; 100 is a sanity bound.
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     played: u32,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     total: u32,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Integrity {
     /// The format has no checksum or signature; this is always false.
-    #[schemars(extend("const" = false))]
+    #[cfg_attr(feature = "schemas", schemars(extend("const" = false)))]
     checksum_present: bool,
     /// DAT1 container version: 8 for Remastered, 9 for Spider-Man 2.
-    #[schemars(range(min = 9, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 9, max = 9)))]
     container_version: u32,
     /// The header's total size equals the file length.
     size_matches: bool,
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     sections_out_of_bounds: u32,
     /// How many of the expected systems decoded.
-    #[schemars(range(min = 0, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 128)))]
     systems_found: u32,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct NewGamePlus {
     active: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     unlocked: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     count: Option<u64>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Difficulty {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"])))]
     overall: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"])))]
     enemy_damage: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"])))]
     enemy_health: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["friendly_neighborhood", "friendly", "amazing", "spectacular", "ultimate"])))]
     stealth_awareness: Option<&'static str>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Hero {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 69))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 69)))]
     level: Option<i64>,
     /// Levels past 60, earned in New Game+.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     ultimate_level: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     xp: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 64)))]
     skill_points_unspent: Option<u64>,
     /// The hero in control at the save point.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["peter", "miles", "mary_jane", "other"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["peter", "miles", "mary_jane", "other"])))]
     active_hero: Option<&'static str>,
     /// Spider Assault energy (0-300 in the corpus).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0.0, max = 300.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 300.0)))]
     spider_assault_energy: Option<f64>,
     /// The suit the objective system restores for Peter (`PeteSuit`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1073,214 +1092,241 @@ struct Hero {
     equipped_suit_miles: Option<ConfigRef>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Currencies {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     tech_parts: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     rare_tech_parts: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     city_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     hero_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     symbiote_remnants: Option<u64>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Inventory {
     /// Owned suits (vanity loadouts) in the unlocked-items inventory.
-    #[schemars(range(min = 0, max = 130))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 130)))]
     suits_owned: u32,
-    #[schemars(range(min = 0, max = 200))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 200)))]
     suit_styles_owned: u32,
     /// Skills, suit tech and gadget upgrades: the game stores all three as perks.
-    #[schemars(range(min = 0, max = 250))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 250)))]
     perks_owned: u32,
-    #[schemars(range(min = 0, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 40)))]
     abilities_owned: u32,
-    #[schemars(range(min = 0, max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 30)))]
     gadgets_owned: u32,
     /// Item counts by item type (`PerkItemPrius`, ...), raw type names.
-    #[schemars(extend("maxProperties" = 64, "propertyNames" = {"pattern": "^[A-Za-z0-9_]{1,64}$"}, "additionalProperties" = {"type": "integer", "minimum": 0, "maximum": 1000}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("maxProperties" = 64, "propertyNames" = {"pattern": "^[A-Za-z0-9_]{1,64}$"}, "additionalProperties" = {"type": "integer", "minimum": 0, "maximum": 1000})))]
     by_type: BTreeMap<String, u32>,
     /// Owned perks, distinct, in id order: skills, suit tech, suit and visor mods and gadget
     /// upgrades (`GADGET_*`).
-    #[schemars(length(max = 250))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 250)))]
     perks: Vec<ConfigRef>,
-    #[schemars(length(max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 40)))]
     abilities: Vec<ConfigRef>,
-    #[schemars(length(max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 30)))]
     gadgets: Vec<ConfigRef>,
-    #[schemars(length(max = 130))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 130)))]
     suits: Vec<ConfigRef>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Story {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["act_1", "act_2", "act_3", "post_game"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["act_1", "act_2", "act_3", "post_game"])))]
     act: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     campaign: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 96))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 96)))]
     checkpoint: Option<String>,
     /// Main missions whose completion reward was granted at least once.
-    #[schemars(range(min = 0, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 40)))]
     main_missions_completed: u32,
-    #[schemars(range(min = 0, max = 40))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 40)))]
     main_missions_total: u32,
-    #[schemars(length(max = 40), inner(regex(pattern = r"^GP_A[A-Za-z0-9_]{0,60}$")))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 40), inner(regex(pattern = r"^GP_A[A-Za-z0-9_]{0,60}$")))
+    )]
     completed_main_missions: Vec<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct ActivityGroup {
-    #[schemars(extend("enum" = ["hunter_bases", "hunter_blinds", "symbiote_nests", "mysterio_challenges", "flame_chases", "fnsm_requests", "brooklyn_visions", "emf_experiments", "unidentified_targets", "harlem_cultural_museum", "collectible_wrap_ups", "benchmarks", "crime_firsts"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["hunter_bases", "hunter_blinds", "symbiote_nests", "mysterio_challenges", "flame_chases", "fnsm_requests", "brooklyn_visions", "emf_experiments", "unidentified_targets", "harlem_cultural_museum", "collectible_wrap_ups", "benchmarks", "crime_firsts"])))]
     group: &'static str,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     completed: u32,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     total: u32,
     /// Each activity of the group by its reward name, in name order.
-    #[schemars(length(max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 100)))]
     entries: Vec<ActivityEntry>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct ActivityEntry {
-    #[schemars(regex(pattern = r"^[ -~]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[ -~]{1,64}$")))]
     id: String,
     completed: bool,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Collectible {
     #[serde(rename = "type")]
-    #[schemars(regex(
-        pattern = r"^(spider_bots|photo_ops|sandman_memories|prowler_stashes|mysteriums|tech_crates|\d{1,20})$"
-    ))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(
+            pattern = r"^(spider_bots|photo_ops|sandman_memories|prowler_stashes|mysteriums|tech_crates|\d{1,20})$"
+        ))
+    )]
     kind: String,
-    #[schemars(range(min = 0, max = 250))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 250)))]
     collected: u32,
-    #[schemars(range(min = 0, max = 250))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 250)))]
     discovered: u32,
-    #[schemars(range(min = 0, max = 250))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 250)))]
     total: u32,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct District {
-    #[schemars(extend("enum" = ["midtown", "hells_kitchen", "greenwich", "chinatown", "financial_district", "harlem", "upper_east_side", "upper_west_side", "central_park", "astoria", "downtown_queens", "little_odessa", "williamsburg", "downtown_brooklyn"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["midtown", "hells_kitchen", "greenwich", "chinatown", "financial_district", "harlem", "upper_east_side", "upper_west_side", "central_park", "astoria", "downtown_queens", "little_odessa", "williamsburg", "downtown_brooklyn"])))]
     district: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     crimes_completed: Option<u64>,
     /// District completion reward tier, 0-3.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     progression_tier: Option<u64>,
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     collectibles: Vec<Collectible>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Crimes {
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     completed: u64,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     by_type: Vec<CrimeType>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct CrimeType {
     #[serde(rename = "type")]
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     kind: String,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     completed: u64,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     spawned: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     last_engaged_level: Option<u64>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Challenge {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))
+    )]
     id: String,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     best_score: i64,
     /// 0 none, 1 bronze, 2 silver, 3 gold.
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     tier: u64,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Award {
     /// The Steam achievement API name (`AllPhotoLocations`, ...).
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))
+    )]
     id: String,
-    #[schemars(range(min = 0, max = 10_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10_000)))]
     progress: i64,
     unlocked: bool,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Map {
-    #[schemars(range(min = 0, max = 27_594))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 27_594)))]
     revealed_cells: u64,
-    #[schemars(range(min = 0, max = 27_594))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 27_594)))]
     total_cells: u64,
-    #[schemars(range(min = 0.0, max = 100.0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.0, max = 100.0)))]
     revealed_percent: f64,
-    #[schemars(length(max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 14)))]
     areas: Vec<MapArea>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct MapArea {
-    #[schemars(regex(pattern = r"^[0-9a-f]{16}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[0-9a-f]{16}$")))]
     id: String,
-    #[schemars(range(min = 0, max = 27_594))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 27_594)))]
     revealed_cells: u64,
-    #[schemars(range(min = 0, max = 27_594))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 27_594)))]
     total_cells: u64,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Counted {
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     discovered: u32,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     on_map: u32,
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     total: u32,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 struct Entitlements {
     #[serde(skip_serializing_if = "Option::is_none")]
