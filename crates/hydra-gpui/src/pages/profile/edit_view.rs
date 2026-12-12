@@ -179,6 +179,15 @@ impl Tile {
             })
             .child(art)
             .child(label_box);
+        let slot = if selected {
+            crate::custom_theme::slot::EDIT_PROFILE_TILE_SELECTED
+        } else {
+            crate::custom_theme::slot::EDIT_PROFILE_TILE
+        };
+        let tile = crate::custom_theme::apply::with_hover(
+            crate::custom_theme::apply::surface(tile, slot, 6.),
+            slot,
+        );
         div()
             .relative()
             .w(px(width))
@@ -330,7 +339,7 @@ fn section_header(label: Option<SharedString>, hint: SharedString, spaced: bool)
 
 fn played_hint(seconds: f64) -> SharedString {
     let minutes = seconds / 60.0;
-    if minutes < profile::MAX_MINUTES_TO_SHOW_IN_PLAYTIME {
+    if !profile::shows_hours(seconds) {
         tr_count(
             "user_profile.minutes_played",
             minutes.round(),
@@ -583,7 +592,7 @@ impl ProfilePage {
                 cx,
             )
         });
-        div()
+        let preview = div()
             .relative()
             .h(px(PREVIEW_HEIGHT))
             .overflow_hidden()
@@ -633,8 +642,13 @@ impl ProfilePage {
                             )
                             .children(level),
                     ),
-            )
-            .into_any_element()
+            );
+        crate::custom_theme::apply::surface(
+            preview,
+            crate::custom_theme::slot::EDIT_PROFILE_PREVIEW,
+            6.,
+        )
+        .into_any_element()
     }
 
     fn photo_pane(&mut self, content_w: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -885,7 +899,7 @@ impl ProfilePage {
         let saving = self.edit.saving;
         let dirty = self.is_edit_dirty();
         let valid = self.name_error().is_none();
-        div()
+        let footer = div()
             .flex()
             .items_center()
             .justify_end()
@@ -920,7 +934,12 @@ impl ProfilePage {
                         tr("user_profile.save_changes")
                     })
                     .on_click(cx.listener(|page, _, _, cx| page.save_profile(cx))),
-            )
-            .into_any_element()
+            );
+        crate::custom_theme::apply::surface(
+            footer,
+            crate::custom_theme::slot::EDIT_PROFILE_FOOTER,
+            0.,
+        )
+        .into_any_element()
     }
 }

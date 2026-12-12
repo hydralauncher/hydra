@@ -1,8 +1,6 @@
-//! The edit profile modal and the image crop modal: a draft of the display
-//! name, the photo and the banner that Save sends in one `update_profile`
-//! (the images upload then, so Cancel uploads nothing). Photos and banners
-//! are picked, then cropped (`components::image_crop`); the banner tab also
-//! offers a SteamGridDB hero for the most played games.
+//! The edit profile modal and the image crop modal: the avatar (picked,
+//! then cropped) and the display name, saved with `update_profile`; the
+//! banner (picked, cropped, uploaded). The crop is `components::image_crop`.
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -126,6 +124,7 @@ pub(super) struct Edit {
     pub pixel_loading: bool,
     pub saving: bool,
     pub downloading: Option<String>,
+    pub session: u64,
     pub pills: super::pills::Pills,
     pub pane_scroll: ModalScroll,
     _subs: Vec<gpui::Subscription>,
@@ -145,6 +144,14 @@ impl ProfilePage {
     }
 
     pub(super) fn open_edit(&mut self, cx: &mut Context<Self>) {
+        self.open_edit_at(EditTab::Photo, cx);
+    }
+
+    pub(super) fn open_edit_at(&mut self, tab: EditTab, cx: &mut Context<Self>) {
+        if self.edit.open.as_ref().is_some_and(|anim| !anim.closing) {
+            return;
+        }
+        self.edit.session += 1;
         let name = Self::saved_name();
         let created = self.edit.name.is_none();
         let state = self.edit.name.get_or_insert_with(|| text_state(cx)).clone();
@@ -171,7 +178,7 @@ impl ProfilePage {
             });
             self.edit._subs.push(sub);
         }
-        self.edit.tab = EditTab::Photo;
+        self.edit.tab = tab;
         self.edit.tabs = TabStrip::default();
         self.edit.photo = PhotoDraft::Current;
         self.edit.banner = BannerDraft::Current;
@@ -194,6 +201,7 @@ impl ProfilePage {
         }
         if let Some(anim) = self.edit.open.as_mut() {
             anim.close();
+            self.edit.session += 1;
         }
         cx.notify();
     }
@@ -273,19 +281,23 @@ impl ProfilePage {
             }
     }
 
-    fn pick_avatar(&mut self, cx: &mut Context<Self>) {
+    fn pick_image_file() -> Option<PathBuf> {
+        match std::env::var_os("HYDRA_DEV_PICK_FILE") {
+            Some(path) => Some(PathBuf::from(path)),
+            None => crate::services::file_dialog::FileDialog::new()
+                .add_filter("Image", &["jpg", "jpeg", "png", "apng", "gif", "webp"])
+                .pick_file(),
+        }
+    }
+
+    pub(super) fn pick_photo(&mut self, cx: &mut Context<Self>) {
         let subscriber = app::session(cx).read(cx).has_subscription;
-        let label = "Image".to_string();
+        let session = self.edit.session;
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "pick-avatar",
             move || {
-                let path = match std::env::var_os("HYDRA_DEV_PICK_FILE") {
-                    Some(path) => PathBuf::from(path),
-                    None => crate::services::file_dialog::FileDialog::new()
-                        .add_filter(&label, &["jpg", "jpeg", "png", "apng", "gif", "webp"])
-                        .pick_file()?,
-                };
+                let path = Self::pick_image_file()?;
                 let meta = profile_image::metadata(&path);
                 Some(if meta.is_animated && !subscriber {
                     profile_image::process(&path)
@@ -296,6 +308,7 @@ impl ProfilePage {
             move |picked, cx| {
                 let Some(source) = picked else { return };
                 let _ = weak.update(cx, |page, cx| match source {
+                    _ if page.edit.session != session => {}
                     Ok(path) => page.open_crop(path, Variant::Avatar, None, cx),
                     Err(error) => {
                         log::error!(target: "renderer", "Failed to process image: {error}");
@@ -311,32 +324,21 @@ impl ProfilePage {
         );
     }
 
-    pub(super) fn pick_photo(&mut self, cx: &mut Context<Self>) {
-        self.pick_avatar(cx);
-    }
-
     pub(super) fn upload_banner_clicked(&mut self, cx: &mut Context<Self>) {
         if !app::session(cx).read(cx).has_subscription {
             crate::hydra_cloud::show("customization");
             return;
         }
-        let label = "Image".to_string();
+        let session = self.edit.session;
         let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "pick-banner",
-            move || match std::env::var_os("HYDRA_DEV_PICK_FILE") {
-                Some(path) => Some(PathBuf::from(path)),
-                None => crate::services::file_dialog::FileDialog::new()
-                    .add_filter(&label, &["jpg", "jpeg", "png", "apng", "gif", "webp"])
-                    .pick_file(),
-            },
-            move |picked, cx| {
-                let Some(path) = picked else { return };
-                let _ = weak.update(cx, |page, cx| {
-                    page.open_crop(path, Variant::Banner, None, cx)
-                });
-            },
-        );
+        ui_thread::spawn("pick-banner", Self::pick_image_file, move |picked, cx| {
+            let Some(path) = picked else { return };
+            let _ = weak.update(cx, |page, cx| {
+                if page.edit.session == session {
+                    page.open_crop(path, Variant::Banner, None, cx);
+                }
+            });
+        });
     }
 
     pub(super) fn game_banner_clicked(&mut self, key: String, url: String, cx: &mut Context<Self>) {
@@ -349,12 +351,19 @@ impl ProfilePage {
         }
         self.edit.downloading = Some(key);
         cx.notify();
+        let session = self.edit.session;
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "profile-banner-download",
-            move || profile_banners::download_hero(&hydra_store::http_client(), &url),
+            move || profile_banners::download_hero(&url),
             move |downloaded, cx| {
                 let _ = weak.update(cx, |page, cx| {
+                    if page.edit.session != session {
+                        if let Ok(Some(path)) = downloaded {
+                            let _ = std::fs::remove_file(path);
+                        }
+                        return;
+                    }
                     page.edit.downloading = None;
                     match downloaded {
                         Ok(Some(path)) => {
@@ -380,6 +389,7 @@ impl ProfilePage {
         cx: &mut Context<Self>,
     ) {
         let ((out_w, out_h), max_frame) = variant.sizes();
+        let session = self.edit.session;
         let weak = cx.entity().downgrade();
         let cleanup = Rc::new(cleanup);
         let cleanup_on_close = cleanup.clone();
@@ -413,7 +423,13 @@ impl ProfilePage {
                     if let Some(source) = cleanup.as_ref() {
                         let _ = std::fs::remove_file(source);
                     }
-                    let _ = weak.update(cx, |page, cx| page.cropped(variant, cropped, cx));
+                    let _ = weak.update(cx, |page, cx| {
+                        if page.edit.session == session {
+                            page.cropped(variant, cropped, cx);
+                        } else {
+                            let _ = std::fs::remove_file(&cropped);
+                        }
+                    });
                 }),
                 on_close: Box::new(move |_| {
                     if let Some(source) = cleanup_on_close.as_ref() {
@@ -492,6 +508,10 @@ impl ProfilePage {
         let photo = match (self.edit.photo, &self.edit.new_photo, self.pixel()) {
             (PhotoDraft::New, Some(new), _) => PhotoPlan::Upload(new.path.clone()),
             (PhotoDraft::Pixel, _, Some(pixel)) => PhotoPlan::Pixel(pixel.svg.clone()),
+            (PhotoDraft::Pixel, _, None) => {
+                toast::error(tr("user_profile.try_again"), cx);
+                return;
+            }
             (PhotoDraft::None, _, _) if has_photo => PhotoPlan::Remove,
             _ => PhotoPlan::Keep,
         };
