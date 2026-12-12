@@ -214,6 +214,10 @@ impl ProfilePage {
         self.edit.new_photo = None;
         self.edit.new_banner = None;
         self.edit.frame = None;
+        self.edit.owned = OwnedState {
+            equipped: self.profile_frame().map(|frame| frame.key),
+            ..OwnedState::default()
+        };
         self.edit.saving = false;
         self.edit.downloading = None;
         self.edit.pane_scroll = ModalScroll::default();
@@ -263,13 +267,23 @@ impl ProfilePage {
                         },
                         Err(error) => {
                             log::error!(target: "renderer", "owned frames: {error}");
-                            OwnedState::default()
+                            OwnedState {
+                                equipped: page.profile_frame().map(|frame| frame.key),
+                                ..OwnedState::default()
+                            }
                         }
                     };
                     cx.notify();
                 });
             },
         );
+    }
+
+    pub(super) fn profile_frame(&self) -> Option<frames::EquippedFrame> {
+        if !gamification::enabled() {
+            return None;
+        }
+        self.profile.as_ref().and_then(frames::equipped)
     }
 
     pub(super) fn selected_frame(&self) -> Option<String> {

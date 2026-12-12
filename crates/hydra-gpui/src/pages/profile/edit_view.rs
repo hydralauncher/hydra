@@ -701,6 +701,11 @@ impl ProfilePage {
             .iter()
             .find(|frame| frame.key == key)
             .map(OwnedFrame::asset)
+            .or_else(|| {
+                self.profile_frame()
+                    .filter(|frame| frame.key == key)
+                    .map(|frame| frame.asset())
+            })
     }
 
     fn frames_pane(

@@ -779,7 +779,15 @@ pub fn mock_answer(
     let (route, query) = path.split_once('?').unwrap_or((path, ""));
     match (method, route) {
         ("get", "/shop/frames") => Some(Ok(mock_shop(query_locale(query), now_ms))),
-        ("get", "/profile/frames") => Some(Ok(mock_owned(query_locale(query), now_ms))),
+        ("get", "/profile/frames") => {
+            if std::env::var_os("HYDRA_GAMIFICATION_MOCK_OWNED_ERROR").is_some_and(|v| v == "1") {
+                return Some(Err(ApiError::Status {
+                    status: 500,
+                    body: None,
+                }));
+            }
+            Some(Ok(mock_owned(query_locale(query), now_ms)))
+        }
         ("put", "/profile/frame") => Some(mock_equip(body, now_ms)),
         ("post", route) => {
             let key = route
