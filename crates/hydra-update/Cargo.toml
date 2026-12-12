@@ -16,7 +16,7 @@ serde_json.workspace = true
 serde_yaml_ng = "0.10"
 # the sha512 (base64) of each release file
 sha2 = "0.10"
-base64 = "0.22"
+base64.workspace = true
 # the release feed's Ed25519 signature (ring is already rustls' provider)
 ring = "0.17"
 semver = "1"

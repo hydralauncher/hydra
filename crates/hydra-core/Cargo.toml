@@ -12,7 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 reqwest.workspace = true
-base64 = "0.22"
+base64.workspace = true
 # Gzipped request bodies (`HydraApi::put_gzip`).
 flate2 = "1"
 prost = "0.14"

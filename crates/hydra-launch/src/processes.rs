@@ -43,7 +43,9 @@ impl ProcessInfo {
 }
 
 pub fn list() -> Vec<ProcessInfo> {
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
     // Windows matches on the exe; elsewhere the watcher also needs the cwd.
     let mut kind = ProcessRefreshKind::nothing()
         .with_exe(UpdateKind::OnlyIfNotSet)

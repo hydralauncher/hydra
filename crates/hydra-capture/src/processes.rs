@@ -23,7 +23,9 @@ pub fn list() -> Vec<ProcessEntry> {
     if linux {
         kind = kind.with_cwd(UpdateKind::Always);
     }
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
 
     let mut processes: Vec<ProcessEntry> = system

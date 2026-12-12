@@ -23,7 +23,7 @@ dom_query = "0.28"
 # ids for new themes
 uuid = { version = "1", features = ["v4"] }
 # `url(data:…;base64,…)` images and font files
-base64 = "0.22"
+base64.workspace = true
 # cache file names for downloaded fonts
 sha2 = "0.10"
 flate2 = "1"
