@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, Bounds, Div, FontWeight, InteractiveElement, IntoElement, MotionDurationExt,
-    ParentElement, Pixels, RenderImage, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    StyledImage, Window, canvas, div, img, prelude::*, px, svg,
+    Bounds, Div, FontWeight, InteractiveElement, IntoElement, MotionDurationExt, ParentElement,
+    Pixels, RenderImage, SharedString, Stateful, Styled, StyledImage, Window, canvas, div, img,
+    prelude::*, px, svg,
 };
 
 use crate::assets::icon;
