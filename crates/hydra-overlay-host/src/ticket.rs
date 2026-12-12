@@ -48,7 +48,7 @@ impl Ticket {
         let base =
             NonNull::new(address.Value.cast::<u8>()).ok_or_else(|| TicketError::Windows {
                 operation: "MapViewOfFile",
-                source: windows::core::Error::from_win32(),
+                source: windows::core::Error::from_thread(),
             })?;
         let ticket = Self {
             pid,
