@@ -15,6 +15,28 @@ fn tab_curve(t: f32) -> f32 {
     theme::cubic_bezier(0.2, 0.9, 0.3, 1.0, t)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct TabSlots {
+    pub id: &'static str,
+    pub tab: &'static str,
+    pub active: &'static str,
+    pub underline: &'static str,
+}
+
+pub(super) const PAGE_TAB_SLOTS: TabSlots = TabSlots {
+    id: "profile-tab",
+    tab: crate::custom_theme::slot::PROFILE_TAB,
+    active: crate::custom_theme::slot::PROFILE_TAB_ACTIVE,
+    underline: crate::custom_theme::slot::PROFILE_TAB_UNDERLINE,
+};
+
+pub(super) const EDIT_TAB_SLOTS: TabSlots = TabSlots {
+    id: "edit-profile-tab",
+    tab: crate::custom_theme::slot::EDIT_PROFILE_TAB,
+    active: crate::custom_theme::slot::EDIT_PROFILE_TAB_ACTIVE,
+    underline: crate::custom_theme::slot::EDIT_PROFILE_TAB_UNDERLINE,
+};
+
 pub(super) struct TabItem {
     pub label: SharedString,
     pub count: i64,
@@ -40,7 +62,7 @@ impl Default for TabStrip {
 impl TabStrip {
     pub(super) fn render<V: 'static>(
         &mut self,
-        id: &'static str,
+        slots: TabSlots,
         items: Vec<TabItem>,
         now: Instant,
         window: &mut Window,
@@ -96,7 +118,7 @@ impl TabStrip {
                             let cell = self.bounds[i].clone();
                             let on_click = on_click.clone();
                             div()
-                                .id((id, i))
+                                .id((slots.id, i))
                                 .map(crate::components::focus::keyboard_button)
                                 .relative()
                                 .h_full()
@@ -113,11 +135,7 @@ impl TabStrip {
                                 })
                                 // button.profile-content__tab {--active}
                                 .map(|d| {
-                                    let slot = if active {
-                                        crate::custom_theme::slot::PROFILE_TAB_ACTIVE
-                                    } else {
-                                        crate::custom_theme::slot::PROFILE_TAB
-                                    };
+                                    let slot = if active { slots.active } else { slots.tab };
                                     crate::custom_theme::apply::text(
                                         crate::custom_theme::apply::surface(d, slot, 0.),
                                         slot,
@@ -129,14 +147,14 @@ impl TabStrip {
                                             gpui::millis(200),
                                             theme::ease,
                                         )),
-                                        crate::custom_theme::slot::PROFILE_TAB,
+                                        slots.tab,
                                     )
                                 })
                                 .when(!active, |d| {
                                     d.hover(|s| {
                                         crate::custom_theme::apply::hover(
                                             s.text_color(hex(theme::BODY)),
-                                            crate::custom_theme::slot::PROFILE_TAB,
+                                            slots.tab,
                                         )
                                     })
                                 })
@@ -181,12 +199,8 @@ impl TabStrip {
                     // the active tab)
                     .map(|d| {
                         crate::custom_theme::apply::boxed(
-                            crate::custom_theme::apply::surface(
-                                d,
-                                crate::custom_theme::slot::PROFILE_TAB_UNDERLINE,
-                                0.,
-                            ),
-                            crate::custom_theme::slot::PROFILE_TAB_UNDERLINE,
+                            crate::custom_theme::apply::surface(d, slots.underline, 0.),
+                            slots.underline,
                             crate::custom_theme::apply::BoxProps {
                                 height: true,
                                 ..Default::default()
