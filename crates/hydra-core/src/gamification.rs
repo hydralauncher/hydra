@@ -533,6 +533,18 @@ fn mock_trails() -> Value {
     ])
 }
 
+/// The mock's answer to any gamification call, a frame call or a missions
+/// one (None: not one of them).
+pub fn mock_request(
+    method: &str,
+    path: &str,
+    body: &Value,
+    now_ms: i64,
+) -> Option<Result<Value, crate::api::ApiError>> {
+    crate::frames::mock_answer(method, path, body, now_ms)
+        .or_else(|| mock_answer(method, path, now_ms).map(Ok))
+}
+
 /// The mock's answer to a missions call (None: not one of them).
 pub fn mock_answer(method: &str, path: &str, now_ms: i64) -> Option<Value> {
     let path = path.split('?').next().unwrap_or_default();
@@ -547,6 +559,7 @@ pub fn mock_answer(method: &str, path: &str, now_ms: i64) -> Option<Value> {
         .ok()
         .and_then(|v| v.parse::<i64>().ok())
         .unwrap_or(85);
+    let coins = (coins - crate::frames::mock_spent()).max(0);
     let progress = json!({
         "level": 7, "xp": 1240, "xpToNextLevel": 2000, "coins": coins, "cloudBoostPercent": 20,
         "loginStreak": { "current": streak, "record": streak.max(21), "hasPlayedToday": true },
