@@ -9,9 +9,6 @@ edition = "2024"
 license-file = "LICENSE"
 publish = false
 
-# The app's version lives in the root `VERSION` file (so editing `Cargo.toml`
-# never triggers build-script rebuilds of `hydra-core` and `hydra-gpui`).
-
 [workspace.dependencies]
 gpui = { package = "gpui-ce", version = "0.3.0" }
 gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
@@ -21,8 +18,6 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "http2", "charset", "system-proxy", "rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
-# float_roundtrip: parse floats exactly, like JSON.parse (required by hydra-downloads;
-# unified here so standalone crate builds share the same serde_json artifact).
 serde_json = { version = "1", features = ["float_roundtrip"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
@@ -37,13 +32,9 @@ codegen-units = 1
 # name functions instead of printing <unknown>.
 strip = "debuginfo"
 
-# Line tables preserve file:line panic backtraces while slashing dev PDB/rlib/incremental
-# disk usage and link times by ~65-75%. Use `--profile dev-full` for full debugger locals.
 [profile.dev]
 debug = "line-tables-only"
 
-# Full debugger symbols for workspace crates on demand (`cargo run --profile dev-full -p hydra-gpui`).
-# Third-party dependencies keep `debug = 0` from `dev` so `dev-full` stays fast and compact.
 [profile.dev-full]
 inherits = "dev"
 debug = 2
@@ -51,13 +42,10 @@ debug = 2
 [profile.dev-full.package.hydra-save-stats]
 debug = 2
 
-# Keep third-party dependencies fast enough in dev builds without paying full
-# opt-level=3 LLVM cost or emitting debuginfo for ~800 third-party crates.
 [profile.dev.package."*"]
 opt-level = 1
 debug = 0
 
-# Hot image decoding and rendering crates stay at opt-level=3 for snappy dev UI.
 [profile.dev.package.image]
 opt-level = 3
 [profile.dev.package.zune-jpeg]
@@ -91,13 +79,11 @@ opt-level = 3
 [profile.dev.package.hydra-achievement-hook]
 opt-level = 3
 
-# 236k LOC of pure-Rust save parsers: skip debuginfo to save ~600 MB of rlib/incremental bloat.
 [profile.dev.package.hydra-save-stats]
 debug = 0
 
 # ffmpeg-sys-next's bindgen overflows the 1 MB main-thread stack of an
-# unoptimized build script on Windows; opt-level=1 keeps it safely under the limit
-# without paying opt-level=3 across every proc-macro and build script.
+# unoptimized build script on Windows.
 [profile.release.build-override]
 opt-level = 3
 
