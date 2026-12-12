@@ -25,7 +25,7 @@ use serde::Serialize;
 
 use super::pso::{Node, Pso};
 use super::tables::{GARAGES, VEHICLE_PARTS, WHEEL_TYPES, WINDOW_TINTS};
-use super::vehicle_names::{CLASSES, MOD_STARTS, PAINTS, VEHICLES};
+use super::vehicle_names::{CLASSES, PAINTS, mod_starts, vehicles};
 use crate::formats::rage::{joaat, joaat_lower};
 
 const MAX_GARAGES: usize = 64;
@@ -53,8 +53,9 @@ fn round(value: f64, scale: f64) -> f64 {
 
 /// In-game name and class of a vehicle model hash.
 pub fn model_name(hash: u32) -> Option<(&'static str, &'static str)> {
-    let index = VEHICLES.binary_search_by_key(&hash, |row| row.0).ok()?;
-    let (_, name, class) = VEHICLES.get(index)?;
+    let table = vehicles();
+    let index = table.binary_search_by_key(&hash, |row| row.0).ok()?;
+    let (_, name, class) = table.get(index)?;
     Some((*name, CLASSES.get(usize::from(*class))?))
 }
 
@@ -86,10 +87,11 @@ pub struct VehicleMod {
 /// First kit index of a mod part's options for a model.
 fn mod_start(model: u32, part: usize) -> Option<u32> {
     let key = (model, u8::try_from(part).ok()?);
-    let index = MOD_STARTS
+    let table = mod_starts();
+    let index = table
         .binary_search_by(|(m, p, _)| (*m, *p).cmp(&key))
         .ok()?;
-    MOD_STARTS.get(index).map(|(.., start)| u32::from(*start))
+    table.get(index).map(|(.., start)| u32::from(*start))
 }
 
 /// A garage car's mod from its kit index.

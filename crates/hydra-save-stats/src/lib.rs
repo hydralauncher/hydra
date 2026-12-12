@@ -18,6 +18,7 @@ pub mod bytes;
 mod formats;
 mod games;
 pub mod source;
+pub(crate) mod table_data;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 

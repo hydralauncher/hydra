@@ -1,0 +1,399 @@
+1000000	Dragon Head
+1001000	Dragon Body
+1002000	Dragon Arms
+1003000	Dragon Legs
+19000000	Fallen Knight Helm
+19001000	Fallen Knight Armor
+19002000	Fallen Knight Gauntlets
+19003000	Fallen Knight Trousers
+19500000	Knight Helm
+19501000	Knight Armor
+19502000	Knight Gauntlets
+19503000	Knight Leggings
+20000000	Vilhelm's Helm
+20001000	Vilhelm's Armor
+20002000	Vilhelm's Gauntlets
+20003000	Vilhelm's Leggings
+21000000	Firelink Helm
+21001000	Firelink Armor
+21002000	Firelink Gauntlets
+21003000	Firelink Leggings
+21500000	Sellsword Helm
+21501000	Sellsword Armor
+21502000	Sellsword Gauntlet
+21503000	Sellsword Trousers
+22000000	Herald Helm
+22001000	Herald Armor
+22002000	Herald Gloves
+22003000	Herald Trousers
+22500000	Sunless Veil
+22501000	Sunless Armor
+22502000	Sunless Gauntlets
+22503000	Sunless Leggings
+23000000	Black Hand Hat
+23001000	Black Hand Armor
+23002000	Assassin Gloves
+23003000	Assassin Trousers
+23100000	Assassin Hood
+23101000	Assassin Armor
+23500000	Xanthous Crown
+23501000	Xanthous Overcoat
+23502000	Xanthous Gloves
+23503000	Xanthous Trousers
+24000000	Northern Helm
+24001000	Northern Armor
+24002000	Northern Gloves
+24003000	Northern Trousers
+24500000	Morne's Helm
+24501000	Morne's Armor
+24502000	Morne's Gauntlets
+24503000	Morne's Leggings
+25000000	Silver Mask
+25001000	Leonhard's Garb
+25002000	Leonhard's Gauntlets
+25003000	Leonhard's Trousers
+25500000	Sneering Mask
+25501000	Pale Shade Robe
+25502000	Pale Shade Gloves
+25503000	Pale Shade Trousers
+26000000	Sunset Helm
+26001000	Sunset Armor
+26002000	Sunset Gauntlets
+26003000	Sunset Leggings
+26500000	Old Sage's Blindfold
+26501000	Cornyx's Garb
+26502000	Cornyx's Wrap
+26503000	Cornyx's Skirt
+27000000	Executioner Helm
+27001000	Executioner Armor
+27002000	Executioner Gauntlets
+27003000	Executioner Leggings
+27500000	Billed Mask
+27501000	Black Dress
+27502000	Black Gauntlets
+27503000	Black Leggings
+28000000	Pyromancer Crown
+28001000	Pyromancer Garb
+28002000	Pyromancer Wrap
+28003000	Pyromancer Trousers
+28501000	Antiquated Plain Garb
+28502000	Violet Wrappings
+28503000	Loincloth
+29000000	Court Sorcerer Hood
+29001000	Court Sorcerer Robe
+29002000	Court Sorcerer Gloves
+29003000	Court Sorcerer Trousers
+29500000	Shira's Crown
+29501000	Shira's Armor
+29502000	Shira's Gloves
+29503000	Shira's Trousers
+30000000	Sorcerer Hood
+30001000	Sorcerer Robe
+30002000	Sorcerer Gloves
+30003000	Sorcerer Trousers
+30101000	Clandestine Coat
+31000000	Cleric Hat
+31001000	Cleric Blue Robe
+31002000	Cleric Gloves
+31003000	Cleric Trousers
+31101000	Dingy Maiden's Overcoat
+32000000	Lapp's Helm
+32001000	Lapp's Armor
+32002000	Lapp's Gauntlets
+32003000	Lapp's Leggings
+33000000	Grotto Hat
+33001000	Grotto Robe
+33002000	Grotto Wrap
+33003000	Grotto Trousers
+40000000	Steel Soldier Helm
+40001000	Deserter Armor
+40002000	Soldier's Gauntlets
+40003000	Deserter Trousers
+40100000	Soldier's Hood
+40200000	Thief Mask
+43000000	Sage's Big Hat
+43001000	Elder's Robe
+44000000	Aristocrat's Mask
+44001000	Jailer Robe
+44002000	Jailer Gloves
+44003000	Jailer Trousers
+44500000	Saint's Veil
+44501000	Saint's Dress
+45000000	Footman's Hood
+45001000	Footman's Overcoat
+45002000	Footman's Bracelets
+45003000	Footman's Trousers
+46000000	Grave Warden Hood
+46001000	Grave Warden Robe
+46002000	Grave Warden Wrap
+46003000	Grave Warden Skirt
+47000000	Worker Hat
+47001000	Worker Garb
+47002000	Worker Gloves
+47003000	Worker Trousers
+47500000	Thrall Hood
+48000000	Evangelist Hat
+48001000	Evangelist Robe
+48002000	Evangelist Gloves
+48003000	Evangelist Trousers
+48500000	Scholar's Shed Skin
+48501000	Scholar's Robe
+49000000	Winged Knight Helm
+49001000	Winged Knight Armor
+49002000	Winged Knight Gauntlets
+49003000	Winged Knight Leggings
+50500000	Cathedral Knight Helm
+50501000	Cathedral Knight Armor
+50502000	Cathedral Knight Gauntlets
+50503000	Cathedral Knight Leggings
+52000000	Lothric Knight Helm
+52001000	Lothric Knight Armor
+52002000	Lothric Knight Gauntlets
+52003000	Lothric Knight Leggings
+53000000	Outrider Knight Helm
+53001000	Outrider Knight Armor
+53002000	Outrider Knight Gauntlets
+53003000	Outrider Knight Leggings
+54000000	Black Knight Helm
+54001000	Black Knight Armor
+54002000	Black Knight Gauntlets
+54003000	Black Knight Leggings
+54500000	Dark Mask
+54501000	Dark Armor
+54502000	Dark Gauntlets
+54503000	Dark Leggings
+55000000	Exile Mask
+55001000	Exile Armor
+55002000	Exile Gauntlets
+55003000	Exile Leggings
+55500000	Slave Knight Hood
+55501000	Slave Knight Armor
+55502000	Slave Knight Gauntlets
+55503000	Slave Knight Leggings
+56000000	Pontiff Knight Crown
+56001000	Pontiff Knight Armor
+56002000	Pontiff Knight Gauntlets
+56003000	Pontiff Knight Leggings
+56500000	Ordained Hood
+56501000	Ordained Dress
+56503000	Ordained Trousers
+57000000	Golden Crown
+57001000	Dragonscale Armor
+57002000	Golden Bracelets
+57003000	Dragonscale Waistcloth
+57500000	Wolnir's Crown
+58000000	Undead Legion Helm
+58001000	Undead Legion Armor
+58002000	Undead Legion Gauntlet
+58003000	Undead Legion Leggings
+58500000	Follower Helm
+58501000	Follower Armor
+58502000	Follower Gloves
+58503000	Follower Boots
+59500000	Man Serpent's Mask
+59501000	Man Serpent's Robe
+60000000	Fire Witch Helm
+60001000	Fire Witch Armor
+60002000	Fire Witch Gauntlets
+60003000	Fire Witch Leggings
+60500000	Millwood Knight Helm
+60501000	Millwood Knight Armor
+60502000	Millwood Knight Gauntlets
+60503000	Millwood Knight Leggings
+61000000	Lorian's Helm
+61001000	Lorian's Armor
+61002000	Lorian's Gauntlets
+61003000	Lorian's Leggings
+61500000	Hood of Prayer
+61501000	Robe of Prayer
+61503000	Skirt of Prayer
+62000000	Giant's crown
+62001000	Giant's Armor
+62002000	Giant's Gauntlets
+62003000	Giant's Leggings
+63000000	Dancer's Crown
+63001000	Dancer's Armor
+63002000	Dancer's Gauntlets
+63003000	Dancer's Leggings
+63500000	Ringed Knight Hood
+63501000	Ringed Knight Armor
+63502000	Ringed Knight Gauntlets
+63503000	Ringed Knight Leggings
+64000000	Gundyr's Helm
+64001000	Gundyr's Armor
+64002000	Gundyr's Gauntlets
+64003000	Gundyr's Leggings
+64501000	Harald Legion Armor
+64502000	Harald Legion Gauntlets
+64503000	Harald Legion Leggings
+65000000	Old Monarch's Crown
+65001000	Old Monarch's Robe
+66000000	Archdeacon White Crown
+66001000	Archdeacon Holy Garb
+66003000	Archdeacon Skirt
+66501000	Deacon Robe
+66503000	Deacon Skirt
+67000000	Frigid Valley Mask
+67500000	Iron Dragonslayer Helm
+67501000	Iron Dragonslayer Armor
+67502000	Iron Dragonslayer Gauntlets
+67503000	Iron Dragonslayer Leggings
+68000000	Dingy Hood
+68001000	Fire Keeper Robe
+68002000	Fire Keeper Gloves
+68003000	Fire Keeper Skirt
+68500000	White Preacher Head
+70000000	Chain Helm
+70001000	Chain Armor
+70002000	Leather Gauntlets
+70003000	Chain Leggings
+71000000	Nameless Knight Helm
+71001000	Nameless Knight Armor
+71002000	Nameless Knight Gauntlets
+71003000	Nameless Knight Leggings
+72000000	Elite Knight Helm
+72001000	Elite Knight Armor
+72002000	Elite Knight Gauntlets
+72003000	Elite Knight Leggings
+73000000	Faraam Helm
+73001000	Faraam Armor
+73002000	Faraam Gauntlets
+73003000	Faraam Boots
+74000000	Catarina Helm
+74001000	Catarina Armor
+74002000	Catarina Gauntlets
+74003000	Catarina Leggings
+74500000	Standard Helm
+74501000	Hard Leather Armor
+74502000	Hard Leather Gauntlets
+74503000	Hard Leather Boots
+75000000	Havel's Helm
+75001000	Havel's Armor
+75002000	Havel's Gauntlets
+75003000	Havel's Leggings
+75500000	Brigand Hood
+75501000	Brigand Armor
+75502000	Brigand Gauntlets
+75503000	Brigand Trousers
+76000000	Pharis's Hat
+76001000	Leather Armor
+76002000	Leather Gloves
+76003000	Leather Boots
+76500000	Ragged Mask
+76501000	Master's Attire
+76502000	Master's Gloves
+76503000	Loincloth
+77000000	Old Sorcerer Hat
+77001000	Old Sorcerer Coat
+77002000	Old Sorcerer Gauntlets
+77003000	Old Sorcerer Boots
+77500000	Conjurator Hood
+77501000	Conjurator Robe
+77502000	Conjurator Manchettes
+77503000	Conjurator Boots
+78000000	Thief Mask
+78001000	Black Leather Armor
+78002000	Black Leather Gloves
+78003000	Black Leather Boots
+78500000	Symbol of Avarice
+79000000	Creighton's Steel Mask
+79001000	Mirrah Chain Mail
+79002000	Mirrah Chain Gloves
+79003000	Mirrah Chain Leggings
+79500000	Maiden Hood
+79501000	Maiden Robe
+79502000	Maiden Gloves
+79503000	Maiden Skirt
+80000000	Alva Helm
+80001000	Alva Armor
+80002000	Alva Gauntlets
+80003000	Alva Leggings
+80500000	Ruin Sentinel Helm
+80501000	Ruin Sentinel Armor
+80502000	Ruin Sentinel Gauntlets
+80503000	Ruin Sentinel Leggings
+81000000	Shadow Mask
+81001000	Shadow Garb
+81002000	Shadow Gauntlets
+81003000	Shadow Leggings
+81500000	Desert Pyromancer Hood
+81501000	Desert Pyromancer Garb
+81502000	Desert Pyromancer Gloves
+81503000	Desert Pyromancer Skirt
+82000000	Eastern Helm
+82001000	Eastern Armor
+82002000	Eastern Gauntlets
+82003000	Eastern Leggings
+82500000	Black Witch Hat
+82501000	Black Witch Garb
+82502000	Black Witch Wrappings
+82503000	Black Witch Trousers
+83000000	Helm of Favor
+83001000	Embraced Armor of Favor
+83002000	Gauntlets of Favor
+83003000	Leggings of Favor
+83500000	Black Witch Veil
+84000000	Brass Helm
+84001000	Brass Armor
+84002000	Brass Gauntlets
+84003000	Brass Leggings
+84500000	Blindfold Mask
+85000000	Silver Knight Helm
+85001000	Silver Knight Armor
+85002000	Silver Knight Gauntlets
+85003000	Silver Knight Leggings
+86000000	Lucatiel's Mask
+86001000	Mirrah Vest
+86002000	Mirrah Gloves
+86003000	Mirrah Trousers
+87000000	Iron Helm
+87001000	Armor of the Sun
+87002000	Iron Bracelets
+87003000	Iron Leggings
+88000000	Drakeblood Helm
+88001000	Drakeblood Armor
+88002000	Drakeblood Gauntlets
+88003000	Drakeblood Leggings
+89001000	Drang Armor
+89002000	Drang Gauntlets
+89003000	Drang Shoes
+90000000	Black Iron Helm
+90001000	Black Iron Armor
+90002000	Black Iron Gauntlets
+90003000	Black Iron Leggings
+91000000	Painting Guardian Hood
+91001000	Painting Guardian Gown
+91002000	Painting Guardian Gloves
+91003000	Painting Guardian Waistcloth
+92000000	Wolf Knight Helm
+92001000	Wolf Knight Armor
+92002000	Wolf Knight Gauntlets
+92003000	Wolf Knight Leggings
+93000000	Dragonslayer Helm
+93001000	Dragonslayer Armor
+93002000	Dragonslayer Gauntlets
+93003000	Dragonslayer Leggings
+94000000	Smough's Helm
+94001000	Smough's Armor
+94002000	Smough's Gauntlets
+94003000	Smough's Leggings
+95000000	Hexer's Hood
+95001000	Hexer's Robes
+95002000	Hexer's Gloves
+95003000	Hexer's Boots
+96000000	Helm of Thorns
+96001000	Armor of Thorns
+96002000	Gauntlets of Thorns
+96003000	Leggings of Thorns
+97000000	Varangian Helm
+97001000	Varangian Armor
+97002000	Varangian Cuffs
+97003000	Varangian Leggings
+98000000	Crown of Dusk
+98001000	Antiquated Dress
+98002000	Antiquated Gloves
+98003000	Antiquated Skirt
+99000000	Karla's Pointed Hat
+99001000	Karla's Coat
+99002000	Karla's Gloves
+99003000	Karla's Trousers

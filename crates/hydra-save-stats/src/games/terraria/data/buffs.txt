@@ -1,0 +1,401 @@
+
+Obsidian Skin
+Regeneration
+Swiftness
+Gills
+Ironskin
+Mana Regeneration
+Magic Power
+Featherfall
+Spelunker
+Invisibility
+Shine
+Night Owl
+Battle
+Thorns
+Water Walking
+Archery
+Hunter
+Gravitation
+Shadow Orb
+Poisoned
+Potion Sickness
+Darkness
+Cursed
+On Fire!
+Tipsy
+Well Fed
+Fairy (Blue)
+Werewolf
+Clairvoyance
+Bleeding
+Confused
+Slow
+Weak
+Merfolk
+Silenced
+Broken Armor
+Horrified
+The Tongue
+Cursed Inferno
+Pet Bunny
+Baby Penguin
+Pet Turtle
+Paladin's Shield
+Frostburn
+Baby Eater
+Chilled
+Frozen
+Honey
+Pygmies
+Baby Skeletron Head
+Baby Hornet
+Tiki Spirit
+Pet Lizard
+Pet Parrot
+Baby Truffle
+Pet Sapling
+Wisp
+Rapid Healing
+Holy Protection
+Leaf Crystal
+Baby Dinosaur
+Ice Barrier
+Panic!
+Baby Slime
+Eyeball Spring
+Baby Snowman
+Burning
+Suffocation
+Ichor
+Acid Venom
+Weapon Imbue: Potent Venom
+Midas
+Weapon Imbue: Cursed Flames
+Weapon Imbue: Fire
+Weapon Imbue: Gold
+Weapon Imbue: Ichor
+Weapon Imbue: Nanites
+Weapon Imbue: Confetti
+Weapon Imbue: Poison
+Blackout
+Pet Spider
+Squashling
+Ravens
+Black Cat
+Cursed Sapling
+Water Candle
+Cozy Fire
+Chaos State
+Heart Lamp
+Rudolph
+Puppy
+Baby Grinch
+Ammo Box
+Mana Sickness
+Beetle Endurance (15%)
+Beetle Endurance (30%)
+Beetle Endurance (45%)
+Beetle Might (10%)
+Beetle Might (20%)
+Beetle Might (30%)
+Fairy (Red)
+Fairy (Green)
+Wet
+Mining
+Heartreach
+Calm
+Builder
+Titan
+Flipper
+Summoning
+Dangersense
+Ammo Reservation
+Lifeforce
+Endurance
+Rage
+Inferno
+Wrath
+Minecart
+Lovestruck
+Stinky
+Fishing
+Sonar
+Crate
+Warmth
+Hornet
+Imp
+Zephyr Fish
+Bunny Mount
+Pigron Mount
+Slime Mount
+Turtle Mount
+Bee Mount
+Spider
+Twins
+Pirate
+Faun
+Slime
+MinecartLegacyUnused
+Sharknado
+UFO
+UFO Mount
+Drill Mount
+Scutlix Mount
+Electrified
+Moon Bite
+Happy!
+Banner
+Feral Bite
+Webbed
+Bewitched
+Life Drain
+Magic Lantern
+Shadowflame
+Baby Face Monster
+Crimson Heart
+Stoned
+Peace Candle
+Star in a Bottle
+Sharpened
+Dazed
+Deadly Sphere
+Unicorn Mount
+Obstructed
+Distorted
+Dryad's Blessing
+Minecart (Mechanical)
+MinecartMechLegacyUnused
+Cute Fishron Mount
+Penetrated
+Solar Blaze (1 stack)
+Solar Blaze (2 stacks)
+Solar Blaze (3 stacks)
+Life Nebula (1 stack)
+Life Nebula (2 stacks)
+Life Nebula (3 stacks)
+Mana Nebula (1 stack)
+Mana Nebula (2 stacks)
+Mana Nebula (3 stacks)
+Damage Nebula (1 stack)
+Damage Nebula (2 stacks)
+Damage Nebula (3 stacks)
+Stardust Cell (Stardust Minion)
+Celled
+Minecart (Wooden)
+MinecartWoodLegacyUnused
+Dryad's Bane
+Stardust Guardian
+Stardust Dragon
+Daybroken
+Suspicious Looking Eye
+Companion Cube
+Sugar Rush
+Basilisk Mount
+Mighty Wind
+Withered Armor
+Withered Weapon
+Oozed
+Striking Moment
+Creative Shock
+Propeller Gato
+Flickerwick
+Hoardagron
+Betsy's Curse
+Oiled
+Ballista Panic!
+Plenty Satisfied
+Exquisitely Stuffed
+Minecart (Desert)
+DesertMinecartLegacyUnused
+Minecart (Minecarp)
+FishMinecartLegacyUnused
+Golf Cart
+Sanguine Bat
+Vampire Frog
+The Bast Defense
+Baby Finch
+Estee
+Sugar Glider
+Shark Pup
+Minecart (Bee)
+BeeMinecartLegacyUnused
+Minecart (Ladybug)
+LadybugMinecartLegacyUnused
+Minecart (Pigron)
+PigronMinecartLegacyUnused
+Minecart (Sunflower)
+SunflowerMinecartLegacyUnused
+Minecart (Demonic Hellcart)
+HellMinecartLegacyUnused
+Witch's Broom
+Minecart (Shroom)
+ShroomMinecartLegacyUnused
+Minecart (Amethyst)
+AmethystMinecartLegacyUnused
+Minecart (Topaz)
+TopazMinecartLegacyUnused
+Minecart (Sapphire)
+SapphireMinecartLegacyUnused
+Minecart (Emerald)
+EmeraldMinecartLegacyUnused
+Minecart (Ruby)
+RubyMinecartLegacyUnused
+Minecart (Diamond)
+DiamondMinecartLegacyUnused
+Minecart (Amber)
+AmberMinecartLegacyUnused
+Minecart (Beetle)
+BeetleMinecartLegacyUnused
+Minecart (Meowmere)
+MeowmereMinecartLegacyUnused
+Minecart (Party)
+PartyMinecartLegacyUnused
+Minecart (The Dutchman)
+PirateMinecartLegacyUnused
+Minecart (Steampunk)
+SteampunkMinecartLegacyUnused
+Lucky
+Lil' Harpy
+Fennec Fox
+Glittery Butterfly
+Baby Imp
+Baby Red Panda
+Desert Tiger
+Plantero
+Flamingo
+Dynamite Kitten
+Baby Werewolf
+Shadow Mimic
+Minecart (Coffin)
+CoffinMinecartLegacyUnused
+Enchanted Daggers
+Digging Molecart
+DiggingMoleMinecartLegacyUnused
+Volt Bunny
+Painted Horse Mount
+Majestic Horse Mount
+Dark Horse Mount
+Pogo Stick Mount
+Pirate Ship Mount
+Tree Mount
+Santank Mount
+Goat Mount
+Book Mount
+Slime Prince
+Suspicious Eye
+Eater of Worms
+Spider Brain
+Skeletron Jr.
+Honey Bee
+Destroyer-Lite
+Rez and Spaz
+Mini Prime
+Plantera Seedling
+Toy Golem
+Tiny Fishron
+Phantasmal Dragon
+Moonling
+Fairy Princess
+Jack O' Lantern
+Everscream Sapling
+Ice Queen
+Alien Skater
+Baby Ogre
+Itsy Betsy
+Lava Shark Mount
+Titanium Barrier
+BlandWhipEnemyDebuff
+Durendal's Blessing
+SwordWhipNPCDebuff
+ScytheWhipEnemyDebuff
+Harvest Time
+A Nice Buff
+FlameWhipEnemyDebuff
+Jungle's Fury
+ThornWhipNPCDebuff
+RainbowWhipNPCDebuff
+Slime Princess
+Winged Slime Mount
+MaceWhipNPCDebuff
+Sparkle Slime
+Cerebral Mindtrick
+Terraprisma
+Hellfire
+Frostbite
+Flinx
+BoneWhipNPCDebuff
+Bernie
+Glommer
+Tiny Deerclops
+Pig
+Chester
+Peckish
+Hungry
+Starving
+Abigail
+Hearty Meal
+TentacleSpike
+Fart Kart
+FartMinecartLegacyUnused
+CoolWhipNPCDebuff
+Slime Royals
+Blessing of the Moon
+Biome Sight
+Blood Butchered
+Junimo
+Terra Fart Kart
+TerraFartMinecartLegacyUnused
+Strategist
+Blue Chicken
+Shadow Candle
+Spiffo
+Caveling Gardener
+Shimmering
+The Dirtiest Block
+Mushroom Boi!
+Swarm Biter
+CobWhipNPCDebuff
+CorruptWhipNPCDebuff
+CrimsonWhipNPCDebuff
+MeteorWhipNPCDebuff
+FlowerWhipNPCDebuff
+EelWhipNPCDebuff
+ConstellationWhipNPCDebuff
+MoonLordWhipNPCDebuff
+Whip Spider
+Alchemic Enhancement
+FlowerWhipNPCDebuffProc
+MoonLordWhipNPCDebuffProc
+MeteorWhipNPCDebuffProc
+Instinct of the Raptor
+Pufferfish
+Cenaxe
+Friendly Boulder
+Nature of the Rat
+Hemorrhage
+Torch Blessing
+Curse of the Bat
+Blue Roller Skates
+Green Roller Skates
+Classic Roller Skates
+Party Roller Skates
+Friendly Rainbow Boulder
+High Spirits
+Form of the Fae
+Cattiva
+Foxparks
+Chillet
+Chillet Ignis
+Trusty Cattiva
+Trusty Foxparks
+Trusty Chillet
+Trusty Chillet Ignis
+Clay Bud
+Forbidden Ruin
+Potent Acid
+Mana Surge
+Spored
+Accelerated Afflictions
+Zapped
+Zapped
