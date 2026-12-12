@@ -93,7 +93,11 @@ fn finish_art(user_id: &str, key: &str, art: Option<Picture>, cx: &mut App) {
     }
 }
 
-fn load_art(user_id: String, game: &TopGame) {
+fn load_art(user_id: String, game: &TopGame, cx: &mut App) {
+    if game.art_url.is_empty() {
+        finish_art(&user_id, &game.key, None, cx);
+        return;
+    }
     let key = game.key.clone();
     let failed_user = user_id.clone();
     let failed_key = key.clone();
@@ -147,7 +151,7 @@ fn loaded(user_id: String, top: TopGames, cx: &mut App) {
         notify(waiters, cx);
     }
     for game in &games {
-        load_art(user_id.clone(), game);
+        load_art(user_id.clone(), game, cx);
         if let Some(url) = game.icon_url.clone() {
             load_icon(user_id.clone(), game.key.clone(), url, cx);
         }

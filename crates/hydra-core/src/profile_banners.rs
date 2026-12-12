@@ -106,7 +106,7 @@ fn art_url(hero: &ArtworkItem) -> String {
     }
     build_thumbnail(&hero.url)
         .map(|path| format!("local:{}", path.display()))
-        .unwrap_or_else(|| hero.url.clone())
+        .unwrap_or_default()
 }
 
 fn fits_banner_size(http: &reqwest::blocking::Client, url: &str) -> Result<bool, ()> {
@@ -280,6 +280,7 @@ pub fn load_top_games(
     found.truncate(TOP_GAMES_COUNT);
     for game in found.iter_mut() {
         game.art_url = art_url(&game.hero);
+        complete &= !game.art_url.is_empty();
     }
     Ok(TopGames {
         games: found,
