@@ -25,6 +25,6 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 # D3D11VA frames copied into shared NV12 textures (src/gpu_frames.rs); the
 # version hydra-capture already pins.
-windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_Security", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
 # FFmpeg's OpenSSL doesn't read the Windows certificate store; export it as PEM.
 rustls-native-certs = "0.8"
