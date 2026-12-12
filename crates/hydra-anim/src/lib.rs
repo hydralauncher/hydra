@@ -121,6 +121,41 @@ pub fn fit_inside(frame: RgbaImage, w: u32, h: u32) -> RgbaImage {
     scale(frame, tw, th)
 }
 
+/// `resize` run on `frame` premultiplied by its alpha, then back to straight:
+/// a filter over straight alpha mixes the colour hidden under transparent
+/// pixels into the edges (a dark fringe around a frame's ring).
+pub fn premultiplied(
+    mut frame: RgbaImage,
+    resize: impl FnOnce(RgbaImage) -> RgbaImage,
+) -> RgbaImage {
+    if frame.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255) {
+        return resize(frame);
+    }
+    for pixel in frame.as_chunks_mut::<4>().0 {
+        let alpha = u32::from(pixel[3]);
+        for channel in &mut pixel[..3] {
+            *channel = ((u32::from(*channel) * alpha + 127) / 255) as u8;
+        }
+    }
+    let scaled = resize(frame);
+    let mut straight = RgbaImage::new(scaled.width(), scaled.height());
+    unpremultiply_rgba8(
+        scaled.as_chunks::<4>().0,
+        straight.as_chunks_mut::<4>().0,
+        false,
+    );
+    straight
+}
+
+/// [`fit_inside`] over premultiplied alpha.
+pub fn fit_inside_premultiplied(frame: RgbaImage, w: u32, h: u32) -> RgbaImage {
+    let (sw, sh) = (frame.width().max(1) as f64, frame.height().max(1) as f64);
+    if (w as f64 / sw).min(h as f64 / sh) >= 1.0 {
+        return frame;
+    }
+    premultiplied(frame, |frame| fit_inside(frame, w, h))
+}
+
 /// Chromium's frame duration: 10 ms or less plays as 100 ms
 /// (SkiaImageDecoderBase::FrameDurationAtIndex, after Firefox).
 pub fn chromium_delay(delay: image::Delay) -> Duration {

@@ -45,7 +45,9 @@ use gpui::{
 use image::{Frames, RgbaImage};
 
 use hydra_anim::maybe_animated;
-pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_width, scale};
+pub use hydra_anim::{
+    chromium_delay, fill, fit_inside, fit_inside_premultiplied, fit_width, scale,
+};
 use hydra_media::webm::{self, Webm};
 
 /// Frames decoded past the one on screen.
@@ -67,10 +69,29 @@ enum Source {
     Webm(Arc<Webm>),
 }
 
+fn shared_webm(bytes: &[u8]) -> Option<Arc<Webm>> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    static PARSED: OnceLock<Mutex<HashMap<u64, Weak<Webm>>>> = OnceLock::new();
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let key = hasher.finish();
+    let parsed = PARSED.get_or_init(Default::default);
+    if let Some(webm) = parsed.lock().unwrap().get(&key).and_then(Weak::upgrade) {
+        return Some(webm);
+    }
+    let webm = Webm::parse(bytes)?;
+    let mut parsed = parsed.lock().unwrap();
+    parsed.retain(|_, weak| weak.strong_count() > 0);
+    parsed.insert(key, Arc::downgrade(&webm));
+    Some(webm)
+}
+
 impl Source {
     fn of(bytes: &[u8]) -> Option<Self> {
         if webm::is_webm(bytes) {
-            return Webm::parse(bytes).map(Source::Webm);
+            return shared_webm(bytes)
+                .filter(|webm| webm.len() > 1)
+                .map(Source::Webm);
         }
         maybe_animated(bytes).then(|| Source::Image(Arc::from(bytes)))
     }
@@ -254,6 +275,17 @@ impl AnimatedImage {
             LOAD[thread].fetch_sub(load, Ordering::Relaxed);
         }
         opened
+    }
+
+    /// Whether a view showed it (it advanced) within `window`: an animation
+    /// that plays on screen keeps saying so with every frame it shows.
+    pub fn seen_within(&self, window: Duration) -> bool {
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .last_seen
+            .is_some_and(|seen| seen.elapsed() <= window)
     }
 
     /// Its size in device pixels (every frame has it).

@@ -364,14 +364,17 @@ pub fn framed_avatar(
         .into_any_element()
 }
 
-const MAX_ASSETS: usize = 48;
+const MAX_ASSETS: usize = 160;
 const ASSET_IDLE: Duration = Duration::from_secs(5);
-const ASSET_RETRY: Duration = Duration::from_secs(60);
+const RETRY_AFTER: Duration = Duration::from_secs(30);
+const MAX_ATTEMPTS: u32 = 4;
+
+type Key = (String, u32, bool);
 
 enum Slot {
-    Loading,
+    Loading(u32),
     Ready(Picture),
-    Failed(Instant),
+    Failed { at: Instant, attempts: u32 },
 }
 
 struct Cached {
@@ -379,18 +382,31 @@ struct Cached {
     used: Instant,
 }
 
+impl Cached {
+    fn idle(&self) -> bool {
+        if self.used.elapsed() <= ASSET_IDLE {
+            return false;
+        }
+        match &self.slot {
+            Slot::Loading(_) => false,
+            Slot::Ready(Picture::Animated(anim)) => !anim.seen_within(ASSET_IDLE),
+            _ => true,
+        }
+    }
+}
+
 thread_local! {
-    static ASSETS: RefCell<HashMap<(String, u32), Cached>> = RefCell::new(HashMap::new());
+    static ASSETS: RefCell<HashMap<Key, Cached>> = RefCell::new(HashMap::new());
     static EVICTED: RefCell<Vec<Arc<RenderImage>>> = const { RefCell::new(Vec::new()) };
 }
 
-fn evict_idle(cache: &mut HashMap<(String, u32), Cached>) {
+fn evict_idle(cache: &mut HashMap<Key, Cached>) {
     if cache.len() <= MAX_ASSETS {
         return;
     }
-    let mut idle: Vec<((String, u32), Instant)> = cache
+    let mut idle: Vec<(Key, Instant)> = cache
         .iter()
-        .filter(|(_, c)| !matches!(c.slot, Slot::Loading) && c.used.elapsed() > ASSET_IDLE)
+        .filter(|(_, c)| c.idle())
         .map(|(key, c)| (key.clone(), c.used))
         .collect();
     idle.sort_by_key(|(_, used)| *used);
@@ -405,9 +421,21 @@ fn evict_idle(cache: &mut HashMap<(String, u32), Cached>) {
     }
 }
 
-fn set_slot(key: (String, u32), slot: Slot, cx: &mut App) {
+fn set_slot(key: Key, picture: Option<Picture>, cx: &mut App) {
     ASSETS.with(|a| {
-        a.borrow_mut().insert(
+        let mut cache = a.borrow_mut();
+        let attempts = match cache.get(&key).map(|c| &c.slot) {
+            Some(Slot::Loading(attempts)) => *attempts,
+            _ => 0,
+        };
+        let slot = match picture {
+            Some(picture) => Slot::Ready(picture),
+            None => Slot::Failed {
+                at: Instant::now(),
+                attempts: attempts + 1,
+            },
+        };
+        cache.insert(
             key,
             Cached {
                 slot,
@@ -418,43 +446,65 @@ fn set_slot(key: (String, u32), slot: Slot, cx: &mut App) {
     cx.refresh_windows();
 }
 
+enum Lookup {
+    Found(Option<Picture>),
+    Load(u32),
+}
+
 fn asset_picture(frame: &FrameAsset, pixels: u32) -> Option<Picture> {
     if frame.asset_url.is_empty() {
         return None;
     }
-    let key = (frame.asset_url.clone(), pixels);
-    let found = ASSETS.with(|a| {
+    let still = super::reduced_motion();
+    let key: Key = (frame.asset_url.clone(), pixels, still);
+    let lookup = ASSETS.with(|a| {
         let mut cache = a.borrow_mut();
-        let cached = cache.get_mut(&key)?;
+        let Some(cached) = cache.get_mut(&key) else {
+            return Lookup::Load(0);
+        };
         cached.used = Instant::now();
         match &cached.slot {
-            Slot::Ready(picture) => Some(Some(picture.clone())),
-            Slot::Loading => Some(None),
-            Slot::Failed(at) if at.elapsed() < ASSET_RETRY => Some(None),
-            Slot::Failed(_) => None,
+            Slot::Ready(picture) => Lookup::Found(Some(picture.clone())),
+            Slot::Loading(_) => Lookup::Found(None),
+            Slot::Failed { at, attempts }
+                if *attempts >= MAX_ATTEMPTS || at.elapsed() < RETRY_AFTER * *attempts =>
+            {
+                Lookup::Found(None)
+            }
+            Slot::Failed { attempts, .. } => Lookup::Load(*attempts),
         }
     });
-    if let Some(state) = found {
-        return state;
-    }
+    let attempts = match lookup {
+        Lookup::Found(picture) => return picture,
+        Lookup::Load(attempts) => attempts,
+    };
     ASSETS.with(|a| {
         let mut cache = a.borrow_mut();
         cache.insert(
             key.clone(),
             Cached {
-                slot: Slot::Loading,
+                slot: Slot::Loading(attempts),
                 used: Instant::now(),
             },
         );
         evict_idle(&mut cache);
     });
-    let failed_key = key.clone();
-    crate::images::load_processed_animated_or(
-        frame.asset_url.clone(),
-        move |image| crate::anim_image::fit_inside(image.into_rgba8(), pixels, pixels),
-        move |picture, cx| set_slot(key, Slot::Ready(picture), cx),
-        move |cx| set_slot(failed_key, Slot::Failed(Instant::now()), cx),
-    );
+    let process = move |image: image::DynamicImage| {
+        crate::anim_image::fit_inside_premultiplied(image.into_rgba8(), pixels, pixels)
+    };
+    if still {
+        crate::images::load_processed_result(frame.asset_url.clone(), process, move |image, cx| {
+            set_slot(key, image.map(Picture::Still), cx)
+        });
+    } else {
+        let failed_key = key.clone();
+        crate::images::load_processed_animated_or(
+            frame.asset_url.clone(),
+            process,
+            move |picture, cx| set_slot(key, Some(picture), cx),
+            move |cx| set_slot(failed_key, None, cx),
+        );
+    }
     None
 }
 
@@ -470,13 +520,7 @@ pub fn framed_avatar_asset(
     let canvas = canvas_size(size);
     let overhang = (canvas - size) / 2.0;
     let pixels = (canvas * window.scale_factor()).ceil().max(1.0) as u32;
-    let picture = asset_picture(frame, pixels).map(|picture| {
-        if super::reduced_motion() {
-            Picture::Still(picture.still())
-        } else {
-            picture
-        }
-    });
+    let picture = asset_picture(frame, pixels);
     div()
         .relative()
         .size(px(size))
