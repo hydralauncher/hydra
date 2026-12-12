@@ -82,7 +82,7 @@ fn finish_art(user_id: &str, key: &str, art: Option<Picture>, cx: &mut App) {
             entry.ready = true;
         }
         let waiters = if entry.ready {
-            std::mem::take(&mut entry.waiters)
+            entry.waiters.clone()
         } else {
             Vec::new()
         };
@@ -142,7 +142,7 @@ fn loaded(user_id: String, top: TopGames, cx: &mut App) {
         entry.ready = banners.is_empty();
         entry.banners = banners;
         if entry.ready {
-            std::mem::take(&mut entry.waiters)
+            entry.waiters.clone()
         } else {
             Vec::new()
         }
