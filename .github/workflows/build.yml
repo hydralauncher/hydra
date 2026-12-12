@@ -189,6 +189,12 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
+      - name: Record Rust version
+        id: rustc
+        run: |
+          $v = ((& rustc -V) -replace '[^A-Za-z0-9._-]+', '-').Trim('-')
+          "version=$v" >> $env:GITHUB_OUTPUT
+
       - name: Install FFmpeg and the build environment
         id: deps
         uses: ./.github/actions/windows-deps
@@ -207,11 +213,25 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
-      - name: Cache Legendary downloads
+      # Exact-key cache for the 32-bit achievement hook DLL on per-commit builds
+      # (full-release always builds every binary fresh from source). Placed after
+      # rust-cache so restore runs after target/ restore and post-save runs before
+      # rust-cache cleans target/.
+      - name: Cache 32-bit achievement hook
+        if: ${{ !inputs.full-release }}
+        id: achievement-hook-32-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: legendary/.downloads
-          key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
+          path: target/i686-pc-windows-msvc/release/hydra_achievement_hook.dll
+          key: achievement-hook-win32-${{ steps.deps.outputs.image }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-windows.ps1') }}
+
+      # Cache the prepared Legendary directory directly; prepare-legendary.py
+      # still runs and verifies hashes/.runtime-files.json without re-extracting.
+      - name: Cache prepared Legendary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: legendary/win32/x64
+          key: legendary-win32-x64-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json', 'resources/legendary/**', 'tools/package/prepare-legendary.py') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the package
       # (about.toml); a pinned release, checked against its hash
@@ -244,7 +264,11 @@ jobs:
             Write-Output "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
             exit 1
           }
-          tools/package/package-windows.ps1 -OutDir "$env:GITHUB_WORKSPACE\dist"
+          $packageArgs = @{ OutDir = "$env:GITHUB_WORKSPACE\dist" }
+          if ("${{ steps.achievement-hook-32-cache.outputs.cache-hit }}" -eq "true") {
+            $packageArgs.SkipAchievementHook32 = $true
+          }
+          tools/package/package-windows.ps1 @packageArgs
 
       - name: Keep the zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -284,23 +308,21 @@ jobs:
       - name: Install system packages
         uses: ./.github/actions/linux-deps
 
-      # what packaging needs on top (mingw for the Epic prerequisite runner;
-      # dpkg-dev comes with build-essential)
+      # what packaging needs on top (dpkg-dev comes with build-essential; mingw
+      # and python3-venv/zigbuild are installed below only on sidecar cache miss)
       - name: Install packaging tools
         env:
           DEBIAN_FRONTEND: noninteractive
-        run: apt-get install -y --no-install-recommends python3 python3-venv file gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+        run: apt-get install -y --no-install-recommends python3 file
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          targets: x86_64-pc-windows-gnu,i686-pc-windows-gnu
 
-      - name: Install zig and cargo-zigbuild
+      - name: Record Rust version
+        id: rustc
         run: |
-          python3 -m venv "$RUNNER_TEMP/zigbuild"
-          "$RUNNER_TEMP/zigbuild/bin/pip" install --no-cache-dir ziglang==0.14.1 cargo-zigbuild==0.20.1
-          echo "$RUNNER_TEMP/zigbuild/bin" >> "$GITHUB_PATH"
+          v=$(rustc -V | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//;s/-$//')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
 
       # hydra-gpui at opt-level 1 for per-commit packages (.github/cargo/),
       # before rust-cache, whose key includes the file
@@ -316,6 +338,34 @@ jobs:
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
+
+      # Exact-key caches for infrequently changed sidecar binaries on per-commit
+      # builds (full-release always builds every binary fresh from source). Placed
+      # after rust-cache so Vulkan layer restore runs after target/ restore and
+      # post-save runs before rust-cache cleans target/.
+      - name: Cache Epic prerequisite runner
+        if: ${{ !inputs.full-release }}
+        id: epic-runner-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: binaries/epic-prerequisite-runner/x64
+          key: epic-runner-ubuntu-24.04-${{ steps.rustc.outputs.version }}-${{ hashFiles('epic-prerequisite-runner/**', 'tools/package/build-epic-prerequisite-runner.sh') }}
+
+      - name: Cache Wine helpers
+        if: ${{ !inputs.full-release }}
+        id: wine-helpers-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: binaries/wine-helpers
+          key: wine-helpers-ubuntu-24.04-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/build-wine-helpers.sh') }}
+
+      - name: Cache Vulkan overlay layer
+        if: ${{ !inputs.full-release }}
+        id: vulkan-layer-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/x86_64-unknown-linux-gnu/release/libhydra_overlay_vulkan.so
+          key: vulkan-layer-ubuntu-24.04-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-overlay-vulkan/**', 'crates/hydra-overlay-protocol/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-linux.sh') }}
 
       # sccache (GitHub's cache, keyed by content) keeps the workspace's
       # library crates that a change doesn't touch. Linux only: on Windows,
@@ -345,18 +395,40 @@ jobs:
           chmod +x "$RUNNER_TEMP/linuxdeploy-x86_64.AppImage"
           echo "LINUXDEPLOY=$RUNNER_TEMP/linuxdeploy-x86_64.AppImage" >> "$GITHUB_ENV"
 
+      - name: Install Windows cross-compilation tools
+        if: steps.epic-runner-cache.outputs.cache-hit != 'true' || steps.wine-helpers-cache.outputs.cache-hit != 'true'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          rustup target add x86_64-pc-windows-gnu i686-pc-windows-gnu
+
       # Linux packages carry it (Epic prerequisites run through it)
       - name: Build the Epic prerequisite runner
+        if: steps.epic-runner-cache.outputs.cache-hit != 'true'
         run: bash tools/package/build-epic-prerequisite-runner.sh
 
       - name: Build the Wine helpers
+        if: steps.wine-helpers-cache.outputs.cache-hit != 'true'
         run: bash tools/package/build-wine-helpers.sh
 
-      - name: Cache Legendary downloads
+      - name: Install zig and cargo-zigbuild
+        if: steps.vulkan-layer-cache.outputs.cache-hit != 'true'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get install -y --no-install-recommends python3-venv
+          python3 -m venv "$RUNNER_TEMP/zigbuild"
+          "$RUNNER_TEMP/zigbuild/bin/pip" install --no-cache-dir ziglang==0.14.1 cargo-zigbuild==0.20.1
+          echo "$RUNNER_TEMP/zigbuild/bin" >> "$GITHUB_PATH"
+
+      # Cache the prepared Legendary directory directly; prepare-legendary.py
+      # still runs and verifies hashes/.runtime-files.json without re-extracting.
+      - name: Cache prepared Legendary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: legendary/.downloads
-          key: legendary-downloads-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json') }}
+          path: legendary/linux/x64
+          key: legendary-linux-x64-${{ hashFiles('crates/hydra-epic/data/legendary-manifest.json', 'resources/legendary/**', 'tools/package/prepare-legendary.py') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the packages
       # (about.toml); a pinned release, checked against its hash
@@ -387,7 +459,11 @@ jobs:
             echo "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
             exit 1
           fi
-          bash tools/package/package-linux.sh --out "$GITHUB_WORKSPACE/dist"
+          package_args=(--out "$GITHUB_WORKSPACE/dist")
+          if [ "${{ steps.vulkan-layer-cache.outputs.cache-hit }}" = true ]; then
+            package_args+=(--skip-vulkan-layer)
+          fi
+          bash tools/package/package-linux.sh "${package_args[@]}"
 
       - name: Keep the AppImage and the deb
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
