@@ -18,6 +18,9 @@ use crate::assets::icon;
 use crate::components::skeleton::skeleton;
 use crate::theme::{self, black, ease, hex, white};
 
+const FRAMED_AVATAR_PX: f32 = 96.0;
+const FRAME_OVERHANG_MARGIN: f32 = 18.0;
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Kind {
     Outline,
@@ -409,10 +412,10 @@ impl ProfilePage {
             .then(|| self.profile.as_ref().and_then(hydra_core::frames::equipped))
             .flatten();
         let framed = equipped_frame.is_some();
-        let avatar_picture = super::rail::profile_avatar(avatar, has_avatar, 96.);
+        let avatar_picture = super::rail::profile_avatar(avatar, has_avatar, FRAMED_AVATAR_PX);
         let avatar_content = match &equipped_frame {
             Some(frame) => crate::components::gamification::frame::framed_avatar_asset(
-                96.,
+                FRAMED_AVATAR_PX,
                 Some(avatar_picture.into_any_element()),
                 &frame.asset(),
                 window,
@@ -431,7 +434,7 @@ impl ProfilePage {
                     BoxShadow::new(px(0.), px(0.), black(0.7)).blur_radius(px(glow)),
                 ])
             })
-            .when(framed, |d| d.mr(px(18.)))
+            .when(framed, |d| d.mr(px(FRAME_OVERHANG_MARGIN)))
             .on_hover(cx.listener(move |page, hovered: &bool, _, cx| {
                 if framed {
                     return;

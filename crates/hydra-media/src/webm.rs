@@ -10,10 +10,17 @@ use crate::clip::TempFile;
 
 const EBML_MAGIC: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
 const ALPHA_BLOCK_ID: u64 = 1;
+const BLOCK_ADD_ID_LEN: usize = size_of::<u64>();
 const FALLBACK_DELAY: Duration = Duration::from_millis(33);
 const MIN_DELAY: Duration = Duration::from_millis(8);
 const MAX_DELAY: Duration = Duration::from_secs(10);
-const MAX_PIXELS: i64 = 2048 * 2048;
+const MAX_SIDE: i64 = 2048;
+const MAX_PIXELS: i64 = MAX_SIDE * MAX_SIDE;
+const HD_HEIGHT: u32 = 720;
+const SWS_FIXED_ONE: i32 = 1 << 16;
+const RGB_FULL_RANGE: i32 = 1;
+const NO_BRIGHTNESS: i32 = 0;
+const RGBA_BYTES: usize = 4;
 const MAX_UNITS: usize = 3600;
 
 fn delay_of(seconds: f64) -> Duration {
@@ -49,11 +56,11 @@ fn alpha_payload(packet: &ff::Packet) -> Option<Vec<u8>> {
         std::slice::from_raw_parts((*raw).side_data, count)
             .iter()
             .filter(|entry| entry.type_ == AV_PKT_DATA_MATROSKA_BLOCKADDITIONAL)
-            .filter(|entry| !entry.data.is_null() && entry.size > 8)
+            .filter(|entry| !entry.data.is_null() && entry.size > BLOCK_ADD_ID_LEN)
             .find_map(|entry| {
                 let bytes = std::slice::from_raw_parts(entry.data, entry.size);
-                let id = u64::from_be_bytes(bytes[..8].try_into().ok()?);
-                (id == ALPHA_BLOCK_ID).then(|| bytes[8..].to_vec())
+                let id = u64::from_be_bytes(bytes[..BLOCK_ADD_ID_LEN].try_into().ok()?);
+                (id == ALPHA_BLOCK_ID).then(|| bytes[BLOCK_ADD_ID_LEN..].to_vec())
             })
     }
 }
@@ -239,7 +246,7 @@ fn coefficients(frame: &ff::frame::Video) -> (i32, i32) {
         Space::BT709 => ff::ffi::SWS_CS_ITU709,
         Space::BT2020NCL | Space::BT2020CL => ff::ffi::SWS_CS_BT2020,
         Space::SMPTE240M => ff::ffi::SWS_CS_SMPTE240M,
-        Space::Unspecified if frame.height() >= 720 => ff::ffi::SWS_CS_ITU709,
+        Space::Unspecified if frame.height() >= HD_HEIGHT => ff::ffi::SWS_CS_ITU709,
         _ => ff::ffi::SWS_CS_ITU601,
     };
     let full = i32::from(frame.color_range() == Range::JPEG);
@@ -280,10 +287,10 @@ impl Pass {
                     table,
                     full,
                     table,
-                    1,
-                    0,
-                    1 << 16,
-                    1 << 16,
+                    RGB_FULL_RANGE,
+                    NO_BRIGHTNESS,
+                    SWS_FIXED_ONE,
+                    SWS_FIXED_ONE,
                 );
             }
             self.scaler = Some(Scaler {
@@ -294,7 +301,7 @@ impl Pass {
         }
         let mut rgba = ff::frame::Video::empty();
         self.scaler.as_mut()?.context.run(color, &mut rgba).ok()?;
-        let (stride, row) = (rgba.stride(0), w as usize * 4);
+        let (stride, row) = (rgba.stride(0), w as usize * RGBA_BYTES);
         let data = rgba.data(0);
         let mut pixels = Vec::with_capacity(row * h as usize);
         for y in 0..h as usize {

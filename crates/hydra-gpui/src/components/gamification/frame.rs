@@ -39,6 +39,8 @@ const AURORA_PALETTE: [[f32; 3]; 3] = [
 /// The avatar takes 72% of the canvas; the frame draws in the margin.
 const AVATAR_SHARE: f32 = 0.72;
 const MAX_PIXEL_RATIO: f32 = 2.0;
+const PLACEHOLDER_RADIUS: f32 = 4.0;
+const PLACEHOLDER_ALPHA: f32 = 0.035;
 
 /// The canvas' CSS size for an avatar of `size`.
 pub fn canvas_size(size: f32) -> f32 {
@@ -575,7 +577,9 @@ pub fn framed_avatar_asset(
         .flex_none()
         .map(|d| match avatar {
             Some(avatar) => d.child(avatar),
-            None => d.rounded(px(4.)).bg(white(0.035)),
+            None => d
+                .rounded(px(PLACEHOLDER_RADIUS))
+                .bg(white(PLACEHOLDER_ALPHA)),
         })
         .children(picture.map(|picture| {
             img(picture)
