@@ -134,9 +134,9 @@ LAYER="$TARGET/$LAYER_TARGET/$PROFILE/libhydra_overlay_vulkan.so"
 [ -f "$LAYER" ] || { echo "no overlay Vulkan layer at $LAYER" >&2; exit 1; }
 bash "$HERE/check-glibc.sh" "$LAYER" "$LAYER_GLIBC"
 
-# the app's version: [workspace.metadata.hydra] in Cargo.toml
-VERSION=$(sed -n '/^\[workspace\.metadata\.hydra\]/,/^\[/s/^version = "\([^"]*\)".*/\1/p' "$REPO/Cargo.toml" | head -1)
-[ -n "$VERSION" ] || { echo "no version under [workspace.metadata.hydra] in Cargo.toml" >&2; exit 1; }
+# the app's version: root VERSION file
+VERSION=$(tr -d '[:space:]' < "$REPO/VERSION")
+[ -n "$VERSION" ] || { echo "no version in $REPO/VERSION" >&2; exit 1; }
 COMMIT=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo local)
 NAME="Hydra-Neo-$VERSION-$COMMIT"
 WORK="$OUT/$NAME"
