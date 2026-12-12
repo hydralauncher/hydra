@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-include!("dotenv_build.rs");
+include!("../../tools/build-support/dotenv.rs");
 
 const KEYS: &[&str] = &[
     "MAIN_VITE_API_URL",
