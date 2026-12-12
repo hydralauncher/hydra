@@ -220,6 +220,12 @@ fn request(
 }
 
 pub fn fetch_shop(api: &HydraApi, locale: &str) -> Result<ShopFrames, FrameError> {
+    if gamification::mocked() && mock_fetch_fails() {
+        return Err(FrameError::Api(ApiError::Status {
+            status: 500,
+            body: None,
+        }));
+    }
     let answer = request(
         api,
         "get",
@@ -228,6 +234,15 @@ pub fn fetch_shop(api: &HydraApi, locale: &str) -> Result<ShopFrames, FrameError
         &Value::Null,
     )?;
     decode(answer)
+}
+
+fn mock_fetch_fails() -> bool {
+    static FETCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let failing = std::env::var("HYDRA_GAMIFICATION_MOCK_SHOP_FAILS")
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(0);
+    FETCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < failing
 }
 
 pub fn purchase(api: &HydraApi, key: &str) -> Result<Purchase, FrameError> {
@@ -495,8 +510,15 @@ fn asset_of(collection: &MockCollection, key: &str) -> (String, AssetType) {
     } else {
         ("webp", AssetType::Image)
     };
-    let url = assets_base().map_or_else(String::new, |base| format!("{base}/{key}.{extension}"));
-    (url, kind)
+    let Some(base) = assets_base() else {
+        return (String::new(), kind);
+    };
+    for (candidate, candidate_kind) in [("webm", AssetType::Video), ("webp", AssetType::Image)] {
+        if std::path::Path::new(&format!("{base}/{key}.{candidate}")).is_file() {
+            return (format!("{base}/{key}.{candidate}"), candidate_kind);
+        }
+    }
+    (format!("{base}/{key}.{extension}"), kind)
 }
 
 fn find(key: &str) -> Option<(&'static MockCollection, usize)> {
