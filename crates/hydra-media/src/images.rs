@@ -155,6 +155,12 @@ pub fn open_bytes(bytes: &[u8]) -> Option<DynamicImage> {
                 .flatten()
                 .map(DynamicImage::ImageRgba8)
         })
+        .or_else(|| {
+            crate::webm::is_webm(bytes)
+                .then(|| crate::webm::first_frame(bytes))
+                .flatten()
+                .map(DynamicImage::ImageRgba8)
+        })
 }
 
 /// An AVIF still through [`crate::avif`] (Chromium's conversion), its ICC
