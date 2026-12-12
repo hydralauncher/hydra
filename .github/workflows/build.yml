@@ -54,7 +54,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  CARGO_ABOUT_VERSION: "0.9.3"
+  ABOUT_VERSION: "0.9.3"
   # a failed release keeps its packages for a retry, so not for long
   ARTIFACT_RETENTION_DAYS: ${{ github.workflow == 'Release (Hydra)' && '2' || '7' }}
   ARTIFACT_PREFIX: ${{ github.workflow == 'Release (Hydra)' && 'hydra-release' || 'hydra' }}
@@ -280,7 +280,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/third-party-rust/THIRD-PARTY-RUST.html
-          key: third-party-rust-win-${{ env.CARGO_ABOUT_VERSION }}-${{ hashFiles('Cargo.lock', 'about.toml', 'about.hbs') }}
+          key: third-party-rust-win-${{ env.ABOUT_VERSION }}-${{ hashFiles('Cargo.lock', 'about.toml', 'about.hbs') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the package
       # (about.toml); a pinned release, checked against its hash
@@ -289,9 +289,9 @@ jobs:
         env:
           CARGO_ABOUT_SHA256: 9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02
         run: |
-          $name = "cargo-about-$env:CARGO_ABOUT_VERSION-x86_64-pc-windows-msvc"
+          $name = "cargo-about-$env:ABOUT_VERSION-x86_64-pc-windows-msvc"
           $archive = Join-Path $env:RUNNER_TEMP "$name.tar.gz"
-          Invoke-WebRequest -Uri "https://github.com/EmbarkStudios/cargo-about/releases/download/$env:CARGO_ABOUT_VERSION/$name.tar.gz" -OutFile $archive
+          Invoke-WebRequest -Uri "https://github.com/EmbarkStudios/cargo-about/releases/download/$env:ABOUT_VERSION/$name.tar.gz" -OutFile $archive
           if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne $env:CARGO_ABOUT_SHA256) { throw "cargo-about: hash mismatch" }
           # Windows' own tar: Git's GNU tar reads C: as a remote host
           & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $env:RUNNER_TEMP
@@ -510,7 +510,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/third-party-rust/THIRD-PARTY-RUST.html
-          key: third-party-rust-linux-${{ env.CARGO_ABOUT_VERSION }}-${{ hashFiles('Cargo.lock', 'about.toml', 'about.hbs') }}
+          key: third-party-rust-linux-${{ env.ABOUT_VERSION }}-${{ hashFiles('Cargo.lock', 'about.toml', 'about.hbs') }}
 
       # writes licenses/THIRD-PARTY-RUST.html into the packages
       # (about.toml); a pinned release, checked against its hash
@@ -519,9 +519,9 @@ jobs:
         env:
           CARGO_ABOUT_SHA256: 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
         run: |
-          name="cargo-about-$CARGO_ABOUT_VERSION-x86_64-unknown-linux-musl"
+          name="cargo-about-$ABOUT_VERSION-x86_64-unknown-linux-musl"
           curl -fsSL -o "$RUNNER_TEMP/$name.tar.gz" \
-            "https://github.com/EmbarkStudios/cargo-about/releases/download/$CARGO_ABOUT_VERSION/$name.tar.gz"
+            "https://github.com/EmbarkStudios/cargo-about/releases/download/$ABOUT_VERSION/$name.tar.gz"
           echo "$CARGO_ABOUT_SHA256  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
