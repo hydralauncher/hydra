@@ -60,6 +60,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["2322010"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -68,6 +69,7 @@ const SAVE_PREFIX: &str = "GOWRSAVE";
 /// Longest save number, in digits.
 const MAX_NUMBER_DIGITS: usize = 4;
 /// The highest save number of [`MAX_NUMBER_DIGITS`] digits.
+#[cfg(feature = "schemas")]
 const MAX_SAVE_NUMBER: u32 = 10_u32.pow(MAX_NUMBER_DIGITS as u32) - 1;
 
 /// The file header and the record header; the state stream starts here.
@@ -194,10 +196,13 @@ const MAX_TIME: u64 = 4_102_444_800;
 /// Milliseconds per second, for `saved_at_ms`.
 const MS_PER_SECOND: i64 = 1000;
 /// [`MIN_TIME`] in milliseconds, the schema's lower bound of `saved_at_ms`.
+#[cfg(feature = "schemas")]
 const MIN_TIME_MS: i64 = MIN_TIME as i64 * MS_PER_SECOND;
 /// [`MAX_TIME`] in milliseconds, the schema's upper bound of `saved_at_ms`.
+#[cfg(feature = "schemas")]
 const MAX_TIME_MS: i64 = MAX_TIME as i64 * MS_PER_SECOND;
 /// Longest title: the field less its closing NUL.
+#[cfg(feature = "schemas")]
 const MAX_TITLE_CHARS: usize = santa_monica::TITLE_BYTES - 1;
 
 // Attribute rows (u64 name hashes).
@@ -241,6 +246,7 @@ const UPGRADE_LEVELS: usize = 5;
 const MAX_UPGRADE_LEVEL: u32 = UPGRADE_LEVELS as u32;
 /// Iðunn Apples, and Horns of Blood Mead, in the game: the cost of every
 /// level, 15 of each.
+#[cfg(feature = "schemas")]
 const UPGRADE_ITEMS: u32 = levels_cost(MAX_UPGRADE_LEVEL);
 
 // Journal counters of the favors, with their totals.
@@ -263,26 +269,31 @@ const NINE_REALMS_IN_BLOOM: (u64, u32) = (0x7c77_37d8_ec5f_c8d1, 9);
 /// A counter's value is the count times this.
 const COUNTER_UNIT: u64 = 0x800;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     /// Every `GOWRSAVE<n>` that passes the header checks and is long enough
     /// for the streams its header declares, newest first.
-    #[schemars(length(min = 1, max = MAX_FILES))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_FILES)))]
     pub saves: Vec<Save>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Save {
     /// The file name, `GOWRSAVE<n>`.
-    #[schemars(regex(pattern = r"^GOWRSAVE[0-9]{1,4}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^GOWRSAVE[0-9]{1,4}$"))
+    )]
     pub file: String,
     /// The `n` of `GOWRSAVE<n>`: 70 and 71 hold Valhalla runs.
-    #[schemars(range(min = 0, max = MAX_SAVE_NUMBER))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = MAX_SAVE_NUMBER)))]
     pub number: u32,
     /// Save time from the record header.
-    #[schemars(range(min = MIN_TIME_MS, max = MAX_TIME_MS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = MIN_TIME_MS, max = MAX_TIME_MS)))]
     pub saved_at_ms: i64,
     pub build: u32,
     pub mode: Mode,
@@ -310,7 +321,7 @@ pub struct Save {
     /// "Realm - Area - Objective" in the game's language, as the load menu
     /// shows it. The objective is the main quest's name while one is active.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = MAX_TITLE_CHARS))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_TITLE_CHARS)))]
     pub title: Option<String>,
     /// From the state stream; story saves only.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -318,7 +329,8 @@ pub struct Save {
     pub integrity: Integrity,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     Story,
@@ -327,7 +339,8 @@ pub enum Mode {
     Valhalla,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
     /// Give Me Story: the story flag over Give Me Grace (stored as 256).
@@ -359,7 +372,8 @@ impl Difficulty {
 
 /// A field is absent when the save has no row or journal entry for it,
 /// which is how the game stores "never had any" or "favor not started".
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// XP left to spend, per character; it drops when skills are bought.
@@ -376,63 +390,65 @@ pub struct Progress {
     /// keeps counting after the apples and horns are full (the last chests
     /// give resources); a value above 35 is dropped.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = NORNIR_CHESTS.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = NORNIR_CHESTS.1)))]
     pub nornir_chests: Option<u32>,
     /// Iðunn Apples found, of 15. From the health upgrade rows: upgrade `n`
     /// costs `n` apples, and the row of the current upgrade holds the apples
     /// toward the next. Apples and horns add up to the chests opened until
     /// both are full, in every save of the corpus.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = UPGRADE_ITEMS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = UPGRADE_ITEMS)))]
     pub idunn_apples: Option<u32>,
     /// Horns of Blood Mead found, of 15. From the rage upgrade rows, as for
     /// the apples; the game's own horn row stops at 9 and must agree.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = UPGRADE_ITEMS))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = UPGRADE_ITEMS)))]
     pub horns_of_blood_mead: Option<u32>,
     pub favors: Favors,
 }
 
 /// Journal counters of the world favors. Each total is reached by many
 /// saves of the corpus and never passed; a value above it is dropped.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Favors {
     /// The Eyes of Odin: Odin's ravens destroyed, of 48.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = ODINS_RAVENS.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = ODINS_RAVENS.1)))]
     pub odins_ravens: Option<u32>,
     /// Draugr holes cleared, of 6.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = DRAUGR_HOLES.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = DRAUGR_HOLES.1)))]
     pub draugr_holes: Option<u32>,
     /// Hel's tears (rifts) closed, of 6.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = HEL_TEARS.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = HEL_TEARS.1)))]
     pub hel_tears: Option<u32>,
     /// Lost Lindwyrms caught, of 6.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = LINDWYRMS_CAUGHT.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = LINDWYRMS_CAUGHT.1)))]
     pub lindwyrms_caught: Option<u32>,
     /// Lost Lindwyrms returned, of 6; never more than caught.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = LINDWYRMS_RETURNED.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = LINDWYRMS_RETURNED.1)))]
     pub lindwyrms_returned: Option<u32>,
     /// Stags of Yggdrasil found, of 4.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = STAGS.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = STAGS.1)))]
     pub stags_of_yggdrasil: Option<u32>,
     /// Berserker souls defeated, of 12.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = BERSERKER_SOULS.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = BERSERKER_SOULS.1)))]
     pub berserker_souls: Option<u32>,
     /// Nine Realms in Bloom: flowers found, of 9.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = NINE_REALMS_IN_BLOOM.1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = NINE_REALMS_IN_BLOOM.1)))]
     pub nine_realms_in_bloom: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// The state stream's sections end exactly at its declared size. Absent

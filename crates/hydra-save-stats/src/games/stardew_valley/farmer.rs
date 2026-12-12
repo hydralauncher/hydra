@@ -15,23 +15,24 @@ const MAX_FLAGS: usize = 8192;
 const MAX_ENTRIES: usize = 4096;
 const MAX_ITEMS: usize = 1024;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     /// 0 for the host, then farmhands in file order.
-    #[schemars(range(max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
     pub index: u32,
-    #[schemars(extend("enum" = ["host", "farmhand"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["host", "farmhand"])))]
     pub role: &'static str,
     /// The name the player typed for the farmer.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub favorite_thing: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["male", "female", "undefined"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["male", "female", "undefined"])))]
     pub gender: Option<&'static str>,
     /// `isCustomized`: false for a farmhand slot nobody has joined yet.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -39,21 +40,24 @@ pub struct Player {
     pub wallet: Wallet,
     /// `millisecondsPlayed` (a `uint`), in seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 4_294_967))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4_294_967)))]
     pub play_time_seconds: Option<u64>,
     /// `saveTime`: when the game last saved, from its minutes since 2012-06-22 UTC.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1_340_323_200_000i64, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 1_340_323_200_000i64, max = 8_640_000_000_000_000i64))
+    )]
     pub saved_at_ms: Option<i64>,
     /// `gameVersion` the farmer was last saved with.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub game_version: Option<String>,
     /// In-game date stored with the farmer (`*ForSaveGame`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date: Option<super::GameDate>,
     pub skills: Skills,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub professions: Vec<Profession>,
     pub mastery: Mastery,
     pub vitals: Vitals,
@@ -63,24 +67,24 @@ pub struct Player {
     pub stardrops: Stardrops,
     /// Every counter of `stats` (`Values` in 1.6, one element per stat
     /// before), keyed as the game writes them.
-    #[schemars(extend("maxProperties" = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(extend("maxProperties" = 4096)))]
     pub stats: BTreeMap<String, u32>,
     /// `stats.specificMonstersKilled`, by monster name.
-    #[schemars(extend("maxProperties" = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(extend("maxProperties" = 1024)))]
     pub monsters_killed: BTreeMap<String, u32>,
     pub monster_slayer: MonsterSlayer,
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub friendships: Vec<Friendship>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub spouse: Option<String>,
     pub collections: Collections,
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub achievements: Vec<Achievement>,
     pub flags: Flags,
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub quests: Vec<Quest>,
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub inventory: Vec<ItemStack>,
     pub equipment: Equipment,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,32 +93,34 @@ pub struct Player {
     pub pet: Option<PetChoice>,
     /// Bobber style chosen at the tackle menu (1.6 writes it as `bibberstyke`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 1024)))]
     pub bobber_style: Option<i32>,
     pub checks: PlayerChecks,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Wallet {
     /// `money`; with a shared wallet every farmer holds the same value.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub money: Option<i64>,
     /// `totalMoneyEarned` (a `uint`), the farm's lifetime earnings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_money_earned: Option<u32>,
     /// `qiGems`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub qi_gems: Option<i64>,
     /// `clubCoins`, Casino coins.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub club_coins: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Skills {
     pub farming: Skill,
@@ -125,117 +131,123 @@ pub struct Skills {
     /// Luck has no way to gain experience in the base game.
     pub luck: Skill,
     /// `Farmer.Level`: the six skill levels summed and halved, 0 to 30.
-    #[schemars(range(max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 30)))]
     pub farmer_level: u32,
     /// Skills at level 10, 0 to 5 (luck excluded).
-    #[schemars(range(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 5)))]
     pub maxed: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Skill {
     /// Base level without buffs, 0 to 10.
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub level: i64,
     /// `experiencePoints[i]`; keeps growing past level 10.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub xp: i64,
     /// The level the experience alone earns.
-    #[schemars(range(max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 10)))]
     pub level_from_xp: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profession {
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub id: i64,
     /// Null for professions added by mods.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["farming", "fishing", "foraging", "mining", "combat"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["farming", "fishing", "foraging", "mining", "combat"])))]
     pub skill: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Mastery {
     /// Stat `MasteryExp`, gained once every skill is at 10.
     pub xp: u32,
     /// Mastery level from the experience, 0 to 5.
-    #[schemars(range(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 5)))]
     pub level: u32,
     /// Stat `masteryLevelsSpent`: levels traded for perks.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(max = 5))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 5)))]
     pub levels_spent: Option<u32>,
     /// Skills whose mastery perk was claimed (stats `mastery_0` .. `mastery_4`).
-    #[schemars(length(max = 5), extend("uniqueItems" = true), extend("items" = {"enum": ["farming", "fishing", "foraging", "mining", "combat"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 5), extend("uniqueItems" = true), extend("items" = {"enum": ["farming", "fishing", "foraging", "mining", "combat"]})))]
     pub perks: Vec<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Vitals {
     /// `maxHealth`: 100 plus combat levels, professions and Iridium Snake Milk.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_health: Option<i64>,
     /// `maxStamina`: 270 plus 34 per stardrop eaten.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_stamina: Option<i64>,
     /// `maxItems`: backpack slots, 12, 24 or 36 in the base game.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub max_items: Option<i64>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Home {
     /// `houseUpgradeLevel`, 0 to 3.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3)))]
     pub house_upgrade_level: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 2_147_483_647)))]
     pub days_until_house_upgrade: Option<i64>,
     /// `trashCanLevel`, 0 to 4.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub trash_can_level: Option<i64>,
     /// Tool at Clint's (`toolBeingUpgraded`) and days left.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub tool_being_upgraded: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 2_147_483_647)))]
     pub days_left_for_tool_upgrade: Option<i64>,
     /// `caveChoice`: 1 fruit bats, 2 mushrooms, 0 not chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2)))]
     pub cave_choice: Option<i64>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Mines {
     /// `deepestMineLevel`: 1-120 are the Mines, 121 and up the Skull Cavern.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub deepest_mine_level: Option<i64>,
     /// Deepest Skull Cavern floor (`deepestMineLevel - 120`), 0 when never entered.
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub deepest_skull_cavern_level: i64,
     /// Mine levels whose treasure chest was taken (`chestConsumedLevels`).
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub chests_consumed: Vec<i64>,
     /// `timesReachedMineBottom`: visits to floor 120.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub times_reached_bottom: Option<i64>,
     /// Last day Gil handed out an Adventurer's Guild prize (`lastGotPrizeFromGil`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -243,7 +255,8 @@ pub struct Mines {
 }
 
 /// Keys, special items and powers (`Data/Powers` and the old key fields).
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Powers {
     pub rusty_key: bool,
@@ -259,62 +272,66 @@ pub struct Powers {
     pub forest_magic: bool,
     pub dwarvish_translation_guide: bool,
     /// Power books read (stats `Book_*`).
-    #[schemars(length(max = 19), extend("uniqueItems" = true))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 19), extend("uniqueItems" = true)))]
     pub books_read: Vec<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stardrops {
     /// The seven stardrops found, by source.
-    #[schemars(length(max = 7), extend("uniqueItems" = true), extend("items" = {"enum": ["fair", "mines", "spouse", "sewer", "secret_woods", "master_angler", "museum"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 7), extend("uniqueItems" = true), extend("items" = {"enum": ["fair", "mines", "spouse", "sewer", "secret_woods", "master_angler", "museum"]})))]
     pub found: Vec<&'static str>,
-    #[schemars(range(max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 7)))]
     pub count: u32,
     /// Mail flag `gotMaxStamina`, set when the last one is eaten.
     pub got_max_stamina: bool,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MonsterSlayer {
-    #[schemars(length(max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12)))]
     pub goals: Vec<MonsterGoal>,
-    #[schemars(range(max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 12)))]
     pub goals_completed: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MonsterGoal {
-    #[schemars(extend("enum" = ["slimes", "void_spirits", "bats", "skeletons", "cave_insects", "duggies", "dust_sprites", "rock_crabs", "mummies", "pepper_rex", "serpents", "magma_sprites"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["slimes", "void_spirits", "bats", "skeletons", "cave_insects", "duggies", "dust_sprites", "rock_crabs", "mummies", "pepper_rex", "serpents", "magma_sprites"])))]
     pub id: &'static str,
     pub kills: u64,
-    #[schemars(range(min = 30, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 30, max = 1000)))]
     pub goal: u64,
     pub completed: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Friendship {
     /// NPC internal name (a child's is the name the player typed).
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub npc: String,
     /// `Points`, 250 per heart; capped at 3749 (14 hearts) by `changeFriendship`.
-    #[schemars(range(min = 0, max = 3749))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 3749)))]
     pub points: i64,
-    #[schemars(range(max = 14))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 14)))]
     pub hearts: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["friendly", "dating", "engaged", "married", "divorced", "roommate"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["friendly", "dating", "engaged", "married", "divorced", "roommate"])))]
     pub status: Option<&'static str>,
     /// Two a week, plus a birthday gift; a spouse can take one every day.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 7))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 7)))]
     pub gifts_this_week: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1)))]
     pub gifts_today: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub talked_to_today: Option<bool>,
@@ -328,49 +345,51 @@ pub struct Friendship {
     pub last_gift_date: Option<super::GameDate>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collections {
     /// `basicShipped`: item id and count shipped.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub shipped: Vec<IdCount>,
     /// `fishCaught`: item id, count and largest size (inches).
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub fish: Vec<FishRecord>,
     /// `mineralsFound`.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub minerals: Vec<IdCount>,
     /// `archaeologyFound`: item id and times found.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub artifacts: Vec<IdCount>,
     /// `recipesCooked`: output item id and times cooked.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub cooked: Vec<IdCount>,
     /// `cookingRecipes`: names of known cooking recipes.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub cooking_recipes_known: Vec<String>,
     /// `craftingRecipes`: known recipe and times crafted.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub crafting: Vec<NameCount>,
     /// `tailoredItems`: item and times tailored.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub tailored: Vec<NameCount>,
     /// `giftedItems`: every item given to each villager.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub gifted: Vec<GiftLog>,
     pub progress: CollectionProgress,
 }
 
 /// Counts against the base-game lists behind the collections tab,
 /// achievements and perfection.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionProgress {
     /// Distinct items of the 155 that count for Full Shipment.
-    #[schemars(range(max = 155))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 155)))]
     pub shipped: u32,
     /// Distinct fish of the 72 that count for Master Angler.
-    #[schemars(range(max = 72))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 72)))]
     pub fish: u32,
     /// Distinct fish caught at all (including mod fish and the legendary
     /// family), the number behind the bobber styles.
@@ -378,23 +397,23 @@ pub struct CollectionProgress {
     /// Total catches summed over `fishCaught`.
     pub fish_total_caught: u64,
     /// Distinct recipes of the 81 cooked at least once.
-    #[schemars(range(max = 81))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 81)))]
     pub cooked: u32,
-    #[schemars(range(max = 81))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 81)))]
     pub cooking_known: u32,
     /// Distinct recipes of the 149 crafted at least once.
-    #[schemars(range(max = 149))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 149)))]
     pub crafted: u32,
-    #[schemars(range(max = 149))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 149)))]
     pub crafting_known: u32,
     /// Villagers of the 34 at max hearts for Great Friends (8 for dateable).
-    #[schemars(range(max = 34))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 34)))]
     pub great_friends: u32,
     /// Friendships at 5+ and 10+ hearts (any NPC).
     pub five_heart_friends: u32,
     pub ten_heart_friends: u32,
     /// Crops shipped 15+ times of the 28 Polyculture crops.
-    #[schemars(range(max = 28))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 28)))]
     pub polyculture: u32,
     /// Most units of one crop shipped (Monoculture needs 300).
     pub monoculture_best: u64,
@@ -402,16 +421,17 @@ pub struct CollectionProgress {
     pub artifacts_distinct: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IdCount {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub id: String,
     /// English name of an object id; absent for ids added by mods.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub count: i64,
 }
 
@@ -426,227 +446,238 @@ impl IdCount {
 }
 
 /// Gifts given to one villager (`giftedItems`).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GiftLog {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub npc: String,
     /// Each item given, with how many times.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub items: Vec<IdCount>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NameCount {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub name: String,
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub count: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FishRecord {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub name: Option<&'static str>,
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub count: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub max_size: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Achievement {
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<&'static str>,
 }
 
 /// String flag lists the game keeps per farmer.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Flags {
     /// `mailReceived`: letters read and most world/progress flags.
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub mail_received: Vec<String>,
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub mail_for_tomorrow: Vec<String>,
     /// Letters waiting in the mailbox.
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub mailbox: Vec<String>,
     /// `eventsSeen`: cutscene ids.
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub events_seen: Vec<String>,
     /// `secretNotesSeen`: secret notes (1 to 999) and journal scraps (1000+).
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub secret_notes_seen: Vec<i64>,
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub songs_heard: Vec<String>,
     /// `dialogueQuestionsAnswered`.
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub dialogue_questions_answered: Vec<String>,
     /// `activeDialogueEvents`: conversation topic and days left.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub active_dialogue_events: Vec<NameCount>,
     /// `specialItems` / `specialBigCraftables` received once.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub special_items: Vec<String>,
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub special_big_craftables: Vec<String>,
     /// Secret notes read (ids below 1000; 1.6 has 27).
-    #[schemars(range(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1024)))]
     pub secret_notes_count: u32,
     /// Journal scraps read on Ginger Island (ids 1000 and up; 1.6 has 11).
-    #[schemars(range(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1024)))]
     pub journal_scraps_count: u32,
     /// `locationsVisited` (1.6).
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub locations_visited: Vec<String>,
     /// `triggerActionsRun` (1.6): one-time trigger actions already applied.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub trigger_actions_run: Vec<String>,
     /// `previousActiveDialogueEvents`: conversation topics already had, with
     /// the days since.
-    #[schemars(length(max = 8192))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8192)))]
     pub previous_dialogue_events: Vec<NameCount>,
     /// `theaterBuildDate`: day number the movie theater opened, -1 before.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 2_147_483_647)))]
     pub theater_build_day: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Quest {
     /// Runtime class (`xsi:type`), for example `ItemDeliveryQuest`.
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub completed: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub daily: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub days_left: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub money_reward: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemStack {
     /// Position in the list the game keeps (inventory or chest slot).
-    #[schemars(range(max = 4095))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4095)))]
     pub slot: u32,
     /// Runtime class (`xsi:type`): `Object`, `Tool` subclasses, `Ring`, ...
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub stack: Option<i64>,
     /// 0 normal, 1 silver, 2 gold, 4 iridium.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub quality: Option<i64>,
     /// Tool upgrade: 0 basic, 1 copper, 2 steel, 3 gold, 4 iridium (rods
     /// differ); -1 on items without levels.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -1, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 255)))]
     pub upgrade_level: Option<i64>,
     /// What an artisan good was made from (`preservedParentSheetIndex`),
     /// for example the fruit of a wine.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub preserved_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub preserved_name: Option<&'static str>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Equipment {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub hat: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub shirt: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub pants: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub boots: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub left_ring: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub right_ring: Option<String>,
     /// Trinkets worn (`trinketItem`, one element per slot).
-    #[schemars(length(max = 16))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 16)))]
     pub trinkets: Vec<String>,
 }
 
 /// Journey of the Prairie King run saved mid-game (`JOTPKProgress`).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PrairieKing {
     /// `whichRound`: times the game was beaten in this run (new game plus).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2_147_483_647)))]
     pub round: Option<i64>,
     /// `world`: 0 to 2.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub world: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub wave: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub died: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub coins: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = -2_147_483_648, max = 2_147_483_647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -2_147_483_648, max = 2_147_483_647)))]
     pub lives: Option<i64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PetChoice {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub breed: Option<String>,
 }
 
 /// Consistency checks a hand-edited save tends to break.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerChecks {
     /// Every skill level equals the level its experience earns.

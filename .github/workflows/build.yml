@@ -167,7 +167,9 @@ jobs:
           cache-on-failure: true
 
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets
+        run: |
+          cargo clippy --locked --workspace --all-targets
+          cargo clippy --locked -p hydra-save-stats --features schemas --all-targets
 
   windows:
     name: Windows zip

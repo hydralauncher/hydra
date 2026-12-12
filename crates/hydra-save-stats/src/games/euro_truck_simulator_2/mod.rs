@@ -44,6 +44,7 @@ pub const GAME: Game = Game {
     contract_version: 1,
     steam_app_ids: &["227300"],
     parse,
+    #[cfg(feature = "schemas")]
     schema: crate::schema_of::<Document>,
 };
 
@@ -53,31 +54,36 @@ const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_SAVES: usize = 256;
 const MAX_PROFILES: usize = 64;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub profiles: Vec<Profile>,
     /// Achievement and stat files of Steam emulators, one entry per file set.
-    #[schemars(length(max = 8))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 8)))]
     pub steam_achievements: Vec<achievements::SteamAchievements>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     /// The profile folder, relative to the save location.
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub folder: String,
     pub location: Location,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub info: Option<profile::ProfileInfo>,
     /// Every save folder, newest first.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub saves: Vec<save::Save>,
     /// The distinct `dependencies[]` lists of the saves' `info.sii` (DLC and mods each save
     /// needs); a save's `info.dependencySet` indexes this.
-    #[schemars(length(max = 256), inner(length(max = 4096)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(max = 256), inner(length(max = 4096)))
+    )]
     pub dependency_sets: Vec<Vec<save::Dependency>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub photo_album: Option<profile::PhotoAlbum>,
@@ -88,7 +94,8 @@ pub struct Profile {
 }
 
 /// Where the profile folder is kept.
-#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Location {
     /// `Documents/Euro Truck Simulator 2/profiles`.

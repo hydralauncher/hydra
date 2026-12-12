@@ -4,7 +4,8 @@
 
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
     Knight,
@@ -34,7 +35,8 @@ pub const CLASSES: [(Class, u32, [u32; 9]); 10] = [
     (Class::Deprived, 1, [10, 10, 10, 10, 10, 10, 10, 10, 10]),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Gift {
     None,
@@ -63,7 +65,8 @@ pub const GIFTS: [Gift; 10] = [
     Gift::YoungWhiteBranch,
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Covenant {
     BladeOfTheDarkmoon,
@@ -91,14 +94,16 @@ pub const COVENANTS: [(Covenant, u32, u32); 9] = [
     (Covenant::SpearsOfTheChurch, 10090, 6830),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Dlc {
     AshesOfAriandel,
     TheRingedCity,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Boss {
     IudexGundyr,
@@ -227,7 +232,8 @@ pub const LORDS_OF_CINDER: [(Boss, u32); 4] = [
     (Boss::LothricYoungerPrince, 14000121),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Ending {
     LinkTheFirstFlame,
@@ -248,7 +254,8 @@ pub const ENDINGS: [(Ending, u32); 4] = [
 /// Flags the game sets on a character once the DLC is installed.
 pub const DLC_OWNED: [(Dlc, u32); 2] = [(Dlc::AshesOfAriandel, 6951), (Dlc::TheRingedCity, 6952)];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Area {
     HighWallOfLothric,
@@ -384,7 +391,8 @@ pub const BONFIRES: [(u32, u32, &str); 77] = [
 /// Archives "Last Bonfire" list).
 pub const ASHEN_GRAVE: (u32, &str) = (4002950 + 9, "Ashen Grave");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Infusion {
     Heavy,

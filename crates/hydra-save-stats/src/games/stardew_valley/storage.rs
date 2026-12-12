@@ -11,47 +11,50 @@ use super::read::{El, dict, num, own_text, text};
 const MAX_CONTAINERS: usize = 4096;
 const MAX_LOCATIONS: usize = 4096;
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Storage {
     /// Every container in file order.
-    #[schemars(length(max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 4096)))]
     pub containers: Vec<Container>,
     /// Item stacks over all containers.
-    #[schemars(range(max = 4_194_304))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4_194_304)))]
     pub item_stacks: u32,
     /// Items over all containers (stack sizes summed).
-    #[schemars(range(max = 9_007_199_254_740_991u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 9_007_199_254_740_991u64)))]
     pub item_total: u64,
     /// Items in the shipping bin, sold overnight (root `shippingBin`).
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub shipping_bin: Vec<ItemStack>,
     /// Inventories shared by id (1.6 `globalInventories`, such as the
     /// Junimo Chests).
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub global_inventories: Vec<GlobalInventory>,
 }
 
 /// A position on a location's tile grid.
-#[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Tile {
-    #[schemars(range(min = -100_000, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100_000, max = 100_000)))]
     pub x: i64,
-    #[schemars(range(min = -100_000, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = -100_000, max = 100_000)))]
     pub y: i64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Container {
     /// The location's `name` (`Farm`, `FarmHouse`, `Cellar`, ...); for a
     /// building interior, the location the building stands on.
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub location: String,
     /// `buildingType` when the container is inside or part of a building.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub building: Option<String>,
     /// The building's top-left tile on its location.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -62,40 +65,41 @@ pub struct Container {
     /// `chest` (a placed `Chest` object), `fridge` (the house fridge),
     /// `machine_output` (an auto-grabber's store), `junimo_hut`,
     /// `mill_input`, `mill_output` or `building_chest` (1.6 `buildingChests`).
-    #[schemars(extend("enum" = ["chest", "fridge", "machine_output", "junimo_hut", "mill_input", "mill_output", "building_chest"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["chest", "fridge", "machine_output", "junimo_hut", "mill_input", "mill_output", "building_chest"])))]
     pub kind: &'static str,
     /// The object's name: `Chest`, `Stone Chest`, `Mini-Fridge`,
     /// `Mini-Shipping Bin`, `Auto-Grabber`, ...
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub name: Option<String>,
     /// Big craftable id (`130` chest, `232` stone chest, `216` Mini-Fridge,
     /// `248` Mini-Shipping Bin, `BigChest`, ...).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub item_id: Option<String>,
     /// `specialChestType` other than `None` (`BigChest`, `MiniShippingBin`,
     /// `JunimoChest`, `Enricher`, `AutoLoader`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub special_type: Option<String>,
     /// `globalInventoryId`: the contents live in `globalInventories`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub global_inventory: Option<String>,
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub items: Vec<ItemStack>,
     /// Stack sizes summed (1024 slots of at most 2^31 - 1).
-    #[schemars(range(max = 2_199_023_254_528u64))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 2_199_023_254_528u64)))]
     pub item_total: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GlobalInventory {
-    #[schemars(length(min = 1, max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 256)))]
     pub id: String,
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub items: Vec<ItemStack>,
 }
 

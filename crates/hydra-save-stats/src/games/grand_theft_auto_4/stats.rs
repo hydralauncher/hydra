@@ -148,12 +148,13 @@ macro_rules! stat_group {
         }
     ) => {
         $(#[$meta])*
-        #[derive(Debug, Serialize, schemars::JsonSchema)]
+        #[derive(Debug, Serialize)]
+        #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
         #[serde(rename_all = "camelCase")]
         pub struct $name {
             $(
                 $(#[$field_meta])*
-                #[schemars(range(min = 0 $(, max = $max)?))]
+                #[cfg_attr(feature = "schemas", schemars(range(min = 0 $(, max = $max)?)))]
                 pub $field: $ty,
             )*
         }
@@ -431,19 +432,21 @@ stat_group! {
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EpisodicWeaponKills {
-    #[schemars(range(min = 21, max = 44))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 21, max = 44)))]
     pub weapon_id: u8,
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,32}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,32}$")))]
     pub weapon: &'static str,
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub kills: i64,
 }
 
 /// Stats every episode keeps under the same ids.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GeneralStats {
     pub time: TimeStats,
@@ -453,7 +456,7 @@ pub struct GeneralStats {
     pub combat: CombatStats,
     pub weapon_kills: WeaponKills,
     /// Kills with the episodes' weapons (EPISODIC_1-24, weapon ids 21-44), in id order.
-    #[schemars(length(min = 24, max = 24))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 24, max = 24)))]
     pub episodic_weapon_kills: Vec<EpisodicWeaponKills>,
     pub crime: CrimeStats,
     pub life: LifeStats,
@@ -607,7 +610,8 @@ stat_group! {
 }
 
 /// Niko's story stats (ids the episodes reuse for their own).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IvStats {
     #[serde(flatten)]
@@ -874,24 +878,26 @@ const TBOGT_MISSION_STATS: &[(u16, &str)] = &[
     (471, "not_so_fast_player_damage"),
 ];
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NamedStat {
-    #[schemars(range(max = 595))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 595)))]
     pub id: u16,
-    #[schemars(regex(pattern = r"^[a-z0-9_]{1,64}$"))]
+    #[cfg_attr(feature = "schemas", schemars(regex(pattern = r"^[a-z0-9_]{1,64}$")))]
     pub key: &'static str,
     /// As stored: percentages, milliseconds or counts depending on the stat.
     pub value: f64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TbogtStats {
     #[serde(flatten)]
     pub general: TbogtGeneral,
     /// Mission ratings and objectives with a non-zero value.
-    #[schemars(length(max = 160))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 160)))]
     pub missions: Vec<NamedStat>,
 }
 
@@ -922,13 +928,17 @@ impl TbogtStats {
 /// A GXT key the game resolves through its text tables, with the English text where the
 /// public text dump has it (radio stations, activities, addiction levels, distance bands,
 /// player images, transport types and colour groups; not vehicles, places or shops).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GxtText {
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))
+    )]
     pub key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub text: Option<&'static str>,
 }
 
@@ -941,7 +951,8 @@ impl GxtText {
 
 /// The text stats: GXT keys of the stats screen's "favourite" lines (`RADIO_13`, `ALBANY`,
 /// `statAct_4`, ...). Keys are language independent.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Favorites {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -999,25 +1010,31 @@ pub struct Favorites {
 /// Text stat slot (id - 473) of STAT_LAST_MISSION_NAME.
 const LAST_MISSION_TEXT: usize = 21;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RawStat {
-    #[schemars(range(max = 595))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 595)))]
     pub id: u16,
     pub value: f64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RawText {
-    #[schemars(range(min = 473, max = 499))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 473, max = 499)))]
     pub id: u16,
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))
+    )]
     pub value: String,
 }
 
 /// Which story the save belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Episode {
     /// Grand Theft Auto IV (Niko).
@@ -1028,7 +1045,8 @@ pub enum Episode {
     Tbogt,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     pub general: GeneralStats,
@@ -1041,13 +1059,13 @@ pub struct Stats {
     pub favorites: Favorites,
     /// Listening time per radio station in the game's internal station order (20 stations
     /// before CE 1.2.0.43, 23 after). Seconds, judging by totals against driving time.
-    #[schemars(length(max = 23), inner(range(min = 0)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 23), inner(range(min = 0))))]
     pub radio_listening_seconds: Vec<f64>,
     /// Non-zero stats this document does not name, value as stored.
-    #[schemars(length(max = 596))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 596)))]
     pub other: Vec<RawStat>,
     /// Text stats this document does not name.
-    #[schemars(length(max = 27))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 27)))]
     pub other_texts: Vec<RawText>,
 }
 

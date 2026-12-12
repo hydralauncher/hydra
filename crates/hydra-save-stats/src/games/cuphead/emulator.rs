@@ -38,11 +38,12 @@ const MAX_ID_LEN: usize = 64;
 const STAT_FILES: [&str; 4] = ["parries", "hangtime", "aranks", "bossesdefeatednormal"];
 
 /// One emulator folder of the snapshot.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorFolder {
     /// Which emulator wrote it, from the folder name.
-    #[schemars(extend("enum" = ["codex", "rune", "goldberg", "other"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["codex", "rune", "goldberg", "other"])))]
     pub emulator: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<EmulatorStats>,
@@ -51,30 +52,34 @@ pub struct EmulatorFolder {
 }
 
 /// The game's Steam stats as the emulator stored them.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorStats {
     /// `stats.ini`, or the `stats/<name>` files.
-    #[schemars(length(min = 1, max = 5), inner(length(min = 1, max = 512)))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(length(min = 1, max = 5), inner(length(min = 1, max = 512)))
+    )]
     pub files: Vec<String>,
     /// Steam stat `Parries`: every parry ever made, over all slots.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub parries: Option<i64>,
     /// Steam stat `HangTime` in milliseconds: the longest time in the air in
     /// the last level played.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 86400000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 86400000)))]
     pub hang_time_ms: Option<u64>,
     /// Steam stat `ARanks`: Isle I-III bosses, King Dice, the Devil and the
     /// six run 'n guns with A- or better in the slot last won in, 0 to 25.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 25))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 25)))]
     pub a_ranks: Option<i64>,
     /// Steam stat `BossesDefeatedNormal`: Isle I-III bosses beaten on Regular
     /// or Expert in the slot last won in, 0 to 17.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 17))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 17)))]
     pub bosses_defeated_normal: Option<i64>,
     /// A slot of this snapshot has the same `ARanks` and
     /// `BossesDefeatedNormal` (its `aRankOrBetter` and `soulContracts`), as
@@ -83,41 +88,49 @@ pub struct EmulatorStats {
     pub matches_slot: Option<bool>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAchievements {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     /// The game's achievements marked earned, out of 42.
-    #[schemars(range(min = 0, max = 42))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 42)))]
     pub earned: u32,
     /// Every achievement the file lists, in Steam's order, unknown ids last.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub entries: Vec<EmulatorAchievement>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAchievement {
     /// Steam API name, as the file has it.
-    #[schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(regex(pattern = r"^[A-Za-z0-9_]{1,64}$"))
+    )]
     pub id: String,
     /// The Steam title in snake_case, for the game's 42 achievements.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["taking_names", "a_walk_in_the_park", "a_day_at_the_fair", "a_trip_downtown", "casino_night", "swing_you_sinner", "selling_out", "put_on_a_show", "sheriff", "boss", "mayor", "king", "souls_saved", "beat_the_devil_at_his_own_game", "butter_and_egg_man", "cutting_corners", "ceramic_strike", "porcelain_power", "bravo_zulu_p_26", "magician_lord", "perfect_run", "coffers_full", "bouncing_ball", "parry_persistance", "parry_performance", "rolling_sixes", "high_roller", "pacifist", "a_vacation_in_the_wilds", "ranger", "alive_and_kicking", "decadent", "the_golden_touch", "the_latest_sensation", "checkmate", "a_kings_admiration", "compliments_to_the_chef", "cooked_to_perfection", "the_high_hat", "hearty", "a_horrible_night_to_have_a_curse", "paladin"]))]
+    #[cfg_attr(feature = "schemas", schemars(extend("enum" = ["taking_names", "a_walk_in_the_park", "a_day_at_the_fair", "a_trip_downtown", "casino_night", "swing_you_sinner", "selling_out", "put_on_a_show", "sheriff", "boss", "mayor", "king", "souls_saved", "beat_the_devil_at_his_own_game", "butter_and_egg_man", "cutting_corners", "ceramic_strike", "porcelain_power", "bravo_zulu_p_26", "magician_lord", "perfect_run", "coffers_full", "bouncing_ball", "parry_persistance", "parry_performance", "rolling_sixes", "high_roller", "pacifist", "a_vacation_in_the_wilds", "ranger", "alive_and_kicking", "decadent", "the_golden_touch", "the_latest_sensation", "checkmate", "a_kings_admiration", "compliments_to_the_chef", "cooked_to_perfection", "the_high_hat", "hearty", "a_horrible_night_to_have_a_curse", "paladin"])))]
     pub name: Option<&'static str>,
     /// Came with The Delicious Last Course.
     pub dlc: bool,
     pub earned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub earned_at_ms: Option<i64>,
     /// Counted achievements only (the two parry ones): progress and goal.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub progress: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 100)))]
     pub max_progress: Option<i64>,
 }
 

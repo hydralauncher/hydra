@@ -38,6 +38,7 @@ macro_rules! id {
 #[serde(transparent)]
 pub struct Name(Cow<'static, str>);
 
+#[cfg(feature = "schemas")]
 impl schemars::JsonSchema for Name {
     fn schema_name() -> Cow<'static, str> {
         "Rdr2Name".into()
@@ -126,15 +127,16 @@ fn flagged(records: &[(Name, Obj<'_, '_>)], flag: u32, cap: usize) -> Vec<Name> 
         .collect()
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Version {
     /// CMasterVersionSaveStructure.labeledBuildVersion, e.g. 1491.5 for build 1491.50.
-    #[schemars(range(min = 1000, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1000, max = 10000)))]
     pub build: f64,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub save_version: i64,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub script_version: i64,
 }
 
@@ -147,20 +149,21 @@ pub fn version(frame: &Frame<'_>) -> Option<Version> {
     })
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GameClock {
-    #[schemars(range(min = 1899, max = 9999))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1899, max = 9999)))]
     pub year: i64,
-    #[schemars(range(min = 1, max = 12))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 12)))]
     pub month: i64,
-    #[schemars(range(min = 1, max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 31)))]
     pub day: i64,
-    #[schemars(range(min = 0, max = 23))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 23)))]
     pub hour: i64,
-    #[schemars(range(min = 0, max = 59))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 59)))]
     pub minute: i64,
-    #[schemars(range(min = 0, max = 59))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 59)))]
     pub second: i64,
 }
 
@@ -187,7 +190,8 @@ pub fn simple_variables(frame: &Frame<'_>) -> Option<SimpleVariables> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Character {
     Arthur,
@@ -195,7 +199,8 @@ pub enum Character {
     Other,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     pub character: Character,
@@ -203,7 +208,7 @@ pub struct Player {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10000)))]
     pub health: Option<f64>,
 }
 
@@ -226,27 +231,28 @@ pub fn player(frame: &Frame<'_>) -> Option<Player> {
 
 /// Mission records by medal. eMissionRating: INCOMPLETE 0, SKIPPED 1, COMPLETE 2, BRONZE 3,
 /// SILVER 4, GOLD 5.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MissionRecords {
     /// Missions in CSaveMissions (story and stranger missions the player has started).
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub recorded: u32,
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub incomplete: u32,
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub skipped: u32,
     /// Passed with no medal level stored.
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub completed_no_medal: u32,
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub bronze: u32,
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub silver: u32,
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub gold: u32,
     /// Passed in any way (rating 2 to 5).
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub passed: u32,
 }
 
@@ -270,41 +276,42 @@ pub fn missions(frame: &Frame<'_>) -> Option<MissionRecords> {
 }
 
 /// The nine story challenge lines, rank 0 to 10 each.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Challenges {
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub bandit: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub explorer: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub gambler: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub herbalist: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub horseman: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub master_hunter: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub sharpshooter: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub survivalist: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 10))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 10)))]
     pub weapons_expert: Option<u32>,
     /// Sum of the nine ranks (0 to 90).
-    #[schemars(range(min = 0, max = 90))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 90)))]
     pub total_ranks: u32,
     /// Lines at rank 10, the "complete all challenges" count of the completion formula.
-    #[schemars(range(min = 0, max = 9))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9)))]
     pub lines_completed: u32,
 }
 
@@ -344,17 +351,19 @@ pub fn challenges(frame: &Frame<'_>) -> Option<Challenges> {
     any.then_some(out)
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub done: u32,
     pub total: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GangRecords {
-    #[schemars(range(min = 0, max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 6)))]
     pub gangs: u32,
     pub camps_found: u32,
     pub hideouts_found: u32,
@@ -365,69 +374,72 @@ pub struct GangRecords {
 }
 
 /// Compendium entries. "Studied" is the schema's wasObserved flag.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Compendium {
-    #[schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 178}, "total": {"type": "integer", "maximum": 178}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 178}, "total": {"type": "integer", "maximum": 178}})))]
     pub animals_discovered: Progress,
-    #[schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 178}, "total": {"type": "integer", "maximum": 178}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 178}, "total": {"type": "integer", "maximum": 178}})))]
     pub animals_studied: Progress,
-    #[schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 43}, "total": {"type": "integer", "maximum": 43}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 43}, "total": {"type": "integer", "maximum": 43}})))]
     pub plants_studied: Progress,
-    #[schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 30}, "total": {"type": "integer", "maximum": 30}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 30}, "total": {"type": "integer", "maximum": 30}})))]
     pub fish_studied: Progress,
-    #[schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 19}, "total": {"type": "integer", "maximum": 19}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 19}, "total": {"type": "integer", "maximum": 19}})))]
     pub horses_studied: Progress,
-    #[schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 64}, "total": {"type": "integer", "maximum": 64}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 64}, "total": {"type": "integer", "maximum": 64}})))]
     pub weapons_owned: Progress,
-    #[schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 79}, "total": {"type": "integer", "maximum": 79}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"done": {"type": "integer", "maximum": 79}, "total": {"type": "integer", "maximum": 79}})))]
     pub equipment_owned: Progress,
     /// Sum of numBroken over horse breeds.
     pub horses_broken: u32,
     /// Highest bond level reached with any breed (0 to 4).
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub highest_bonding_level: u32,
     pub gangs: GangRecords,
     /// Animal pages discovered, by name.
-    #[schemars(length(max = 178))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 178)))]
     pub discovered_animals: Vec<Name>,
     /// Animal pages studied, by name.
-    #[schemars(length(max = 178))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 178)))]
     pub studied_animals: Vec<Name>,
-    #[schemars(length(max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 43)))]
     pub studied_plants: Vec<Name>,
-    #[schemars(length(max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 30)))]
     pub studied_fish: Vec<Name>,
-    #[schemars(length(max = 19))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 19)))]
     pub studied_horses: Vec<Name>,
     /// Weapon pages owned at least once. Eight pages have no public key and stay raw.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub owned_weapons: Vec<Name>,
     /// Equipment pages owned, by item id.
-    #[schemars(length(max = 79))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 79)))]
     pub owned_equipment: Vec<Name>,
     /// Fish species caught, with the catch per bait or lure.
-    #[schemars(length(max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 30)))]
     pub fish_caught: Vec<FishCatches>,
     /// Horse breeds with a record: broken, bonded or coats ridden.
-    #[schemars(length(max = 19))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 19)))]
     pub horse_breeds: Vec<HorseBreed>,
     /// The gang pages, in compendium order.
-    #[schemars(length(max = 6))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 6)))]
     pub gang_records: Vec<GangRecord>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FishCatches {
     pub name: Name,
     /// Sum of the catches below.
     pub caught: u32,
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub lures: Vec<LureCatch>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LureCatch {
     /// Bait or lure item id.
@@ -435,20 +447,22 @@ pub struct LureCatch {
     pub caught: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HorseBreed {
     pub name: Name,
     pub studied: bool,
     pub broken: u32,
-    #[schemars(range(min = 0, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4)))]
     pub highest_bonding_level: u32,
     /// Coats ridden (common and uncommon), by horse model without its `a_c_horse_` prefix.
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub coats_ridden: Vec<Name>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GangRecord {
     /// Game gang id without `GANG_`: exconfed, odriscoll, inbred, savages, ranchers, banditos.
@@ -603,7 +617,8 @@ fn clamp_u32(value: i64) -> u32 {
 
 /// One collectable family. `found` counts items found (state 1 or 2), `turnedIn` items handed
 /// in (state 2, eCollectableUniqueFindAndTurnInState).
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     pub found: u32,
@@ -612,47 +627,48 @@ pub struct Collection {
     pub total: u32,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Collectibles {
     /// BONE_00..BONE_29.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 30}, "turnedIn": {"type": "integer", "maximum": 30}, "total": {"type": "integer", "maximum": 30}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 30}, "turnedIn": {"type": "integer", "maximum": 30}, "total": {"type": "integer", "maximum": 30}})))]
     pub dinosaur_bones: Collection,
     /// ROCK_00_GRZ..ROCK_09_ROA.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 10}, "turnedIn": {"type": "integer", "maximum": 10}, "total": {"type": "integer", "maximum": 10}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 10}, "turnedIn": {"type": "integer", "maximum": 10}, "total": {"type": "integer", "maximum": 10}})))]
     pub rock_carvings: Collection,
     /// TREASURE_HUNT_LOOT_01..24 (treasure map rewards).
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 24}, "turnedIn": {"type": "integer", "maximum": 24}, "total": {"type": "integer", "maximum": 24}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 24}, "turnedIn": {"type": "integer", "maximum": 24}, "total": {"type": "integer", "maximum": 24}})))]
     pub treasures: Collection,
     /// LEGENDARY_FISH_01..14.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 14}, "turnedIn": {"type": "integer", "maximum": 14}, "total": {"type": "integer", "maximum": 14}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 14}, "turnedIn": {"type": "integer", "maximum": 14}, "total": {"type": "integer", "maximum": 14}})))]
     pub legendary_fish: Collection,
     /// LEGENDARY_FISHING_SPOT_01..14.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 14}, "turnedIn": {"type": "integer", "maximum": 14}, "total": {"type": "integer", "maximum": 14}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 14}, "turnedIn": {"type": "integer", "maximum": 14}, "total": {"type": "integer", "maximum": 14}})))]
     pub legendary_fishing_spots: Collection,
     /// TAXIDERMY_ORDER_01..05.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 5}, "turnedIn": {"type": "integer", "maximum": 5}, "total": {"type": "integer", "maximum": 5}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 5}, "turnedIn": {"type": "integer", "maximum": 5}, "total": {"type": "integer", "maximum": 5}})))]
     pub taxidermy_orders: Collection,
     /// EXOTIC_STAGE_01..06 (Algernon Wasp's exotics requests).
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 6}, "turnedIn": {"type": "integer", "maximum": 6}, "total": {"type": "integer", "maximum": 6}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 6}, "turnedIn": {"type": "integer", "maximum": 6}, "total": {"type": "integer", "maximum": 6}})))]
     pub exotics_stages: Collection,
     /// The 144 cigarette cards (12 sets of 12).
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 144}, "turnedIn": {"type": "integer", "maximum": 144}, "total": {"type": "integer", "maximum": 144}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 144}, "turnedIn": {"type": "integer", "maximum": 144}, "total": {"type": "integer", "maximum": 144}})))]
     pub cigarette_cards: Collection,
     /// The 180 wild orchids of the "Duchesses and Other Animals" quest (ORCHID_*).
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 180}, "turnedIn": {"type": "integer", "maximum": 180}, "total": {"type": "integer", "maximum": 180}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 180}, "turnedIn": {"type": "integer", "maximum": 180}, "total": {"type": "integer", "maximum": 180}})))]
     pub orchids: Collection,
     /// GATOR_EGG_NEST_01..19.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 19}, "turnedIn": {"type": "integer", "maximum": 19}, "total": {"type": "integer", "maximum": 19}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 19}, "turnedIn": {"type": "integer", "maximum": 19}, "total": {"type": "integer", "maximum": 19}})))]
     pub gator_egg_nests: Collection,
     /// WILDERNESS_CHEST_01..82.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 82}, "turnedIn": {"type": "integer", "maximum": 82}, "total": {"type": "integer", "maximum": 82}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 82}, "turnedIn": {"type": "integer", "maximum": 82}, "total": {"type": "integer", "maximum": 82}})))]
     pub wilderness_chests: Collection,
     /// Every unique "find and turn in" collectable.
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 435}, "turnedIn": {"type": "integer", "maximum": 435}, "total": {"type": "integer", "maximum": 435}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 435}, "turnedIn": {"type": "integer", "maximum": 435}, "total": {"type": "integer", "maximum": 435}})))]
     pub all_turn_in: Collection,
     /// Every unique "find and keep" collectable (treasure map loot and wilderness chests).
-    #[schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 106}, "turnedIn": {"type": "integer", "maximum": 106}, "total": {"type": "integer", "maximum": 106}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = "object", "properties" = {"found": {"type": "integer", "maximum": 106}, "turnedIn": {"type": "integer", "maximum": 106}, "total": {"type": "integer", "maximum": 106}})))]
     pub all_keep: Collection,
     /// GATOR_EGGS, a repeatable find-and-turn-in collectable.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -662,14 +678,15 @@ pub struct Collectibles {
     pub carolina_parakeets: Option<Repeatable>,
     /// Every unique collectable found (state 1 or 2), by lower-case game key. Cigarette cards
     /// have no public key names: they are `cigarette_card_` and their 8-digit key.
-    #[schemars(length(max = 541))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 541)))]
     pub found_items: Vec<Name>,
     /// The turn-in collectables handed in (state 2).
-    #[schemars(length(max = 435))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 435)))]
     pub turned_in_items: Vec<Name>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Repeatable {
     pub found: u32,
@@ -846,21 +863,22 @@ pub fn collectibles(frame: &Frame<'_>) -> Option<Collectibles> {
     Some(out)
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Map {
     /// CMapDiscoverablesSaveStructure: map locations discovered and their total.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("type" = ["object", "null"], "properties" = {"done": {"type": "integer", "maximum": 1690}, "total": {"type": "integer", "maximum": 1690}}))]
+    #[cfg_attr(feature = "schemas", schemars(extend("type" = ["object", "null"], "properties" = {"done": {"type": "integer", "maximum": 1690}, "total": {"type": "integer", "maximum": 1690}})))]
     pub locations: Option<Progress>,
     /// Share of the main fog-of-war buffer revealed, 0 to 100. The buffer covers the whole map
     /// square, sea included, so normal play tops out near 30.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub fog_revealed_percent: Option<f64>,
     /// The same for the second fog buffer (finer grid, purpose unproven).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub secondary_fog_revealed_percent: Option<f64>,
 }
 
@@ -906,7 +924,8 @@ pub fn map(frame: &Frame<'_>) -> Map {
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Horse {
     /// Horse item id (lower-case Jenkins hash of e.g. HORSE_BREED_ARABIAN_WHITE).
@@ -916,20 +935,21 @@ pub struct Horse {
     pub name: Option<Name>,
     /// The name the player gave the horse, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 64)))]
     pub nickname: Option<String>,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub bonding_xp: i64,
     /// In the active-horse slot.
     pub active: bool,
     /// Inventory slot: active_horse, stabled_horse_01, stabled_horse_02 or temporary_horse.
     pub slot: Name,
     /// Tack and other records whose parent is this horse, by item id (quantity is always 1).
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub tack: Vec<Name>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     /// Lower-case Jenkins hash of the item id.
@@ -937,7 +957,7 @@ pub struct Item {
     /// The item id in lower case, when the catalog has it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<Name>,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub quantity: i64,
 }
 
@@ -948,7 +968,8 @@ impl Item {
     }
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Weapon {
     /// Lower-case Jenkins hash of the weapon id.
@@ -957,58 +978,59 @@ pub struct Weapon {
     pub name: Option<Name>,
     /// Wear shown on the weapon card, 0 to 100.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub degradation_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub permanent_degradation_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub soot_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub rust_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub dirt_percent: Option<f64>,
     pub favourite: bool,
     /// Components fitted to this weapon (records whose parent is the weapon), by item id.
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub components: Vec<Name>,
 }
 
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Inventory {
     /// Item records in the inventory the game uses (player or backup).
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub items: u32,
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub weapon_items: u32,
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub clothing_items: u32,
     /// Distinct weapon types in ownedWeapons.
-    #[schemars(range(min = 0, max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65536)))]
     pub weapons_owned: u32,
     /// PROVISION_GOLDBAR_SMALL quantity (the story mode Gold Bar).
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub gold_bars: i64,
-    #[schemars(range(min = 0, max = 2147483647))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 2147483647)))]
     pub gold_nuggets: i64,
     pub using_backup: bool,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub horses: Vec<Horse>,
     /// Distinct weapon types in ownedWeapons, by weapon id.
-    #[schemars(length(max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 65536)))]
     pub owned_weapons: Vec<Name>,
     /// Weapon records (the weapons carried and stored), with their wear.
-    #[schemars(length(max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 65536)))]
     pub weapons: Vec<Weapon>,
     /// Clothing records (the wardrobe), by item id. Clothing quantity is always 1.
-    #[schemars(length(max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 65536)))]
     pub clothing: Vec<Name>,
     /// Every other item record: provisions, documents, kit, ammo, money and so on.
-    #[schemars(length(max = 65536))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 65536)))]
     pub other_items: Vec<Item>,
 }
 
@@ -1246,19 +1268,21 @@ pub fn installed_packages(frame: &Frame<'_>) -> Option<u32> {
 /// Per-species records from the stat table: stats whose permutation is an animal or fish type
 /// (`AT_*`) or a plant (`HERB_*`). The game keeps zero entries for most species; only non-zero
 /// values are listed.
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Species {
     /// Animals with a kill, skin, track, donation, cooking or plucking record.
-    #[schemars(length(max = 178))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 178)))]
     pub animals: Vec<AnimalRecord>,
-    #[schemars(length(max = 30))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 30)))]
     pub fish: Vec<FishRecord>,
-    #[schemars(length(max = 43))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 43)))]
     pub plants: Vec<PlantRecord>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AnimalRecord {
     pub name: Name,
@@ -1276,7 +1300,8 @@ pub struct AnimalRecord {
     pub plucked: Option<u32>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FishRecord {
     pub name: Name,
@@ -1284,11 +1309,12 @@ pub struct FishRecord {
     pub caught: Option<u32>,
     /// Heaviest catch in pounds (sanity bound; legendary fish stay under 50 lb).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1000)))]
     pub biggest_lbs: Option<f64>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlantRecord {
     pub name: Name,

@@ -1,7 +1,7 @@
 //! Writes the JSON Schema of every game's document into one file, the release
 //! asset hydra-api validates uploads with.
 //!
-//! cargo run -p hydra-save-stats --example export_schemas -- save-stats-schemas.json
+//! cargo run -p hydra-save-stats --features schemas --example export_schemas -- save-stats-schemas.json
 
 use serde_json::{Value, json};
 

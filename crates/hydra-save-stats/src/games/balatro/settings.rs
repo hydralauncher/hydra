@@ -7,41 +7,42 @@ use serde::Serialize;
 use super::{AchievementRef, Source, finite, int, refs, tables, text, true_keys};
 use crate::formats::lua_table::Table;
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     #[serde(flatten)]
     pub source: Source,
     /// `version`, like `1.0.1o-FULL`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub game_version: Option<String>,
     /// `profile`: the profile slot in use.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 3))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 3)))]
     pub active_profile: Option<i64>,
     /// `language`, like `en-us` or `pt_BR`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 32)))]
     pub language: Option<String>,
     /// `ACHIEVEMENTS_EARNED`: the game's own record of achievements earned
     /// on this machine (`ante_up` ...). Nothing is recorded while an Unlock
     /// All profile is in use.
-    #[schemars(length(max = 31))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 31)))]
     pub achievements_earned: Vec<AchievementRef>,
     /// Ids in `achievementsEarned` the vanilla game does not have.
-    #[schemars(range(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
     pub unknown_achievements: u64,
     /// `tutorial_complete`.
     pub tutorial_complete: bool,
     /// `GAMESPEED`: 0.5, 1, 2 or 4.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0.5, max = 4))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0.5, max = 4)))]
     pub game_speed: Option<f64>,
     /// `DEMO.total_uptime`: seconds of the last session. The full game
     /// resets it at every launch, so it is not lifetime play time.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0)))]
     pub session_uptime_seconds: Option<i64>,
 }
 

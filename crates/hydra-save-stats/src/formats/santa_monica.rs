@@ -32,7 +32,8 @@ const ROW: usize = 16;
 pub const TITLE_BYTES: usize = 0x100;
 
 /// A realm by the index the save stores.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Realm {
     Midgard,

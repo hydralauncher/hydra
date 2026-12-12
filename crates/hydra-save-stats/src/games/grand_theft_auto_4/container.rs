@@ -45,7 +45,8 @@ const RADAR_CE: u32 = 19_525;
 pub const STATS_V1: u32 = 0x1729;
 pub const STATS_V2: u32 = 0x1741;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Generation {
     /// Games for Windows Live builds (1.0.x IV, 1.1.x EFLC).
@@ -57,22 +58,24 @@ pub enum Generation {
     Unknown,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Format {
     /// Header word 0, `SAVEGAME_VERSION_NUMBER` from the game's `version.txt` (57 on every
     /// build seen).
-    #[schemars(range(min = 1, max = 1000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 1000)))]
     pub save_version: u32,
     pub generation: Generation,
     /// Header word 2: script global variables saved (65055 for IV, 39279 for TLAD).
-    #[schemars(range(max = 1048576))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1048576)))]
     pub global_variable_count: u32,
-    #[schemars(range(min = 0, max = 4194304))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4194304)))]
     pub file_size: u64,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Integrity {
     /// The stored checksum equals the byte sum of everything before it, with the header's
@@ -84,19 +87,19 @@ pub struct Integrity {
     /// The header's size word equals the file length.
     pub size_field_matches_file: bool,
     /// `BLOCK` records walked before the checksum (always 32).
-    #[schemars(range(max = 32))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 32)))]
     pub block_count: u32,
     /// All 32 blocks are present and the thirteen unused ones are empty.
     pub blocks_valid: bool,
     pub end_marker_present: bool,
     /// Bytes after `END\0`: 0 on the Complete Edition, 12 on Games for Windows Live builds.
-    #[schemars(range(max = 4194304))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 4194304)))]
     pub trailing_bytes: u32,
     /// Float stats that are NaN or infinite (emitted as 0).
-    #[schemars(range(max = 1460))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 1460)))]
     pub non_finite_stats: u32,
     /// Text stats that are not a plain GXT key (emitted as absent).
-    #[schemars(range(max = 27))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = 27)))]
     pub invalid_text_stats: u32,
     /// The StuntJumps block's found and completed flags agree with stats 269 and 270.
     pub stunt_jumps_match_stats: bool,

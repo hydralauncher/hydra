@@ -14,65 +14,69 @@ const MAX_BOOKS: usize = 64;
 const MAX_HINTS: usize = 4096;
 
 /// `profile.sii`: what the game's profile list shows.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileInfo {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 8_640_000_000_000_000i64))]
+    #[cfg_attr(
+        feature = "schemas",
+        schemars(range(min = 0, max = 8_640_000_000_000_000i64))
+    )]
     pub file_modified_at_ms: Option<i64>,
     /// Profile data format version (6 in every corpus profile).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 255))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 255)))]
     pub version: Option<u32>,
     /// The profile's name as the player typed it (`profile_name`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub name: Option<String>,
     /// The company's name as the player typed it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub company_name: Option<String>,
     /// Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295i64)))]
     pub created_at: Option<i64>,
     /// Unix seconds of the last save.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295i64)))]
     pub saved_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub male: Option<bool>,
     /// Driver portrait index.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 65_535))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 65_535)))]
     pub face: Option<u32>,
     /// Company logo token (`logo_9`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub logo: Option<String>,
     /// The truck brand picked at creation (a token such as `volvo_nl12_crs_edc`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub brand: Option<String>,
     /// `/map/europe.mbd` for the game's own map; anything else is a map mod.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 256))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 256)))]
     pub map_path: Option<String>,
     pub modded_map: bool,
     /// XP as of the last save (`cached_experience`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cached_experience: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 631_628))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 631_628)))]
     pub cached_level: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cached_distance_km: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<ProfileSummary>,
     /// Mods active when the profile was last saved, in load order.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub active_mods: Vec<Mod>,
     /// `customization`: despite the name (TS-SE-Tool guesses a bit set), the in-game clock
     /// (`game_time`, minutes) of the career's furthest save. In the corpus it equals the highest
@@ -84,12 +88,13 @@ pub struct ProfileInfo {
 
 /// `user_data[]`: the profile list's career summary (positions from TS-SE-Tool
 /// `SaveFileProfileData.cs`).
-#[derive(Debug, Default, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileSummary {
     /// `user_data[4]`: share of the road network explored.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 100))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100)))]
     pub roads_explored_percent: Option<f64>,
     /// `user_data[5]`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -112,10 +117,10 @@ pub struct ProfileSummary {
     pub real_time_seconds: Option<u64>,
     /// `user_data[11]`: the truck the player drives (`brand.model`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub current_truck: Option<String>,
     /// `user_data[12]`: owned trucks by model.
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub owned_truck_models: Vec<ModelCount>,
     /// `user_data[16]`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,86 +129,93 @@ pub struct ProfileSummary {
     pub world_of_trucks_linked: bool,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCount {
-    #[schemars(length(min = 1, max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 128)))]
     pub model: String,
-    #[schemars(range(min = 0, max = 100_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 100_000)))]
     pub count: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Mod {
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 512)))]
     pub name: Option<String>,
 }
 
 /// `album/landmarks.sii`: photo trophies taken (a profile-wide list, not per save).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PhotoAlbum {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
-    #[schemars(range(min = 0, max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1024)))]
     pub count: u32,
     /// Landmark ids (`palermo`).
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub landmarks: Vec<String>,
 }
 
 /// `tutorial_hint_data.sii`: the in-game hints (`tutorial_hint_info` units) and how far the
 /// player got through them.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TutorialHints {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub hints: u32,
     /// Hints shown at least once (`show_count` > 0).
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub shown: u32,
     /// Hints the player acted on (`complete_count` > 0).
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub completed: u32,
     /// Hints in `state` 2, done with (the rest are 0 in the corpus).
-    #[schemars(range(min = 0, max = 4096))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4096)))]
     pub done: u32,
 }
 
 /// `academy/academy_book_states.sii`: Driving Academy results.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Academy {
-    #[schemars(length(min = 1, max = 512))]
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = 512)))]
     pub file: String,
-    #[schemars(length(max = 64))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 64)))]
     pub books: Vec<AcademyBook>,
     /// Scenario runs started (`academy_log` entries of type `scenario_start`).
-    #[schemars(range(min = 0, max = 1_000_000))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 1_000_000)))]
     pub attempts: u32,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AcademyBook {
     /// `academy.book.book1`.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub book: String,
-    #[schemars(length(max = 1024))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 1024)))]
     pub scenarios: Vec<AcademyScenario>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AcademyScenario {
     /// `academy.scenario.book1.1_01`.
-    #[schemars(length(max = 128))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
     pub scenario: String,
     /// The best result's score (`scenario_score`).
     pub score: u32,
@@ -212,7 +224,7 @@ pub struct AcademyScenario {
     pub goals: u32,
     /// Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 0, max = 4_294_967_295i64))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 4_294_967_295i64)))]
     pub completed_at: Option<i64>,
 }
 

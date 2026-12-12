@@ -26,7 +26,8 @@ macro_rules! npc {
         }
     ) => {
         $(#[$meta])*
-        #[derive(Debug, Serialize, schemars::JsonSchema)]
+        #[derive(Debug, Serialize)]
+        #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
         #[serde(rename_all = "camelCase")]
         pub struct $name {
             $(
@@ -51,11 +52,11 @@ npc! {
     Elderbug {
         met: bool = flag("metElderbug"),
         /// Conversations had (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         talks: i64 = int("elderbug"),
         reintroduced: bool = flag("elderbugReintro"),
         /// Which part of his history he has told (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         history_stage: i64 = int("elderbugHistory"),
         history1: bool = flag("elderbugHistory1"),
         history2: bool = flag("elderbugHistory2"),
@@ -112,7 +113,8 @@ npc! {
 
 /// Cornifer, the cartographer: the areas where the Knight found him and the
 /// ones he has moved on from.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Cornifer {
     /// `metCornifer`.
@@ -122,13 +124,13 @@ pub struct Cornifer {
     /// `corniferAtHome`: every map bought; he is back in Dirtmouth.
     pub at_home: bool,
     /// `cornifer`: conversations had (sanity bound).
-    #[schemars(range(min = 0, max = 99))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
     pub talks: i64,
     /// `corn_<area>Encountered`.
-    #[schemars(length(max = 12), extend("items" = {"enum": ["forgotten_crossroads", "greenpath", "fog_canyon", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "howling_cliffs", "deepnest", "kingdoms_edge", "queens_gardens", "ancient_basin"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12), extend("items" = {"enum": ["forgotten_crossroads", "greenpath", "fog_canyon", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "howling_cliffs", "deepnest", "kingdoms_edge", "queens_gardens", "ancient_basin"]})))]
     pub encountered: Vec<&'static str>,
     /// `corn_<area>Left`: he finished his map there and left.
-    #[schemars(length(max = 12), extend("items" = {"enum": ["forgotten_crossroads", "greenpath", "fog_canyon", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "howling_cliffs", "deepnest", "kingdoms_edge", "queens_gardens", "ancient_basin"]}))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = 12), extend("items" = {"enum": ["forgotten_crossroads", "greenpath", "fog_canyon", "fungal_wastes", "city_of_tears", "royal_waterways", "crystal_peak", "howling_cliffs", "deepnest", "kingdoms_edge", "queens_gardens", "ancient_basin"]})))]
     pub left: Vec<&'static str>,
     /// `corn_deepnestMet1`.
     pub deepnest_met1: bool,
@@ -178,22 +180,22 @@ npc! {
     Quirrel {
         met: bool = flag("metQuirrel"),
         /// Conversations in the Temple of the Black Egg (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         egg_temple_talks: i64 = int("quirrelEggTemple"),
         left_egg_temple: bool = flag("quirrelLeftEggTemple"),
         /// Conversations at the Lake of Unn shrine (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         slug_shrine_talks: i64 = int("quirrelSlugShrine"),
         left_station: bool = flag("quirrelLeftStation"),
         mantis_encountered: bool = flag("quirrelMantisEncountered"),
         city_encountered: bool = flag("quirrelCityEncountered"),
         /// Conversations in the City of Tears (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         city_talks: i64 = int("quirrelRuins"),
         city_left: bool = flag("quirrelCityLeft"),
         mines_encountered: bool = flag("quirrelMinesEncountered"),
         /// Conversations in Crystal Peak (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         mines_talks: i64 = int("quirrelMines"),
         mines_left: bool = flag("quirrelMinesLeft"),
         spa_ready: bool = flag("quirrelSpaReady"),
@@ -213,10 +215,10 @@ npc! {
         /// (meaning taken from the name).
         greenpath_sighting: bool = flag("hornet_f19"),
         /// Greenpath meeting step (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         greenpath_stage: i64 = int("hornetGreenpath"),
         /// Fungal Wastes meeting step (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         fungal_stage: i64 = int("hornetFung"),
         fountain_encounter: bool = flag("hornetFountainEncounter"),
         city_bridge_ready: bool = flag("hornetCityBridge_ready"),
@@ -233,10 +235,10 @@ npc! {
     Bretta {
         rescued: bool = flag("brettaRescued"),
         /// Sanity bound.
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         state: i64 = int("brettaState"),
         /// Where she sits in her house (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         position: i64 = int("brettaPosition"),
         seen_bench: bool = flag("brettaSeenBench"),
         seen_bench_diary: bool = flag("brettaSeenBenchDiary"),
@@ -252,10 +254,10 @@ npc! {
         /// Saved from the Vengefly King.
         rescued_vengefly: bool = flag("zoteRescuedBuzzer"),
         /// Conversations had (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         talks: i64 = int("zote"),
         /// Conversations in Dirtmouth (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         town_talks: i64 = int("zoteTownConvo"),
         spoke_city: bool = flag("zoteSpokenCity"),
         left_city: bool = flag("zoteLeftCity"),
@@ -266,10 +268,10 @@ npc! {
         defeated: bool = flag("zoteDefeated"),
         killed: bool = flag("zoteDead"),
         /// Sanity bound.
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         death_position: i64 = int("zoteDeathPos"),
         /// The next of his 57 precepts (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         precept: i64 = int("zotePrecept"),
         statue_wall_broken: bool = flag("zoteStatueWallBroken"),
     }
@@ -367,7 +369,7 @@ npc! {
     Jinn {
         met: bool = flag("metJinn"),
         /// Rancid eggs sold to her (sanity bound).
-        #[schemars(range(min = 0, max = 9999))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9999)))]
         eggs_sold: i64 = int("jinnEggsSold"),
         convo1: bool = flag("jinnConvo1"),
         convo2: bool = flag("jinnConvo2"),
@@ -382,7 +384,7 @@ npc! {
     Tuk {
         met: bool = flag("tukMet"),
         /// Geo per egg (sanity bound).
-        #[schemars(range(min = 0, max = 9999))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 9999)))]
         egg_price: i64 = int("tukEggPrice"),
         dung_egg: bool = flag("tukDungEgg"),
     }
@@ -409,7 +411,7 @@ npc! {
     /// The Snail Shaman.
     SnailShaman {
         /// Conversations had (sanity bound).
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         talks: i64 = int("shaman"),
         scream_convo: bool = flag("shamanScreamConvo"),
         quake_convo: bool = flag("shamanQuakeConvo"),
@@ -424,10 +426,10 @@ npc! {
     Myla {
         met: bool = flag("metMiner"),
         /// Sanity bound.
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         state: i64 = int("miner"),
         /// Sanity bound.
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         early_state: i64 = int("minerEarly"),
     }
 }
@@ -516,7 +518,7 @@ npc! {
     /// The Moss Prophet.
     MossProphet {
         /// Sanity bound.
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         state: i64 = int("mossCultist"),
     }
 }
@@ -589,7 +591,7 @@ npc! {
     /// The Mender Bug.
     MenderBug {
         /// Sanity bound.
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         state: i64 = int("menderState"),
         sign_broken: bool = flag("menderSignBroken"),
         door_opened: bool = flag("menderDoorOpened"),
@@ -649,7 +651,7 @@ npc! {
         met: bool = flag("metDivine"),
         final_convo: bool = flag("divineFinalConvo"),
         /// Sanity bound.
-        #[schemars(range(min = 0, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 99)))]
         eaten_convos: i64 = int("divineEatenConvos"),
         gave_fragile_heart: bool = flag("gaveFragileHeart"),
         gave_fragile_greed: bool = flag("gaveFragileGreed"),
@@ -677,7 +679,7 @@ npc! {
     Godseeker {
         spoken_awake: bool = flag("godseekerSpokenAwake"),
         /// Sanity bound; -1 before she is seen.
-        #[schemars(range(min = -1, max = 99))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = -1, max = 99)))]
         waterways_seen_state: i64 = int("godseekerWaterwaysSeenState"),
         waterways_spoken1: bool = flag("godseekerWaterwaysSpoken1"),
         waterways_spoken2: bool = flag("godseekerWaterwaysSpoken2"),
@@ -697,13 +699,14 @@ npc! {
     /// Mister Mushroom.
     MrMushroom {
         /// 1 before the first meeting, 8 after all seven.
-        #[schemars(range(min = 0, max = 8))]
+        #[cfg_attr(feature = "schemas", schemars(range(min = 0, max = 8)))]
         state: i64 = int("mrMushroomState"),
     }
 }
 
 /// Every character block.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Npcs {
     pub elderbug: Elderbug,
