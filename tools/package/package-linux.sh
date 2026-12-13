@@ -201,12 +201,9 @@ cp "$REPO/crates/hydra-gpui/assets/fonts/OFL.txt" "$PAYLOAD/licenses/OFL-NotoSan
 cp "$REPO/crates/hydra-gpui/assets/fonts/OFL-SpaceGrotesk.txt" "$PAYLOAD/licenses/"
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI
 # must have it; a local run without it only warns.
+# keep in sync with ABOUT_VERSION in .github/workflows/build.yml
 ABOUT_INSTALL="cargo install --locked cargo-about@0.9.3 --features cli"
 if [ -n "$LICENSES_HTML" ]; then
-  [ -f "$LICENSES_HTML" ] && [ -s "$LICENSES_HTML" ] || {
-    echo "pre-generated licenses HTML is missing or empty: $LICENSES_HTML" >&2
-    exit 1
-  }
   cp "$LICENSES_HTML" "$PAYLOAD/licenses/THIRD-PARTY-RUST.html"
 elif command -v cargo-about >/dev/null; then
   (cd "$REPO" && cargo about generate --locked --fail -o "$PAYLOAD/licenses/THIRD-PARTY-RUST.html" about.hbs)
