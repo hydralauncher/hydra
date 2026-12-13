@@ -1524,6 +1524,7 @@
     "debrid_linked_message": "Account \"{{username}}\" linked",
     "save_changes": "Save changes",
     "changes_saved": "Changes successfully saved",
+    "changes_save_failed": "Couldn't save your changes",
     "download_sources_description": "Hydra will fetch the download links from these sources. The source URL must be a direct link to a .json file containing the download links.",
     "validate_download_source": "Validate",
     "remove_download_source": "Remove",
