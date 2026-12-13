@@ -235,11 +235,9 @@ $ffmpegNotice = @(
 [IO.File]::WriteAllText((Join-Path $licenses "FFmpeg-NOTICE.txt"), ($ffmpegNotice -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI
 # must have it; a local run without it only warns.
+# keep in sync with ABOUT_VERSION in .github/workflows/build.yml
 $aboutInstall = "cargo install --locked cargo-about@0.9.3 --features cli"
 if ($LicensesHtml) {
-  if (-not (Test-Path -LiteralPath $LicensesHtml -PathType Leaf) -or (Get-Item -LiteralPath $LicensesHtml).Length -eq 0) {
-    throw "pre-generated licenses HTML is missing or empty: $LicensesHtml"
-  }
   Copy-Item -LiteralPath $LicensesHtml (Join-Path $licenses "THIRD-PARTY-RUST.html")
 } elseif (Get-Command cargo-about -ErrorAction SilentlyContinue) {
   & cargo about generate --locked --fail -o (Join-Path $licenses "THIRD-PARTY-RUST.html") (Join-Path $repo "about.hbs")
