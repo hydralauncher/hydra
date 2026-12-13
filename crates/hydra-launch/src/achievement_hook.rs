@@ -569,8 +569,12 @@ mod injector {
             root_text.push('\\');
         }
         let started = Instant::now();
-        let Ok(mut system) = System::new() else {
-            return;
+        let mut system = match System::new() {
+            Ok(system) => system,
+            Err(error) => {
+                log::warn!("sysinfo unavailable: {error}");
+                return;
+            }
         };
         let mut handled: HashSet<u32> = HashSet::new();
         let mut first_seen: HashMap<u32, Instant> = HashMap::new();
