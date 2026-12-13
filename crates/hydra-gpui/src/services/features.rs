@@ -15,6 +15,8 @@ thread_local! {
     static LOADING: Cell<bool> = const { Cell::new(false) };
     /// GET /features answered this session.
     static LOADED: Cell<bool> = const { Cell::new(false) };
+    /// Run when the request in flight finishes (answered or not).
+    static WAITERS: RefCell<Vec<Box<dyn FnOnce(&mut App)>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Whether the flags came from the API this session.
@@ -38,6 +40,18 @@ pub fn enabled(name: &str) -> bool {
 
 pub fn downloader_enabled(downloader: Downloader) -> bool {
     hydra_bp_data::helpers::downloaders::feature_flag(downloader).is_none_or(enabled)
+}
+
+/// `then` runs once the flags came from the API this session: at once when
+/// they have, else after a (re)load finishes, whether it answered or not
+/// (check [`loaded`]).
+pub fn load_then(cx: &mut App, then: impl FnOnce(&mut App) + 'static) {
+    if loaded() {
+        then(cx);
+        return;
+    }
+    WAITERS.with(|w| w.borrow_mut().push(Box::new(then)));
+    load(cx);
 }
 
 /// GET /features, then cache it; windows redraw.
@@ -64,6 +78,10 @@ pub fn load(_cx: &mut App) {
                 FEATURES.with(|f| *f.borrow_mut() = Some(names));
                 LOADED.with(|l| l.set(true));
                 cx.refresh_windows();
+            }
+            let waiters = WAITERS.with(|w| std::mem::take(&mut *w.borrow_mut()));
+            for waiter in waiters {
+                waiter(cx);
             }
         },
     );
