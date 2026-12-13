@@ -328,8 +328,12 @@ mod windows_impl {
     /// Whether a program from the Electron app's folder is running.
     fn running_from(dir: &str) -> bool {
         use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-        let Ok(mut system) = System::new() else {
-            return false;
+        let mut system = match System::new() {
+            Ok(system) => system,
+            Err(error) => {
+                log::warn!("sysinfo unavailable: {error}");
+                return false;
+            }
         };
         system.refresh_processes_specifics(
             ProcessesToUpdate::All,
