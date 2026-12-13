@@ -19,11 +19,12 @@ const LOG_TAIL_BYTES: u64 = 512 * 1024;
 /// FEEDBACK_LOGS_MAX_BYTES on the API.
 const LOGS_MAX_BYTES: usize = 10 * 1024 * 1024;
 const LOGS_UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
-const LOG_FILES: [&str; 5] = [
+const LOG_FILES: [&str; 6] = [
     "error.txt",
     "info.txt",
     "logs.txt",
     "achievements.txt",
+    "achievement-hook.txt",
     "network.txt",
 ];
 
