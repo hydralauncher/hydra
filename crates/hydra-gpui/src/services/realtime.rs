@@ -55,6 +55,9 @@ thread_local! {
     static ONLINE_COUNT_STALE: Cell<bool> = const { Cell::new(false) };
     /// A full resync is waiting for its random start.
     static RESYNC_PENDING: Cell<bool> = const { Cell::new(false) };
+    /// A full resync came due while the socket was down again: the next
+    /// reconnect runs it, however short.
+    static RESYNC_OWED: Cell<bool> = const { Cell::new(false) };
     /// Bumped by close: a waiting resync from before it is dropped.
     static RESYNC_GENERATION: Cell<u64> = const { Cell::new(0) };
 }
@@ -311,7 +314,9 @@ fn on_reconnected(reconnect: Reconnect, cx: &mut App) {
     if RESYNC_PENDING.with(Cell::get) {
         return;
     }
-    if !reconnect.server_drain && !reconnect.resumed && reconnect.offline < SHORT_DISCONNECT {
+    let short = reconnect.offline < SHORT_DISCONNECT;
+    let owed = RESYNC_OWED.with(Cell::get);
+    if !reconnect.server_drain && !reconnect.resumed && short && !owed {
         super::chat::resync(cx);
         return;
     }
@@ -337,9 +342,16 @@ fn on_reconnected(reconnect: Reconnect, cx: &mut App) {
                 return;
             }
             RESYNC_PENDING.with(|p| p.set(false));
-            if app::api().is_logged_in() {
-                resync(cx);
+            if !app::api().is_logged_in() {
+                return;
             }
+            // down again: its requests would fail, so the next reconnect
+            // runs the full resync instead of only the chat
+            if !CLIENT.get().is_some_and(|c| c.is_connected()) {
+                RESYNC_OWED.with(|o| o.set(true));
+                return;
+            }
+            resync(cx);
         });
     })
     .detach();
@@ -349,10 +361,12 @@ fn on_reconnected(reconnect: Reconnect, cx: &mut App) {
 fn cancel_pending_resync() {
     RESYNC_GENERATION.with(|g| g.set(g.get() + 1));
     RESYNC_PENDING.with(|p| p.set(false));
+    RESYNC_OWED.with(|o| o.set(false));
 }
 
 /// Events missed while disconnected are not replayed: refetch.
 fn resync(cx: &mut App) {
+    RESYNC_OWED.with(|o| o.set(false));
     friends_updated(cx);
     super::notifications::refresh_count(cx);
     super::leaderboard_notifications::publish(cx);

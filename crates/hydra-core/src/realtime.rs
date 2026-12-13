@@ -97,6 +97,8 @@ pub struct Realtime {
     /// Bumped by connect/close: a loop from an older epoch exits.
     epoch: AtomicU64,
     force_reconnect: AtomicBool,
+    /// A socket is open right now.
+    connected: AtomicBool,
     session: Mutex<Session>,
 }
 
@@ -321,6 +323,7 @@ impl Realtime {
             on_connected: Box::new(on_connected),
             epoch: AtomicU64::new(0),
             force_reconnect: AtomicBool::new(false),
+            connected: AtomicBool::new(false),
             session: Mutex::new(Session::default()),
         })
     }
@@ -348,6 +351,11 @@ impl Realtime {
     /// Reconnects at once (resume from sleep, network change).
     pub fn reconnect_now(&self) {
         self.force_reconnect.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether a socket is open right now.
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::SeqCst)
     }
 
     fn active(&self, epoch: u64) -> bool {
@@ -545,6 +553,7 @@ impl Realtime {
             return failed(None, false);
         }
         log::info!("Realtime WebSocket connected");
+        self.connected.store(true, Ordering::SeqCst);
         on_open();
         let opened_at = Instant::now();
         let mut alive = true;
@@ -596,6 +605,7 @@ impl Realtime {
                 }
             }
         }
+        self.connected.store(false, Ordering::SeqCst);
         Attempt::Done(AttemptResult {
             connected: true,
             connected_for: opened_at.elapsed(),
