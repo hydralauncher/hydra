@@ -10,7 +10,7 @@ publish.workspace = true
 hydra-db = { path = "../hydra-db" }
 log.workspace = true
 serde_json.workspace = true
-base64 = "0.22"
+base64.workspace = true
 # AES-256-GCM (Chromium's Windows "v10") and PBKDF2-HMAC-SHA1 (Linux "v11");
 # already in the tree through rustls.
 ring = "0.17"

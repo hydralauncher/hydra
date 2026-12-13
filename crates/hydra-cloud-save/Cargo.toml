@@ -34,11 +34,11 @@ walkdir = "=2.5.0"
 
 # Orchestration
 log.workspace = true
-base64 = "0.22"
+base64.workspace = true
 chrono.workspace = true
-dirs = "6"
+dirs.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 known-folders = "=1.2.0"
 windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
-winreg = "0.55"
+winreg.workspace = true

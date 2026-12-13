@@ -41,7 +41,8 @@
 # each is skipped with a warning when missing.
 #
 # Usage: tools/package/package-linux.sh [--out <dir>] [--target <dir>]
-#          [--skip-build] [--skip-legendary] [--debug] [--formats appimage,deb]
+#          [--skip-build] [--skip-vulkan-layer] [--skip-legendary] [--debug] [--formats appimage,deb]
+#          [--deb-level <0-9>] [--licenses-html <path>]
 #   --debug packages target/debug/hydra (build or not): for checking the
 #   packaging itself, never for sharing.
 set -euo pipefail
@@ -51,9 +52,12 @@ REPO=$(cd "$HERE/../.." && pwd)
 OUT="$REPO/target/package"
 TARGET="${CARGO_TARGET_DIR:-$REPO/target}"
 SKIP_BUILD=0
+SKIP_VULKAN_LAYER=0
 SKIP_LEGENDARY=0
 PROFILE=release
 FORMATS=appimage,deb
+DEB_LEVEL=9
+LICENSES_HTML=""
 LAYER_TARGET=x86_64-unknown-linux-gnu
 LAYER_GLIBC=2.31
 while [ $# -gt 0 ]; do
@@ -61,12 +65,34 @@ while [ $# -gt 0 ]; do
     --out) OUT=$2; shift 2 ;;
     --target) TARGET=$2; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
+    --skip-vulkan-layer) SKIP_VULKAN_LAYER=1; shift ;;
     --skip-legendary) SKIP_LEGENDARY=1; shift ;;
     --debug) PROFILE=debug; shift ;;
     --formats) FORMATS=$2; shift 2 ;;
+    --deb-level)
+      [ $# -ge 2 ] || { echo "--deb-level requires a value (0-9)" >&2; exit 2; }
+      DEB_LEVEL=$2
+      shift 2
+      ;;
+    --licenses-html)
+      [ $# -ge 2 ] || { echo "--licenses-html requires a path" >&2; exit 2; }
+      LICENSES_HTML=$2
+      shift 2
+      ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+case "$DEB_LEVEL" in
+  0|1|2|3|4|5|6|7|8|9) ;;
+  *) echo "invalid --deb-level: $DEB_LEVEL (expected 0-9)" >&2; exit 2 ;;
+esac
+if [ -n "$LICENSES_HTML" ]; then
+  [ -f "$LICENSES_HTML" ] && [ -s "$LICENSES_HTML" ] || {
+    echo "pre-generated licenses HTML is missing or empty: $LICENSES_HTML" >&2
+    exit 1
+  }
+  LICENSES_HTML="$(cd "$(dirname "$LICENSES_HTML")" && pwd)/$(basename "$LICENSES_HTML")"
+fi
 want() { [[ ",$FORMATS," == *",$1,"* ]]; }
 FFMPEG_PREFIX=${HYDRA_FFMPEG_PREFIX:?set HYDRA_FFMPEG_PREFIX to the FFmpeg install prefix}
 FFMPEG_PREFIX=$(cd "$FFMPEG_PREFIX" && pwd)
@@ -123,7 +149,9 @@ if [ "$SKIP_BUILD" = 0 ]; then
   [ "$PROFILE" = debug ] && profile_args=()
   start=$(date +%s)
   (cd "$REPO" && cargo build --locked -p hydra-gpui "${profile_args[@]}")
-  (cd "$REPO" && cargo zigbuild --locked --target "$LAYER_TARGET.$LAYER_GLIBC" -p hydra-overlay-vulkan "${profile_args[@]}")
+  if [ "$SKIP_VULKAN_LAYER" = 0 ]; then
+    (cd "$REPO" && cargo zigbuild --locked --target "$LAYER_TARGET.$LAYER_GLIBC" -p hydra-overlay-vulkan "${profile_args[@]}")
+  fi
   echo "build took $(( ($(date +%s) - start) / 60 )) min"
 fi
 
@@ -173,8 +201,11 @@ cp "$REPO/crates/hydra-gpui/assets/fonts/OFL.txt" "$PAYLOAD/licenses/OFL-NotoSan
 cp "$REPO/crates/hydra-gpui/assets/fonts/OFL-SpaceGrotesk.txt" "$PAYLOAD/licenses/"
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI
 # must have it; a local run without it only warns.
+# keep in sync with ABOUT_VERSION in .github/workflows/build.yml
 ABOUT_INSTALL="cargo install --locked cargo-about@0.9.3 --features cli"
-if command -v cargo-about >/dev/null; then
+if [ -n "$LICENSES_HTML" ]; then
+  cp "$LICENSES_HTML" "$PAYLOAD/licenses/THIRD-PARTY-RUST.html"
+elif command -v cargo-about >/dev/null; then
   (cd "$REPO" && cargo about generate --locked --fail -o "$PAYLOAD/licenses/THIRD-PARTY-RUST.html" about.hbs)
 elif [ -n "${CI:-}" ]; then
   echo "cargo-about isn't installed ($ABOUT_INSTALL)" >&2
@@ -295,8 +326,8 @@ if want appimage; then
       "${args[@]}" \
       --output appimage
   )
-  # what linuxdeploy bundled
-  python3 -I "$HERE/check-package.py" "$APPDIR" "$HOME_DIR"
+  # scan only usr/lib for libraries newly bundled by linuxdeploy ($PAYLOAD in usr/bin was already checked above)
+  python3 -I "$HERE/check-package.py" "$APPDIR/usr/lib" "$HOME_DIR"
   mv "$WORK/$OUTPUT" "$OUT/"
   results+=("$OUT/$OUTPUT ($(du -m "$OUT/$OUTPUT" | cut -f1) MB, $(ls "$APPDIR/usr/lib" | wc -l) bundled libraries)")
 fi
@@ -363,8 +394,8 @@ SCRIPT
   done
   chmod 644 "$DEB_ROOT/DEBIAN/control"
   DEB="$NAME-amd64.deb"
-  # xz at level 9; dpkg-deb's own default is 6
-  dpkg-deb --root-owner-group -Zxz -z9 --build "$DEB_ROOT" "$OUT/$DEB" >/dev/null
+  # xz at level $DEB_LEVEL (default 9; dpkg-deb's own default is 6)
+  dpkg-deb --root-owner-group -Zxz -z"$DEB_LEVEL" --build "$DEB_ROOT" "$OUT/$DEB" >/dev/null
   results+=("$OUT/$DEB ($(du -m "$OUT/$DEB" | cut -f1) MB; Depends: $depends)")
 fi
 

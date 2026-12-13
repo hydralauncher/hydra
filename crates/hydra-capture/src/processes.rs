@@ -23,7 +23,13 @@ pub fn list() -> Vec<ProcessEntry> {
     if linux {
         kind = kind.with_cwd(UpdateKind::Always);
     }
-    let mut system = System::new();
+    let mut system = match System::new() {
+        Ok(system) => system,
+        Err(error) => {
+            log::warn!("sysinfo unavailable: {error}");
+            return Vec::new();
+        }
+    };
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
 
     let mut processes: Vec<ProcessEntry> = system
