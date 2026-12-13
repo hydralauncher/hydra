@@ -31,8 +31,8 @@ pub(super) fn install(scanner: &Scanner) -> Result<String, String> {
     let award = natives::rdr1_handler(table, AWARD_ACHIEVEMENT)
         .ok_or("AWARD_ACHIEVEMENT is not registered yet")?;
     let in_session = natives::rdr1_handler(table, NET_IS_IN_SESSION);
-    if in_session.is_some() {
-        ONLINE.arm(in_session, "NET_IS_IN_SESSION")?;
+    if let Some(check) = in_session {
+        ONLINE.arm(Some(check), "NET_IS_IN_SESSION")?;
     }
     hook(award, award_detour as *mut _, &ORIGINAL_AWARD)?;
     let mut extras = Vec::new();
