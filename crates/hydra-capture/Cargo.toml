@@ -13,7 +13,7 @@ log.workspace = true
 image = { version = "0.25.8", default-features = false, features = ["jpeg"] }
 serde_json.workspace = true
 # processes.rs (parent pids, cwd, environ)
-sysinfo = { version = "0.37.2", default-features = false, features = ["system"] }
+sysinfo.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Desktop duplication, windows, focus and input, plus Windows Graphics Capture

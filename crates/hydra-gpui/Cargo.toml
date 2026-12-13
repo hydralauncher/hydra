@@ -59,12 +59,12 @@ image.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 serde_json.workspace = true
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo.workspace = true
 flate2 = "1"
 # the logs sent to Hydra Support (Chatwoot takes .zip, not .gz); already in
 # the tree through hydra-update
 zip = "9"
-base64 = "0.22"
+base64.workspace = true
 # the same resvg GPUI rasterizes its SVGs with (the notification trophy and icons)
 resvg = { version = "0.48.1", default-features = false }
 # the level-up number's glyph outlines (the same ttf-parser gpui-ce uses)
@@ -75,7 +75,7 @@ futures = "0.3"
 log.workspace = true
 sys-locale = "0.3"
 rfd = "0.15"
-dirs = "6"
+dirs.workspace = true
 fs2 = "0.4"
 lyon = "1.0"
 if-addrs = "0.13"
@@ -106,7 +106,7 @@ gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
 windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 # OS notifications: Windows toasts
 tauri-winrt-notification = "0.8"
-winreg = "0.55"
+winreg.workspace = true
 # the system tray (Linux uses a StatusNotifierItem instead)
 tray-icon = "0.26"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Power", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_NetworkManagement_IpHelper"] }

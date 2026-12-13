@@ -269,23 +269,28 @@ fn payload(report: &Report, locale: &str, logs_size: Option<usize>) -> Value {
 }
 
 fn system_info(gpu: Option<&str>, locale: &str) -> Value {
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    system.refresh_cpu_list(sysinfo::CpuRefreshKind::nothing());
-    let cpu = system
-        .cpus()
-        .first()
-        .map(|cpu| cpu.brand().trim().to_string())
-        .filter(|brand| !brand.is_empty());
+    let (cpu, memory_bytes) = match sysinfo::System::new() {
+        Ok(mut system) => {
+            system.refresh_memory();
+            system.refresh_cpu_list(sysinfo::CpuRefreshKind::nothing());
+            let cpu = system
+                .cpus()
+                .first()
+                .map(|cpu| cpu.brand().trim().to_string())
+                .filter(|brand| !brand.is_empty());
+            (cpu, system.total_memory())
+        }
+        Err(_) => (None, 0),
+    };
     let os_version = sysinfo::System::long_os_version()
-        .or_else(sysinfo::System::os_version)
-        .unwrap_or_else(|| "unknown".to_string());
+        .or_else(|_| sysinfo::System::os_version())
+        .unwrap_or_else(|_| "unknown".to_string());
     let mut info = json!({
         "os": std::env::consts::OS,
         "osVersion": os_version,
         "arch": std::env::consts::ARCH,
         "gpus": gpu.map(|g| vec![g.to_string()]).unwrap_or_default(),
-        "memoryBytes": system.total_memory(),
+        "memoryBytes": memory_bytes,
         "locale": locale,
     });
     if let Some(cpu) = cpu {
