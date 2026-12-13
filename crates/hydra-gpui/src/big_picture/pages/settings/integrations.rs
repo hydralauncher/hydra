@@ -121,7 +121,7 @@ pub struct IntegrationsState {
     pub seen: [String; 4],
 }
 
-fn settings_toast() -> hydra_bp_data::toast::ToastOptions<Handler> {
+pub(super) fn settings_toast() -> hydra_bp_data::toast::ToastOptions<Handler> {
     let mut options: hydra_bp_data::toast::ToastOptions<Handler> = Default::default();
     options.fallback_visual = Some(hydra_bp_data::toast::FallbackVisual::Settings);
     options
