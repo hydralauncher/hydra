@@ -163,11 +163,14 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # Include root Cargo.toml in the key: rust-cache hashes Cargo.lock and
+      # .cargo/config.toml but not [profile.*] tables, so profile changes would
+      # otherwise restore a stale target/ with full match and never overwrite it.
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: neo-linux-clippy-ubuntu-24.04
-          key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
+          key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}-profile-${{ hashFiles('Cargo.toml') }}
           cache-bin: false
           save-if: ${{ github.event_name == 'push' }}
           cache-on-failure: true
@@ -215,11 +218,13 @@ jobs:
         run: Add-Content -Encoding utf8 .cargo/config.toml ("`n" + (Get-Content -Raw .github/cargo/per-commit.toml))
 
       # the release build's cache (the lint job's clippy only checks), saved by
-      # main's builds only; pull requests restore it
+      # main's builds only; pull requests restore it. Include root Cargo.toml
+      # so [profile.*] edits rotate the cache instead of hitting a stale entry.
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: neo-windows-release-${{ steps.deps.outputs.image }}
+          key: profile-${{ hashFiles('Cargo.toml') }}
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
@@ -393,11 +398,13 @@ jobs:
         if: ${{ !inputs.full-release }}
         run: printf '\n' >> .cargo/config.toml && cat .github/cargo/per-commit.toml >> .cargo/config.toml
 
+      # Include root Cargo.toml so [profile.*] edits rotate the cache instead
+      # of hitting a stale entry with full match and refusing to overwrite it.
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: neo-linux-release-ubuntu-24.04
-          key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}
+          key: ffmpeg-${{ hashFiles('tools/package/build-ffmpeg-linux.sh') }}-profile-${{ hashFiles('Cargo.toml') }}
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
