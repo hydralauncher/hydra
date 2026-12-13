@@ -40,20 +40,42 @@ impl Snapshot {
 
 pub(crate) struct Scanner {
     system: Option<System>,
+    warned: bool,
     inspector: Inspector,
 }
 
 impl Scanner {
     pub(crate) fn new() -> Self {
+        let (system, warned) = match System::new() {
+            Ok(system) => (Some(system), false),
+            Err(error) => {
+                log::warn!("sysinfo unavailable: {error}");
+                (None, true)
+            }
+        };
         Self {
-            system: System::new().ok(),
+            system,
+            warned,
             inspector: Inspector::new(),
         }
     }
 
     pub(crate) fn scan(&mut self) -> Snapshot {
-        let Some(system) = &mut self.system else {
-            return Snapshot::default();
+        let system = match &mut self.system {
+            Some(system) => system,
+            None => match System::new() {
+                Ok(system) => {
+                    self.warned = false;
+                    self.system.insert(system)
+                }
+                Err(error) => {
+                    if !self.warned {
+                        log::warn!("sysinfo unavailable: {error}");
+                        self.warned = true;
+                    }
+                    return Snapshot::default();
+                }
+            },
         };
         let kind = ProcessRefreshKind::nothing()
             .with_exe(UpdateKind::OnlyIfNotSet)
