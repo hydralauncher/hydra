@@ -246,10 +246,18 @@ mod x11_screen {
 }
 
 fn pc_specs() -> PcSpecs {
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    system.refresh_cpu_list(sysinfo::CpuRefreshKind::nothing());
-    let version = sysinfo::System::os_version();
+    let (cpu, memory_bytes) = match sysinfo::System::new() {
+        Ok(mut system) => {
+            system.refresh_memory();
+            system.refresh_cpu_list(sysinfo::CpuRefreshKind::nothing());
+            (
+                system.cpus().first().map(|cpu| cpu.brand().to_string()),
+                system.total_memory(),
+            )
+        }
+        Err(_) => (None, 0),
+    };
+    let version = sysinfo::System::os_version().ok();
     PcSpecs {
         os_version: if cfg!(target_os = "linux") {
             let name = sysinfo::System::name().unwrap_or_default();
@@ -257,8 +265,8 @@ fn pc_specs() -> PcSpecs {
         } else {
             version
         },
-        cpu: system.cpus().first().map(|cpu| cpu.brand().to_string()),
-        memory_bytes: system.total_memory(),
+        cpu,
+        memory_bytes,
     }
 }
 

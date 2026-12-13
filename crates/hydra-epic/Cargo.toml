@@ -22,7 +22,7 @@ icu_collator = "2"
 # canonical paths without the \\?\ prefix
 dunce = "1"
 # Epic save path tokens ({userprofile}, {userdir})
-dirs = "6"
+dirs.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Legendary's PyInstaller bootloader and its Python child run in one Job Object,
