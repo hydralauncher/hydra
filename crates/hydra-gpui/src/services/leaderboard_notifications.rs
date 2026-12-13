@@ -1,5 +1,6 @@
 //! Leaderboard notifications: after a realtime "notification" event and a
-//! reconnect, with GLOBAL_LEADERBOARDS on (GET /features), the unread
+//! reconnect, with GLOBAL_LEADERBOARDS on (the flags this session loaded;
+//! GET /features only when they never loaded), the unread
 //! notifications (take 20) that are leaderboard ones asking for a push,
 //! under an hour old and not shown before (the last 100 keys,
 //! `id:createdAt`, in leaderboardNotificationsShown) go out: a drop with
@@ -134,21 +135,28 @@ pub fn publish(_cx: &mut App) {
         AGAIN.store(true, Ordering::SeqCst);
         return;
     }
+    // the flags loaded at startup: refetching /features on every
+    // notification event and reconnect multiplied a deploy's stampede
+    let loaded = crate::services::features::loaded()
+        .then(|| crate::services::features::enabled("GLOBAL_LEADERBOARDS"));
     let api = app::api();
     let db = app::db();
     ui_thread::spawn(
         "leaderboard-notifications",
         move || -> Vec<Value> {
-            let features = hydra_store::http_client()
-                .get(format!(
-                    "{}/features",
-                    hydra_core::config::api_url().trim_end_matches('/')
-                ))
-                .timeout(std::time::Duration::from_secs(FEATURES_TIMEOUT_SECS))
-                .send()
-                .ok()
-                .and_then(|r| r.json::<Vec<String>>().ok());
-            if !features.is_some_and(|f| f.iter().any(|n| n == "GLOBAL_LEADERBOARDS")) {
+            let enabled = loaded.unwrap_or_else(|| {
+                hydra_store::http_client()
+                    .get(format!(
+                        "{}/features",
+                        hydra_core::config::api_url().trim_end_matches('/')
+                    ))
+                    .timeout(std::time::Duration::from_secs(FEATURES_TIMEOUT_SECS))
+                    .send()
+                    .ok()
+                    .and_then(|r| r.json::<Vec<String>>().ok())
+                    .is_some_and(|f| f.iter().any(|n| n == "GLOBAL_LEADERBOARDS"))
+            });
+            if !enabled {
                 return Vec::new();
             }
             let Ok(response) = api.get(
