@@ -3,10 +3,12 @@
 //! Hydra Cloud (the subscription lines and its button), Blocked Users
 //! (`GET /profile/blocks?take=12&skip=0`).
 //!
-//! Display only: every control here writes to the account (`PATCH
-//! /profile`, unblocking, the checkout page), so the selects, the checkbox,
-//! Manage subscription and Unblock log instead of acting. The screenshot
-//! rows show when the user has those values (Hydra has no feature list).
+//! The selects and the checkbox save through the Account tab's
+//! `PATCH /profile`, Unblock through its unblock, and the Hydra Cloud button
+//! opens the checkout page. The screenshot rows show when the user has
+//! those values (Hydra has no feature list).
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{
     AnyElement, App, ImageSource, IntoElement, ObjectFit, ParentElement, SharedString, Styled,
@@ -15,11 +17,13 @@ use gpui::{
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::Value;
 
+use super::integrations::settings_toast;
 use super::section::{header_return, settings_section, text};
 use crate::app::tr;
 use crate::big_picture::components::button::{Button, Variant};
 use crate::big_picture::components::checkbox::Checkbox;
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
+use crate::big_picture::components::toast;
 use crate::big_picture::nav::Handler;
 use crate::big_picture::pages::library::art;
 use crate::big_picture::theme;
@@ -90,10 +94,38 @@ pub fn load(_cx: &mut App) {
     );
 }
 
-fn not_ported(what: &'static str) -> Handler {
-    Handler::new(move |_, _| {
-        log::info!("big picture: account and privacy: {what} writes to the account (display only)")
-    })
+static SAVING: AtomicBool = AtomicBool::new(false);
+static UNBLOCKING: AtomicBool = AtomicBool::new(false);
+
+fn save(key: &'static str, value: &str) {
+    if SAVING.swap(true, Ordering::Relaxed) {
+        log::debug!("big picture: account and privacy: {key} ignored, a save is in progress");
+        return;
+    }
+    let screenshot_field = key == "screenshotsVisibility" || key == "screenshotCommentsPolicy";
+    crate::pages::settings::account::save_account(key, value, move |saved, cx| {
+        SAVING.store(false, Ordering::Relaxed);
+        if saved {
+            toast::show_success(
+                tr("settings.changes_saved").to_string(),
+                settings_toast(),
+                cx,
+            );
+        } else if screenshot_field {
+            toast::show_error(
+                tr("screenshots.update_failed").to_string(),
+                settings_toast(),
+                cx,
+            );
+        } else {
+            toast::show_error(
+                tr("settings.changes_save_failed").to_string(),
+                settings_toast(),
+                cx,
+            );
+        }
+        cx.refresh_windows();
+    });
 }
 
 fn item(id: &str) -> FocusOverrideTarget {
@@ -123,13 +155,13 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
     };
     let field = |key: &str| user.get(key).and_then(Value::as_str).map(str::to_string);
     let profile = field("profileVisibility").unwrap_or_else(|| "PUBLIC".into());
-    let souvenirs = field("souvenirsVisibility").unwrap_or_else(|| "PUBLIC".into());
+    let souvenirs = field("souvenirsVisibility").unwrap_or_else(|| "PRIVATE".into());
     let screenshots = field("screenshotsVisibility");
     let comments = field("screenshotCommentsPolicy");
     let gifts = user
         .get("allowCloudGifts")
         .and_then(Value::as_bool)
-        .unwrap_or(false);
+        .unwrap_or(true);
     let (cloud_lines, cloud_action) = crate::pages::settings::account::cloud_section(&user);
 
     // the order of the focus items down the page
@@ -155,22 +187,22 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
         ]
     };
     let select = |id: &'static str,
+                  key: &'static str,
                   label: SharedString,
                   value: String,
                   options,
                   window: &mut Window| {
-        DropdownSelect::new(id, value, options, |_, _, _| {
-            log::info!("big picture: account and privacy: the visibility selects write to the account (display only)")
-        })
-        .label(label)
-        .width(width)
-        .navigation_overrides(chain(&ids, at(id)))
-        .render(window)
+        DropdownSelect::new(id, value, options, move |value, _, _| save(key, value))
+            .label(label)
+            .width(width)
+            .navigation_overrides(chain(&ids, at(id)))
+            .render(window)
     };
 
     let mut privacy: Vec<AnyElement> = vec![
         select(
             PRIVACY_SELECT_ID,
+            "profileVisibility",
             tr("settings.profile_visibility"),
             profile,
             visibility(),
@@ -178,6 +210,7 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
         ),
         select(
             SOUVENIRS_SELECT_ID,
+            "souvenirsVisibility",
             tr("settings.souvenirs_visibility"),
             souvenirs,
             visibility(),
@@ -187,6 +220,7 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
     if let Some(value) = screenshots {
         privacy.push(select(
             SCREENSHOTS_SELECT_ID,
+            "screenshotsVisibility",
             tr("big_picture.screenshots_visibility_setting"),
             value,
             visibility(),
@@ -196,6 +230,7 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
     if let Some(value) = comments {
         privacy.push(select(
             COMMENTS_SELECT_ID,
+            "screenshotCommentsPolicy",
             tr("big_picture.screenshots_comments_policy_setting"),
             value,
             vec![
@@ -221,8 +256,8 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
             .secondary_text(tr("settings.allow_cloud_gifts_description"))
             .block(true)
             .navigation_overrides(chain(&ids, at(CLOUD_GIFTS_ID)))
-            .on_change(|_, _, _| {
-                log::info!("big picture: account and privacy: cloud gifts write to the account (display only)")
+            .on_change(|checked, _, _| {
+                save("allowCloudGifts", if checked { "true" } else { "false" })
             })
             .render(),
     );
@@ -256,7 +291,9 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
         Button::new(HYDRA_CLOUD_ID, cloud_action)
             .full_width()
             .navigation_overrides(chain(&ids, at(HYDRA_CLOUD_ID)))
-            .on_click(not_ported("the checkout page"))
+            .on_click(Handler::new(|_, _| {
+                crate::services::checkout::open_checkout(Default::default())
+            }))
             .render(window),
     ];
 
@@ -312,7 +349,28 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
                         Button::new(focus_id.clone(), "Unblock")
                             .variant(Variant::Secondary)
                             .navigation_overrides(chain(&ids, at(&focus_id)))
-                            .on_click(not_ported("unblocking"))
+                            .on_click({
+                                let id = user.id.clone();
+                                Handler::new(move |_, _| {
+                                    if UNBLOCKING.swap(true, Ordering::Relaxed) {
+                                        return;
+                                    }
+                                    crate::pages::settings::account::unblock(
+                                        id.clone(),
+                                        |unblocked, cx| {
+                                            UNBLOCKING.store(false, Ordering::Relaxed);
+                                            if unblocked {
+                                                toast::show_success(
+                                                    tr("settings.user_unblocked").to_string(),
+                                                    settings_toast(),
+                                                    cx,
+                                                );
+                                            }
+                                            load(cx);
+                                        },
+                                    )
+                                })
+                            })
                             .render(window),
                     )
                     .into_any_element()
