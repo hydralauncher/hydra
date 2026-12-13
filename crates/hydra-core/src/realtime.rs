@@ -3,6 +3,8 @@
 //! `{ v: 1, eventId, publishedAt, event, payload }` envelopes.
 //! Reconnects with full jitter, honours Retry-After and close-reason hints,
 //! pings every 30s and drops duplicate events and stale presence versions.
+//! A server drain (close 1012/1013, or a 503 handshake) backs off on a much
+//! wider, growing window: a deploy drops every socket at once.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{ErrorKind, Read, Write};
@@ -26,6 +28,12 @@ const TOKEN_EXPIRY_SKEW_MS: i64 = 30_000;
 const MAX_SEEN_EVENT_IDS: usize = 1_000;
 const SERVICE_RESTART_CLOSE: u16 = 1_012;
 const TRY_AGAIN_LATER_CLOSE: u16 = 1_013;
+/// Drain backoff: full jitter over 30s, doubling per drain in a row, at most
+/// 120s, on top of any Retry-After.
+const DRAIN_RECONNECT_BASE_MS: u64 = 30_000;
+const MAX_DRAIN_RECONNECT_DELAY_MS: u64 = 120_000;
+/// A connection that lasted this long before a drain starts a new streak.
+const DRAIN_STREAK_RESET: Duration = Duration::from_secs(10 * 60);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 /// How often the reader wakes up to check for stop requests and heartbeats.
@@ -40,7 +48,19 @@ pub struct Envelope {
 }
 
 type EventHandler = Box<dyn Fn(Envelope) + Send + Sync>;
-type ConnectedHandler = Box<dyn Fn(bool) + Send + Sync>;
+type ConnectedHandler = Box<dyn Fn(Option<Reconnect>) + Send + Sync>;
+
+/// How the socket came back after being connected before.
+#[derive(Clone, Copy, Debug)]
+pub struct Reconnect {
+    /// From the moment the previous connection ended until this one opened.
+    pub offline: Duration,
+    /// A server drain (close 1012/1013, or a 503 handshake) since then.
+    pub server_drain: bool,
+    /// Forced by `reconnect_now` (resume from sleep, network change): the
+    /// old socket may have been dead for a long time without noticing.
+    pub resumed: bool,
+}
 
 struct Token {
     value: String,
@@ -58,6 +78,8 @@ struct Session {
 
 struct AttemptResult {
     connected: bool,
+    /// How long the socket stayed open (zero when it never opened).
+    connected_for: Duration,
     retry_after_ms: Option<u64>,
     server_drain: bool,
 }
@@ -86,7 +108,7 @@ fn now_ms() -> i64 {
 
 /// A random number in [0, 1) without a dependency: hash the clock with a
 /// random state.
-pub(crate) fn random() -> f64 {
+pub fn random() -> f64 {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
     hasher.write_u128(
@@ -104,6 +126,19 @@ pub fn full_jitter_delay(attempt: u32, random: f64) -> u64 {
         .saturating_mul(1u64 << attempt.saturating_sub(1).min(20)))
     .min(MAX_RECONNECT_DELAY_MS);
     (random * cap as f64).floor() as u64
+}
+
+/// The delay after drain number `streak` in a row (from 1): Retry-After
+/// (when given) plus a random part of a cap that starts at 30s and doubles,
+/// at most 120s. Spreads a deploy's reconnects instead of landing them all
+/// at Retry-After.
+pub fn drain_delay(streak: u32, retry_after_ms: Option<u64>, random: f64) -> u64 {
+    let cap = (DRAIN_RECONNECT_BASE_MS.saturating_mul(1u64 << streak.saturating_sub(1).min(20)))
+        .min(MAX_DRAIN_RECONNECT_DELAY_MS);
+    retry_after_ms
+        .unwrap_or(0)
+        .saturating_add(MIN_RANDOMIZED_DELAY_MS)
+        .saturating_add((random * cap as f64).floor() as u64)
 }
 
 /// A Retry-After header: seconds, or an HTTP date.
@@ -273,12 +308,12 @@ pub(crate) fn is_timeout(error: &tungstenite::Error) -> bool {
 }
 
 impl Realtime {
-    /// `on_connected(reconnected)` runs after every successful connection;
-    /// `reconnected` is false for the first one after `connect`.
+    /// `on_connected(reconnect)` runs after every successful connection;
+    /// `reconnect` is None for the first one after `connect`.
     pub fn new(
         api: Arc<HydraApi>,
         on_event: impl Fn(Envelope) + Send + Sync + 'static,
-        on_connected: impl Fn(bool) + Send + Sync + 'static,
+        on_connected: impl Fn(Option<Reconnect>) + Send + Sync + 'static,
     ) -> Arc<Self> {
         Arc::new(Self {
             api,
@@ -333,9 +368,15 @@ impl Realtime {
 
     fn run_loop(self: Arc<Self>, epoch: u64) {
         let mut attempt: u32 = 0;
+        let mut drain_streak: u32 = 0;
         let mut connected_before = false;
+        // since the last connection ended: when, and what happened since
+        let mut disconnected_at = Instant::now();
+        let mut drained = false;
+        let mut resumed = false;
         while self.active(epoch) {
             if self.force_reconnect.swap(false, Ordering::SeqCst) {
+                resumed = true;
                 self.sleep(
                     epoch,
                     MIN_RANDOMIZED_DELAY_MS + (random() * RESUME_RECONNECT_SPREAD_MS as f64) as u64,
@@ -346,8 +387,14 @@ impl Realtime {
             }
             let result = match self.connect_once(epoch, &mut || {
                 attempt = 0;
-                (self.on_connected)(connected_before);
+                (self.on_connected)(connected_before.then(|| Reconnect {
+                    offline: disconnected_at.elapsed(),
+                    server_drain: drained,
+                    resumed,
+                }));
                 connected_before = true;
+                drained = false;
+                resumed = false;
             }) {
                 Attempt::Terminal => {
                     log::info!("Realtime connect skipped: user is not logged in");
@@ -360,13 +407,29 @@ impl Realtime {
             }
             let resume = self.force_reconnect.swap(false, Ordering::SeqCst);
             attempt += 1;
+            if result.connected {
+                disconnected_at = Instant::now();
+            }
+            resumed |= resume;
+            if result.server_drain {
+                drained = true;
+                drain_streak = if result.connected_for >= DRAIN_STREAK_RESET {
+                    1
+                } else {
+                    drain_streak.saturating_add(1)
+                };
+            } else if result.connected {
+                drain_streak = 0;
+            }
             let delay = if resume {
                 MIN_RANDOMIZED_DELAY_MS + (random() * RESUME_RECONNECT_SPREAD_MS as f64) as u64
+            } else if result.server_drain {
+                drain_delay(drain_streak, result.retry_after_ms, random())
             } else if let Some(retry) = result.retry_after_ms {
                 retry
                     + MIN_RANDOMIZED_DELAY_MS
                     + (random() * INITIAL_RECONNECT_DELAY_MS as f64) as u64
-            } else if result.connected || result.server_drain {
+            } else if result.connected {
                 INITIAL_RECONNECT_DELAY_MS + (random() * DROPPED_CONNECTION_SPREAD_MS as f64) as u64
             } else {
                 full_jitter_delay(attempt, random())
@@ -424,6 +487,7 @@ impl Realtime {
         let failed = |retry_after_ms, server_drain| {
             Attempt::Done(AttemptResult {
                 connected: false,
+                connected_for: Duration::ZERO,
                 retry_after_ms,
                 server_drain,
             })
@@ -482,6 +546,7 @@ impl Realtime {
         }
         log::info!("Realtime WebSocket connected");
         on_open();
+        let opened_at = Instant::now();
         let mut alive = true;
         let mut next_heartbeat = Instant::now() + HEARTBEAT_INTERVAL;
         let mut retry_after_ms = None;
@@ -533,6 +598,7 @@ impl Realtime {
         }
         Attempt::Done(AttemptResult {
             connected: true,
+            connected_for: opened_at.elapsed(),
             retry_after_ms,
             server_drain,
         })
