@@ -13,6 +13,9 @@ Usage: python -I scrub-paths.py <package folder> <home folder>
 (nothing to do when the home isn't `.../Users/<name>` or `/home/<name>`)
 """
 
+from __future__ import annotations
+
+from concurrent.futures import ProcessPoolExecutor
 import os
 import re
 import sys
@@ -26,12 +29,21 @@ MAGICS = (
     b"\xce\xfa\xed\xfe",
     b"\xca\xfe\xba\xbe",
 )
+MAGIC_READ_SIZE = max(len(magic) for magic in MAGICS)
+MAX_WORKER_PROCESSES = 8
+MAX_WORKERS = min(MAX_WORKER_PROCESSES, os.cpu_count() or 1)
+MIN_PARALLEL_FILES = 2
+
+_WORKER_ROOT = ""
+_WORKER_RULES: list[tuple[re.Pattern[bytes], bytes]] = []
 
 
 def is_binary(path: str) -> bool:
+    if os.path.islink(path):
+        return False
     try:
         with open(path, "rb") as f:
-            head = f.read(4)
+            head = f.read(MAGIC_READ_SIZE)
     except OSError:
         return False
     return any(head.startswith(magic) for magic in MAGICS)
@@ -59,6 +71,46 @@ def patterns(name: str):
     ]
 
 
+def scrub_file(
+    path: str,
+    root: str,
+    rules: list[tuple[re.Pattern[bytes], bytes]],
+) -> tuple[str, int] | None:
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    new = data
+    count = 0
+    for rx, replacement in rules:
+        new, n = rx.subn(lambda m: m.group(1) + replacement, new)
+        count += n
+    if not count:
+        return None
+    assert len(new) == len(data)
+    with open(path, "wb") as f:
+        f.write(new)
+    return os.path.relpath(path, root), count
+
+
+def _init_worker(root: str, user_name: str) -> None:
+    global _WORKER_ROOT, _WORKER_RULES
+    _WORKER_ROOT = root
+    _WORKER_RULES = patterns(user_name)
+
+
+def _scrub_worker(path: str) -> tuple[str, int] | None:
+    return scrub_file(path, _WORKER_ROOT, _WORKER_RULES)
+
+
+def _file_size(path: str) -> int:
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
@@ -68,26 +120,32 @@ def main() -> int:
     if len(parts) < 2 or parts[-2].lower() not in ("users", "home"):
         print("the home folder isn't a user folder: nothing to scrub")
         return 0
-    rules = patterns(parts[-1])
-    total = 0
+    user_name = parts[-1]
+    rules = patterns(user_name)
+    binary_paths = []
     for dirpath, _, names in os.walk(root):
         for file_name in names:
             path = os.path.join(dirpath, file_name)
-            if os.path.islink(path) or not is_binary(path):
-                continue
-            with open(path, "rb") as f:
-                data = f.read()
-            new = data
-            count = 0
-            for rx, replacement in rules:
-                new, n = rx.subn(lambda m: m.group(1) + replacement, new)
-                count += n
-            if count:
-                assert len(new) == len(data)
-                with open(path, "wb") as f:
-                    f.write(new)
-                total += count
-                print(f"{os.path.relpath(path, root)}: {count}")
+            if is_binary(path):
+                binary_paths.append(path)
+    binary_paths.sort(key=_file_size, reverse=True)
+    total = 0
+    if binary_paths:
+        if len(binary_paths) < MIN_PARALLEL_FILES or MAX_WORKERS == 1:
+            results = [scrub_file(path, root, rules) for path in binary_paths]
+        else:
+            worker_count = min(MAX_WORKERS, len(binary_paths))
+            with ProcessPoolExecutor(
+                max_workers=worker_count,
+                initializer=_init_worker,
+                initargs=(root, user_name),
+            ) as pool:
+                results = list(pool.map(_scrub_worker, binary_paths, chunksize=1))
+        hits = [hit for hit in results if hit is not None]
+        hits.sort(key=lambda item: item[0])
+        for rel_path, count in hits:
+            total += count
+            print(f"{rel_path}: {count}")
     print(f"scrubbed {total} paths")
     return 0
 

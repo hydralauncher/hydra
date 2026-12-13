@@ -25,6 +25,14 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 tokio = { version = "1.52", features = ["fs", "rt", "rt-multi-thread", "sync", "macros", "time"] }
 # The logging facade: every crate logs through it, hydra-core::logger writes the log files.
 log = "0.4"
+# Shared across API, safe-storage, and download helpers so only one version compiles.
+base64 = "0.23"
+# Shared platform config/data/cache path lookup across core, emulators, and UI.
+dirs = "7"
+# Shared process/system inspection (pinned to 0.40 to drop the duplicate windows 0.61 tree).
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# Shared Windows registry access across launch, emulators, and UI.
+winreg = "0.56"
 
 [profile.release]
 # Leave codegen-units at the default (16) so ThinLTO and LLVM run in parallel
@@ -93,9 +101,11 @@ opt-level = 3
 debug = 0
 
 # ffmpeg-sys-next's bindgen overflows the 1 MB main-thread stack of an
-# unoptimized build script on Windows.
+# unoptimized build script on Windows. opt-level = 1 (matching dev) is enough
+# to prevent the overflow without compiling every build script and proc-macro
+# at opt-level = 3.
 [profile.release.build-override]
-opt-level = 3
+opt-level = 1
 
 [profile.dev.build-override]
 opt-level = 1
