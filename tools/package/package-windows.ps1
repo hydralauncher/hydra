@@ -31,7 +31,7 @@
 # skips that step and keeps the old behavior (a warning when it is missing).
 #
 # Usage (from anywhere):
-#   powershell -File tools/package/package-windows.ps1 [-OutDir <dir>] [-TargetDir <dir>] [-SkipBuild] [-SkipAchievementHook32] [-DebugBuild] [-SkipLegendary]
+#   powershell -File tools/package/package-windows.ps1 [-OutDir <dir>] [-TargetDir <dir>] [-SkipBuild] [-SkipAchievementHook32] [-DebugBuild] [-SkipLegendary] [-LicensesHtml <path>]
 #   -DebugBuild packages target\debug\hydra.exe (build or not): for checking
 #   the packaging itself, never for sharing.
 param(
@@ -40,7 +40,8 @@ param(
   [switch]$SkipBuild,
   [switch]$SkipAchievementHook32,
   [switch]$DebugBuild,
-  [switch]$SkipLegendary
+  [switch]$SkipLegendary,
+  [string]$LicensesHtml = ""
 )
 $profileDir = if ($DebugBuild) { "debug" } else { "release" }
 $ErrorActionPreference = "Stop"
@@ -54,6 +55,15 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 New-Item -ItemType Directory -Force $TargetDir | Out-Null
 $TargetDir = (Resolve-Path $TargetDir).Path
+if ($LicensesHtml) {
+  if (-not (Test-Path -LiteralPath $LicensesHtml -PathType Leaf)) {
+    throw "pre-generated licenses HTML not found: $LicensesHtml"
+  }
+  $LicensesHtml = (Resolve-Path -LiteralPath $LicensesHtml).Path
+  if ((Get-Item -LiteralPath $LicensesHtml).Length -eq 0) {
+    throw "pre-generated licenses HTML is empty: $LicensesHtml"
+  }
+}
 
 $python = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "py" }
 $homeDir = [Environment]::GetFolderPath("UserProfile")
@@ -225,8 +235,11 @@ $ffmpegNotice = @(
 [IO.File]::WriteAllText((Join-Path $licenses "FFmpeg-NOTICE.txt"), ($ffmpegNotice -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI
 # must have it; a local run without it only warns.
+# keep in sync with ABOUT_VERSION in .github/workflows/build.yml
 $aboutInstall = "cargo install --locked cargo-about@0.9.3 --features cli"
-if (Get-Command cargo-about -ErrorAction SilentlyContinue) {
+if ($LicensesHtml) {
+  Copy-Item -LiteralPath $LicensesHtml (Join-Path $licenses "THIRD-PARTY-RUST.html")
+} elseif (Get-Command cargo-about -ErrorAction SilentlyContinue) {
   & cargo about generate --locked --fail -o (Join-Path $licenses "THIRD-PARTY-RUST.html") (Join-Path $repo "about.hbs")
   if ($LASTEXITCODE -ne 0) { throw "cargo about generate failed ($LASTEXITCODE)" }
 } elseif ($env:CI) {
