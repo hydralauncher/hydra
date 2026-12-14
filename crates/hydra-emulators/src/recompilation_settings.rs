@@ -20,6 +20,7 @@ enum Format {
     Godot,
     Kv,
     KvSpace,
+    LuaTable,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -273,7 +274,12 @@ fn has_sections(format: Format) -> bool {
 fn line_key(line: &str, format: Format) -> Option<(&str, usize)> {
     let trimmed_start = line.len() - line.trim_start().len();
     let body = &line[trimmed_start..];
-    if body.is_empty() || body.starts_with('#') || body.starts_with(';') || body.starts_with('[') {
+    if body.is_empty()
+        || body.starts_with('#')
+        || body.starts_with(';')
+        || body.starts_with('[')
+        || body.starts_with("--")
+    {
         return None;
     }
     let split = if format == Format::KvSpace {
@@ -302,10 +308,35 @@ fn split_key(key: &[String], format: Format) -> (Option<&str>, &str) {
     }
 }
 
+fn lua_depths(lines: &[&str]) -> Vec<i32> {
+    let mut depth = 0;
+    let mut depths = Vec::with_capacity(lines.len());
+    for line in lines {
+        depths.push(depth);
+        let mut quoted = false;
+        let mut escaped = false;
+        for c in line.chars() {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' if quoted => escaped = true,
+                '"' => quoted = !quoted,
+                '{' if !quoted => depth += 1,
+                '}' if !quoted => depth -= 1,
+                _ => {}
+            }
+        }
+    }
+    depths
+}
+
 fn find_line(lines: &[&str], format: Format, key: &[String]) -> Option<(usize, usize)> {
     let (section, name) = split_key(key, format);
     let mut current: Option<&str> = None;
+    let depths = (format == Format::LuaTable).then(|| lua_depths(lines));
     for (index, line) in lines.iter().enumerate() {
+        if depths.as_ref().is_some_and(|d| d[index] != 1) {
+            continue;
+        }
         if has_sections(format)
             && let Some(header) = section_name(line)
         {
@@ -334,13 +365,18 @@ fn read_text_value(contents: &str, format: Format, key: &[String]) -> Option<Val
     let lines = split_lines(contents);
     let (index, value_start) = find_line(&lines, format, key)?;
     let raw = &lines[index][value_start..];
+    let raw = if format == Format::LuaTable {
+        raw.trim_end().strip_suffix(',').unwrap_or(raw)
+    } else {
+        raw
+    };
     Some(parse_text_value(strip_inline_comment(raw, format)))
 }
 
 fn text_for(value: &Value, format: Format) -> String {
     let quoted = matches!(
         format,
-        Format::Toml | Format::Godot | Format::Kv | Format::KvSpace
+        Format::Toml | Format::Godot | Format::Kv | Format::KvSpace | Format::LuaTable
     );
     match value {
         Value::String(s) if quoted => {
@@ -352,7 +388,7 @@ fn text_for(value: &Value, format: Format) -> String {
 
 fn separator(format: Format) -> &'static str {
     match format {
-        Format::Toml => " = ",
+        Format::Toml | Format::LuaTable => " = ",
         Format::KvSpace => " ",
         _ => "=",
     }
@@ -369,13 +405,26 @@ fn set_text_value(contents: &str, format: Format, key: &[String], value: &Value)
         .map(str::to_string)
         .collect();
     let text = text_for(value, format);
+    let lua = format == Format::LuaTable;
+    if lua && !lines.iter().any(|l| l.trim_start().starts_with("return")) {
+        lines = vec!["return {".to_string(), "}".to_string()];
+    }
     let borrowed: Vec<&str> = lines.iter().map(String::as_str).collect();
     if let Some((index, value_start)) = find_line(&borrowed, format, key) {
         let prefix = &lines[index][..value_start];
-        lines[index] = format!("{prefix}{text}");
+        let suffix = if lua { "," } else { "" };
+        lines[index] = format!("{prefix}{text}{suffix}");
         return lines.join(newline) + newline;
     }
     let (section, name) = split_key(key, format);
+    if lua {
+        let close = lines
+            .iter()
+            .rposition(|l| l.trim() == "}")
+            .unwrap_or(lines.len());
+        lines.insert(close, format!("  {name} = {text},"));
+        return lines.join(newline) + newline;
+    }
     let new_line = format!("{name}{}{text}", separator(format));
     match section {
         None => {
@@ -614,6 +663,13 @@ fn write_file(
         serde_json::to_string_pretty(&root).unwrap_or_default()
     } else {
         let contents = strip_bom(existing.clone().unwrap_or_default());
+        let contents = if contents.trim().is_empty() {
+            seed.iter().fold(contents, |contents, (key, value)| {
+                set_text_value(&contents, format, std::slice::from_ref(key), value)
+            })
+        } else {
+            contents
+        };
         values.iter().fold(contents, |contents, (key, value)| {
             set_text_value(&contents, format, key, value)
         })
