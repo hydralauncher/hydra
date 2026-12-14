@@ -1078,6 +1078,20 @@ impl GamePage {
         (self.route.shop.clone(), self.route.object_id.clone())
     }
 
+    pub(super) fn record_identity(
+        &self,
+        game: &serde_json::Map<String, serde_json::Value>,
+    ) -> (String, String) {
+        let missing = game.is_empty()
+            || game.get("isDeleted").and_then(serde_json::Value::as_bool) == Some(true);
+        self.entry
+            .as_ref()
+            .filter(|_| missing)
+            .and_then(|e| e.members.get(e.operational))
+            .map(|m| (m.shop().to_string(), m.object_id().to_string()))
+            .unwrap_or_else(|| (self.route.shop.clone(), self.route.object_id.clone()))
+    }
+
     fn update_review_prompt(&mut self) {
         let play_time = self
             .entry
