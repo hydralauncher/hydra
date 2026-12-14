@@ -69,6 +69,11 @@ fn badge_box(slot: &'static str, blur: bool) -> gpui::Div {
         .map(|d| {
             crate::custom_theme::apply::boxed(d, slot, crate::custom_theme::apply::BoxProps::INNER)
         })
+        // a theme's `.badge` blur stays off too
+        .when(!blur, |mut d| {
+            d.style().backdrop_filter = None;
+            d
+        })
 }
 
 /// The badge over a still picture: its blur is the picture's pre-blurred

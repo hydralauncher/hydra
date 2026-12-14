@@ -37,6 +37,10 @@ pub struct ThemeStyles {
     styles: HashMap<(String, State, Option<PseudoElement>), BoxStyle>,
 }
 
+/// How far [`ThemeStyles::without_backdrop_blur`] moves a blurred rule's
+/// background toward opaque: 0.5 turns `0.55` into `0.775`.
+const UNBLURRED_TINT_STEP: f32 = 0.5;
+
 impl ThemeStyles {
     pub fn compute(sheet: &css::Stylesheet) -> ThemeStyles {
         let cascade = cascade::Cascade::compute(sheet);
@@ -113,7 +117,7 @@ impl ThemeStyles {
                 && let Some(color) = style.background.as_mut().and_then(|b| b.color.as_mut())
                 && color.a > 0.0
             {
-                color.a += (1.0 - color.a) * 0.5;
+                color.a += (1.0 - color.a) * UNBLURRED_TINT_STEP;
             }
         }
     }
