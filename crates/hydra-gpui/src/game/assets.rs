@@ -1950,6 +1950,7 @@ pub(crate) fn panel(
                     .flex()
                     .items_center()
                     .gap(px(8.))
+                    .text_center()
                     .cursor_pointer()
                     .text_size(px(theme::BODY_SIZE))
                     .text_color(hex(theme::WARNING))
