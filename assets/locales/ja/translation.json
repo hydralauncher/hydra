@@ -1374,5 +1374,19 @@
     "comment_failed": "コメントを投稿できませんでした。もう一度お試しください。",
     "load_failed": "コメントを読み込めませんでした。",
     "try_again": "再試行"
+  },
+  "recap_takeover": {
+    "kicker_a": "あなたの1年",
+    "kicker_b": "をプレイ。",
+    "body_lead": "あなたのRecapが完成しました。",
+    "body_rest": "今年のHydraでのプレイ時間、よく遊んだゲーム、好きなジャンルをひとつにまとめました。",
+    "card_title": "称号カード",
+    "card_description": "プレイスタイルから選ばれる、16種類のプレイヤータイプのひとつ。",
+    "badge_title": "2026バッジ",
+    "badge_description": "Hydraのプロフィールに飾れる、ずっと残るバッジ。",
+    "share_title": "シェア用",
+    "share_description": "Story・Feed・Wideの3サイズ、SNSにすぐ投稿できます。",
+    "cta": "Recapを見る",
+    "later": "後で"
   }
 }
