@@ -315,6 +315,16 @@ mod tests {
     use super::*;
     use std::os::windows::process::CommandExt;
 
+    /// How long a supervisor may run before the test stops it and fails.
+    const SUPERVISOR_DEADLINE: Duration = Duration::from_secs(60);
+    /// How long the stand-in installer sleeps when nothing cancels it.
+    const INSTALLER_SECONDS: u64 = 60;
+    /// When the cancel test writes the cancel file: after the supervisor
+    /// compiled the job and started the installer.
+    const CANCEL_AFTER: Duration = Duration::from_secs(8);
+    /// How soon after the cancel the supervisor must have exited.
+    const STOP_WITHIN: Duration = Duration::from_secs(22);
+
     /// Runs the supervisor without elevation on `executable` and `args`;
     /// `cancel_after` writes the cancel file. Its exit code.
     fn supervise(executable: &str, args: &[&str], cancel_after: Option<Duration>) -> i32 {
@@ -341,7 +351,7 @@ mod tests {
             std::fs::write(&cancellation, "cancel").unwrap();
         }
         // A stuck supervisor fails the test instead of hanging the run.
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + SUPERVISOR_DEADLINE;
         let status = loop {
             if let Some(status) = child.try_wait().unwrap() {
                 break Some(status);
@@ -351,11 +361,11 @@ mod tests {
                 let _ = child.wait();
                 break None;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
         };
         let _ = std::fs::remove_dir_all(&directory);
         status
-            .expect("the supervisor didn't exit within 60 s")
+            .expect("the supervisor didn't exit before the deadline")
             .code()
             .unwrap()
     }
@@ -382,9 +392,12 @@ mod tests {
     #[test]
     fn supervisor_stops_the_installer_on_cancel() {
         let started = Instant::now();
-        let code = installer_cancelled_after("Start-Sleep 60", Some(Duration::from_secs(8)));
+        let code = installer_cancelled_after(
+            &format!("Start-Sleep {INSTALLER_SECONDS}"),
+            Some(CANCEL_AFTER),
+        );
         assert_eq!(code, 1);
-        assert!(started.elapsed() < Duration::from_secs(30));
+        assert!(started.elapsed() < CANCEL_AFTER + STOP_WITHIN);
     }
 
     /// Shows a UAC prompt: run it with `--ignored` and approve the prompt.
