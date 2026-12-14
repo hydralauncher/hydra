@@ -156,6 +156,8 @@ pub(super) struct ModsTab {
     pub(super) images: HashMap<String, Arc<RenderImage>>,
     requested: HashSet<String>,
     details: HashMap<String, Details>,
+    fetching: HashSet<String>,
+    opening: Option<String>,
     pub(super) progress: HashMap<String, Arc<AtomicU32>>,
     limit: usize,
     pub(super) modal: Option<ModModal>,
@@ -479,37 +481,76 @@ impl RecompilationPage {
         self.mods.catalog.iter().find(|m| m.key == key).cloned()
     }
 
-    fn open_mod(&mut self, key: String, cx: &mut Context<Self>) {
-        self.mods.modal = Some(ModModal {
-            anim: ModalAnim::opening(),
-            key: key.clone(),
-            index: 0,
-            track: Tween::new(0.0, 450.0, |t| theme::cubic_bezier(0.25, 1.0, 0.5, 1.0, t)),
-            hover: Tween::new(0.0, 300.0, |t| theme::cubic_bezier(0.4, 0.0, 0.2, 1.0, t)),
-            lightbox: false,
-        });
-        if self.mods.details.contains_key(&key) {
-            cx.notify();
+    fn fetch_details(&mut self, key: &str, cx: &mut Context<Self>) {
+        if self.mods.details.contains_key(key) || !self.mods.fetching.insert(key.to_string()) {
             return;
         }
-        let Some(item) = self.find_mod(&key) else {
+        let Some(item) = self.find_mod(key) else {
+            self.mods.fetching.remove(key);
             return;
         };
+        let key = key.to_string();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "recompilation-mod-details",
             move || mods::details(crate::emulation_saves::http(), &item),
             move |details, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    page.mods.details.insert(key, details);
+                    page.mods.fetching.remove(&key);
+                    page.mods.details.insert(key.clone(), details);
+                    if page.mods.opening.as_deref() == Some(key.as_str()) {
+                        page.show_mod(key, cx);
+                    }
                     cx.notify();
                 });
             },
         );
+    }
+
+    fn open_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.mods.details.contains_key(&key) {
+            self.show_mod(key, cx);
+            return;
+        }
+        self.mods.opening = Some(key.clone());
+        self.fetch_details(&key, cx);
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-mod-open",
+            || std::thread::sleep(std::time::Duration::from_millis(400)),
+            move |_, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.mods.opening.as_deref() == Some(key.as_str()) {
+                        page.show_mod(key, cx);
+                    }
+                });
+            },
+        );
+    }
+
+    fn show_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        self.mods.opening = None;
+        if self
+            .mods
+            .modal
+            .as_ref()
+            .is_some_and(|m| m.key == key && !m.anim.closing)
+        {
+            return;
+        }
+        self.mods.modal = Some(ModModal {
+            anim: ModalAnim::opening(),
+            key,
+            index: 0,
+            track: Tween::new(0.0, 450.0, |t| theme::cubic_bezier(0.25, 1.0, 0.5, 1.0, t)),
+            hover: Tween::new(0.0, 300.0, |t| theme::cubic_bezier(0.4, 0.0, 0.2, 1.0, t)),
+            lightbox: false,
+        });
         cx.notify();
     }
 
     fn close_mod(&mut self, cx: &mut Context<Self>) {
+        self.mods.opening = None;
         if let Some(modal) = self.mods.modal.as_mut() {
             modal.anim.close();
         }
@@ -810,6 +851,7 @@ impl RecompilationPage {
         let square = mods::square_pictures(&self.slug());
         div()
             .id(id)
+            .h(px(118.))
             .flex()
             .gap(px(16.))
             .pr(px(16.))
@@ -821,12 +863,19 @@ impl RecompilationPage {
             .transitions(|t| t.bg(millis(200).with_easing(ease)))
             .hover(|s| s.bg(white(0.06)))
             .cursor_pointer()
+            .on_hover({
+                let key = key.clone();
+                cx.listener(move |page, hovered: &bool, _, cx| {
+                    if *hovered {
+                        page.fetch_details(&key, cx);
+                    }
+                })
+            })
             .on_click(cx.listener(move |page, _, _, cx| page.open_mod(key.clone(), cx)))
             .child(
                 div()
                     .relative()
-                    .w(px(if square { 118. } else { 208. }))
-                    .min_h(px(117.))
+                    .w(px(if square { 116. } else { 208. }))
                     .flex_none()
                     .bg(hex(theme::DARK_BACKGROUND))
                     .overflow_hidden()
@@ -874,7 +923,7 @@ impl RecompilationPage {
                             div()
                                 .text_size(px(theme::HINT_SIZE))
                                 .text_color(hex(0xa9acb6))
-                                .line_clamp(2)
+                                .truncate()
                                 .child(item.summary.clone()),
                         )
                     })
