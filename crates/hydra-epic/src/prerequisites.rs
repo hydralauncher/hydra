@@ -340,9 +340,24 @@ mod tests {
             );
             std::fs::write(&cancellation, "cancel").unwrap();
         }
-        let code = child.wait().unwrap().code().unwrap();
+        // A stuck supervisor fails the test instead of hanging the run.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break Some(status);
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
         let _ = std::fs::remove_dir_all(&directory);
-        code
+        status
+            .expect("the supervisor didn't exit within 60 s")
+            .code()
+            .unwrap()
     }
 
     /// A stand-in installer: PowerShell running `script` (cmd.exe doesn't
