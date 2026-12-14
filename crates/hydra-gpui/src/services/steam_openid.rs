@@ -110,6 +110,7 @@ pub fn open(authorization_url: &str, cx: &mut App) {
         hidden: false,
         overlay: false,
         screen: Some("window.steam_sign_in"),
+        surface: "steam_sign_in",
         profile: profile_dir(),
         // the user closed it: the flow is over
         on_closed: Some(Box::new(|_| {
