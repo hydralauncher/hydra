@@ -1,0 +1,672 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use crate::recompilation::{Launch, PortPath, base_directory, platform_key, resolve_path};
+use crate::recompilation_port_settings::read_utf8;
+
+const STORE_FILE: &str = ".hydra-recompilation-settings.json";
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+enum Format {
+    Json,
+    Ini,
+    Toml,
+    Godot,
+    Kv,
+    KvSpace,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct FileSpec {
+    format: Format,
+    path: PortPath,
+    #[serde(default)]
+    seed: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+enum Target {
+    File { file: String, key: Vec<String> },
+    Env { env: String },
+    Args { args: Vec<String> },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct OptionSpec {
+    value: Value,
+    label: String,
+    #[serde(default)]
+    os: Option<Vec<String>>,
+    #[serde(default)]
+    args: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingSpec {
+    id: String,
+    group: String,
+    label: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    os: Option<Vec<String>>,
+    target: Target,
+    default: Value,
+    #[serde(default)]
+    options: Vec<OptionSpec>,
+    #[serde(default)]
+    on: Option<Value>,
+    #[serde(default)]
+    off: Option<Value>,
+    #[serde(default)]
+    on_args: Option<Vec<String>>,
+    #[serde(default)]
+    off_args: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct PortSpec {
+    #[serde(default)]
+    files: BTreeMap<String, FileSpec>,
+    #[serde(default)]
+    settings: Vec<SettingSpec>,
+}
+
+fn specs() -> &'static BTreeMap<String, PortSpec> {
+    static SPECS: OnceLock<BTreeMap<String, PortSpec>> = OnceLock::new();
+    SPECS.get_or_init(|| {
+        let raw: Map<String, Value> =
+            serde_json::from_str(include_str!("../data/recompilation-settings.json"))
+                .unwrap_or_default();
+        raw.into_iter()
+            .filter(|(slug, _)| !slug.starts_with('_'))
+            .filter_map(|(slug, value)| match serde_json::from_value(value) {
+                Ok(spec) => Some((slug, spec)),
+                Err(error) => {
+                    log::error!("Invalid recompilation settings for {slug}: {error}");
+                    None
+                }
+            })
+            .collect()
+    })
+}
+
+fn on_this_os(os: &Option<Vec<String>>) -> bool {
+    os.as_ref()
+        .is_none_or(|list| list.iter().any(|o| o == platform_key()))
+}
+
+fn default_value(setting: &SettingSpec) -> Value {
+    match &setting.default {
+        Value::Object(per_os) => per_os.get(platform_key()).cloned().unwrap_or(Value::Null),
+        other => other.clone(),
+    }
+}
+
+fn port(slug: &str) -> Option<&'static PortSpec> {
+    specs().get(slug)
+}
+
+fn visible(spec: &PortSpec) -> impl Iterator<Item = &SettingSpec> {
+    spec.settings.iter().filter(|s| {
+        on_this_os(&s.os)
+            && match &s.target {
+                Target::File { file, .. } => spec
+                    .files
+                    .get(file)
+                    .is_some_and(|f| f.path.pick().is_some()),
+                _ => true,
+            }
+    })
+}
+
+pub fn has_settings(slug: &str) -> bool {
+    port(slug).is_some_and(|spec| visible(spec).next().is_some())
+}
+
+pub fn value_key(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.trim().to_lowercase(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", f as i64),
+            Some(f) => format!("{f}"),
+            None => n.to_string(),
+        },
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+fn plain_text(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+fn same(a: &Value, b: &Value) -> bool {
+    value_key(a) == value_key(b)
+}
+
+#[derive(Clone, Debug)]
+pub struct ChoiceOption {
+    pub key: String,
+    pub label: String,
+    pub custom: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum Control {
+    Choice(Vec<ChoiceOption>),
+    Toggle,
+}
+
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub id: String,
+    pub group: String,
+    pub label: String,
+    pub control: Control,
+    pub value: String,
+    pub default: String,
+}
+
+pub const TOGGLE_ON: &str = "on";
+pub const TOGGLE_OFF: &str = "off";
+
+fn store_path(install: &Path) -> PathBuf {
+    install.join(STORE_FILE)
+}
+
+fn read_store(install: &Path) -> Map<String, Value> {
+    read_utf8(&store_path(install))
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn file_path(spec: &PortSpec, file: &str, install: &Path) -> Option<(PathBuf, Format)> {
+    let file = spec.files.get(file)?;
+    let template = file.path.pick()?;
+    Some((
+        resolve_path(template, &base_directory(install), ""),
+        file.format,
+    ))
+}
+
+fn file_seed<'a>(spec: &'a PortSpec, file: &str) -> Option<&'a Map<String, Value>> {
+    spec.files.get(file).map(|f| &f.seed)
+}
+
+fn strip_bom(text: String) -> String {
+    match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => text,
+    }
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    read_utf8(path).and_then(|s| serde_json::from_str(&strip_bom(s)).ok())
+}
+
+fn json_get<'a>(root: &'a Value, key: &[String]) -> Option<&'a Value> {
+    key.iter().try_fold(root, |node, segment| node.get(segment))
+}
+
+fn parse_text_value(raw: &str) -> Value {
+    let raw = raw.trim();
+    if raw.len() >= 2
+        && ((raw.starts_with('"') && raw.ends_with('"'))
+            || (raw.starts_with('\'') && raw.ends_with('\'')))
+    {
+        return Value::String(raw[1..raw.len() - 1].to_string());
+    }
+    match raw.to_lowercase().as_str() {
+        "true" => return Value::Bool(true),
+        "false" => return Value::Bool(false),
+        _ => {}
+    }
+    if let Ok(i) = raw.parse::<i64>() {
+        return json!(i);
+    }
+    if let Ok(f) = raw.parse::<f64>()
+        && f.is_finite()
+    {
+        return json!(f);
+    }
+    Value::String(raw.to_string())
+}
+
+fn split_lines(contents: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = contents
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
+    if lines.last() == Some(&"") {
+        lines.pop();
+    }
+    lines
+}
+
+fn section_name(line: &str) -> Option<&str> {
+    let trimmed = line.trim();
+    (trimmed.starts_with('[') && trimmed.ends_with(']') && trimmed.len() >= 2)
+        .then(|| trimmed[1..trimmed.len() - 1].trim())
+}
+
+fn has_sections(format: Format) -> bool {
+    matches!(format, Format::Ini | Format::Toml | Format::Godot)
+}
+
+fn line_key(line: &str, format: Format) -> Option<(&str, usize)> {
+    let trimmed_start = line.len() - line.trim_start().len();
+    let body = &line[trimmed_start..];
+    if body.is_empty() || body.starts_with('#') || body.starts_with(';') || body.starts_with('[') {
+        return None;
+    }
+    let split = if format == Format::KvSpace {
+        body.find(char::is_whitespace)?
+    } else {
+        body.find('=')?
+    };
+    let key = body[..split].trim_end();
+    if key.is_empty() {
+        return None;
+    }
+    let after_sep = if format == Format::KvSpace {
+        split
+    } else {
+        split + 1
+    };
+    let rest = &body[after_sep..];
+    let value_start = trimmed_start + after_sep + (rest.len() - rest.trim_start().len());
+    Some((key, value_start))
+}
+
+fn split_key(key: &[String], format: Format) -> (Option<&str>, &str) {
+    match key {
+        [section, name] if has_sections(format) => (Some(section.as_str()), name.as_str()),
+        _ => (None, key.last().map(String::as_str).unwrap_or_default()),
+    }
+}
+
+fn find_line(lines: &[&str], format: Format, key: &[String]) -> Option<(usize, usize)> {
+    let (section, name) = split_key(key, format);
+    let mut current: Option<&str> = None;
+    for (index, line) in lines.iter().enumerate() {
+        if has_sections(format)
+            && let Some(header) = section_name(line)
+        {
+            current = Some(header);
+            continue;
+        }
+        let in_place = !has_sections(format) || current == section;
+        if in_place
+            && let Some((found, value_start)) = line_key(line, format)
+            && found == name
+        {
+            return Some((index, value_start));
+        }
+    }
+    None
+}
+
+fn strip_inline_comment(raw: &str, format: Format) -> &str {
+    if format != Format::Toml || raw.trim_start().starts_with('"') {
+        return raw;
+    }
+    raw.split('#').next().unwrap_or(raw)
+}
+
+fn read_text_value(contents: &str, format: Format, key: &[String]) -> Option<Value> {
+    let lines = split_lines(contents);
+    let (index, value_start) = find_line(&lines, format, key)?;
+    let raw = &lines[index][value_start..];
+    Some(parse_text_value(strip_inline_comment(raw, format)))
+}
+
+fn text_for(value: &Value, format: Format) -> String {
+    let quoted = matches!(
+        format,
+        Format::Toml | Format::Godot | Format::Kv | Format::KvSpace
+    );
+    match value {
+        Value::String(s) if quoted => {
+            format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+        }
+        other => plain_text(other),
+    }
+}
+
+fn separator(format: Format) -> &'static str {
+    match format {
+        Format::Toml => " = ",
+        Format::KvSpace => " ",
+        _ => "=",
+    }
+}
+
+fn set_text_value(contents: &str, format: Format, key: &[String], value: &Value) -> String {
+    let newline = if contents.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut lines: Vec<String> = split_lines(contents)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let text = text_for(value, format);
+    let borrowed: Vec<&str> = lines.iter().map(String::as_str).collect();
+    if let Some((index, value_start)) = find_line(&borrowed, format, key) {
+        let prefix = &lines[index][..value_start];
+        lines[index] = format!("{prefix}{text}");
+        return lines.join(newline) + newline;
+    }
+    let (section, name) = split_key(key, format);
+    let new_line = format!("{name}{}{text}", separator(format));
+    match section {
+        None => {
+            let first_section = has_sections(format)
+                .then(|| lines.iter().position(|l| section_name(l).is_some()))
+                .flatten();
+            match first_section {
+                Some(at) => {
+                    let mut at = at;
+                    while at > 0 && lines[at - 1].trim().is_empty() {
+                        at -= 1;
+                    }
+                    lines.insert(at, new_line);
+                }
+                None => lines.push(new_line),
+            }
+        }
+        Some(section) => {
+            let header = lines
+                .iter()
+                .position(|l| section_name(l).is_some_and(|s| s == section));
+            match header {
+                Some(header) => {
+                    let end = lines
+                        .iter()
+                        .enumerate()
+                        .skip(header + 1)
+                        .find(|(_, l)| section_name(l).is_some())
+                        .map(|(i, _)| i)
+                        .unwrap_or(lines.len());
+                    let mut at = end;
+                    while at > header + 1 && lines[at - 1].trim().is_empty() {
+                        at -= 1;
+                    }
+                    lines.insert(at, new_line);
+                }
+                None => {
+                    if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+                        lines.push(String::new());
+                    }
+                    lines.push(format!("[{section}]"));
+                    lines.push(new_line);
+                }
+            }
+        }
+    }
+    lines.join(newline) + newline
+}
+
+fn json_set(root: &mut Value, key: &[String], value: Value) {
+    let Some((last, parents)) = key.split_last() else {
+        return;
+    };
+    let mut node = root;
+    for segment in parents {
+        let Some(map) = node.as_object_mut() else {
+            return;
+        };
+        let entry = map.entry(segment.clone()).or_insert_with(|| json!({}));
+        if !entry.is_object() {
+            *entry = json!({});
+        }
+        node = entry;
+    }
+    if let Some(map) = node.as_object_mut() {
+        map.insert(last.clone(), value);
+    }
+}
+
+fn file_value(spec: &PortSpec, file: &str, key: &[String], install: &Path) -> Option<Value> {
+    let (path, format) = file_path(spec, file, install)?;
+    if format == Format::Json {
+        return read_json(&path).and_then(|root| json_get(&root, key).cloned());
+    }
+    read_text_value(&read_utf8(&path)?, format, key)
+}
+
+fn toggle_key(setting: &SettingSpec, value: &Value) -> Option<&'static str> {
+    if setting.on.as_ref().is_some_and(|on| same(on, value)) {
+        Some(TOGGLE_ON)
+    } else if setting.off.as_ref().is_some_and(|off| same(off, value)) {
+        Some(TOGGLE_OFF)
+    } else {
+        None
+    }
+}
+
+fn entry_for(
+    spec: &PortSpec,
+    setting: &SettingSpec,
+    install: &Path,
+    store: &Map<String, Value>,
+) -> Entry {
+    let current = match &setting.target {
+        Target::File { file, key } => file_value(spec, file, key, install),
+        _ => store.get(&setting.id).cloned(),
+    };
+    let is_toggle = setting.kind == "toggle";
+    let (control, value, default) = if is_toggle {
+        let default = toggle_key(setting, &default_value(setting)).unwrap_or(TOGGLE_OFF);
+        let value = current
+            .as_ref()
+            .and_then(|v| toggle_key(setting, v))
+            .unwrap_or(default);
+        (Control::Toggle, value.to_string(), default.to_string())
+    } else {
+        let mut options: Vec<ChoiceOption> = setting
+            .options
+            .iter()
+            .filter(|o| on_this_os(&o.os))
+            .map(|o| ChoiceOption {
+                key: value_key(&o.value),
+                label: o.label.clone(),
+                custom: false,
+            })
+            .collect();
+        let default = value_key(&default_value(setting));
+        let value = match current {
+            Some(current) => {
+                let key = value_key(&current);
+                if !options.iter().any(|o| o.key == key) && !key.is_empty() {
+                    options.push(ChoiceOption {
+                        key: key.clone(),
+                        label: plain_text(&current),
+                        custom: true,
+                    });
+                }
+                key
+            }
+            None => default.clone(),
+        };
+        (Control::Choice(options), value, default)
+    };
+    Entry {
+        id: setting.id.clone(),
+        group: setting.group.clone(),
+        label: setting.label.clone(),
+        control,
+        value,
+        default,
+    }
+}
+
+pub fn load(slug: &str, install: &Path) -> Vec<Entry> {
+    let Some(spec) = port(slug) else {
+        return Vec::new();
+    };
+    let store = read_store(install);
+    visible(spec)
+        .map(|setting| entry_for(spec, setting, install, &store))
+        .collect()
+}
+
+fn chosen_value(setting: &SettingSpec, key: &str) -> Option<Value> {
+    if setting.kind == "toggle" {
+        return match key {
+            TOGGLE_ON => setting.on.clone(),
+            TOGGLE_OFF => setting.off.clone(),
+            _ => None,
+        };
+    }
+    setting
+        .options
+        .iter()
+        .find(|o| value_key(&o.value) == key)
+        .map(|o| o.value.clone())
+}
+
+pub fn save(slug: &str, install: &Path, changes: &BTreeMap<String, String>) -> Result<(), String> {
+    let Some(spec) = port(slug) else {
+        return Ok(());
+    };
+    let mut store = read_store(install);
+    let mut store_changed = false;
+    let mut by_file: BTreeMap<String, Vec<(Vec<String>, Value)>> = BTreeMap::new();
+    for setting in visible(spec) {
+        let Some(key) = changes.get(&setting.id) else {
+            continue;
+        };
+        let Some(value) = chosen_value(setting, key) else {
+            continue;
+        };
+        match &setting.target {
+            Target::File { file, key } => by_file
+                .entry(file.clone())
+                .or_default()
+                .push((key.clone(), value)),
+            _ => {
+                store.insert(setting.id.clone(), value);
+                store_changed = true;
+            }
+        }
+    }
+    for (file, values) in by_file {
+        let Some((path, format)) = file_path(spec, &file, install) else {
+            continue;
+        };
+        let seed = file_seed(spec, &file).cloned().unwrap_or_default();
+        write_file(&path, format, &seed, &values).map_err(|error| {
+            log::error!("Failed to write {}: {error}", path.display());
+            "settings_write_failed".to_string()
+        })?;
+    }
+    if store_changed {
+        fs::write(
+            store_path(install),
+            serde_json::to_string_pretty(&Value::Object(store)).unwrap_or_default(),
+        )
+        .map_err(|error| {
+            log::error!("Failed to write the recompilation settings: {error}");
+            "settings_write_failed".to_string()
+        })?;
+    }
+    Ok(())
+}
+
+fn write_file(
+    path: &Path,
+    format: Format,
+    seed: &Map<String, Value>,
+    values: &[(Vec<String>, Value)],
+) -> std::io::Result<()> {
+    let existing = read_utf8(path);
+    let updated = if format == Format::Json {
+        let mut root = match existing.as_deref() {
+            None => Value::Object(seed.clone()),
+            Some(text) if text.trim().is_empty() => Value::Object(seed.clone()),
+            Some(text) => serde_json::from_str::<Value>(&strip_bom(text.to_string()))
+                .ok()
+                .filter(Value::is_object)
+                .ok_or_else(|| std::io::Error::other("the config file isn't a JSON object"))?,
+        };
+        for (key, value) in values {
+            json_set(&mut root, key, value.clone());
+        }
+        serde_json::to_string_pretty(&root).unwrap_or_default()
+    } else {
+        let contents = strip_bom(existing.clone().unwrap_or_default());
+        values.iter().fold(contents, |contents, (key, value)| {
+            set_text_value(&contents, format, key, value)
+        })
+    };
+    if existing.as_deref() == Some(updated.as_str()) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, updated)
+}
+
+fn fill_args(template: &[String], value: &Value) -> Vec<String> {
+    let text = plain_text(value);
+    template
+        .iter()
+        .map(|a| a.replace("{value}", &text))
+        .collect()
+}
+
+pub fn apply_launch(slug: &str, install: &Path, launch: &mut Launch) {
+    let Some(spec) = port(slug) else {
+        return;
+    };
+    let store = read_store(install);
+    for setting in visible(spec) {
+        let Some(value) = store.get(&setting.id) else {
+            continue;
+        };
+        match &setting.target {
+            Target::Env { env } => {
+                launch.env.insert(env.clone(), plain_text(value));
+            }
+            Target::Args { args } => {
+                let explicit = if setting.kind == "toggle" {
+                    match toggle_key(setting, value) {
+                        Some(TOGGLE_ON) => setting.on_args.clone(),
+                        Some(_) => setting.off_args.clone(),
+                        None => continue,
+                    }
+                } else {
+                    let Some(option) = setting.options.iter().find(|o| same(&o.value, value))
+                    else {
+                        continue;
+                    };
+                    option.args.clone()
+                };
+                launch
+                    .args
+                    .extend(explicit.unwrap_or_else(|| fill_args(args, value)));
+            }
+            Target::File { .. } => {}
+        }
+    }
+}

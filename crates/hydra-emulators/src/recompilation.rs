@@ -2761,10 +2761,11 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
             &PrepareStep::default(),
         );
     }
-    let launch = match launch {
+    let mut launch = match launch {
         Ok(launch) => launch,
         Err(reason) => return ActionResult::fail(&reason),
     };
+    crate::recompilation_settings::apply_launch(&r.slug, &install, &mut launch);
     if !crate::cloud_save_recompilation::prepare(ctx.api, r) {
         return ActionResult::fail("cloud_save_conflict");
     }
