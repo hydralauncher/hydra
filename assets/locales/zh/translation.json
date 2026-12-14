@@ -1347,19 +1347,5 @@
     "comment_failed": "无法发表评论，请重试。",
     "load_failed": "无法加载评论。",
     "try_again": "重试"
-  },
-  "recap_takeover": {
-    "kicker_a": "你的这一年",
-    "kicker_b": "尽在游戏。",
-    "body_lead": "你的 Recap 已准备好。",
-    "body_rest": "你今年在 Hydra 的游戏时长、最常玩的游戏和最爱的类型，都汇集在这里。",
-    "card_title": "称号卡",
-    "card_description": "根据你的游戏方式，从 16 种玩家类型中选出。",
-    "badge_title": "2026 徽章",
-    "badge_description": "放在你 Hydra 个人资料上的徽章，永久保留。",
-    "share_title": "分享专用",
-    "share_description": "Story、Feed 和 Wide 三种版本，可直接发到社交媒体。",
-    "cta": "查看我的 Recap",
-    "later": "以后再说"
   }
 }
