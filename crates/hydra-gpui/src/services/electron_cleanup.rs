@@ -18,16 +18,23 @@
 //! it installed, it is never tried again (`electron-cleanup.json` in the data
 //! folder).
 
-/// Starts the cleanup on a background thread. Installed builds only.
+/// Starts the cleanup on a background thread. Installed builds only; the
+/// shortcuts' repair also runs for the `HYDRA_SHORTCUTS_PATH` fixture folder.
 pub fn start() {
     #[cfg(windows)]
     {
-        if !super::deeplink::installed() {
+        let installed = super::deeplink::installed();
+        let fixture = std::env::var_os("HYDRA_SHORTCUTS_PATH").is_some_and(|v| !v.is_empty());
+        if !installed && !fixture {
             return;
         }
         let spawned = std::thread::Builder::new()
             .name("electron-cleanup".into())
-            .spawn(|| {
+            .spawn(move || {
+                windows_impl::repair_shortcuts();
+                if !installed {
+                    return;
+                }
                 std::thread::sleep(windows_impl::DELAY);
                 windows_impl::run();
             });
@@ -160,11 +167,11 @@ mod windows_impl {
     use serde_json::{Value, json};
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-        CoTaskMemFree, CoUninitialize, IBindCtx, IPersistFile, STGM_READ,
+        CoTaskMemFree, CoUninitialize, IBindCtx, IPersistFile, STGM_READ, STGM_READWRITE,
     };
     use windows::Win32::UI::Shell::{
-        FOLDERID_Desktop, FOLDERID_Programs, IShellItem, IShellLinkW, IStartMenuPinnedList,
-        KF_FLAG_DEFAULT, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify,
+        FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_PublicDesktop, IShellItem, IShellLinkW,
+        IStartMenuPinnedList, KF_FLAG_DEFAULT, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify,
         SHCreateItemFromParsingName, SHGetKnownFolderPath, ShellLink, StartMenuPin,
     };
     use windows::core::{GUID, HSTRING, Interface};
@@ -428,6 +435,145 @@ mod windows_impl {
                 .unwrap_or(target.len());
             Some(String::from_utf16_lossy(&target[..end]))
         }
+    }
+
+    /// Points the Electron app's game shortcuts (`Hydra.exe
+    /// hydralauncher://run?...`) on the desktop and in the Start menu at this
+    /// app, with the same link, keeping their names and icons. Only those that
+    /// start the Electron app's `Hydra.exe` from its folder or from one that is
+    /// gone: anything else stays.
+    pub(super) fn repair_shortcuts() {
+        let exe = hydra_core::steam_shortcuts::hydra_executable_path();
+        if exe.is_empty() {
+            return;
+        }
+        let mut folders = Vec::new();
+        if let Some(electron) = Install::find().map(|install| install.dir) {
+            folders.push(electron.to_string_lossy().into_owned());
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            folders.push(
+                Path::new(&local)
+                    .join("Programs")
+                    .join("Hydra")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+        let Some(_com) = Com::init() else {
+            return;
+        };
+        let mut roots = Vec::new();
+        if let Some(fixture) = std::env::var_os("HYDRA_SHORTCUTS_PATH").filter(|v| !v.is_empty()) {
+            let fixture = PathBuf::from(fixture);
+            roots.push((fixture.join("Desktop"), 0));
+            roots.push((fixture.join("Start Menu").join("Programs"), 2));
+        } else {
+            roots.extend(known_folder(&FOLDERID_Desktop).map(|path| (path, 0)));
+            roots.extend(known_folder(&FOLDERID_PublicDesktop).map(|path| (path, 0)));
+            roots.extend(known_folder(&FOLDERID_Programs).map(|path| (path, 2)));
+        }
+        let mut repaired = 0;
+        for (root, depth) in roots {
+            for link in links_in(&root, depth) {
+                match repoint(&link, &exe, &folders) {
+                    Ok(true) => {
+                        repaired += 1;
+                        log::info!("Electron app cleanup: repointed {}", link.display());
+                    }
+                    Ok(false) => {}
+                    Err(error) => log::warn!(
+                        "Electron app cleanup: couldn't repoint {}: {error}",
+                        link.display()
+                    ),
+                }
+            }
+        }
+        if repaired > 0 {
+            unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+        }
+    }
+
+    fn links_in(dir: &Path, depth: u32) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut links = Vec::new();
+        for path in entries.flatten().map(|entry| entry.path()) {
+            if path.is_dir() {
+                if depth > 0 {
+                    links.extend(links_in(&path, depth - 1));
+                }
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"))
+            {
+                links.push(path);
+            }
+        }
+        links
+    }
+
+    fn file_name(path: &str) -> String {
+        path.rsplit(['\\', '/'])
+            .next()
+            .unwrap_or_default()
+            .to_lowercase()
+    }
+
+    fn read_text(read: impl FnOnce(&mut [u16]) -> windows::core::Result<()>) -> Option<String> {
+        let mut buffer = vec![0u16; LONG_PATH_CAPACITY];
+        read(&mut buffer).ok()?;
+        let end = buffer
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(buffer.len());
+        Some(String::from_utf16_lossy(&buffer[..end]))
+    }
+
+    /// Whether `link` was the Electron app's game shortcut and now starts
+    /// `exe`.
+    fn repoint(link: &Path, exe: &str, folders: &[String]) -> Result<bool, String> {
+        let error = |error: windows::core::Error| error.to_string();
+        unsafe {
+            let shortcut: IShellLinkW =
+                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(error)?;
+            let file: IPersistFile = shortcut.cast().map_err(error)?;
+            let wide = HSTRING::from(link.as_os_str());
+            file.Load(&wide, STGM_READWRITE).map_err(error)?;
+            let Some(target) =
+                read_text(|buffer| shortcut.GetPath(buffer, std::ptr::null_mut(), 0))
+            else {
+                return Ok(false);
+            };
+            let arguments = read_text(|buffer| shortcut.GetArguments(buffer)).unwrap_or_default();
+            let link_argument = arguments
+                .trim()
+                .trim_matches('"')
+                .to_lowercase()
+                .starts_with("hydralauncher://");
+            let electron = file_name(&target) == "hydra.exe"
+                && (folders.iter().any(|dir| inside(&target, dir)) || !Path::new(&target).exists());
+            if !link_argument || !electron || target.eq_ignore_ascii_case(exe) {
+                return Ok(false);
+            }
+            let mut icon_index = 0;
+            let icon = read_text(|buffer| shortcut.GetIconLocation(buffer, &mut icon_index))
+                .unwrap_or_default();
+            shortcut.SetPath(&HSTRING::from(exe)).map_err(error)?;
+            if let Some(directory) = Path::new(exe).parent() {
+                shortcut
+                    .SetWorkingDirectory(&HSTRING::from(directory.as_os_str()))
+                    .map_err(error)?;
+            }
+            if file_name(&icon) == "hydra.exe" {
+                shortcut
+                    .SetIconLocation(&HSTRING::from(exe), 0)
+                    .map_err(error)?;
+            }
+            file.Save(&wide, true).map_err(error)?;
+        }
+        Ok(true)
     }
 
     fn known_folder(id: &GUID) -> Option<PathBuf> {
