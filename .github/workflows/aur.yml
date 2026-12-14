@@ -8,7 +8,7 @@ name: AUR package
 # version: pkgrel goes up).
 #
 # The AUR key (AUR_SSH_PRIVATE_KEY) lives in the release environment, like
-# the release's other secrets: each run waits for its reviewers. Without the
+# the release's other secrets, so only runs from main get it. Without the
 # key the job pushes nothing, with a warning.
 
 on:

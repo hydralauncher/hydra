@@ -22,9 +22,9 @@ name: Release (Hydra)
 # PEM) and the HYDRA_UPDATE_PUBLIC_KEY variable (its public half).
 #
 # Releases ship from main only. The sign-windows and publish jobs run in the
-# "release" environment: its protection rules (required reviewers, main only)
-# are set in the repository's settings, and secrets stored there reach only
-# those two jobs. Each secret is set on the steps that use it, not on the
+# "release" environment: it takes runs from main alone and asks for no
+# approval (hydra-api's neo.ts sets it), and secrets stored there reach only
+# those two jobs and aur.yml's. Each secret is set on the steps that use it, not on the
 # whole job.
 
 on:
@@ -146,9 +146,7 @@ jobs:
   # The eSigner secrets (ES_USERNAME, ES_PASSWORD, ES_CREDENTIAL_ID,
   # ES_TOTP_SECRET) live in the release environment, which only main can
   # deploy to. Without any of them the job signs nothing and the zip ships
-  # unsigned, with a warning; with only some of them it fails. Where the
-  # environment has required reviewers, the run waits for an approval
-  # here and again at publish (each job in the environment asks).
+  # unsigned, with a warning; with only some of them it fails.
   #
   # Betas are signed too: Smart App Control blocks an unsigned beta the same
   # as any unknown program. The updater checks the manifest's Ed25519
@@ -428,8 +426,8 @@ jobs:
     with:
       tag: v${{ needs.check.outputs.version }}
 
-  # Stable releases also move the AUR package hydra-launcher-bin (aur.yml).
-  # It runs in the release environment, so it waits for an approval too.
+  # Stable releases also move the AUR package hydra-launcher-bin (aur.yml),
+  # in the release environment too.
   aur:
     name: Update the AUR package
     needs: [check, publish]
