@@ -319,6 +319,7 @@ fn main() {
     {
         let db = db.clone();
         std::thread::spawn(move || {
+            services::custom_icons::backfill(&db);
             let loaded = data::load(&db);
             eprintln!(
                 "library: {} games, {} rows in {} ms",
