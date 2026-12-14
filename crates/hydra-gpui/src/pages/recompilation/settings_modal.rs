@@ -22,7 +22,29 @@ use crate::components::toast;
 use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
 
-const GROUPS: [&str; 4] = ["display", "graphics", "audio", "game"];
+const GROUPS: [&str; 21] = [
+    "display",
+    "graphics",
+    "audio",
+    "hud",
+    "camera",
+    "input",
+    "game",
+    "enhancements",
+    "fixes",
+    "restorations",
+    "difficulty",
+    "timesavers",
+    "cosmetics",
+    "accessibility",
+    "cheats",
+    "trackers",
+    "randomizer",
+    "online",
+    "performance",
+    "language",
+    "advanced",
+];
 
 fn interned(text: String) -> &'static str {
     static IDS: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
@@ -339,9 +361,11 @@ impl RecompilationPage {
             .cloned()
             .collect();
         let sidebar = div()
+            .id("recomp-settings-tabs")
             .w(px(210.))
             .flex_none()
             .h_full()
+            .overflow_y_scroll()
             .bg(hex(theme::DARK_BACKGROUND))
             .border_r_1()
             .border_color(theme::border())
@@ -355,6 +379,7 @@ impl RecompilationPage {
                 div()
                     .id(SharedString::from(format!("recomp-settings-tab-{group}")))
                     .h(px(14. * 1.2 + 24.))
+                    .flex_none()
                     .px(px(12.))
                     .rounded(px(4.))
                     .flex()
@@ -533,6 +558,23 @@ fn group_icon(group: &str) -> &'static str {
         "display" => "ph-monitor",
         "graphics" => "image",
         "audio" => "speaker-high",
+        "hud" => "rows",
+        "camera" => "camera",
+        "input" => "sliders",
+        "enhancements" => "light-bulb",
+        "fixes" => "wrench",
+        "restorations" => "history",
+        "difficulty" => "shield",
+        "timesavers" => "clock",
+        "cosmetics" => "star",
+        "accessibility" => "eye-closed",
+        "cheats" => "key",
+        "trackers" => "graph",
+        "randomizer" => "grid-2x2",
+        "online" => "globe",
+        "performance" => "flame",
+        "language" => "languages",
+        "advanced" => "gear-six",
         _ => "gamepad-2",
     }
 }
