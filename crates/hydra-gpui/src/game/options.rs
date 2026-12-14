@@ -45,6 +45,7 @@ pub struct OptionsModal {
     pub(super) category: &'static str,
     pub(super) shop: String,
     pub(super) object_id: String,
+    pub(super) record_identity: (String, String),
     /// the game's title when the modal opened (the blur compares against it)
     title: String,
     title_field: Entity<EditableTextState>,
@@ -208,6 +209,7 @@ impl GamePage {
     ) {
         let (shop, object_id) = (self.route.shop.clone(), self.route.object_id.clone());
         let game = record(&key(&shop, &object_id));
+        let record_identity = self.record_identity(&game);
         // the Epic cloud section's game: the group's Epic import
         super::epic_cloud::set_member(
             self.entry
@@ -298,6 +300,7 @@ impl GamePage {
             category,
             shop,
             object_id,
+            record_identity,
             title,
             title_field,
             title_busy: false,
@@ -1335,8 +1338,8 @@ impl GamePage {
             "assets" => {
                 let page = cx.entity().downgrade();
                 super::assets::panel(
-                    &o.shop,
-                    &o.object_id,
+                    &o.record_identity.0,
+                    &o.record_identity.1,
                     move |_, cx| {
                         let _ = page.update(cx, |page, cx| page.close_options(cx));
                         crate::shell::navigate("/settings?tab=content_gameplay", cx);
