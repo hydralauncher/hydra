@@ -169,11 +169,15 @@ pub fn note_renderer(window: &gpui::Window, cx: &mut gpui::App) {
     );
     crate::services::analytics::note_window(&gpu, window, cx);
     if gpu.is_software_emulated {
-        SOFTWARE_RENDERING.store(true, std::sync::atomic::Ordering::Relaxed);
+        let already = SOFTWARE_RENDERING.swap(true, std::sync::atomic::Ordering::Relaxed);
         cx.set_reduce_motion(true);
         hydra_theme::css::set_reduced_motion(true);
         // what scrolls under the pointer changes hover once the wheel pauses, not every frame
         gpui::set_hover_delay_after_scroll(SCROLL_HOVER_DELAY);
+        // a reopened main window finds the theme already stripped
+        if !already {
+            crate::custom_theme::reapply(cx);
+        }
     }
 }
 
