@@ -32,10 +32,14 @@ pub use style::{BoxStyle, GridColumns};
 pub use values::Color;
 
 /// Every themed element's style for one theme.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ThemeStyles {
     styles: HashMap<(String, State, Option<PseudoElement>), BoxStyle>,
 }
+
+/// How far [`ThemeStyles::without_backdrop_blur`] moves a blurred rule's
+/// background toward opaque: 0.5 turns `0.55` into `0.775`.
+const UNBLURRED_TINT_STEP: f32 = 0.5;
 
 impl ThemeStyles {
     pub fn compute(sheet: &css::Stylesheet) -> ThemeStyles {
@@ -101,6 +105,21 @@ impl ThemeStyles {
 
     pub fn is_empty(&self) -> bool {
         self.styles.is_empty()
+    }
+
+    /// Software rendering: drops every `backdrop-filter` blur, each drawn on
+    /// the CPU on every frame, and makes that rule's background color more
+    /// opaque in its place, as Windows draws Acrylic without transparency
+    /// effects: the backdrop the blur hid stays muted and text stays readable.
+    pub fn without_backdrop_blur(&mut self) {
+        for style in self.styles.values_mut() {
+            if style.backdrop_blur.take().is_some_and(|blur| blur > 0.0)
+                && let Some(color) = style.background.as_mut().and_then(|b| b.color.as_mut())
+                && color.a > 0.0
+            {
+                color.a += (1.0 - color.a) * UNBLURRED_TINT_STEP;
+            }
+        }
     }
 
     /// Every (slot, state, pseudo) the theme styles, for diagnostics.
