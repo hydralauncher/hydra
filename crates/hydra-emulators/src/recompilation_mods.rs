@@ -31,10 +31,25 @@ enum Kind {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum SourceSpec {
-    Thunderstore { community: String },
-    Gamebanana { game: u64 },
-    Dk64 { url: String },
-    Gen1 { url: String },
+    Thunderstore {
+        community: String,
+    },
+    Gamebanana {
+        game: u64,
+    },
+    Dk64 {
+        url: String,
+    },
+    Gen1 {
+        url: String,
+        #[serde(default)]
+        games: Vec<String>,
+        #[serde(default)]
+        untagged: bool,
+    },
+    Crash {
+        url: String,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -688,6 +703,8 @@ pub struct CatalogMod {
     pub download_url: Option<String>,
     pub file_name: Option<String>,
     pub dependencies: Vec<String>,
+    pub folder: Option<String>,
+    pub sha256: Option<String>,
     pub order: usize,
 }
 
@@ -916,7 +933,12 @@ fn capitalize(text: &str) -> String {
     }
 }
 
-fn gen1(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
+fn gen1(
+    client: &Client,
+    url: &str,
+    games: &[String],
+    untagged: bool,
+) -> Result<Vec<CatalogMod>, String> {
     let value = get_json(client, url)?;
     let root = url.rsplit_once("/data/").map(|(r, _)| r).unwrap_or(url);
     let absolute = |path: String| {
@@ -931,6 +953,23 @@ fn gen1(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
         let Some(id) = str_at(item, "/id") else {
             continue;
         };
+        if !games.is_empty() {
+            let tags: Vec<String> = item["games"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_lowercase)
+                .collect();
+            let fits = if tags.is_empty() {
+                untagged
+            } else {
+                tags.iter().any(|t| games.contains(t))
+            };
+            if !fits {
+                continue;
+            }
+        }
         let thumb = str_at(item, "/thumbnail").map(absolute);
         out.push(CatalogMod {
             key: format!("gen1:{id}"),
@@ -950,9 +989,91 @@ fn gen1(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
             version: str_at(item, "/latest/version").or_else(|| str_at(item, "/version")),
             updated: timestamp(item.pointer("/latest/published_at").and_then(Value::as_str)),
             page_url: str_at(item, "/repo"),
-            download_url: str_at(item, "/latest/zip/url"),
+            download_url: str_at(item, "/latest/zip/url").or_else(|| str_at(item, "/downloadURL")),
             file_name: str_at(item, "/latest/zip/name"),
             description: str_at(item, "/description_url").map(absolute),
+            folder: str_at(item, "/folder"),
+            ..Default::default()
+        });
+    }
+    Ok(out)
+}
+
+fn version_key(version: &str) -> Vec<u64> {
+    version
+        .split(['-', '+'])
+        .next()
+        .unwrap_or_default()
+        .split('.')
+        .map(|p| p.parse().unwrap_or(0))
+        .collect()
+}
+
+fn crash(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
+    let value = get_json(client, url)?;
+    if value["schemaVersion"].as_u64().unwrap_or(0) > 1 {
+        return Ok(Vec::new());
+    }
+    let platform = if cfg!(windows) { "windows" } else { "linux" };
+    let mut out = Vec::new();
+    for item in value["mods"].as_array().into_iter().flatten() {
+        let Some(id) = str_at(item, "/id") else {
+            continue;
+        };
+        if item["noGameData"].as_bool() != Some(true) {
+            continue;
+        }
+        let pick = item["versions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| {
+                let download = v["downloads"].as_array()?.iter().find(|d| {
+                    d["platforms"]
+                        .as_array()
+                        .is_none_or(|p| p.is_empty() || p.iter().any(|x| x == platform))
+                })?;
+                Some((v, download))
+            })
+            .max_by_key(|(v, _)| version_key(v["version"].as_str().unwrap_or_default()));
+        let Some((version, download)) = pick else {
+            continue;
+        };
+        let icon = str_at(item, "/iconUrl");
+        let shots: Vec<String> = item["screenshots"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        let images: Vec<String> = if shots.is_empty() {
+            icon.clone().into_iter().collect()
+        } else {
+            shots
+        };
+        out.push(CatalogMod {
+            key: format!("crash:{id}"),
+            source: "crash",
+            name: str_at(item, "/name").unwrap_or_else(|| id.clone()),
+            author: str_at(item, "/author").unwrap_or_default(),
+            category: str_at(item, "/category").map(|c| capitalize(&c.to_lowercase())),
+            summary: str_at(item, "/description").unwrap_or_default(),
+            thumbs: images.clone(),
+            images,
+            size: download["size"].as_u64(),
+            version: str_at(version, "/version"),
+            page_url: str_at(item, "/homepage"),
+            download_url: str_at(download, "/url"),
+            dependencies: version["dependencies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(|d| format!("crash:{d}"))
+                .collect(),
+            folder: Some(id),
+            sha256: str_at(download, "/sha256").map(|h| h.to_lowercase()),
             ..Default::default()
         });
     }
@@ -976,7 +1097,12 @@ pub fn catalog(client: &Client, slug: &str) -> Result<Vec<CatalogMod>, String> {
             SourceSpec::Thunderstore { community } => thunderstore(client, community),
             SourceSpec::Gamebanana { game } => gamebanana(client, *game),
             SourceSpec::Dk64 { url } => dk64(client, url),
-            SourceSpec::Gen1 { url } => gen1(client, url),
+            SourceSpec::Gen1 {
+                url,
+                games,
+                untagged,
+            } => gen1(client, url, games, *untagged),
+            SourceSpec::Crash { url } => crash(client, url),
         };
         match result {
             Ok(mods) => all.extend(mods),
@@ -1448,6 +1574,26 @@ fn thunderstore_dependency(full: &str) -> Option<CatalogMod> {
     })
 }
 
+fn check_sha256(file: &Path, expected: Option<&str>) -> Result<(), String> {
+    use sha2::Digest;
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let mut reader = fs::File::open(file).map_err(|e| e.to_string())?;
+    let mut hasher = sha2::Sha256::new();
+    std::io::copy(&mut reader, &mut hasher).map_err(|e| e.to_string())?;
+    let digest: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if digest == expected {
+        Ok(())
+    } else {
+        Err("checksum mismatch".into())
+    }
+}
+
 pub fn install(
     client: &Client,
     slug: &str,
@@ -1462,7 +1608,12 @@ pub fn install(
         if dependency.starts_with("BepInEx") {
             continue;
         }
-        let Some(dep) = thunderstore_dependency(dependency) else {
+        let listed = dependency
+            .starts_with("crash:")
+            .then(|| catalog(client, slug).ok())
+            .flatten()
+            .and_then(|list| list.into_iter().find(|m| &m.key == dependency));
+        let Some(dep) = listed.or_else(|| thunderstore_dependency(dependency)) else {
             continue;
         };
         if store.contains_key(&dep.key) {
@@ -1496,7 +1647,16 @@ fn install_one(
     let name = safe_name(&file_name.unwrap_or_else(|| format!("{}.zip", item.name)));
     let file = work.join(&name);
     let result = download(client, &url, &file, progress)
-        .and_then(|_| place(spec, &file, &work, dir, &item.name));
+        .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
+        .and_then(|_| {
+            place(
+                spec,
+                &file,
+                &work,
+                dir,
+                item.folder.as_deref().unwrap_or(&item.name),
+            )
+        });
     let _ = fs::remove_dir_all(&work);
     let keys = result?;
     if let Some(old) = store.get(&item.key) {

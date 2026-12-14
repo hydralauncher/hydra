@@ -273,7 +273,12 @@ fn avatar(letter: String, image: Option<Arc<RenderImage>>, size: f32) -> AnyElem
 
 impl RecompilationPage {
     pub(super) fn has_mods_tab(&self) -> bool {
-        mods::has_catalog(&self.slug())
+        let slug = self.slug();
+        let empty = self.mods.slug == slug
+            && !self.mods.loading
+            && !self.mods.failed
+            && self.mods.catalog.is_empty();
+        mods::has_catalog(&slug) && !empty
     }
 
     pub(super) fn mods_count(&self) -> usize {
