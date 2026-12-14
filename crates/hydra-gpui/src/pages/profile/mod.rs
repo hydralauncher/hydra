@@ -24,6 +24,7 @@ mod trails;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -179,6 +180,12 @@ impl gpui::EventEmitter<NavEvent> for ProfilePage {}
 /// A kept profile whose requests went out less than this ago is shown as it
 /// is; older, it is shown and asked again.
 const REVALIDATE_AFTER: Duration = Duration::from_secs(10);
+
+static STALE: AtomicBool = AtomicBool::new(false);
+
+pub fn invalidate_cached() {
+    STALE.store(true, Ordering::Relaxed);
+}
 
 impl ProfilePage {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -371,7 +378,9 @@ impl ProfilePage {
             && Self::signed_in_user_id().as_deref() == Some(user_id);
         // its requests went out moments ago (a prefetch still on its way, or
         // a quick return): no second round
+        let stale = STALE.swap(false, Ordering::Relaxed);
         let recent = resume
+            && !stale
             && self
                 .requested_at
                 .is_some_and(|at| at.elapsed() < REVALIDATE_AFTER);

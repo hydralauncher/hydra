@@ -132,6 +132,7 @@ Optional environment:
 | `HYDRA_GAMIFICATION_MOCK_LATENCY_MS=<ms>` | With the frames mock, every call of the frames waits this long before answering (the loading states). |
 | `HYDRA_GAMIFICATION_MOCK_OWNED_ERROR=1` | With the frames mock, loading the owned frames answers 500 (the edit modal with the list failed). |
 | `HYDRA_GAMIFICATION_MOCK_EQUIP_ERROR=1` | With the frames mock, equipping or unequipping a frame answers 409 `gamification/frame-unavailable` (the failed Save). |
+| `HYDRA_GAMIFICATION_MOCK_SHOP_FORGETS_OWNED=1` | With the frames mock, the shop lists every frame as not owned, so buying an owned one answers `wasPurchased: false` and charges nothing (the neutral "Already in your collection" toast). |
 | `HYDRA_GAMIFICATION_MOCK_OFF_SHOP=<slug,slug>` | With the frames mock, collections taken off the shop: the shop list leaves them out and buying a frame of one that isn't owned answers 409 `gamification/frame-unavailable`. |
 | `HYDRA_GAMIFICATION_MOCK_OFF_INVENTORY=<slug,slug>` | With the frames mock, collections taken off the inventory: the owned frames and the equipped frame (own profile included) leave them out, and equipping one of their frames answers 409 `gamification/frame-unavailable`. |
 | `HYDRA_STEAM_PATH=<folder>` | Use this folder as the Steam install (a fixture copy), so tests never read or write the real one. |

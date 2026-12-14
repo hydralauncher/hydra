@@ -104,6 +104,24 @@ pub fn icon(name: &str) -> SharedString {
     SharedString::from(format!("icons/{name}.svg"))
 }
 
+pub fn octicon(name: &str) -> Option<&'static str> {
+    static NAMES: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
+        std::sync::OnceLock::new();
+    NAMES
+        .get_or_init(|| {
+            EMBEDDED
+                .iter()
+                .filter_map(|(path, _)| {
+                    let name = path.strip_prefix("icons/octicons/")?.strip_suffix(".svg")?;
+                    let full = path.strip_prefix("icons/")?.strip_suffix(".svg")?;
+                    Some((name, full))
+                })
+                .collect()
+        })
+        .get(name)
+        .copied()
+}
+
 /// Raw bytes of an embedded asset (`images/flags/br.svg`).
 pub fn bytes(path: &str) -> Option<&'static [u8]> {
     EMBEDDED.iter().find(|(n, _)| *n == path).map(|(_, b)| *b)

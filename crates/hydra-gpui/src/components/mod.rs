@@ -13,6 +13,7 @@ pub mod download_icon;
 pub mod dropdown;
 pub mod error_fallback;
 pub mod feedback_modal;
+pub mod filter_trigger;
 pub mod focus;
 pub mod game_card;
 pub mod gamification;

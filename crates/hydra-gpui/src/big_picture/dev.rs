@@ -1019,7 +1019,8 @@ pub fn main_test_bounds(
 
 /// `HYDRA_MAIN_SCRIPT` for the `HYDRA_MAIN_TEST` window: `wait <ms>`,
 /// `nav <path>` (the shell's router), `move` / `click` / `down` / `up <x> <y>`
-/// and `wheel <x> <y> <dy>` (the mouse through the window's own event
+/// `wheel <x> <y> <dy>`, `hwheel <x> <y> <dx>` (sideways) and
+/// `swheel <x> <y> <dy>` (Shift held) (the mouse through the window's own event
 /// handling; a `move` between a `down` and its `up` has the left button
 /// held, a drag), `key <keystroke>`, `type <text>`, `shot <png>`,
 /// `notifshot <prefix> <count> <ms>` (the achievement notification host),
@@ -1123,7 +1124,7 @@ pub fn run_main_script(cx: &mut App) {
                         window.refresh();
                     });
                 }
-                "down" | "up" | "mdown" | "mup" | "wheel" => {
+                "down" | "up" | "mdown" | "mup" | "wheel" | "hwheel" | "swheel" => {
                     let values: Vec<f32> = arg
                         .split_whitespace()
                         .filter_map(|v| v.parse::<f32>().ok())
@@ -1170,15 +1171,26 @@ pub fn run_main_script(cx: &mut App) {
                             click_count: 1,
                         }),
                         // `wheel x y dy`: dy > 0 scrolls the content down.
-                        _ => gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
-                            position,
-                            delta: gpui::ScrollDelta::Pixels(gpui::point(
-                                gpui::px(0.),
-                                gpui::px(-values.get(2).copied().unwrap_or(0.)),
-                            )),
-                            modifiers: Default::default(),
-                            touch_phase: gpui::TouchPhase::Moved,
-                        }),
+                        _ => {
+                            let amount = -values.get(2).copied().unwrap_or(0.);
+                            let (dx, dy) = if name == "hwheel" {
+                                (amount, 0.)
+                            } else {
+                                (0., amount)
+                            };
+                            gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
+                                position,
+                                delta: gpui::ScrollDelta::Pixels(gpui::point(
+                                    gpui::px(dx),
+                                    gpui::px(dy),
+                                )),
+                                modifiers: gpui::Modifiers {
+                                    shift: name == "swheel",
+                                    ..Default::default()
+                                },
+                                touch_phase: gpui::TouchPhase::Moved,
+                            })
+                        }
                     };
                     let _ = cx.update_window(window, |_, window, cx| {
                         window.dispatch_event(input, cx);

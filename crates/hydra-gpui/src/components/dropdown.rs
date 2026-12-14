@@ -156,7 +156,17 @@ pub fn show_filter(
     on_choose: impl Fn(&'static str, &mut Window, &mut App) + 'static,
     cx: &mut App,
 ) {
-    open_menu(items, anchor, Align::Start, true, on_choose, cx);
+    show_filter_aligned(items, anchor, Align::Start, on_choose, cx);
+}
+
+pub fn show_filter_aligned(
+    items: Vec<Item>,
+    anchor: Bounds<Pixels>,
+    align: Align,
+    on_choose: impl Fn(&'static str, &mut Window, &mut App) + 'static,
+    cx: &mut App,
+) {
+    open_menu(items, anchor, align, true, on_choose, cx);
 }
 
 fn open_menu(
