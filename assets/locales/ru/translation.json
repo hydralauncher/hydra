@@ -3376,11 +3376,8 @@
     "settings_running": "Закройте игру, чтобы изменить настройки: при выходе она перезаписывает их.",
     "settings_search": "Поиск настроек",
     "settings_filter_all": "Все",
-    "settings_filter_changed": "Изменённые",
+    "settings_filter_changed": "Несохранённые",
     "settings_filter_custom": "Не по умолчанию",
-    "settings_sort_game": "Порядок игры",
-    "settings_sort_az": "А–Я",
-    "settings_sort_za": "Я–А",
     "settings_no_results": "Настройки не найдены.",
     "settings_empty": "У этой игры нет настроек, которые Hydra может изменить."
   },

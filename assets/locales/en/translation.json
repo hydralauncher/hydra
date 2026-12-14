@@ -3914,9 +3914,6 @@
     "settings_filter_all": "All",
     "settings_filter_changed": "Unsaved changes",
     "settings_filter_custom": "Not default",
-    "settings_sort_game": "Game order",
-    "settings_sort_az": "A–Z",
-    "settings_sort_za": "Z–A",
     "settings_no_results": "No settings found.",
     "settings_empty": "This game has no settings Hydra can change."
   },
