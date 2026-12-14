@@ -167,7 +167,7 @@ mod windows_impl {
     use serde_json::{Value, json};
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-        CoTaskMemFree, CoUninitialize, IBindCtx, IPersistFile, STGM_READ, STGM_READWRITE,
+        CoTaskMemFree, CoUninitialize, IBindCtx, IPersistFile, STGM_READ,
     };
     use windows::Win32::UI::Shell::{
         FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_PublicDesktop, IShellItem, IShellLinkW,
@@ -442,6 +442,8 @@ mod windows_impl {
     /// app, with the same link, keeping their names and icons. Only those that
     /// start the Electron app's `Hydra.exe` from its folder or from one that is
     /// gone: anything else stays.
+    const START_MENU_SEARCH_DEPTH: u32 = 2;
+
     pub(super) fn repair_shortcuts() {
         let exe = hydra_core::steam_shortcuts::hydra_executable_path();
         if exe.is_empty() {
@@ -467,11 +469,16 @@ mod windows_impl {
         if let Some(fixture) = std::env::var_os("HYDRA_SHORTCUTS_PATH").filter(|v| !v.is_empty()) {
             let fixture = PathBuf::from(fixture);
             roots.push((fixture.join("Desktop"), 0));
-            roots.push((fixture.join("Start Menu").join("Programs"), 2));
+            roots.push((
+                fixture.join("Start Menu").join("Programs"),
+                START_MENU_SEARCH_DEPTH,
+            ));
         } else {
             roots.extend(known_folder(&FOLDERID_Desktop).map(|path| (path, 0)));
             roots.extend(known_folder(&FOLDERID_PublicDesktop).map(|path| (path, 0)));
-            roots.extend(known_folder(&FOLDERID_Programs).map(|path| (path, 2)));
+            roots.extend(
+                known_folder(&FOLDERID_Programs).map(|path| (path, START_MENU_SEARCH_DEPTH)),
+            );
         }
         let mut repaired = 0;
         for (root, depth) in roots {
@@ -540,7 +547,9 @@ mod windows_impl {
                 CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(error)?;
             let file: IPersistFile = shortcut.cast().map_err(error)?;
             let wide = HSTRING::from(link.as_os_str());
-            file.Load(&wide, STGM_READWRITE).map_err(error)?;
+            if file.Load(&wide, STGM_READ).is_err() {
+                return Ok(false);
+            }
             let Some(target) =
                 read_text(|buffer| shortcut.GetPath(buffer, std::ptr::null_mut(), 0))
             else {
