@@ -1128,12 +1128,9 @@ fn tile_clicked(id: i64, cx: &mut App) {
         {
             let url = url.clone();
             move || {
-                let http = hydra_store::http_client();
-                http.get(&url)
-                    .send()
-                    .and_then(|r| r.error_for_status())
-                    .and_then(|r| r.bytes())
-                    .map_err(|error| error.to_string())
+                let http = hydra_media::images::http_client();
+                hydra_media::images::fetch(&http, &hydra_media::images::Source::Url(url.clone()))
+                    .ok_or_else(|| format!("couldn't download {url}"))
                     .and_then(|bytes| {
                         let ext = url
                             .split('?')
@@ -1162,7 +1159,7 @@ fn tile_clicked(id: i64, cx: &mut App) {
                 log::error!("Failed to download the artwork: {error}");
                 if target.is_open() {
                     target.settle(cx);
-                    toast::error(t("user_profile.image_process_failure"), cx);
+                    toast::error(t("sidebar.steamgriddb_artwork_download_failed"), cx);
                 }
             }
         },
