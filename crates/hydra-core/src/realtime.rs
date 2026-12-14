@@ -4,7 +4,7 @@
 //! Reconnects with full jitter, honours Retry-After and close-reason hints,
 //! pings every 30s and drops duplicate events and stale presence versions.
 //! A server drain (close 1012/1013, or a 503 handshake) backs off on a much
-//! wider, growing window: a deploy drops every socket at once.
+//! wider, growing window.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{ErrorKind, Read, Write};
@@ -132,8 +132,8 @@ pub fn full_jitter_delay(attempt: u32, random: f64) -> u64 {
 
 /// The delay after drain number `streak` in a row (from 1): Retry-After
 /// (when given) plus a random part of a cap that starts at 30s and doubles,
-/// at most 120s. Spreads a deploy's reconnects instead of landing them all
-/// at Retry-After.
+/// at most 120s. Spreads reconnects instead of landing them all at
+/// Retry-After.
 pub fn drain_delay(streak: u32, retry_after_ms: Option<u64>, random: f64) -> u64 {
     let cap = (DRAIN_RECONNECT_BASE_MS.saturating_mul(1u64 << streak.saturating_sub(1).min(20)))
         .min(MAX_DRAIN_RECONNECT_DELAY_MS);
