@@ -20,6 +20,8 @@ static VIDEO: &[u8] = include_bytes!("../assets/recap/recap-2026-takeover.webm")
 static POSTER: &[u8] = include_bytes!("../assets/recap/recap-2026-takeover-poster.webp");
 const RECAP_URL: &str = "https://hydrarecap.com";
 const VIEWED_BADGE: &str = "HYDRA_2026_RECAP";
+const FEATURE: &str = "RECAP_2026_TAKEOVER";
+const FEATURES_WAIT: u32 = 30;
 const START_DELAY: Duration = Duration::from_secs(4);
 const RETRY: Duration = Duration::from_secs(2);
 
@@ -94,7 +96,7 @@ pub fn schedule(cx: &mut App) {
     }
     cx.spawn(async move |cx| {
         cx.background_executor().timer(START_DELAY).await;
-        cx.update(|cx| check(forced, cx));
+        cx.update(|cx| check(forced, 0, cx));
     })
     .detach();
 }
@@ -105,9 +107,20 @@ fn signed_in_user_id() -> Option<String> {
         .filter(|id| !id.is_empty() && app::api().is_logged_in())
 }
 
-fn check(forced: bool, cx: &mut App) {
+fn check(forced: bool, attempt: u32, cx: &mut App) {
     if forced {
         show_when_free(None, cx);
+        return;
+    }
+    if !crate::services::features::loaded() && attempt < FEATURES_WAIT {
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(RETRY).await;
+            cx.update(|cx| check(forced, attempt + 1, cx));
+        })
+        .detach();
+        return;
+    }
+    if !crate::services::features::enabled(FEATURE) {
         return;
     }
     let Some(id) = signed_in_user_id() else {
