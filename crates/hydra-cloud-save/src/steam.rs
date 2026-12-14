@@ -232,9 +232,7 @@ pub fn parse_store_user_context(content: &str) -> StoreUserContext {
 
 pub fn store_user_context(steam_path: &str) -> StoreUserContext {
     let root = Path::new(steam_path);
-    let context = std::fs::read_to_string(root.join("config").join("loginusers.vdf"))
-        .map(|c| parse_store_user_context(&c))
-        .unwrap_or_default();
+    let context = login_users(root);
     let mut by_id: BTreeMap<String, KnownStoreAccount> = context
         .known
         .iter()
@@ -257,4 +255,42 @@ pub fn store_user_context(steam_path: &str) -> StoreUserContext {
         // 17-digit ids: plain string order is numeric order.
         known: by_id.into_values().collect(),
     }
+}
+
+/// The accounts Steam lists in `config/loginusers.vdf`.
+#[cfg(not(windows))]
+fn login_users(root: &Path) -> StoreUserContext {
+    std::fs::read_to_string(root.join("config").join("loginusers.vdf"))
+        .map(|c| parse_store_user_context(&c))
+        .unwrap_or_default()
+}
+
+/// The signed-in Steam account, from the registry. Windows never reads
+/// `config/loginusers.vdf`: Kaspersky's behavior detection kills a process
+/// that reads it as a Steam stealer (PDM:Trojan.Win32.Generic, LBX-1723).
+/// The other accounts come from the `userdata` folders, as on every system.
+#[cfg(windows)]
+fn login_users(_root: &Path) -> StoreUserContext {
+    let active = active_account_id()
+        .and_then(|id| to_steam_account_from_account_id(&id.to_string()))
+        .map(|mut account| {
+            account.source = "active-login".into();
+            account
+        });
+    StoreUserContext {
+        known: active.iter().cloned().collect(),
+        active,
+    }
+}
+
+/// `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser`: the account id of
+/// the user signed in to Steam, 0 when Steam isn't running.
+#[cfg(windows)]
+fn active_account_id() -> Option<u32> {
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey(r"Software\Valve\Steam\ActiveProcess")
+        .ok()?;
+    let id: u32 = key.get_value("ActiveUser").ok()?;
+    (id != 0).then_some(id)
 }
