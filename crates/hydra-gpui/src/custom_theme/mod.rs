@@ -28,6 +28,7 @@ use hydra_theme::{BoxStyle, State, ThemeStyles, slots};
 pub use hydra_theme::slots as slot;
 
 /// The theme on screen.
+#[derive(Clone)]
 pub struct Active {
     pub theme: Theme,
     pub styles: ThemeStyles,
@@ -201,11 +202,11 @@ fn dev_theme() -> Option<Theme> {
     Some(store::new_store_theme(&name, "", ""))
 }
 
-/// The active theme loaded again: software rendering, found after it was
-/// applied, leaves out its backdrop blurs.
+/// The active theme set again, without fetching it: software rendering,
+/// found after it was applied, leaves out its backdrop blurs.
 pub fn reapply(cx: &mut App) {
     if let Some(active) = current() {
-        apply_theme(Some(active.theme.clone()), cx);
+        set_active(Some((*active).clone()), cx);
     }
 }
 
