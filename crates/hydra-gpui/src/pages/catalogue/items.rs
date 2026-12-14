@@ -164,7 +164,11 @@ fn plus_button(
         // a <button> (disabled once added): no ring (its outline uses the
         // undefined --color-primary), shown while keyboard-focused
         .when(!added && !adding, |d| {
-            focus::keyboard_button_plain(d).focus_visible(|s| s.opacity(1.0))
+            focus::keyboard_button_plain(d).focus_visible(move |s| {
+                let s = s.opacity(1.0);
+                // shown by focus while at rest: its blur too
+                if classics { s.backdrop_blur(px(8.)) } else { s }
+            })
         })
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
