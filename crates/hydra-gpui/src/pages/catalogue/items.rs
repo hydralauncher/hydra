@@ -150,7 +150,8 @@ fn plus_button(
             d.border_1()
                 .border_color(white(0.12))
                 .bg(black(0.6))
-                .backdrop_blur(px(8.))
+                // an invisible element's blur is still drawn
+                .when(opacity > 0.0, |d| d.backdrop_blur(px(8.)))
         })
         .when_some(slot, |d, slot| {
             crate::custom_theme::apply::with_hover(
