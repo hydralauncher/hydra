@@ -34,7 +34,7 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 pub use code::{ErrorCode, set_known_codes};
 pub use event::{
     CloudSaveAction, CloudSaveTrigger, DownloadStage, Event, Input, LaunchResult, Outcome,
-    Protocol, Shop, Version,
+    Protocol, RuntimeInstallFailure, RuntimeInstallTrigger, Shop, Version,
 };
 pub use specs::{PcSpecs, WindowSpecs};
 

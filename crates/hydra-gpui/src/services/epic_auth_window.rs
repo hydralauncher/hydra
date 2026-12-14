@@ -115,6 +115,7 @@ pub fn open(
         hidden: false,
         overlay: false,
         screen: Some("window.epic_sign_in"),
+        surface: "epic_sign_in",
         // a throwaway profile: the builder asks for incognito
         #[cfg(not(target_os = "linux"))]
         profile: hydra_db::paths::native_user_data().map(|d| d.join("WebView2")),
