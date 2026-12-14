@@ -360,7 +360,7 @@ impl AnimatedImage {
     }
 }
 
-fn paused(window: &Window, cx: &App) -> bool {
+pub(crate) fn paused(window: &Window, cx: &App) -> bool {
     !window.is_window_active()
         && crate::achievement_notification::host_window(cx) != Some(window.window_handle())
 }

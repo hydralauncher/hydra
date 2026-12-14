@@ -131,8 +131,8 @@ impl DescClips {
                     // collapsed description, the page's viewport): it plays
                     .children(clip.map(|clip| {
                         canvas(
-                            move |bounds: Bounds<Pixels>, window: &mut Window, _| {
-                                if window.is_window_active()
+                            move |bounds: Bounds<Pixels>, window: &mut Window, cx| {
+                                if !crate::anim_image::paused(window, cx)
                                     && window.content_mask().bounds.intersects(&bounds)
                                 {
                                     clip.seen();
