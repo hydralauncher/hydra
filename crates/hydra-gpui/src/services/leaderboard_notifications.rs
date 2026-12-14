@@ -1,6 +1,6 @@
 //! Leaderboard notifications: after a realtime "notification" event and a
 //! reconnect, with GLOBAL_LEADERBOARDS on (the shared feature flags; while
-//! their GET /features has not answered this session, it is retried first
+//! their load has not answered this session, it is retried first
 //! and the run waits for it), the unread
 //! notifications (take 20) that are leaderboard ones asking for a push,
 //! under an hour old and not shown before (the last 100 keys,
@@ -131,10 +131,9 @@ pub fn publish(cx: &mut App) {
     if !app::api().is_logged_in() {
         return;
     }
-    // the startup /features failed: retry it (saved for everyone) and run on
+    // the startup feature load failed: retry it (saved for everyone) and run on
     // its answer, not on stale flags that could skip this alert; refetching
-    // it on every notification event and reconnect multiplied a deploy's
-    // stampede
+    // it on every notification event and reconnect adds needless requests
     if !crate::services::features::loaded() {
         crate::services::features::load_then(cx, |cx| {
             if crate::services::features::loaded() {
