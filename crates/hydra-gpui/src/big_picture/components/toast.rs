@@ -105,6 +105,7 @@ pub fn show_warning(title: impl Into<String>, options: ToastOptions<Handler>, cx
 }
 
 /// Closes the shown toast early if it has this title (what it said is over).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn close_titled(title: impl Into<String>, cx: &mut App) {
     let title = title.into();
     cx.defer(move |cx| {
