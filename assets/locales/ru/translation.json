@@ -3396,6 +3396,11 @@
     "try_again": "Повторить"
   },
   "recompilation_settings": {
+    "label_gyro_sensitivity": "Чувствительность гироскопа",
+    "label_mouse_sensitivity": "Чувствительность прицеливания мышью",
+    "label_joystick_deadzone": "Мёртвая зона стика",
+    "label_debug_menu_warp_time": "Меню отладки (телепорт и время суток)",
+    "option_msaa_8x_compatible_gpu": "MSAA 8x (нужна совместимая видеокарта)",
     "label_hd_textures": "HD-текстуры",
     "label_texture_filter_strength": "Сила фильтрации текстур",
     "label_high_res_dither": "Дизеринг в высоком разрешении",

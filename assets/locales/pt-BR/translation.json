@@ -3989,6 +3989,11 @@
     "try_again": "Tentar novamente"
   },
   "recompilation_settings": {
+    "label_gyro_sensitivity": "Sensibilidade do giroscópio",
+    "label_mouse_sensitivity": "Sensibilidade da mira com mouse",
+    "label_joystick_deadzone": "Zona morta do analógico",
+    "label_debug_menu_warp_time": "Menu de debug (teleporte e hora do dia)",
+    "option_msaa_8x_compatible_gpu": "MSAA 8x (exige GPU compatível)",
     "label_hd_textures": "Texturas HD",
     "label_texture_filter_strength": "Intensidade do filtro de textura",
     "label_high_res_dither": "Dither em alta resolução",

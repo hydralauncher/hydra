@@ -5255,6 +5255,10 @@
           {
             "value": "MSAA4X",
             "label": "MSAA 4x"
+          },
+          {
+            "value": "MSAA8X",
+            "label": "@msaa_8x_compatible_gpu"
           }
         ]
       },
@@ -5625,6 +5629,217 @@
             "label": "100%"
           }
         ]
+      },
+      {
+        "id": "background_input",
+        "group": "game",
+        "label": "background_pad_input",
+        "type": "toggle",
+        "target": {
+          "file": "general",
+          "key": [
+            "background_input_mode"
+          ]
+        },
+        "default": "On",
+        "on": "On",
+        "off": "Off"
+      },
+      {
+        "id": "gyro_sensitivity",
+        "group": "game",
+        "label": "gyro_sensitivity",
+        "type": "choice",
+        "target": {
+          "file": "general",
+          "key": [
+            "gyro_sensitivity"
+          ]
+        },
+        "default": 50,
+        "options": [
+          {
+            "value": 0,
+            "label": "0%"
+          },
+          {
+            "value": 10,
+            "label": "10%"
+          },
+          {
+            "value": 20,
+            "label": "20%"
+          },
+          {
+            "value": 30,
+            "label": "30%"
+          },
+          {
+            "value": 40,
+            "label": "40%"
+          },
+          {
+            "value": 50,
+            "label": "50%"
+          },
+          {
+            "value": 60,
+            "label": "60%"
+          },
+          {
+            "value": 70,
+            "label": "70%"
+          },
+          {
+            "value": 80,
+            "label": "80%"
+          },
+          {
+            "value": 90,
+            "label": "90%"
+          },
+          {
+            "value": 100,
+            "label": "100%"
+          }
+        ]
+      },
+      {
+        "id": "mouse_sensitivity",
+        "group": "game",
+        "label": "mouse_sensitivity",
+        "type": "choice",
+        "target": {
+          "file": "general",
+          "key": [
+            "mouse_sensitivity"
+          ]
+        },
+        "default": 0,
+        "options": [
+          {
+            "value": 0,
+            "label": "@off"
+          },
+          {
+            "value": 10,
+            "label": "10%"
+          },
+          {
+            "value": 20,
+            "label": "20%"
+          },
+          {
+            "value": 30,
+            "label": "30%"
+          },
+          {
+            "value": 40,
+            "label": "40%"
+          },
+          {
+            "value": 50,
+            "label": "50%"
+          },
+          {
+            "value": 60,
+            "label": "60%"
+          },
+          {
+            "value": 70,
+            "label": "70%"
+          },
+          {
+            "value": 80,
+            "label": "80%"
+          },
+          {
+            "value": 90,
+            "label": "90%"
+          },
+          {
+            "value": 100,
+            "label": "100%"
+          }
+        ]
+      },
+      {
+        "id": "joystick_deadzone",
+        "group": "game",
+        "label": "joystick_deadzone",
+        "type": "choice",
+        "target": {
+          "file": "general",
+          "key": [
+            "joystick_deadzone"
+          ]
+        },
+        "default": 5,
+        "options": [
+          {
+            "value": 0,
+            "label": "0%"
+          },
+          {
+            "value": 5,
+            "label": "5%"
+          },
+          {
+            "value": 10,
+            "label": "10%"
+          },
+          {
+            "value": 20,
+            "label": "20%"
+          },
+          {
+            "value": 30,
+            "label": "30%"
+          },
+          {
+            "value": 40,
+            "label": "40%"
+          },
+          {
+            "value": 50,
+            "label": "50%"
+          },
+          {
+            "value": 60,
+            "label": "60%"
+          },
+          {
+            "value": 70,
+            "label": "70%"
+          },
+          {
+            "value": 80,
+            "label": "80%"
+          },
+          {
+            "value": 90,
+            "label": "90%"
+          },
+          {
+            "value": 100,
+            "label": "100%"
+          }
+        ]
+      },
+      {
+        "id": "debug_mode",
+        "group": "game",
+        "label": "debug_menu_warp_time",
+        "type": "toggle",
+        "target": {
+          "file": "general",
+          "key": [
+            "debug_mode"
+          ]
+        },
+        "default": false,
+        "on": true,
+        "off": false
       }
     ]
   },
