@@ -10,8 +10,9 @@
 //! the current user, so no UAC prompt shows. The automatic install runs once
 //! per app version, so a PC that blocks it doesn't download it at every
 //! start; a page the user opens while the runtime is still missing tries
-//! again. A page opened during an install waits for it ([`when_ready`]) and
-//! opens once it's done: the runtime works without a restart.
+//! again. A page the user opens during an install waits for it
+//! ([`when_ready`]) and opens once it's done: the runtime works without a
+//! restart.
 //!
 //! `HYDRA_DEV_WEBVIEW2_MISSING=1` acts as if the runtime were missing until
 //! an install succeeds, and runs the install even in a test run (the
@@ -43,6 +44,10 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const STARTUP_DELAY: Duration = Duration::from_secs(5);
 /// How long the "installing" toast stays.
 const INSTALLING_TOAST_MS: u64 = 8000;
+/// How often the bootstrapper is checked for its exit.
+const EXIT_POLL: Duration = Duration::from_millis(500);
+/// How often a finished install checks that the UI thread is up.
+const UI_POLL: Duration = Duration::from_millis(200);
 
 /// The error a webview gets while the runtime is missing.
 pub const MISSING: &str = "the WebView2 runtime is missing";
@@ -65,10 +70,9 @@ static ATTEMPTED: AtomicBool = AtomicBool::new(false);
 /// there).
 type Then = Box<dyn FnOnce(bool, &mut App)>;
 
-/// A page waiting for the install.
+/// A page the user opened, waiting for the install.
 struct Waiter {
     key: Option<&'static str>,
-    user: bool,
     then: Then,
 }
 
@@ -127,21 +131,22 @@ pub fn start() {
 /// Runs `then` once a webview can be built: now when the runtime is there,
 /// else after an install. `user`: the user opened the page, so a missing
 /// runtime is installed now, with a toast while it runs and a dialog if it
-/// fails; a page in the background gets `false` at once unless an install
-/// is already running. A later call with the same `key` replaces a waiting
-/// one (several presses open one window).
+/// fails. A page in the background never waits (its caller has a deadline
+/// of its own): it gets `false` while the runtime is missing. A later call
+/// with the same `key` replaces a waiting one (several presses open one
+/// window).
 pub fn when_ready(
     key: Option<&'static str>,
     user: bool,
     cx: &mut App,
     then: impl FnOnce(bool, &mut App) + 'static,
 ) {
+    if !user {
+        return then(installed(), cx);
+    }
     let running = installing();
     if !running && installed() {
         return then(true, cx);
-    }
-    if !running && !user {
-        return then(false, cx);
     }
     WAITING.with(|w| {
         let mut w = w.borrow_mut();
@@ -150,13 +155,10 @@ pub fn when_ready(
         }
         w.push(Waiter {
             key,
-            user,
             then: Box::new(then),
         });
     });
-    if user {
-        show_installing(cx);
-    }
+    show_installing(cx);
     if !running {
         begin(RuntimeInstallTrigger::User);
     }
@@ -210,7 +212,7 @@ fn begin(trigger: RuntimeInstallTrigger) {
             }
             // the waiting pages are on the UI thread, up once the app runs
             while !crate::ui_thread::ready() {
-                std::thread::sleep(Duration::from_millis(200));
+                std::thread::sleep(UI_POLL);
             }
             let ok = result.is_ok();
             crate::ui_thread::invoke(move |cx| finished(ok, cx));
@@ -230,8 +232,8 @@ fn finished(ok: bool, cx: &mut App) {
         *running = false;
     }
     let waiters = WAITING.with(|w| std::mem::take(&mut *w.borrow_mut()));
-    if waiters.iter().any(|waiter| waiter.user) {
-        toast::close_titled(&tr("app.webview2_installing"), cx);
+    if !waiters.is_empty() {
+        close_installing(cx);
         if !ok {
             show_failed(cx);
         }
@@ -352,7 +354,7 @@ fn run_checked(path: &Path) -> Result<(), Failure> {
                 let _ = child.kill();
                 return Err(Failure::Timeout);
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(500)),
+            Ok(None) => std::thread::sleep(EXIT_POLL),
             Err(error) => {
                 log::warn!("WebView2: waiting for the bootstrapper: {error}");
                 return Err(Failure::Launch);
@@ -384,6 +386,15 @@ fn show_installing(cx: &mut App) {
         INSTALLING_TOAST_MS,
         cx,
     );
+}
+
+/// The "installing" toast goes once the install ends.
+fn close_installing(cx: &mut App) {
+    let title = tr("app.webview2_installing");
+    if crate::big_picture::root().is_some() {
+        crate::big_picture::components::toast::close_titled(title.to_string(), cx);
+    }
+    toast::close_titled(&title, cx);
 }
 
 /// The install failed: Download opens Microsoft's installer in the browser.
