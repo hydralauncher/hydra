@@ -330,8 +330,13 @@ fn feedback_button(route: String) -> impl IntoElement {
                 .text_color(hex(theme::MUTED)),
         )
         .on_click(move |_, window, cx| {
+            let skipped = crate::services::rendering::skipped_legacy_gpu();
             let gpu = window.gpu_specs().map(|gpu| {
-                if gpu.driver_name.is_empty() {
+                // on the CPU because the GPU is on AMD's legacy driver: the
+                // report names the GPU, not WARP
+                if let Some(skipped) = skipped {
+                    format!("{skipped} (software rendering, AMD legacy driver)")
+                } else if gpu.driver_name.is_empty() {
                     gpu.device_name
                 } else {
                     format!(
