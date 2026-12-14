@@ -255,6 +255,7 @@ impl RecompilationPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let key = item.key.clone();
+        let square = mods::square_pictures(&self.slug());
         let id = |part: &str| SharedString::from(format!("recomp-manage-{part}-{key}"));
         let mut meta: Vec<String> = Vec::new();
         if let Some(version) = &item.version {
@@ -316,7 +317,7 @@ impl RecompilationPage {
             .child(
                 div()
                     .relative()
-                    .w(px(64.))
+                    .w(px(if square { 36. } else { 64. }))
                     .h(px(36.))
                     .flex_none()
                     .rounded(px(4.))
@@ -326,7 +327,7 @@ impl RecompilationPage {
                     .items_center()
                     .justify_center()
                     .map(|d| match thumb {
-                        Some(image) => d.child(super::mods::picture(image)),
+                        Some(image) => d.child(super::mods::picture(image, gpui::ObjectFit::Cover)),
                         None => d.child(
                             svg()
                                 .path(icon("bp-puzzle-piece"))

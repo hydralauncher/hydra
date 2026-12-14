@@ -65,28 +65,12 @@ fn relative(ts: Option<i64>) -> Option<String> {
     .filter(|s| !s.is_empty())
 }
 
-pub(super) fn picture(image: Arc<RenderImage>) -> AnyElement {
-    let size = image.size(0);
-    let ratio = size.width.0 as f32 / size.height.0.max(1) as f32;
-    let cover = img(image.clone())
+pub(super) fn picture(image: Arc<RenderImage>, fit: gpui::ObjectFit) -> AnyElement {
+    img(image)
         .absolute()
         .inset_0()
         .size_full()
-        .object_fit(gpui::ObjectFit::Cover);
-    if (1.6..=1.95).contains(&ratio) {
-        return cover.into_any_element();
-    }
-    div()
-        .absolute()
-        .inset_0()
-        .child(cover.opacity(0.2))
-        .child(
-            img(image)
-                .absolute()
-                .inset_0()
-                .size_full()
-                .object_fit(gpui::ObjectFit::Contain),
-        )
+        .object_fit(fit)
         .into_any_element()
 }
 
@@ -823,6 +807,7 @@ impl RecompilationPage {
             .and_then(|url| self.request_mod_image(&url, cx));
         let stats = stats(item, None, theme::SMALL_SIZE, 14.);
         let action = self.mod_action(item, id.clone(), false, cx);
+        let square = mods::square_pictures(&self.slug());
         div()
             .id(id)
             .flex()
@@ -840,12 +825,12 @@ impl RecompilationPage {
             .child(
                 div()
                     .relative()
-                    .w(px(208.))
+                    .w(px(if square { 118. } else { 208. }))
                     .min_h(px(117.))
                     .flex_none()
                     .bg(hex(theme::DARK_BACKGROUND))
                     .overflow_hidden()
-                    .children(thumb.map(picture)),
+                    .children(thumb.map(|image| picture(image, gpui::ObjectFit::Cover))),
             )
             .child(
                 div()
@@ -1014,7 +999,7 @@ impl RecompilationPage {
         query: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let label = if query.is_empty() {
+        let text = if query.is_empty() {
             let key = match self.mods.status {
                 "installed" => "summary_installed",
                 "updates" => "summary_updates",
@@ -1028,6 +1013,22 @@ impl RecompilationPage {
                 &[("query", query.into())],
             )
         };
+        let strong = gpui::HighlightStyle {
+            color: Some(theme::hsla(hex(theme::MUTED))),
+            font_weight: Some(gpui::FontWeight::SEMIBOLD),
+            ..Default::default()
+        };
+        let mut runs = Vec::new();
+        let number = total.to_string();
+        if let Some(at) = text.find(&number) {
+            runs.push((at..at + number.len(), strong));
+        }
+        if !query.is_empty()
+            && let Some(at) = text.rfind(query)
+            && runs.iter().all(|(r, _)| r.end <= at)
+        {
+            runs.push((at..at + query.len(), strong));
+        }
         let mut installed = 0;
         let mut updates = 0;
         for item in &self.mods.catalog {
@@ -1040,60 +1041,49 @@ impl RecompilationPage {
                 ModState::Available => {}
             }
         }
-        let current = self.mods.status;
-        let tabs = [
-            ("", "tab_all", 0),
-            ("installed", "tab_installed", installed),
-            ("updates", "tab_updates", updates),
+        let badge = |count: usize, warn: bool| {
+            div()
+                .h(px(18.))
+                .min_w(px(18.))
+                .px(px(5.))
+                .rounded(px(9.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(theme::TINY_SIZE))
+                .font_weight(gpui::FontWeight::BOLD)
+                .map(|d| {
+                    if warn {
+                        d.bg(theme::with_alpha(hex(theme::WARNING), 0.2))
+                            .text_color(hex(theme::WARNING))
+                    } else {
+                        d.bg(white(0.15)).text_color(white(0.9))
+                    }
+                })
+                .child(count.to_string())
+        };
+        let options = [
+            ("all", "tab_all", 0, false),
+            ("installed", "tab_installed", installed, false),
+            ("updates", "tab_updates", updates, true),
         ]
         .into_iter()
-        .map(|(id, key, count)| {
-            let active = current == id;
-            div()
-                .id(SharedString::from(format!("recomp-mods-status-{key}")))
-                .h(px(28.))
-                .px(px(10.))
-                .rounded(px(6.))
+        .map(|(id, key, count, warn)| {
+            let content = div()
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .text_size(px(theme::HINT_SIZE))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .cursor_pointer()
-                .when(active, |d| d.bg(white(0.1)).text_color(hex(theme::MUTED)))
-                .when(!active, |d| {
-                    d.text_color(hex(theme::SUBTLE))
-                        .hover(|s| s.text_color(hex(theme::BODY)))
-                })
-                .on_click(cx.listener(move |page, _, _, cx| {
-                    page.mods.status = id;
-                    page.mods.limit = PAGE;
-                    cx.notify();
-                }))
                 .child(mt(key))
-                .when(count > 0, |d| {
-                    d.child(
-                        div()
-                            .h(px(16.))
-                            .min_w(px(16.))
-                            .px(px(4.))
-                            .rounded(px(8.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(px(theme::TINY_SIZE))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .when(id == "updates", |d| {
-                                d.bg(theme::with_alpha(hex(theme::WARNING), 0.2))
-                                    .text_color(hex(theme::WARNING))
-                            })
-                            .when(id != "updates", |d| {
-                                d.bg(white(0.15)).text_color(white(0.9))
-                            })
-                            .child(count.to_string()),
-                    )
-                })
-        });
+                .when(count > 0, |d| d.child(badge(count, warn)))
+                .into_any_element();
+            (SharedString::from(id), content)
+        })
+        .collect();
+        let current = if self.mods.status.is_empty() {
+            "all"
+        } else {
+            self.mods.status
+        };
         div()
             .mt(px(8.))
             .mb(px(4.))
@@ -1105,21 +1095,28 @@ impl RecompilationPage {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(theme::HINT_SIZE))
+                    .text_size(px(theme::BODY_SIZE))
                     .text_color(hex(theme::SUBTLE))
-                    .child(label),
+                    .child(gpui::StyledText::new(text).with_highlights(runs)),
             )
             .child(
                 div()
                     .flex_none()
-                    .flex()
-                    .gap(px(2.))
-                    .p(px(2.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(white(0.05))
-                    .bg(white(0.04))
-                    .children(tabs),
+                    .child(crate::components::segmented::segmented(
+                        "recomp-mods-status",
+                        options,
+                        current,
+                        |page: &mut Self, value, cx| {
+                            page.mods.status = match value {
+                                "installed" => "installed",
+                                "updates" => "updates",
+                                _ => "",
+                            };
+                            page.mods.limit = PAGE;
+                            cx.notify();
+                        },
+                        cx,
+                    )),
             )
             .into_any_element()
     }
@@ -1167,7 +1164,7 @@ impl RecompilationPage {
                     .h(px(height))
                     .bg(hex(theme::DARK_BACKGROUND))
                     .overflow_hidden()
-                    .children(picture.map(self::picture)),
+                    .children(picture.map(|image| self::picture(image, gpui::ObjectFit::Contain))),
             );
         }
         let arrows = count > 1;
