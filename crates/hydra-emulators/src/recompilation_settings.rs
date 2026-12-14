@@ -50,6 +50,23 @@ struct OptionSpec {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+struct SliderSpec {
+    min: f64,
+    max: f64,
+    step: f64,
+    #[serde(default = "unit_factor")]
+    factor: f64,
+    #[serde(default)]
+    integer: bool,
+    #[serde(default)]
+    unit: String,
+}
+
+fn unit_factor() -> f64 {
+    1.0
+}
+
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SettingSpec {
     id: String,
@@ -71,6 +88,8 @@ struct SettingSpec {
     on_args: Option<Vec<String>>,
     #[serde(default)]
     off_args: Option<Vec<String>>,
+    #[serde(default)]
+    slider: Option<SliderSpec>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -172,6 +191,50 @@ pub struct ChoiceOption {
 pub enum Control {
     Choice(Vec<ChoiceOption>),
     Toggle,
+    Slider {
+        min: f64,
+        max: f64,
+        step: f64,
+        unit: String,
+    },
+}
+
+fn slider_display(slider: &SliderSpec, stored: &Value) -> Option<f64> {
+    let number = match stored {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    }?;
+    let display = number / slider.factor;
+    if !display.is_finite() {
+        return None;
+    }
+    if slider.step > 0.0 {
+        let snapped = slider.min + ((display - slider.min) / slider.step).round() * slider.step;
+        let tolerance = if slider.integer { 0.5 } else { 1e-6 };
+        if (snapped * slider.factor - number).abs() <= tolerance + 1e-9 {
+            return Some(snapped);
+        }
+    }
+    Some((display * 1000.0).round() / 1000.0)
+}
+
+fn slider_key(display: f64) -> String {
+    value_key(&json!(display))
+}
+
+fn slider_stored(slider: &SliderSpec, key: &str) -> Option<Value> {
+    let display = key
+        .trim()
+        .parse::<f64>()
+        .ok()?
+        .clamp(slider.min, slider.max);
+    let stored = display * slider.factor;
+    if slider.integer {
+        Some(json!(stored.round() as i64))
+    } else {
+        Some(json!((stored * 1_000_000.0).round() / 1_000_000.0))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -523,7 +586,26 @@ fn entry_for(
         _ => store.get(&setting.id).cloned(),
     };
     let is_toggle = setting.kind == "toggle";
-    let (control, value, default) = if is_toggle {
+    let (control, value, default) = if let Some(slider) = &setting.slider {
+        let default = slider_display(slider, &default_value(setting))
+            .map(slider_key)
+            .unwrap_or_default();
+        let value = current
+            .as_ref()
+            .and_then(|v| slider_display(slider, v))
+            .map(slider_key)
+            .unwrap_or_else(|| default.clone());
+        (
+            Control::Slider {
+                min: slider.min,
+                max: slider.max,
+                step: slider.step,
+                unit: slider.unit.clone(),
+            },
+            value,
+            default,
+        )
+    } else if is_toggle {
         let default = toggle_key(setting, &default_value(setting)).unwrap_or(TOGGLE_OFF);
         let value = current
             .as_ref()
@@ -579,6 +661,9 @@ pub fn load(slug: &str, install: &Path) -> Vec<Entry> {
 }
 
 fn chosen_value(setting: &SettingSpec, key: &str) -> Option<Value> {
+    if let Some(slider) = &setting.slider {
+        return slider_stored(slider, key);
+    }
     if setting.kind == "toggle" {
         return match key {
             TOGGLE_ON => setting.on.clone(),
@@ -705,7 +790,9 @@ pub fn apply_launch(slug: &str, install: &Path, launch: &mut Launch) {
                 launch.env.insert(env.clone(), plain_text(value));
             }
             Target::Args { args } => {
-                let explicit = if setting.kind == "toggle" {
+                let explicit = if setting.slider.is_some() {
+                    None
+                } else if setting.kind == "toggle" {
                     match toggle_key(setting, value) {
                         Some(TOGGLE_ON) => setting.on_args.clone(),
                         Some(_) => setting.off_args.clone(),

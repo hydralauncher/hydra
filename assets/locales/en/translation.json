@@ -3910,6 +3910,14 @@
     "settings_saved": "Settings saved",
     "settings_save_failed": "Couldn't save the settings",
     "settings_running": "Close the game to change its settings: it rewrites them when it quits.",
+    "settings_search": "Search settings",
+    "settings_filter_all": "All",
+    "settings_filter_changed": "Unsaved changes",
+    "settings_filter_custom": "Not default",
+    "settings_sort_game": "Game order",
+    "settings_sort_az": "A–Z",
+    "settings_sort_za": "Z–A",
+    "settings_no_results": "No settings found.",
     "settings_empty": "This game has no settings Hydra can change."
   },
   "app_shell": {
