@@ -1,0 +1,538 @@
+use std::collections::{BTreeMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
+
+use gpui::{
+    AnyElement, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
+    MotionDurationExt, ParentElement, Render, ScrollWheelEvent, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, millis, prelude::*, px, svg,
+};
+use hydra_emulators::recompilation_settings::{self as settings, Control, Entry};
+
+use super::{RecompilationPage, t, tw};
+use crate::app::tr;
+use crate::assets::icon;
+use crate::components::ScrollArea;
+use crate::components::button::{ButtonTheme, button};
+use crate::components::checkbox::check_box;
+use crate::components::modal::{ModalAnim, ModalSpec, modal_frame_box};
+use crate::components::select::{Select, SelectLook, SelectOption};
+use crate::components::toast;
+use crate::theme::{self, ease, hex, white};
+use crate::ui_thread;
+
+const GROUPS: [&str; 4] = ["display", "graphics", "audio", "game"];
+
+fn interned(text: String) -> &'static str {
+    static IDS: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let mut ids = IDS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = ids.get(text.as_str()) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(text.into_boxed_str());
+    ids.insert(leaked);
+    leaked
+}
+
+fn label_text(key: &str) -> SharedString {
+    tr(&format!("recompilation_settings.label_{key}"))
+}
+
+fn option_text(label: &str) -> SharedString {
+    match label.strip_prefix('@') {
+        Some(key) => tr(&format!("recompilation_settings.option_{key}")),
+        None => SharedString::from(label.to_string()),
+    }
+}
+
+pub(super) struct SettingSelect {
+    select: Select,
+    id: &'static str,
+    options: Vec<SelectOption>,
+    value: SharedString,
+    disabled: bool,
+}
+
+impl EventEmitter<SharedString> for SettingSelect {}
+
+impl Render for SettingSelect {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().flex_none().child(self.select.render_with(
+            self.id,
+            &self.options,
+            &self.value,
+            false,
+            SelectLook {
+                fit_content: true,
+                disabled: self.disabled,
+            },
+            window,
+            cx,
+            |s| &mut s.select,
+            |s, value, _, cx| {
+                s.value = value.clone();
+                cx.emit(value);
+                cx.notify();
+            },
+        ))
+    }
+}
+
+pub(super) struct SettingsModal {
+    anim: ModalAnim,
+    title: SharedString,
+    slug: String,
+    install: PathBuf,
+    entries: Vec<Entry>,
+    values: BTreeMap<String, String>,
+    original: BTreeMap<String, String>,
+    selects: BTreeMap<String, Entity<SettingSelect>>,
+    _subscriptions: Vec<Subscription>,
+    saving: bool,
+    group: String,
+    scroll: ScrollArea,
+}
+
+impl RecompilationPage {
+    pub(super) fn open_settings(&mut self, cx: &mut Context<Self>) {
+        let (Some(r), Some(install)) = (self.current.clone(), self.state.install_path.clone())
+        else {
+            return;
+        };
+        let install = PathBuf::from(install);
+        let slug = r.slug.clone();
+        let title = tw("settings_title", &[("name", self.detail("/name").into())]);
+        let weak = cx.entity().downgrade();
+        let worker_install = install.clone();
+        let worker_slug = slug.clone();
+        ui_thread::spawn(
+            "recompilation-settings-load",
+            move || settings::load(&worker_slug, &worker_install),
+            move |entries, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.current.as_ref().map(|c| c.slug.as_str()) != Some(slug.as_str()) {
+                        return;
+                    }
+                    page.show_settings(title, slug, install, entries, cx);
+                });
+            },
+        );
+    }
+
+    fn show_settings(
+        &mut self,
+        title: SharedString,
+        slug: String,
+        install: PathBuf,
+        entries: Vec<Entry>,
+        cx: &mut Context<Self>,
+    ) {
+        let values: BTreeMap<String, String> = entries
+            .iter()
+            .map(|e| (e.id.clone(), e.value.clone()))
+            .collect();
+        let mut selects = BTreeMap::new();
+        let mut subscriptions = Vec::new();
+        for entry in &entries {
+            let Control::Choice(options) = &entry.control else {
+                continue;
+            };
+            let options: Vec<SelectOption> = options
+                .iter()
+                .map(|o| SelectOption::new(o.key.clone(), option_text(&o.label)))
+                .collect();
+            let select_id = interned(format!("recomp-setting-{slug}-{}", entry.id));
+            let value = SharedString::from(entry.value.clone());
+            let entity = cx.new(|_| SettingSelect {
+                select: Select::default(),
+                id: select_id,
+                options,
+                value,
+                disabled: false,
+            });
+            let id = entry.id.clone();
+            subscriptions.push(
+                cx.subscribe(&entity, move |page, _, value: &SharedString, cx| {
+                    page.set_setting(&id, value.to_string(), cx);
+                }),
+            );
+            selects.insert(entry.id.clone(), entity);
+        }
+        let groups = modal_groups(&entries);
+        let dev_group = std::env::var("HYDRA_DEV_RECOMP_SETTINGS")
+            .ok()
+            .filter(|g| groups.contains(g));
+        let group = dev_group
+            .or_else(|| groups.into_iter().next())
+            .unwrap_or_default();
+        self.settings = Some(SettingsModal {
+            anim: ModalAnim::opening(),
+            title,
+            slug,
+            install,
+            entries,
+            original: values.clone(),
+            values,
+            selects,
+            _subscriptions: subscriptions,
+            saving: false,
+            group,
+            scroll: ScrollArea::new(),
+        });
+        cx.notify();
+    }
+
+    fn set_setting(&mut self, id: &str, value: String, cx: &mut Context<Self>) {
+        if let Some(modal) = self.settings.as_mut() {
+            modal.values.insert(id.to_string(), value);
+        }
+        cx.notify();
+    }
+
+    fn toggle_setting(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(modal) = self.settings.as_mut() else {
+            return;
+        };
+        let next = if modal.values.get(id).map(String::as_str) == Some(settings::TOGGLE_ON) {
+            settings::TOGGLE_OFF
+        } else {
+            settings::TOGGLE_ON
+        };
+        modal.values.insert(id.to_string(), next.to_string());
+        cx.notify();
+    }
+
+    fn reset_settings(&mut self, cx: &mut Context<Self>) {
+        let Some(modal) = self.settings.as_mut() else {
+            return;
+        };
+        for entry in &modal.entries {
+            modal.values.insert(entry.id.clone(), entry.default.clone());
+            if let Some(select) = modal.selects.get(&entry.id) {
+                let value = SharedString::from(entry.default.clone());
+                select.update(cx, |s, cx| {
+                    s.value = value;
+                    cx.notify();
+                });
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn close_settings(&mut self, cx: &mut Context<Self>) {
+        if let Some(modal) = self.settings.as_mut() {
+            modal.anim.close();
+        }
+        cx.notify();
+    }
+
+    fn save_settings(&mut self, cx: &mut Context<Self>) {
+        let Some(modal) = self.settings.as_mut() else {
+            return;
+        };
+        let changes: BTreeMap<String, String> = modal
+            .values
+            .iter()
+            .filter(|(id, value)| modal.original.get(*id) != Some(*value))
+            .map(|(id, value)| (id.clone(), value.clone()))
+            .collect();
+        if changes.is_empty() {
+            self.close_settings(cx);
+            return;
+        }
+        modal.saving = true;
+        let slug = modal.slug.clone();
+        let install = modal.install.clone();
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-settings-save",
+            move || settings::save(&slug, &install, &changes),
+            move |result, cx| {
+                let saved = result.is_ok();
+                match result {
+                    Ok(()) => toast::success(t("settings_saved"), cx),
+                    Err(_) => toast::error(t("settings_save_failed"), cx),
+                }
+                let _ = weak.update(cx, |page, cx| {
+                    if let Some(modal) = page.settings.as_mut() {
+                        modal.saving = false;
+                        if saved {
+                            modal.original = modal.values.clone();
+                        }
+                    }
+                    page.close_settings(cx);
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn render_setting_row(&self, entry: &Entry, cx: &mut Context<Self>) -> AnyElement {
+        let modal = self.settings.as_ref().expect("settings modal");
+        let control = match &entry.control {
+            Control::Choice(_) => modal
+                .selects
+                .get(&entry.id)
+                .map(|s| s.clone().into_any_element())
+                .unwrap_or_else(|| div().into_any_element()),
+            Control::Toggle => {
+                let checked =
+                    modal.values.get(&entry.id).map(String::as_str) == Some(settings::TOGGLE_ON);
+                let id = entry.id.clone();
+                let group = SharedString::from(format!("recomp-setting-toggle-{}", entry.id));
+                div()
+                    .id(SharedString::from(format!("recomp-setting-{}", entry.id)))
+                    .group(group.clone())
+                    .flex_none()
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |page, _, _, cx| page.toggle_setting(&id, cx)))
+                    .child(check_box(checked, false, group))
+                    .into_any_element()
+            }
+        };
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .min_h(px(48.))
+            .py(px(4.))
+            .border_b_1()
+            .border_color(white(0.05))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(theme::BODY_SIZE))
+                    .text_color(hex(theme::MUTED))
+                    .child(label_text(&entry.label)),
+            )
+            .child(control)
+            .into_any_element()
+    }
+
+    pub(super) fn render_settings_modal(
+        &mut self,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if self.settings.as_ref()?.anim.done(now) {
+            self.settings = None;
+            return None;
+        }
+        let running = self.running;
+        let modal = self.settings.as_ref()?;
+        let saving = modal.saving;
+        let changed = modal.values != modal.original;
+        let empty = modal.entries.is_empty();
+        let groups = modal_groups(&modal.entries);
+        let active = modal.group.clone();
+        let entries: Vec<Entry> = modal
+            .entries
+            .iter()
+            .filter(|e| e.group == active)
+            .cloned()
+            .collect();
+        let sidebar = div()
+            .w(px(210.))
+            .flex_none()
+            .h_full()
+            .bg(hex(theme::DARK_BACKGROUND))
+            .border_r_1()
+            .border_color(theme::border())
+            .p(px(16.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(groups.into_iter().map(|group| {
+                let is_active = group == active;
+                let target = group.clone();
+                div()
+                    .id(SharedString::from(format!("recomp-settings-tab-{group}")))
+                    .h(px(14. * 1.2 + 24.))
+                    .px(px(12.))
+                    .rounded(px(4.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .bg(if is_active { white(0.1) } else { white(0.0) })
+                    .transitions(|t| t.bg(millis(100).with_easing(ease)))
+                    .hover(|st| st.bg(white(0.15)))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |page, _, _, cx| {
+                        if let Some(modal) = page.settings.as_mut() {
+                            modal.group = target.clone();
+                            modal.scroll.reset();
+                        }
+                        cx.notify();
+                    }))
+                    .child(
+                        svg()
+                            .path(icon(group_icon(&group)))
+                            .size(px(16.))
+                            .text_color(theme::with_alpha(hex(theme::MUTED), 0.9)),
+                    )
+                    .child(
+                        div()
+                            .text_color(hex(theme::MUTED))
+                            .child(tr(&format!("recompilation_settings.group_{group}"))),
+                    )
+            }));
+        let rows: Vec<AnyElement> = entries
+            .iter()
+            .map(|e| self.render_setting_row(e, cx))
+            .collect();
+        let content = div()
+            .p(px(20.))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .h(px(28.))
+                    .mb(px(8.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(21.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(hex(theme::BODY))
+                    .child(if empty {
+                        SharedString::default()
+                    } else {
+                        tr(&format!("recompilation_settings.group_{active}"))
+                    }),
+            )
+            .when(empty, |d| {
+                d.child(
+                    div()
+                        .text_color(hex(theme::SUBTLE))
+                        .child(t("settings_empty")),
+                )
+            })
+            .children(rows);
+        let modal = self.settings.as_mut()?;
+        let scrolled = modal.scroll.render(now, window, content);
+        let panel = div()
+            .id("recomp-settings-panel")
+            .flex_1()
+            .min_h_0()
+            .on_scroll_wheel(cx.listener(|page, ev: &ScrollWheelEvent, _, cx| {
+                if let Some(modal) = page.settings.as_mut()
+                    && modal.scroll.wheel(ev)
+                {
+                    cx.notify();
+                }
+                cx.stop_propagation();
+            }))
+            .child(scrolled);
+        let notice = running.then(|| {
+            div()
+                .mx(px(20.))
+                .mb(px(12.))
+                .px(px(12.))
+                .py(px(8.))
+                .rounded(px(8.))
+                .bg(white(0.06))
+                .text_size(px(theme::SMALL_SIZE))
+                .text_color(hex(theme::MUTED))
+                .child(t("settings_running"))
+        });
+        let footer = div()
+            .flex_none()
+            .px(px(20.))
+            .py(px(16.))
+            .border_t_1()
+            .border_color(theme::border())
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .child(
+                button("recomp-settings-reset", ButtonTheme::Outline)
+                    .label(t("settings_reset"))
+                    .disabled(empty || saving)
+                    .on_click(cx.listener(|page, _, _, cx| page.reset_settings(cx))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(
+                        button("recomp-settings-cancel", ButtonTheme::Outline)
+                            .label(t("cancel"))
+                            .on_click(cx.listener(|page, _, _, cx| page.close_settings(cx))),
+                    )
+                    .child(
+                        button("recomp-settings-save", ButtonTheme::Primary)
+                            .label(t("settings_save"))
+                            .disabled(!changed || running || saving)
+                            .on_click(cx.listener(|page, _, _, cx| page.save_settings(cx))),
+                    ),
+            );
+        let body = div().size_full().flex().child(sidebar).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .flex_col()
+                .child(panel)
+                .children(notice)
+                .child(footer),
+        );
+        let viewport = window.viewport_size();
+        let height = (f32::from(viewport.height) - 80.0).clamp(360.0, 640.0);
+        let modal = self.settings.as_ref()?;
+        let weak = cx.entity().downgrade();
+        let frame = modal_frame_box(
+            "recompilation-settings",
+            ModalSpec {
+                title: modal.title.clone(),
+                description: Some(t("settings_description")),
+                large: true,
+                no_padding: true,
+                count: None,
+            },
+            800.0,
+            height,
+            &modal.anim,
+            now,
+            body.into_any_element(),
+            move |_, cx| {
+                let _ = weak.update(cx, |page, cx| page.close_settings(cx));
+            },
+        );
+        Some(crate::overlay::window_layer(
+            window,
+            crate::overlay::priority::MODAL,
+            frame,
+        ))
+    }
+}
+
+fn modal_groups(entries: &[Entry]) -> Vec<String> {
+    let mut groups: Vec<String> = GROUPS
+        .iter()
+        .filter(|g| entries.iter().any(|e| e.group == **g))
+        .map(|g| g.to_string())
+        .collect();
+    for entry in entries {
+        if !groups.contains(&entry.group) {
+            groups.push(entry.group.clone());
+        }
+    }
+    groups
+}
+
+fn group_icon(group: &str) -> &'static str {
+    match group {
+        "display" => "ph-monitor",
+        "graphics" => "image",
+        "audio" => "speaker-high",
+        _ => "gamepad-2",
+    }
+}

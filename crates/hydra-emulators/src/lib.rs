@@ -49,6 +49,7 @@ pub mod ra_sync;
 pub mod realtime_unlocks;
 pub mod recompilation;
 pub mod recompilation_port_settings;
+pub mod recompilation_settings;
 pub mod recompilation_trophies;
 pub mod recompilation_trophy_reset;
 pub mod recompilation_trophy_watcher;
