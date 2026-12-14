@@ -139,6 +139,7 @@ pub fn warning(title: impl Into<SharedString>, cx: &mut App) {
 }
 
 /// Closes the shown toast early if it has this title (what it said is over).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn close_titled(title: &str, cx: &mut App) {
     let Some(entity) = entity(cx) else {
         return;

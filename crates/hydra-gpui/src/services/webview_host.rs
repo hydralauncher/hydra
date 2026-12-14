@@ -146,19 +146,21 @@ pub fn create(
     done: impl FnOnce(Result<Host, String>, &mut App) + 'static,
 ) {
     #[cfg(windows)]
-    // one waiting window per page: a second press replaces the first
-    let key = (!spec.hidden).then_some(spec.surface);
-    super::webview_runtime::when_ready(key, !spec.hidden, cx, move |ready, cx| {
-        if ready {
-            windows::create(spec, configure, cx, done);
-        } else {
-            let _ = super::webview_runtime::report_failure(
-                spec.surface,
-                super::webview_runtime::MISSING,
-            );
-            done(Err(super::webview_runtime::MISSING.into()), cx);
-        }
-    });
+    {
+        // one waiting window per page: a second press replaces the first
+        let key = (!spec.hidden).then_some(spec.surface);
+        super::webview_runtime::when_ready(key, !spec.hidden, cx, move |ready, cx| {
+            if ready {
+                windows::create(spec, configure, cx, done);
+            } else {
+                let _ = super::webview_runtime::report_failure(
+                    spec.surface,
+                    super::webview_runtime::MISSING,
+                );
+                done(Err(super::webview_runtime::MISSING.into()), cx);
+            }
+        });
+    }
     #[cfg(target_os = "macos")]
     windows::create(spec, configure, cx, done);
     #[cfg(target_os = "linux")]
