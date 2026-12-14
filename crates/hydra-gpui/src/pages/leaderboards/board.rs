@@ -64,39 +64,10 @@ pub(super) fn selector(
     on_change: impl Fn(&mut LeaderboardsPage, &str, &mut Context<LeaderboardsPage>) + Clone + 'static,
     cx: &mut Context<LeaderboardsPage>,
 ) -> Div {
-    let items = options.into_iter().enumerate().map(|(i, (option, text))| {
-        let selected = option.as_ref() == value;
-        let on_change = on_change.clone();
-        div()
-            .id((id, i))
-            .h(px(28.))
-            .px(px(12.))
-            .rounded(px(6.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .bg(if selected { hex(0x262626) } else { white(0.0) })
-            // the background and the label's color ease (0.2s)
-            .transitions(|t| {
-                t.bg(millis(200).with_easing(ease))
-                    .text_color(millis(200).with_easing(ease))
-            })
-            .text_size(px(theme::SMALL_SIZE))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(if selected {
-                hex(theme::MUTED)
-            } else {
-                hex(theme::BODY)
-            })
-            .when(!selected, |d| d.hover(|s| s.text_color(hex(theme::MUTED))))
-            .on_click(cx.listener(move |page, _, _, cx| {
-                if !selected {
-                    on_change(page, &option, cx);
-                }
-            }))
-            .child(div().whitespace_nowrap().child(text))
-    });
+    let options = options
+        .into_iter()
+        .map(|(option, text)| (option, div().child(text).into_any_element()))
+        .collect();
     div()
         .flex()
         .flex_col()
@@ -108,19 +79,9 @@ pub(super) fn selector(
                 .text_color(hex(theme::BODY))
                 .child(label),
         )
-        .child(
-            div()
-                .h(px(34.))
-                .p(px(2.))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme::border())
-                .bg(hex(theme::DARK_BACKGROUND))
-                .flex()
-                .items_center()
-                .gap(px(2.))
-                .children(items),
-        )
+        .child(crate::components::segmented::segmented(
+            id, options, value, on_change, cx,
+        ))
 }
 
 /// A bordered square, the person glyph without a picture.

@@ -91,6 +91,15 @@ pub fn has_catalog(slug: &str) -> bool {
     spec(slug).is_some_and(|s| !s.sources.is_empty())
 }
 
+pub fn square_pictures(slug: &str) -> bool {
+    spec(slug).is_some_and(|s| {
+        !s.sources.is_empty()
+            && s.sources
+                .iter()
+                .all(|source| matches!(source, SourceSpec::Thunderstore { .. }))
+    })
+}
+
 fn resolve(path: &PortPath, install: &Path) -> Option<PathBuf> {
     let base = base_directory(install);
     path.pick().map(|t| resolve_path(t, &base, ""))

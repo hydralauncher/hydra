@@ -30,6 +30,7 @@ pub mod prompt;
 pub mod ra_connect;
 pub mod rich_editor;
 pub mod scroll_area;
+pub mod segmented;
 pub mod select;
 pub mod selectable_text;
 pub mod skeleton;
