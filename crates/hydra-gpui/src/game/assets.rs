@@ -1946,6 +1946,7 @@ pub(crate) fn panel(
             div().pt(px(8.)).flex().justify_center().child(
                 div()
                     .id("asset-subscription")
+                    .min_w_0()
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -1958,9 +1959,10 @@ pub(crate) fn panel(
                         svg()
                             .path(icon("alert"))
                             .size(px(14.))
+                            .flex_none()
                             .text_color(hex(theme::WARNING)),
                     )
-                    .child(t("sidebar.custom_assets_not_sync")),
+                    .child(div().min_w_0().child(t("sidebar.custom_assets_not_sync"))),
             ),
         );
     }
