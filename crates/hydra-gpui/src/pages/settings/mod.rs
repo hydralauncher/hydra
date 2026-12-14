@@ -114,6 +114,8 @@ pub struct SettingsPage {
     souvenirs_toggle: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     language: Select,
     network: Select,
+    /// Windows: where the windows draw (`renderingMode`).
+    rendering: Select,
     position: Select,
     max_speed: Entity<EditableTextState>,
     manual_trackers: Entity<EditableTextState>,
@@ -209,6 +211,7 @@ impl SettingsPage {
             souvenirs_toggle: Default::default(),
             language: Select::default(),
             network: Select::default(),
+            rendering: Select::default(),
             position: Select::default(),
             max_speed,
             manual_trackers,
@@ -1123,6 +1126,7 @@ impl SettingsPage {
                         )),
                 )
             })
+            .when(cfg!(windows), |d| d.child(self.graphics(&p, window, cx)))
             .child(group(tr("settings.appearance")).child(self.appearance(cx)))
             .child(
                 group(tr("settings.updates"))
@@ -1145,6 +1149,63 @@ impl SettingsPage {
                     )),
             )
             .into_any_element()
+    }
+
+    /// Windows: where the windows draw. Automatic is the GPU, except an AMD
+    /// GPU on AMD's legacy driver (then the CPU, and the hint says so).
+    fn graphics(
+        &mut self,
+        p: &Map<String, Value>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Group {
+        use crate::services::rendering;
+        let options = [
+            SelectOption::new(rendering::AUTO, tr("settings.rendering_auto")),
+            SelectOption::new(rendering::GPU, tr("settings.rendering_gpu")),
+            SelectOption::new(rendering::SOFTWARE, tr("settings.rendering_software")),
+        ];
+        let mode = rendering::mode(p.get(rendering::PREF));
+        let select = self.rendering.render_with(
+            "settings-rendering",
+            &options,
+            mode,
+            false,
+            crate::components::select::SelectLook {
+                fit_content: true,
+                ..Default::default()
+            },
+            window,
+            cx,
+            |page: &mut SettingsPage| &mut page.rendering,
+            |page: &mut SettingsPage, value, _, cx| {
+                page.set_pref(rendering::PREF, json!(value.to_string()), cx)
+            },
+        );
+        let skipped = (mode == rendering::AUTO)
+            .then(rendering::skipped_legacy_gpu)
+            .flatten();
+        // the checkbox hints' look (Updates, below)
+        let hint = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .text_size(px(theme::SMALL_SIZE))
+            .text_color(theme::with_alpha(hex(theme::BODY), 0.6))
+            .when_some(skipped, |d, gpu| {
+                d.child(tr_with(
+                    "settings.rendering_legacy_gpu",
+                    &[("gpu", gpu.into())],
+                ))
+            })
+            .child(tr("settings.rendering_hint"));
+        // the select at its own width, as Language's
+        group(tr("settings.graphics")).child(hinted_field(
+            tr("settings.rendering"),
+            div().flex().child(select).into_any_element(),
+            hint,
+            None,
+        ))
     }
 
     fn downloads(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

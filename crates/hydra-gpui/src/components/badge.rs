@@ -21,7 +21,18 @@ pub fn badge(text: impl Into<SharedString>) -> impl IntoElement {
 /// A badge as the custom theme's `slot` (`.game-card__download-options
 /// .badge`, `.game-item__repackers .badge`).
 pub fn badge_in(slot: &'static str, text: impl Into<SharedString>) -> impl IntoElement {
-    badge_box(slot)
+    badge_box(slot, true)
+        .flex_none()
+        .whitespace_nowrap()
+        .child(text.into())
+}
+
+/// [`badge_in`] without its own live `backdrop_blur` (the catalogue's rows,
+/// where it redid a blur for every badge on every frame). Over the native
+/// look's flat row it looks the same; over a theme's translucent row the
+/// backdrop shows through sharp. A theme's own badge blur still applies.
+pub fn flat_badge_in(slot: &'static str, text: impl Into<SharedString>) -> impl IntoElement {
+    badge_box(slot, false)
         .flex_none()
         .whitespace_nowrap()
         .child(text.into())
@@ -31,14 +42,14 @@ pub fn badge_in(slot: &'static str, text: impl Into<SharedString>) -> impl IntoE
 /// than its row, a name too long for it wraps inside the badge instead of
 /// being cut off.
 pub fn wrapping_badge(text: impl Into<SharedString>) -> impl IntoElement {
-    badge_box(crate::custom_theme::slot::BADGE)
+    badge_box(crate::custom_theme::slot::BADGE, true)
         .min_w_0()
         .max_w_full()
         .child(text.into())
 }
 
 /// The badge's chip, without its sizing and text.
-fn badge_box(slot: &'static str) -> gpui::Div {
+fn badge_box(slot: &'static str, blur: bool) -> gpui::Div {
     div()
         .px(px(8.))
         .py(px(4.))
@@ -46,7 +57,7 @@ fn badge_box(slot: &'static str) -> gpui::Div {
         .border_1()
         .border_color(white(0.2))
         .bg(white(0.1))
-        .backdrop_blur(px(10.))
+        .when(blur, |d| d.backdrop_blur(px(10.)))
         .shadow(vec![
             BoxShadow::new(px(0.), px(2.), black(0.1)).blur_radius(px(4.)),
         ])

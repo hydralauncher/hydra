@@ -559,8 +559,6 @@ fn execute_installer(path: &Path, run: &Arc<Run>) -> LaunchResult {
             .args([
                 "-NoProfile",
                 "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
                 "-Command",
                 ELEVATED_INSTALLER_COMMAND,
             ])

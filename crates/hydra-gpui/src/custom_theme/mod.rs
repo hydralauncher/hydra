@@ -28,6 +28,7 @@ use hydra_theme::{BoxStyle, State, ThemeStyles, slots};
 pub use hydra_theme::slots as slot;
 
 /// The theme on screen.
+#[derive(Clone)]
 pub struct Active {
     pub theme: Theme,
     pub styles: ThemeStyles,
@@ -201,6 +202,15 @@ fn dev_theme() -> Option<Theme> {
     Some(store::new_store_theme(&name, "", ""))
 }
 
+/// The active theme set again, without fetching it: software rendering,
+/// found after it was applied, leaves out its backdrop blurs. Only for that
+/// one-off switch: it forgets the theme's images and resolves its fonts again.
+pub fn reapply(cx: &mut App) {
+    if let Some(active) = current() {
+        set_active(Some((*active).clone()), cx);
+    }
+}
+
 /// Shows `theme` (None: the native look). The database is the caller's.
 pub fn apply_theme(theme: Option<Theme>, cx: &mut App) {
     let generation = GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
@@ -299,6 +309,11 @@ pub fn apply_theme(theme: Option<Theme>, cx: &mut App) {
 }
 
 fn set_active(mut active: Option<Active>, cx: &mut App) {
+    if crate::theme::software_rendering()
+        && let Some(a) = active.as_mut()
+    {
+        a.styles.without_backdrop_blur();
+    }
     if let Some(a) = active.as_mut() {
         let lists: std::collections::HashSet<Vec<String>> = a
             .styles

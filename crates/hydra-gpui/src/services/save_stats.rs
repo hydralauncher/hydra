@@ -11,9 +11,8 @@
 //!
 //! What it costs the user's PC:
 //! - Any other game stops at a lookup in the parser list.
-//! - One worker thread in background mode (lower CPU and disk priority) runs
-//!   one game at a time, and nothing while a game is running: games queued
-//!   then wait until no game runs.
+//! - One low-priority worker thread runs one game at a time, and nothing
+//!   while a game is running: games queued then wait until no game runs.
 //! - Save files whose paths, sizes and modification times match the last run
 //!   are not read again; a parser reads only the files it needs.
 //! - Saves encrypted with the player's account id (Resident Evil Requiem,
@@ -79,7 +78,7 @@ pub fn init() {
     let spawned = std::thread::Builder::new()
         .name("save-stats".into())
         .spawn(move || {
-            enter_background_mode();
+            lower_priority();
             let mut pending: Vec<GameId> = Vec::new();
             loop {
                 let job = if pending.is_empty() {
@@ -434,16 +433,18 @@ fn supported_library_games(db: &Db) -> Vec<GameId> {
     games
 }
 
-/// Lowers this thread's CPU and disk priority, so the parsers never compete
-/// with a game, a download or the UI.
-fn enter_background_mode() {
+/// Lowers this thread's priority, so the parsers never compete with a game,
+/// a download or the UI. Windows gets the CPU priority only, not background
+/// mode (`THREAD_MODE_BACKGROUND_BEGIN`, which lowers disk priority too): a
+/// precaution against Kaspersky's behavior detection (LBX-1723).
+fn lower_priority() {
     #[cfg(windows)]
     // SAFETY: changes the priority of the calling thread only.
     unsafe {
         use windows_sys::Win32::System::Threading::{
-            GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN,
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST,
         };
-        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
     }
     #[cfg(target_os = "linux")]
     // SAFETY: both calls change the calling thread only (Linux applies

@@ -140,7 +140,8 @@ The **Release** workflow (`.github/workflows/release.yml`, run by hand)
 ships the version in `VERSION`: bump it in
 a pull request first. It builds the shipping packages, uploads them to the
 builds bucket under `neo/releases/<version>/`, signs the manifest
-(`tools/release/manifest.py`) and creates the GitHub release `v<version>`.
+(`tools/release/manifest.py`) and creates the GitHub release `v<version>`
+with the manifest and a copy of the packages.
 Inputs: the channel (`stable`, or `beta` for a prerelease version, which
 only "Get updates early" receives), the rollout schedule (percentages, one
 step per interval; the default `100` ships to everyone at once), whether early access gets it at once, and an optional

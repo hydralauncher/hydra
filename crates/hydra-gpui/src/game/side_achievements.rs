@@ -180,7 +180,11 @@ impl GamePage {
                                     .unwrap_or(hex(theme::WARNING)),
                             ),
                     )
-                    .child(div().child(self.tr("game_details.achievements_not_sync")))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .child(self.tr("game_details.achievements_not_sync")),
+                    )
                     .into_any_element(),
             );
         }

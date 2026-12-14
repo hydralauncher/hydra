@@ -424,7 +424,7 @@ fn modern_item(
                 .flex_wrap()
                 .gap(px(8.))
                 .children(item.sources.iter().map(|s| {
-                    crate::components::badge::badge_in(
+                    crate::components::badge::flat_badge_in(
                         crate::custom_theme::slot::GAME_ITEM_BADGE,
                         s.clone(),
                     )
