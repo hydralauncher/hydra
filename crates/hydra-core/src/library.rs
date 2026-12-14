@@ -389,7 +389,6 @@ pub fn load_library(
                     .unwrap_or(Value::Null),
             );
         }
-        settle_local_art(&mut row, &shop);
         let composed_title = composed
             .as_ref()
             .and_then(|a| a.get("title"))
@@ -411,6 +410,7 @@ pub fn load_library(
         ] {
             row.set_opt(field, game.get(field).cloned());
         }
+        settle_local_art(&mut row, &shop);
         library.push(row);
     }
     Ok(library)
@@ -526,7 +526,11 @@ fn settle_local_art(row: &mut LibraryGame, shop: &str) {
     if shop == "custom"
         && let Some(icon) = row.str("customIconUrl").map(str::to_string)
     {
-        if row.str("customCoverImageUrl").is_none() {
+        let cover_selected = row
+            .get("selectedArtworkTypes")
+            .and_then(Value::as_array)
+            .is_some_and(|types| types.iter().any(|t| t.as_str() == Some("grid")));
+        if row.str("customCoverImageUrl").is_none() && !cover_selected {
             row.set("coverImageUrl", Value::String(icon.clone()));
         }
         row.set("iconUrl", Value::String(icon.clone()));
