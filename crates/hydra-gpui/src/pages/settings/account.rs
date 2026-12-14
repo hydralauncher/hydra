@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderImage,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::*, px, svg,
+    AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderImage, SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::*,
+    px, svg,
 };
 use hydra_core::api::Options;
 use serde_json::{Map, Value, json};
@@ -115,6 +116,75 @@ fn two_factor_section(user: &Value) -> Option<(SharedString, SharedString, Page)
     ))
 }
 
+/// Saves the form's values for the visibility selects and cloud gifts;
+/// the screenshot privacy selects patch only their field. `done` gets
+/// whether `PATCH /profile` succeeded (the user details patched first).
+pub(crate) fn save_account(
+    key: &str,
+    value: &str,
+    done: impl FnOnce(bool, &mut App) + Send + 'static,
+) {
+    let user = app::user_details().unwrap_or(Value::Null);
+    let mut body = Map::new();
+    if key == "screenshotsVisibility" || key == "screenshotCommentsPolicy" {
+        body.insert(key.into(), json!(value));
+    } else {
+        let mut profile = Some(text(&user, "profileVisibility"))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "PUBLIC".into());
+        let mut souvenirs = Some(text(&user, "souvenirsVisibility"))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "PRIVATE".into());
+        let mut gifts = user
+            .get("allowCloudGifts")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        match key {
+            "profileVisibility" => profile = value.to_string(),
+            "souvenirsVisibility" => souvenirs = value.to_string(),
+            "allowCloudGifts" => gifts = value == "true",
+            _ => {}
+        }
+        body.insert("profileVisibility".into(), json!(profile));
+        body.insert("allowCloudGifts".into(), json!(gifts));
+        body.insert("souvenirsVisibility".into(), json!(souvenirs));
+    }
+    let api = app::api();
+    ui_thread::spawn(
+        "account-save",
+        {
+            let body = body.clone();
+            move || api.patch("/profile", &Value::Object(body), Options::default())
+        },
+        move |result, cx| match result {
+            Ok(_) => {
+                app::patch_user_details(&body, cx);
+                done(true, cx);
+            }
+            Err(error) => {
+                log::error!("Failed to update the profile: {error}");
+                done(false, cx);
+            }
+        },
+    );
+}
+
+/// Unblocks the user; `done` gets whether it worked.
+pub(crate) fn unblock(id: String, done: impl FnOnce(bool, &mut App) + Send + 'static) {
+    let api = app::api();
+    ui_thread::spawn(
+        "unblock",
+        move || {
+            api.post(
+                &format!("/users/{id}/unblock"),
+                &Value::Null,
+                Options::default(),
+            )
+        },
+        move |result, cx| done(result.is_ok(), cx),
+    );
+}
+
 impl SettingsPage {
     /// The tab opened: the blocked users (take 12), avatars in grayscale.
     pub(super) fn fetch_blocked(&mut self, cx: &mut Context<Self>) {
@@ -165,90 +235,37 @@ impl SettingsPage {
         );
     }
 
-    /// Saves the form's values for the visibility selects and cloud gifts;
-    /// the screenshot privacy selects patch only their field.
     fn save_account(&mut self, key: &str, value: &str, cx: &mut Context<Self>) {
-        let user = app::user_details().unwrap_or(Value::Null);
-        let mut body = Map::new();
-        let screenshot_field = key == "screenshotsVisibility" || key == "screenshotCommentsPolicy";
-        if screenshot_field {
-            body.insert(key.into(), json!(value));
-        } else {
-            let mut profile = Some(text(&user, "profileVisibility"))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "PUBLIC".into());
-            let mut souvenirs = Some(text(&user, "souvenirsVisibility"))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "PRIVATE".into());
-            let mut gifts = user
-                .get("allowCloudGifts")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            match key {
-                "profileVisibility" => profile = value.to_string(),
-                "souvenirsVisibility" => souvenirs = value.to_string(),
-                "allowCloudGifts" => gifts = value == "true",
-                _ => {}
-            }
-            body.insert("profileVisibility".into(), json!(profile));
-            body.insert("allowCloudGifts".into(), json!(gifts));
-            body.insert("souvenirsVisibility".into(), json!(souvenirs));
-        }
         self.account_busy = true;
-        let api = app::api();
+        let screenshot_field = key == "screenshotsVisibility" || key == "screenshotCommentsPolicy";
         let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "account-save",
-            {
-                let body = body.clone();
-                move || api.patch("/profile", &Value::Object(body), Options::default())
-            },
-            move |result, cx| {
-                match result {
-                    Ok(_) => {
-                        app::patch_user_details(&body, cx);
-                        toast::success(tr("settings.changes_saved"), cx);
-                    }
-                    Err(error) => {
-                        log::error!("Failed to update the profile: {error}");
-                        if screenshot_field {
-                            toast::error(tr("screenshots.update_failed"), cx);
-                        }
-                    }
-                }
-                let _ = weak.update(cx, |page, cx| {
-                    page.account_busy = false;
-                    cx.notify();
-                });
-            },
-        );
+        save_account(key, value, move |saved, cx| {
+            if saved {
+                toast::success(tr("settings.changes_saved"), cx);
+            } else if screenshot_field {
+                toast::error(tr("screenshots.update_failed"), cx);
+            }
+            let _ = weak.update(cx, |page, cx| {
+                page.account_busy = false;
+                cx.notify();
+            });
+        });
         cx.notify();
     }
 
     /// Unblocks the user, then loads the blocked users again.
     fn unblock(&mut self, id: String, cx: &mut Context<Self>) {
         self.unblocking = true;
-        let api = app::api();
         let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "unblock",
-            move || {
-                api.post(
-                    &format!("/users/{id}/unblock"),
-                    &Value::Null,
-                    Options::default(),
-                )
-            },
-            move |result, cx| {
-                if result.is_ok() {
-                    toast::success(tr("settings.user_unblocked"), cx);
-                }
-                let _ = weak.update(cx, |page, cx| {
-                    page.unblocking = false;
-                    page.fetch_blocked(cx);
-                });
-            },
-        );
+        unblock(id, move |unblocked, cx| {
+            if unblocked {
+                toast::success(tr("settings.user_unblocked"), cx);
+            }
+            let _ = weak.update(cx, |page, cx| {
+                page.unblocking = false;
+                page.fetch_blocked(cx);
+            });
+        });
         cx.notify();
     }
 

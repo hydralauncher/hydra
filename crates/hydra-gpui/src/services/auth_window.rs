@@ -146,9 +146,25 @@ fn show_window(url: String, cx: &mut App) {
     super::auth_gtk::open(&url, on_navigation, cx);
 }
 
+/// Windows: once the WebView2 runtime is there (webview_runtime.rs
+/// installs it when it's missing; it shows what went wrong if it can't).
+#[cfg(windows)]
+fn show_window(url: String, cx: &mut App) {
+    super::webview_runtime::when_ready(Some("auth"), true, cx, move |ready, cx| {
+        if ready {
+            open_window(url, cx);
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn show_window(url: String, cx: &mut App) {
+    open_window(url, cx);
+}
+
 /// A 600x640 window, not resizable, the webview filling it.
 #[cfg(not(target_os = "linux"))]
-fn show_window(url: String, cx: &mut App) {
+fn open_window(url: String, cx: &mut App) {
     let bounds = Bounds::centered(None, size(px(600.), px(640.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -185,7 +201,7 @@ fn show_window(url: String, cx: &mut App) {
         Ok(handle) => handle,
         Err(error) => {
             log::error!("auth window: {error}");
-            show_open_failed(cx);
+            show_open_failed(None, cx);
             return;
         }
     };
@@ -212,7 +228,7 @@ fn show_window(url: String, cx: &mut App) {
         if take_open_if(any).is_some() {
             let _ = any.update(cx, |_, window, _| window.remove_window());
         }
-        show_open_failed(cx);
+        show_open_failed(None, cx);
         return;
     };
     cx.spawn(async move |cx| {
@@ -257,9 +273,13 @@ fn show_window(url: String, cx: &mut App) {
             }
             Err(error) => {
                 log::error!("auth webview: {error}");
+                #[cfg(windows)]
+                let code = super::webview_runtime::report_failure("sign_in", &error.to_string());
+                #[cfg(not(windows))]
+                let code = None;
                 if take_open_if(any).is_some() {
                     let _ = any.update(cx, |_, window, _| window.remove_window());
-                    show_open_failed(cx);
+                    show_open_failed(code, cx);
                 }
             }
         });
@@ -314,18 +334,36 @@ pub fn remove_old_profile() {
     }
 }
 
+/// The window didn't open; `code`: the webview's HRESULT, shown under the
+/// title.
 #[cfg(not(target_os = "linux"))]
-fn show_open_failed(cx: &mut App) {
+fn show_open_failed(code: Option<u32>, cx: &mut App) {
     let title = tr("app.auth_window_failed");
+    let message = code.map(|code| {
+        app::tr_with(
+            "app.webview_error_code",
+            &[("code", format!("0x{code:08X}").into())],
+        )
+    });
     if crate::big_picture::root().is_some() {
         crate::big_picture::components::toast::show_error(
             title.to_string(),
-            Default::default(),
+            hydra_bp_data::toast::ToastOptions {
+                message: message.as_ref().map(ToString::to_string),
+                ..Default::default()
+            },
             cx,
         );
     }
-    toast::error(title, cx);
+    match message {
+        Some(message) => toast::error_with(title, message, ERROR_TOAST_MS, cx),
+        None => toast::error(title, cx),
+    }
 }
+
+/// The failure toast with its error code stays a little longer.
+#[cfg(not(target_os = "linux"))]
+const ERROR_TOAST_MS: u64 = 6000;
 
 #[cfg(not(target_os = "linux"))]
 fn take_open_if(window: AnyWindowHandle) -> Option<Open> {

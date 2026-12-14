@@ -30,10 +30,10 @@ pub(super) fn install(scanner: &Scanner) -> Result<String, String> {
     let table = rip(site + 3).ok_or("the native table is unreadable")?;
     let award = natives::rdr1_handler(table, AWARD_ACHIEVEMENT)
         .ok_or("AWARD_ACHIEVEMENT is not registered yet")?;
-    ONLINE.arm(
-        natives::rdr1_handler(table, NET_IS_IN_SESSION),
-        "NET_IS_IN_SESSION",
-    )?;
+    let in_session = natives::rdr1_handler(table, NET_IS_IN_SESSION);
+    if let Some(check) = in_session {
+        ONLINE.arm(Some(check), "NET_IS_IN_SESSION")?;
+    }
     hook(award, award_detour as *mut _, &ORIGINAL_AWARD)?;
     let mut extras = Vec::new();
     let passed_handler = natives::rdr1_handler(table, HAS_ACHIEVEMENT_BEEN_PASSED);
@@ -57,8 +57,13 @@ pub(super) fn install(scanner: &Scanner) -> Result<String, String> {
     ];
     let captured = capture::install(table, &taken);
     let saved = retro::install(scanner);
+    let online_check = if in_session.is_some() {
+        "online check on"
+    } else {
+        "no online mode in this build"
+    };
     Ok(format!(
-        "AWARD_ACHIEVEMENT is hooked (online check on), earlier unlocks read through [{}], {saved}, {captured}",
+        "AWARD_ACHIEVEMENT is hooked ({online_check}), earlier unlocks read through [{}], {saved}, {captured}",
         extras.join(", ")
     ))
 }

@@ -31,6 +31,9 @@ pub struct Spec {
     /// Its screen's name in analytics (a window the user sees).
     #[cfg_attr(target_os = "linux", allow(dead_code))]
     pub screen: Option<&'static str>,
+    /// Which page it is, in analytics when the webview can't be built.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub surface: &'static str,
     /// The user closed a shown window (the host is gone with it).
     pub on_closed: Option<Box<dyn FnOnce(&mut App)>>,
 }
@@ -130,13 +133,35 @@ impl Host {
 
 /// Opens the window and builds the webview in it; `done` gets the host,
 /// or why it couldn't open.
+///
+/// Windows: a shown window waits for the WebView2 runtime when it's
+/// missing (webview_runtime.rs installs it); a hidden page gets
+/// [`webview_runtime::MISSING`] at once.
+///
+/// [`webview_runtime::MISSING`]: super::webview_runtime::MISSING
 pub fn create(
     spec: Spec,
     configure: Configure,
     cx: &mut App,
     done: impl FnOnce(Result<Host, String>, &mut App) + 'static,
 ) {
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        // one waiting window per page: a second press replaces the first
+        let key = (!spec.hidden).then_some(spec.surface);
+        super::webview_runtime::when_ready(key, !spec.hidden, cx, move |ready, cx| {
+            if ready {
+                windows::create(spec, configure, cx, done);
+            } else {
+                let _ = super::webview_runtime::report_failure(
+                    spec.surface,
+                    super::webview_runtime::MISSING,
+                );
+                done(Err(super::webview_runtime::MISSING.into()), cx);
+            }
+        });
+    }
+    #[cfg(target_os = "macos")]
     windows::create(spec, configure, cx, done);
     #[cfg(target_os = "linux")]
     linux::create(spec, configure, cx, done);
@@ -264,6 +289,8 @@ mod windows {
         // A task builds it with nothing borrowed.
         let (w, h) = spec.size;
         let profile = spec.profile.clone();
+        #[cfg(windows)]
+        let surface = spec.surface;
         cx.spawn(async move |cx| {
             let parent = Parent(raw);
             let mut context = wry::WebContext::new(profile);
@@ -288,7 +315,10 @@ mod windows {
                 }
                 Err(error) => {
                     let _ = window.update(cx, |_, window, _| window.remove_window());
-                    done(Err(error.to_string()), cx);
+                    let error = error.to_string();
+                    #[cfg(windows)]
+                    let _ = crate::services::webview_runtime::report_failure(surface, &error);
+                    done(Err(error), cx);
                 }
             });
         })

@@ -120,6 +120,42 @@ impl CloudSaveTrigger {
     }
 }
 
+/// What started an install of the WebView2 runtime (Windows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuntimeInstallTrigger {
+    /// The app found it missing at startup.
+    Startup,
+    /// The user opened a page that needs it.
+    User,
+}
+
+/// Why an install of the WebView2 runtime failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuntimeInstallFailure {
+    Download,
+    /// The bootstrapper wasn't signed by Microsoft.
+    Signature,
+    Launch,
+    /// The bootstrapper's exit code.
+    Exit(i32),
+    Timeout,
+    /// The bootstrapper ended well, but the runtime still isn't there.
+    StillMissing,
+}
+
+impl RuntimeInstallFailure {
+    fn name(self) -> &'static str {
+        match self {
+            RuntimeInstallFailure::Download => "download",
+            RuntimeInstallFailure::Signature => "signature",
+            RuntimeInstallFailure::Launch => "launch",
+            RuntimeInstallFailure::Exit(_) => "exit",
+            RuntimeInstallFailure::Timeout => "timeout",
+            RuntimeInstallFailure::StillMissing => "still_missing",
+        }
+    }
+}
+
 /// An app version. Text that isn't one counts as `other`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Version(String);
@@ -166,6 +202,21 @@ pub enum Event {
     UpdateInstalled {
         from: Version,
         to: Version,
+    },
+    /// A webview couldn't be built (Windows). `surface`: which page, a
+    /// screen-shaped name; `hresult`: WebView2's error code, when it gave
+    /// one; `missing`: the WebView2 runtime wasn't installed.
+    WebviewFailed {
+        surface: &'static str,
+        hresult: Option<u32>,
+        missing: bool,
+    },
+    /// An install of the WebView2 runtime ended (Windows); `failure` is
+    /// `None` when it worked.
+    WebviewRuntimeInstall {
+        trigger: RuntimeInstallTrigger,
+        failure: Option<RuntimeInstallFailure>,
+        seconds: u32,
     },
 }
 
@@ -243,6 +294,38 @@ impl Event {
             Event::UpdateInstalled { from, to } => {
                 ("update_installed", json!({ "from": from.0, "to": to.0 }))
             }
+            Event::WebviewFailed {
+                surface,
+                hresult,
+                missing,
+            } => {
+                let mut properties = json!({ "surface": name(surface), "missing": missing });
+                if let (Some(code), Some(object)) = (hresult, properties.as_object_mut()) {
+                    object.insert("hresult".into(), json!(format!("0x{code:08X}")));
+                }
+                ("webview_failed", properties)
+            }
+            Event::WebviewRuntimeInstall {
+                trigger,
+                failure,
+                seconds,
+            } => {
+                let mut properties = json!({
+                    "trigger": match trigger {
+                        RuntimeInstallTrigger::Startup => "startup",
+                        RuntimeInstallTrigger::User => "user",
+                    },
+                    "result": if failure.is_some() { "failed" } else { "installed" },
+                    "seconds": seconds,
+                });
+                if let (Some(failure), Some(object)) = (failure, properties.as_object_mut()) {
+                    object.insert("failure".into(), json!(failure.name()));
+                    if let RuntimeInstallFailure::Exit(code) = failure {
+                        object.insert("exit_code".into(), json!(code));
+                    }
+                }
+                ("webview_runtime_install", properties)
+            }
         };
         (name, properties.as_object().cloned().unwrap_or_default())
     }
@@ -277,5 +360,58 @@ pub(crate) fn language(code: &str) -> String {
         base
     } else {
         "en".into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webview_failed_carries_the_hresult_as_hex() {
+        let (name, properties) = Event::WebviewFailed {
+            surface: "sign_in",
+            hresult: Some(0x8007_0002),
+            missing: false,
+        }
+        .into_parts();
+        assert_eq!(name, "webview_failed");
+        assert_eq!(properties["surface"], "sign_in");
+        assert_eq!(properties["hresult"], "0x80070002");
+        assert_eq!(properties["missing"], false);
+
+        let (_, properties) = Event::WebviewFailed {
+            surface: "Not A Name",
+            hresult: None,
+            missing: true,
+        }
+        .into_parts();
+        assert_eq!(properties["surface"], "other");
+        assert!(properties.get("hresult").is_none());
+    }
+
+    #[test]
+    fn runtime_install_names_its_result() {
+        let (name, properties) = Event::WebviewRuntimeInstall {
+            trigger: RuntimeInstallTrigger::Startup,
+            failure: None,
+            seconds: 42,
+        }
+        .into_parts();
+        assert_eq!(name, "webview_runtime_install");
+        assert_eq!(properties["trigger"], "startup");
+        assert_eq!(properties["result"], "installed");
+        assert_eq!(properties["seconds"], 42);
+        assert!(properties.get("failure").is_none());
+
+        let (_, properties) = Event::WebviewRuntimeInstall {
+            trigger: RuntimeInstallTrigger::User,
+            failure: Some(RuntimeInstallFailure::Exit(-2147024894)),
+            seconds: 3,
+        }
+        .into_parts();
+        assert_eq!(properties["result"], "failed");
+        assert_eq!(properties["failure"], "exit");
+        assert_eq!(properties["exit_code"], -2147024894);
     }
 }

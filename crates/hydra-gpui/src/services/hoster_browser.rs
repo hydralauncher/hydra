@@ -101,6 +101,7 @@ fn create(cx: &mut App) {
         hidden: true,
         overlay: false,
         screen: None,
+        surface: "hoster_page",
         profile: Some(DATA_DIR.with(|d| d.borrow().clone())),
         on_closed: None,
     };

@@ -19,6 +19,9 @@ pub const DOWNLOAD_SOURCES_CHECK_BASELINE: &str = "downloadSourcesCheckBaseline"
 pub const DOWNLOAD_SOURCES_SINCE_VALUE: &str = "downloadSourcesSinceValue";
 pub const LOCAL_NOTIFICATIONS: &str = "localNotifications";
 pub const COMMON_REDIST_PASSED: &str = "commonRedistPassed";
+/// The app version that last installed the WebView2 runtime on its own
+/// (once per version).
+pub const WEBVIEW2_AUTO_INSTALL: &str = "webview2AutoInstall";
 pub const EMULATORS: &str = "emulators";
 pub const RETROARCH: &str = "retroarch";
 pub const RETROACHIEVEMENTS_EMULATOR_ACCOUNT: &str = "retroachievements-emulator-account";

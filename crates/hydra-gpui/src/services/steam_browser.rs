@@ -310,6 +310,7 @@ fn open(
         hidden: true,
         overlay: false,
         screen: None,
+        surface: "steam_page",
         profile: profile_dir(),
         on_closed: None,
     };
