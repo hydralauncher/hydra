@@ -7,9 +7,11 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, Render, RenderImage, SharedString,
     StatefulInteractiveElement, Styled, StyledText, Window, actions, canvas, div, px, svg,
 };
+use hydra_core::api::HydraApi;
 use hydra_core::api::Options;
+use hydra_db::keys;
 use hydra_media::clip::Clip;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::app::{self, tr};
 use crate::components::focus::{FocusNext, FocusPrevious};
@@ -105,6 +107,41 @@ fn signed_in_user_id() -> Option<String> {
     app::user_details()
         .and_then(|u| u.get("id").and_then(Value::as_str).map(str::to_string))
         .filter(|id| !id.is_empty() && app::api().is_logged_in())
+}
+
+pub fn open_recap() {
+    let (db, api) = (app::db(), app::api());
+    let refresh_token = db
+        .get::<Value>(keys::AUTH)
+        .and_then(|a| {
+            a.get("refreshToken")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .filter(|t| !t.is_empty() && api.is_logged_in());
+    std::thread::spawn(move || {
+        let url = refresh_token
+            .and_then(|refresh| signed_in_url(&api, &refresh))
+            .unwrap_or_else(|| RECAP_URL.to_string());
+        crate::services::checkout::open_external(&url);
+    });
+}
+
+fn signed_in_url(api: &HydraApi, refresh_token: &str) -> Option<String> {
+    let state = uuid::Uuid::new_v4().simple().to_string();
+    let body = json!({
+        "refreshToken": refresh_token,
+        "redirectUri": format!("{RECAP_URL}/auth/callback?state={state}"),
+    });
+    let answer = api.post("/auth/partners/code", &body, Options::default());
+    let code = match answer {
+        Ok(answer) => answer.get("code").and_then(Value::as_str)?.to_string(),
+        Err(error) => {
+            log::warn!("recap takeover: no sign-in code ({error})");
+            return None;
+        }
+    };
+    Some(format!("{RECAP_URL}/auth/neo?code={code}&state={state}"))
 }
 
 fn check(forced: bool, attempt: u32, cx: &mut App) {
@@ -243,7 +280,7 @@ impl RecapTakeover {
     }
 
     fn see_recap(&mut self, cx: &mut Context<Self>) {
-        crate::services::checkout::open_external(RECAP_URL);
+        open_recap();
         self.close(cx);
     }
 
