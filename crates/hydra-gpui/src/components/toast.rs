@@ -138,6 +138,23 @@ pub fn warning(title: impl Into<SharedString>, cx: &mut App) {
     show(Kind::Warning, title, None, DEFAULT_MS, cx);
 }
 
+/// Closes the shown toast early if it has this title (what it said is over).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn close_titled(title: &str, cx: &mut App) {
+    let Some(entity) = entity(cx) else {
+        return;
+    };
+    entity.update(cx, |t, cx| {
+        if t.current
+            .as_ref()
+            .is_some_and(|s| s.title.as_ref() == title)
+        {
+            t.close(Instant::now());
+            cx.notify();
+        }
+    });
+}
+
 impl Toasts {
     fn close(&mut self, now: Instant) {
         if let Some(s) = self.current.as_mut()
