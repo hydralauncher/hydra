@@ -661,6 +661,8 @@ impl RecompilationPage {
                         if let Some(modal) = page.settings.as_mut() {
                             modal.group = target.clone();
                             modal.scroll.reset();
+                            modal.query.clear();
+                            modal.search.update(cx, |s, cx| s.emplace("", cx));
                         }
                         cx.notify();
                     }))
