@@ -422,7 +422,7 @@ impl RecompilationPage {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(px(10.))
             .child(
                 div()
                     .id(SharedString::from(format!("recomp-slider-{}", entry.id)))
@@ -481,8 +481,7 @@ impl RecompilationPage {
             )
             .child(
                 div()
-                    .w(px(52.))
-                    .text_right()
+                    .w(px(40.))
                     .text_size(px(theme::BODY_SIZE))
                     .text_color(hex(theme::BODY))
                     .child(slider_text(&key, unit)),
