@@ -104,6 +104,23 @@ pub fn show_warning(title: impl Into<String>, options: ToastOptions<Handler>, cx
     show(ToastType::Warning, title, options, cx);
 }
 
+/// Closes the shown toast early if it has this title (what it said is over).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn close_titled(title: impl Into<String>, cx: &mut App) {
+    let title = title.into();
+    cx.defer(move |cx| {
+        if let Some(root) = crate::big_picture::root() {
+            root.update(cx, |root, cx| {
+                let store = &root.toast.store;
+                if store.visible && store.title == title {
+                    let version = store.version;
+                    root.toast_close(version, cx);
+                }
+            });
+        }
+    });
+}
+
 /// A CSS color the toast takes (`#rgb`, `#rrggbb`, `rgb(r, g, b)`).
 fn parse_color(color: &str) -> Option<(u8, u8, u8)> {
     let color = color.trim();
