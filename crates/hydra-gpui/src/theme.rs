@@ -174,6 +174,7 @@ pub fn note_renderer(window: &gpui::Window, cx: &mut gpui::App) {
         hydra_theme::css::set_reduced_motion(true);
         // what scrolls under the pointer changes hover once the wheel pauses, not every frame
         gpui::set_hover_delay_after_scroll(SCROLL_HOVER_DELAY);
+        crate::custom_theme::reapply(cx);
     }
 }
 

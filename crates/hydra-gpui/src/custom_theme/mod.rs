@@ -201,6 +201,14 @@ fn dev_theme() -> Option<Theme> {
     Some(store::new_store_theme(&name, "", ""))
 }
 
+/// The active theme loaded again: software rendering, found after it was
+/// applied, leaves out its backdrop blurs.
+pub fn reapply(cx: &mut App) {
+    if let Some(active) = current() {
+        apply_theme(Some(active.theme.clone()), cx);
+    }
+}
+
 /// Shows `theme` (None: the native look). The database is the caller's.
 pub fn apply_theme(theme: Option<Theme>, cx: &mut App) {
     let generation = GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
@@ -299,6 +307,11 @@ pub fn apply_theme(theme: Option<Theme>, cx: &mut App) {
 }
 
 fn set_active(mut active: Option<Active>, cx: &mut App) {
+    if crate::theme::software_rendering()
+        && let Some(a) = active.as_mut()
+    {
+        a.styles.without_backdrop_blur();
+    }
     if let Some(a) = active.as_mut() {
         let lists: std::collections::HashSet<Vec<String>> = a
             .styles

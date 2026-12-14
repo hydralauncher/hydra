@@ -103,10 +103,66 @@ impl ThemeStyles {
         self.styles.is_empty()
     }
 
+    /// Software rendering: drops every `backdrop-filter` blur, each drawn on
+    /// the CPU on every frame, and makes that rule's background color more
+    /// opaque in its place, as Windows draws Acrylic without transparency
+    /// effects: the backdrop the blur hid stays muted and text stays readable.
+    pub fn without_backdrop_blur(&mut self) {
+        for style in self.styles.values_mut() {
+            if style.backdrop_blur.take().is_some_and(|blur| blur > 0.0)
+                && let Some(color) = style.background.as_mut().and_then(|b| b.color.as_mut())
+                && color.a > 0.0
+            {
+                color.a += (1.0 - color.a) * 0.5;
+            }
+        }
+    }
+
     /// Every (slot, state, pseudo) the theme styles, for diagnostics.
     pub fn entries(
         &self,
     ) -> impl Iterator<Item = (&(String, State, Option<PseudoElement>), &BoxStyle)> {
         self.styles.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn game_item(css: &str) -> BoxStyle {
+        let mut styles = ThemeStyles::compute(&css::parse(css));
+        styles.without_backdrop_blur();
+        styles
+            .get(slots::GAME_ITEM, State::Normal)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn without_backdrop_blur_drops_the_blur_and_firms_up_the_tint() {
+        let style = game_item(
+            ".game-item { background-color: rgba(0, 0, 0, 0.6); backdrop-filter: blur(28px); }",
+        );
+        assert_eq!(style.backdrop_blur, None);
+        let alpha = style.background.and_then(|b| b.color).map(|c| c.a);
+        assert!(alpha.is_some_and(|a| (a - 0.8).abs() < 1e-4), "{alpha:?}");
+    }
+
+    #[test]
+    fn without_backdrop_blur_keeps_unblurred_and_transparent_backgrounds() {
+        let plain = game_item(".game-item { background-color: rgba(0, 0, 0, 0.6); }");
+        assert_eq!(
+            plain.background.and_then(|b| b.color).map(|c| c.a),
+            Some(0.6)
+        );
+        let clear = game_item(".game-item { backdrop-filter: blur(8px); }");
+        assert_eq!(clear.backdrop_blur, None);
+        assert!(
+            clear
+                .background
+                .and_then(|b| b.color)
+                .is_none_or(|c| c.a == 0.0)
+        );
     }
 }
