@@ -1405,6 +1405,9 @@ impl RecompilationPage {
             .or_else(|| item.description.clone().filter(|d| !d.starts_with("http")))
             .unwrap_or_else(|| item.summary.clone());
         let stats = stats(&item, details.as_ref(), theme::HINT_SIZE, 15.);
+        let line = theme::BODY_SIZE * 1.6;
+        let fixed = 40.0 + if stats.is_empty() { 0.0 } else { 34.0 } + 33.0 + 56.0;
+        let description_lines = ((gallery_w * 9.0 / 16.0 - fixed) / line).floor().max(2.0);
         let action = self.mod_action(&item, SharedString::from("recomp-mod-modal"), true, cx);
         let info = div()
             .flex_1()
@@ -1455,7 +1458,7 @@ impl RecompilationPage {
                     .text_size(px(theme::BODY_SIZE))
                     .line_height(gpui::relative(1.6))
                     .text_color(hex(theme::BODY))
-                    .max_h(px(theme::BODY_SIZE * 1.6 * 8.0))
+                    .max_h(px(description_lines * theme::BODY_SIZE * 1.6))
                     .overflow_hidden()
                     .child(description),
             )
@@ -1483,8 +1486,8 @@ impl RecompilationPage {
             )
             .child(
                 button("recomp-mod-manage", ButtonTheme::Outline)
-                    .label(mt("manage"))
                     .glyph("sliders", 14.)
+                    .label(mt("manage"))
                     .disabled(self.state.install_path.is_none())
                     .on_click(cx.listener(|page, _, _, cx| {
                         page.close_mod(cx);
