@@ -2069,7 +2069,7 @@ impl Render for GamePage {
             window.request_animation_frame();
             shell::animating();
         }
-        if std::mem::take(&mut self.decorative_frame) && !animating {
+        if std::mem::take(&mut self.decorative_frame) && !animating && window.is_window_active() {
             crate::pace::request_frame(window, crate::pace::DECORATIVE);
         }
 
