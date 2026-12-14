@@ -65,11 +65,29 @@ fn relative(ts: Option<i64>) -> Option<String> {
     .filter(|s| !s.is_empty())
 }
 
-fn show_options() -> Vec<SelectOption> {
-    ["all", "installed", "updates", "available"]
-        .into_iter()
-        .map(|k| SelectOption::new(k, mt(&format!("show_{k}"))))
-        .collect()
+pub(super) fn picture(image: Arc<RenderImage>) -> AnyElement {
+    let size = image.size(0);
+    let ratio = size.width.0 as f32 / size.height.0.max(1) as f32;
+    let cover = img(image.clone())
+        .absolute()
+        .inset_0()
+        .size_full()
+        .object_fit(gpui::ObjectFit::Cover);
+    if (1.6..=1.95).contains(&ratio) {
+        return cover.into_any_element();
+    }
+    div()
+        .absolute()
+        .inset_0()
+        .child(cover.opacity(0.2))
+        .child(
+            img(image)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(gpui::ObjectFit::Contain),
+        )
+        .into_any_element()
 }
 
 pub(super) struct ModSelect {
@@ -104,7 +122,7 @@ impl Render for ModSelect {
     }
 }
 
-fn mod_select(
+pub(super) fn mod_select(
     cx: &mut Context<RecompilationPage>,
     id: &'static str,
     options: Vec<SelectOption>,
@@ -147,7 +165,9 @@ pub(super) struct ModsTab {
     query: String,
     sort: Option<Entity<ModSelect>>,
     category: Option<Entity<ModSelect>>,
-    show: Option<Entity<ModSelect>>,
+    status: &'static str,
+    pub(super) manage_filter: Option<Entity<ModSelect>>,
+    pub(super) manage_subscription: Option<Subscription>,
     subscriptions: Vec<Subscription>,
     pub(super) images: HashMap<String, Arc<RenderImage>>,
     requested: HashSet<String>,
@@ -297,6 +317,11 @@ impl RecompilationPage {
             .collect()
     }
 
+    pub(super) fn reset_manage_filter(&mut self) {
+        self.mods.manage_filter = None;
+        self.mods.manage_subscription = None;
+    }
+
     pub(super) fn reset_mods(&mut self) {
         self.mods = ModsTab::default();
     }
@@ -382,16 +407,12 @@ impl RecompilationPage {
                 .map(|k| SelectOption::new(k, mt(&format!("sort_{k}"))))
                 .collect(),
         );
-        let show = mod_select(cx, "recomp-mods-show", show_options());
-        for select in [&sort, &show] {
-            subscriptions.push(cx.subscribe(select, |page, _, _: &SharedString, cx| {
-                page.mods.limit = PAGE;
-                cx.notify();
-            }));
-        }
+        subscriptions.push(cx.subscribe(&sort, |page, _, _: &SharedString, cx| {
+            page.mods.limit = PAGE;
+            cx.notify();
+        }));
         self.mods.search = Some(search);
         self.mods.sort = Some(sort);
-        self.mods.show = Some(show);
         self.mods.subscriptions = subscriptions;
     }
 
@@ -615,11 +636,7 @@ impl RecompilationPage {
             .as_ref()
             .map(|s| s.read(cx).value.to_string())
             .unwrap_or_default();
-        let show = tab
-            .show
-            .as_ref()
-            .map(|s| s.read(cx).value.to_string())
-            .unwrap_or_default();
+        let show = tab.status;
         let mut list: Vec<CatalogMod> = tab
             .catalog
             .iter()
@@ -631,10 +648,9 @@ impl RecompilationPage {
             })
             .filter(|m| {
                 let state = mod_state(m, &tab.installed);
-                match show.as_str() {
+                match show {
                     "installed" => state != ModState::Available,
                     "updates" => state == ModState::Update,
-                    "available" => state == ModState::Available,
                     _ => true,
                 }
             })
@@ -829,13 +845,7 @@ impl RecompilationPage {
                     .flex_none()
                     .bg(hex(theme::DARK_BACKGROUND))
                     .overflow_hidden()
-                    .children(thumb.map(|image| {
-                        img(image)
-                            .absolute()
-                            .inset_0()
-                            .size_full()
-                            .object_fit(gpui::ObjectFit::Cover)
-                    })),
+                    .children(thumb.map(picture)),
             )
             .child(
                 div()
@@ -934,17 +944,25 @@ impl RecompilationPage {
                 ))
             }))
             .children(self.mods.sort.clone())
-            .children(self.mods.category.clone())
-            .children(self.mods.show.clone());
+            .children(self.mods.category.clone());
+        let query = self.mods.query.trim().to_string();
+        let tab = self.mods.status;
         let status = if loading {
             Some(mt("loading"))
         } else if failed {
             Some(mt("load_failed"))
+        } else if total == 0 && !query.is_empty() {
+            Some(mtw("no_results_for", &[("query", query.as_str().into())]))
+        } else if total == 0 && tab == "installed" {
+            Some(mt("none_installed"))
+        } else if total == 0 && tab == "updates" {
+            Some(mt("none_updates"))
         } else if total == 0 {
             Some(mt("no_results"))
         } else {
             None
         };
+        let summary = self.render_mods_summary(total, &query, cx);
         let not_installed = self.mods.install.is_none() && !loading;
         div()
             .w(px(width))
@@ -965,16 +983,7 @@ impl RecompilationPage {
                         .child(mt("install_game_first")),
                 )
             })
-            .when(!loading && !failed && total > 0, |d| {
-                d.child(
-                    div()
-                        .mt(px(6.))
-                        .mb(px(2.))
-                        .text_size(px(theme::SMALL_SIZE))
-                        .text_color(hex(theme::SUBTLE))
-                        .child(app::i18n().t_count("recompilation_mods.count", total as f64, &[])),
-                )
-            })
+            .when(!loading && !failed, |d| d.child(summary))
             .children(status.map(|text| {
                 div()
                     .py(px(48.))
@@ -996,6 +1005,122 @@ impl RecompilationPage {
                     ),
                 )
             })
+            .into_any_element()
+    }
+
+    fn render_mods_summary(
+        &mut self,
+        total: usize,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = if query.is_empty() {
+            let key = match self.mods.status {
+                "installed" => "summary_installed",
+                "updates" => "summary_updates",
+                _ => "summary_all",
+            };
+            app::i18n().t_count(&format!("recompilation_mods.{key}"), total as f64, &[])
+        } else {
+            app::i18n().t_count(
+                "recompilation_mods.summary_results",
+                total as f64,
+                &[("query", query.into())],
+            )
+        };
+        let mut installed = 0;
+        let mut updates = 0;
+        for item in &self.mods.catalog {
+            match mod_state(item, &self.mods.installed) {
+                ModState::Installed => installed += 1,
+                ModState::Update => {
+                    installed += 1;
+                    updates += 1;
+                }
+                ModState::Available => {}
+            }
+        }
+        let current = self.mods.status;
+        let tabs = [
+            ("", "tab_all", 0),
+            ("installed", "tab_installed", installed),
+            ("updates", "tab_updates", updates),
+        ]
+        .into_iter()
+        .map(|(id, key, count)| {
+            let active = current == id;
+            div()
+                .id(SharedString::from(format!("recomp-mods-status-{key}")))
+                .h(px(28.))
+                .px(px(10.))
+                .rounded(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(theme::HINT_SIZE))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .cursor_pointer()
+                .when(active, |d| d.bg(white(0.1)).text_color(hex(theme::MUTED)))
+                .when(!active, |d| {
+                    d.text_color(hex(theme::SUBTLE))
+                        .hover(|s| s.text_color(hex(theme::BODY)))
+                })
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    page.mods.status = id;
+                    page.mods.limit = PAGE;
+                    cx.notify();
+                }))
+                .child(mt(key))
+                .when(count > 0, |d| {
+                    d.child(
+                        div()
+                            .h(px(16.))
+                            .min_w(px(16.))
+                            .px(px(4.))
+                            .rounded(px(8.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(theme::TINY_SIZE))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .when(id == "updates", |d| {
+                                d.bg(theme::with_alpha(hex(theme::WARNING), 0.2))
+                                    .text_color(hex(theme::WARNING))
+                            })
+                            .when(id != "updates", |d| {
+                                d.bg(white(0.15)).text_color(white(0.9))
+                            })
+                            .child(count.to_string()),
+                    )
+                })
+        });
+        div()
+            .mt(px(8.))
+            .mb(px(4.))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::HINT_SIZE))
+                    .text_color(hex(theme::SUBTLE))
+                    .child(label),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .gap(px(2.))
+                    .p(px(2.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(white(0.05))
+                    .bg(white(0.04))
+                    .children(tabs),
+            )
             .into_any_element()
     }
 
@@ -1041,10 +1166,8 @@ impl RecompilationPage {
                     .w(px(width))
                     .h(px(height))
                     .bg(hex(theme::DARK_BACKGROUND))
-                    .children(
-                        picture
-                            .map(|image| img(image).size_full().object_fit(gpui::ObjectFit::Cover)),
-                    ),
+                    .overflow_hidden()
+                    .children(picture.map(self::picture)),
             );
         }
         let arrows = count > 1;
@@ -1315,6 +1438,7 @@ impl RecompilationPage {
             .child(
                 button("recomp-mod-manage", ButtonTheme::Outline)
                     .label(mt("manage"))
+                    .glyph("sliders", 14.)
                     .disabled(self.state.install_path.is_none())
                     .on_click(cx.listener(|page, _, _, cx| {
                         page.close_mod(cx);
