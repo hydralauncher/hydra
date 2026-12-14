@@ -574,10 +574,11 @@ impl RecompilationPage {
         let query = modal.query.trim().to_lowercase();
         let searching = !query.is_empty();
         let filter = modal.filter.read(cx).value.to_string();
+        let everywhere = searching || filter != FILTER_ALL;
         let entries: Vec<(Entry, SharedString)> = modal
             .entries
             .iter()
-            .filter(|e| searching || e.group == active)
+            .filter(|e| everywhere || e.group == active)
             .filter(|e| match filter.as_str() {
                 FILTER_CHANGED => modal.values.get(&e.id) != modal.original.get(&e.id),
                 FILTER_CUSTOM => modal.values.get(&e.id) != Some(&e.default),
@@ -617,7 +618,7 @@ impl RecompilationPage {
             .flex_col()
             .gap(px(8.))
             .children(groups.into_iter().map(|group| {
-                let is_active = !searching && group == active;
+                let is_active = !everywhere && group == active;
                 let target = group.clone();
                 div()
                     .id(SharedString::from(format!("recomp-settings-tab-{group}")))
@@ -638,6 +639,10 @@ impl RecompilationPage {
                             modal.scroll.reset();
                             modal.query.clear();
                             modal.search.update(cx, |s, cx| s.emplace("", cx));
+                            modal.filter.update(cx, |f, cx| {
+                                f.value = SharedString::from(FILTER_ALL);
+                                cx.notify();
+                            });
                         }
                         cx.notify();
                     }))
@@ -658,7 +663,7 @@ impl RecompilationPage {
             .iter()
             .map(|(e, _)| {
                 let tag =
-                    searching.then(|| tr(&format!("recompilation_settings.group_{}", e.group)));
+                    everywhere.then(|| tr(&format!("recompilation_settings.group_{}", e.group)));
                 self.render_setting_row(e, tag, cx)
             })
             .collect();
