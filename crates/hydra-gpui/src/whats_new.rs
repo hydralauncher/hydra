@@ -303,6 +303,10 @@ pub fn entity(cx: &App) -> Option<Entity<WhatsNew>> {
 /// already. Test runs skip it; `HYDRA_DEV_WHATS_NEW=1` shows it anyway (and
 /// records nothing), `HYDRA_DEV_WHATS_NEW=<site>` from another copy of the
 /// site (`http://127.0.0.1:4321`).
+pub fn is_open(cx: &App) -> bool {
+    entity(cx).is_some_and(|e| e.read(cx).current.is_some())
+}
+
 pub fn schedule(cx: &mut App) {
     let dev = std::env::var("HYDRA_DEV_WHATS_NEW").ok();
     let forced = dev.is_some();

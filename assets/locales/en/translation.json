@@ -4012,5 +4012,19 @@
     "comment_failed": "Couldn't post your comment. Try again.",
     "load_failed": "Couldn't load the comments.",
     "try_again": "Try again"
+  },
+  "recap_takeover": {
+    "kicker_a": "Your year",
+    "kicker_b": "in play.",
+    "body_lead": "Your Recap is ready.",
+    "body_rest": "Your hours, top games and favourite genres on Hydra this year, put together in one place.",
+    "card_title": "Your title card",
+    "card_description": "One of 16 player types, picked from how you played.",
+    "badge_title": "The 2026 badge",
+    "badge_description": "A badge for your Hydra profile, yours to keep.",
+    "share_title": "Made to share",
+    "share_description": "Story, Feed and Wide versions, ready for social media.",
+    "cta": "See your Recap",
+    "later": "Maybe later"
   }
 }
