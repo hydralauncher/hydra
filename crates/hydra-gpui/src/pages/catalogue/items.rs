@@ -151,7 +151,7 @@ fn plus_button(
                 .border_color(white(0.12))
                 .bg(black(0.6))
                 // an invisible element's blur is still drawn
-                .when(opacity > 0.0, |d| d.backdrop_blur(px(8.)))
+                .when(opacity > 0.0, |d| d.backdrop_blur(px(CLASSICS_PLUS_BLUR)))
         })
         .when_some(slot, |d, slot| {
             crate::custom_theme::apply::with_hover(
@@ -167,7 +167,11 @@ fn plus_button(
             focus::keyboard_button_plain(d).focus_visible(move |s| {
                 let s = s.opacity(1.0);
                 // shown by focus while at rest: its blur too
-                if classics { s.backdrop_blur(px(8.)) } else { s }
+                if classics {
+                    s.backdrop_blur(px(CLASSICS_PLUS_BLUR))
+                } else {
+                    s
+                }
             })
         })
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -507,6 +511,8 @@ const CLASSICS_GENRES_ALPHA: f32 = 0.5;
 const CLASSICS_EMPHASIS_ALPHA: f32 = 0.7;
 const CLASSICS_NO_GENRES_ALPHA: f32 = 0.3;
 const CLASSICS_RECOMP_ICON_SIZE: f32 = theme::SMALL_SIZE;
+/// The classics plus button's backdrop blur (hover and keyboard focus).
+const CLASSICS_PLUS_BLUR: f32 = 8.0;
 
 fn classics_meta(platform: Option<&str>, genres: &[String]) -> StyledText {
     let mut text = String::new();
