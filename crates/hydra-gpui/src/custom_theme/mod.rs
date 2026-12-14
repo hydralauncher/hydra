@@ -203,7 +203,8 @@ fn dev_theme() -> Option<Theme> {
 }
 
 /// The active theme set again, without fetching it: software rendering,
-/// found after it was applied, leaves out its backdrop blurs.
+/// found after it was applied, leaves out its backdrop blurs. Only for that
+/// one-off switch: it forgets the theme's images and resolves its fonts again.
 pub fn reapply(cx: &mut App) {
     if let Some(active) = current() {
         set_active(Some((*active).clone()), cx);

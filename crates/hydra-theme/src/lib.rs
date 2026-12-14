@@ -135,12 +135,42 @@ mod tests {
     use super::*;
 
     fn game_item(css: &str) -> BoxStyle {
+        game_item_in(css, State::Normal)
+    }
+
+    fn game_item_in(css: &str, state: State) -> BoxStyle {
         let mut styles = ThemeStyles::compute(&css::parse(css));
         styles.without_backdrop_blur();
         styles
-            .get(slots::GAME_ITEM, State::Normal)
+            .get(slots::GAME_ITEM, state)
             .cloned()
             .unwrap_or_default()
+    }
+
+    fn alpha(style: BoxStyle) -> Option<f32> {
+        style.background.and_then(|b| b.color).map(|c| c.a)
+    }
+
+    #[test]
+    fn without_backdrop_blur_firms_up_a_hover_tint_that_inherits_the_blur() {
+        let hover = game_item_in(
+            ".game-item { background-color: rgba(0, 0, 0, 0.6); backdrop-filter: blur(28px); } \
+             .game-item:hover { background-color: rgba(0, 0, 0, 0.2); }",
+            State::Hover,
+        );
+        assert_eq!(hover.backdrop_blur, None);
+        assert!(alpha(hover).is_some_and(|a| (a - 0.6).abs() < 1e-4));
+    }
+
+    #[test]
+    fn without_backdrop_blur_twice_changes_nothing_more() {
+        let mut styles = ThemeStyles::compute(&css::parse(
+            ".game-item { background-color: rgba(0, 0, 0, 0.6); backdrop-filter: blur(28px); }",
+        ));
+        styles.without_backdrop_blur();
+        let once = styles.get(slots::GAME_ITEM, State::Normal).cloned();
+        styles.without_backdrop_blur();
+        assert_eq!(styles.get(slots::GAME_ITEM, State::Normal).cloned(), once);
     }
 
     #[test]
