@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, FontWeight, Global, HighlightStyle,
     InteractiveElement, IntoElement, ParentElement, Render, RenderImage, SharedString,
@@ -11,6 +12,7 @@ use hydra_media::clip::Clip;
 use serde_json::Value;
 
 use crate::app::{self, tr};
+use crate::components::focus::{FocusNext, FocusPrevious};
 use crate::theme::{self, Tween, black, ease, hex, white};
 use crate::ui_thread;
 
@@ -56,6 +58,7 @@ pub struct RecapTakeover {
     open: bool,
     fade: Tween,
     focus: FocusHandle,
+    buttons: [FocusHandle; 3],
     poster: Option<Arc<RenderImage>>,
     clip: Option<Arc<Clip>>,
     frame: Option<Arc<RenderImage>>,
@@ -71,6 +74,7 @@ pub fn install(cx: &mut App) {
         open: false,
         fade: Tween::new(0.0, FADE_MS, ease),
         focus: cx.focus_handle(),
+        buttons: [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()],
         poster: None,
         clip: None,
         frame: None,
@@ -103,13 +107,14 @@ fn signed_in_user_id() -> Option<String> {
 
 fn check(forced: bool, cx: &mut App) {
     if forced {
-        show_when_free(cx);
+        show_when_free(None, cx);
         return;
     }
     let Some(id) = signed_in_user_id() else {
         return;
     };
     let api = app::api();
+    let generation = api.auth_generation();
     ui_thread::spawn(
         "recap-takeover",
         move || {
@@ -125,18 +130,24 @@ fn check(forced: bool, cx: &mut App) {
                 .map(|_| true)
         },
         move |result: Result<bool, hydra_core::api::ApiError>, cx| match result {
-            Ok(true) => show_when_free(cx),
+            Ok(true) => show_when_free(Some(generation), cx),
             Ok(false) => {}
             Err(error) => log::info!("recap takeover: not shown ({error})"),
         },
     );
 }
 
-fn show_when_free(cx: &mut App) {
-    if crate::whats_new::is_open(cx) {
+fn show_when_free(generation: Option<u64>, cx: &mut App) {
+    if let Some(generation) = generation {
+        let api = app::api();
+        if !api.is_generation_current(generation) || !api.is_logged_in() {
+            return;
+        }
+    }
+    if crate::whats_new::startup_pending(cx) {
         cx.spawn(async move |cx| {
             cx.background_executor().timer(RETRY).await;
-            cx.update(show_when_free);
+            cx.update(|cx| show_when_free(generation, cx));
         })
         .detach();
         return;
@@ -205,6 +216,17 @@ impl RecapTakeover {
             self.fade.set(0.0, Instant::now());
         }
         cx.notify();
+    }
+
+    fn cycle(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.buttons.len();
+        let next = match self.buttons.iter().position(|b| b.is_focused(window)) {
+            Some(i) if forward => (i + 1) % count,
+            Some(i) => (i + count - 1) % count,
+            None if forward => 0,
+            None => count - 1,
+        };
+        window.focus(&self.buttons[next], cx);
     }
 
     fn see_recap(&mut self, cx: &mut Context<Self>) {
@@ -322,6 +344,21 @@ impl Render for RecapTakeover {
                 .child(text)
         };
 
+        let ring = |i: usize| {
+            if self.buttons[i].is_focused(window) {
+                hex(crate::components::focus::FOCUS_RING)
+            } else {
+                black(0.0)
+            }
+        };
+        let (go_ring, later_ring) = (ring(0), ring(1));
+        let close_focused = self.buttons[2].is_focused(window);
+        let close_border = if close_focused {
+            hex(crate::components::focus::FOCUS_RING)
+        } else {
+            hex(0x424244)
+        };
+
         let stage = div()
             .relative()
             .w(px(sw))
@@ -394,77 +431,90 @@ impl Render for RecapTakeover {
                     .items_center()
                     .gap(px(20. * scale))
                     .child(
-                        div()
-                            .id("recap-takeover-go")
-                            .h(px(48. * scale))
-                            .px(px(24. * scale))
-                            .flex()
-                            .items_center()
-                            .gap(px(10. * scale))
-                            .rounded(px(8. * scale))
-                            .bg(hex(0xf5f5f5))
-                            .hover(|s| s.bg(white(1.0)))
-                            .cursor_pointer()
-                            .text_size(px(16. * scale))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(black(1.0))
-                            .child(tr("recap_takeover.cta"))
-                            .child(
-                                svg()
-                                    .path(crate::assets::icon("arrow-right"))
-                                    .size(px(15. * scale))
-                                    .text_color(black(1.0)),
-                            )
-                            .on_click(cx.listener(|t, _, _, cx| t.see_recap(cx))),
+                        crate::components::focus::keyboard_button(
+                            div().id("recap-takeover-go").track_focus(&self.buttons[0]),
+                        )
+                        .h(px(48. * scale))
+                        .px(px(24. * scale))
+                        .flex()
+                        .items_center()
+                        .gap(px(10. * scale))
+                        .rounded(px(8. * scale))
+                        .border_2()
+                        .border_color(go_ring)
+                        .bg(hex(0xf5f5f5))
+                        .hover(|s| s.bg(white(1.0)))
+                        .cursor_pointer()
+                        .text_size(px(16. * scale))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(black(1.0))
+                        .child(tr("recap_takeover.cta"))
+                        .child(
+                            svg()
+                                .path(crate::assets::icon("arrow-right"))
+                                .size(px(15. * scale))
+                                .text_color(black(1.0)),
+                        )
+                        .on_click(cx.listener(|t, _, _, cx| t.see_recap(cx))),
                     )
                     .child(
-                        div()
-                            .id("recap-takeover-later")
-                            .h(px(48. * scale))
-                            .px(px(6. * scale))
-                            .flex()
-                            .items_center()
-                            .cursor_pointer()
-                            .text_size(px(16. * scale))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hex(BODY_COLOR))
-                            .hover(|s| s.text_color(white(1.0)))
-                            .child(tr("recap_takeover.later"))
-                            .on_click(cx.listener(|t, _, _, cx| t.close(cx))),
+                        crate::components::focus::keyboard_button(
+                            div()
+                                .id("recap-takeover-later")
+                                .track_focus(&self.buttons[1]),
+                        )
+                        .h(px(48. * scale))
+                        .px(px(6. * scale))
+                        .rounded(px(8. * scale))
+                        .border_2()
+                        .border_color(later_ring)
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(16. * scale))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(hex(BODY_COLOR))
+                        .hover(|s| s.text_color(white(1.0)))
+                        .child(tr("recap_takeover.later"))
+                        .on_click(cx.listener(|t, _, _, cx| t.close(cx))),
                     ),
             )
             .child(
-                div()
-                    .id("recap-takeover-close")
-                    .absolute()
-                    .left(px(CLOSE.0 * scale))
-                    .top(px(CLOSE.1 * scale))
-                    .size(px(CLOSE.2 * scale))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(8. * scale))
-                    .border_1()
-                    .border_color(hex(0x424244))
-                    .hover(|s| s.border_color(hex(0x8e919b)))
-                    .bg(black(0.45))
-                    .cursor_pointer()
-                    .child(
-                        svg()
-                            .path(crate::assets::icon("x"))
-                            .size(px(18. * scale))
-                            .text_color(white(1.0)),
-                    )
-                    .on_click(cx.listener(|t, _, _, cx| t.close(cx))),
+                crate::components::focus::keyboard_button(
+                    div()
+                        .id("recap-takeover-close")
+                        .track_focus(&self.buttons[2]),
+                )
+                .absolute()
+                .left(px(CLOSE.0 * scale))
+                .top(px(CLOSE.1 * scale))
+                .size(px(CLOSE.2 * scale))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8. * scale))
+                .border_1()
+                .when(close_focused, |d| d.border_2())
+                .border_color(close_border)
+                .hover(|s| s.border_color(hex(0x8e919b)))
+                .bg(black(0.45))
+                .cursor_pointer()
+                .child(
+                    svg()
+                        .path(crate::assets::icon("x"))
+                        .size(px(18. * scale))
+                        .text_color(white(1.0)),
+                )
+                .on_click(cx.listener(|t, _, _, cx| t.close(cx))),
             );
 
-        div()
-            .id("recap-takeover")
+        crate::overlay::block_presses(div().id("recap-takeover"))
             .size_full()
             .key_context("RecapTakeover")
             .track_focus(&self.focus)
             .on_action(cx.listener(|t, _: &CloseRecapTakeover, _, cx| t.close(cx)))
-            .occlude()
+            .on_action(cx.listener(|t, _: &FocusNext, window, cx| t.cycle(true, window, cx)))
+            .on_action(cx.listener(|t, _: &FocusPrevious, window, cx| t.cycle(false, window, cx)))
             .opacity(opacity)
             .bg(black(1.0))
             .font_family(theme::FONT)
