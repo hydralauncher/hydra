@@ -167,6 +167,9 @@ pub fn note_renderer(window: &gpui::Window, cx: &mut gpui::App) {
             ""
         }
     );
+    if let Some(skipped) = crate::services::rendering::skipped_legacy_gpu() {
+        log::warn!("GPU: {skipped} not used: it is on AMD's legacy driver");
+    }
     crate::services::analytics::note_window(&gpu, window, cx);
     if gpu.is_software_emulated {
         let already = SOFTWARE_RENDERING.swap(true, std::sync::atomic::Ordering::Relaxed);
