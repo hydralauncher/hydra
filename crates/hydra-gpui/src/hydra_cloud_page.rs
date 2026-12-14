@@ -98,6 +98,7 @@ pub fn create(src: String, origin: String, on_failed: fn(&mut App), cx: &mut App
         hidden: false,
         overlay: true,
         screen: None,
+        surface: "hydra_cloud",
         profile: hydra_db::paths::native_user_data().map(|d| d.join("WebView2")),
         on_closed: None,
     };

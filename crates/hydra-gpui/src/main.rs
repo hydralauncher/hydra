@@ -378,6 +378,9 @@ fn main() {
             components::tooltip::install(cx);
             screenshot_ui::install(cx);
             services::downloads::init(cx);
+            // the WebView2 runtime, installed in the background when missing
+            #[cfg(windows)]
+            services::webview_runtime::start();
             services::download_indicator::init(cx);
             services::games::init(cx);
             // the power-save blocker's 20 s sync; the network and sleep watch
