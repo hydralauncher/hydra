@@ -40,9 +40,10 @@ pub fn flat_badge_in(slot: &'static str, text: impl Into<SharedString>) -> impl 
 
 /// [`badge`] in a row that wraps (the classics cards' sources): never wider
 /// than its row, a name too long for it wraps inside the badge instead of
-/// being cut off.
+/// being cut off. On the card's flat fill, so without the live blur, as
+/// [`flat_badge_in`].
 pub fn wrapping_badge(text: impl Into<SharedString>) -> impl IntoElement {
-    badge_box(crate::custom_theme::slot::BADGE, true)
+    badge_box(crate::custom_theme::slot::BADGE, false)
         .min_w_0()
         .max_w_full()
         .child(text.into())
