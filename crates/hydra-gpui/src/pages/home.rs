@@ -62,7 +62,6 @@ pub fn fetch_catalogue(
 /// part of the video, so nothing is drawn on it.
 static RECAP_VIDEO: &[u8] = include_bytes!("../../assets/recap/recap-2026-banner.webm");
 static RECAP_POSTER: &[u8] = include_bytes!("../../assets/recap/recap-2026-banner-poster.webp");
-const RECAP_URL: &str = "https://hydrarecap.com";
 /// The banner's own 3840x1240 ratio (`aspect-ratio: 3840 / 1240`): the
 /// height is known before the video loads, and narrow windows show the
 /// whole frame.
@@ -439,7 +438,7 @@ impl HomePage {
                     cx.notify();
                 }))
             })
-            .on_click(|_, _, _| crate::services::checkout::open_external(RECAP_URL))
+            .on_click(|_, _, _| crate::recap_takeover::open_recap())
             // `aspect-ratio: 3840 / 1240`: the height follows the width, up
             // to the max-height (on the box itself, Taffy narrows the width
             // to keep the ratio under the max-height instead)
