@@ -634,6 +634,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "settings-change-path" | "download-directories-add-button" => "settings_downloads_folder",
         "settings-language" | "language-section-button" => "settings_language",
         "settings-network" => "settings_network",
+        "settings-rendering" => "settings_rendering",
         "settings-position"
         | "settings-test-notification"
         | "volume-slider"
