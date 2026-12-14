@@ -3978,5 +3978,19 @@
     "comment_failed": "Não foi possível publicar seu comentário. Tente novamente.",
     "load_failed": "Não foi possível carregar os comentários.",
     "try_again": "Tentar novamente"
+  },
+  "recap_takeover": {
+    "kicker_a": "Seu ano",
+    "kicker_b": "em jogo.",
+    "body_lead": "Seu Recap está pronto.",
+    "body_rest": "Suas horas, jogos mais jogados e gêneros favoritos no Hydra este ano, tudo num lugar só.",
+    "card_title": "Seu card de título",
+    "card_description": "Um de 16 tipos de jogador, pelo jeito que você jogou.",
+    "badge_title": "A insígnia 2026",
+    "badge_description": "Uma insígnia pro seu perfil no Hydra, pra guardar.",
+    "share_title": "Pra compartilhar",
+    "share_description": "Versões Story, Feed e Wide, prontas pras redes sociais.",
+    "cta": "Ver meu Recap",
+    "later": "Agora não"
   }
 }
