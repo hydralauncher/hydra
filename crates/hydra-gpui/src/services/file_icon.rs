@@ -13,6 +13,8 @@ use std::sync::Mutex;
 use image::RgbaImage;
 
 const ICON_SIZE: u32 = 32;
+#[cfg(windows)]
+const EXECUTABLE_ICON_SIZE: i32 = 256;
 const MAX_CACHED_ICONS: usize = 200;
 
 /// (path:mtime, icon), oldest first.
@@ -69,8 +71,8 @@ fn extract_large(path: &Path) -> Option<RgbaImage> {
         let found = PrivateExtractIconsW(
             wide.as_ptr(),
             0,
-            256,
-            256,
+            EXECUTABLE_ICON_SIZE,
+            EXECUTABLE_ICON_SIZE,
             &mut icon,
             std::ptr::null_mut(),
             1,
