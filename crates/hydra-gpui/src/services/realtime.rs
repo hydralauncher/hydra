@@ -25,7 +25,7 @@ const FRIENDS_UPDATE_THROTTLE: Duration = Duration::from_secs(10);
 /// catches up the chat; the rest can wait for the next event.
 const SHORT_DISCONNECT: Duration = Duration::from_secs(60);
 /// The full resync starts at a random point in this window: after a drain
-/// (a deploy reconnects every launcher at once) and after a long disconnect.
+/// (many launchers reconnect together) and after a long disconnect.
 const DRAIN_RESYNC_SPREAD_MS: u64 = 90_000;
 const LONG_DISCONNECT_RESYNC_SPREAD_MS: u64 = 15_000;
 
@@ -304,8 +304,8 @@ fn set_online(count: u32, cx: &mut App) {
     });
 }
 
-/// After a reconnect: how much to resync, and when. A deploy drains every
-/// socket at once, so the resync after a drain is spread over 90s; a short
+/// After a reconnect: how much to resync, and when. The resync after a
+/// drain is spread over 90s; a short
 /// clean blip only catches up the chat (messages are never replayed, and
 /// unread chat is what the user acts on), and the friends and notification
 /// counts follow the next event.
@@ -323,7 +323,7 @@ fn on_reconnected(reconnect: Reconnect, cx: &mut App) {
     let spread_ms = if reconnect.server_drain {
         DRAIN_RESYNC_SPREAD_MS
     } else if reconnect.resumed {
-        // one machine waking up: no stampede, and its data is the stalest
+        // one machine waking up: its data is the stalest
         0
     } else {
         LONG_DISCONNECT_RESYNC_SPREAD_MS
