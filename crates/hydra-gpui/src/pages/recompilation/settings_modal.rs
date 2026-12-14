@@ -178,6 +178,7 @@ impl RecompilationPage {
         if hydra_emulators::recompilation_mods::has_catalog(&r.slug) {
             self.ensure_mods(cx);
         }
+        self.reset_manage_filter();
         let install = PathBuf::from(install);
         let slug = r.slug.clone();
         let title = tw("settings_title", &[("name", self.detail("/name").into())]);
@@ -599,6 +600,7 @@ impl RecompilationPage {
             self.settings = None;
             return None;
         }
+        self.ensure_manage_filter(cx);
         if self.settings.as_ref()?.anim.running(now) {
             window.request_animation_frame();
         }
@@ -647,7 +649,8 @@ impl RecompilationPage {
                 },
                 FieldTheme::Dark,
             )))
-            .when(!in_mods, |d| d.child(modal.filter.clone()));
+            .when(!in_mods, |d| d.child(modal.filter.clone()))
+            .when(in_mods, |d| d.children(self.mods.manage_filter.clone()));
         let sidebar = div()
             .id("recomp-settings-tabs")
             .w(px(210.))

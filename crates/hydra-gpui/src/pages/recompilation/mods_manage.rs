@@ -3,15 +3,16 @@ use std::path::PathBuf;
 
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px, svg,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, svg,
 };
 use hydra_emulators::recompilation_mods::{self as mods, Changes, Local, LocalMod};
 
 use super::RecompilationPage;
-use super::mods::mt;
+use super::mods::{mod_select, mt};
 use crate::assets::icon;
 use crate::components::button::{ButtonTheme, button};
 use crate::components::checkbox::check_box;
+use crate::components::select::SelectOption;
 use crate::theme::{self, hex, white};
 
 pub(super) struct ManageMods {
@@ -79,6 +80,28 @@ fn manage(page: &mut RecompilationPage) -> Option<&mut ManageMods> {
 }
 
 impl RecompilationPage {
+    pub(super) fn ensure_manage_filter(&mut self, cx: &mut Context<Self>) {
+        let Some(m) = self.settings.as_ref().and_then(|s| s.mods.as_ref()) else {
+            return;
+        };
+        if self.mods.manage_filter.is_some() {
+            return;
+        }
+        let mut keys = vec!["all"];
+        if m.toggles {
+            keys.extend(["enabled", "disabled"]);
+        }
+        keys.push("updates");
+        let options = keys
+            .into_iter()
+            .map(|k| SelectOption::new(k, mt(&format!("manage_filter_{k}"))))
+            .collect();
+        let select = mod_select(cx, "recomp-manage-filter", options);
+        let subscription = cx.subscribe(&select, |_, _, _: &SharedString, cx| cx.notify());
+        self.mods.manage_filter = Some(select);
+        self.mods.manage_subscription = Some(subscription);
+    }
+
     pub(super) fn load_manage_mods(slug: &str, install: &std::path::Path) -> Option<ManageMods> {
         mods::list(slug, install).map(ManageMods::new)
     }
@@ -128,7 +151,13 @@ impl RecompilationPage {
         let Some(m) = self.settings.as_ref().and_then(|s| s.mods.as_ref()) else {
             return div().into_any_element();
         };
-        let searching = !query.is_empty();
+        let filter = self
+            .mods
+            .manage_filter
+            .as_ref()
+            .map(|f| f.read(cx).value.to_string())
+            .unwrap_or_default();
+        let searching = !query.is_empty() || !matches!(filter.as_str(), "" | "all");
         let ordered = m.ordered && !searching;
         let toggles = m.toggles;
         let rows: Vec<(LocalMod, bool, bool, bool)> = m
@@ -140,7 +169,12 @@ impl RecompilationPage {
                 let on = m.enabled.get(key).copied().unwrap_or(item.enabled);
                 Some((item, on, i == 0, i + 1 == m.order.len()))
             })
-            .filter(|(item, ..)| !searching || item.name.to_lowercase().contains(query))
+            .filter(|(item, ..)| query.is_empty() || item.name.to_lowercase().contains(query))
+            .filter(|(_, on, ..)| match filter.as_str() {
+                "enabled" => *on,
+                "disabled" => !*on,
+                _ => true,
+            })
             .collect();
         if m.original.is_empty() || rows.is_empty() {
             let text = if m.original.is_empty() {
@@ -166,27 +200,40 @@ impl RecompilationPage {
             })
             .collect();
         let installed = mods_records(self);
-        let elements: Vec<AnyElement> = rows
-            .into_iter()
-            .map(|(item, on, first, last)| {
-                let (thumb_url, latest) = item
-                    .catalog
-                    .as_ref()
-                    .and_then(|k| catalog.get(k).cloned())
-                    .unwrap_or_default();
-                let recorded = item
-                    .catalog
-                    .as_ref()
-                    .and_then(|k| installed.get(k).cloned())
-                    .flatten();
-                let update = item
-                    .catalog
-                    .clone()
-                    .filter(|_| latest.is_some() && recorded.is_some() && latest != recorded);
-                let thumb = thumb_url.and_then(|url| self.request_mod_image(&url, cx));
-                self.render_manage_row(item, on, first, last, ordered, toggles, thumb, update, cx)
-            })
-            .collect();
+        let only_updates = filter == "updates";
+        let elements: Vec<AnyElement> =
+            rows.into_iter()
+                .filter_map(|(item, on, first, last)| {
+                    let (thumb_url, latest) = item
+                        .catalog
+                        .as_ref()
+                        .and_then(|k| catalog.get(k).cloned())
+                        .unwrap_or_default();
+                    let recorded = item
+                        .catalog
+                        .as_ref()
+                        .and_then(|k| installed.get(k).cloned())
+                        .flatten();
+                    let update = item
+                        .catalog
+                        .clone()
+                        .filter(|_| latest.is_some() && recorded.is_some() && latest != recorded);
+                    if only_updates && update.is_none() {
+                        return None;
+                    }
+                    let thumb = thumb_url.and_then(|url| self.request_mod_image(&url, cx));
+                    Some(self.render_manage_row(
+                        item, on, first, last, ordered, toggles, thumb, update, cx,
+                    ))
+                })
+                .collect();
+        if elements.is_empty() {
+            return div()
+                .pt(px(8.))
+                .text_color(hex(theme::SUBTLE))
+                .child(mt("no_results"))
+                .into_any_element();
+        }
         div()
             .flex()
             .flex_col()
@@ -268,6 +315,7 @@ impl RecompilationPage {
             })
             .child(
                 div()
+                    .relative()
                     .w(px(64.))
                     .h(px(36.))
                     .flex_none()
@@ -278,9 +326,7 @@ impl RecompilationPage {
                     .items_center()
                     .justify_center()
                     .map(|d| match thumb {
-                        Some(image) => {
-                            d.child(img(image).size_full().object_fit(gpui::ObjectFit::Cover))
-                        }
+                        Some(image) => d.child(super::mods::picture(image)),
                         None => d.child(
                             svg()
                                 .path(icon("bp-puzzle-piece"))
