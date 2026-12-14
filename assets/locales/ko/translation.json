@@ -1337,5 +1337,19 @@
     "comment_failed": "댓글을 게시하지 못했습니다. 다시 시도하세요.",
     "load_failed": "댓글을 불러오지 못했습니다.",
     "try_again": "다시 시도"
+  },
+  "recap_takeover": {
+    "kicker_a": "당신의 한 해",
+    "kicker_b": "플레이 기록.",
+    "body_lead": "Recap이 준비됐어요.",
+    "body_rest": "올해 Hydra에서의 플레이 시간, 가장 많이 한 게임, 좋아하는 장르를 한곳에 모았어요.",
+    "card_title": "칭호 카드",
+    "card_description": "플레이 방식에 따라 정해지는 16가지 플레이어 유형 중 하나.",
+    "badge_title": "2026 배지",
+    "badge_description": "Hydra 프로필에 간직할 수 있는 배지.",
+    "share_title": "공유용",
+    "share_description": "Story, Feed, Wide 버전, SNS에 바로 올릴 수 있어요.",
+    "cta": "내 Recap 보기",
+    "later": "나중에"
   }
 }
