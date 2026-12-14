@@ -4,7 +4,9 @@ name: Release (Hydra)
 # updater: builds the shipping packages (build.yml), uploads them to the
 # builds bucket under neo/releases/<version>/ (a prefix that never expires),
 # writes and signs the release manifest (tools/release/manifest.py) and
-# creates the GitHub release v<version> holding it. hydra-api's
+# creates the GitHub release v<version> holding it and a copy of the
+# packages (installs download from the bucket; the copy lets anyone check
+# what shipped against the manifest's hashes). hydra-api's
 # GET /neo/releases relays the newest release's manifest and the newest
 # prerelease's; the app checks the signature with the public key it was
 # built with, then follows the rollout.
@@ -12,8 +14,8 @@ name: Release (Hydra)
 # Halting, resuming, rescheduling and pulling a release: release-control.yml.
 #
 # Code signing (the sign-windows job, tools/package/sign-windows.ps1): the
-# release environment's ES_* eSigner secrets. Stable releases only: a beta
-# ships its Windows zip unsigned and never reaches SSL.com.
+# release environment's ES_* eSigner secrets. Stable and beta releases
+# alike.
 #
 # Settings (hydra-api's infra, infra/pulumi/hydra/github/neo.ts): the R2
 # secrets build.yml uses, NEO_RELEASE_SIGNING_KEY (the Ed25519 private key,
@@ -148,13 +150,12 @@ jobs:
   # environment has required reviewers, the run waits for an approval
   # here and again at publish (each job in the environment asks).
   #
-  # Beta releases skip this job and ship the unsigned zip from build.yml. The
-  # updater checks the manifest's Ed25519 signature, not Authenticode, so it
-  # takes either.
+  # Betas are signed too: Smart App Control blocks an unsigned beta the same
+  # as any unknown program. The updater checks the manifest's Ed25519
+  # signature, not Authenticode.
   sign-windows:
     name: Sign the Windows zip
     needs: [check, build]
-    if: inputs.channel == 'stable'
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 30
     environment: release
@@ -263,17 +264,12 @@ jobs:
           compression-level: 0
           path: ${{ runner.temp }}/windows/*.zip
 
-  # sign-windows is skipped on beta, which would skip this job too without
-  # the condition; on stable it must have succeeded
   publish:
     name: Upload, sign and release
     needs: [check, build, sign-windows]
-    if: >-
-      ${{ !cancelled() && needs.build.result == 'success' &&
-      (needs.sign-windows.result == 'success' ||
-      (inputs.channel == 'beta' && needs.sign-windows.result == 'skipped')) }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 20
+    # the packages (~355 MB in 5.0.1) go up twice: bucket and GitHub release
+    timeout-minutes: 30
     environment: release
     permissions:
       contents: write
@@ -406,7 +402,10 @@ jobs:
           # releases through hydra-api's GET /neo/releases instead.
           flags=(--latest=false)
           [ "$CHANNEL" = beta ] && flags+=(--prerelease)
+          # the same files as the bucket's neo/releases/<version>/ (the
+          # Windows zip signed), so their sha512 matches the manifest's
           gh release create "v$VERSION" manifest.json manifest.json.sig \
+            "$RUNNER_TEMP"/packages/* \
             --target "$GITHUB_SHA" --title "Hydra $VERSION" \
             --notes "${SUMMARY:-Hydra $VERSION}" "${flags[@]}"
 
@@ -420,11 +419,9 @@ jobs:
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
             done
 
-  # a skipped sign-windows (beta) would skip this job too without the condition
   schemas:
     name: Attach the save stats schemas
     needs: [check, publish]
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/save-stats-schemas.yml
