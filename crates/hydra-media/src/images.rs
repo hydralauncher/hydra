@@ -337,16 +337,26 @@ fn download(http: &reqwest::blocking::Client, url: &str) -> Option<Vec<u8>> {
         };
         match RETRY_DELAYS.get(attempt).filter(|_| transient) {
             Some(delay) => {
-                log::debug!("image: retrying {url} after {error}");
+                log::debug!("image: retrying {url} after {}", describe(&error));
                 thread::sleep(*delay);
                 attempt += 1;
             }
             None => {
-                log::warn!("image: {url} failed: {error}");
+                log::warn!("image: {url} failed: {}", describe(&error));
                 return None;
             }
         }
     }
+}
+
+fn describe(error: &reqwest::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        text.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    text
 }
 
 /// Apply `op` to a decoded image.
@@ -627,6 +637,22 @@ pub fn release_free_memory() {
     }
 }
 
+pub fn http_client() -> reqwest::blocking::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::blocking::Client::builder()
+                .timeout(std::time::Duration::from_secs(120))
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .http2_keep_alive_interval(std::time::Duration::from_secs(10))
+                .http2_keep_alive_timeout(std::time::Duration::from_secs(10))
+                .http2_keep_alive_while_idle(true)
+                .build()
+                .expect("HTTP client")
+        })
+        .clone()
+}
+
 /// A small fixed pool, so scrubbing through the gallery never spawns unbounded threads.
 #[derive(Clone)]
 pub struct Loader {
@@ -691,19 +717,7 @@ impl Loader {
                 })
                 .expect("spawn image worker");
         }
-        // A connection that stops answering is noticed (HTTP/2 pings) and
-        // a host that doesn't answer is given up on quickly, instead of a
-        // worker waiting out the whole timeout while the images queued
-        // behind it wait too; `download` then tries again on a fresh
-        // connection.
-        let http = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .http2_keep_alive_interval(std::time::Duration::from_secs(10))
-            .http2_keep_alive_timeout(std::time::Duration::from_secs(10))
-            .http2_keep_alive_while_idle(true)
-            .build()
-            .expect("HTTP client");
+        let http = http_client();
         Self {
             tx,
             urgent,
