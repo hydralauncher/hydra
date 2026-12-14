@@ -563,6 +563,9 @@ impl RecompilationPage {
             self.settings = None;
             return None;
         }
+        if self.settings.as_ref()?.anim.running(now) {
+            window.request_animation_frame();
+        }
         let running = self.running;
         let modal = self.settings.as_ref()?;
         let saving = modal.saving;
