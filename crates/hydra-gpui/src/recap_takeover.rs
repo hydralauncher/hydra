@@ -32,17 +32,17 @@ const STAGE_H: f32 = 1080.;
 const FADE_MS: f32 = 240.;
 
 const COPY_X: f32 = 128.;
-const KICKER_A: (f32, f32) = (150.36, 165.05);
+const KICKER_A: (f32, f32) = (150.36, 152.05);
 const KICKER_B_RIGHT: f32 = 628.24;
 const KICKER_LINE: f32 = 21.84;
 const KICKER_SIZE: f32 = 16.64;
-const BODY_Y: f32 = 509.9;
+const BODY_Y: f32 = 496.9;
 const BODY_W: f32 = 480.;
-const FEATURE_TITLE_Y: f32 = 733.9;
-const FEATURE_TEXT_Y: f32 = 758.7;
+const FEATURE_TITLE_Y: f32 = 746.9;
+const FEATURE_TEXT_Y: f32 = 771.7;
 const FEATURE_X: [f32; 3] = [128., 388.66, 649.33];
 const FEATURE_W: f32 = 228.66;
-const ACTIONS_Y: f32 = 877.08;
+const ACTIONS_Y: f32 = 890.08;
 const CLOSE: (f32, f32, f32) = (1828., 36., 52.);
 
 const BODY_COLOR: u32 = 0xc0c1c7;
