@@ -90,7 +90,7 @@
     "kind": "order-json",
     "manifest": "mod.json",
     "folders": true,
-    "sources": []
+    "sources": [{ "type": "gamebanana", "game": 26167 }]
   },
   "pt-pc": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
@@ -117,7 +117,9 @@
     "files": ["zip"],
     "manifest": "mod.json",
     "folders": true,
-    "sources": []
+    "sources": [
+      { "type": "crash", "url": "https://raw.githubusercontent.com/Matteo842/CrashBandicoot-Launcher/main/store/index.json" }
+    ]
   },
   "symphonyrecomp": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
@@ -139,13 +141,17 @@
     "kind": "manual",
     "manifest": "manifest.json",
     "folders": true,
-    "sources": [{ "type": "gen1", "url": "https://bryanthaboi.github.io/gen1recomp-mod-index/data/index.json" }]
+    "sources": [
+      { "type": "gen1", "url": "https://bryanthaboi.github.io/gen1recomp-mod-index/data/index.json", "games": ["gen1", "red", "blue", "yellow", "green", "all"], "untagged": true }
+    ]
   },
   "gen2recomped": {
     "dir": { "win32": "<winAppData>/Gen2Recomp/mods", "linux": "<xdgData>/Gen2Recomp/mods" },
     "kind": "manual",
     "manifest": "manifest.json",
     "folders": true,
-    "sources": []
+    "sources": [
+      { "type": "gen1", "url": "https://bryanthaboi.github.io/gen1recomp-mod-index/data/index.json", "games": ["gen2", "gold", "silver", "crystal", "all"] }
+    ]
   }
 }
