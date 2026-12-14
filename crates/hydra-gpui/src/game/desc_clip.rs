@@ -132,7 +132,9 @@ impl DescClips {
                     .children(clip.map(|clip| {
                         canvas(
                             move |bounds: Bounds<Pixels>, window: &mut Window, _| {
-                                if window.content_mask().bounds.intersects(&bounds) {
+                                if window.is_window_active()
+                                    && window.content_mask().bounds.intersects(&bounds)
+                                {
                                     clip.seen();
                                 }
                             },
