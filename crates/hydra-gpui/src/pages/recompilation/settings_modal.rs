@@ -126,7 +126,6 @@ pub(super) struct SettingsModal {
     search: Entity<EditableTextState>,
     query: String,
     filter: Entity<SettingSelect>,
-    sort: Entity<SettingSelect>,
     slider_bounds: Rc<RefCell<BTreeMap<String, Bounds<Pixels>>>>,
     slider_drag: Option<String>,
 }
@@ -134,9 +133,6 @@ pub(super) struct SettingsModal {
 const FILTER_ALL: &str = "all";
 const FILTER_CHANGED: &str = "changed";
 const FILTER_CUSTOM: &str = "custom";
-const SORT_GAME: &str = "game";
-const SORT_AZ: &str = "az";
-const SORT_ZA: &str = "za";
 
 fn slider_key(value: f64) -> String {
     let value = (value * 1000.0).round() / 1000.0;
@@ -260,24 +256,12 @@ impl RecompilationPage {
             ],
             FILTER_ALL,
         );
-        let sort = toolbar_select(
-            cx,
-            "recomp-settings-sort",
-            vec![
-                SelectOption::new(SORT_GAME, t("settings_sort_game")),
-                SelectOption::new(SORT_AZ, t("settings_sort_az")),
-                SelectOption::new(SORT_ZA, t("settings_sort_za")),
-            ],
-            SORT_GAME,
-        );
-        for entity in [&filter, &sort] {
-            subscriptions.push(cx.subscribe(entity, |page, _, _: &SharedString, cx| {
-                if let Some(modal) = page.settings.as_mut() {
-                    modal.scroll.reset();
-                }
-                cx.notify();
-            }));
-        }
+        subscriptions.push(cx.subscribe(&filter, |page, _, _: &SharedString, cx| {
+            if let Some(modal) = page.settings.as_mut() {
+                modal.scroll.reset();
+            }
+            cx.notify();
+        }));
         self.settings = Some(SettingsModal {
             anim: ModalAnim::opening(),
             title,
@@ -294,7 +278,6 @@ impl RecompilationPage {
             search,
             query: String::new(),
             filter,
-            sort,
             slider_bounds: Rc::default(),
             slider_drag: None,
         });
@@ -591,8 +574,7 @@ impl RecompilationPage {
         let query = modal.query.trim().to_lowercase();
         let searching = !query.is_empty();
         let filter = modal.filter.read(cx).value.to_string();
-        let sort = modal.sort.read(cx).value.to_string();
-        let mut entries: Vec<(Entry, SharedString)> = modal
+        let entries: Vec<(Entry, SharedString)> = modal
             .entries
             .iter()
             .filter(|e| searching || e.group == active)
@@ -604,30 +586,23 @@ impl RecompilationPage {
             .map(|e| (e.clone(), label_text(&e.label)))
             .filter(|(_, label)| !searching || label.to_lowercase().contains(&query))
             .collect();
-        match sort.as_str() {
-            SORT_AZ => entries.sort_by_key(|(_, label)| label.to_lowercase()),
-            SORT_ZA => {
-                entries.sort_by_key(|(_, label)| label.to_lowercase());
-                entries.reverse();
-            }
-            _ => {}
-        }
         let toolbar = div()
             .flex_none()
             .px(px(20.))
-            .pt(px(16.))
-            .pb(px(12.))
+            .pt(px(20.))
+            .pb(px(20.))
+            .border_b_1()
+            .border_color(white(0.05))
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(12.))
             .child(div().flex_1().min_w_0().child(text_field(
                 "recomp-settings-search",
                 &modal.search,
                 t("settings_search"),
                 FieldTheme::Dark,
             )))
-            .child(modal.filter.clone())
-            .child(modal.sort.clone());
+            .child(modal.filter.clone());
         let sidebar = div()
             .id("recomp-settings-tabs")
             .w(px(210.))
@@ -689,6 +664,7 @@ impl RecompilationPage {
             .collect();
         let content = div()
             .px(px(20.))
+            .pt(px(8.))
             .pb(px(20.))
             .flex()
             .flex_col()
