@@ -243,7 +243,18 @@ mod tests {
         let target: Vec<u16> = exe.as_os_str().encode_wide().collect();
 
         update_pin(&own, &target).unwrap();
-        update_pin(&foreign, &target).unwrap();
+        {
+            // Another app's pin, held open with read sharing only: opening it
+            // for writing fails, so `update_pin` succeeds only if it reads.
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_SHARE_READ: u32 = 1;
+            let _held = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(&foreign)
+                .unwrap();
+            update_pin(&foreign, &target).unwrap();
+        }
 
         assert_eq!(app_id(&own), APP_ID);
         assert_eq!(std::fs::read(&foreign).unwrap(), foreign_before);
