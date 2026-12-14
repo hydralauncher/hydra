@@ -32,7 +32,7 @@ pub use style::{BoxStyle, GridColumns};
 pub use values::Color;
 
 /// Every themed element's style for one theme.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ThemeStyles {
     styles: HashMap<(String, State, Option<PseudoElement>), BoxStyle>,
 }

@@ -27,9 +27,10 @@ pub fn badge_in(slot: &'static str, text: impl Into<SharedString>) -> impl IntoE
         .child(text.into())
 }
 
-/// [`badge_in`] on a plain fill (the catalogue's rows): the blur of a flat
-/// color is that color, so it skips the live `backdrop_blur`, which redid a
-/// blur for every badge on every frame.
+/// [`badge_in`] without its own live `backdrop_blur` (the catalogue's rows,
+/// where it redid a blur for every badge on every frame). Over the native
+/// look's flat row it looks the same; over a theme's translucent row the
+/// backdrop shows through sharp. A theme's own badge blur still applies.
 pub fn flat_badge_in(slot: &'static str, text: impl Into<SharedString>) -> impl IntoElement {
     badge_box(slot, false)
         .flex_none()
@@ -68,11 +69,6 @@ fn badge_box(slot: &'static str, blur: bool) -> gpui::Div {
         })
         .map(|d| {
             crate::custom_theme::apply::boxed(d, slot, crate::custom_theme::apply::BoxProps::INNER)
-        })
-        // a theme's `.badge` blur stays off too
-        .when(!blur, |mut d| {
-            d.style().backdrop_filter = None;
-            d
         })
 }
 
