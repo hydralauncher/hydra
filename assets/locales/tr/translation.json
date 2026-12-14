@@ -1359,5 +1359,19 @@
     "comment_failed": "Yorumun gönderilemedi. Tekrar dene.",
     "load_failed": "Yorumlar yüklenemedi.",
     "try_again": "Tekrar dene"
+  },
+  "recap_takeover": {
+    "kicker_a": "Senin yılın",
+    "kicker_b": "oyunda.",
+    "body_lead": "Recap'in hazır.",
+    "body_rest": "Bu yıl Hydra'daki saatlerin, en çok oynadığın oyunlar ve favori türlerin, hepsi tek bir yerde.",
+    "card_title": "Unvan kartın",
+    "card_description": "Nasıl oynadığına göre 16 oyuncu tipinden biri.",
+    "badge_title": "2026 rozeti",
+    "badge_description": "Hydra profilin için bir rozet, hep senin.",
+    "share_title": "Paylaşmak için",
+    "share_description": "Story, Feed ve Wide sürümleri, sosyal medyaya hazır.",
+    "cta": "Recap'imi gör",
+    "later": "Belki sonra"
   }
 }

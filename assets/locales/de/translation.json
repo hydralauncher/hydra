@@ -1359,5 +1359,19 @@
     "comment_failed": "Dein Kommentar konnte nicht gesendet werden. Versuch es noch einmal.",
     "load_failed": "Die Kommentare konnten nicht geladen werden.",
     "try_again": "Erneut versuchen"
+  },
+  "recap_takeover": {
+    "kicker_a": "Dein Jahr",
+    "kicker_b": "im Spiel.",
+    "body_lead": "Dein Recap ist da.",
+    "body_rest": "Deine Stunden, Top-Spiele und Lieblingsgenres auf Hydra in diesem Jahr, alles an einem Ort.",
+    "card_title": "Deine Titelkarte",
+    "card_description": "Einer von 16 Spielertypen, je nachdem, wie du gespielt hast.",
+    "badge_title": "Das 2026-Abzeichen",
+    "badge_description": "Ein Abzeichen für dein Hydra-Profil, für immer deins.",
+    "share_title": "Zum Teilen",
+    "share_description": "Story-, Feed- und Wide-Versionen, bereit für Social Media.",
+    "cta": "Mein Recap ansehen",
+    "later": "Vielleicht später"
   }
 }
