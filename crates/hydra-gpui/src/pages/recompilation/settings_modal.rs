@@ -3,11 +3,16 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    MotionDurationExt, ParentElement, Render, ScrollWheelEvent, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, millis, prelude::*, px, svg,
+    AnyElement, Bounds, Context, Entity, EventEmitter, InteractiveElement, IntoElement,
+    MotionDurationExt, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Render,
+    ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    canvas, div, millis, prelude::*, px, svg,
 };
+use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_emulators::recompilation_settings::{self as settings, Control, Entry};
 
 use super::{RecompilationPage, t, tw};
@@ -18,6 +23,7 @@ use crate::components::button::{ButtonTheme, button};
 use crate::components::checkbox::check_box;
 use crate::components::modal::{ModalAnim, ModalSpec, modal_frame_box};
 use crate::components::select::{Select, SelectLook, SelectOption};
+use crate::components::text_field::{FieldTheme, text_field, text_state};
 use crate::components::toast;
 use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
@@ -117,6 +123,48 @@ pub(super) struct SettingsModal {
     saving: bool,
     group: String,
     scroll: ScrollArea,
+    search: Entity<EditableTextState>,
+    query: String,
+    filter: Entity<SettingSelect>,
+    sort: Entity<SettingSelect>,
+    slider_bounds: Rc<RefCell<BTreeMap<String, Bounds<Pixels>>>>,
+    slider_drag: Option<String>,
+}
+
+const FILTER_ALL: &str = "all";
+const FILTER_CHANGED: &str = "changed";
+const FILTER_CUSTOM: &str = "custom";
+const SORT_GAME: &str = "game";
+const SORT_AZ: &str = "az";
+const SORT_ZA: &str = "za";
+
+fn slider_key(value: f64) -> String {
+    let value = (value * 1000.0).round() / 1000.0;
+    if value.fract() == 0.0 {
+        format!("{}", value as i64)
+    } else {
+        format!("{value}")
+    }
+}
+
+fn slider_text(key: &str, unit: &str) -> String {
+    format!("{key}{unit}")
+}
+
+fn toolbar_select(
+    cx: &mut Context<RecompilationPage>,
+    id: &'static str,
+    options: Vec<SelectOption>,
+    value: &str,
+) -> Entity<SettingSelect> {
+    let value = SharedString::from(value.to_string());
+    cx.new(|_| SettingSelect {
+        select: Select::default(),
+        id,
+        options,
+        value,
+        disabled: false,
+    })
 }
 
 impl RecompilationPage {
@@ -191,6 +239,45 @@ impl RecompilationPage {
         let group = dev_group
             .or_else(|| groups.into_iter().next())
             .unwrap_or_default();
+        let search = text_state(cx);
+        subscriptions.push(
+            cx.subscribe(&search, |page: &mut Self, state, _: &TextChanged, cx| {
+                let text = state.read(cx).as_str().to_string();
+                if let Some(modal) = page.settings.as_mut() {
+                    modal.query = text;
+                    modal.scroll.reset();
+                }
+                cx.notify();
+            }),
+        );
+        let filter = toolbar_select(
+            cx,
+            "recomp-settings-filter",
+            vec![
+                SelectOption::new(FILTER_ALL, t("settings_filter_all")),
+                SelectOption::new(FILTER_CHANGED, t("settings_filter_changed")),
+                SelectOption::new(FILTER_CUSTOM, t("settings_filter_custom")),
+            ],
+            FILTER_ALL,
+        );
+        let sort = toolbar_select(
+            cx,
+            "recomp-settings-sort",
+            vec![
+                SelectOption::new(SORT_GAME, t("settings_sort_game")),
+                SelectOption::new(SORT_AZ, t("settings_sort_az")),
+                SelectOption::new(SORT_ZA, t("settings_sort_za")),
+            ],
+            SORT_GAME,
+        );
+        for entity in [&filter, &sort] {
+            subscriptions.push(cx.subscribe(entity, |page, _, _: &SharedString, cx| {
+                if let Some(modal) = page.settings.as_mut() {
+                    modal.scroll.reset();
+                }
+                cx.notify();
+            }));
+        }
         self.settings = Some(SettingsModal {
             anim: ModalAnim::opening(),
             title,
@@ -204,6 +291,12 @@ impl RecompilationPage {
             saving: false,
             group,
             scroll: ScrollArea::new(),
+            search,
+            query: String::new(),
+            filter,
+            sort,
+            slider_bounds: Rc::default(),
+            slider_drag: None,
         });
         cx.notify();
     }
@@ -213,6 +306,36 @@ impl RecompilationPage {
             modal.values.insert(id.to_string(), value);
         }
         cx.notify();
+    }
+
+    fn slide_setting(&mut self, id: &str, x: f32, cx: &mut Context<Self>) {
+        let Some(modal) = self.settings.as_mut() else {
+            return;
+        };
+        let Some(bounds) = modal.slider_bounds.borrow().get(id).copied() else {
+            return;
+        };
+        let Some(Control::Slider { min, max, step, .. }) = modal
+            .entries
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| e.control.clone())
+        else {
+            return;
+        };
+        let (left, width) = (f32::from(bounds.origin.x), f32::from(bounds.size.width));
+        let fraction = ((x - left - 9.0) / (width - 18.0).max(1.0)).clamp(0.0, 1.0) as f64;
+        let raw = min + fraction * (max - min);
+        let snapped = if step > 0.0 {
+            (min + ((raw - min) / step).round() * step).clamp(min, max)
+        } else {
+            raw
+        };
+        let key = slider_key(snapped);
+        if modal.values.get(id) != Some(&key) {
+            modal.values.insert(id.to_string(), key);
+            cx.notify();
+        }
     }
 
     fn toggle_setting(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -293,9 +416,108 @@ impl RecompilationPage {
         cx.notify();
     }
 
-    fn render_setting_row(&self, entry: &Entry, cx: &mut Context<Self>) -> AnyElement {
+    fn render_slider(
+        &self,
+        entry: &Entry,
+        min: f64,
+        max: f64,
+        unit: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let modal = self.settings.as_ref().expect("settings modal");
+        let key = modal.values.get(&entry.id).cloned().unwrap_or_default();
+        let value = key.parse::<f64>().unwrap_or(min);
+        let fraction = if max > min {
+            ((value - min) / (max - min)).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
+        let bounds = modal.slider_bounds.clone();
+        let id = entry.id.clone();
+        let down_id = entry.id.clone();
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(
+                div()
+                    .id(SharedString::from(format!("recomp-slider-{}", entry.id)))
+                    .relative()
+                    .w(px(200.))
+                    .h(px(18.))
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |page, ev: &MouseDownEvent, _, cx| {
+                            if let Some(modal) = page.settings.as_mut() {
+                                modal.slider_drag = Some(down_id.clone());
+                            }
+                            page.slide_setting(&down_id, f32::from(ev.position.x), cx);
+                        }),
+                    )
+                    .child(
+                        canvas(
+                            move |b, _, _| {
+                                bounds.borrow_mut().insert(id.clone(), b);
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top(px(6.))
+                            .h(px(6.))
+                            .rounded(px(3.))
+                            .bg(hex(theme::DARK_BACKGROUND))
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(gpui::relative(fraction))
+                                    .bg(hex(theme::MUTED)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(gpui::relative(fraction))
+                            .ml(px(-18. * fraction))
+                            .size(px(18.))
+                            .rounded_full()
+                            .bg(hex(theme::MUTED))
+                            .border_2()
+                            .border_color(hex(theme::BACKGROUND)),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(52.))
+                    .text_right()
+                    .text_size(px(theme::BODY_SIZE))
+                    .text_color(hex(theme::BODY))
+                    .child(slider_text(&key, unit)),
+            )
+            .into_any_element()
+    }
+
+    fn render_setting_row(
+        &self,
+        entry: &Entry,
+        tag: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let modal = self.settings.as_ref().expect("settings modal");
         let control = match &entry.control {
+            Control::Slider { min, max, unit, .. } => {
+                self.render_slider(entry, *min, *max, unit, cx)
+            }
             Control::Choice(_) => modal
                 .selects
                 .get(&entry.id)
@@ -329,9 +551,21 @@ impl RecompilationPage {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(theme::BODY_SIZE))
-                    .text_color(hex(theme::MUTED))
-                    .child(label_text(&entry.label)),
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(theme::BODY_SIZE))
+                            .text_color(hex(theme::MUTED))
+                            .child(label_text(&entry.label)),
+                    )
+                    .children(tag.map(|tag| {
+                        div()
+                            .text_size(px(theme::SMALL_SIZE))
+                            .text_color(hex(theme::SUBTLE))
+                            .child(tag)
+                    })),
             )
             .child(control)
             .into_any_element()
@@ -354,12 +588,46 @@ impl RecompilationPage {
         let empty = modal.entries.is_empty();
         let groups = modal_groups(&modal.entries);
         let active = modal.group.clone();
-        let entries: Vec<Entry> = modal
+        let query = modal.query.trim().to_lowercase();
+        let searching = !query.is_empty();
+        let filter = modal.filter.read(cx).value.to_string();
+        let sort = modal.sort.read(cx).value.to_string();
+        let mut entries: Vec<(Entry, SharedString)> = modal
             .entries
             .iter()
-            .filter(|e| e.group == active)
-            .cloned()
+            .filter(|e| searching || e.group == active)
+            .filter(|e| match filter.as_str() {
+                FILTER_CHANGED => modal.values.get(&e.id) != modal.original.get(&e.id),
+                FILTER_CUSTOM => modal.values.get(&e.id) != Some(&e.default),
+                _ => true,
+            })
+            .map(|e| (e.clone(), label_text(&e.label)))
+            .filter(|(_, label)| !searching || label.to_lowercase().contains(&query))
             .collect();
+        match sort.as_str() {
+            SORT_AZ => entries.sort_by_key(|(_, label)| label.to_lowercase()),
+            SORT_ZA => {
+                entries.sort_by_key(|(_, label)| label.to_lowercase());
+                entries.reverse();
+            }
+            _ => {}
+        }
+        let toolbar = div()
+            .flex_none()
+            .px(px(20.))
+            .pt(px(16.))
+            .pb(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(div().flex_1().min_w_0().child(text_field(
+                "recomp-settings-search",
+                &modal.search,
+                t("settings_search"),
+                FieldTheme::Dark,
+            )))
+            .child(modal.filter.clone())
+            .child(modal.sort.clone());
         let sidebar = div()
             .id("recomp-settings-tabs")
             .w(px(210.))
@@ -374,7 +642,7 @@ impl RecompilationPage {
             .flex_col()
             .gap(px(8.))
             .children(groups.into_iter().map(|group| {
-                let is_active = group == active;
+                let is_active = !searching && group == active;
                 let target = group.clone();
                 div()
                     .id(SharedString::from(format!("recomp-settings-tab-{group}")))
@@ -408,34 +676,33 @@ impl RecompilationPage {
                             .child(tr(&format!("recompilation_settings.group_{group}"))),
                     )
             }));
+        let no_results = !empty && entries.is_empty();
         let rows: Vec<AnyElement> = entries
             .iter()
-            .map(|e| self.render_setting_row(e, cx))
+            .map(|(e, _)| {
+                let tag =
+                    searching.then(|| tr(&format!("recompilation_settings.group_{}", e.group)));
+                self.render_setting_row(e, tag, cx)
+            })
             .collect();
         let content = div()
-            .p(px(20.))
+            .px(px(20.))
+            .pb(px(20.))
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .h(px(28.))
-                    .mb(px(8.))
-                    .flex()
-                    .items_center()
-                    .text_size(px(21.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(hex(theme::BODY))
-                    .child(if empty {
-                        SharedString::default()
-                    } else {
-                        tr(&format!("recompilation_settings.group_{active}"))
-                    }),
-            )
             .when(empty, |d| {
                 d.child(
                     div()
                         .text_color(hex(theme::SUBTLE))
                         .child(t("settings_empty")),
+                )
+            })
+            .when(no_results, |d| {
+                d.child(
+                    div()
+                        .pt(px(8.))
+                        .text_color(hex(theme::SUBTLE))
+                        .child(t("settings_no_results")),
                 )
             })
             .children(rows);
@@ -498,17 +765,40 @@ impl RecompilationPage {
                             .on_click(cx.listener(|page, _, _, cx| page.save_settings(cx))),
                     ),
             );
-        let body = div().size_full().flex().child(sidebar).child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .child(panel)
-                .children(notice)
-                .child(footer),
-        );
+        let body = div()
+            .size_full()
+            .flex()
+            .child(sidebar)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(toolbar)
+                    .child(panel)
+                    .children(notice)
+                    .child(footer),
+            )
+            .on_mouse_move(cx.listener(|page, ev: &MouseMoveEvent, _, cx| {
+                let Some(id) = page.settings.as_ref().and_then(|m| m.slider_drag.clone()) else {
+                    return;
+                };
+                if ev.pressed_button == Some(MouseButton::Left) {
+                    page.slide_setting(&id, f32::from(ev.position.x), cx);
+                } else if let Some(modal) = page.settings.as_mut() {
+                    modal.slider_drag = None;
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|page, _, _, _| {
+                    if let Some(modal) = page.settings.as_mut() {
+                        modal.slider_drag = None;
+                    }
+                }),
+            );
         let viewport = window.viewport_size();
         let height = (f32::from(viewport.height) - 80.0).clamp(360.0, 640.0);
         let modal = self.settings.as_ref()?;

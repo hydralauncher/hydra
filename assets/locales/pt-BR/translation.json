@@ -3875,6 +3875,14 @@
     "settings_saved": "Configurações salvas",
     "settings_save_failed": "Não foi possível salvar as configurações",
     "settings_running": "Feche o jogo para mudar as configurações: ele as regrava ao sair.",
+    "settings_search": "Buscar configuração",
+    "settings_filter_all": "Todas",
+    "settings_filter_changed": "Alteradas",
+    "settings_filter_custom": "Fora do padrão",
+    "settings_sort_game": "Ordem do jogo",
+    "settings_sort_az": "A–Z",
+    "settings_sort_za": "Z–A",
+    "settings_no_results": "Nenhuma configuração encontrada.",
     "settings_empty": "Este jogo não tem configurações que o Hydra consiga mudar."
   },
   "app_shell": {

@@ -3272,6 +3272,14 @@
     "settings_saved": "Configuración guardada",
     "settings_save_failed": "No se pudo guardar la configuración",
     "settings_running": "Cierra el juego para cambiar su configuración: la sobrescribe al salir.",
+    "settings_search": "Buscar configuración",
+    "settings_filter_all": "Todas",
+    "settings_filter_changed": "Modificadas",
+    "settings_filter_custom": "No predeterminadas",
+    "settings_sort_game": "Orden del juego",
+    "settings_sort_az": "A–Z",
+    "settings_sort_za": "Z–A",
+    "settings_no_results": "No se encontraron configuraciones.",
     "settings_empty": "Este juego no tiene configuraciones que Hydra pueda cambiar."
   },
   "whats_new": {
