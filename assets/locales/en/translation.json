@@ -4023,6 +4023,11 @@
     "try_again": "Try again"
   },
   "recompilation_settings": {
+    "label_gyro_sensitivity": "Gyro sensitivity",
+    "label_mouse_sensitivity": "Mouse aim sensitivity",
+    "label_joystick_deadzone": "Stick deadzone",
+    "label_debug_menu_warp_time": "Debug menu (warp and time of day)",
+    "option_msaa_8x_compatible_gpu": "MSAA 8x (needs a compatible GPU)",
     "label_hd_textures": "HD textures",
     "label_texture_filter_strength": "Texture filter strength",
     "label_high_res_dither": "High-res dither",
