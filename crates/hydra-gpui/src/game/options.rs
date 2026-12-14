@@ -209,13 +209,7 @@ impl GamePage {
     ) {
         let (shop, object_id) = (self.route.shop.clone(), self.route.object_id.clone());
         let game = record(&key(&shop, &object_id));
-        let record_identity = self
-            .entry
-            .as_ref()
-            .filter(|_| game.is_empty())
-            .and_then(|e| e.members.get(e.operational))
-            .map(|m| (m.shop().to_string(), m.object_id().to_string()))
-            .unwrap_or_else(|| (shop.clone(), object_id.clone()));
+        let record_identity = self.record_identity(&game);
         // the Epic cloud section's game: the group's Epic import
         super::epic_cloud::set_member(
             self.entry
