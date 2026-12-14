@@ -554,6 +554,7 @@ impl ProfilePage {
     fn load_profile(&mut self, first: bool, cx: &mut Context<Self>) {
         let api = app::api();
         let (user_id, generation) = (self.user_id.clone(), self.generation);
+        let me = Self::signed_in_user_id().as_deref() == Some(user_id.as_str());
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "profile-load",
@@ -570,6 +571,10 @@ impl ProfilePage {
                     &[("shop", "steam".into()), ("shop", "launchbox".into())],
                     options,
                 )
+                .map(|mut profile| {
+                    hydra_core::frames::mock_profile(&mut profile, me);
+                    profile
+                })
             },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
@@ -632,6 +637,8 @@ impl ProfilePage {
             self.open_edit_at(
                 if tab.starts_with("banner") {
                     edit::EditTab::Banner
+                } else if tab.starts_with("frames") {
+                    edit::EditTab::Frames
                 } else {
                     edit::EditTab::Photo
                 },

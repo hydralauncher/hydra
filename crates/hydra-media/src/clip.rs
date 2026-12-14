@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 /// How long a clip plays on after the UI last said it was visible.
 const SEEN_FOR: Duration = Duration::from_millis(400);
+const TEMP_FILE_ATTEMPTS: usize = 8;
 
 /// An AVIF image sequence: the `ftyp` box's major brand is `avis`, which is
 /// when libavif (Chromium's AVIF decoder, `AVIF_DECODER_SOURCE_AUTO`) plays
@@ -41,18 +42,31 @@ impl Shared {
 }
 
 /// A temp file holding `bytes` (FFmpeg opens paths), removed on drop.
-struct TempFile(PathBuf);
+pub(crate) struct TempFile(pub(crate) PathBuf);
 
 impl TempFile {
-    fn new(bytes: &[u8]) -> Option<TempFile> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "hydra-clip-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::write(&path, bytes).ok()?;
-        Some(TempFile(path))
+    pub(crate) fn new(bytes: &[u8]) -> Option<TempFile> {
+        use std::hash::{BuildHasher, Hasher, RandomState};
+        use std::io::Write;
+        for _ in 0..TEMP_FILE_ATTEMPTS {
+            let random = RandomState::new().build_hasher().finish();
+            let path = std::env::temp_dir()
+                .join(format!("hydra-clip-{}-{random:016x}", std::process::id()));
+            let Ok(mut file) = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            else {
+                continue;
+            };
+            if file.write_all(bytes).is_err() {
+                drop(file);
+                let _ = std::fs::remove_file(&path);
+                return None;
+            }
+            return Some(TempFile(path));
+        }
+        None
     }
 }
 

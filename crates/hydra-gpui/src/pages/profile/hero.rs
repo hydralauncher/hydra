@@ -18,6 +18,9 @@ use crate::assets::icon;
 use crate::components::skeleton::skeleton;
 use crate::theme::{self, black, ease, hex, white};
 
+const FRAMED_AVATAR_PX: f32 = 96.0;
+const FRAME_OVERHANG_MARGIN: f32 = 18.0;
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Kind {
     Outline,
@@ -405,6 +408,20 @@ impl ProfilePage {
             window.request_animation_frame();
         }
         let glow = 5.0 + 5.0 * self.avatar_glow.value(now);
+        let equipped_frame = crate::services::gamification::enabled()
+            .then(|| self.profile.as_ref().and_then(hydra_core::frames::equipped))
+            .flatten();
+        let framed = equipped_frame.is_some();
+        let avatar_picture = super::rail::profile_avatar(avatar, has_avatar, FRAMED_AVATAR_PX);
+        let avatar_content = match &equipped_frame {
+            Some(frame) => crate::components::gamification::frame::framed_avatar_asset(
+                FRAMED_AVATAR_PX,
+                Some(avatar_picture.into_any_element()),
+                &frame.asset(),
+                window,
+            ),
+            None => avatar_picture.into_any_element(),
+        };
         let avatar_box = div()
             .id("profile-avatar")
             .map(crate::components::focus::keyboard_button)
@@ -412,11 +429,16 @@ impl ProfilePage {
             .size(px(96.))
             .flex_none()
             .rounded(px(4.))
-            .bg(hex(theme::BACKGROUND))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(0.), black(0.7)).blur_radius(px(glow)),
-            ])
-            .on_hover(cx.listener(|page, hovered: &bool, _, cx| {
+            .when(!framed, |d| {
+                d.bg(hex(theme::BACKGROUND)).shadow(vec![
+                    BoxShadow::new(px(0.), px(0.), black(0.7)).blur_radius(px(glow)),
+                ])
+            })
+            .when(framed, |d| d.mr(px(FRAME_OVERHANG_MARGIN)))
+            .on_hover(cx.listener(move |page, hovered: &bool, _, cx| {
+                if framed {
+                    return;
+                }
                 page.avatar_glow
                     .set(if *hovered { 1.0 } else { 0.0 }, Instant::now());
                 cx.notify();
@@ -425,13 +447,14 @@ impl ProfilePage {
             // button.profile-hero__avatar-button (the theme's shadow replaces
             // the tweened glow)
             .map(|d| {
-                crate::custom_theme::apply::surface(
+                if framed {
+                    return d;
+                }
+                let d = crate::custom_theme::apply::surface(
                     d,
                     crate::custom_theme::slot::PROFILE_AVATAR_BUTTON,
                     4.,
-                )
-            })
-            .map(|d| {
+                );
                 crate::custom_theme::apply::with_hover(
                     d,
                     crate::custom_theme::slot::PROFILE_AVATAR_BUTTON,
@@ -444,7 +467,7 @@ impl ProfilePage {
                 )
             })
             .on_click(cx.listener(|page, _, window, cx| page.open_avatar(window, cx)))
-            .child(super::rail::profile_avatar(avatar, has_avatar, 96.));
+            .child(avatar_content);
         let mut actions: Vec<AnyElement> = Vec::new();
         if loaded {
             match relation {

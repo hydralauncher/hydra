@@ -80,7 +80,7 @@ pub fn axios_encode(text: &str) -> String {
 
 /// `path` with axios's serialization of `query` after its own query
 /// (`key=value` pairs through [`axios_encode`], joined by `&`, in order).
-fn path_with_query(path: &str, query: &[(&str, String)]) -> Result<String, ApiError> {
+pub(crate) fn path_with_query(path: &str, query: &[(&str, String)]) -> Result<String, ApiError> {
     let url = reqwest::Url::parse(&format!("http://q{path}"))
         .map_err(|e| ApiError::Network(e.to_string()))?;
     let mut parts: Vec<String> = url
@@ -127,6 +127,16 @@ impl ApiError {
             _ => None,
         }
     }
+}
+
+/// The body's `errorCode`, else its `code`, else its `message`.
+pub fn response_code(body: Option<&Value>) -> Option<String> {
+    let body = body?.as_object()?;
+    ["errorCode", "code", "message"]
+        .iter()
+        .find_map(|key| body.get(*key).filter(|v| !v.is_null()))
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 impl std::fmt::Display for ApiError {

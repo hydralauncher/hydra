@@ -37,6 +37,7 @@ pub mod epic_artwork;
 pub mod executables;
 pub mod external_url;
 pub mod file_explorer;
+pub mod frames;
 pub mod game_requests;
 pub mod game_visibility_migration;
 pub mod gamification;

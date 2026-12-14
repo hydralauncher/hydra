@@ -8,6 +8,7 @@ use gpui::{
     RenderImage, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, img,
     linear_color_stop, linear_gradient, millis, point, prelude::*, px, size, svg,
 };
+use hydra_core::frames::{FrameAsset, OwnedFrame};
 use hydra_core::profile;
 
 use super::edit::{BannerDraft, EditTab, PhotoDraft, string_field};
@@ -24,6 +25,7 @@ use crate::components::modal::{ModalSpec, modal_frame_pinned_box};
 use crate::components::skeleton::skeleton;
 use crate::components::text_field::{FieldTheme, field};
 use crate::components::{ButtonTheme, button};
+use crate::services::gamification;
 use crate::theme::{self, black, ease, hex, white};
 
 const CARD_MAX: f32 = 760.0;
@@ -37,6 +39,11 @@ const TILE_ART_HEIGHT: f32 = 92.0;
 const TILE_LABEL_MIN: f32 = 49.0;
 const PREVIEW_HEIGHT: f32 = 200.0;
 const SIZE_EPSILON: f32 = 0.5;
+const PREVIEW_AVATAR_PX: f32 = 96.0;
+const FRAME_TILE_AVATAR_PX: f32 = 56.0;
+const COIN_ICON_PX: f32 = 24.0;
+const TILE_BORDER: f32 = 2.0;
+const WIDE_TILE_ASPECT: f32 = 4.0;
 
 const INK: u32 = theme::MUTED;
 const CHROME: u32 = theme::DARK_BACKGROUND;
@@ -287,8 +294,7 @@ fn dots() -> impl IntoElement {
     .inset_0()
 }
 
-fn skeleton_tile(width: f32, started: Instant) -> AnyElement {
-    let art_height = ((width - 2.0) / 4.0).max(0.0);
+fn skeleton_tile(width: f32, art_height: f32, started: Instant) -> AnyElement {
     div()
         .w(px(width))
         .flex_none()
@@ -320,6 +326,15 @@ fn grid(tiles: Vec<Tile>, content_w: f32, wide: bool, locked: bool) -> AnyElemen
             let disabled = locked || tile.disabled;
             tile.disabled(disabled).render(width)
         }))
+        .into_any_element()
+}
+
+fn tile_grid(tiles: Vec<AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(GRID_GAP))
+        .children(tiles)
         .into_any_element()
 }
 
@@ -437,11 +452,15 @@ impl ProfilePage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let preview = self.edit_preview(now, window, cx);
-        let order = EditTab::ALL;
+        let order = EditTab::available();
+        let owned = self.edit.owned.frames.len();
+        if !order.contains(&self.edit.tab) {
+            self.edit.tab = EditTab::Photo;
+        }
         let items = order
             .iter()
             .map(|tab| TabItem {
-                label: tab.label(),
+                label: tab.label(owned),
                 count: 0,
                 active: *tab == self.edit.tab,
             })
@@ -466,6 +485,7 @@ impl ProfilePage {
         let pane = match self.edit.tab {
             EditTab::Photo => self.photo_pane(content_w, cx),
             EditTab::Banner => self.banner_pane(content_w, window, cx),
+            EditTab::Frames => self.frames_pane(content_w, window, cx),
         };
         let pane = self.pane_scroller(pane, content_w);
         let footer = self.edit_footer(cx);
@@ -549,25 +569,8 @@ impl ProfilePage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let user = app::user_details();
-        let has_photo = string_field(user.as_ref(), "profileImageUrl").is_some();
         let has_banner = string_field(user.as_ref(), "backgroundImageUrl").is_some();
-        let (photo, photo_loaded): (Option<ImageSource>, bool) = match self.edit.photo {
-            PhotoDraft::Current => (self.avatar.clone().map(ImageSource::from), has_photo),
-            PhotoDraft::New => (
-                self.edit
-                    .new_photo
-                    .as_ref()
-                    .and_then(|new| new.picture.clone())
-                    .map(ImageSource::from),
-                true,
-            ),
-            PhotoDraft::Pixel => (
-                self.pixel()
-                    .map(|pixel| ImageSource::from(pixel.preview.clone())),
-                true,
-            ),
-            PhotoDraft::None => (None, false),
-        };
+        let (photo, photo_loaded) = self.draft_photo();
         let (banner_picture, banner_shown) = match self.edit.banner {
             BannerDraft::Current => (self.banner.clone(), has_banner),
             BannerDraft::New => (
@@ -602,6 +605,7 @@ impl ProfilePage {
                 cx,
             )
         });
+        let draft_frame = self.draft_frame();
         let preview = div()
             .relative()
             .h(px(PREVIEW_HEIGHT))
@@ -636,7 +640,15 @@ impl ProfilePage {
                     .flex()
                     .items_center()
                     .gap(px(22.))
-                    .child(photo_art(photo, photo_loaded, 96.))
+                    .child(match draft_frame {
+                        Some(frame) => crate::components::gamification::frame::framed_avatar_asset(
+                            PREVIEW_AVATAR_PX,
+                            Some(photo_art(photo, photo_loaded, PREVIEW_AVATAR_PX)),
+                            &frame,
+                            window,
+                        ),
+                        None => photo_art(photo, photo_loaded, PREVIEW_AVATAR_PX),
+                    })
                     .child(
                         div()
                             .flex()
@@ -659,6 +671,122 @@ impl ProfilePage {
             6.,
         )
         .into_any_element()
+    }
+
+    fn draft_photo(&self) -> (Option<ImageSource>, bool) {
+        let user = app::user_details();
+        let has_photo = string_field(user.as_ref(), "profileImageUrl").is_some();
+        match self.edit.photo {
+            PhotoDraft::Current => (self.avatar.clone().map(ImageSource::from), has_photo),
+            PhotoDraft::New => (
+                self.edit
+                    .new_photo
+                    .as_ref()
+                    .and_then(|new| new.picture.clone())
+                    .map(ImageSource::from),
+                true,
+            ),
+            PhotoDraft::Pixel => (
+                self.pixel()
+                    .map(|pixel| ImageSource::from(pixel.preview.clone())),
+                true,
+            ),
+            PhotoDraft::None => (None, false),
+        }
+    }
+
+    fn draft_frame(&self) -> Option<FrameAsset> {
+        if !gamification::enabled() {
+            return None;
+        }
+        let key = self.selected_frame()?;
+        self.edit
+            .owned
+            .frames
+            .iter()
+            .find(|frame| frame.key == key)
+            .map(OwnedFrame::asset)
+            .or_else(|| {
+                self.profile_frame()
+                    .filter(|frame| frame.key == key)
+                    .map(|frame| frame.asset())
+            })
+    }
+
+    fn frames_pane(
+        &mut self,
+        content_w: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (_, width) = columns(content_w, TILE_MIN);
+        let (photo, loaded) = self.draft_photo();
+        let selected = self.selected_frame();
+        let loading = self.edit.owned.loading && self.edit.owned.frames.is_empty();
+        let locked = self.edit.saving;
+        if loading && !crate::components::gamification::reduced_motion() {
+            window.request_animation_frame();
+        }
+        let mut tiles = vec![
+            Tile::new(
+                "edit-frame-none",
+                photo_art(photo.clone(), loaded, FRAME_TILE_AVATAR_PX),
+                tr("user_profile.no_frame"),
+                false,
+            )
+            .selected(selected.is_none())
+            .disabled(locked)
+            .on_click(cx.listener(|page, _, _, cx| {
+                page.edit.frame = Some(None);
+                cx.notify();
+            }))
+            .render(width),
+        ];
+        if loading {
+            tiles.push(skeleton_tile(width, TILE_ART_HEIGHT, self.started));
+        }
+        let frames = self.edit.owned.frames.clone();
+        for frame in frames.iter() {
+            let key = frame.key.clone();
+            tiles.push(
+                Tile::new(
+                    SharedString::from(format!("edit-frame-{}", frame.key)),
+                    crate::components::gamification::frame::framed_avatar_asset(
+                        FRAME_TILE_AVATAR_PX,
+                        Some(photo_art(photo.clone(), loaded, FRAME_TILE_AVATAR_PX)),
+                        &frame.asset(),
+                        window,
+                    ),
+                    SharedString::from(frame.name.clone()),
+                    false,
+                )
+                .selected(selected.as_deref() == Some(frame.key.as_str()))
+                .disabled(locked)
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    page.edit.frame = Some(Some(key.clone()));
+                    cx.notify();
+                }))
+                .render(width),
+            );
+        }
+        if gamification::shop_enabled() {
+            tiles.push(
+                Tile::new(
+                    "edit-frame-shop",
+                    crate::components::gamification::coin_icon(COIN_ICON_PX),
+                    tr("user_profile.see_in_shop"),
+                    false,
+                )
+                .hint(Some(tr("user_profile.see_in_shop_hint")))
+                .disabled(locked)
+                .on_click(cx.listener(|page, _, _, cx| {
+                    page.close_edit(cx);
+                    crate::shell::navigate("/shop", cx);
+                }))
+                .render(width),
+            );
+        }
+        tile_grid(tiles)
     }
 
     fn photo_pane(&mut self, content_w: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -870,7 +998,13 @@ impl ProfilePage {
         }
         let tiles: Vec<AnyElement> = if shown.loading {
             (0..hydra_core::profile_banners::TOP_GAMES_COUNT)
-                .map(|_| skeleton_tile(width, started))
+                .map(|_| {
+                    skeleton_tile(
+                        width,
+                        ((width - TILE_BORDER) / WIDE_TILE_ASPECT).max(0.0),
+                        started,
+                    )
+                })
                 .collect()
         } else {
             shown

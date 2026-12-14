@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::api::ApiError;
+use crate::api::{ApiError, response_code};
 
 pub const MAX_ATTEMPTS: u32 = 6;
 pub const MAX_GAME_WAITS: u32 = 30;
@@ -108,16 +108,6 @@ fn mapped_action(code: &str) -> Option<Action> {
         "user not logged in" => Action::Stop,
         _ => return None,
     })
-}
-
-/// The body's `errorCode`, else its `code`, else its `message`.
-fn response_code(body: Option<&Value>) -> Option<String> {
-    let body = body?.as_object()?;
-    ["errorCode", "code", "message"]
-        .iter()
-        .find_map(|key| body.get(*key).filter(|v| !v.is_null()))
-        .and_then(Value::as_str)
-        .map(str::to_string)
 }
 
 const CONFLICT_REASONS: [&str; 7] = [

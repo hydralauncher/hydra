@@ -44,8 +44,9 @@ use gpui::{
 };
 use image::{Frames, RgbaImage};
 
-pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_width, scale};
-use hydra_anim::{maybe_animated, open_frames};
+use hydra_anim::maybe_animated;
+pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_inside_premultiplied, fit_width};
+use hydra_media::webm::{self, Webm};
 
 /// Frames decoded past the one on screen.
 pub const AHEAD: usize = 2;
@@ -59,6 +60,71 @@ const PAUSED_AFTER: Duration = Duration::from_secs(1);
 const RESYNC_AFTER: Duration = Duration::from_secs(1);
 
 type Process = Box<dyn Fn(RgbaImage) -> RgbaImage + Send>;
+
+#[derive(Clone)]
+enum Source {
+    Image(Arc<[u8]>),
+    Webm(Arc<Webm>),
+}
+
+type ParsedWebms = Mutex<HashMap<String, (usize, u64, Weak<Webm>)>>;
+
+fn shared_webm(url: &str, bytes: &[u8]) -> Option<Arc<Webm>> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    static PARSED: OnceLock<ParsedWebms> = OnceLock::new();
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let fingerprint = (bytes.len(), hasher.finish());
+    let parsed = PARSED.get_or_init(Default::default);
+    if let Some((len, hash, weak)) = parsed.lock().unwrap().get(url)
+        && (*len, *hash) == fingerprint
+        && let Some(webm) = weak.upgrade()
+    {
+        return Some(webm);
+    }
+    let webm = Webm::parse(bytes)?;
+    let mut parsed = parsed.lock().unwrap();
+    parsed.retain(|_, (_, _, weak)| weak.strong_count() > 0);
+    parsed.insert(
+        url.to_string(),
+        (fingerprint.0, fingerprint.1, Arc::downgrade(&webm)),
+    );
+    Some(webm)
+}
+
+impl Source {
+    fn of(bytes: &[u8], url: Option<&str>) -> Option<Self> {
+        if webm::is_webm(bytes) {
+            let webm = match url {
+                Some(url) => shared_webm(url, bytes),
+                None => Webm::parse(bytes),
+            };
+            return webm.filter(|webm| webm.len() > 1).map(Source::Webm);
+        }
+        maybe_animated(bytes).then(|| Source::Image(Arc::from(bytes)))
+    }
+
+    fn pixels(&self) -> u64 {
+        match self {
+            Source::Image(bytes) => image::ImageReader::new(Cursor::new(bytes))
+                .with_guessed_format()
+                .ok()
+                .and_then(|r| r.into_dimensions().ok())
+                .map_or(1, |(w, h)| u64::from(w) * u64::from(h)),
+            Source::Webm(webm) => {
+                let (w, h) = webm.size();
+                u64::from(w) * u64::from(h)
+            }
+        }
+    }
+
+    fn frames(&self) -> Option<Frames<'static>> {
+        match self {
+            Source::Image(bytes) => hydra_anim::open_frames(bytes),
+            Source::Webm(webm) => webm.frames(),
+        }
+    }
+}
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -189,7 +255,8 @@ struct Step {
 pub struct AnimatedImage(Arc<Shared>);
 
 impl AnimatedImage {
-    /// Decode the start of an animated GIF / WebP / APNG, every frame run
+    /// Decode the start of an animated GIF / WebP / APNG, or a WebM with
+    /// alpha (found by its EBML header, not its name), every frame run
     /// through `process` (RGBA in, RGBA out). None for a still or a broken
     /// file. Blocks until a decoder thread has the first two frames: call it
     /// from a worker, never the UI thread.
@@ -197,22 +264,24 @@ impl AnimatedImage {
         bytes: &[u8],
         process: impl Fn(RgbaImage) -> RgbaImage + Send + 'static,
     ) -> Option<Self> {
-        if !maybe_animated(bytes) {
-            return None;
-        }
+        Self::open_at(None, bytes, process)
+    }
+
+    pub fn open_at(
+        url: Option<&str>,
+        bytes: &[u8],
+        process: impl Fn(RgbaImage) -> RgbaImage + Send + 'static,
+    ) -> Option<Self> {
+        let source = Source::of(bytes, url)?;
         // the least busy decoder thread, by the source pixels it decodes
-        let load = image::ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .ok()
-            .and_then(|r| r.into_dimensions().ok())
-            .map_or(1, |(w, h)| u64::from(w) * u64::from(h));
+        let load = source.pixels();
         let thread = (0..threads())
             .min_by_key(|&t| LOAD[t].load(Ordering::Relaxed))
             .unwrap_or(0);
         LOAD[thread].fetch_add(load, Ordering::Relaxed);
         let (reply, answer) = mpsc::sync_channel(1);
         let sent = pool()[thread].send(Msg::Open(Open {
-            bytes: Arc::from(bytes),
+            source,
             process: Box::new(process),
             load,
             reply,
@@ -222,6 +291,15 @@ impl AnimatedImage {
             LOAD[thread].fetch_sub(load, Ordering::Relaxed);
         }
         opened
+    }
+
+    pub fn seen_within(&self, window: Duration) -> bool {
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .last_seen
+            .is_some_and(|seen| seen.elapsed() <= window)
     }
 
     /// Its size in device pixels (every frame has it).
@@ -512,7 +590,7 @@ enum Msg {
 }
 
 struct Open {
-    bytes: Arc<[u8]>,
+    source: Source,
     process: Process,
     /// Its source pixels, counted in LOAD while it decodes.
     load: u64,
@@ -524,7 +602,7 @@ struct Open {
 struct Entry {
     id: u64,
     shared: Weak<Shared>,
-    bytes: Arc<[u8]>,
+    source: Source,
     frames: Frames<'static>,
     process: Process,
     /// Frames this pass through the file produced.
@@ -632,7 +710,8 @@ fn step(entry: &mut Entry) -> bool {
     let next_frame = entry.frames.next();
     match next_frame {
         Some(Ok(frame)) => {
-            let decoded = decode(frame, &entry.process, shared.tile);
+            let exact = matches!(entry.source, Source::Webm(_));
+            let decoded = decode(frame, &entry.process, shared.tile, exact);
             DECODED.fetch_add(1, Ordering::Relaxed);
             DECODE_NANOS.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
             entry.pass_frames += 1;
@@ -658,7 +737,7 @@ fn step(entry: &mut Entry) -> bool {
                     wake_starved(&shared, std::mem::take(&mut s.starved));
                     false
                 }
-                Mode::Streaming if entry.pass_frames > 0 => match open_frames(&entry.bytes) {
+                Mode::Streaming if entry.pass_frames > 0 => match entry.source.frames() {
                     Some(frames) => {
                         entry.frames = frames;
                         entry.pass_frames = 0;
@@ -699,16 +778,17 @@ fn wake_starved(shared: &Arc<Shared>, showers: Vec<Shower>) {
 
 fn start(open: Open, thread: usize, tx: &Sender<Msg>) -> Option<(Entry, AnimatedImage)> {
     let Open {
-        bytes,
+        source,
         process,
         load,
         ..
     } = open;
-    let mut frames = open_frames(&bytes)?;
+    let mut frames = source.frames()?;
+    let exact = matches!(source, Source::Webm(_));
     let tile = RenderImage::new_shared_tile();
-    let first = decode(frames.next()?.ok()?, &process, tile);
+    let first = decode(frames.next()?.ok()?, &process, tile, exact);
     // a still has one frame
-    let second = decode(frames.next()?.ok()?, &process, tile);
+    let second = decode(frames.next()?.ok()?, &process, tile, exact);
     let size = first.image.size(0);
     let frame_bytes = size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -734,7 +814,7 @@ fn start(open: Open, thread: usize, tx: &Sender<Msg>) -> Option<(Entry, Animated
     let entry = Entry {
         id,
         shared: Arc::downgrade(&shared),
-        bytes,
+        source,
         frames,
         process,
         pass_frames: 2,
@@ -761,8 +841,12 @@ fn still_of(frame: &Arc<RenderImage>) -> Arc<RenderImage> {
     }
 }
 
-fn decode(frame: image::Frame, process: &Process, tile: ImageId) -> Decoded {
-    let delay = chromium_delay(frame.delay());
+fn decode(frame: image::Frame, process: &Process, tile: ImageId, exact: bool) -> Decoded {
+    let delay = if exact {
+        Duration::from(frame.delay())
+    } else {
+        chromium_delay(frame.delay())
+    };
     let mut rgba = process(frame.into_buffer());
     hydra_anim::to_bgra(&mut rgba);
     Decoded {

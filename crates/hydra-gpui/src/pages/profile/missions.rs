@@ -504,7 +504,12 @@ impl ProfilePage {
                         Err(error) => {
                             log::error!("Gamification action failed: {error}");
                             if error.to_string().contains(INSUFFICIENT_COINS_ERROR)
-                                || error.code() == Some(INSUFFICIENT_COINS_ERROR)
+                                || hydra_core::api::response_code(match &error {
+                                    hydra_core::api::ApiError::Status { body, .. } => body.as_ref(),
+                                    _ => None,
+                                })
+                                .as_deref()
+                                    == Some(INSUFFICIENT_COINS_ERROR)
                             {
                                 page.no_funds_toast(cx);
                             } else {
