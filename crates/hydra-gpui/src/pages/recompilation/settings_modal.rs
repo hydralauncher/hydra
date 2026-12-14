@@ -15,6 +15,7 @@ use gpui::{
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_emulators::recompilation_settings::{self as settings, Control, Entry};
 
+use super::mods_manage::ManageMods;
 use super::{RecompilationPage, t, tw};
 use crate::app::tr;
 use crate::assets::icon;
@@ -128,6 +129,7 @@ pub(super) struct SettingsModal {
     filter: Entity<SettingSelect>,
     slider_bounds: Rc<RefCell<BTreeMap<String, Bounds<Pixels>>>>,
     slider_drag: Option<String>,
+    pub(super) mods: Option<ManageMods>,
 }
 
 const FILTER_ALL: &str = "all";
@@ -165,10 +167,17 @@ fn toolbar_select(
 
 impl RecompilationPage {
     pub(super) fn open_settings(&mut self, cx: &mut Context<Self>) {
+        self.open_settings_at(None, cx);
+    }
+
+    pub(super) fn open_settings_at(&mut self, group: Option<&'static str>, cx: &mut Context<Self>) {
         let (Some(r), Some(install)) = (self.current.clone(), self.state.install_path.clone())
         else {
             return;
         };
+        if hydra_emulators::recompilation_mods::has_catalog(&r.slug) {
+            self.ensure_mods(cx);
+        }
         let install = PathBuf::from(install);
         let slug = r.slug.clone();
         let title = tw("settings_title", &[("name", self.detail("/name").into())]);
@@ -177,24 +186,32 @@ impl RecompilationPage {
         let worker_slug = slug.clone();
         ui_thread::spawn(
             "recompilation-settings-load",
-            move || settings::load(&worker_slug, &worker_install),
-            move |entries, cx| {
+            move || {
+                (
+                    settings::load(&worker_slug, &worker_install),
+                    RecompilationPage::load_manage_mods(&worker_slug, &worker_install),
+                )
+            },
+            move |(entries, mods), cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.current.as_ref().map(|c| c.slug.as_str()) != Some(slug.as_str()) {
                         return;
                     }
-                    page.show_settings(title, slug, install, entries, cx);
+                    page.show_settings(title, slug, install, entries, mods, group, cx);
                 });
             },
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn show_settings(
         &mut self,
         title: SharedString,
         slug: String,
         install: PathBuf,
         entries: Vec<Entry>,
+        mods: Option<ManageMods>,
+        open_group: Option<&'static str>,
         cx: &mut Context<Self>,
     ) {
         let values: BTreeMap<String, String> = entries
@@ -228,11 +245,14 @@ impl RecompilationPage {
             );
             selects.insert(entry.id.clone(), entity);
         }
-        let groups = modal_groups(&entries);
+        let groups = modal_groups(&entries, mods.is_some());
         let dev_group = std::env::var("HYDRA_DEV_RECOMP_SETTINGS")
             .ok()
             .filter(|g| groups.contains(g));
-        let group = dev_group
+        let group = open_group
+            .map(str::to_string)
+            .filter(|g| groups.contains(g))
+            .or(dev_group)
             .or_else(|| groups.into_iter().next())
             .unwrap_or_default();
         let search = text_state(cx);
@@ -280,6 +300,7 @@ impl RecompilationPage {
             filter,
             slider_bounds: Rc::default(),
             slider_drag: None,
+            mods,
         });
         cx.notify();
     }
@@ -368,7 +389,12 @@ impl RecompilationPage {
             .filter(|(id, value)| modal.original.get(*id) != Some(*value))
             .map(|(id, value)| (id.clone(), value.clone()))
             .collect();
-        if changes.is_empty() {
+        let mod_changes = modal
+            .mods
+            .as_ref()
+            .filter(|m| m.changed())
+            .map(ManageMods::changes);
+        if changes.is_empty() && mod_changes.is_none() {
             self.close_settings(cx);
             return;
         }
@@ -378,7 +404,16 @@ impl RecompilationPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "recompilation-settings-save",
-            move || settings::save(&slug, &install, &changes),
+            move || {
+                if let Some(mod_changes) = &mod_changes {
+                    hydra_emulators::recompilation_mods::apply(&slug, &install, mod_changes)?;
+                }
+                if changes.is_empty() {
+                    Ok(())
+                } else {
+                    settings::save(&slug, &install, &changes).map_err(|e| e.to_string())
+                }
+            },
             move |result, cx| {
                 let saved = result.is_ok();
                 match result {
@@ -392,6 +427,7 @@ impl RecompilationPage {
                             modal.original = modal.values.clone();
                         }
                     }
+                    page.refresh_installed_mods(cx);
                     page.close_settings(cx);
                 });
             },
@@ -569,14 +605,16 @@ impl RecompilationPage {
         let running = self.running;
         let modal = self.settings.as_ref()?;
         let saving = modal.saving;
-        let changed = modal.values != modal.original;
+        let changed =
+            modal.values != modal.original || modal.mods.as_ref().is_some_and(ManageMods::changed);
         let empty = modal.entries.is_empty();
-        let groups = modal_groups(&modal.entries);
+        let groups = modal_groups(&modal.entries, modal.mods.is_some());
         let active = modal.group.clone();
+        let in_mods = active == MODS_GROUP;
         let query = modal.query.trim().to_lowercase();
         let searching = !query.is_empty();
         let filter = modal.filter.read(cx).value.to_string();
-        let everywhere = searching || filter != FILTER_ALL;
+        let everywhere = !in_mods && (searching || filter != FILTER_ALL);
         let entries: Vec<(Entry, SharedString)> = modal
             .entries
             .iter()
@@ -602,10 +640,14 @@ impl RecompilationPage {
             .child(div().flex_1().min_w_0().child(text_field(
                 "recomp-settings-search",
                 &modal.search,
-                t("settings_search"),
+                if in_mods {
+                    super::mods::mt("search")
+                } else {
+                    t("settings_search")
+                },
                 FieldTheme::Dark,
             )))
-            .child(modal.filter.clone());
+            .when(!in_mods, |d| d.child(modal.filter.clone()));
         let sidebar = div()
             .id("recomp-settings-tabs")
             .w(px(210.))
@@ -657,10 +699,16 @@ impl RecompilationPage {
                     .child(
                         div()
                             .text_color(hex(theme::MUTED))
-                            .child(tr(&format!("recompilation_settings.group_{group}"))),
+                            .child(if group == MODS_GROUP {
+                                super::mods::mt("tab")
+                            } else {
+                                tr(&format!("recompilation_settings.group_{group}"))
+                            }),
                     )
             }));
-        let no_results = !empty && entries.is_empty();
+        let no_results = !in_mods && !empty && entries.is_empty();
+        let empty = empty && !in_mods;
+        let mods_panel = in_mods.then(|| self.render_manage_mods(&query, cx));
         let rows: Vec<AnyElement> = entries
             .iter()
             .map(|(e, _)| {
@@ -690,6 +738,7 @@ impl RecompilationPage {
                         .child(t("settings_no_results")),
                 )
             })
+            .children(mods_panel)
             .children(rows);
         let modal = self.settings.as_mut()?;
         let scrolled = modal.scroll.render(now, window, content);
@@ -728,12 +777,16 @@ impl RecompilationPage {
             .items_center()
             .justify_between()
             .gap(px(8.))
-            .child(
+            .child(if in_mods {
+                button("recomp-settings-mods-folder", ButtonTheme::Outline)
+                    .label(super::mods::mt("open_folder"))
+                    .on_click(cx.listener(|page, _, _, _| page.open_mods_folder()))
+            } else {
                 button("recomp-settings-reset", ButtonTheme::Outline)
                     .label(t("settings_reset"))
                     .disabled(empty || saving)
-                    .on_click(cx.listener(|page, _, _, cx| page.reset_settings(cx))),
-            )
+                    .on_click(cx.listener(|page, _, _, cx| page.reset_settings(cx)))
+            })
             .child(
                 div()
                     .flex()
@@ -814,7 +867,9 @@ impl RecompilationPage {
     }
 }
 
-fn modal_groups(entries: &[Entry]) -> Vec<String> {
+const MODS_GROUP: &str = "mods";
+
+fn modal_groups(entries: &[Entry], mods: bool) -> Vec<String> {
     let mut groups: Vec<String> = GROUPS
         .iter()
         .filter(|g| entries.iter().any(|e| e.group == **g))
@@ -824,6 +879,9 @@ fn modal_groups(entries: &[Entry]) -> Vec<String> {
         if !groups.contains(&entry.group) {
             groups.push(entry.group.clone());
         }
+    }
+    if mods {
+        groups.push(MODS_GROUP.to_string());
     }
     groups
 }
@@ -850,6 +908,7 @@ fn group_icon(group: &str) -> &'static str {
         "performance" => "flame",
         "language" => "languages",
         "advanced" => "gear-six",
+        "mods" => "bp-puzzle-piece",
         _ => "gamepad-2",
     }
 }

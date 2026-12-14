@@ -1,0 +1,1389 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Instant;
+
+use base64::Engine;
+use gpui::{
+    AnyElement, Context, Entity, EventEmitter, InteractiveElement, IntoElement, MotionDurationExt,
+    ParentElement, Render, RenderImage, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, div, img, millis, prelude::*, px, svg,
+};
+use gpui_elements::editable_text::{EditableTextState, TextChanged};
+use hydra_emulators::recompilation_mods::{self as mods, CatalogMod, Details, Installed};
+
+use super::RecompilationPage;
+use crate::app::{self, tr, tr_with};
+use crate::assets::icon;
+use crate::components::button::{ButtonTheme, button};
+use crate::components::modal::{ModalAnim, ModalSpec, modal_frame_sized};
+use crate::components::select::{Select, SelectLook, SelectOption};
+use crate::components::text_field::{FieldTheme, text_field, text_state};
+use crate::components::toast;
+use crate::game::widgets::round_button_in;
+use crate::theme::{self, Tween, ease, hex, white};
+use crate::ui_thread;
+
+const PAGE: usize = 30;
+const UNKNOWN: u32 = u32::MAX;
+
+pub(super) fn mt(key: &str) -> SharedString {
+    tr(&format!("recompilation_mods.{key}"))
+}
+
+pub(super) fn mtw(key: &str, args: &[(&str, hydra_i18n::Arg)]) -> SharedString {
+    tr_with(&format!("recompilation_mods.{key}"), args)
+}
+
+pub(super) fn compact(value: u64) -> String {
+    let i18n = app::i18n();
+    if value < 1000 {
+        return i18n.format_number(value as f64);
+    }
+    let (divisor, suffix) = if value < 1_000_000 {
+        (1e3, "K")
+    } else {
+        (1e6, "M")
+    };
+    let scaled = (value as f64 / divisor * 10.0).round() / 10.0;
+    format!("{}{suffix}", i18n.format_number(scaled))
+}
+
+fn relative(ts: Option<i64>) -> Option<String> {
+    let ts = ts?;
+    let language = app::i18n().language().to_string();
+    let now = chrono::Utc::now().timestamp_millis() as f64;
+    Some(hydra_bp_data::helpers::date::format_relative_date(
+        Some(hydra_bp_data::helpers::date::DateInput::Millis(
+            ts as f64 * 1000.0,
+        )),
+        Some(&language),
+        None,
+        now,
+    ))
+    .filter(|s| !s.is_empty())
+}
+
+fn show_options() -> Vec<SelectOption> {
+    ["all", "installed", "updates", "available"]
+        .into_iter()
+        .map(|k| SelectOption::new(k, mt(&format!("show_{k}"))))
+        .collect()
+}
+
+pub(super) struct ModSelect {
+    select: Select,
+    id: &'static str,
+    options: Vec<SelectOption>,
+    pub(super) value: SharedString,
+}
+
+impl EventEmitter<SharedString> for ModSelect {}
+
+impl Render for ModSelect {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().flex_none().child(self.select.render_with(
+            self.id,
+            &self.options,
+            &self.value,
+            true,
+            SelectLook {
+                fit_content: true,
+                disabled: false,
+            },
+            window,
+            cx,
+            |s| &mut s.select,
+            |s, value, _, cx| {
+                s.value = value.clone();
+                cx.emit(value);
+                cx.notify();
+            },
+        ))
+    }
+}
+
+fn mod_select(
+    cx: &mut Context<RecompilationPage>,
+    id: &'static str,
+    options: Vec<SelectOption>,
+) -> Entity<ModSelect> {
+    let value = options.first().map(|o| o.value.clone()).unwrap_or_default();
+    cx.new(|_| ModSelect {
+        select: Select::default(),
+        id,
+        options,
+        value,
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModState {
+    Available,
+    Installed,
+    Update,
+}
+
+pub(super) struct ModModal {
+    anim: ModalAnim,
+    key: String,
+    index: usize,
+    track: Tween,
+    hover: Tween,
+    lightbox: bool,
+}
+
+#[derive(Default)]
+pub(super) struct ModsTab {
+    slug: String,
+    install: Option<PathBuf>,
+    generation: u64,
+    loading: bool,
+    failed: bool,
+    pub(super) catalog: Vec<CatalogMod>,
+    installed: BTreeMap<String, Installed>,
+    search: Option<Entity<EditableTextState>>,
+    query: String,
+    sort: Option<Entity<ModSelect>>,
+    category: Option<Entity<ModSelect>>,
+    show: Option<Entity<ModSelect>>,
+    subscriptions: Vec<Subscription>,
+    pub(super) images: HashMap<String, Arc<RenderImage>>,
+    requested: HashSet<String>,
+    details: HashMap<String, Details>,
+    pub(super) progress: HashMap<String, Arc<AtomicU32>>,
+    limit: usize,
+    pub(super) modal: Option<ModModal>,
+}
+
+fn load_picture(
+    url: String,
+    done: impl FnOnce(Option<Arc<RenderImage>>, &mut gpui::App) + Send + 'static,
+) {
+    if let Some(data) = url.strip_prefix("data:") {
+        let decoded = data.split_once(',').and_then(|(_, b)| {
+            base64::engine::general_purpose::STANDARD
+                .decode(b.trim())
+                .ok()
+        });
+        let image = decoded
+            .and_then(|bytes| hydra_media::images::open_bytes(&bytes))
+            .map(|i| crate::images::render_image(i.to_rgba8()));
+        ui_thread::invoke(move |cx| done(image, cx));
+        return;
+    }
+    super::markdown::try_load_image(url, move |loaded, cx| {
+        let image = match loaded {
+            Some(super::markdown::Loaded::Raster(image, _, _)) => Some(image),
+            _ => None,
+        };
+        done(image, cx);
+    });
+}
+
+fn mod_state(item: &CatalogMod, installed: &BTreeMap<String, Installed>) -> ModState {
+    match installed.get(&item.key) {
+        None => ModState::Available,
+        Some(record)
+            if record.version.is_some()
+                && item.version.is_some()
+                && record.version != item.version =>
+        {
+            ModState::Update
+        }
+        Some(_) => ModState::Installed,
+    }
+}
+
+fn read_installed(slug: &str, install: &Path) -> BTreeMap<String, Installed> {
+    let dir = mods::mods_dir(slug, install);
+    mods::installed(install)
+        .into_iter()
+        .filter(|(_, record)| {
+            dir.as_ref().is_some_and(|dir| {
+                record
+                    .keys
+                    .iter()
+                    .any(|k| dir.join(k).exists() || dir.join(format!("{k}.disabled")).exists())
+            })
+        })
+        .collect()
+}
+
+fn stat(glyph: &'static str, text: String, size: f32, glyph_size: f32) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(
+            svg()
+                .path(icon(glyph))
+                .size(px(glyph_size))
+                .text_color(hex(theme::SUBTLE)),
+        )
+        .child(div().text_size(px(size)).child(text))
+        .into_any_element()
+}
+
+fn stats(item: &CatalogMod, details: Option<&Details>, size: f32, glyph: f32) -> Vec<AnyElement> {
+    let mut out = Vec::new();
+    if let Some(likes) = item.likes {
+        out.push(stat("heart", compact(likes), size, glyph));
+    }
+    let downloads = details.and_then(|d| d.downloads).or(item.downloads);
+    if let Some(downloads) = downloads {
+        out.push(stat("download", compact(downloads), size, glyph));
+    } else if let Some(views) = item.views {
+        out.push(stat("eye-16", compact(views), size, glyph));
+    }
+    if let Some(bytes) = details.and_then(|d| d.size).or(item.size) {
+        out.push(stat(
+            "database-16",
+            crate::data::format_bytes(bytes as f64),
+            size,
+            glyph,
+        ));
+    }
+    out
+}
+
+fn avatar(letter: String, image: Option<Arc<RenderImage>>, size: f32) -> AnyElement {
+    match image {
+        Some(image) => img(image)
+            .size(px(size))
+            .rounded(px(size / 2.0))
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element(),
+        None => div()
+            .size(px(size))
+            .flex_none()
+            .rounded(px(size / 2.0))
+            .bg(hex(0x3a3d44))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(size * 0.5))
+            .font_weight(gpui::FontWeight::BOLD)
+            .text_color(hex(theme::MUTED))
+            .child(letter)
+            .into_any_element(),
+    }
+}
+
+impl RecompilationPage {
+    pub(super) fn has_mods_tab(&self) -> bool {
+        mods::has_catalog(&self.slug())
+    }
+
+    pub(super) fn mods_count(&self) -> usize {
+        if self.mods.slug == self.slug() {
+            self.mods.catalog.len()
+        } else {
+            0
+        }
+    }
+
+    pub(super) fn mods_installed_versions(&self) -> BTreeMap<String, Option<String>> {
+        self.mods
+            .installed
+            .iter()
+            .map(|(k, v)| (k.clone(), v.version.clone()))
+            .collect()
+    }
+
+    pub(super) fn reset_mods(&mut self) {
+        self.mods = ModsTab::default();
+    }
+
+    pub(super) fn ensure_mods(&mut self, cx: &mut Context<Self>) {
+        let slug = self.slug();
+        let install = self.state.install_path.clone().map(PathBuf::from);
+        if self.mods.slug == slug && !slug.is_empty() {
+            if self.mods.install != install {
+                self.mods.install = install;
+                self.refresh_installed_mods(cx);
+            }
+            return;
+        }
+        self.mods = ModsTab {
+            slug: slug.clone(),
+            install: install.clone(),
+            loading: true,
+            limit: PAGE,
+            ..Default::default()
+        };
+        self.build_mod_toolbar(cx);
+        let generation = self.mods.generation;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-mods-catalog",
+            move || {
+                let catalog = mods::catalog(crate::emulation_saves::http(), &slug);
+                let installed = install
+                    .as_deref()
+                    .map(|i| read_installed(&slug, i))
+                    .unwrap_or_default();
+                (catalog, installed, slug)
+            },
+            move |(catalog, installed, slug), cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.mods.slug != slug || page.mods.generation != generation {
+                        return;
+                    }
+                    page.mods.loading = false;
+                    match catalog {
+                        Ok(list) => page.mods.catalog = list,
+                        Err(e) => {
+                            log::warn!("recompilation mods: {e}");
+                            page.mods.failed = true;
+                        }
+                    }
+                    page.mods.installed = installed;
+                    page.rebuild_categories(cx);
+                    if let Ok(name) = std::env::var("HYDRA_DEV_RECOMP_MOD")
+                        && !name.is_empty()
+                        && page.mods.modal.is_none()
+                        && let Some(item) = page
+                            .mods
+                            .catalog
+                            .iter()
+                            .find(|m| m.name.eq_ignore_ascii_case(&name))
+                    {
+                        let key = item.key.clone();
+                        page.open_mod(key, cx);
+                    }
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    fn build_mod_toolbar(&mut self, cx: &mut Context<Self>) {
+        let search = text_state(cx);
+        let mut subscriptions =
+            vec![
+                cx.subscribe(&search, |page: &mut Self, state, _: &TextChanged, cx| {
+                    page.mods.query = state.read(cx).as_str().to_string();
+                    page.mods.limit = PAGE;
+                    cx.notify();
+                }),
+            ];
+        let sort = mod_select(
+            cx,
+            "recomp-mods-sort",
+            ["popular", "downloads", "updated", "newest"]
+                .into_iter()
+                .map(|k| SelectOption::new(k, mt(&format!("sort_{k}"))))
+                .collect(),
+        );
+        let show = mod_select(cx, "recomp-mods-show", show_options());
+        for select in [&sort, &show] {
+            subscriptions.push(cx.subscribe(select, |page, _, _: &SharedString, cx| {
+                page.mods.limit = PAGE;
+                cx.notify();
+            }));
+        }
+        self.mods.search = Some(search);
+        self.mods.sort = Some(sort);
+        self.mods.show = Some(show);
+        self.mods.subscriptions = subscriptions;
+    }
+
+    fn rebuild_categories(&mut self, cx: &mut Context<Self>) {
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for item in &self.mods.catalog {
+            if let Some(category) = &item.category {
+                *counts.entry(category.clone()).or_default() += 1;
+            }
+        }
+        let mut ordered: Vec<(String, usize)> = counts.into_iter().collect();
+        ordered.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        if ordered.len() < 2 {
+            self.mods.category = None;
+            return;
+        }
+        let mut options = vec![SelectOption::new("", mt("category_all"))];
+        options.extend(
+            ordered
+                .into_iter()
+                .map(|(name, _)| SelectOption::new(name.clone(), name)),
+        );
+        let select = mod_select(cx, "recomp-mods-category", options);
+        self.mods
+            .subscriptions
+            .push(cx.subscribe(&select, |page, _, _: &SharedString, cx| {
+                page.mods.limit = PAGE;
+                cx.notify();
+            }));
+        self.mods.category = Some(select);
+    }
+
+    pub(super) fn refresh_installed_mods(&mut self, cx: &mut Context<Self>) {
+        let slug = self.mods.slug.clone();
+        let Some(install) = self.mods.install.clone() else {
+            self.mods.installed.clear();
+            cx.notify();
+            return;
+        };
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-mods-installed",
+            move || (read_installed(&slug, &install), slug),
+            move |(installed, slug), cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.mods.slug == slug {
+                        page.mods.installed = installed;
+                        cx.notify();
+                    }
+                });
+            },
+        );
+    }
+
+    pub(super) fn request_mod_image(
+        &mut self,
+        url: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<RenderImage>> {
+        if let Some(image) = self.mods.images.get(url) {
+            return Some(image.clone());
+        }
+        if self.mods.requested.insert(url.to_string()) {
+            let weak = cx.entity().downgrade();
+            let key = url.to_string();
+            load_picture(url.to_string(), move |image, cx| {
+                let Some(image) = image else {
+                    return;
+                };
+                let _ = weak.update(cx, |page, cx| {
+                    page.mods.images.insert(key, image);
+                    cx.notify();
+                });
+            });
+        }
+        None
+    }
+
+    fn find_mod(&self, key: &str) -> Option<CatalogMod> {
+        self.mods.catalog.iter().find(|m| m.key == key).cloned()
+    }
+
+    fn open_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        self.mods.modal = Some(ModModal {
+            anim: ModalAnim::opening(),
+            key: key.clone(),
+            index: 0,
+            track: Tween::new(0.0, 450.0, |t| theme::cubic_bezier(0.25, 1.0, 0.5, 1.0, t)),
+            hover: Tween::new(0.0, 300.0, |t| theme::cubic_bezier(0.4, 0.0, 0.2, 1.0, t)),
+            lightbox: false,
+        });
+        if self.mods.details.contains_key(&key) {
+            cx.notify();
+            return;
+        }
+        let Some(item) = self.find_mod(&key) else {
+            return;
+        };
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-mod-details",
+            move || mods::details(crate::emulation_saves::http(), &item),
+            move |details, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.mods.details.insert(key, details);
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn close_mod(&mut self, cx: &mut Context<Self>) {
+        if let Some(modal) = self.mods.modal.as_mut() {
+            modal.anim.close();
+        }
+        cx.notify();
+    }
+
+    pub(super) fn install_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        let Some(install) = self.mods.install.clone() else {
+            return;
+        };
+        if self.mods.progress.contains_key(&key) {
+            return;
+        }
+        let Some(mut item) = self.find_mod(&key) else {
+            return;
+        };
+        if let Some(details) = self.mods.details.get(&key)
+            && item.download_url.is_none()
+        {
+            item.download_url = details.download_url.clone();
+            item.file_name = details.file_name.clone();
+        }
+        let progress = Arc::new(AtomicU32::new(UNKNOWN));
+        self.mods.progress.insert(key.clone(), progress.clone());
+        let slug = self.mods.slug.clone();
+        let name = item.name.clone();
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-mod-install",
+            move || {
+                mods::install(
+                    crate::emulation_saves::http(),
+                    &slug,
+                    &install,
+                    &item,
+                    &|done, total| {
+                        let value = match total {
+                            Some(t) if t > 0 => ((done as f64 / t as f64) * 1000.0) as u32,
+                            _ => UNKNOWN,
+                        };
+                        progress.store(value, Ordering::Relaxed);
+                    },
+                )
+            },
+            move |result, cx| {
+                match &result {
+                    Ok(()) => toast::success(
+                        mtw("installed_toast", &[("name", name.as_str().into())]),
+                        cx,
+                    ),
+                    Err(e) => {
+                        log::warn!("recompilation mod install: {e}");
+                        toast::error(mtw("install_failed", &[("name", name.as_str().into())]), cx)
+                    }
+                }
+                let _ = weak.update(cx, |page, cx| {
+                    page.mods.progress.remove(&key);
+                    page.refresh_installed_mods(cx);
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn uninstall_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        let Some(install) = self.mods.install.clone() else {
+            return;
+        };
+        let slug = self.mods.slug.clone();
+        let name = self.find_mod(&key).map(|m| m.name).unwrap_or_default();
+        let weak = cx.entity().downgrade();
+        let worker_key = key.clone();
+        self.mods
+            .progress
+            .insert(key.clone(), Arc::new(AtomicU32::new(UNKNOWN)));
+        ui_thread::spawn(
+            "recompilation-mod-uninstall",
+            move || mods::uninstall(&slug, &install, &worker_key),
+            move |result, cx| {
+                match result {
+                    Ok(()) => toast::success(
+                        mtw("uninstalled_toast", &[("name", name.as_str().into())]),
+                        cx,
+                    ),
+                    Err(_) => toast::error(mt("uninstall_failed"), cx),
+                }
+                let _ = weak.update(cx, |page, cx| {
+                    page.mods.progress.remove(&key);
+                    page.refresh_installed_mods(cx);
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn visible_mods(&self, cx: &Context<Self>) -> Vec<CatalogMod> {
+        let tab = &self.mods;
+        let query = tab.query.trim().to_lowercase();
+        let sort = tab
+            .sort
+            .as_ref()
+            .map(|s| s.read(cx).value.to_string())
+            .unwrap_or_default();
+        let category = tab
+            .category
+            .as_ref()
+            .map(|s| s.read(cx).value.to_string())
+            .unwrap_or_default();
+        let show = tab
+            .show
+            .as_ref()
+            .map(|s| s.read(cx).value.to_string())
+            .unwrap_or_default();
+        let mut list: Vec<CatalogMod> = tab
+            .catalog
+            .iter()
+            .filter(|m| category.is_empty() || m.category.as_deref() == Some(category.as_str()))
+            .filter(|m| {
+                query.is_empty()
+                    || m.name.to_lowercase().contains(&query)
+                    || m.author.to_lowercase().contains(&query)
+            })
+            .filter(|m| {
+                let state = mod_state(m, &tab.installed);
+                match show.as_str() {
+                    "installed" => state != ModState::Available,
+                    "updates" => state == ModState::Update,
+                    "available" => state == ModState::Available,
+                    _ => true,
+                }
+            })
+            .cloned()
+            .collect();
+        let popularity = |m: &CatalogMod| {
+            m.likes.unwrap_or(0) * 1000 + m.downloads.or(m.views).unwrap_or(0) / 1000
+        };
+        match sort.as_str() {
+            "downloads" => {
+                list.sort_by_key(|m| std::cmp::Reverse(m.downloads.or(m.views).unwrap_or(0)))
+            }
+            "updated" => list.sort_by_key(|m| std::cmp::Reverse(m.updated.unwrap_or(0))),
+            "newest" => {
+                list.sort_by_key(|m| std::cmp::Reverse(m.created.or(m.updated).unwrap_or(0)))
+            }
+            _ => {
+                if list
+                    .iter()
+                    .any(|m| m.likes.is_some() || m.downloads.is_some() || m.views.is_some())
+                {
+                    list.sort_by_key(|m| std::cmp::Reverse(popularity(m)));
+                } else {
+                    list.sort_by_key(|m| m.order);
+                }
+            }
+        }
+        list
+    }
+
+    fn mod_action(
+        &self,
+        item: &CatalogMod,
+        id: SharedString,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let key = item.key.clone();
+        let busy = self.mods.progress.get(&key).cloned();
+        if let Some(progress) = busy {
+            let value = progress.load(Ordering::Relaxed);
+            let label = if value == UNKNOWN {
+                mt("installing")
+            } else {
+                mtw(
+                    "installing_percent",
+                    &[("percent", ((value / 10).min(100) as f64).into())],
+                )
+            };
+            let fraction = if value == UNKNOWN {
+                0.35
+            } else {
+                (value as f32 / 1000.0).min(1.0)
+            };
+            return div()
+                .flex_1()
+                .min_h(px(40.))
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .h(px(6.))
+                        .rounded(px(3.))
+                        .bg(white(0.1))
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .h_full()
+                                .w(gpui::relative(fraction))
+                                .bg(hex(theme::MUTED)),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::SMALL_SIZE))
+                        .text_color(hex(theme::SUBTLE))
+                        .when(!wide, |d| d.text_center())
+                        .child(label),
+                )
+                .into_any_element();
+        }
+        let can = self.mods.install.is_some();
+        let state = mod_state(item, &self.mods.installed);
+        let primary = |theme: ButtonTheme, label: SharedString, suffix: &str| {
+            button(SharedString::from(format!("{id}-{suffix}")), theme)
+                .label(label)
+                .disabled(!can)
+                .when(wide, |b| b.flex_1())
+        };
+        let install_key = key.clone();
+        let remove_key = key.clone();
+        let install = cx.listener(move |page, _, _, cx| {
+            cx.stop_propagation();
+            page.install_mod(install_key.clone(), cx);
+        });
+        let remove = cx.listener(move |page, _, _, cx| {
+            cx.stop_propagation();
+            page.uninstall_mod(remove_key.clone(), cx);
+        });
+        let row = div().flex().gap(px(8.)).w_full();
+        match state {
+            ModState::Available => row
+                .child(
+                    primary(ButtonTheme::Primary, mt("install"), "install")
+                        .when(wide, |b| b.glyph("download", 16.))
+                        .when(!wide, |b| b.w_full())
+                        .on_click(install),
+                )
+                .into_any_element(),
+            ModState::Update if wide => row
+                .child(
+                    primary(
+                        ButtonTheme::Warning,
+                        mtw(
+                            "update_to",
+                            &[(
+                                "version",
+                                item.version.clone().unwrap_or_default().as_str().into(),
+                            )],
+                        ),
+                        "update",
+                    )
+                    .on_click(install),
+                )
+                .child(primary(ButtonTheme::Danger, mt("uninstall"), "uninstall").on_click(remove))
+                .into_any_element(),
+            ModState::Update => row
+                .child(
+                    primary(ButtonTheme::Warning, mt("update"), "update")
+                        .w_full()
+                        .on_click(install),
+                )
+                .into_any_element(),
+            ModState::Installed => row
+                .child(
+                    primary(ButtonTheme::Danger, mt("uninstall"), "uninstall")
+                        .when(!wide, |b| b.w_full())
+                        .on_click(remove),
+                )
+                .into_any_element(),
+        }
+    }
+
+    fn render_mod_card(&mut self, item: &CatalogMod, cx: &mut Context<Self>) -> AnyElement {
+        let thumb = item
+            .thumbs
+            .first()
+            .cloned()
+            .and_then(|url| self.request_mod_image(&url, cx));
+        let key = item.key.clone();
+        let id = SharedString::from(format!("recomp-mod-{}", item.key));
+        let mut meta: Vec<String> = Vec::new();
+        if let Some(category) = &item.category {
+            meta.push(category.clone());
+        }
+        if let Some(when) = relative(item.updated) {
+            meta.push(when);
+        }
+        let letter = item
+            .author
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().to_string())
+            .unwrap_or_default();
+        let avatar_image = item
+            .author_avatar
+            .clone()
+            .and_then(|url| self.request_mod_image(&url, cx));
+        let stats = stats(item, None, theme::SMALL_SIZE, 14.);
+        let action = self.mod_action(item, id.clone(), false, cx);
+        div()
+            .id(id)
+            .flex()
+            .gap(px(16.))
+            .pr(px(16.))
+            .rounded(px(8.))
+            .overflow_hidden()
+            .border_1()
+            .border_color(white(0.05))
+            .bg(white(0.04))
+            .transitions(|t| t.bg(millis(200).with_easing(ease)))
+            .hover(|s| s.bg(white(0.06)))
+            .cursor_pointer()
+            .on_click(cx.listener(move |page, _, _, cx| page.open_mod(key.clone(), cx)))
+            .child(
+                div()
+                    .relative()
+                    .w(px(208.))
+                    .min_h(px(117.))
+                    .flex_none()
+                    .bg(hex(theme::DARK_BACKGROUND))
+                    .overflow_hidden()
+                    .children(thumb.map(|image| {
+                        img(image)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(gpui::ObjectFit::Cover)
+                    })),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .py(px(12.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(hex(theme::MUTED))
+                            .truncate()
+                            .child(item.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(theme::HINT_SIZE))
+                            .text_color(hex(theme::SUBTLE))
+                            .min_w_0()
+                            .overflow_hidden()
+                            .child(div().flex_none().child(avatar(letter, avatar_image, 18.)))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(hex(theme::BODY))
+                                    .child(item.author.clone()),
+                            )
+                            .children(meta.into_iter().flat_map(|m| {
+                                [div().flex_none().child("·"), div().flex_none().child(m)]
+                            })),
+                    )
+                    .when(!item.summary.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(theme::HINT_SIZE))
+                                .text_color(hex(0xa9acb6))
+                                .line_clamp(2)
+                                .child(item.summary.clone()),
+                        )
+                    })
+                    .child(
+                        div()
+                            .mt_auto()
+                            .flex()
+                            .gap(px(16.))
+                            .text_color(hex(theme::SUBTLE))
+                            .children(stats),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(132.))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .child(action),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn render_mods(
+        &mut self,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.ensure_mods(cx);
+        if !self.mods.progress.is_empty() {
+            window.request_animation_frame();
+        }
+        let loading = self.mods.loading;
+        let failed = self.mods.failed;
+        let visible = self.visible_mods(cx);
+        let total = visible.len();
+        let shown: Vec<CatalogMod> = visible.into_iter().take(self.mods.limit).collect();
+        let more = total > shown.len();
+        let cards: Vec<AnyElement> = shown.iter().map(|m| self.render_mod_card(m, cx)).collect();
+        let toolbar = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .children(self.mods.search.as_ref().map(|search| {
+                div().flex_1().min_w_0().child(text_field(
+                    "recomp-mods-search",
+                    search,
+                    mt("search"),
+                    FieldTheme::Primary,
+                ))
+            }))
+            .children(self.mods.sort.clone())
+            .children(self.mods.category.clone())
+            .children(self.mods.show.clone());
+        let status = if loading {
+            Some(mt("loading"))
+        } else if failed {
+            Some(mt("load_failed"))
+        } else if total == 0 {
+            Some(mt("no_results"))
+        } else {
+            None
+        };
+        let not_installed = self.mods.install.is_none() && !loading;
+        div()
+            .w(px(width))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(toolbar)
+            .when(not_installed, |d| {
+                d.child(
+                    div()
+                        .mt(px(8.))
+                        .px(px(12.))
+                        .py(px(8.))
+                        .rounded(px(8.))
+                        .bg(white(0.06))
+                        .text_size(px(theme::SMALL_SIZE))
+                        .text_color(hex(theme::MUTED))
+                        .child(mt("install_game_first")),
+                )
+            })
+            .when(!loading && !failed && total > 0, |d| {
+                d.child(
+                    div()
+                        .mt(px(6.))
+                        .mb(px(2.))
+                        .text_size(px(theme::SMALL_SIZE))
+                        .text_color(hex(theme::SUBTLE))
+                        .child(app::i18n().t_count("recompilation_mods.count", total as f64, &[])),
+                )
+            })
+            .children(status.map(|text| {
+                div()
+                    .py(px(48.))
+                    .flex()
+                    .justify_center()
+                    .text_color(hex(theme::SUBTLE))
+                    .child(text)
+            }))
+            .children(cards)
+            .when(more, |d| {
+                d.child(
+                    div().pt(px(8.)).flex().justify_center().child(
+                        button("recomp-mods-more", ButtonTheme::Outline)
+                            .label(mt("show_more"))
+                            .on_click(cx.listener(|page, _, _, cx| {
+                                page.mods.limit += PAGE;
+                                cx.notify();
+                            })),
+                    ),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn go_to_picture(&mut self, index: usize) {
+        if let Some(modal) = self.mods.modal.as_mut() {
+            modal.index = index;
+            modal.track.set(index as f32, Instant::now());
+        }
+    }
+
+    fn render_mod_gallery(
+        &mut self,
+        item: &CatalogMod,
+        width: f32,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let height = width * 9.0 / 16.0;
+        let Some(modal) = self.mods.modal.as_ref() else {
+            return div().into_any_element();
+        };
+        let count = item.images.len().max(1);
+        let index = modal.index.min(count - 1);
+        let track = modal.track.value(now);
+        let hover = modal.hover.value(now);
+        let mut slides = Vec::new();
+        for i in index.saturating_sub(1)..=(index + 1).min(count - 1) {
+            let picture = item
+                .images
+                .get(i)
+                .cloned()
+                .and_then(|url| self.request_mod_image(&url, cx))
+                .or_else(|| {
+                    item.thumbs
+                        .get(i)
+                        .and_then(|url| self.mods.images.get(url).cloned())
+                });
+            slides.push(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(px((i as f32 - track) * width))
+                    .w(px(width))
+                    .h(px(height))
+                    .bg(hex(theme::DARK_BACKGROUND))
+                    .children(
+                        picture
+                            .map(|image| img(image).size_full().object_fit(gpui::ObjectFit::Cover)),
+                    ),
+            );
+        }
+        let arrows = count > 1;
+        let prev = arrows.then(|| {
+            round_button_in(None, "recomp-mod-prev", "chevron-left", 48.0, 36.0, hover)
+                .absolute()
+                .left(px(8.0 - 100.0 * (1.0 - hover)))
+                .top(px((height - 48.0) / 2.0))
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    if index > 0 {
+                        page.go_to_picture(index - 1);
+                        cx.notify();
+                    }
+                }))
+        });
+        let next = arrows.then(|| {
+            round_button_in(None, "recomp-mod-next", "chevron-right", 48.0, 36.0, hover)
+                .absolute()
+                .right(px(8.0 - 100.0 * (1.0 - hover)))
+                .top(px((height - 48.0) / 2.0))
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    if index + 1 < count {
+                        page.go_to_picture(index + 1);
+                        cx.notify();
+                    }
+                }))
+        });
+        let corner = (hover > 0.001 && !item.images.is_empty()).then(|| {
+            div()
+                .id("recomp-mod-fullscreen")
+                .absolute()
+                .right(px(8.))
+                .bottom(px(4.))
+                .size(px(36.))
+                .rounded(px(6.))
+                .bg(white(0.0))
+                .transitions(|t| t.bg(millis(150).with_easing(ease)))
+                .hover(|s| s.bg(white(0.1)))
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_click(cx.listener(|page, _, _, cx| {
+                    if let Some(modal) = page.mods.modal.as_mut() {
+                        modal.lightbox = true;
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    svg()
+                        .path(icon("corners-out"))
+                        .size(px(24.))
+                        .text_color(white(hover)),
+                )
+        });
+        let viewport = div()
+            .id("recomp-mod-gallery")
+            .relative()
+            .w(px(width))
+            .h(px(height))
+            .rounded(px(8.))
+            .overflow_hidden()
+            .on_hover(cx.listener(|page, hovered: &bool, _, cx| {
+                if let Some(modal) = page.mods.modal.as_mut() {
+                    modal
+                        .hover
+                        .set(if *hovered { 1.0 } else { 0.0 }, Instant::now());
+                }
+                cx.notify();
+            }))
+            .children(slides)
+            .children(prev)
+            .children(next)
+            .children(corner);
+        let thumb = width * 0.12;
+        let thumbs: Vec<AnyElement> =
+            if count > 1 {
+                (0..count)
+                    .map(|i| {
+                        let picture = item
+                            .thumbs
+                            .get(i)
+                            .cloned()
+                            .and_then(|url| self.request_mod_image(&url, cx));
+                        let current = i == index;
+                        div()
+                            .id(SharedString::from(format!("recomp-mod-thumb-{i}")))
+                            .size(px(thumb))
+                            .flex_none()
+                            .rounded(px(4.))
+                            .overflow_hidden()
+                            .bg(hex(theme::DARK_BACKGROUND))
+                            .opacity(if current { 1.0 } else { 0.3 })
+                            .transitions(|t| t.opacity(millis(200).with_easing(ease)))
+                            .when(!current, |d| d.hover(|s| s.opacity(0.8)))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |page, _, _, cx| {
+                                page.go_to_picture(i);
+                                cx.notify();
+                            }))
+                            .children(picture.map(|image| {
+                                img(image).size_full().object_fit(gpui::ObjectFit::Cover)
+                            }))
+                            .into_any_element()
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        div()
+            .flex_none()
+            .w(px(width))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(viewport)
+            .when(!thumbs.is_empty(), |d| {
+                d.child(
+                    div()
+                        .id("recomp-mod-thumbs")
+                        .flex()
+                        .gap(px(4.))
+                        .overflow_x_scroll()
+                        .children(thumbs),
+                )
+            })
+            .into_any_element()
+    }
+
+    pub(super) fn render_mod_modal(
+        &mut self,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        self.mod_layers(now, window, cx).unwrap_or_default()
+    }
+
+    fn mod_layers(
+        &mut self,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<AnyElement>> {
+        if self.mods.modal.as_ref()?.anim.done(now) {
+            self.mods.modal = None;
+            return None;
+        }
+        let modal = self.mods.modal.as_ref()?;
+        if modal.anim.running(now)
+            || modal.track.running(now)
+            || modal.hover.running(now)
+            || !self.mods.progress.is_empty()
+        {
+            window.request_animation_frame();
+        }
+        let key = modal.key.clone();
+        let lightbox = modal.lightbox;
+        let index = modal.index;
+        let item = self.find_mod(&key)?;
+        let details = self.mods.details.get(&key).cloned();
+        let viewport = window.viewport_size();
+        let modal_w = (f32::from(viewport.width) - 64.0).clamp(640.0, 980.0);
+        let gallery_w = ((modal_w - 40.0 - 24.0) * 0.6).floor();
+        let gallery = self.render_mod_gallery(&item, gallery_w, now, cx);
+        let letter = item
+            .author
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().to_string())
+            .unwrap_or_default();
+        let avatar_image = item
+            .author_avatar
+            .clone()
+            .and_then(|url| self.request_mod_image(&url, cx));
+        let mut meta: Vec<String> = Vec::new();
+        if let Some(category) = &item.category {
+            meta.push(category.clone());
+        }
+        if let Some(version) = &item.version {
+            meta.push(mtw("version", &[("version", version.as_str().into())]).to_string());
+        }
+        if let Some(when) = relative(item.updated) {
+            meta.push(mtw("updated", &[("when", when.as_str().into())]).to_string());
+        }
+        let description = details
+            .as_ref()
+            .and_then(|d| d.description.clone())
+            .or_else(|| item.description.clone().filter(|d| !d.starts_with("http")))
+            .unwrap_or_else(|| item.summary.clone());
+        let stats = stats(&item, details.as_ref(), theme::HINT_SIZE, 15.);
+        let action = self.mod_action(&item, SharedString::from("recomp-mod-modal"), true, cx);
+        let info = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(avatar(letter, avatar_image, 40.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(hex(theme::MUTED))
+                                    .truncate()
+                                    .child(item.author.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::SMALL_SIZE))
+                                    .text_color(hex(theme::SUBTLE))
+                                    .child(meta.join(" · ")),
+                            ),
+                    ),
+            )
+            .when(!stats.is_empty(), |d| {
+                d.child(
+                    div()
+                        .mt(px(14.))
+                        .flex()
+                        .gap(px(18.))
+                        .text_color(hex(theme::BODY))
+                        .children(stats),
+                )
+            })
+            .child(div().my(px(16.)).h(px(1.)).bg(theme::border()))
+            .child(
+                div()
+                    .text_size(px(theme::BODY_SIZE))
+                    .line_height(gpui::relative(1.6))
+                    .text_color(hex(theme::BODY))
+                    .max_h(px(theme::BODY_SIZE * 1.6 * 8.0))
+                    .overflow_hidden()
+                    .child(description),
+            )
+            .child(div().mt(px(16.)).flex().child(action));
+        let page_url = item.page_url.clone();
+        let footer = div()
+            .px(px(20.))
+            .py(px(16.))
+            .border_t_1()
+            .border_color(theme::border())
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .child(
+                button("recomp-mod-page", ButtonTheme::Outline)
+                    .label(mt("open_page"))
+                    .glyph("link-external", 14.)
+                    .disabled(page_url.is_none())
+                    .on_click(move |_, _, _| {
+                        if let Some(url) = &page_url {
+                            crate::services::checkout::open_external(url);
+                        }
+                    }),
+            )
+            .child(
+                button("recomp-mod-manage", ButtonTheme::Outline)
+                    .label(mt("manage"))
+                    .disabled(self.state.install_path.is_none())
+                    .on_click(cx.listener(|page, _, _, cx| {
+                        page.close_mod(cx);
+                        page.open_settings_at(Some("mods"), cx);
+                    })),
+            );
+        let body = div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .p(px(20.))
+                    .flex()
+                    .gap(px(24.))
+                    .child(gallery)
+                    .child(info),
+            )
+            .child(footer);
+        let modal = self.mods.modal.as_ref()?;
+        let weak = cx.entity().downgrade();
+        let frame = modal_frame_sized(
+            "recompilation-mod",
+            ModalSpec {
+                title: SharedString::from(item.name.clone()),
+                description: None,
+                large: true,
+                no_padding: true,
+                count: None,
+            },
+            Some(modal_w),
+            &modal.anim,
+            now,
+            body.into_any_element(),
+            move |_, cx| {
+                let _ = weak.update(cx, |page, cx| page.close_mod(cx));
+            },
+        );
+        let mut layers = vec![crate::overlay::window_layer(
+            window,
+            crate::overlay::priority::MODAL,
+            frame,
+        )];
+        if lightbox {
+            let picture = item
+                .images
+                .get(index)
+                .and_then(|url| self.mods.images.get(url).cloned());
+            let shade = div()
+                .id("recomp-mod-lightbox")
+                .absolute()
+                .inset_0()
+                .bg(theme::black(0.9))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .on_click(cx.listener(|page, _, _, cx| {
+                    if let Some(modal) = page.mods.modal.as_mut() {
+                        modal.lightbox = false;
+                    }
+                    cx.notify();
+                }))
+                .children(picture.map(|image| {
+                    img(image)
+                        .w(gpui::relative(0.9))
+                        .h(gpui::relative(0.9))
+                        .object_fit(gpui::ObjectFit::Contain)
+                }));
+            layers.push(crate::overlay::window_layer(
+                window,
+                crate::overlay::priority::MODAL + 1,
+                shade.into_any_element(),
+            ));
+        }
+        Some(layers)
+    }
+}
