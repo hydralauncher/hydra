@@ -3977,7 +3977,7 @@
     "label_overlay_layout": "Расположение оверлея",
     "option_renderer_port": "Рендерер этого порта",
     "option_renderer_v2": "Renderer v2 (экспериментальный)",
-    "label_native_passes": "Native passes (renderer v2)",
+    "label_native_passes": "Нативные проходы (renderer v2)",
     "label_unified_memory": "Единая память (renderer v2)",
     "label_fix_bp01": "Исправление BP01: Освобождать вложенные буферы команд",
     "label_fix_bp02": "Исправление BP02: Ускоренный поиск текстур",
