@@ -136,7 +136,7 @@ impl Host {
 ///
 /// Windows: a shown window waits for the WebView2 runtime when it's
 /// missing (webview_runtime.rs installs it); a hidden page gets
-/// [`webview_runtime::MISSING`] unless an install is running.
+/// [`webview_runtime::MISSING`] at once.
 ///
 /// [`webview_runtime::MISSING`]: super::webview_runtime::MISSING
 pub fn create(
@@ -146,7 +146,9 @@ pub fn create(
     done: impl FnOnce(Result<Host, String>, &mut App) + 'static,
 ) {
     #[cfg(windows)]
-    super::webview_runtime::when_ready(None, !spec.hidden, cx, move |ready, cx| {
+    // one waiting window per page: a second press replaces the first
+    let key = (!spec.hidden).then_some(spec.surface);
+    super::webview_runtime::when_ready(key, !spec.hidden, cx, move |ready, cx| {
         if ready {
             windows::create(spec, configure, cx, done);
         } else {
