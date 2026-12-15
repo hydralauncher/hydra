@@ -312,7 +312,11 @@ fn proxy(mut request: Request, target: &str, session: &Session) -> std::io::Resu
 }
 
 fn content_type(path: &Path) -> &'static str {
-    match path.extension().and_then(std::ffi::OsStr::to_str).unwrap_or("") {
+    match path
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or("")
+    {
         "html" => "text/html; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
