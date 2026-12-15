@@ -4,7 +4,9 @@
 
 use std::cell::RefCell;
 
-use gpui::{App, Window};
+use std::sync::Arc;
+
+use gpui::{App, CursorStyle, Keystroke, Modifiers, MouseButton, RenderImage, ScrollDelta, Window};
 
 use crate::hydra_cloud_page::native;
 use crate::services::webview_host::{self, Host, Spec};
@@ -231,3 +233,29 @@ fn show_client(hwnd: isize, (x, y, w, h): (i32, i32, i32, i32)) {
         }
     }
 }
+
+pub fn image() -> Option<Arc<RenderImage>> {
+    None
+}
+
+pub fn cursor() -> CursorStyle {
+    CursorStyle::Arrow
+}
+
+pub fn mouse_move(_position: (f32, f32), _modifiers: &Modifiers) {}
+
+pub fn leave() {}
+
+pub fn mouse_button(
+    _position: (f32, f32),
+    _button: MouseButton,
+    _down: bool,
+    _modifiers: &Modifiers,
+) {
+}
+
+pub fn scroll(_position: (f32, f32), _delta: ScrollDelta, _modifiers: &Modifiers) {}
+
+pub fn focus(_focused: bool) {}
+
+pub fn key(_keystroke: &Keystroke, _down: bool) {}
