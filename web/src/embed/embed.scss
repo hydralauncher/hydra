@@ -1,3 +1,5 @@
+@use "../scss/globals.scss";
+
 :root:has(body.embed) {
   --app-header-height: 0px;
   --app-bottom-nav-height: 0px;
@@ -5,9 +7,27 @@
 
 body.embed {
   padding-bottom: 0;
-}
 
-.embed-shell {
-  display: flex;
-  min-height: 100vh;
+  .embed-shell {
+    display: flex;
+    min-height: 100vh;
+  }
+
+  .profile__wrapper {
+    gap: 0;
+  }
+
+  .profile-hero__content-box {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border: none;
+    border-bottom: solid 1px globals.$border-color;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .profile-content__section {
+    max-width: none;
+  }
 }
