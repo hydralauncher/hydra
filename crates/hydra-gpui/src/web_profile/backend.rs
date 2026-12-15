@@ -69,7 +69,7 @@ fn start(cx: &mut App) -> bool {
             &helper,
             &cache,
             log.as_deref(),
-            &crate::app::i18n().language(),
+            crate::app::i18n().language(),
         )
     });
     log::info!("web profile: CEF started: {started}");
