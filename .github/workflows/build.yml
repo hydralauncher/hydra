@@ -388,6 +388,14 @@ jobs:
       - name: Install system packages
         uses: ./.github/actions/linux-deps
 
+      - name: Install the CEF runtime's libraries
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get install -y --no-install-recommends \
+            libnss3 libnspr4 libcups2t64 libxcomposite1 libxdamage1 libxrandr2 \
+            libgbm1 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libxshmfence1
+
       # what packaging needs on top (dpkg-dev comes with build-essential; mingw
       # and python3-venv/zigbuild are installed below only on sidecar cache miss)
       - name: Install packaging tools
