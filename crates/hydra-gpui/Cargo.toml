@@ -25,6 +25,7 @@ hydra-db = { path = "../hydra-db" }
 hydra-theme = { path = "../hydra-theme" }
 hydra-core = { path = "../hydra-core" }
 hydra-profile-web = { path = "../hydra-profile-web" }
+cef = "158"
 # usage and error events
 hydra-analytics = { path = "../hydra-analytics" }
 hydra-anim = { path = "../hydra-anim" }

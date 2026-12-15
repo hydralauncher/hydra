@@ -1,20 +1,198 @@
-//! No web renderer in this build: the GPUI profile stays.
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::time::Duration;
 
 use gpui::{App, Window};
 
-pub const NAME: &str = "none";
-pub const LABEL: &str = "GPUI";
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
 
-pub fn available() -> bool {
-    false
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
+
+mod host;
+
+pub const NAME: &str = "cef";
+pub const LABEL: &str = "CEF";
+
+#[derive(Default)]
+struct State {
+    started: Option<bool>,
+    browser: Option<cef::Browser>,
+    handle: u64,
+    creating: bool,
+    pending_url: Option<String>,
+    shown: bool,
+    frame: (f32, f32, f32, f32),
+    scale: f32,
+    main: u64,
+    placed: Option<(i32, i32, i32, i32)>,
 }
 
-pub fn open(_url: &str, _cx: &mut App) {}
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
 
-pub fn show(_cx: &mut App) {}
+fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
+    STATE.with(|s| f(&mut s.borrow_mut()))
+}
 
-pub fn hide(_cx: &mut App) {}
+fn helper_path() -> Option<PathBuf> {
+    let name = if cfg!(windows) {
+        "hydra-profile-cef-helper.exe"
+    } else {
+        "hydra-profile-cef-helper"
+    };
+    let path = std::env::current_exe().ok()?.parent()?.join(name);
+    path.is_file().then_some(path)
+}
 
-pub fn set_frame(_frame: (f32, f32, f32, f32), _window: &mut Window) {}
+pub fn available() -> bool {
+    helper_path().is_some()
+}
 
-pub fn main_moved() {}
+fn start(cx: &mut App) -> bool {
+    if let Some(started) = with(|s| s.started) {
+        return started;
+    }
+    let started = helper_path().is_some_and(|helper| {
+        let cache = hydra_db::paths::native_user_data()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("CEF");
+        host::start(&helper, &cache, &crate::app::i18n().language())
+    });
+    with(|s| s.started = Some(started));
+    if started {
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(8))
+                    .await;
+                cef::do_message_loop_work();
+            }
+        })
+        .detach();
+    } else {
+        log::error!("web profile: CEF did not start");
+    }
+    started
+}
+
+pub fn open(url: &str, cx: &mut App) {
+    if !start(cx) {
+        return;
+    }
+    let loaded = with(|s| {
+        if let Some(browser) = &s.browser {
+            host::load(browser, url);
+            return true;
+        }
+        s.pending_url = Some(url.to_string());
+        std::mem::replace(&mut s.creating, true)
+    });
+    if loaded {
+        return;
+    }
+    let (frame, scale, main) = with(|s| (s.frame, s.scale.max(1.0), s.main));
+    let url = with(|s| s.pending_url.take()).unwrap_or_default();
+    let window_info = platform::window_info(main, frame, scale);
+    host::create(window_info, &url);
+}
+
+fn created(browser: cef::Browser, handle: u64) {
+    let pending = with(|s| {
+        s.creating = false;
+        s.browser = Some(browser);
+        s.handle = handle;
+        s.placed = None;
+        s.pending_url.take()
+    });
+    platform::adopt(handle, with(|s| s.main));
+    if let Some(url) = pending {
+        with(|s| {
+            if let Some(browser) = &s.browser {
+                host::load(browser, &url);
+            }
+        });
+    }
+    place();
+}
+
+pub fn set_frame(frame: (f32, f32, f32, f32), window: &mut Window) {
+    let main = platform::main_handle(window);
+    let scale = window.scale_factor();
+    let changed = with(|s| {
+        let changed = s.frame != frame || s.scale != scale || s.main != main;
+        s.frame = frame;
+        s.scale = scale;
+        s.main = main;
+        changed
+    });
+    if changed {
+        place();
+    }
+}
+
+pub fn main_moved() {
+    with(|s| s.placed = None);
+    place();
+}
+
+pub fn show(_cx: &mut App) {
+    with(|s| {
+        s.shown = true;
+        s.placed = None;
+    });
+    place();
+}
+
+pub fn hide(_cx: &mut App) {
+    let handle = with(|s| {
+        s.placed = None;
+        std::mem::take(&mut s.shown).then_some(s.handle)
+    });
+    if let Some(handle) = handle.filter(|h| *h != 0) {
+        platform::hide(handle);
+    }
+}
+
+fn place() {
+    crate::ui_thread::defer(|| {
+        let (frame, scale, main, shown, handle, placed) = with(|s| {
+            (
+                s.frame,
+                s.scale.max(1.0),
+                s.main,
+                s.shown,
+                s.handle,
+                s.placed,
+            )
+        });
+        let (_, _, w, h) = frame;
+        if handle == 0 || !shown || w <= 0.0 || h <= 0.0 || main == 0 {
+            return;
+        }
+        let Some(rect) = platform::rect(main, frame, scale) else {
+            return;
+        };
+        if placed != Some(rect) {
+            with(|s| s.placed = Some(rect));
+            platform::place(handle, rect);
+            with(|s| {
+                if let Some(host) = s.browser.as_ref().and_then(cef::ImplBrowser::host) {
+                    cef::ImplBrowserHost::was_resized(&host);
+                }
+            });
+        }
+    });
+}
+
+fn open_outside(url: &str) {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        crate::services::checkout::open_external(url);
+    }
+}

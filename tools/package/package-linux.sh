@@ -148,7 +148,7 @@ if [ "$SKIP_BUILD" = 0 ]; then
   profile_args=(--release)
   [ "$PROFILE" = debug ] && profile_args=()
   start=$(date +%s)
-  (cd "$REPO" && cargo build --locked -p hydra-gpui "${profile_args[@]}")
+  (cd "$REPO" && cargo build --locked -p hydra-gpui -p hydra-profile-cef "${profile_args[@]}")
   if [ "$SKIP_VULKAN_LAYER" = 0 ]; then
     (cd "$REPO" && cargo zigbuild --locked --target "$LAYER_TARGET.$LAYER_GLIBC" -p hydra-overlay-vulkan "${profile_args[@]}")
   fi
@@ -177,6 +177,19 @@ mkdir -p "$PAYLOAD"
 cp "$BIN" "$PAYLOAD/hydra"
 [ -f "$REPO/web/dist-embed/embed.html" ] || { echo "no web profile at $REPO/web/dist-embed (yarn build:embed in web/)" >&2; exit 1; }
 cp -r "$REPO/web/dist-embed" "$PAYLOAD/profile-web"
+cp "$TARGET/$PROFILE/hydra-profile-cef-helper" "$PAYLOAD/"
+if [ -n "${CEF_PATH:-}" ] && [ -f "$CEF_PATH/archive.json" ]; then
+  CEF_DIR="$CEF_PATH"
+else
+  CEF_DIR=$(dirname "$(find "$TARGET/$PROFILE/build" -path '*/cef_*/archive.json' | head -1)")
+fi
+[ -f "$CEF_DIR/libcef.so" ] || { echo "no CEF runtime under $TARGET/$PROFILE/build" >&2; exit 1; }
+for f in "$CEF_DIR"/*; do
+  case "$(basename "$f")" in
+    include|libcef_dll|cmake|CMakeLists.txt|archive.json|*.a) ;;
+    *) cp -r "$f" "$PAYLOAD/" ;;
+  esac
+done
 cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/lib/libhydra_torrent_bridge.so" "$PAYLOAD/"
 cp "$LAYER" "$PAYLOAD/"
 # umu-run and 7zzs are found beside the executable first
