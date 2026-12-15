@@ -105,7 +105,7 @@ if (-not $SkipBuild) {
   # argument '-'")
   $profileArgs = @()
   if (-not $DebugBuild) { $profileArgs += "--release" }
-  & cargo build --locked -p hydra-gpui -p hydra-overlay-hook -p hydra-overlay-vulkan -p hydra-achievement-hook @profileArgs
+  & cargo build --locked -p hydra-gpui -p hydra-profile-cef -p hydra-overlay-hook -p hydra-overlay-vulkan -p hydra-achievement-hook @profileArgs
   if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
   if (-not $SkipAchievementHook32) {
     $installedTargets = @(& rustup target list --installed)
@@ -138,6 +138,12 @@ Copy-Item $exe (Join-Path $app "Hydra Neo.exe")
 $profileWeb = Join-Path $repo "web\dist-embed"
 if (-not (Test-Path (Join-Path $profileWeb "embed.html"))) { throw "no web profile at $profileWeb (yarn build:embed in web/)" }
 Copy-Item -Recurse $profileWeb (Join-Path $app "profile-web")
+$cefHelper = Join-Path $TargetDir "$profileDir\hydra-profile-cef-helper.exe"
+if (-not (Test-Path $cefHelper)) { throw "no CEF helper at $cefHelper" }
+Copy-Item $cefHelper $app
+$cefArchive = if ($env:CEF_PATH -and (Test-Path (Join-Path $env:CEF_PATH "archive.json"))) { Get-Item (Join-Path $env:CEF_PATH "archive.json") } else { Get-ChildItem (Join-Path $TargetDir "$profileDir\build") -Recurse -Filter archive.json -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -like "cef_*" } | Select-Object -First 1 }
+if (-not $cefArchive) { throw "no CEF runtime under $TargetDir\$profileDir\build" }
+Get-ChildItem $cefArchive.Directory.FullName | Where-Object { $_.Name -notin @("include", "libcef_dll", "cmake", "CMakeLists.txt", "archive.json", "bootstrap.exe", "bootstrapc.exe") -and $_.Extension -ne ".lib" } | Copy-Item -Recurse -Destination $app
 $overlayHook = Join-Path $TargetDir "$profileDir\hydra_overlay_hook.dll"
 if (-not (Test-Path $overlayHook)) { throw "no overlay hook at $overlayHook" }
 Copy-Item $overlayHook $app
