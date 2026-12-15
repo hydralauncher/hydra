@@ -94,7 +94,7 @@ pub fn loaded() -> bool {
 
 /// The main X window as wry wants a parent (an Xlib handle; GPUI hands out
 /// an XCB one for the same window).
-struct XlibParent(u32);
+pub(crate) struct XlibParent(pub(crate) u32);
 
 impl raw_window_handle::HasWindowHandle for XlibParent {
     fn window_handle(
@@ -110,8 +110,17 @@ impl raw_window_handle::HasWindowHandle for XlibParent {
     }
 }
 
+pub(crate) fn main_xid(window: &Window) -> Option<u32> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
+        Ok(RawWindowHandle::Xcb(handle)) => Some(handle.window.get()),
+        Ok(RawWindowHandle::Xlib(handle)) => Some(handle.window as u32),
+        _ => None,
+    }
+}
+
 /// GDK talks to an X server (wry's child webview needs it).
-fn gdk_on_x11() -> bool {
+pub(crate) fn gdk_on_x11() -> bool {
     gtk::gdk::Display::default().is_some_and(|d| d.type_().name() == "GdkX11Display")
 }
 
@@ -270,12 +279,7 @@ pub fn reset(_: &mut App) {
 
 /// The frame from the main window's render: the page follows it.
 pub fn set_frame(frame: (f32, f32, f32, f32), window: &mut Window) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let main_xid = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Xcb(handle)) => Some(handle.window.get()),
-        Ok(RawWindowHandle::Xlib(handle)) => Some(handle.window as u32),
-        _ => None,
-    };
+    let main_xid = main_xid(window);
     let scale = window.scale_factor();
     let changed = with(|s| {
         let changed = s.frame != frame || s.scale != scale;

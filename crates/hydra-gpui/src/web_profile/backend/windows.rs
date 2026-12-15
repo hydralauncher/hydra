@@ -6,7 +6,6 @@ use std::cell::RefCell;
 
 use gpui::{App, Window};
 
-use super::{open_outside, origin_of, same_origin};
 use crate::hydra_cloud_page::native;
 use crate::services::webview_host::{self, Host, Spec};
 use crate::ui_thread;
@@ -59,8 +58,6 @@ fn create(cx: &mut App) {
         return;
     };
     let (_, _, w, h) = with(|s| s.frame);
-    let origin = origin_of(&url);
-    let nav_origin = origin.clone();
     let spec = Spec {
         title: "Hydra profile".into(),
         size: (w.max(1.0) as f64, h.max(1.0) as f64),
@@ -73,30 +70,7 @@ fn create(cx: &mut App) {
     };
     webview_host::create(
         spec,
-        Box::new(move |builder| {
-            builder
-                .with_url(url.as_str())
-                .with_background_color((0x12, 0x12, 0x12, 0xff))
-                .with_devtools(true)
-                .with_ipc_handler(move |request: wry::http::Request<String>| {
-                    if origin_of(&request.uri().to_string()) != origin {
-                        return;
-                    }
-                    let message = request.into_body();
-                    ui_thread::invoke(move |cx| super::super::on_message(&message, cx));
-                })
-                .with_navigation_handler(move |url: String| {
-                    let same = same_origin(&url, &nav_origin);
-                    if !same {
-                        open_outside(&url);
-                    }
-                    same || url == "about:blank"
-                })
-                .with_new_window_req_handler(|url, _| {
-                    open_outside(&url);
-                    wry::NewWindowResponse::Deny
-                })
-        }),
+        Box::new(move |builder| super::page_handlers(builder, &url)),
         cx,
         move |result, cx| {
             with(|s| s.creating = false);
@@ -130,18 +104,11 @@ fn create(cx: &mut App) {
 }
 
 pub fn set_frame(frame: (f32, f32, f32, f32), window: &mut Window) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let main = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Win32(handle)) => handle.hwnd.get(),
-        _ => 0,
-    };
-    let scale = window.scale_factor();
+    let target = (frame, window.scale_factor(), native::main_hwnd(window));
     let changed = with(|s| {
-        let changed = s.frame != frame || s.scale != scale || s.main != main;
-        s.frame = frame;
-        s.scale = scale;
-        s.main = main;
-        changed
+        let before = (s.frame, s.scale, s.main);
+        (s.frame, s.scale, s.main) = target;
+        before != target
     });
     if changed {
         place();
