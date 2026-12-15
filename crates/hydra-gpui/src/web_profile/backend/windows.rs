@@ -215,8 +215,52 @@ fn place_now() {
         };
         if page.placed != Some(rect) {
             page.placed = Some(rect);
-            native::move_to(page.hwnd, rect);
-            native::set_region(page.hwnd, Some((rect.2, rect.3, 0)));
+            let (left, top, right, bottom) = frame_insets(page.hwnd);
+            let (x, y, w, h) = rect;
+            native::move_to(
+                page.hwnd,
+                (x - left, y - top, w + left + right, h + top + bottom),
+            );
+            show_client(page.hwnd, (left, top, w, h));
         }
     });
+}
+
+fn frame_insets(hwnd: isize) -> (i32, i32, i32, i32) {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
+    let mut window = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let mut client = window;
+    let mut origin = POINT { x: 0, y: 0 };
+    // SAFETY: a window of this process and valid out pointers.
+    let ok = unsafe {
+        GetWindowRect(hwnd as _, &mut window) != 0
+            && GetClientRect(hwnd as _, &mut client) != 0
+            && ClientToScreen(hwnd as _, &mut origin) != 0
+    };
+    if !ok {
+        return (0, 0, 0, 0);
+    }
+    let left = origin.x - window.left;
+    let top = origin.y - window.top;
+    let right = window.right - origin.x - client.right;
+    let bottom = window.bottom - origin.y - client.bottom;
+    (left.max(0), top.max(0), right.max(0), bottom.max(0))
+}
+
+fn show_client(hwnd: isize, (x, y, w, h): (i32, i32, i32, i32)) {
+    use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, HGDIOBJ, SetWindowRgn};
+    // SAFETY: plain GDI region calls on a window of this process.
+    unsafe {
+        let region = CreateRectRgn(x, y, x + w, y + h);
+        if !region.is_null() && SetWindowRgn(hwnd as _, region, 1) == 0 {
+            DeleteObject(region as HGDIOBJ);
+        }
+    }
 }
