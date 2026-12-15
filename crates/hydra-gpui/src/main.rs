@@ -223,7 +223,7 @@ fn main() {
     hydra_launch::remember_startup_environment();
     hydra_launch::remove_appimage_library_path();
     #[cfg(target_os = "linux")]
-    web_profile::prefer_x11();
+    web_profile::prepare();
     let args = parse_args();
     frames::init(started, args.frames.clone());
     hydra_store::init_tls();
