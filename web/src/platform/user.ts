@@ -218,6 +218,7 @@ export const downloadSources = {
 
   sync: async () => {
     const sources = await downloadSourcesSublevel.values().all();
+    if (!sources.length) return;
     const response = await HydraApi.post<DownloadSource[]>(
       "/download-sources/sync",
       { ids: sources.map((source) => source.id) },
