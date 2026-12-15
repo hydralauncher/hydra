@@ -10,7 +10,7 @@ use gtk::prelude::*;
 use wry::WebViewBuilderExtUnix;
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 
-use super::{open_outside, origin_of, same_origin};
+use crate::hydra_cloud_page::{XlibParent, gdk_on_x11, main_xid};
 use crate::services::auth_gtk;
 use crate::ui_thread;
 
@@ -43,25 +43,6 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with(|s| f(&mut s.borrow_mut()))
 }
 
-struct XlibParent(u32);
-
-impl raw_window_handle::HasWindowHandle for XlibParent {
-    fn window_handle(
-        &self,
-    ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
-        let handle = raw_window_handle::XlibWindowHandle::new(self.0 as std::ffi::c_ulong);
-        Ok(unsafe {
-            raw_window_handle::WindowHandle::borrow_raw(raw_window_handle::RawWindowHandle::Xlib(
-                handle,
-            ))
-        })
-    }
-}
-
-fn gdk_on_x11() -> bool {
-    gtk::gdk::Display::default().is_some_and(|d| d.type_().name() == "GdkX11Display")
-}
-
 fn physical(frame: (f32, f32, f32, f32), scale: f32) -> wry::Rect {
     let (x, y, w, h) = frame;
     wry::Rect {
@@ -87,33 +68,12 @@ fn create(url: &str, cx: &mut App) {
         return;
     }
     let (frame, scale, main_xid) = with(|s| (s.frame, s.scale.max(1.0), s.main_xid));
-    let origin = origin_of(url);
-    let nav_origin = origin.clone();
     let mut context =
         wry::WebContext::new(hydra_db::paths::native_user_data().map(|d| d.join("WebKitGTK")));
-    let builder = wry::WebViewBuilder::new_with_web_context(&mut context)
-        .with_url(url)
-        .with_background_color((0x12, 0x12, 0x12, 0xff))
-        .with_devtools(true)
-        .with_visible(false)
-        .with_ipc_handler(move |request: wry::http::Request<String>| {
-            if origin_of(&request.uri().to_string()) != origin {
-                return;
-            }
-            let message = request.into_body();
-            ui_thread::invoke(move |cx| super::super::on_message(&message, cx));
-        })
-        .with_navigation_handler(move |url: String| {
-            let same = same_origin(&url, &nav_origin);
-            if !same {
-                open_outside(&url);
-            }
-            same || url == "about:blank"
-        })
-        .with_new_window_req_handler(|url, _| {
-            open_outside(&url);
-            wry::NewWindowResponse::Deny
-        });
+    let builder = super::page_handlers(
+        wry::WebViewBuilder::new_with_web_context(&mut context).with_visible(false),
+        url,
+    );
     let built = match main_xid.filter(|_| gdk_on_x11()) {
         Some(xid) => builder
             .with_bounds(physical(frame, scale))
@@ -166,19 +126,11 @@ fn create(url: &str, cx: &mut App) {
 }
 
 pub fn set_frame(frame: (f32, f32, f32, f32), window: &mut Window) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let main_xid = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Xcb(handle)) => Some(handle.window.get()),
-        Ok(RawWindowHandle::Xlib(handle)) => Some(handle.window as u32),
-        _ => None,
-    };
-    let scale = window.scale_factor();
+    let target = (frame, window.scale_factor(), main_xid(window));
     let changed = with(|s| {
-        let changed = s.frame != frame || s.scale != scale;
-        s.frame = frame;
-        s.scale = scale;
-        s.main_xid = main_xid;
-        changed
+        let before = (s.frame, s.scale);
+        (s.frame, s.scale, s.main_xid) = target;
+        before != (target.0, target.1)
     });
     if changed {
         apply();

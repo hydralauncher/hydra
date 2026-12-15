@@ -195,11 +195,7 @@ pub fn reset(cx: &mut App) {
 
 /// The frame from the main window's render: the page follows it.
 pub fn set_frame(frame: (f32, f32, f32, f32), window: &mut Window) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let main = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Win32(handle)) => handle.hwnd.get(),
-        _ => 0,
-    };
+    let main = native::main_hwnd(window);
     let scale = window.scale_factor();
     let changed = with(|s| {
         let changed = s.frame != frame || s.scale != scale || s.main != main;
@@ -406,6 +402,14 @@ pub(crate) mod native {
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
+        }
+    }
+
+    pub fn main_hwnd(window: &gpui::Window) -> isize {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
+            Ok(RawWindowHandle::Win32(handle)) => handle.hwnd.get(),
+            _ => 0,
         }
     }
 
