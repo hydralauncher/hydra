@@ -5,7 +5,9 @@ interface HostWindow {
 }
 
 export type HostMessage =
-  { type: "navigate"; path: string } | { type: "ready"; renderer: string };
+  | { type: "navigate"; path: string }
+  | { type: "ready"; renderer: string }
+  | { type: "hydra-cloud"; feature: string };
 
 export const postToHost = (message: HostMessage) => {
   const host = window as unknown as HostWindow;

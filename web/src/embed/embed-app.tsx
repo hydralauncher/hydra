@@ -17,7 +17,6 @@ import {
   useUserDetails,
 } from "@renderer/hooks";
 import { useSubscription } from "@renderer/hooks/use-subscription";
-import { CloudSubscriptionModal } from "@renderer/pages/shared-modals/hydra-cloud/cloud-subscription-modal";
 
 import { postToHost } from "./host";
 import "../app.scss";
@@ -30,6 +29,12 @@ export function EmbedApp() {
   const { hideHydraCloudModal, isHydraCloudModalVisible, hydraCloudFeature } =
     useSubscription();
   const toast = useAppSelector((state) => state.toast);
+
+  useEffect(() => {
+    if (!isHydraCloudModalVisible) return;
+    postToHost({ type: "hydra-cloud", feature: hydraCloudFeature ?? "" });
+    hideHydraCloudModal();
+  }, [isHydraCloudModalVisible, hydraCloudFeature, hideHydraCloudModal]);
 
   useGamificationFeatureSync();
   useGamificationProgressSync();
@@ -91,12 +96,6 @@ export function EmbedApp() {
       />
 
       <LevelUpModal />
-
-      <CloudSubscriptionModal
-        visible={isHydraCloudModalVisible}
-        onClose={hideHydraCloudModal}
-        feature={hydraCloudFeature || undefined}
-      />
 
       <RendererBadge readyMs={readyMs} />
 
