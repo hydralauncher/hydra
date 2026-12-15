@@ -322,9 +322,41 @@ if want appimage; then
     "libvulkan.so*" "libasound.so*" "libpulse*.so*" "libpipewire*.so*" "libva*.so*"
     "libvdpau.so*" "libOpenCL.so*" "libfontconfig.so*" "libfreetype.so*" "libexpat.so*"
     "libz.so*" "libstdc++.so*" "libgcc_s.so*"
+    "libnss3.so*" "libnssutil3.so*" "libsmime3.so*" "libssl3.so*" "libsoftokn3.so*"
+    "libfreebl3.so*" "libfreeblpriv3.so*" "libnssdbm3.so*" "libnssckbi.so*"
+    "libnspr4.so*" "libplc4.so*" "libplds4.so*"
   )
   args=()
   for pattern in "${EXCLUDES[@]}"; do args+=(--exclude-library "$pattern"); done
+  mkdir -p "$APPDIR/usr/lib/nss"
+  for lib in libnss3.so libnssutil3.so libsmime3.so libssl3.so libsoftokn3.so libfreebl3.so \
+    libfreeblpriv3.so libnssdbm3.so libnssckbi.so libnspr4.so libplc4.so libplds4.so; do
+    path=$(ldconfig -p | awk -v l="$lib" '$1 == l && /x86-64/ { print $NF; exit }')
+    if [ -z "$path" ]; then
+      echo "$lib not found: install libnss3 and libnspr4" >&2
+      exit 1
+    fi
+    cp -L "$path" "$APPDIR/usr/lib/nss/"
+  done
+  cat > "$WORK/AppRun" <<'APPRUN'
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+system_nss() {
+  for ldconfig in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
+    cache=$("$ldconfig" -p 2>/dev/null) && break
+  done
+  for lib in libnss3.so libnssutil3.so libsmime3.so libsoftokn3.so libnspr4.so libplc4.so libplds4.so; do
+    printf '%s\n' "$cache" | grep -qF "$lib (libc6,x86-64)" || return 1
+  done
+}
+if ! system_nss; then
+  LD_LIBRARY_PATH="$here/usr/lib/nss${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export LD_LIBRARY_PATH
+fi
+exec "$here/usr/bin/hydra" "$@"
+APPRUN
+  chmod 755 "$WORK/AppRun"
+  args+=(--custom-apprun "$WORK/AppRun")
 
   # no FUSE needed (containers, CI): AppImages extract themselves and run
   OUTPUT="$NAME-x86_64.AppImage"
