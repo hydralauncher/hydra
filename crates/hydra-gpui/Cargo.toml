@@ -104,7 +104,8 @@ notify-rust = "4"
 
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
-windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+webview2-com = "0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 # OS notifications: Windows toasts
 tauri-winrt-notification = "0.8"
 winreg.workspace = true

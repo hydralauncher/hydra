@@ -37,6 +37,7 @@ fn origin_of(url: &str) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(target_os = "linux")]
 fn page_handlers<'a>(builder: wry::WebViewBuilder<'a>, url: &str) -> wry::WebViewBuilder<'a> {
     let origin = origin_of(url);
     let nav_origin = origin.clone();
