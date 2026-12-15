@@ -181,6 +181,27 @@ impl Db {
         self.delete(&sublevel_key(sublevel, key))
     }
 
+    /// Changes a sublevel key's JSON value under one lock, so a delete
+    /// can't land between the read and the write and be undone. False
+    /// (nothing written) when the key is missing.
+    pub fn update_in(
+        &self,
+        sublevel: &str,
+        key: &str,
+        update: impl FnOnce(&mut Value),
+    ) -> Result<bool> {
+        let key = sublevel_key(sublevel, key);
+        let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
+        let Some(bytes) = db.get(key.as_bytes()) else {
+            return Ok(false);
+        };
+        let mut value: Value = serde_json::from_slice(&bytes)?;
+        update(&mut value);
+        db.put(key.as_bytes(), &serde_json::to_vec(&value)?)?;
+        db.flush()?;
+        Ok(true)
+    }
+
     /// Every `(key, value)` of a sublevel in key order. Values that aren't
     /// valid JSON for `T` are skipped (logged).
     pub fn entries<T: DeserializeOwned>(&self, sublevel: &str) -> Result<Vec<(String, T)>> {

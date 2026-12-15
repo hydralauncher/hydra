@@ -319,23 +319,22 @@ pub fn sync(db: &Db, api: &HydraApi) -> Result<(), String> {
         _ => return Err("the answer isn't a list".into()),
     };
     for source in updated {
-        let Some(id) = source.get("id") else { continue };
+        let (Some(id), Some(fields)) = (source.get("id"), source.as_object()) else {
+            continue;
+        };
         let key = id
             .as_str()
             .map(str::to_string)
             .unwrap_or_else(|| id.to_string());
-        let mut merged = stored
-            .iter()
-            .find(|s| s.get("id") == Some(id))
-            .cloned()
-            .unwrap_or_else(|| json!({}));
-        if let (Some(merged), Some(source)) = (merged.as_object_mut(), source.as_object()) {
-            for (k, v) in source {
-                merged.insert(k.clone(), v.clone());
+        // A source removed while the request ran stays removed.
+        db.update_in(keys::DOWNLOAD_SOURCES, &key, |stored| {
+            if let Some(stored) = stored.as_object_mut() {
+                for (k, v) in fields {
+                    stored.insert(k.clone(), v.clone());
+                }
             }
-        }
-        db.put_in(keys::DOWNLOAD_SOURCES, &key, &merged)
-            .map_err(|e| e.to_string())?;
+        })
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
