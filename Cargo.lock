@@ -3941,6 +3941,7 @@ dependencies = [
  "hydra-i18n",
  "hydra-launch",
  "hydra-media",
+ "hydra-profile-web",
  "hydra-save-stats",
  "hydra-store",
  "hydra-theme",

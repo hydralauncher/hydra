@@ -68,6 +68,7 @@ pub struct Shell {
     recompilation: Option<Entity<crate::pages::recompilation::RecompilationPage>>,
     leaderboards: Option<Entity<crate::pages::leaderboards::LeaderboardsPage>>,
     profile: Option<Entity<crate::pages::profile::ProfilePage>>,
+    web_profile: Option<Entity<crate::web_profile::WebProfilePage>>,
     /// The account whose profile and leaderboards were loaded ahead.
     warmed_user: Option<String>,
     /// The startup round of `warm` ran.
@@ -544,6 +545,7 @@ impl Shell {
             recompilation: None,
             leaderboards: None,
             profile: None,
+            web_profile: None,
             warmed_user: None,
             warmed: false,
             groups: Rc::new(Vec::new()),
@@ -862,7 +864,31 @@ impl Shell {
         {
             page.update(cx, |p, _| p.close());
         }
-        if route == RouteName::Profile {
+        if route != RouteName::Profile
+            && let Some(page) = &self.web_profile
+        {
+            page.update(cx, |p, cx| p.close(cx));
+        }
+        if route == RouteName::Profile && crate::web_profile::enabled() {
+            let page = match &self.web_profile {
+                Some(page) => page.clone(),
+                None => {
+                    let page = cx.new(crate::web_profile::WebProfilePage::new);
+                    cx.subscribe_in(
+                        &page,
+                        window,
+                        |this: &mut Shell, _, ev: &NavEvent, window, cx| {
+                            this.on_nav(ev.clone(), window, cx)
+                        },
+                    )
+                    .detach();
+                    self.web_profile = Some(page.clone());
+                    page
+                }
+            };
+            let pathname = location.pathname.clone();
+            page.update(cx, |p, cx| p.open(&pathname, cx));
+        } else if route == RouteName::Profile {
             let page = self.profile_page(window, cx);
             let user_id = location
                 .pathname
@@ -1250,7 +1276,12 @@ impl Render for Shell {
             .with(|w| w.set(f32::from(window.viewport_size().width) - self.themed_sidebar_width()));
         let route = self.location().route();
         // the game page sets its own title (it knows the game's name)
-        if route != RouteName::Game {
+        if route == RouteName::Profile && crate::web_profile::enabled() {
+            set_window_title(
+                Some(&format!("Perfil via {}", crate::web_profile::LABEL)),
+                window,
+            );
+        } else if route != RouteName::Game {
             set_window_title(None, window);
         }
         let content = match (route, &self.game) {
@@ -1261,6 +1292,9 @@ impl Render for Shell {
             }
             (RouteName::Catalogue, _) if self.catalogue.is_some() => {
                 self.catalogue.clone().unwrap().into_any_element()
+            }
+            (RouteName::Profile, _) if self.web_profile.is_some() => {
+                self.web_profile.clone().unwrap().into_any_element()
             }
             (RouteName::Profile, _) if self.profile.is_some() => {
                 self.profile.clone().unwrap().into_any_element()

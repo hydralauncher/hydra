@@ -321,6 +321,17 @@ impl HydraApi {
             .unwrap_or_default())
     }
 
+    /// The current access token, renewed first when it has expired; None
+    /// when signed out or the renewal failed.
+    pub fn valid_access_token(&self) -> Option<String> {
+        self.validate(Options::default()).ok()?;
+        self.auth
+            .lock()
+            .ok()
+            .map(|a| a.auth_token.clone())
+            .filter(|token| !token.is_empty())
+    }
+
     /// Local half of sign-out: forget the session.
     pub fn clear_session(&self) {
         self.generation.fetch_add(1, Ordering::SeqCst);

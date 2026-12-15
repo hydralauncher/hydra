@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 
 import { Toast } from "@renderer/components";
@@ -52,9 +52,12 @@ export function EmbedApp() {
       });
   }, [dispatch, fetchUserDetails, updateUserDetails]);
 
+  const [readyMs, setReadyMs] = useState<number | null>(null);
+
   useEffect(() => {
     const renderer = new URLSearchParams(location.search).get("renderer");
     postToHost({ type: "ready", renderer: renderer ?? "unknown" });
+    setReadyMs(Math.round(performance.now()));
   }, []);
 
   useEffect(() => {
@@ -95,6 +98,8 @@ export function EmbedApp() {
         feature={hydraCloudFeature || undefined}
       />
 
+      <RendererBadge readyMs={readyMs} />
+
       <main className="embed-shell">
         <article className="container">
           <section className="container__content">
@@ -117,4 +122,26 @@ export function HostNavigation() {
   }, [pathname, search, navigate]);
 
   return null;
+}
+
+const RENDERERS: Record<string, { label: string; tone: string }> = {
+  webview2: { label: "WebView2", tone: "webview" },
+  webkitgtk: { label: "WebKitGTK", tone: "webview" },
+  wkwebview: { label: "WKWebView", tone: "webview" },
+  cef: { label: "CEF (Chromium)", tone: "cef" },
+};
+
+const rendererKey = new URLSearchParams(location.search).get("renderer");
+
+function RendererBadge({ readyMs }: Readonly<{ readyMs: number | null }>) {
+  const renderer = RENDERERS[rendererKey ?? ""] ?? {
+    label: rendererKey ?? "browser",
+    tone: "other",
+  };
+  return (
+    <div className={`embed-badge embed-badge--${renderer.tone}`}>
+      <strong>{renderer.label}</strong>
+      {readyMs !== null && <span>{(readyMs / 1000).toFixed(1)} s</span>}
+    </div>
+  );
 }

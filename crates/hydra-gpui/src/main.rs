@@ -65,6 +65,7 @@ mod titlebar;
 mod ui_thread;
 mod update_callout;
 mod update_indicator;
+mod web_profile;
 mod whats_new;
 
 use std::borrow::Cow;

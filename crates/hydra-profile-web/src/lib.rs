@@ -27,8 +27,11 @@ const SKIPPED_RESPONSE_HEADERS: &[&str] = &[
     "access-control-allow-credentials",
 ];
 
+pub type TokenProvider = Box<dyn Fn() -> Option<String> + Send + Sync>;
+
 pub enum Auth {
     Token(String),
+    Provider(TokenProvider),
     Stored(Mutex<StoredAuth>),
     Anonymous,
 }
@@ -105,6 +108,14 @@ impl Session {
         }
     }
 
+    pub fn from_provider(api_base: &str, provider: TokenProvider) -> Session {
+        Session {
+            auth: Auth::Provider(provider),
+            api_base: api_base.trim_end_matches('/').to_string(),
+            source: "the app's session".into(),
+        }
+    }
+
     fn anonymous(api_base: String, why: &str) -> Session {
         Session {
             auth: Auth::Anonymous,
@@ -120,6 +131,7 @@ impl Session {
     fn bearer(&self) -> Option<String> {
         match &self.auth {
             Auth::Token(token) => Some(token.clone()),
+            Auth::Provider(provider) => provider(),
             Auth::Stored(stored) => {
                 let mut stored = stored.lock().ok()?;
                 if stored.expires_at_ms <= now_ms() {
