@@ -5,7 +5,8 @@ import svgr from "vite-plugin-svgr";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const isProduction = mode === "production";
+  const isEmbed = mode === "embed";
+  const isProduction = mode === "production" || isEmbed;
 
   // In dev the API is reached through this server (`/api`), so the session
   // cookie is first-party to the app origin. Production calls the API host
@@ -25,7 +26,9 @@ export default defineConfig(({ mode }) => {
     build: {
       target: "es2022",
       sourcemap: !isProduction,
+      outDir: isEmbed ? "dist-embed" : "dist",
       rolldownOptions: {
+        input: isEmbed ? resolve("embed.html") : resolve("index.html"),
         output: {
           keepNames: !isProduction,
         },
