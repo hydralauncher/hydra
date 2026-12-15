@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    App, CursorStyle, ImageId, Keystroke, Modifiers, MouseButton, RenderImage, ScrollDelta, Window,
+    App, Bounds, Corners, CursorStyle, ImageId, Keystroke, Modifiers, MouseButton, Pixels,
+    RenderImage, ScrollDelta, Window,
 };
 use gtk::gdk::ffi as gdk_ffi;
 use gtk::glib::translate::ToGlibPtr;
@@ -241,8 +242,18 @@ fn capture(window: &gtk::OffscreenWindow) -> Option<((u32, u32), Vec<u8>)> {
     Some(((w as u32, h as u32), bytes))
 }
 
-pub fn image() -> Option<Arc<RenderImage>> {
+fn image() -> Option<Arc<RenderImage>> {
     with(|s| s.frame.as_ref().map(|frame| frame.image.clone()))
+}
+
+pub fn ready() -> bool {
+    with(|s| s.frame.is_some())
+}
+
+pub fn paint(bounds: Bounds<Pixels>, window: &mut Window) {
+    if let Some(image) = image() {
+        let _ = window.paint_image(bounds, bounds, Corners::default(), 0.0, image, 0, false);
+    }
 }
 
 pub fn cursor() -> CursorStyle {

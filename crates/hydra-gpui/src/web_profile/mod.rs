@@ -12,10 +12,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, Context, Corners, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
-    KeyDownEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, Render, ScrollWheelEvent, StatefulInteractiveElement, Styled, Subscription, WeakEntity,
-    Window, canvas, div, prelude::FluentBuilder, px,
+    App, Bounds, Context, EventEmitter, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
+    KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
+    ScrollWheelEvent, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, canvas,
+    div, prelude::FluentBuilder, px,
 };
 use hydra_profile_web::{ProfileServer, Session};
 
@@ -104,7 +104,6 @@ pub fn on_message(message: &str, cx: &mut App) {
     }
 }
 
-#[cfg(target_os = "linux")]
 pub(crate) fn redraw(cx: &mut App) {
     let page = PAGE.with(|p| p.borrow().as_ref().and_then(WeakEntity::upgrade));
     if let Some(page) = page {
@@ -166,7 +165,7 @@ impl Render for WebProfilePage {
             let at = position - origin.get();
             (f32::from(at.x), f32::from(at.y))
         };
-        let image = backend::image();
+        let ready = backend::ready();
         let focus = self.focus.clone();
         div()
             .id("web-profile")
@@ -180,9 +179,7 @@ impl Render for WebProfilePage {
             .text_color(theme::hex(theme::MUTED))
             .track_focus(&self.focus)
             .cursor(backend::cursor())
-            .when(image.is_none(), |page| {
-                page.child(format!("Perfil via {LABEL}"))
-            })
+            .when(!ready, |page| page.child(format!("Perfil via {LABEL}")))
             .on_mouse_move({
                 let local = local.clone();
                 move |event: &MouseMoveEvent, _, _| {
@@ -228,17 +225,14 @@ impl Render for WebProfilePage {
                         backend::set_frame(frame, window);
                     },
                     move |bounds, _, window, _| {
-                        if let Some(image) = image {
-                            let _ = window.paint_image(
-                                bounds,
-                                bounds,
-                                Corners::default(),
-                                0.0,
-                                image,
-                                0,
-                                false,
-                            );
-                        }
+                        backend::paint(bounds, window);
+                        window.on_mouse_event(move |event: &MouseDownEvent, phase, _, _| {
+                            if phase == gpui::DispatchPhase::Capture
+                                && !bounds.contains(&event.position)
+                            {
+                                backend::focus(false);
+                            }
+                        });
                         let local = move |position: Point<Pixels>| {
                             let at = position - bounds.origin;
                             (f32::from(at.x), f32::from(at.y))
