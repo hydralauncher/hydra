@@ -157,3 +157,12 @@ impl Render for WebProfilePage {
             )
     }
 }
+
+#[cfg(target_os = "linux")]
+pub fn prefer_x11() {
+    let on = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    let web_profile = std::env::var_os("HYDRA_WEB_PROFILE").is_none_or(|v| v != "0");
+    if web_profile && backend::available() && on("WAYLAND_DISPLAY") && on("DISPLAY") {
+        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+    }
+}
