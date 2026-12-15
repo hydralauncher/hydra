@@ -85,6 +85,9 @@ pub fn on_message(message: &str, cx: &mut App) {
                 page.update(cx, |_, cx| cx.emit(NavEvent::Navigate(path)));
             }
         }
+        Some("hydra-cloud") => {
+            crate::hydra_cloud::show(message["feature"].as_str().unwrap_or_default())
+        }
         _ => {}
     }
 }
@@ -163,6 +166,9 @@ pub fn prefer_x11() {
     let on = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
     let web_profile = std::env::var_os("HYDRA_WEB_PROFILE").is_none_or(|v| v != "0");
     if web_profile && backend::available() && on("WAYLAND_DISPLAY") && on("DISPLAY") {
-        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+        unsafe {
+            std::env::remove_var("WAYLAND_DISPLAY");
+            std::env::set_var("GDK_BACKEND", "x11");
+        }
     }
 }
