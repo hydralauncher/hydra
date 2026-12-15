@@ -2,7 +2,7 @@ use std::path::Path;
 
 use cef::*;
 
-pub fn start(helper: &Path, cache: &Path, language: &str) -> bool {
+pub fn start(helper: &Path, cache: &Path, log: Option<&Path>, language: &str) -> bool {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args: &'static args::Args = Box::leak(Box::new(args::Args::new()));
     let settings = Settings {
@@ -13,12 +13,17 @@ pub fn start(helper: &Path, cache: &Path, language: &str) -> bool {
         background_color: 0xFF121212,
         locale: CefString::from(language),
         log_severity: LogSeverity::WARNING,
+        log_file: CefString::from(
+            log.map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+                .as_str(),
+        ),
         ..Default::default()
     };
     initialize(
         Some(args.as_main_args()),
         Some(&settings),
-        Option::<&mut App>::None,
+        Some(&mut HostApp::new()),
         std::ptr::null_mut(),
     ) == 1
 }
@@ -42,6 +47,26 @@ pub fn create(window_info: WindowInfo, url: &str) {
 pub fn load(browser: &Browser, url: &str) {
     if let Some(frame) = browser.main_frame() {
         frame.load_url(Some(&CefString::from(url)));
+    }
+}
+
+wrap_app! {
+    struct HostApp;
+
+    impl App {
+        fn on_before_command_line_processing(
+            &self,
+            process_type: Option<&CefString>,
+            command_line: Option<&mut CommandLine>,
+        ) {
+            let browser = process_type.map(CefString::to_string).unwrap_or_default().is_empty();
+            if let (true, true, Some(command_line)) = (cfg!(target_os = "linux"), browser, command_line) {
+                command_line.append_switch_with_value(
+                    Some(&CefString::from("ozone-platform")),
+                    Some(&CefString::from("x11")),
+                );
+            }
+        }
     }
 }
 
