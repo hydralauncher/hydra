@@ -175,6 +175,8 @@ mkdir -p "$WORK"
 PAYLOAD="$WORK/payload"
 mkdir -p "$PAYLOAD"
 cp "$BIN" "$PAYLOAD/hydra"
+[ -f "$REPO/web/dist-embed/embed.html" ] || { echo "no web profile at $REPO/web/dist-embed (yarn build:embed in web/)" >&2; exit 1; }
+cp -r "$REPO/web/dist-embed" "$PAYLOAD/profile-web"
 cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/lib/libhydra_torrent_bridge.so" "$PAYLOAD/"
 cp "$LAYER" "$PAYLOAD/"
 # umu-run and 7zzs are found beside the executable first
