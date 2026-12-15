@@ -372,7 +372,7 @@ pub fn capture() -> Option<Arc<RenderImage>> {
 }
 
 /// Win32: ownership, placement, the window region and a screen capture.
-mod native {
+pub(crate) mod native {
     use std::ffi::c_void;
 
     use windows_sys::Win32::Foundation::{HWND, POINT};

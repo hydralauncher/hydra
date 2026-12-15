@@ -1,20 +1,44 @@
-//! No web renderer in this build: the GPUI profile stays.
+//! The web profile in the system webview (wry): WebView2 on Windows,
+//! WebKitGTK on Linux, placed like the Hydra Cloud page (hydra_cloud_page*.rs).
 
-use gpui::{App, Window};
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::*;
 
-pub const NAME: &str = "none";
-pub const LABEL: &str = "GPUI";
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::*;
+
+#[cfg(windows)]
+pub const NAME: &str = "webview2";
+#[cfg(windows)]
+pub const LABEL: &str = "WebView2";
+
+#[cfg(target_os = "linux")]
+pub const NAME: &str = "webkitgtk";
+#[cfg(target_os = "linux")]
+pub const LABEL: &str = "WebKitGTK";
 
 pub fn available() -> bool {
-    false
+    true
 }
 
-pub fn open(_url: &str, _cx: &mut App) {}
+fn same_origin(url: &str, origin: &str) -> bool {
+    reqwest::Url::parse(url)
+        .map(|u| u.origin().ascii_serialization() == origin)
+        .unwrap_or(false)
+}
 
-pub fn show(_cx: &mut App) {}
+fn origin_of(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .map(|u| u.origin().ascii_serialization())
+        .unwrap_or_default()
+}
 
-pub fn hide(_cx: &mut App) {}
-
-pub fn set_frame(_frame: (f32, f32, f32, f32), _window: &mut Window) {}
-
-pub fn main_moved() {}
+fn open_outside(url: &str) {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        crate::services::checkout::open_external(url);
+    }
+}
