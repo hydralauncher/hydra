@@ -1,0 +1,29 @@
+[package]
+name = "hydra-profile-cef"
+description = "Proof of concept: the web profile drawn by the Chromium Embedded Framework (cef-rs)"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hydra-profile-cef"
+path = "src/main.rs"
+
+[[bin]]
+name = "hydra-profile-cef-helper"
+path = "src/bin/helper.rs"
+
+[package.metadata.cef.bundle]
+helper_name = "hydra-profile-cef-helper"
+
+[dependencies]
+hydra-profile-web = { path = "../hydra-profile-web" }
+cef = "158"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSEvent", "NSResponder"] }
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
