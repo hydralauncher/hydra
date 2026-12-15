@@ -1,3 +1,5 @@
+#![windows_subsystem = "windows"]
+
 use cef::args::Args;
 use cef::*;
 
