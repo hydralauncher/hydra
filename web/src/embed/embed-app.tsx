@@ -57,6 +57,21 @@ export function EmbedApp() {
     postToHost({ type: "ready", renderer: renderer ?? "unknown" });
   }, []);
 
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      const anchor = (event.target as HTMLElement).closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      const url = new URL(anchor.href, location.href);
+      if (url.origin !== location.origin) return;
+      if (url.pathname.startsWith("/profile/")) return;
+      event.preventDefault();
+      postToHost({ type: "navigate", path: `${url.pathname}${url.search}` });
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
   const handleToastClose = useCallback(() => {
     dispatch(closeToast());
   }, [dispatch]);
@@ -97,8 +112,8 @@ export function HostNavigation() {
 
   useEffect(() => {
     postToHost({ type: "navigate", path: `${pathname}${search}` });
-    if (window.history.length > 1) navigate(-1);
-    else navigate("/profile/me", { replace: true });
+    const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (index > 0) navigate(-1);
   }, [pathname, search, navigate]);
 
   return null;
