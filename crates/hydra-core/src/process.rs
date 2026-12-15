@@ -71,6 +71,19 @@ pub fn remove_hydra_appimage_environment(command: &mut Command) {
     for name in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
         command.env_remove(name);
     }
+    if let Some(paths) = std::env::var_os("LD_LIBRARY_PATH") {
+        let kept: Vec<_> = std::env::split_paths(&paths)
+            .filter(|path| !path.as_os_str().is_empty() && !path.starts_with(&app_dir))
+            .collect();
+        match std::env::join_paths(&kept) {
+            Ok(joined) if !kept.is_empty() => {
+                command.env("LD_LIBRARY_PATH", joined);
+            }
+            _ => {
+                command.env_remove("LD_LIBRARY_PATH");
+            }
+        }
+    }
 }
 
 /// A program the app ships and runs headless (7-Zip): runs in
