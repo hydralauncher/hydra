@@ -8,9 +8,14 @@ mod backend;
 
 use std::cell::RefCell;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui::{
-    App, Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Subscription,
-    WeakEntity, Window, canvas, div, px,
+    App, Bounds, Context, Corners, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
+    KeyDownEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    Point, Render, ScrollWheelEvent, StatefulInteractiveElement, Styled, Subscription, WeakEntity,
+    Window, canvas, div, prelude::FluentBuilder, px,
 };
 use hydra_profile_web::{ProfileServer, Session};
 
@@ -22,6 +27,13 @@ pub use backend::LABEL;
 thread_local! {
     static SERVER: RefCell<Option<ProfileServer>> = const { RefCell::new(None) };
     static PAGE: RefCell<Option<WeakEntity<WebProfilePage>>> = const { RefCell::new(None) };
+}
+
+#[cfg(target_os = "linux")]
+pub fn prepare() {
+    if enabled() {
+        backend::prepare();
+    }
 }
 
 pub fn enabled() -> bool {
@@ -92,9 +104,20 @@ pub fn on_message(message: &str, cx: &mut App) {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn redraw(cx: &mut App) {
+    let page = PAGE.with(|p| p.borrow().as_ref().and_then(WeakEntity::upgrade));
+    if let Some(page) = page {
+        page.update(cx, |_, cx| cx.notify());
+    }
+}
+
 pub struct WebProfilePage {
     path: Option<String>,
+    focus: FocusHandle,
+    origin: Rc<Cell<Point<Pixels>>>,
     _bounds: Option<Subscription>,
+    _blur: Option<Subscription>,
 }
 
 impl EventEmitter<NavEvent> for WebProfilePage {}
@@ -105,7 +128,10 @@ impl WebProfilePage {
         PAGE.with(|p| *p.borrow_mut() = Some(weak));
         WebProfilePage {
             path: None,
+            focus: cx.focus_handle(),
+            origin: Rc::new(Cell::new(Point::default())),
             _bounds: None,
+            _blur: None,
         }
     }
 
@@ -132,7 +158,18 @@ impl Render for WebProfilePage {
         if self._bounds.is_none() {
             self._bounds = Some(cx.observe_window_bounds(window, |_, _, _| backend::main_moved()));
         }
+        if self._blur.is_none() {
+            self._blur = Some(cx.on_blur(&self.focus, window, |_, _, _| backend::focus(false)));
+        }
+        let origin = self.origin.clone();
+        let local = move |position: Point<Pixels>| {
+            let at = position - origin.get();
+            (f32::from(at.x), f32::from(at.y))
+        };
+        let image = backend::image();
+        let focus = self.focus.clone();
         div()
+            .id("web-profile")
             .size_full()
             .relative()
             .flex()
@@ -141,10 +178,47 @@ impl Render for WebProfilePage {
             .bg(theme::hex(theme::BACKGROUND))
             .text_size(px(theme::BODY_SIZE))
             .text_color(theme::hex(theme::MUTED))
-            .child(format!("Perfil via {LABEL}"))
-            .child(
+            .track_focus(&self.focus)
+            .cursor(backend::cursor())
+            .when(image.is_none(), |page| {
+                page.child(format!("Perfil via {LABEL}"))
+            })
+            .on_mouse_move({
+                let local = local.clone();
+                move |event: &MouseMoveEvent, _, _| {
+                    backend::mouse_move(local(event.position), &event.modifiers)
+                }
+            })
+            .on_hover(|hovered, _, _| {
+                if !*hovered {
+                    backend::leave();
+                }
+            })
+            .on_any_mouse_down({
+                let local = local.clone();
+                move |event: &MouseDownEvent, window, cx| {
+                    window.focus(&focus, cx);
+                    backend::mouse_button(
+                        local(event.position),
+                        event.button,
+                        true,
+                        &event.modifiers,
+                    )
+                }
+            })
+            .on_scroll_wheel(move |event: &ScrollWheelEvent, _, _| {
+                backend::scroll(local(event.position), event.delta, &event.modifiers)
+            })
+            .on_key_down(|event: &KeyDownEvent, _, cx| {
+                backend::key(&event.keystroke, true);
+                cx.stop_propagation();
+            })
+            .on_key_up(|event: &KeyUpEvent, _, _| backend::key(&event.keystroke, false))
+            .child({
+                let origin = self.origin.clone();
                 canvas(
-                    |bounds, window, _| {
+                    move |bounds: Bounds<Pixels>, window, _| {
+                        origin.set(bounds.origin);
                         let frame = (
                             f32::from(bounds.origin.x),
                             f32::from(bounds.origin.y),
@@ -153,22 +227,36 @@ impl Render for WebProfilePage {
                         );
                         backend::set_frame(frame, window);
                     },
-                    |_, _, _, _| {},
+                    move |bounds, _, window, _| {
+                        if let Some(image) = image {
+                            let _ = window.paint_image(
+                                bounds,
+                                bounds,
+                                Corners::default(),
+                                0.0,
+                                image,
+                                0,
+                                false,
+                            );
+                        }
+                        let local = move |position: Point<Pixels>| {
+                            let at = position - bounds.origin;
+                            (f32::from(at.x), f32::from(at.y))
+                        };
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, _| {
+                            if phase == gpui::DispatchPhase::Bubble {
+                                backend::mouse_button(
+                                    local(event.position),
+                                    event.button,
+                                    false,
+                                    &event.modifiers,
+                                );
+                            }
+                        });
+                    },
                 )
                 .absolute()
-                .size_full(),
-            )
-    }
-}
-
-#[cfg(target_os = "linux")]
-pub fn prefer_x11() {
-    let on = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
-    let web_profile = std::env::var_os("HYDRA_WEB_PROFILE").is_none_or(|v| v != "0");
-    if web_profile && backend::available() && on("WAYLAND_DISPLAY") && on("DISPLAY") {
-        unsafe {
-            std::env::remove_var("WAYLAND_DISPLAY");
-            std::env::set_var("GDK_BACKEND", "x11");
-        }
+                .size_full()
+            })
     }
 }
