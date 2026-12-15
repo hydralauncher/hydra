@@ -95,20 +95,28 @@ pub fn open(url: &str, cx: &mut App) {
         return;
     }
     let loaded = with(|s| {
-        if let Some(browser) = &s.browser {
-            host::load(browser, url);
-            return true;
-        }
-        s.pending_url = Some(url.to_string());
-        std::mem::replace(&mut s.creating, true)
+        let browser = s.browser.as_ref()?;
+        host::load(browser, url);
+        Some(())
     });
-    if loaded {
-        return;
+    if loaded.is_none() {
+        with(|s| s.pending_url = Some(url.to_string()));
+        create_browser();
     }
-    let (frame, scale, main) = with(|s| (s.frame, s.scale.max(1.0), s.main));
-    let url = with(|s| s.pending_url.take()).unwrap_or_default();
-    let window_info = platform::window_info(main, frame, scale);
-    host::create(window_info, &url);
+}
+
+fn create_browser() {
+    let target = with(|s| {
+        if s.browser.is_some() || s.creating || s.main == 0 {
+            return None;
+        }
+        let url = s.pending_url.take()?;
+        s.creating = true;
+        Some((s.frame, s.scale.max(1.0), s.main, url))
+    });
+    if let Some((frame, scale, main, url)) = target {
+        host::create(platform::window_info(main, frame, scale), &url);
+    }
 }
 
 fn created(browser: cef::Browser, handle: u64) {
@@ -140,6 +148,11 @@ pub fn set_frame(frame: (f32, f32, f32, f32), window: &mut Window) {
         s.main = main;
         changed
     });
+    let ready =
+        with(|s| s.browser.is_none() && !s.creating && s.main != 0 && s.pending_url.is_some());
+    if ready {
+        crate::ui_thread::defer(create_browser);
+    }
     if changed {
         place();
     }
