@@ -30,4 +30,37 @@ body.embed {
   .profile-content__section {
     max-width: none;
   }
+
+  .embed-badge {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #ffffff;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+    user-select: none;
+
+    span {
+      opacity: 0.8;
+    }
+
+    &--webview {
+      background-color: #0e7a3a;
+    }
+
+    &--cef {
+      background-color: #1a5fd6;
+    }
+
+    &--other {
+      background-color: #6b6b6b;
+    }
+  }
 }
