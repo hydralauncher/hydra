@@ -5,7 +5,10 @@ use cef::*;
 pub fn start(helper: &Path, cache: &Path, log: Option<&Path>, language: &str) -> bool {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args: &'static args::Args = Box::leak(Box::new(args::Args::new()));
+    let runtime = helper.parent().unwrap_or(helper);
     let settings = Settings {
+        resources_dir_path: CefString::from(runtime.to_string_lossy().as_ref()),
+        locales_dir_path: CefString::from(runtime.join("locales").to_string_lossy().as_ref()),
         no_sandbox: 1,
         external_message_pump: 1,
         browser_subprocess_path: CefString::from(helper.to_string_lossy().as_ref()),
