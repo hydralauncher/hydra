@@ -33,6 +33,7 @@ struct State {
     frame: (f32, f32, f32, f32),
     scale: f32,
     main_xid: Option<u32>,
+    pending: Option<String>,
 }
 
 thread_local! {
@@ -57,9 +58,15 @@ pub fn open(url: &str, cx: &mut App) {
             .as_ref()
             .map(|page| page.webview.load_url(url).is_ok())
     });
-    if loaded.is_none() {
-        create(url, cx);
+    if loaded.is_some() {
+        return;
     }
+    let waiting = auth_gtk::ensure_gtk() && gdk_on_x11() && with(|s| s.main_xid.is_none());
+    if waiting {
+        with(|s| s.pending = Some(url.to_string()));
+        return;
+    }
+    create(url, cx);
 }
 
 fn create(url: &str, cx: &mut App) {
@@ -127,11 +134,15 @@ fn create(url: &str, cx: &mut App) {
 
 pub fn set_frame(frame: (f32, f32, f32, f32), window: &mut Window) {
     let target = (frame, window.scale_factor(), main_xid(window));
-    let changed = with(|s| {
+    let (changed, pending) = with(|s| {
         let before = (s.frame, s.scale);
         (s.frame, s.scale, s.main_xid) = target;
-        before != (target.0, target.1)
+        let pending = s.main_xid.and(s.pending.take());
+        (before != (target.0, target.1), pending)
     });
+    if let Some(url) = pending {
+        ui_thread::invoke(move |cx| create(&url, cx));
+    }
     if changed {
         apply();
     }
