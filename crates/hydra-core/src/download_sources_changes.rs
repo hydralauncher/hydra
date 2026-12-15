@@ -1,9 +1,9 @@
-//! The download sources check and migration, run once at startup: which of
-//! the library's games got new download options from the user's sources since
-//! the last start (`POST /download-sources/changes`, 1000 games a call), kept
-//! in each game's `newDownloadOptionsCount`; the `downloadSourcesSinceValue`
-//! the repacks modal compares `createdAt` with; and the
-//! `downloadSourcesCheckBaseline` the next start asks from.
+//! The download sources check, migration and sync, run once at startup:
+//! which of the library's games got new download options from the user's
+//! sources since the last start (`POST /download-sources/changes`, 1000
+//! games a call), kept in each game's `newDownloadOptionsCount`; the
+//! `downloadSourcesSinceValue` the repacks modal compares `createdAt` with;
+//! and the `downloadSourcesCheckBaseline` the next start asks from.
 
 use std::time::Duration;
 
@@ -296,4 +296,46 @@ pub fn migrate(db: &Db, api: &HydraApi, dry_run: bool) {
             let _ = db.delete_in(keys::DOWNLOAD_SOURCES, &key);
         }
     }
+}
+
+/// The stored sources' API records (`POST /download-sources/sync`, public),
+/// merged into the stored ones: names, counts, statuses and the fingerprints
+/// the catalogue filters by.
+pub fn sync(db: &Db, api: &HydraApi) -> Result<(), String> {
+    let stored: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
+    let ids: Vec<Value> = stored.iter().filter_map(|s| s.get("id").cloned()).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let updated = match api
+        .post(
+            "/download-sources/sync",
+            &json!({ "ids": ids }),
+            Options::public(),
+        )
+        .map_err(|e| e.to_string())?
+    {
+        Value::Array(updated) => updated,
+        _ => return Err("the answer isn't a list".into()),
+    };
+    for source in updated {
+        let Some(id) = source.get("id") else { continue };
+        let key = id
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| id.to_string());
+        let mut merged = stored
+            .iter()
+            .find(|s| s.get("id") == Some(id))
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        if let (Some(merged), Some(source)) = (merged.as_object_mut(), source.as_object()) {
+            for (k, v) in source {
+                merged.insert(k.clone(), v.clone());
+            }
+        }
+        db.put_in(keys::DOWNLOAD_SOURCES, &key, &merged)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
