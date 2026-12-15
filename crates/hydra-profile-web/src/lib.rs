@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hydra_db::Db;
@@ -29,7 +29,21 @@ const SKIPPED_RESPONSE_HEADERS: &[&str] = &[
 
 pub enum Auth {
     Token(String),
+    Stored(Mutex<StoredAuth>),
     Anonymous,
+}
+
+pub struct StoredAuth {
+    access_token: String,
+    refresh_token: String,
+    expires_at_ms: u128,
+}
+
+fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default()
 }
 
 fn api_url() -> String {
@@ -81,16 +95,13 @@ impl Session {
             return Session::anonymous(api_base, "Hydra has no database here yet");
         }
 
-        match snapshot_token(&db_dir) {
-            Some(token) => Session {
-                auth: Auth::Token(token),
+        match stored_auth(&db_dir) {
+            Some(auth) => Session {
+                auth: Auth::Stored(Mutex::new(auth)),
                 api_base,
-                source: format!("token read from {}", db_dir.display()),
+                source: format!("session read from {}", db_dir.display()),
             },
-            None => Session::anonymous(
-                api_base,
-                "signed out, or the stored token expired: open Hydra once so it renews it",
-            ),
+            None => Session::anonymous(api_base, "signed out in Hydra"),
         }
     }
 
@@ -106,10 +117,37 @@ impl Session {
         !matches!(self.auth, Auth::Anonymous)
     }
 
-    fn bearer(&self) -> Option<&str> {
+    fn bearer(&self) -> Option<String> {
         match &self.auth {
-            Auth::Token(token) => Some(token),
+            Auth::Token(token) => Some(token.clone()),
+            Auth::Stored(stored) => {
+                let mut stored = stored.lock().ok()?;
+                if stored.expires_at_ms <= now_ms() {
+                    self.renew(&mut stored);
+                }
+                Some(stored.access_token.clone()).filter(|t| !t.is_empty())
+            }
             Auth::Anonymous => None,
+        }
+    }
+
+    fn renew(&self, stored: &mut StoredAuth) {
+        let response = http_client()
+            .post(format!("{}/auth/refresh", self.api_base))
+            .json(&serde_json::json!({ "refreshToken": stored.refresh_token }))
+            .send()
+            .and_then(|r| r.error_for_status())
+            .and_then(|r| r.json::<serde_json::Value>());
+        match response {
+            Ok(body) => {
+                stored.access_token = body["accessToken"].as_str().unwrap_or_default().to_string();
+                let expires_in = body["expiresIn"].as_f64().unwrap_or(0.0);
+                stored.expires_at_ms = now_ms() + (expires_in * 1000.0) as u128 - 60_000;
+            }
+            Err(e) => {
+                log::warn!("profile server: token refresh failed: {e}");
+                eprintln!("session: token refresh failed: {e}");
+            }
         }
     }
 
@@ -118,7 +156,7 @@ impl Session {
     }
 }
 
-fn snapshot_token(db_dir: &Path) -> Option<String> {
+fn stored_auth(db_dir: &Path) -> Option<StoredAuth> {
     let copy = std::env::temp_dir().join(format!("hydra-profile-poc-db-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&copy);
     std::fs::create_dir_all(&copy).ok()?;
@@ -132,13 +170,15 @@ fn snapshot_token(db_dir: &Path) -> Option<String> {
     let auth: Option<serde_json::Value> = Db::open(&copy).ok()?.get(hydra_db::keys::AUTH);
     let _ = std::fs::remove_dir_all(&copy);
     let auth = auth?;
-    let token = auth.get("accessToken")?.as_str()?.to_string();
-    let expires = auth.get("tokenExpirationTimestamp")?.as_f64()? as u128;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_millis();
-    (expires > now && !token.is_empty()).then_some(token)
+    let refresh_token = auth.get("refreshToken")?.as_str()?.to_string();
+    if refresh_token.is_empty() {
+        return None;
+    }
+    Some(StoredAuth {
+        access_token: auth["accessToken"].as_str().unwrap_or_default().to_string(),
+        refresh_token,
+        expires_at_ms: auth["tokenExpirationTimestamp"].as_f64().unwrap_or(0.0) as u128,
+    })
 }
 
 pub fn dist_dir() -> PathBuf {
