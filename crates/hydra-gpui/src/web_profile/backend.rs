@@ -63,8 +63,16 @@ fn start(cx: &mut App) -> bool {
         let cache = hydra_db::paths::native_user_data()
             .unwrap_or_else(std::env::temp_dir)
             .join("CEF");
-        host::start(&helper, &cache, &crate::app::i18n().language())
+        let log = hydra_core::logger::logs_dir().map(|dir| dir.join("cef.txt"));
+        log::info!("web profile: starting CEF (helper {})", helper.display());
+        host::start(
+            &helper,
+            &cache,
+            log.as_deref(),
+            &crate::app::i18n().language(),
+        )
     });
+    log::info!("web profile: CEF started: {started}");
     with(|s| s.started = Some(started));
     if started {
         cx.spawn(async move |cx| {
