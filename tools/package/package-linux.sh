@@ -184,10 +184,11 @@ else
   CEF_DIR=$(dirname "$(find "$TARGET/$PROFILE/build" -path '*/cef_*/archive.json' | head -1)")
 fi
 [ -f "$CEF_DIR/libcef.so" ] || { echo "no CEF runtime under $TARGET/$PROFILE/build" >&2; exit 1; }
+cef_files=()
 for f in "$CEF_DIR"/*; do
   case "$(basename "$f")" in
     include|libcef_dll|cmake|CMakeLists.txt|archive.json|*.a) ;;
-    *) cp -r "$f" "$PAYLOAD/" ;;
+    *) cp -r "$f" "$PAYLOAD/"; cef_files+=("$(basename "$f")") ;;
   esac
 done
 cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/lib/libhydra_torrent_bridge.so" "$PAYLOAD/"
@@ -306,6 +307,7 @@ if want appimage; then
   mv "$APPDIR/usr/bin/libhydra_torrent_bridge.so" "$APPDIR/usr/lib/"
   mv "$APPDIR/usr/bin/lib/"* "$APPDIR/usr/lib/"
   rmdir "$APPDIR/usr/bin/lib"
+  for f in "${cef_files[@]}"; do mv "$APPDIR/usr/bin/$f" "$APPDIR/usr/lib/"; done
   desktop_file hydra > "$APPDIR/usr/share/applications/hydra-neo.desktop"
   cp "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
 
