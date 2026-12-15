@@ -16,10 +16,17 @@ export const postToHost = (message: HostMessage) => {
   console.info("[hydra-host]", payload);
 };
 
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+
+const validLanguage = (value: string | null) =>
+  value && LANGUAGE.test(value) ? value : null;
+
 export const hostLanguage = () =>
-  new URLSearchParams(location.search).get("lang") ??
-  sessionStorage.getItem("hydra:host-language") ??
+  validLanguage(new URLSearchParams(location.search).get("lang")) ??
+  validLanguage(sessionStorage.getItem("hydra:host-language")) ??
   navigator.language;
 
-const language = new URLSearchParams(location.search).get("lang");
+const language = validLanguage(
+  new URLSearchParams(location.search).get("lang")
+);
 if (language) sessionStorage.setItem("hydra:host-language", language);
