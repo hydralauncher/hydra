@@ -233,16 +233,19 @@
 }
 
 .pw__covers {
+  --rows: 1;
   flex: 1;
   min-height: 0;
   display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   gap: 10px;
   overflow: hidden;
 
   > a,
   > span {
     display: block;
-    height: 100%;
+    height: calc((100% - 10px * (var(--rows) - 1)) / var(--rows));
     flex: none;
   }
 
