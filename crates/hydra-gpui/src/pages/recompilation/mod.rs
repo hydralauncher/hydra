@@ -1956,7 +1956,7 @@ impl RecompilationPage {
     }
 
     fn render_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if hydra_emulators::recompilation_mods::has_catalog(&self.slug()) {
+        if hydra_emulators::recompilation_mods::has_mods(&self.slug()) {
             self.ensure_mods(cx);
         }
         let mut tabs: Vec<(&'static str, SharedString, usize)> = vec![("about", t("tab_about"), 0)];

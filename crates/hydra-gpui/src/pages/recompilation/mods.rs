@@ -11,6 +11,7 @@ use gpui::{
     Subscription, Window, div, img, millis, prelude::*, px, svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
+use hydra_emulators::recompilation::Ref;
 use hydra_emulators::recompilation_mods::{self as mods, CatalogMod, Details, Installed};
 
 use super::RecompilationPage;
@@ -141,8 +142,10 @@ pub(super) struct ModsTab {
     slug: String,
     install: Option<PathBuf>,
     generation: u64,
+    port: Option<Ref>,
     loading: bool,
     failed: bool,
+    shown: bool,
     pub(super) catalog: Vec<CatalogMod>,
     installed: BTreeMap<String, Installed>,
     search: Option<Entity<EditableTextState>>,
@@ -280,11 +283,9 @@ fn avatar(letter: String, image: Option<Arc<RenderImage>>, size: f32) -> AnyElem
 impl RecompilationPage {
     pub(super) fn has_mods_tab(&self) -> bool {
         let slug = self.slug();
-        let empty = self.mods.slug == slug
-            && !self.mods.loading
-            && !self.mods.failed
-            && self.mods.catalog.is_empty();
-        mods::has_catalog(&slug) && !empty
+        mods::has_mods(&slug)
+            && self.mods.slug == slug
+            && (self.mods.shown || self.mods.failed || !self.mods.catalog.is_empty())
     }
 
     pub(super) fn mods_count(&self) -> usize {
@@ -324,18 +325,40 @@ impl RecompilationPage {
         }
         self.mods = ModsTab {
             slug: slug.clone(),
-            install: install.clone(),
-            loading: true,
+            install,
+            port: self.current.clone().filter(|r| r.slug == slug),
             limit: PAGE,
             ..Default::default()
         };
         self.build_mod_toolbar(cx);
+        self.load_mods(cx);
+    }
+
+    fn retry_mods(&mut self, cx: &mut Context<Self>) {
+        if self.mods.loading {
+            return;
+        }
+        self.mods.generation += 1;
+        self.load_mods(cx);
+    }
+
+    fn load_mods(&mut self, cx: &mut Context<Self>) {
+        let slug = self.mods.slug.clone();
+        let install = self.mods.install.clone();
+        let port = self.mods.port.clone();
+        self.mods.loading = true;
+        self.mods.failed = false;
+        cx.notify();
         let generation = self.mods.generation;
         let weak = cx.entity().downgrade();
+        let api = crate::app::api();
         ui_thread::spawn(
             "recompilation-mods-catalog",
             move || {
-                let catalog = mods::catalog(crate::emulation_saves::http(), &slug);
+                let catalog = match &port {
+                    Some(port) => mods::catalog(&api, port),
+                    None => Err("no recompilation".to_string()),
+                };
                 let installed = install
                     .as_deref()
                     .map(|i| read_installed(&slug, i))
@@ -349,10 +372,14 @@ impl RecompilationPage {
                     }
                     page.mods.loading = false;
                     match catalog {
-                        Ok(list) => page.mods.catalog = list,
+                        Ok(list) => {
+                            page.mods.shown = page.mods.shown || !list.is_empty();
+                            page.mods.catalog = list;
+                        }
                         Err(e) => {
                             log::warn!("recompilation mods: {e}");
                             page.mods.failed = true;
+                            page.mods.shown = true;
                         }
                     }
                     page.mods.installed = installed;
@@ -489,11 +516,20 @@ impl RecompilationPage {
             self.mods.fetching.remove(key);
             return;
         };
+        let Some(port) = self.mods.port.clone() else {
+            self.mods.fetching.remove(key);
+            return;
+        };
         let key = key.to_string();
         let weak = cx.entity().downgrade();
+        let api = crate::app::api();
         ui_thread::spawn(
             "recompilation-mod-details",
-            move || mods::details(crate::emulation_saves::http(), &item),
+            move || {
+                mods::details(&api, &port, &item)
+                    .inspect_err(|e| log::warn!("recompilation mod details: {e}"))
+                    .unwrap_or_default()
+            },
             move |details, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.mods.fetching.remove(&key);
@@ -564,6 +600,9 @@ impl RecompilationPage {
         if self.mods.progress.contains_key(&key) {
             return;
         }
+        let Some(port) = self.mods.port.clone() else {
+            return;
+        };
         let Some(mut item) = self.find_mod(&key) else {
             return;
         };
@@ -571,19 +610,21 @@ impl RecompilationPage {
             && item.download_url.is_none()
         {
             item.download_url = details.download_url.clone();
-            item.file_name = details.file_name.clone();
+            item.file_name = details.file_name.clone().or(item.file_name);
+            item.sha256 = details.sha256.clone().or(item.sha256);
         }
         let progress = Arc::new(AtomicU32::new(UNKNOWN));
         self.mods.progress.insert(key.clone(), progress.clone());
-        let slug = self.mods.slug.clone();
         let name = item.name.clone();
         let weak = cx.entity().downgrade();
+        let api = crate::app::api();
         ui_thread::spawn(
             "recompilation-mod-install",
             move || {
                 mods::install(
+                    &api,
                     crate::emulation_saves::http(),
-                    &slug,
+                    &port,
                     &install,
                     &item,
                     &|done, total| {
@@ -848,7 +889,7 @@ impl RecompilationPage {
             .and_then(|url| self.request_mod_image(&url, cx));
         let stats = stats(item, None, theme::SMALL_SIZE, 14.);
         let action = self.mod_action(item, id.clone(), false, cx);
-        let square = mods::square_pictures(&self.slug());
+        let square = mods::square_pictures(&self.mods.catalog);
         div()
             .id(id)
             .h(px(118.))
@@ -1022,9 +1063,18 @@ impl RecompilationPage {
                 div()
                     .py(px(48.))
                     .flex()
-                    .justify_center()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(16.))
                     .text_color(hex(theme::SUBTLE))
                     .child(text)
+                    .when(failed, |d| {
+                        d.child(
+                            button("recomp-mods-retry", ButtonTheme::Outline)
+                                .label(mt("retry"))
+                                .on_click(cx.listener(|page, _, _, cx| page.retry_mods(cx))),
+                        )
+                    })
             }))
             .children(cards)
             .when(more, |d| {
@@ -1402,7 +1452,6 @@ impl RecompilationPage {
         let description = details
             .as_ref()
             .and_then(|d| d.description.clone())
-            .or_else(|| item.description.clone().filter(|d| !d.starts_with("http")))
             .unwrap_or_else(|| item.summary.clone());
         let stats = stats(&item, details.as_ref(), theme::HINT_SIZE, 15.);
         let line = theme::BODY_SIZE * 1.6;

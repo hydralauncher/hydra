@@ -60,7 +60,7 @@ impl Ref {
         })
     }
 
-    fn api_path(&self) -> String {
+    pub(crate) fn api_path(&self) -> String {
         format!(
             "/games/launchbox/{}/recompilations/{}",
             self.object_id, self.slug

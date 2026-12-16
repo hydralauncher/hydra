@@ -255,7 +255,7 @@ impl RecompilationPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let key = item.key.clone();
-        let square = mods::square_pictures(&self.slug());
+        let square = mods::square_pictures(&self.mods.catalog);
         let id = |part: &str| SharedString::from(format!("recomp-manage-{part}-{key}"));
         let mut meta: Vec<String> = Vec::new();
         if let Some(version) = &item.version {

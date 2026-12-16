@@ -5,16 +5,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use hydra_core::api::{HydraApi, Options};
 use reqwest::blocking::Client;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::recompilation::{PortPath, base_directory, resolve_path};
+use crate::recompilation::{PortPath, Ref, base_directory, resolve_path};
 
 const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
 const CATALOG_TTL: Duration = Duration::from_secs(600);
-const GAMEBANANA_PAGES: usize = 20;
+const PAGE_SIZE: usize = 100;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -26,30 +27,6 @@ enum Kind {
     ActiveList,
     OptionFlags,
     Manual,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-enum SourceSpec {
-    Thunderstore {
-        community: String,
-    },
-    Gamebanana {
-        game: u64,
-    },
-    Dk64 {
-        url: String,
-    },
-    Gen1 {
-        url: String,
-        #[serde(default)]
-        games: Vec<String>,
-        #[serde(default)]
-        untagged: bool,
-    },
-    Crash {
-        url: String,
-    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -68,8 +45,6 @@ struct Spec {
     section: Option<String>,
     #[serde(default)]
     default: Option<bool>,
-    #[serde(default)]
-    sources: Vec<SourceSpec>,
 }
 
 fn specs() -> &'static BTreeMap<String, Spec> {
@@ -85,19 +60,6 @@ fn spec(slug: &str) -> Option<&'static Spec> {
 
 pub fn has_mods(slug: &str) -> bool {
     spec(slug).is_some()
-}
-
-pub fn has_catalog(slug: &str) -> bool {
-    spec(slug).is_some_and(|s| !s.sources.is_empty())
-}
-
-pub fn square_pictures(slug: &str) -> bool {
-    spec(slug).is_some_and(|s| {
-        !s.sources.is_empty()
-            && s.sources
-                .iter()
-                .all(|source| matches!(source, SourceSpec::Thunderstore { .. }))
-    })
 }
 
 fn resolve(path: &PortPath, install: &Path) -> Option<PathBuf> {
@@ -691,14 +653,14 @@ pub fn apply(slug: &str, install: &Path, changes: &Changes) -> Result<(), String
 
 #[derive(Clone, Debug, Default)]
 pub struct CatalogMod {
+    pub id: String,
     pub key: String,
-    pub source: &'static str,
+    pub source: String,
     pub name: String,
     pub author: String,
     pub author_avatar: Option<String>,
     pub category: Option<String>,
     pub summary: String,
-    pub description: Option<String>,
     pub images: Vec<String>,
     pub thumbs: Vec<String>,
     pub likes: Option<u64>,
@@ -717,43 +679,52 @@ pub struct CatalogMod {
     pub order: usize,
 }
 
-type CatalogCache = Mutex<HashMap<String, (Instant, Vec<CatalogMod>)>>;
-
-fn catalog_cache() -> &'static CatalogCache {
-    static CACHE: OnceLock<CatalogCache> = OnceLock::new();
-    CACHE.get_or_init(Default::default)
+pub fn square_pictures(catalog: &[CatalogMod]) -> bool {
+    !catalog.is_empty() && catalog.iter().all(|m| m.source == "thunderstore")
 }
 
-fn get_json(client: &Client, url: &str) -> Result<Value, String> {
-    client
-        .get(url)
-        .header("Accept", "application/json")
-        .timeout(Duration::from_secs(30))
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| e.to_string())?
-        .json::<Value>()
-        .map_err(|e| e.to_string())
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ApiMod {
+    id: Value,
+    key: String,
+    source: String,
+    name: Option<String>,
+    author: Option<String>,
+    author_avatar_url: Option<String>,
+    summary: Option<String>,
+    version: Option<String>,
+    category: Option<String>,
+    likes: Option<u64>,
+    downloads: Option<u64>,
+    views: Option<u64>,
+    size_bytes: Option<u64>,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+    download_url: Option<String>,
+    sha256: Option<String>,
+    file_name: Option<String>,
+    folder: Option<String>,
+    #[serde(default)]
+    dependencies: Vec<String>,
+    thumbnail_url: Option<String>,
+    #[serde(default)]
+    image_urls: Vec<String>,
+    page_url: Option<String>,
+    description_markdown: Option<String>,
+    description_html: Option<String>,
 }
 
-fn get_text(client: &Client, url: &str) -> Result<String, String> {
-    client
-        .get(url)
-        .timeout(Duration::from_secs(30))
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| e.to_string())?
-        .text()
-        .map_err(|e| e.to_string())
+#[derive(Deserialize)]
+struct ApiPage {
+    #[serde(default)]
+    mods: Vec<ApiMod>,
+    #[serde(default)]
+    total: usize,
 }
 
-fn str_at(value: &Value, pointer: &str) -> Option<String> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
+fn filled(text: Option<String>) -> Option<String> {
+    text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
 }
 
 fn timestamp(text: Option<&str>) -> Option<i64> {
@@ -762,375 +733,121 @@ fn timestamp(text: Option<&str>) -> Option<i64> {
         .map(|d| d.timestamp())
 }
 
-fn pretty_name(name: &str) -> String {
-    name.replace('_', " ")
-}
-
-fn thunderstore(client: &Client, community: &str) -> Result<Vec<CatalogMod>, String> {
-    let url = format!("https://thunderstore.io/c/{community}/api/v1/package/");
-    let list = get_json(client, &url)?;
-    let mut out = Vec::new();
-    for package in list.as_array().into_iter().flatten() {
-        if package["is_deprecated"].as_bool() == Some(true)
-            || package["has_nsfw_content"].as_bool() == Some(true)
-        {
-            continue;
-        }
-        let Some(latest) = package["versions"].as_array().and_then(|v| v.first()) else {
-            continue;
+impl ApiMod {
+    fn into_catalog(self, order: usize) -> CatalogMod {
+        let id = match &self.id {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
         };
-        let full = str_at(package, "/full_name").unwrap_or_default();
-        let downloads: u64 = package["versions"]
-            .as_array()
-            .map(|v| v.iter().filter_map(|x| x["downloads"].as_u64()).sum())
-            .unwrap_or(0);
-        let name = str_at(package, "/name").unwrap_or_default();
-        let version = str_at(latest, "/version_number");
-        let icon = str_at(latest, "/icon");
-        out.push(CatalogMod {
-            key: format!("thunderstore:{full}"),
-            source: "thunderstore",
-            name: pretty_name(&name),
-            author: str_at(package, "/owner").unwrap_or_default(),
-            category: package["categories"]
-                .as_array()
-                .and_then(|c| c.first())
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            summary: str_at(latest, "/description").unwrap_or_default(),
-            images: icon.clone().into_iter().collect(),
-            thumbs: icon.into_iter().collect(),
-            likes: package["rating_score"].as_u64(),
-            downloads: Some(downloads),
-            size: latest["file_size"].as_u64(),
-            file_name: Some(format!(
-                "{full}-{}.zip",
-                version.clone().unwrap_or_default()
-            )),
-            version,
-            updated: timestamp(package["date_updated"].as_str()),
-            created: timestamp(package["date_created"].as_str()),
-            page_url: str_at(package, "/package_url"),
-            download_url: str_at(latest, "/download_url"),
-            dependencies: strings(latest.get("dependencies")),
-            ..Default::default()
-        });
-    }
-    Ok(out)
-}
-
-fn gamebanana_page(client: &Client, game: u64, page: usize) -> Result<Value, String> {
-    get_json(
-        client,
-        &format!(
-            "https://gamebanana.com/apiv11/Mod/Index?_nPerpage=50&_nPage={page}&_aFilters%5BGeneric_Game%5D={game}&_sSort=Generic_MostLiked"
-        ),
-    )
-}
-
-fn gamebanana(client: &Client, game: u64) -> Result<Vec<CatalogMod>, String> {
-    let first = gamebanana_page(client, game, 1)?;
-    let total = first
-        .pointer("/_aMetadata/_nRecordCount")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as usize;
-    let pages = total.div_ceil(50).clamp(1, GAMEBANANA_PAGES);
-    let mut values = vec![first];
-    if pages > 1 {
-        let rest: Vec<Value> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (2..=pages)
-                .map(|page| scope.spawn(move || gamebanana_page(client, game, page)))
-                .collect();
-            handles
-                .into_iter()
-                .filter_map(|h| h.join().ok().and_then(Result::ok))
-                .collect()
-        });
-        values.extend(rest);
-    }
-    let mut out = Vec::new();
-    for value in values {
-        for record in value["_aRecords"].as_array().into_iter().flatten() {
-            if record["_bHasContentRatings"].as_bool() == Some(true)
-                || record["_sModelName"].as_str() != Some("Mod")
-            {
-                continue;
-            }
-            let id = record["_idRow"].as_u64().unwrap_or(0);
-            let mut images = Vec::new();
-            let mut thumbs = Vec::new();
-            for image in record
-                .pointer("/_aPreviewMedia/_aImages")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                let (Some(base), Some(file)) =
-                    (str_at(image, "/_sBaseUrl"), str_at(image, "/_sFile"))
-                else {
-                    continue;
-                };
-                images.push(format!("{base}/{file}"));
-                let small = str_at(image, "/_sFile530")
-                    .or_else(|| str_at(image, "/_sFile220"))
-                    .unwrap_or(file);
-                thumbs.push(format!("{base}/{small}"));
-            }
-            out.push(CatalogMod {
-                key: format!("gamebanana:{id}"),
-                source: "gamebanana",
-                name: str_at(record, "/_sName").unwrap_or_default(),
-                author: str_at(record, "/_aSubmitter/_sName").unwrap_or_default(),
-                author_avatar: str_at(record, "/_aSubmitter/_sAvatarUrl"),
-                category: str_at(record, "/_aRootCategory/_sName"),
-                images,
-                thumbs,
-                likes: record["_nLikeCount"].as_u64(),
-                views: record["_nViewCount"].as_u64(),
-                version: str_at(record, "/_sVersion"),
-                updated: record["_tsDateUpdated"]
-                    .as_i64()
-                    .filter(|t| *t > 0)
-                    .or_else(|| record["_tsDateModified"].as_i64()),
-                created: record["_tsDateAdded"].as_i64(),
-                page_url: str_at(record, "/_sProfileUrl"),
-                ..Default::default()
-            });
-        }
-    }
-    Ok(out)
-}
-
-fn dk64(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
-    let value = get_json(client, url)?;
-    let mut out = Vec::new();
-    for (name, item) in value.as_object().into_iter().flatten() {
-        let id = str_at(item, "/id").unwrap_or_else(|| name.clone());
-        let thumb = str_at(item, "/thumbnail_image");
-        let download = str_at(item, "/file_url");
-        out.push(CatalogMod {
-            key: format!("dk64:{id}"),
-            source: "dk64",
-            name: name.clone(),
-            author: str_at(item, "/authors").unwrap_or_default(),
-            category: item["tags"]
-                .as_array()
-                .and_then(|t| t.first())
-                .and_then(Value::as_str)
-                .map(capitalize),
-            summary: str_at(item, "/short_description").unwrap_or_default(),
-            description: str_at(item, "/description"),
-            images: thumb.clone().into_iter().collect(),
-            thumbs: thumb.into_iter().collect(),
-            version: str_at(item, "/version"),
-            file_name: download
-                .as_deref()
-                .and_then(|u| u.rsplit('/').next())
-                .map(str::to_string),
-            download_url: download,
-            ..Default::default()
-        });
-    }
-    Ok(out)
-}
-
-fn capitalize(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
-    }
-}
-
-fn gen1(
-    client: &Client,
-    url: &str,
-    games: &[String],
-    untagged: bool,
-) -> Result<Vec<CatalogMod>, String> {
-    let value = get_json(client, url)?;
-    let root = url.rsplit_once("/data/").map(|(r, _)| r).unwrap_or(url);
-    let absolute = |path: String| {
-        if path.starts_with("http") {
-            path
-        } else {
-            format!("{root}/{}", path.trim_start_matches('/'))
-        }
-    };
-    let mut out = Vec::new();
-    for item in value["mods"].as_array().into_iter().flatten() {
-        let Some(id) = str_at(item, "/id") else {
-            continue;
-        };
-        if !games.is_empty() {
-            let tags: Vec<String> = item["games"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_lowercase)
-                .collect();
-            let fits = if tags.is_empty() {
-                untagged
-            } else {
-                tags.iter().any(|t| games.contains(t))
-            };
-            if !fits {
-                continue;
-            }
-        }
-        let thumb = str_at(item, "/thumbnail").map(absolute);
-        out.push(CatalogMod {
-            key: format!("gen1:{id}"),
-            source: "gen1",
-            name: str_at(item, "/title").unwrap_or_else(|| id.clone()),
-            author: str_at(item, "/author").unwrap_or_default(),
-            category: item["categories"]
-                .as_array()
-                .and_then(|c| c.first())
-                .and_then(Value::as_str)
-                .map(|c| capitalize(&c.to_lowercase())),
-            summary: str_at(item, "/summary").unwrap_or_default(),
-            images: thumb.clone().into_iter().collect(),
-            thumbs: thumb.into_iter().collect(),
-            downloads: item.pointer("/downloads/total").and_then(Value::as_u64),
-            size: item.pointer("/latest/zip/size").and_then(Value::as_u64),
-            version: str_at(item, "/latest/version").or_else(|| str_at(item, "/version")),
-            updated: timestamp(item.pointer("/latest/published_at").and_then(Value::as_str)),
-            page_url: str_at(item, "/repo"),
-            download_url: str_at(item, "/latest/zip/url").or_else(|| str_at(item, "/downloadURL")),
-            file_name: str_at(item, "/latest/zip/name"),
-            description: str_at(item, "/description_url").map(absolute),
-            folder: str_at(item, "/folder"),
-            ..Default::default()
-        });
-    }
-    Ok(out)
-}
-
-fn version_key(version: &str) -> Vec<u64> {
-    version
-        .split(['-', '+'])
-        .next()
-        .unwrap_or_default()
-        .split('.')
-        .map(|p| p.parse().unwrap_or(0))
-        .collect()
-}
-
-fn crash(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
-    let value = get_json(client, url)?;
-    if value["schemaVersion"].as_u64().unwrap_or(0) > 1 {
-        return Ok(Vec::new());
-    }
-    let platform = if cfg!(windows) { "windows" } else { "linux" };
-    let mut out = Vec::new();
-    for item in value["mods"].as_array().into_iter().flatten() {
-        let Some(id) = str_at(item, "/id") else {
-            continue;
-        };
-        if item["noGameData"].as_bool() != Some(true) {
-            continue;
-        }
-        let pick = item["versions"]
-            .as_array()
+        let images: Vec<String> = self
+            .image_urls
             .into_iter()
-            .flatten()
-            .filter_map(|v| {
-                let download = v["downloads"].as_array()?.iter().find(|d| {
-                    d["platforms"]
-                        .as_array()
-                        .is_none_or(|p| p.is_empty() || p.iter().any(|x| x == platform))
-                })?;
-                Some((v, download))
-            })
-            .max_by_key(|(v, _)| version_key(v["version"].as_str().unwrap_or_default()));
-        let Some((version, download)) = pick else {
-            continue;
-        };
-        let icon = str_at(item, "/iconUrl");
-        let shots: Vec<String> = item["screenshots"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
+            .filter(|u| !u.trim().is_empty())
             .collect();
-        let images: Vec<String> = if shots.is_empty() {
-            icon.clone().into_iter().collect()
+        let mut thumbs = images.clone();
+        match (filled(self.thumbnail_url), thumbs.first_mut()) {
+            (Some(thumb), Some(first)) => *first = thumb,
+            (Some(thumb), None) => thumbs.push(thumb),
+            _ => {}
+        }
+        let images = if images.is_empty() {
+            thumbs.clone()
         } else {
-            shots
+            images
         };
-        out.push(CatalogMod {
-            key: format!("crash:{id}"),
-            source: "crash",
-            name: str_at(item, "/name").unwrap_or_else(|| id.clone()),
-            author: str_at(item, "/author").unwrap_or_default(),
-            category: str_at(item, "/category").map(|c| capitalize(&c.to_lowercase())),
-            summary: str_at(item, "/description").unwrap_or_default(),
-            thumbs: images.clone(),
+        CatalogMod {
+            id,
+            key: self.key,
+            source: self.source,
+            name: filled(self.name).unwrap_or_default(),
+            author: filled(self.author).unwrap_or_default(),
+            author_avatar: filled(self.author_avatar_url),
+            category: filled(self.category),
+            summary: filled(self.summary).unwrap_or_default(),
             images,
-            size: download["size"].as_u64(),
-            version: str_at(version, "/version"),
-            page_url: str_at(item, "/homepage"),
-            download_url: str_at(download, "/url"),
-            dependencies: version["dependencies"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(|d| format!("crash:{d}"))
-                .collect(),
-            folder: Some(id),
-            sha256: str_at(download, "/sha256").map(|h| h.to_lowercase()),
-            ..Default::default()
-        });
+            thumbs,
+            likes: self.likes,
+            downloads: self.downloads,
+            views: self.views,
+            size: self.size_bytes,
+            version: filled(self.version),
+            updated: timestamp(self.updated_at.as_deref()),
+            created: timestamp(self.created_at.as_deref()),
+            page_url: filled(self.page_url),
+            download_url: filled(self.download_url),
+            file_name: filled(self.file_name),
+            dependencies: self.dependencies,
+            folder: filled(self.folder),
+            sha256: filled(self.sha256).map(|h| h.to_lowercase()),
+            order,
+        }
     }
-    Ok(out)
 }
 
-pub fn catalog(client: &Client, slug: &str) -> Result<Vec<CatalogMod>, String> {
-    let spec = spec(slug).ok_or("no mods")?;
+type CatalogCache = Mutex<HashMap<String, (Instant, Vec<CatalogMod>)>>;
+
+fn catalog_cache() -> &'static CatalogCache {
+    static CACHE: OnceLock<CatalogCache> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+fn mods_path(port: &Ref) -> String {
+    format!("{}/mods", port.api_path())
+}
+
+fn catalog_page(api: &HydraApi, port: &Ref, skip: usize) -> Result<ApiPage, String> {
+    let value = api
+        .get(
+            &mods_path(port),
+            &[("take", PAGE_SIZE.to_string()), ("skip", skip.to_string())],
+            Options::public(),
+        )
+        .map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn catalog(api: &HydraApi, port: &Ref) -> Result<Vec<CatalogMod>, String> {
+    let cache_key = format!("{}/{}", port.object_id, port.slug);
     if let Some((at, mods)) = catalog_cache()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .get(slug)
+        .get(&cache_key)
         && at.elapsed() < CATALOG_TTL
     {
         return Ok(mods.clone());
     }
-    let mut all = Vec::new();
-    let mut error = None;
-    for source in &spec.sources {
-        let result = match source {
-            SourceSpec::Thunderstore { community } => thunderstore(client, community),
-            SourceSpec::Gamebanana { game } => gamebanana(client, *game),
-            SourceSpec::Dk64 { url } => dk64(client, url),
-            SourceSpec::Gen1 {
-                url,
-                games,
-                untagged,
-            } => gen1(client, url, games, *untagged),
-            SourceSpec::Crash { url } => crash(client, url),
-        };
-        match result {
-            Ok(mods) => all.extend(mods),
-            Err(e) => error = Some(e),
+    let first = catalog_page(api, port, 0)?;
+    let pages = first.total.div_ceil(PAGE_SIZE);
+    let mut all = first.mods;
+    if pages > 1 {
+        let rest: Vec<Result<ApiPage, String>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (1..pages)
+                .map(|page| scope.spawn(move || catalog_page(api, port, page * PAGE_SIZE)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| Err("catalog page panicked".into()))
+                })
+                .collect()
+        });
+        for page in rest {
+            all.extend(page?.mods);
         }
     }
-    if all.is_empty()
-        && let Some(e) = error
-    {
-        return Err(e);
-    }
-    for (i, m) in all.iter_mut().enumerate() {
-        m.order = i;
-    }
+    let mut seen = BTreeSet::new();
+    let list: Vec<CatalogMod> = all
+        .into_iter()
+        .filter(|m| seen.insert(m.key.clone()))
+        .enumerate()
+        .map(|(i, m)| m.into_catalog(i))
+        .collect();
     catalog_cache()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(slug.to_string(), (Instant::now(), all.clone()));
-    Ok(all)
+        .insert(cache_key, (Instant::now(), list.clone()));
+    Ok(list)
 }
 
 pub fn html_text(html: &str) -> String {
@@ -1237,60 +954,35 @@ pub struct Details {
     pub size: Option<u64>,
     pub download_url: Option<String>,
     pub file_name: Option<String>,
+    pub sha256: Option<String>,
 }
 
-pub fn details(client: &Client, item: &CatalogMod) -> Details {
-    match item.source {
-        "gamebanana" => {
-            let id = item.key.trim_start_matches("gamebanana:");
-            let Ok(page) = get_json(
-                client,
-                &format!("https://gamebanana.com/apiv11/Mod/{id}/ProfilePage"),
-            ) else {
-                return Details::default();
-            };
-            let file = page["_aFiles"].as_array().and_then(|f| f.first()).cloned();
-            Details {
-                description: str_at(&page, "/_sText")
-                    .map(|h| html_text(&h))
-                    .or_else(|| str_at(&page, "/_sDescription")),
-                downloads: page["_nDownloadCount"].as_u64(),
-                size: file.as_ref().and_then(|f| f["_nFilesize"].as_u64()),
-                download_url: file.as_ref().and_then(|f| str_at(f, "/_sDownloadUrl")),
-                file_name: file.as_ref().and_then(|f| str_at(f, "/_sFile")),
-            }
-        }
-        "thunderstore" => {
-            let full = item.key.trim_start_matches("thunderstore:");
-            let readme = full.split_once('-').and_then(|(owner, name)| {
-                let version = item.version.as_deref()?;
-                get_json(
-                    client,
-                    &format!(
-                        "https://thunderstore.io/api/experimental/package/{owner}/{name}/{version}/readme/"
-                    ),
-                )
-                .ok()
-            });
-            Details {
-                description: readme
-                    .and_then(|r| str_at(&r, "/markdown"))
-                    .map(|m| markdown_text(&m))
-                    .filter(|t| !t.is_empty()),
-                ..Default::default()
-            }
-        }
-        "gen1" => Details {
-            description: item
-                .description
-                .as_deref()
-                .and_then(|url| get_text(client, url).ok())
-                .map(|m| markdown_text(&m))
-                .filter(|t| !t.is_empty()),
-            ..Default::default()
-        },
-        _ => Details::default(),
-    }
+pub fn details(api: &HydraApi, port: &Ref, item: &CatalogMod) -> Result<Details, String> {
+    let value = api
+        .get(
+            &format!("{}/{}", mods_path(port), item.id),
+            &[],
+            Options::public(),
+        )
+        .map_err(|e| e.to_string())?;
+    let found: ApiMod = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let description = filled(found.description_markdown.clone())
+        .map(|m| markdown_text(&m))
+        .filter(|t| !t.is_empty())
+        .or_else(|| {
+            filled(found.description_html.clone())
+                .map(|h| html_text(&h))
+                .filter(|t| !t.is_empty())
+        });
+    let found = found.into_catalog(item.order);
+    Ok(Details {
+        description,
+        downloads: found.downloads,
+        size: found.size,
+        download_url: found.download_url,
+        file_name: found.file_name,
+        sha256: found.sha256,
+    })
 }
 
 fn download(
@@ -1567,19 +1259,46 @@ fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Resul
     }
 }
 
+fn dependency_key(item: &CatalogMod, dependency: &str) -> String {
+    if dependency.contains(':') {
+        return dependency.to_string();
+    }
+    let name = dependency.split('@').next().unwrap_or(dependency).trim();
+    match item.source.as_str() {
+        "thunderstore" => {
+            let package = name.rsplit_once('-').map(|(p, _)| p).unwrap_or(name);
+            format!("thunderstore:{package}")
+        }
+        source => format!("{source}:{name}"),
+    }
+}
+
 fn thunderstore_dependency(full: &str) -> Option<CatalogMod> {
     let (package, version) = full.rsplit_once('-')?;
     let (owner, name) = package.split_once('-')?;
     Some(CatalogMod {
         key: format!("thunderstore:{package}"),
-        source: "thunderstore",
-        name: pretty_name(name),
+        source: "thunderstore".into(),
+        name: name.replace('_', " "),
         version: Some(version.to_string()),
         download_url: Some(format!(
             "https://thunderstore.io/package/download/{owner}/{name}/{version}/"
         )),
         file_name: Some(format!("{package}-{version}.zip")),
         ..Default::default()
+    })
+}
+
+fn with_download(api: &HydraApi, port: &Ref, item: &CatalogMod) -> Result<CatalogMod, String> {
+    if item.download_url.is_some() || item.id.is_empty() {
+        return Ok(item.clone());
+    }
+    let found = details(api, port, item)?;
+    Ok(CatalogMod {
+        download_url: found.download_url,
+        file_name: found.file_name.or_else(|| item.file_name.clone()),
+        sha256: found.sha256.or_else(|| item.sha256.clone()),
+        ..item.clone()
     })
 }
 
@@ -1604,33 +1323,41 @@ fn check_sha256(file: &Path, expected: Option<&str>) -> Result<(), String> {
 }
 
 pub fn install(
+    api: &HydraApi,
     client: &Client,
-    slug: &str,
+    port: &Ref,
     install: &Path,
     item: &CatalogMod,
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<(), String> {
-    let spec = spec(slug).ok_or("no mods")?;
+    let spec = spec(&port.slug).ok_or("no mods")?;
     let dir = resolve(&spec.dir, install).ok_or("no mods folder")?;
     let mut store = installed(install);
-    for dependency in &item.dependencies {
-        if dependency.starts_with("BepInEx") {
-            continue;
+    if !item.dependencies.is_empty() {
+        let list = catalog(api, port).unwrap_or_default();
+        for dependency in &item.dependencies {
+            if dependency.starts_with("BepInEx") {
+                continue;
+            }
+            let key = dependency_key(item, dependency);
+            if store.contains_key(&key) {
+                continue;
+            }
+            let listed = list.iter().find(|m| m.key == key).cloned();
+            let fallback = || {
+                (item.source == "thunderstore")
+                    .then(|| thunderstore_dependency(dependency))
+                    .flatten()
+            };
+            let Some(dep) = listed.or_else(fallback) else {
+                continue;
+            };
+            let dep = with_download(api, port, &dep)?;
+            install_one(client, spec, install, &dir, &dep, &mut store, &|_, _| {})?;
         }
-        let listed = dependency
-            .starts_with("crash:")
-            .then(|| catalog(client, slug).ok())
-            .flatten()
-            .and_then(|list| list.into_iter().find(|m| &m.key == dependency));
-        let Some(dep) = listed.or_else(|| thunderstore_dependency(dependency)) else {
-            continue;
-        };
-        if store.contains_key(&dep.key) {
-            continue;
-        }
-        install_one(client, spec, install, &dir, &dep, &mut store, &|_, _| {})?;
     }
-    install_one(client, spec, install, &dir, item, &mut store, progress)
+    let item = with_download(api, port, item)?;
+    install_one(client, spec, install, &dir, &item, &mut store, progress)
 }
 
 fn install_one(
@@ -1642,13 +1369,8 @@ fn install_one(
     store: &mut BTreeMap<String, Installed>,
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<(), String> {
-    let (url, file_name) = match (&item.download_url, &item.file_name) {
-        (Some(url), name) => (url.clone(), name.clone()),
-        _ => {
-            let found = details(client, item);
-            (found.download_url.ok_or("no download")?, found.file_name)
-        }
-    };
+    let url = item.download_url.clone().ok_or("no download")?;
+    let file_name = item.file_name.clone();
     let work = std::env::temp_dir()
         .join("hydra-recompilation-mods")
         .join(uuid::Uuid::new_v4().to_string());
