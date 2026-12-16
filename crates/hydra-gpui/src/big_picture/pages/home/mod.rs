@@ -452,26 +452,38 @@ impl HomePage {
                     &title,
                     None,
                 )
-                .is_ok()
             },
-            move |ok, cx| {
+            move |result, cx| {
                 crate::big_picture::library::reload(cx);
                 crate::shell::reload_library(cx);
                 let _ = this.update(cx, |root, cx| {
-                    if ok {
-                        use hydra_bp_data::helpers::library_toast::{ToastMutation, library_toast};
-                        let toast = library_toast(&obj, ToastMutation::Added, color);
-                        root.toast_show(
-                            hydra_bp_data::toast::ToastType::Success,
-                            toast.title,
-                            hydra_bp_data::toast::ToastOptions {
-                                message: Some(toast.message),
-                                image_url: toast.image_url,
-                                color: toast.color,
-                                ..Default::default()
-                            },
-                            cx,
-                        );
+                    match result {
+                        Ok(_) => {
+                            use hydra_bp_data::helpers::library_toast::{
+                                ToastMutation, library_toast,
+                            };
+                            let toast = library_toast(&obj, ToastMutation::Added, color);
+                            root.toast_show(
+                                hydra_bp_data::toast::ToastType::Success,
+                                toast.title,
+                                hydra_bp_data::toast::ToastOptions {
+                                    message: Some(toast.message),
+                                    image_url: toast.image_url,
+                                    color: toast.color,
+                                    ..Default::default()
+                                },
+                                cx,
+                            );
+                        }
+                        Err(error) => {
+                            log::error!("Failed to add game to library: {error}");
+                            root.toast_show(
+                                hydra_bp_data::toast::ToastType::Error,
+                                crate::app::tr("game_details.failed_add_to_library").into(),
+                                Default::default(),
+                                cx,
+                            );
+                        }
                     }
                     let page = &mut root.pages.home;
                     if from_hero {

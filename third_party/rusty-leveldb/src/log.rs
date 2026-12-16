@@ -6,7 +6,7 @@
 use crate::crc;
 use crate::error::{err, Result, StatusCode};
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 
 use integer_encoding::FixedInt;
 use integer_encoding::FixedIntWriter;
@@ -131,54 +131,69 @@ impl<R: Read> LogReader<R> {
 
     /// EOF is signalled by Ok(0)
     pub fn read(&mut self, dst: &mut Vec<u8>) -> Result<usize> {
-        let mut checksum: u32;
-        let mut length: u16;
-        let mut typ: u8;
         let mut dst_offset: usize = 0;
+        let mut started = false;
 
         dst.clear();
 
         loop {
-            if self.blocksize - self.blk_off < HEADER_SIZE {
+            let space_left = self.blocksize - self.blk_off;
+            if space_left < HEADER_SIZE {
                 // skip to next block
-                self.src
-                    .read_exact(&mut self.head_scratch[0..self.blocksize - self.blk_off])?;
-                self.blk_off = 0;
+                self.skip_block()?;
             }
 
-            let mut bytes_read = self.src.read(&mut self.head_scratch)?;
+            let header_len = read_full(&mut self.src, &mut self.head_scratch)?;
+            self.blk_off += header_len;
 
             // EOF
-            if bytes_read == 0 {
+            if header_len == 0 && !started {
                 return Ok(0);
             }
+            if header_len < HEADER_SIZE {
+                return err(StatusCode::Corruption, "Truncated record");
+            }
 
-            self.blk_off += bytes_read;
+            let checksum = u32::decode_fixed(&self.head_scratch[0..4]);
+            let length = u16::decode_fixed(&self.head_scratch[4..6]) as usize;
+            let typ = self.head_scratch[6];
 
-            checksum = u32::decode_fixed(&self.head_scratch[0..4]);
-            length = u16::decode_fixed(&self.head_scratch[4..6]);
-            typ = self.head_scratch[6];
+            if length > self.blocksize - self.blk_off {
+                return err(StatusCode::Corruption, "Record is longer than its block");
+            }
 
-            dst.resize(dst_offset + length as usize, 0);
-            bytes_read = self
-                .src
-                .read(&mut dst[dst_offset..dst_offset + length as usize])?;
-            self.blk_off += bytes_read;
+            dst.resize(dst_offset + length, 0);
+            let data_len = read_full(&mut self.src, &mut dst[dst_offset..])?;
+            self.blk_off += data_len;
 
-            if self.checksums
-                && !self.check_integrity(typ, &dst[dst_offset..dst_offset + bytes_read], checksum)
-            {
+            if data_len < length {
+                return err(StatusCode::Corruption, "Truncated record");
+            }
+            if self.checksums && !self.check_integrity(typ, &dst[dst_offset..], checksum) {
                 return err(StatusCode::Corruption, "Invalid Checksum");
             }
 
-            dst_offset += length as usize;
+            if typ == RecordType::Full as u8 || typ == RecordType::First as u8 {
+                dst.drain(..dst_offset);
+                dst_offset = 0;
+                started = true;
+            } else if !started {
+                continue;
+            }
+
+            dst_offset += length;
 
             if typ == RecordType::Full as u8 || typ == RecordType::Last as u8 {
                 return Ok(dst_offset);
-            } else if typ == RecordType::First as u8 || typ == RecordType::Middle as u8 {
-                continue;
             }
         }
+    }
+
+    pub fn skip_block(&mut self) -> Result<()> {
+        let mut rest = vec![0; self.blocksize - self.blk_off];
+        read_full(&mut self.src, &mut rest)?;
+        self.blk_off = 0;
+        Ok(())
     }
 
     fn check_integrity(&mut self, typ: u8, data: &[u8], expected: u32) -> bool {
@@ -187,6 +202,19 @@ impl<R: Read> LogReader<R> {
         digest.update(data);
         unmask_crc(expected) == digest.finalize()
     }
+}
+
+fn read_full<R: Read>(src: &mut R, dst: &mut [u8]) -> Result<usize> {
+    let mut filled = 0;
+    while filled < dst.len() {
+        match src.read(&mut dst[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(filled)
 }
 
 const MASK_DELTA: u32 = 0xa282ead8;

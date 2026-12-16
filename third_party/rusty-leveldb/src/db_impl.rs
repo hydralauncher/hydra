@@ -32,6 +32,7 @@ use crate::write_batch::WriteBatch;
 
 use bytes::Bytes;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
 use std::mem;
 use std::ops::Drop;
@@ -120,6 +121,14 @@ impl DB {
         let mut db = DB::new(name, opt);
         let mut ve = VersionEdit::new();
         let save_manifest = db.recover(&mut ve)?;
+        let verified = match db.verify() {
+            Ok(()) => true,
+            Err(e) if e.code == StatusCode::Corruption => return Err(e),
+            Err(e) => {
+                log!(db.opt.log, "Could not verify the tables: {}", e);
+                false
+            }
+        };
 
         // Create log file if an old one is not being reused.
         if db.log.is_none() {
@@ -138,8 +147,10 @@ impl DB {
             db.vset.borrow_mut().log_and_apply(ve)?;
         }
 
-        db.delete_obsolete_files()?;
-        db.maybe_do_compaction()?;
+        if verified {
+            db.delete_obsolete_files()?;
+            db.maybe_do_compaction()?;
+        }
         Ok(db)
     }
 
@@ -158,6 +169,7 @@ impl DB {
             lw.add_record(&ve.encode())?;
             lw.flush()?;
         }
+        self.opt.env.sync(&manifest_file_name(&self.path, 1))?;
         set_current_file(self.opt.env.as_ref().as_ref(), &self.path, 1)
     }
 
@@ -173,7 +185,18 @@ impl DB {
 
         if let Err(e) = read_current_file(self.opt.env.as_ref().as_ref(), &self.path) {
             if e.code == StatusCode::NotFound && self.opt.create_if_missing {
+                let has_data = self
+                    .opt
+                    .env
+                    .children(&self.path)?
+                    .iter()
+                    .any(|file| matches!(parse_file_name(file), Ok((_, FileType::Table | FileType::Log))));
+                if has_data {
+                    return err(StatusCode::Corruption, "current file is missing");
+                }
                 self.initialize_db()?;
+            } else if e.code == StatusCode::Corruption {
+                return Err(e);
             } else {
                 return err(
                     StatusCode::InvalidArgument,
@@ -254,10 +277,19 @@ impl DB {
         let mut max_seq = 0;
         let mut save_manifest = false;
 
-        while let Ok(len) = logreader.read(&mut scratch) {
-            if len == 0 {
-                break;
-            }
+        let mut intact = true;
+        loop {
+            let len = match logreader.read(&mut scratch) {
+                Ok(0) => break,
+                Ok(len) => len,
+                Err(e) if e.code == StatusCode::Corruption => {
+                    log!(self.opt.log, "Log file {:06} is damaged: {}", log_num, e);
+                    intact = false;
+                    logreader.skip_block()?;
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             if len < 12 {
                 log!(
                     self.opt.log,
@@ -284,7 +316,7 @@ impl DB {
         }
 
         // Check if we can reuse the last log file.
-        if self.opt.reuse_logs && is_last && compactions == 0 {
+        if self.opt.reuse_logs && is_last && compactions == 0 && intact {
             assert!(self.log.is_none());
             log!(self.opt.log, "reusing log file {:?}", filename);
             let oldsize = self.opt.env.size_of(Path::new(&filename))?;
@@ -377,6 +409,130 @@ impl DB {
         self.flush()?;
         self.release_lock()?;
         Ok(())
+    }
+}
+
+impl DB {
+    fn verify(&mut self) -> Result<()> {
+        let mut unreadable = Ok(());
+        for num in self.vset.borrow().live_files() {
+            match self.verify_table(num) {
+                Err(e) if e.code != StatusCode::Corruption => unreadable = Err(e),
+                result => result?,
+            }
+        }
+        unreadable
+    }
+
+    fn verify_table(&self, num: FileNum) -> Result<()> {
+        let table = self.cache.borrow_mut().get_table(num)?;
+        match table.scan(|_, _| ())? {
+            0 => Ok(()),
+            damaged_blocks => err(
+                StatusCode::Corruption,
+                &format!("table {:06} has {} damaged blocks", num, damaged_blocks),
+            ),
+        }
+    }
+
+    pub fn repair<P: AsRef<Path>>(name: P, opt: Options) -> Result<()> {
+        let mut db = DB::new(name, opt);
+        db.acquire_lock()?;
+
+        let mut last_num = 0;
+        let mut tables = vec![];
+        let mut logs = vec![];
+        for file in db.opt.env.children(&db.path)? {
+            if let Ok((num, typ)) = parse_file_name(&file) {
+                last_num = last_num.max(num);
+                match typ {
+                    FileType::Table => tables.push(num),
+                    FileType::Log => logs.push(num),
+                    _ => {}
+                }
+            }
+        }
+
+        let mut last_seq = 0;
+        let mut newest: BTreeMap<Vec<u8>, (SequenceNumber, Option<Vec<u8>>)> = BTreeMap::new();
+        let mut keep = |key: &[u8], seq: SequenceNumber, value: Option<&[u8]>| {
+            last_seq = last_seq.max(seq);
+            if newest.get(key).is_none_or(|(known, _)| *known <= seq) {
+                newest.insert(key.to_vec(), (seq, value.map(<[u8]>::to_vec)));
+            }
+        };
+
+        for num in tables {
+            let table = db.cache.borrow_mut().get_table(num);
+            let table = match table {
+                Ok(table) => table,
+                Err(e) if e.code == StatusCode::Corruption => {
+                    log!(db.opt.log, "Repair: table {:06} is lost: {}", num, e);
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            let damaged_blocks = table.scan(|internal_key, value| {
+                let (typ, seq, key) = parse_internal_key(internal_key);
+                keep(key, seq, (typ == ValueType::TypeValue).then_some(value));
+            })?;
+            log!(
+                db.opt.log,
+                "Repair: table {:06} read, {} damaged blocks",
+                num,
+                damaged_blocks
+            );
+        }
+
+        for num in logs {
+            let file = db
+                .opt
+                .env
+                .open_sequential_file(&log_file_name(&db.path, num))?;
+            let mut reader = LogReader::new(file, true);
+            let mut record = vec![];
+            let mut batch = WriteBatch::new();
+            loop {
+                match reader.read(&mut record) {
+                    Ok(0) => break,
+                    Ok(len) if len < 12 => continue,
+                    Ok(_) => {}
+                    Err(e) if e.code == StatusCode::Corruption => {
+                        reader.skip_block()?;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                }
+                batch.set_contents(&record);
+                for (seq, (key, value)) in (batch.sequence()..).zip(batch.iter()) {
+                    keep(key, seq, value);
+                }
+            }
+        }
+
+        let (table_num, manifest_num, log_num) = (last_num + 1, last_num + 2, last_num + 3);
+        let mut mem = MemTable::new(db.opt.cmp.clone());
+        for (key, (seq, value)) in &newest {
+            if let Some(value) = value {
+                mem.add(*seq, ValueType::TypeValue, key, value);
+            }
+        }
+
+        let mut ve = VersionEdit::new();
+        ve.set_comparator_name(db.opt.cmp.id());
+        ve.set_log_num(log_num);
+        ve.set_next_file(log_num + 1);
+        ve.set_last_seq(last_seq);
+        if mem.len() > 0 {
+            ve.add_file(0, build_table(&db.path, &db.opt, mem.iter(), table_num)?);
+        }
+
+        let manifest = manifest_file_name(&db.path, manifest_num);
+        let mut lw = LogWriter::new(db.opt.env.open_writable_file(&manifest)?);
+        lw.add_record(&ve.encode())?;
+        lw.flush()?;
+        db.opt.env.sync(&manifest)?;
+        set_current_file(db.opt.env.as_ref().as_ref(), &db.path, manifest_num)
     }
 }
 
@@ -570,6 +726,9 @@ impl DB {
         {
             Ok(())
         } else {
+            if self.imm.is_some() {
+                self.compact_memtable()?;
+            }
             // Create new memtable.
             let logn = self.vset.borrow_mut().new_file_number();
             let logf = self
@@ -602,13 +761,12 @@ impl DB {
         if self.vset.borrow().needs_compaction() {
             let c = self.vset.borrow_mut().pick_compaction();
             if let Some(c) = c {
-                self.start_compaction(c)
-            } else {
-                Ok(())
+                if let Err(e) = self.start_compaction(c) {
+                    log!(self.opt.log, "Compaction failed: {}", e);
+                }
             }
-        } else {
-            Ok(())
         }
+        Ok(())
     }
 
     /// compact_range triggers an immediate compaction on the specified key range. Repeatedly
@@ -724,7 +882,16 @@ impl DB {
             return Err(e);
         }
         ve.set_log_num(self.log_num.unwrap_or(0));
-        self.vset.borrow_mut().log_and_apply(ve)?;
+        let table = ve.new_files.first().map(|(_, file)| file.num);
+        let applied = self.vset.borrow_mut().log_and_apply(ve);
+        if let Err(e) = applied {
+            if let Some(num) = table {
+                let _ = self.cache.borrow_mut().evict(num);
+                let _ = self.opt.env.delete(&table_file_name(&self.path, num));
+            }
+            self.imm = Some(imm);
+            return Err(e);
+        }
         if let Err(e) = self.delete_obsolete_files() {
             log!(self.opt.log, "Error deleting obsolete files: {}", e);
         }
@@ -790,6 +957,11 @@ impl DB {
             let current = self.vset.borrow().current();
             assert!(current.borrow().num_level_files(cs.compaction.level()) > 0);
             assert!(cs.builder.is_none());
+        }
+        for parent in 0..2 {
+            for inp in 0..cs.compaction.num_inputs(parent) {
+                self.verify_table(cs.compaction.input(parent, inp).num)?;
+            }
         }
         let start_ts = self.opt.env.micros();
         log!(
@@ -912,6 +1084,9 @@ impl DB {
         let b = cs.builder.take().unwrap();
         let entries = b.entries();
         let bytes = b.finish()?;
+        self.opt
+            .env
+            .sync(&table_file_name(&self.path, output_num))?;
         cs.total_bytes += bytes;
 
         cs.current_output().size = bytes;
@@ -1044,7 +1219,7 @@ pub fn build_table<I: LdbIterator, P: AsRef<Path>>(
             }
         }
         builder.finish()?;
-        Ok(())
+        opt.env.sync(Path::new(&filename))
     })();
 
     if let Err(e) = r {
