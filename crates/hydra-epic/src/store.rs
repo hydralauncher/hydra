@@ -436,20 +436,18 @@ impl Store {
         {
             return err("stale-connection");
         }
-        match db.delete(&key) {
-            Ok(()) => {
-                if let Ok(mut blocked) = self.blocked.lock() {
-                    blocked.remove(&key);
-                }
-                Ok(())
-            }
-            Err(_) => {
-                if let Ok(mut blocked) = self.blocked.lock() {
-                    blocked.insert(key);
-                }
-                err("cleanup-failed")
+        let removed = db.delete(&key).is_ok() && db.remove_backups().is_ok();
+        if let Ok(mut blocked) = self.blocked.lock() {
+            if removed {
+                blocked.remove(&key);
+            } else {
+                blocked.insert(key);
             }
         }
+        if !removed {
+            return err("cleanup-failed");
+        }
+        Ok(())
     }
 }
 

@@ -903,6 +903,7 @@
     "delete_review_modal_description": "Esta acción no se puede deshacer.",
     "delete_review_modal_title": "¿De verdad querés eliminar esta reseña?",
     "failed_remove_files": "Error al eliminar los archivos",
+    "failed_add_to_library": "Error al añadir a la biblioteca",
     "failed_remove_from_library": "Error al eliminar de la librería",
     "failed_update_favorites": "Error al actualizar favoritos",
     "files_removed_success": "Archivos eliminados correctamente",

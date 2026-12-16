@@ -621,6 +621,7 @@ impl CataloguePage {
             move |result, cx| {
                 if let Err(error) = result {
                     log::error!(target: "renderer", "addGameToLibrary: {error}");
+                    crate::components::toast::error(tr("game_details.failed_add_to_library"), cx);
                 }
                 let _ = weak.update(cx, |page, cx| {
                     page.adding.remove(&key);
