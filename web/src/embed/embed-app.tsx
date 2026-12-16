@@ -19,6 +19,13 @@ import {
 import { useSubscription } from "@renderer/hooks/use-subscription";
 
 import { postToHost } from "./host";
+
+interface GameEventDetail {
+  shop?: string;
+  objectId?: string;
+  favorite?: boolean;
+  pinned?: boolean;
+}
 import "../app.scss";
 import "./embed.scss";
 
@@ -74,10 +81,41 @@ export function EmbedApp() {
       if (url.origin !== location.origin) return;
       if (url.pathname.startsWith("/profile/")) return;
       event.preventDefault();
-      postToHost({ type: "navigate", path: `${url.pathname}${url.search}` });
+      postToHost({
+        type: "navigate",
+        path: `${url.pathname}${url.search}`,
+        title: anchor.getAttribute("aria-label") ?? undefined,
+      });
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
+  useEffect(() => {
+    const changes: Record<string, (detail: GameEventDetail) => object> = {
+      "hydra:game-favorite-toggled": ({ favorite }) => ({ favorite }),
+      "hydra:game-pin-toggled": ({ pinned }) => ({ pinned }),
+      "hydra:game-removed-from-library": () => ({ removed: true }),
+    };
+    const listeners = Object.entries(changes).map(([name, change]) => {
+      const listener = (event: Event) => {
+        const detail = (event as CustomEvent<GameEventDetail>).detail;
+        if (!detail?.shop || !detail.objectId) return;
+        postToHost({
+          type: "library-changed",
+          shop: detail.shop,
+          objectId: detail.objectId,
+          ...change(detail),
+        });
+      };
+      window.addEventListener(name, listener);
+      return [name, listener] as const;
+    });
+    return () => {
+      for (const [name, listener] of listeners) {
+        window.removeEventListener(name, listener);
+      }
+    };
   }, []);
 
   const handleToastClose = useCallback(() => {
@@ -111,14 +149,21 @@ export function EmbedApp() {
 }
 
 export function HostNavigation() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
-    postToHost({ type: "navigate", path: `${pathname}${search}` });
+    const flags = (state ?? {}) as {
+      openGameOptions?: boolean;
+      openRepacks?: boolean;
+    };
+    let modal: "options" | "repacks" | undefined;
+    if (flags.openGameOptions) modal = "options";
+    else if (flags.openRepacks) modal = "repacks";
+    postToHost({ type: "navigate", path: `${pathname}${search}`, modal });
     const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (index > 0) navigate(-1);
-  }, [pathname, search, navigate]);
+  }, [pathname, search, state, navigate]);
 
   return null;
 }

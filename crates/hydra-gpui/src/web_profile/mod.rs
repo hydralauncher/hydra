@@ -67,10 +67,26 @@ fn url_for(path: &str) -> Option<String> {
     })
 }
 
-fn app_path(web_path: &str) -> String {
+fn query_value<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value)
+}
+
+fn app_path(web_path: &str, title: Option<&str>) -> String {
     let (path, query) = web_path.split_once('?').unwrap_or((web_path, ""));
     let mut parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     if parts.first() == Some(&"game") && parts.len() > 3 {
+        if parts.last() == Some(&"achievements") {
+            return crate::nav::achievements_path(
+                parts[1],
+                parts[2],
+                title.unwrap_or_default(),
+                query_value(query, "user"),
+            );
+        }
         parts.truncate(3);
     }
     let path = format!("/{}", parts.join("/"));
@@ -81,6 +97,63 @@ fn app_path(web_path: &str) -> String {
     }
 }
 
+fn game_identity(path: &str) -> Option<(String, String)> {
+    let path = path.split('?').next().unwrap_or_default();
+    let mut parts = path.trim_start_matches('/').split('/');
+    if parts.next() != Some("game") {
+        return None;
+    }
+    let shop = parts.next().filter(|s| !s.is_empty())?;
+    let object_id = parts.next().filter(|s| !s.is_empty())?;
+    Some((shop.to_string(), object_id.to_string()))
+}
+
+fn library_changed(message: &serde_json::Value, cx: &mut App) {
+    let (Some(shop), Some(object_id)) = (message["shop"].as_str(), message["objectId"].as_str())
+    else {
+        return;
+    };
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    if let Some(favorite) = message["favorite"].as_bool() {
+        crate::services::favorites::set(vec![(shop, object_id)], favorite, cx);
+        return;
+    }
+    let pinned = message["pinned"].as_bool();
+    let removed = message["removed"].as_bool() == Some(true);
+    if pinned.is_none() && !removed {
+        return;
+    }
+    let (db, api) = (crate::app::db(), crate::app::api());
+    crate::ui_thread::spawn(
+        "web-profile-library",
+        move || {
+            use hydra_core::library_actions as actions;
+            if removed {
+                return actions::remove_from_library(&db, &api, &shop, &object_id)
+                    .map_err(|error| error.to_string());
+            }
+            let pinned = pinned.unwrap_or_default();
+            let date = if pinned {
+                serde_json::Value::String(actions::now_iso())
+            } else {
+                serde_json::Value::Null
+            };
+            actions::update_game_record(&db, &actions::game_key(&shop, &object_id), |game| {
+                game.insert("isPinned".into(), serde_json::Value::Bool(pinned));
+                game.insert("pinnedDate".into(), date);
+            })
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+        },
+        |result: Result<(), String>, cx| {
+            if let Err(error) = result {
+                log::error!("web profile: library change: {error}");
+            }
+            crate::shell::reload_library(cx);
+        },
+    );
+}
+
 /// A JSON message from the page (`ready`, `navigate`).
 pub fn on_message(message: &str, cx: &mut App) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(message) else {
@@ -89,14 +162,24 @@ pub fn on_message(message: &str, cx: &mut App) {
     match message["type"].as_str() {
         Some("ready") => log::info!("web profile: ready in {}", LABEL),
         Some("navigate") => {
-            let Some(path) = message["path"].as_str().map(app_path) else {
+            let Some(web_path) = message["path"].as_str() else {
                 return;
             };
+            let path = app_path(web_path, message["title"].as_str());
+            let modal = match message["modal"].as_str() {
+                Some("options") => Some(crate::game::PageModal::Options("general")),
+                Some("repacks") => Some(crate::game::PageModal::Repacks),
+                _ => None,
+            };
+            if let (Some(modal), Some((shop, object_id))) = (modal, game_identity(&path)) {
+                crate::game::request_modal(&shop, &object_id, modal);
+            }
             let page = PAGE.with(|p| p.borrow().as_ref().and_then(WeakEntity::upgrade));
             if let Some(page) = page {
                 page.update(cx, |_, cx| cx.emit(NavEvent::Navigate(path)));
             }
         }
+        Some("library-changed") => library_changed(&message, cx),
         Some("hydra-cloud") => {
             crate::hydra_cloud::show(message["feature"].as_str().unwrap_or_default())
         }

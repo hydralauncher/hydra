@@ -5,7 +5,20 @@ interface HostWindow {
 }
 
 export type HostMessage =
-  | { type: "navigate"; path: string }
+  | {
+      type: "navigate";
+      path: string;
+      title?: string;
+      modal?: "options" | "repacks";
+    }
+  | {
+      type: "library-changed";
+      shop: string;
+      objectId: string;
+      favorite?: boolean;
+      pinned?: boolean;
+      removed?: boolean;
+    }
   | { type: "ready"; renderer: string }
   | { type: "hydra-cloud"; feature: string };
 
