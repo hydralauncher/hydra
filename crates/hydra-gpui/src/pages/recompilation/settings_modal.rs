@@ -175,7 +175,7 @@ impl RecompilationPage {
         else {
             return;
         };
-        if hydra_emulators::recompilation_mods::has_catalog(&r.slug) {
+        if hydra_emulators::recompilation_mods::has_mods(&r.slug) {
             self.ensure_mods(cx);
         }
         self.reset_manage_filter();
