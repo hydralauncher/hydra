@@ -3,11 +3,10 @@ mod document;
 mod save;
 mod tables;
 
-use std::cmp::Reverse;
-
 use crate::bytes::{u16_le, u32_le};
 use crate::games::atlus::{
-    Budget, FolderKey, clean_text, digits, fingerprint, folder_key, mask_ids, strip_prefix_ci,
+    Budget, FolderKey, Groups, add_slot, clean_text, digits, fingerprint, finish, folder_key,
+    is_new_set, mask_ids, newest_first, parent, strip_prefix_ci,
 };
 use crate::{Game, SaveFile};
 use document::*;
@@ -28,6 +27,7 @@ const MAX_CURRENT_TRIES: usize = 3;
 const TICKS_PER_SECOND: u32 = 30;
 const SYSTEM_FILE: &str = "SYSTEM.DAT";
 const MAX_SYSTEM_FILE_BYTES: u64 = 256 << 10;
+const MAX_DESCRIPTION_CHARS: usize = 256;
 
 fn slot_number(file: &SaveFile) -> Option<u32> {
     if !file.file_name().eq_ignore_ascii_case("DATA.DAT") {
@@ -55,7 +55,7 @@ fn read_slot(file: &SaveFile, number: u32, budget: &mut Budget) -> Option<ReadSl
         .split(|&b| b == b'\n')
         .next()
         .unwrap_or(description);
-    let location = clean_text(first_line, 256)
+    let location = clean_text(first_line, MAX_DESCRIPTION_CHARS)
         .and_then(|line| line.split_once(',').map(|(_, place)| place.to_owned()))
         .map(|place| place.trim().chars().take(MAX_TEXT).collect::<String>())
         .filter(|place| !place.is_empty());
@@ -93,54 +93,35 @@ fn is_system(file: &SaveFile) -> bool {
 }
 
 fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
-    let mut folders: Vec<(FolderKey, Vec<(u32, &SaveFile)>)> = Vec::new();
+    let mut groups: Groups<u32, &SaveFile> = Vec::new();
     let mut systems: Vec<(FolderKey, &SaveFile)> = Vec::new();
     for file in files.iter().take(MAX_FILES) {
         if is_system(file) {
-            let key = folder_key(file);
+            let key = folder_key(file, parent(file.parent_dir()));
             if systems.len() < MAX_SAVE_SETS && !systems.iter().any(|(k, _)| *k == key) {
                 systems.push((key, file));
             }
-            continue;
-        }
-        let Some(number) = slot_number(file) else {
-            continue;
-        };
-        let key = folder_key(file);
-        let index = match folders.iter().position(|(k, _)| *k == key) {
-            Some(index) => index,
-            None if folders.len() < MAX_SAVE_SETS => {
-                folders.push((key, Vec::new()));
-                folders.len() - 1
-            }
-            None => continue,
-        };
-        let slots = &mut folders[index].1;
-        if slots.len() < MAX_SLOTS && !slots.iter().any(|(n, _)| *n == number) {
-            slots.push((number, file));
+        } else if let Some(number) = slot_number(file) {
+            let key = folder_key(file, parent(file.parent_dir()));
+            add_slot(&mut groups, key, number, file);
         }
     }
 
     let mut budget = Budget(MAX_SNAPSHOT_BYTES);
     let mut seen: Vec<u64> = Vec::new();
-    let mut sets: Vec<(SaveSet, u32)> = Vec::new();
-    for (key, mut slots) in folders {
+    let mut sets = Vec::new();
+    for (key, mut slots) in groups {
         slots.sort_by_key(|(n, _)| *n);
-        let mut read: Vec<ReadSlot> = slots
+        let read: Vec<ReadSlot> = slots
             .iter()
             .filter_map(|(n, file)| read_slot(file, *n, &mut budget))
             .collect();
-        if read.is_empty() {
-            continue;
-        }
         let prints: Vec<u64> = read.iter().map(|s| fingerprint(&s.data)).collect();
-        if prints.iter().all(|p| seen.contains(p)) {
+        if read.is_empty() || !is_new_set(&mut seen, &prints) {
             continue;
         }
-        seen.extend(prints);
-        let mut order: Vec<usize> = (0..read.len()).collect();
-        order.sort_by_key(|&i| Reverse((read[i].timestamp, read[i].play_ticks)));
-        let newest = read[order[0]].timestamp;
+        let order = newest_first(read.len(), |i| (read[i].timestamp, read[i].play_ticks));
+        let newest = i64::from(read[order[0]].timestamp);
         let current = order.iter().take(MAX_CURRENT_TRIES).find_map(|&i| {
             let blocks = container::Blocks::read(&read[i].data, container::PAYLOAD_VERSION)?;
             save::current(&blocks, read[i].slot.slot)
@@ -151,17 +132,120 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
             .and_then(|(_, file)| read_system(file, &mut budget));
         let set = SaveSet {
             current,
-            slots: read.drain(..).map(|s| s.slot).collect(),
+            slots: read.into_iter().map(|s| s.slot).collect(),
             thieves_den,
         };
-        sets.push((set, newest));
+        let count = set.slots.len();
+        sets.push((set, count, newest));
     }
-    sets.sort_by_key(|(set, newest)| (Reverse(set.slots.len()), Reverse(*newest)));
-    let document = Document {
-        save_sets: sets.into_iter().map(|(set, _)| set).collect(),
-    };
-    if document.save_sets.is_empty() {
-        return None;
+    finish(sets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::container::fixtures::{blocks, container};
+    use super::*;
+    use crate::games::atlus::test_bytes::{assert_cuts_never_parse, put, put_u16, put_u32};
+
+    const RAW_PATH: &str = "<winDocuments>/SEGA/P5R/Steam/<storeUserId>";
+    const UNIT_BLOCK: u32 = 0x10001;
+    const MONEY_BLOCK: u32 = 0x10013;
+    const POINTS_BLOCK: u32 = 0x60002;
+    const AWARD_BLOCK: u32 = 0x60006;
+    const AWARD_BYTES: usize = 0x2600;
+    const UNIT_BYTES: usize = 0x300;
+    const MONK_IN_TRAINING: usize = 33;
+
+    fn slot(level: u8) -> Vec<u8> {
+        let mut header = vec![0; container::HEADER_LEN];
+        put_u32(&mut header, 0, 30 * 3_600);
+        put_u16(&mut header, 4, 10);
+        header[8] = 2;
+        header[9] = level;
+        put(&mut header, 0x10, b"Amamiya");
+        put(&mut header, 0x50, b"Ren");
+        put(&mut header, 0x90, b"4/12 Tue, Leblanc\n");
+        let mut unit = vec![0; UNIT_BYTES];
+        put_u16(&mut unit, 0x18, u16::from(level));
+        put_u16(&mut unit, 0x20, 1);
+        let data = blocks(
+            container::PAYLOAD_VERSION,
+            &[
+                (UNIT_BLOCK, unit),
+                (MONEY_BLOCK, 54_321u32.to_le_bytes().to_vec()),
+            ],
+        );
+        container(&header, &data, u32::from(level))
     }
-    serde_json::to_value(document).ok()
+
+    fn system() -> Vec<u8> {
+        let mut awards = vec![0; AWARD_BYTES];
+        put_u32(&mut awards, 4 * MONK_IN_TRAINING, 5);
+        let data = blocks(
+            container::SYSTEM_VERSION,
+            &[
+                (POINTS_BLOCK, 120u32.to_le_bytes().to_vec()),
+                (AWARD_BLOCK, awards),
+            ],
+        );
+        container(&[], &data, 0)
+    }
+
+    fn file(path: &str, bytes: &[u8]) -> SaveFile {
+        SaveFile::from_bytes(RAW_PATH, path, bytes.to_vec())
+    }
+
+    #[test]
+    fn reads_a_slot_with_its_thieves_den() {
+        let parsed = parse(&[
+            file("DATA01/DATA.DAT", &slot(42)),
+            file("SYSTEM/SYSTEM.DAT", &system()),
+        ])
+        .expect("save parses");
+        let set = &parsed["saveSets"][0];
+        let first = &set["slots"][0];
+        assert_eq!(first["firstName"], "Ren");
+        assert_eq!(first["lastName"], "Amamiya");
+        assert_eq!(first["location"], "Leblanc");
+        assert_eq!(first["difficulty"], "normal");
+        assert_eq!(first["checksumsMatch"], true);
+        assert_eq!(set["current"]["money"], 54_321);
+        assert_eq!(set["current"]["party"][0]["level"], 42);
+        let den = &set["thievesDen"];
+        assert_eq!(den["points"], 120);
+        let monk = den["awards"]
+            .as_array()
+            .expect("awards")
+            .iter()
+            .find(|award| award["id"] == MONK_IN_TRAINING)
+            .expect("Monk in Training is listed");
+        assert_eq!(monk["category"], "other");
+        assert_eq!(monk["progress"], 5);
+    }
+
+    #[test]
+    fn keeps_accounts_in_one_location_apart() {
+        let parsed = parse(&[
+            file("A/DATA01/DATA.DAT", &slot(12)),
+            file("B/DATA01/DATA.DAT", &slot(77)),
+            file("B/DATA02/DATA.DAT", &slot(80)),
+            file("B/SYSTEM/SYSTEM.DAT", &system()),
+        ])
+        .expect("saves parse");
+        let sets = parsed["saveSets"].as_array().expect("save sets");
+        assert_eq!(sets.len(), 2);
+        assert_eq!(sets[0]["slots"][0]["level"], 77);
+        assert_eq!(sets[0]["slots"][1]["level"], 80);
+        assert!(sets[0]["thievesDen"].is_object());
+        assert_eq!(sets[1]["slots"][0]["level"], 12);
+        assert!(sets[1]["thievesDen"].is_null());
+    }
+
+    #[test]
+    fn truncated_saves_are_rejected() {
+        let full = slot(42);
+        assert_cuts_never_parse(&full, full.len(), |bytes| {
+            parse(&[file("DATA01/DATA.DAT", bytes)]).is_some()
+        });
+    }
 }

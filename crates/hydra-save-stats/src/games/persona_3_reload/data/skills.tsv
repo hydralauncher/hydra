@@ -1,0 +1,385 @@
+10	Agi
+11	Agilao
+12	Agidyne
+13	Maragi
+14	Maragion
+15	Maragidyne
+16	Inferno
+18	Maralagidyne
+20	Bufu
+21	Bufula
+22	Bufudyne
+23	Mabufu
+24	Mabufula
+25	Mabufudyne
+26	Diamond Dust
+30	Garu
+31	Garula
+32	Garudyne
+33	Magaru
+34	Magarula
+35	Magarudyne
+36	Panta Rhei
+40	Zio
+41	Zionga
+42	Ziodyne
+43	Mazio
+44	Mazionga
+45	Maziodyne
+46	Thunder Reign
+50	Hama
+51	Hamaon
+52	Mahama
+53	Mahamaon
+54	Samsara
+56	Kouha
+57	Kouga
+58	Kougaon
+59	Makouha
+60	Makouga
+61	Makougaon
+62	Divine Judgment
+64	Mudo
+65	Mudoon
+66	Mamudo
+67	Mamudoon
+68	Die For Me!
+70	Eiha
+71	Eiga
+72	Eigaon
+73	Maeiha
+74	Maeiga
+75	Maeigaon
+76	Demonic Decree
+78	Megido
+79	Megidola
+80	Megidolaon
+81	Black Viper
+82	Morning Star
+85	Poisma
+86	Poison Mist
+87	Marin Karin
+88	Sexy Dance
+89	Bewilder
+90	Eerie Sound
+91	Pulinpa
+92	Tentarafoo
+93	Evil Touch
+94	Evil Smile
+95	Provoke
+96	Infuriate
+100	Ghastly Wail
+101	Foul Breath
+102	Stagnant Air
+103	Life Drain
+104	Spirit Drain
+105	Virus Breath
+110	Power Slash
+111	Fatal End
+112	Tempest Slash
+113	Vacuum Slash
+114	Blade of Fury
+115	Deathbound
+116	Brave Blade
+117	Vorpal Blade
+118	Heaven's Blade
+119	Getsu-ei
+120	Zan-ei
+121	Neuro Slash
+125	Bash
+126	Assault Dive
+127	Gigantic Fist
+128	Swift Strike
+129	Herculean Strike
+130	Heat Wave
+131	God's Hand
+132	Akasha Arts
+133	Sonic Punch
+139	Single Shot
+140	Holy Arrow
+141	Torrent Shot
+142	Vile Assault
+143	Arrow Rain
+144	Myriad Arrows
+145	Cruel Attack
+146	Primal Force
+147	Pralaya
+148	Poison Arrow
+155	Dia
+156	Diarama
+157	Diarahan
+160	Media
+161	Mediarama
+162	Mediarahan
+163	Salvation
+165	Recarm
+166	Samarecarm
+167	Recarmdra
+170	Patra
+171	Me Patra
+172	Baisudi
+173	Mabaisudi
+176	Amrita Shower
+177	Amrita Drop
+180	Tarukaja
+181	Rakukaja
+182	Sukukaja
+185	Matarukaja
+186	Marakukaja
+187	Masukukaja
+188	Heat Riser
+190	Tarunda
+191	Rakunda
+192	Sukunda
+195	Matarunda
+196	Marakunda
+197	Masukunda
+198	Debilitate
+200	Dekaja
+201	Dekunda
+205	Charge
+206	Concentrate
+207	Bloody Charge
+210	Rebellion
+211	Revolution
+215	Tetrakarn
+216	Makarakarn
+220	Fire Break
+221	Ice Break
+222	Wind Break
+223	Elec Break
+230	Sinful Shell
+231	Wild Thunder
+232	Vacuum Wave
+233	Blazing Hell
+234	Ice Age
+235	Cosmic Flare
+236	One-shot Kill
+237	Rebellion Blade
+238	Masquerade
+239	Cross Slash
+240	Magatsu Mandala
+241	Shining Arrows
+245	Full Analysis
+246	Escape Route
+247	Jamming
+248	Tartarus Search
+249	Sylphid Aura
+250	Shock Noise
+260	Cadenza
+261	Jack Brothers
+262	King and I
+263	Best Friends
+264	Scarlet Havoc
+265	Trickster
+266	Armageddon
+280	Cyclone Arrow
+281	Hack n' Blast
+282	Lightning Spike
+283	Blizzard Edge
+284	Oracle
+285	Orgia Mode
+286	Divine Retribution
+287	Hound of Hades
+288	Bleeding Fury
+292	Tranquility
+293	Blaze of Life
+294	Electric Onslaught
+295	Blade of Execution
+296	Revelation
+297	Maximum Firepower
+298	Divine Intervention
+299	Power Howling
+700	Resist Slash
+701	Null Slash
+702	Repel Slash
+703	Drain Slash
+704	Resist Strike
+705	Null Strike
+706	Repel Strike
+707	Drain Strike
+708	Resist Pierce
+709	Null Pierce
+710	Repel Pierce
+711	Drain Pierce
+712	Resist Fire
+713	Null Fire
+714	Repel Fire
+715	Drain Fire
+716	Resist Ice
+717	Null Ice
+718	Repel Ice
+719	Drain Ice
+720	Resist Wind
+721	Null Wind
+722	Repel Wind
+723	Drain Wind
+724	Resist Elec
+725	Null Elec
+726	Repel Elec
+727	Drain Elec
+728	Resist Light
+729	Null Light
+730	Repel Light
+731	Drain Light
+732	Resist Dark
+733	Null Dark
+734	Repel Dark
+735	Drain Dark
+738	Resist Dizzy
+739	Null Dizzy
+740	Resist Poison
+741	Null Poison
+742	Resist Charm
+743	Null Charm
+744	Resist Distress
+745	Null Distress
+746	Resist Confuse
+747	Null Confuse
+748	Resist Fear
+749	Null Fear
+750	Resist Rage
+751	Null Rage
+752	Resist Freeze
+753	Null Freeze
+754	Resist Shock
+755	Null Shock
+756	Unshaken Will
+757	Resist Ailments
+759	Dodge Slash
+760	Evade Slash
+761	Dodge Strike
+762	Evade Strike
+763	Dodge Pierce
+764	Evade Pierce
+765	Dodge Fire
+766	Evade Fire
+767	Dodge Ice
+768	Evade Ice
+769	Dodge Wind
+770	Evade Wind
+771	Dodge Elec
+772	Evade Elec
+773	Dodge Light
+774	Evade Light
+775	Dodge Dark
+776	Evade Dark
+779	Counter
+780	Counterstrike
+781	High Counter
+784	Regenerate 1
+785	Regenerate 2
+786	Regenerate 3
+788	Invigorate 1
+789	Invigorate 2
+790	Invigorate 3
+792	Slash Boost
+793	Slash Amp
+794	Strike Boost
+795	Strike Amp
+796	Pierce Boost
+797	Pierce Amp
+798	Fire Boost
+799	Fire Amp
+800	Ice Boost
+801	Ice Amp
+802	Wind Boost
+803	Wind Amp
+804	Elec Boost
+805	Elec Amp
+806	Light Boost
+807	Light Amp
+808	Dark Boost
+809	Dark Amp
+811	Dizzy Boost
+812	Poison Boost
+813	Charm Boost
+814	Distress Boost
+815	Confuse Boost
+816	Fear Boost
+817	Rage Boost
+818	Freeze Boost
+819	Shock Boost
+820	Ailment Boost
+821	Hama Boost
+822	Mudo Boost
+825	Auto Tarukaja
+826	Auto Rakukaja
+827	Auto Sukukaja
+828	Auto Mataru
+829	Auto Maraku
+830	Auto Masuku
+831	Auto Rebellion
+833	Sharp Student
+834	Apt Pupil
+835	Endure
+836	Enduring Soul
+838	Life Aid
+839	Victory Cry
+841	Divine Grace
+842	Angelic Grace
+843	Raging Tiger
+844	Vidyaraja's Blessing
+845	Growth 1
+846	Growth 2
+847	Growth 3
+848	Ali Dance
+849	Firm Stance
+850	Survive Light
+851	Endure Light
+852	Survive Dark
+853	Endure Dark
+854	Survival Trick
+856	Arms Master
+857	Spell Master
+863	Almighty Boost
+864	Almighty Amp
+865	Magic Ability
+866	Magic Mastery
+869	Fast Heal
+870	Insta-Heal
+871	Resist Phys
+872	Null Phys
+875	Slash Driver
+876	Strike Driver
+877	Pierce Driver
+878	Fire Driver
+879	Ice Driver
+880	Elec Driver
+881	Wind Driver
+882	Light Driver
+883	Dark Driver
+884	Crit Rate Boost
+885	Crit Rate Amp
+886	Anti-Fire Master
+887	Anti-Ice Master
+888	Anti-Electric Master
+889	Anti-Wind Master
+890	Soul Shift
+891	Soul Chain
+892	Soul Link
+893	Shift Boost
+894	Shift Amp
+895	Drain Ability
+896	Single-Target Boost
+897	Multi-Target Boost
+901	Weakness Boost
+902	Weakness Amp
+903	Healing Master
+904	Healing Apex
+905	Critical Boost
+906	Critical Amp
+907	Buff Boost
+908	Buff Amp
+909	Ailment Burst
+910	Ailment Surge
+911	Weakness Buffer
+912	Weakness Mitigator
+913	Phys Boost
+914	Phys Amp
+915	Spirit Refresh
+916	Spirit Restore
+917	Auto Sukunda
+918	Auto Masukunda
+919	Auto Bolster
+920	Auto Heat Riser

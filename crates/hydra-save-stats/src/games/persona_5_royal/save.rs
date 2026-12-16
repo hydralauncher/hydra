@@ -39,10 +39,6 @@ const ENEMY_SLOTS: usize = 783;
 const CHALLENGE_SIZE: usize = 8;
 const CHALLENGE_REWARDS: u16 = 0b111;
 const AWARD_COMPLETED: usize = 0x2580;
-const PERSONA_STATS: usize = 0x1c;
-const PERSONA_BONUS_STATS: [usize; 2] = [0x21, 0x26];
-const STAT_COUNT: usize = 5;
-const STAT_CAP: u32 = 99;
 
 const UNIT_HP: usize = 0x0c;
 const UNIT_SP: usize = 0x10;
@@ -51,8 +47,9 @@ const UNIT_EXPERIENCE: usize = 0x1c;
 const UNIT_ID: usize = 0x20;
 const UNIT_PERSONAS: usize = 0x44;
 const UNIT_EQUIPMENT: usize = 0x284;
-const PERSONA_SIZE: usize = 0x30;
-const PERSONA_VALID: u16 = 1;
+const PERSONA_LEVEL: usize = 4;
+const PERSONA_TRAIT: usize = 6;
+const PERSONA_EXPERIENCE: usize = 8;
 const TEAM_NAME: usize = 0x13c;
 const RECENT_ITEMS: usize = 0x1a00;
 const TICKS_PER_SECOND: u32 = 30;
@@ -160,7 +157,7 @@ const CONFIDANTS: [(u16, &str, &str); 23] = [
     (35, "Councillor", "Takuto Maruki"),
 ];
 
-const ROMANCE: [(u16, u16); 9] = [
+const ROMANCE: [(u16, u16); 11] = [
     (23, 3),
     (24, 4),
     (25, 7),
@@ -170,6 +167,8 @@ const ROMANCE: [(u16, u16); 9] = [
     (29, 15),
     (30, 16),
     (31, 18),
+    (34, 33),
+    (37, 33),
 ];
 
 const PARTY_PERSONAS: [(u16, &str); 49] = [
@@ -296,40 +295,17 @@ pub fn difficulty(value: u8) -> Option<Difficulty> {
 
 pub fn persona_name(id: u16) -> Option<String> {
     lookup(&PARTY_PERSONAS, id)
-        .or_else(|| lookup(tables::PERSONAS, id))
+        .or_else(|| lookup(tables::PERSONAS.rows(), id))
         .map(str::to_owned)
 }
 
-fn named(table: &[(u16, &str)], id: u16) -> Named {
-    Named {
-        id: u32::from(id),
-        name: lookup(table, id).map(str::to_owned),
-    }
-}
-
 pub fn item(id: u16) -> Option<Item> {
-    if id == 0 {
-        return None;
-    }
-    let (category, _, size) = CATEGORIES.get(usize::from(id >> 12))?;
-    if usize::from(id & 0xfff) >= *size {
-        return None;
-    }
+    let (category, id) = category_item(&CATEGORIES, id)?;
     Some(Item {
         id: u32::from(id),
-        category: *category,
-        name: lookup(tables::ITEMS, id).map(str::to_owned),
+        category,
+        name: lookup(tables::ITEMS.rows(), id).map(str::to_owned),
     })
-}
-
-fn stats_of(values: &[u32]) -> PersonaStats {
-    PersonaStats {
-        strength: values[0].min(MAX_STAT),
-        magic: values[1].min(MAX_STAT),
-        endurance: values[2].min(MAX_STAT),
-        agility: values[3].min(MAX_STAT),
-        luck: values[4].min(MAX_STAT),
-    }
 }
 
 fn requests(blocks: &Blocks) -> Option<Requests> {
@@ -366,9 +342,9 @@ fn books_finished(blocks: &Blocks) -> Vec<Named> {
         .iter()
         .enumerate()
         .filter(|(_, done)| **done != 0)
-        .filter_map(|(i, _)| tables::BOOKS.get(i).copied())
+        .filter_map(|(i, _)| tables::BOOKS.rows().get(i).copied())
         .filter(|&id| id != 0)
-        .map(|id| named(tables::ITEMS, id))
+        .map(|id| Named::from_table(tables::ITEMS.rows(), id))
         .take(MAX_BOOKS)
         .collect()
 }
@@ -387,9 +363,10 @@ fn places_visited(blocks: &Blocks) -> Vec<PlaceVisit> {
                 return None;
             }
             let known = tables::PLACES
+                .rows()
                 .binary_search_by_key(&(major as u8, minor as u8), |(a, b, _, _)| (*a, *b))
                 .ok()
-                .map(|index| tables::PLACES[index]);
+                .map(|index| tables::PLACES.rows()[index]);
             let text = |s: &str| (!s.is_empty()).then(|| s.to_owned());
             Some(PlaceVisit {
                 field_major: u32::from(major),
@@ -418,6 +395,7 @@ fn diary(blocks: &Blocks) -> Vec<DiaryDay> {
                 .map(|&id| Named {
                     id: u32::from(id),
                     name: tables::ACTIVITIES
+                        .rows()
                         .get(usize::from(id))
                         .map(|name| (*name).to_owned()),
                 })
@@ -465,6 +443,7 @@ pub fn thieves_den(blocks: &Blocks) -> Option<ThievesDen> {
             .is_some_and(|b| b >> (i % 8) & 1 != 0)
     };
     let awards: Vec<Award> = tables::AWARDS
+        .rows()
         .iter()
         .enumerate()
         .take(MAX_AWARDS)
@@ -474,7 +453,7 @@ pub fn thieves_den(blocks: &Blocks) -> Option<ThievesDen> {
                 1 => AwardCategory::Confidant,
                 2 => AwardCategory::Battle,
                 3 => AwardCategory::Phantom,
-                _ => return None,
+                _ => AwardCategory::Other,
             };
             Some(Award {
                 id: i as u32,
@@ -495,46 +474,20 @@ pub fn thieves_den(blocks: &Blocks) -> Option<ThievesDen> {
 }
 
 fn persona(entry: &[u8]) -> Option<Persona> {
-    let flags = u16_le(entry, 0)?;
-    let id = u16_le(entry, 2)?;
-    if flags & PERSONA_VALID == 0 || id == 0 {
-        return None;
-    }
-    let level = u32::from(*entry.get(4)?);
-    let trait_id = u16_le(entry, 6)?;
-    let skills = (0..MAX_SKILLS)
-        .filter_map(|i| u16_le(entry, 0x0c + 2 * i))
-        .filter(|&skill| skill != 0)
-        .map(|skill| named(tables::SKILLS, skill))
-        .collect();
-    let base: Vec<u32> = (0..STAT_COUNT)
-        .map(|i| entry.get(PERSONA_STATS + i).copied().map(u32::from))
-        .collect::<Option<_>>()?;
-    let bonus: Vec<u32> = (0..STAT_COUNT)
-        .map(|i| {
-            PERSONA_BONUS_STATS
-                .iter()
-                .map(|at| entry.get(at + i).copied().map(u32::from))
-                .sum::<Option<u32>>()
-        })
-        .collect::<Option<_>>()?;
-    let total: Vec<u32> = base
-        .iter()
-        .zip(&bonus)
-        .map(|(a, b)| (a + b).min(STAT_CAP))
-        .collect();
+    let core = persona_entry(entry, tables::SKILLS.rows())?;
+    let trait_id = u16_le(entry, PERSONA_TRAIT)?;
     Some(Persona {
-        id: u32::from(id),
-        name: persona_name(id),
-        arcana: lookup_u8(tables::PERSONA_ARCANA, id)
-            .and_then(|i| tables::ARCANA_NAMES.get(usize::from(i)))
+        id: u32::from(core.id),
+        name: persona_name(core.id),
+        arcana: lookup_u8(tables::PERSONA_ARCANA.rows(), core.id)
+            .and_then(|i| tables::ARCANA_NAMES.rows().get(usize::from(i)))
             .map(|s| (*s).to_owned()),
-        level: level.min(MAX_LEVEL),
-        experience: u32_le(entry, 8)?.min(MAX_EXPERIENCE),
-        trait_: (trait_id != 0).then(|| named(tables::TRAITS, trait_id)),
-        skills,
-        stats: stats_of(&total),
-        stat_boosts: bonus.iter().any(|&v| v > 0).then(|| stats_of(&bonus)),
+        level: u32::from(*entry.get(PERSONA_LEVEL)?).min(MAX_LEVEL),
+        experience: u32_le(entry, PERSONA_EXPERIENCE)?.min(MAX_EXPERIENCE),
+        trait_: (trait_id != 0).then(|| Named::from_table(tables::TRAITS.rows(), trait_id)),
+        skills: core.skills,
+        stats: core.stats,
+        stat_boosts: core.stat_boosts,
     })
 }
 
@@ -560,10 +513,12 @@ fn member(blocks: &Blocks, index: usize) -> Option<Member> {
     let equip = |slot: usize| u16_le(unit, UNIT_EQUIPMENT + 2 * slot).and_then(item);
     Some(Member {
         member: MEMBERS[index],
-        level: level.min(MAX_LEVEL),
-        experience: experience.min(MAX_EXPERIENCE),
-        hp: u32_le(unit, UNIT_HP)?.min(MAX_HP),
-        sp: u32_le(unit, UNIT_SP)?.min(MAX_HP),
+        vitals: Vitals::capped(
+            level,
+            experience,
+            u32_le(unit, UNIT_HP)?,
+            u32_le(unit, UNIT_SP)?,
+        ),
         persona: first,
         equipment: Equipment {
             melee: equip(0),
@@ -573,42 +528,6 @@ fn member(blocks: &Blocks, index: usize) -> Option<Member> {
             ranged: equip(4),
         },
     })
-}
-
-fn stock(blocks: &Blocks) -> Vec<Persona> {
-    let Some(unit) = blocks.get(UNIT_BLOCK) else {
-        return Vec::new();
-    };
-    (0..MAX_PERSONA_SLOTS)
-        .filter_map(|slot| {
-            let at = UNIT_PERSONAS + slot * PERSONA_SIZE;
-            unit.get(at..at + PERSONA_SIZE).and_then(persona)
-        })
-        .collect()
-}
-
-fn compendium(blocks: &Blocks) -> Compendium {
-    let mut personas = Vec::new();
-    if let Some(block) = blocks.get(COMPENDIUM_BLOCK) {
-        for id in 1..block.len() / PERSONA_SIZE {
-            let entry = &block[id * PERSONA_SIZE..(id + 1) * PERSONA_SIZE];
-            let flags = u16_le(entry, 0).unwrap_or(0);
-            if flags & PERSONA_VALID != 0
-                && u16_le(entry, 2) == Some(id as u16)
-                && lookup_u8(tables::PERSONA_ARCANA, id as u16).is_some()
-            {
-                personas.push(Named {
-                    id: id as u32,
-                    name: persona_name(id as u16),
-                });
-            }
-        }
-    }
-    personas.truncate(MAX_COMPENDIUM);
-    Compendium {
-        registered: personas.len() as u32,
-        personas,
-    }
 }
 
 fn confidants(blocks: &Blocks) -> Vec<Confidant> {
@@ -626,8 +545,9 @@ fn confidants(blocks: &Blocks) -> Vec<Confidant> {
             let romance = ROMANCE.iter().find(|(r, _)| *r == raw);
             let base = romance.map_or(if raw == 36 { 33 } else { raw }, |(_, b)| *b);
             let known = CONFIDANTS.iter().find(|(id, _, _)| *id == base);
-            let rank = u32::from(u16_le(entry, 8)?).min(10);
+            let rank = u32::from(u16_le(entry, 8)?).min(MAX_CONFIDANT_RANK);
             let abilities = tables::CONFIDANT_ABILITIES
+                .rows()
                 .iter()
                 .filter(|(id, needed, _)| u16::from(*id) == raw && u32::from(*needed) <= rank)
                 .map(|(_, _, name)| (*name).to_owned())
@@ -654,54 +574,10 @@ fn social(blocks: &Blocks) -> Vec<SocialStat> {
         .iter()
         .enumerate()
         .filter_map(|(i, (stat, thresholds, titles))| {
-            let points = u32::from(u16_le(block, 2 * i)?).min(MAX_SOCIAL_POINTS);
-            let rank = thresholds.iter().filter(|&&t| points >= t).count().max(1);
-            Some(SocialStat {
-                stat: *stat,
-                points,
-                rank: rank as u8,
-                title: titles[rank - 1].to_owned(),
-                next_rank_at: thresholds.get(rank).copied(),
-            })
+            let points = u32::from(u16_le(block, 2 * i)?);
+            Some(social_stat(*stat, points, thresholds, titles))
         })
         .collect()
-}
-
-fn inventory(blocks: &Blocks) -> (Inventory, Vec<Item>) {
-    let Some(block) = blocks.get(INVENTORY_BLOCK) else {
-        return (Inventory::default(), Vec::new());
-    };
-    let mut out = Inventory::default();
-    for (index, (category, offset, size)) in CATEGORIES.iter().enumerate() {
-        let mut total = CategoryTotal {
-            category: *category,
-            distinct: 0,
-            total: 0,
-        };
-        for local in 0..*size {
-            let count = block.get(offset + local).copied().unwrap_or(0);
-            if count == 0 {
-                continue;
-            }
-            let id = ((index as u16) << 12) | local as u16;
-            total.distinct += 1;
-            total.total += u32::from(count);
-            if out.items.len() < MAX_ITEMS
-                && let Some(item) = item(id)
-            {
-                out.items.push(OwnedItem {
-                    item,
-                    count: u32::from(count),
-                });
-            }
-        }
-        out.categories.push(total);
-    }
-    let recent = (0..MAX_RECENT_ITEMS)
-        .filter_map(|i| u16_le(block, RECENT_ITEMS + 4 * i))
-        .filter_map(item)
-        .collect();
-    (out, recent)
 }
 
 pub fn team_name(blocks: &Blocks) -> Option<String> {
@@ -726,7 +602,8 @@ pub fn current(blocks: &Blocks, slot: u32) -> Option<Current> {
                 .collect()
         })
         .unwrap_or_default();
-    let (inventory, recent_items) = inventory(blocks);
+    let (inventory, recent_items) =
+        inventory(blocks.get(INVENTORY_BLOCK), &CATEGORIES, RECENT_ITEMS, item);
     Some(Current {
         slot,
         team_name: team_name(blocks),
@@ -742,12 +619,18 @@ pub fn current(blocks: &Blocks, slot: u32) -> Option<Current> {
             .filter(|&day| day <= MAX_DAY),
         social_stats: social(blocks),
         confidants: confidants(blocks),
-        party,
-        active_party,
-        persona_stock: stock(blocks),
-        compendium: compendium(blocks),
-        inventory,
-        recent_items,
+        roster: Roster {
+            party,
+            active_party,
+            persona_stock: stock(blocks.get(UNIT_BLOCK), UNIT_PERSONAS, persona),
+            compendium: compendium(
+                blocks.get(COMPENDIUM_BLOCK),
+                tables::PERSONA_ARCANA.rows(),
+                persona_name,
+            ),
+            inventory,
+            recent_items,
+        },
         requests: requests(blocks),
         mementos_paths_unlocked: mementos_paths(blocks),
         books_finished: books_finished(blocks),
@@ -756,4 +639,38 @@ pub fn current(blocks: &Blocks, slot: u32) -> Option<Current> {
         shadows_analyzed: shadows_analyzed(blocks),
         challenge_battles: challenge_battles(blocks),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::games::atlus::test_bytes::put_u16;
+    use crate::games::persona_5_royal::container::{PAYLOAD_VERSION, fixtures::blocks};
+
+    const ENTRY: usize = 16;
+
+    #[test]
+    fn faith_romance_ids_name_kasumi() {
+        let ids: [u16; 3] = [36, 37, 23];
+        let mut entries = vec![0; ENTRY * ids.len()];
+        for (i, id) in ids.iter().enumerate() {
+            put_u16(&mut entries, ENTRY * i + 6, *id);
+            put_u16(&mut entries, ENTRY * i + 8, 10);
+        }
+        let data = blocks(PAYLOAD_VERSION, &[(CONFIDANT_BLOCK, entries)]);
+        let blocks = Blocks::read(&data, PAYLOAD_VERSION).expect("blocks read");
+        let found = confidants(&blocks);
+        let view: Vec<(u32, Option<&str>, Option<&str>, bool)> = found
+            .iter()
+            .map(|c| (c.id, c.name.as_deref(), c.arcana.as_deref(), c.romance))
+            .collect();
+        assert_eq!(
+            view,
+            [
+                (33, Some("Kasumi Yoshizawa"), Some("Faith"), false),
+                (33, Some("Kasumi Yoshizawa"), Some("Faith"), true),
+                (3, Some("Makoto Niijima"), Some("Priestess"), true),
+            ]
+        );
+    }
 }

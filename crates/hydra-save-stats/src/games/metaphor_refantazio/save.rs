@@ -510,7 +510,6 @@ fn quests(block: Option<&[u8]>) -> Vec<Quest> {
 fn records(counters: &[u8], quests: &[Quest]) -> Records {
     let count = |i| counter(Some(counters), i);
     let rank = |i| Some(count(i)).filter(|r| (1..=MAX_ELECTION_RANK).contains(r));
-    let growth = |i: usize| count(COUNTER_GROWTH[i]).min(255);
     Records {
         enemies_defeated: count(COUNTER_ENEMIES),
         weaknesses_exploited: count(COUNTER_WEAKNESSES),
@@ -541,13 +540,7 @@ fn records(counters: &[u8], quests: &[Quest]) -> Records {
         mag_spent_on_gauntlet_runner: count(COUNTER_GAUNTLET_MAG),
         election_rank: rank(COUNTER_ELECTION_RANK),
         previous_election_rank: rank(COUNTER_ELECTION_RANK_PREVIOUS),
-        growth_item_boosts: Stats {
-            strength: growth(0),
-            magic: growth(1),
-            endurance: growth(2),
-            agility: growth(3),
-            luck: growth(4),
-        },
+        growth_item_boosts: Stats::capped(&COUNTER_GROWTH.map(count)),
     }
 }
 
@@ -613,7 +606,7 @@ pub fn current(blocks: &Blocks, slot: u32, demo: bool) -> Option<Current> {
         difficulty: counter_block
             .and_then(|b| u32_le(b, 4 * COUNTER_DIFFICULTY))
             .and_then(|d| DIFFICULTIES.get(d as usize).copied()),
-        new_game_plus_cycle: counter(counter_block, COUNTER_ROUND).min(99),
+        new_game_plus_cycle: counter(counter_block, COUNTER_ROUND).min(MAX_NEW_GAME_PLUS_CYCLE),
         records: counter_block.map(|b| records(b, &quests)),
         milestones: blocks.get(FLAG_TAG).map(milestones),
         quests,

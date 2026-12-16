@@ -139,3 +139,42 @@ impl<'a> Blocks<'a> {
             .and_then(|&(_, start, size)| self.data.get(start..start + size))
     }
 }
+
+#[cfg(test)]
+pub mod fixtures {
+    use super::{BLOCK_END, BLOCK_START, META, OUTER, align16, crc32};
+    use crate::games::atlus::test_bytes::{put, put_u16, put_u32};
+
+    pub fn blocks(version: u32, list: &[(u32, Vec<u8>)]) -> Vec<u8> {
+        let mut data = vec![0; BLOCK_START];
+        put_u32(&mut data, 0, version);
+        for (id, bytes) in list {
+            let at = data.len();
+            put_u32(&mut data, at, *id);
+            put_u32(&mut data, at + 4, bytes.len() as u32);
+            put(&mut data, at + 16, bytes);
+            data.resize(align16(data.len()), 0);
+        }
+        let at = data.len();
+        put_u32(&mut data, at, BLOCK_END);
+        data.resize(align16(data.len()), 0);
+        data
+    }
+
+    pub fn container(header: &[u8], data: &[u8], timestamp: u32) -> Vec<u8> {
+        let header_end = OUTER + META + header.len();
+        let data_start = align16(header_end);
+        let mut raw = b"DATA".to_vec();
+        put_u32(&mut raw, 8, timestamp);
+        put_u16(&mut raw, OUTER, header_end as u16);
+        put_u16(&mut raw, OUTER + 2, header_end as u16);
+        put_u32(&mut raw, OUTER + 4, data.len() as u32);
+        put_u32(&mut raw, OUTER + 8, data.len() as u32);
+        put_u32(&mut raw, OUTER + 16, crc32(data));
+        put(&mut raw, OUTER + META, header);
+        put(&mut raw, data_start, data);
+        let file_crc = crc32(&raw[8..]);
+        put_u32(&mut raw, 4, file_crc);
+        raw
+    }
+}

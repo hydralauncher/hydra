@@ -2,11 +2,10 @@ mod document;
 mod save;
 mod tables;
 
-use std::cmp::Reverse;
-
 use crate::formats::gvas;
 use crate::games::atlus::{
-    Budget, FolderKey, digits, fingerprint, folder_key, mask_ids, strip_prefix_ci, strip_suffix_ci,
+    Budget, Groups, add_slot, digits, fingerprint, finish, folder_key, is_new_set, mask_ids,
+    newest_first, strip_prefix_ci, strip_suffix_ci,
 };
 use crate::{Game, SaveFile};
 use document::*;
@@ -79,61 +78,69 @@ fn current(file: &SaveFile, slot: &Slot, budget: &mut Budget) -> Option<Current>
 }
 
 fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
-    let mut folders: Vec<(FolderKey, Vec<(u32, usize)>)> = Vec::new();
+    let mut groups: Groups<u32, usize> = Vec::new();
     for (index, file) in files.iter().enumerate().take(MAX_FILES) {
-        let Some(number) = slot_number(file) else {
-            continue;
-        };
-        let key = folder_key(file);
-        let at = match folders.iter().position(|(k, _)| *k == key) {
-            Some(at) => at,
-            None if folders.len() < MAX_SAVE_SETS => {
-                folders.push((key, Vec::new()));
-                folders.len() - 1
-            }
-            None => continue,
-        };
-        let slots = &mut folders[at].1;
-        if slots.len() < MAX_SLOTS && !slots.iter().any(|(n, _)| *n == number) {
-            slots.push((number, index));
+        if let Some(number) = slot_number(file) {
+            let key = folder_key(file, file.parent_dir());
+            add_slot(&mut groups, key, number, index);
         }
     }
 
     let mut budget = Budget(MAX_SNAPSHOT_BYTES);
     let mut seen: Vec<u64> = Vec::new();
-    let mut sets: Vec<(SaveSet, i64)> = Vec::new();
-    for (_, mut slots) in folders {
+    let mut sets = Vec::new();
+    for (_, mut slots) in groups {
         slots.sort_by_key(|(n, _)| *n);
         let read: Vec<ReadSlot> = slots
             .iter()
             .filter_map(|&(n, i)| read_slot(&files[i], i, n, &mut budget))
             .collect();
-        if read.is_empty() {
+        let prints: Vec<u64> = read.iter().map(|s| s.print).collect();
+        if read.is_empty() || !is_new_set(&mut seen, &prints) {
             continue;
         }
-        if read.iter().all(|s| seen.contains(&s.print)) {
-            continue;
-        }
-        seen.extend(read.iter().map(|s| s.print));
-        let mut order: Vec<usize> = (0..read.len()).collect();
-        order.sort_by_key(|&i| Reverse((read[i].slot.saved_at_ms, read[i].play_ticks)));
+        let order = newest_first(read.len(), |i| {
+            (read[i].slot.saved_at_ms, read[i].play_ticks)
+        });
         let newest = read[order[0]].slot.saved_at_ms.unwrap_or(0);
         let current = order
             .iter()
             .take(MAX_CURRENT_TRIES)
             .find_map(|&i| current(&files[read[i].file], &read[i].slot, &mut budget));
-        let set = SaveSet {
-            current,
-            slots: read.into_iter().map(|s| s.slot).collect(),
-        };
-        sets.push((set, newest));
+        let slots = read.into_iter().map(|s| s.slot).collect();
+        sets.push(SaveSet::ranked(current, slots, newest));
     }
-    sets.sort_by_key(|(set, newest)| (Reverse(set.slots.len()), Reverse(*newest)));
-    let document = Document {
-        save_sets: sets.into_iter().map(|(set, _)| set).collect(),
-    };
-    if document.save_sets.is_empty() {
-        return None;
+    finish(sets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::games::atlus::test_bytes::assert_cuts_never_parse;
+
+    const RAW_PATH: &str = "<winAppData>/../Local/Persona3Reload/Saved/SaveGames/<storeUserId>";
+
+    fn file(path: &str, bytes: &[u8]) -> SaveFile {
+        SaveFile::from_bytes(RAW_PATH, path, bytes.to_vec())
     }
-    serde_json::to_value(document).ok()
+
+    #[test]
+    fn recognises_slot_files() {
+        let number = |path: &str| slot_number(&file(path, &[]));
+        assert_eq!(number("SaveData0001.sav"), Some(1));
+        assert_eq!(number("SaveData0123.sav"), Some(123));
+        assert_eq!(number("SaveData.sav"), None);
+        assert_eq!(number("SaveData0001.sav.bak"), None);
+        assert_eq!(number("SystemData.sav"), None);
+    }
+
+    #[test]
+    fn broken_or_truncated_saves_are_rejected() {
+        let mut full = b"GVAS".to_vec();
+        full.resize(256, 0);
+        assert!(parse(&[file("SaveData0001.sav", &full)]).is_none());
+        assert_cuts_never_parse(&full, full.len(), |bytes| {
+            parse(&[file("SaveData0001.sav", bytes)]).is_some()
+        });
+    }
 }

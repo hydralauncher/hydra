@@ -1,19 +1,20 @@
 use serde::Serialize;
 
-pub const MAX_SAVE_SETS: usize = 16;
-pub const MAX_SLOTS: usize = 128;
-pub const MAX_SLOT_NUMBER: u32 = 9999;
+pub use crate::games::atlus::document::*;
+
 #[cfg(feature = "schemas")]
-pub const MAX_PATH_LEN: usize = 260;
-pub const MAX_TEXT: usize = 64;
-pub const MAX_PLAY_TIME_SECONDS: u64 = 36_000_000;
+pub type Document = crate::games::atlus::document::Document<SaveSet>;
+pub type SaveSet = crate::games::atlus::document::SaveSet<Current, Slot>;
+pub type CategoryTotal = crate::games::atlus::document::CategoryTotal<ItemCategory>;
+pub type Inventory = crate::games::atlus::document::Inventory<ItemCategory, OwnedItem>;
+
+pub const MAX_SLOT_NUMBER: u32 = 9999;
 pub const MAX_DAY: u32 = 4096;
 pub const MAX_LEVEL: u32 = 99;
 pub const MAX_MONEY: u32 = 99_999_999;
 pub const MAX_EXPERIENCE: u32 = 999_999_999;
 pub const MAX_HP: u32 = 9_999;
-#[cfg(feature = "schemas")]
-pub const MAX_STAT: u32 = 255;
+pub const MAX_NEW_GAME_PLUS_CYCLE: u32 = 99;
 #[cfg(feature = "schemas")]
 pub const MAX_VIRTUE_POINTS: u32 = 65_535;
 #[cfg(feature = "schemas")]
@@ -24,7 +25,6 @@ pub const MAX_ARCHETYPE_RANK: u32 = 99;
 #[cfg(feature = "schemas")]
 pub const MAX_FOLLOWERS: usize = 14;
 pub const MAX_FOLLOWER_RANK: u32 = 8;
-pub const MAX_ITEMS: usize = 2048;
 #[cfg(feature = "schemas")]
 pub const MAX_ITEM_COUNT: u32 = 255;
 pub const MAX_QUESTS: usize = 135;
@@ -33,24 +33,6 @@ pub const MAX_COUNT: u32 = 99_999_999;
 pub const MAX_ELECTION_RANK: u32 = 99_998;
 #[cfg(feature = "schemas")]
 pub const MAX_MILESTONES: u32 = 64;
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct Document {
-    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_SAVE_SETS)))]
-    pub save_sets: Vec<SaveSet>,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct SaveSet {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub current: Option<Current>,
-    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_SLOTS)))]
-    pub slots: Vec<Slot>,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
@@ -127,7 +109,7 @@ pub struct Current {
     pub inventory: Inventory,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub difficulty: Option<Difficulty>,
-    #[cfg_attr(feature = "schemas", schemars(range(max = 99)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_NEW_GAME_PLUS_CYCLE)))]
     pub new_game_plus_cycle: u32,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_QUESTS)))]
     pub quests: Vec<Quest>,
@@ -317,22 +299,6 @@ pub enum PartyMember {
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct Stats {
-    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_STAT)))]
-    pub strength: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_STAT)))]
-    pub magic: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_STAT)))]
-    pub endurance: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_STAT)))]
-    pub agility: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_STAT)))]
-    pub luck: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
 pub struct Archetype {
     #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
     pub id: u32,
@@ -341,17 +307,6 @@ pub struct Archetype {
     pub name: Option<String>,
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ARCHETYPE_RANK)))]
     pub rank: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct Named {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 65535)))]
-    pub id: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
-    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -421,25 +376,4 @@ pub struct OwnedItem {
     pub name: String,
     #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_ITEM_COUNT)))]
     pub count: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct CategoryTotal {
-    pub category: ItemCategory,
-    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ITEMS)))]
-    pub distinct: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = 1_000_000)))]
-    pub total: u32,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct Inventory {
-    #[cfg_attr(feature = "schemas", schemars(length(max = 11)))]
-    pub categories: Vec<CategoryTotal>,
-    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ITEMS)))]
-    pub items: Vec<OwnedItem>,
 }

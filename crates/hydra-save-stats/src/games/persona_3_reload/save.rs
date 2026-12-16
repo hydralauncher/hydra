@@ -2,7 +2,7 @@ use super::document::*;
 use super::tables;
 use crate::bytes::{u16_le, u32_le};
 use crate::formats::gvas::{self, Property, Value};
-use crate::games::atlus::{lookup, lookup_u8, threshold_rank};
+use crate::games::atlus::{lookup, lookup_u8, persona};
 
 const KEY: &[u8] = b"ae5zeitaix1joowooNgie3fahP5Ohph";
 const AREA_PROPERTY: &str = "SaveDataArea";
@@ -39,12 +39,9 @@ const UNIT_SP_BONUS: usize = 0x29c;
 const UNIT_SPECIAL_SKILLS: usize = 0x29e;
 const SPECIAL_SKILL_SLOTS: usize = 10;
 const TRAIT_FIRST_ID: u16 = 900;
-const PERSONA_STATS: usize = 0x1c;
-const PERSONA_BONUS_STATS: [usize; 2] = [0x21, 0x26];
-const STAT_COUNT: usize = 5;
-const STAT_CAP: u32 = 99;
-const PERSONA_SIZE: usize = 0x30;
-const PERSONA_VALID: u16 = 1;
+const PERSONA_LEVEL: usize = 4;
+const AIGIS_UNIT_OFFSET: u32 = 11;
+const PERSONA_EXPERIENCE: usize = 8;
 const RECENT_ITEMS: usize = 0x1d00;
 const SOCIAL_LINK_FIRST_WORD: usize = 2;
 const REQUEST_SLOTS: usize = 128;
@@ -63,7 +60,11 @@ const MEMBERS: [(u16, u32, PartyMember); 12] = [
     (9, UNIT_BLOCK + 8, PartyMember::Koromaru),
     (10, UNIT_BLOCK + 9, PartyMember::Shinjiro),
     (11, UNIT_BLOCK + 10, PartyMember::Metis),
-    (12, UNIT_BLOCK + 11, PartyMember::AigisEpisode),
+    (
+        12,
+        UNIT_BLOCK + AIGIS_UNIT_OFFSET,
+        PartyMember::AigisEpisode,
+    ),
 ];
 const LEADERS: [u16; 2] = [1, 12];
 const NOT_IN_EPISODE: [u16; 3] = [1, 7, 10];
@@ -288,6 +289,12 @@ pub fn header(save: &gvas::SaveGame) -> Option<Header> {
     })
 }
 
+fn word(value: i64) -> Option<u32> {
+    u32::try_from(value)
+        .ok()
+        .or_else(|| i32::try_from(value).ok().map(i32::cast_unsigned))
+}
+
 pub fn words(save: &gvas::SaveGame) -> Option<Vec<u32>> {
     let mut words = Vec::new();
     for property in &save.properties {
@@ -298,7 +305,7 @@ pub fn words(save: &gvas::SaveGame) -> Option<Vec<u32>> {
         if index >= MAX_WORDS {
             continue;
         }
-        let Some(value) = property.value.as_i64().and_then(|v| u32::try_from(v).ok()) else {
+        let Some(value) = property.value.as_i64().and_then(word) else {
             continue;
         };
         if index >= words.len() {
@@ -352,107 +359,54 @@ impl Blocks {
 }
 
 struct Tables {
-    personas: &'static [(u16, &'static str)],
-    arcana: &'static [(u16, u8)],
-    arcana_names: &'static [&'static str],
-    items: &'static [(u16, &'static str)],
+    item_overrides: &'static [(u16, &'static str)],
 }
 
 fn tables_for(story: Story) -> Tables {
-    match story {
-        Story::Main => Tables {
-            personas: tables::PERSONAS,
-            arcana: tables::PERSONA_ARCANA,
-            arcana_names: tables::ARCANA_NAMES,
-            items: tables::ITEMS,
+    Tables {
+        item_overrides: match story {
+            Story::Main => &[],
+            Story::EpisodeAigis => tables::ITEMS_ASTREA.rows(),
         },
-        Story::EpisodeAigis => Tables {
-            personas: tables::PERSONAS_ASTREA,
-            arcana: tables::PERSONA_ARCANA_ASTREA,
-            arcana_names: tables::ARCANA_NAMES_ASTREA,
-            items: tables::ITEMS_ASTREA,
-        },
-    }
-}
-
-fn named(table: &[(u16, &str)], id: u16) -> Named {
-    Named {
-        id: u32::from(id),
-        name: lookup(table, id).map(str::to_owned),
     }
 }
 
 fn item(t: &Tables, id: u16) -> Option<Item> {
-    if id == 0 {
-        return None;
-    }
-    let (category, _, size) = CATEGORIES.get(usize::from(id >> 12))?;
-    if usize::from(id & 0xfff) >= *size {
-        return None;
-    }
-    let name = lookup(t.items, id);
+    let (category, id) = category_item(&CATEGORIES, id)?;
+    let name = lookup(t.item_overrides, id).or_else(|| lookup(tables::ITEMS.rows(), id));
     if name == Some(EMPTY_EQUIPMENT) {
         return None;
     }
     Some(Item {
         id: u32::from(id),
-        category: *category,
+        category,
         name: name.map(str::to_owned),
     })
 }
 
-fn persona(t: &Tables, entry: &[u8]) -> Option<Persona> {
-    let flags = u16_le(entry, 0)?;
-    let id = u16_le(entry, 2)?;
-    if flags & PERSONA_VALID == 0 || id == 0 {
-        return None;
-    }
-    let skills = (0..MAX_SKILLS)
-        .filter_map(|i| u16_le(entry, 0x0c + 2 * i))
-        .filter(|&skill| skill != 0)
-        .map(|skill| named(tables::SKILLS, skill))
-        .collect();
-    let base: Vec<u32> = (0..STAT_COUNT)
-        .map(|i| entry.get(PERSONA_STATS + i).copied().map(u32::from))
-        .collect::<Option<_>>()?;
-    let bonus: Vec<u32> = (0..STAT_COUNT)
-        .map(|i| {
-            PERSONA_BONUS_STATS
-                .iter()
-                .map(|at| entry.get(at + i).copied().map(u32::from))
-                .sum::<Option<u32>>()
-        })
-        .collect::<Option<_>>()?;
-    let stats_of = |values: &[u32]| PersonaStats {
-        strength: values[0].min(MAX_STAT),
-        magic: values[1].min(MAX_STAT),
-        endurance: values[2].min(MAX_STAT),
-        agility: values[3].min(MAX_STAT),
-        luck: values[4].min(MAX_STAT),
-    };
-    let total: Vec<u32> = base
-        .iter()
-        .zip(&bonus)
-        .map(|(a, b)| (a + b).min(STAT_CAP))
-        .collect();
+fn persona(entry: &[u8]) -> Option<Persona> {
+    let core = persona_entry(entry, tables::SKILLS.rows())?;
+    let id = core.id;
     let party = PARTY_PERSONAS.iter().find(|(p, _, _)| *p == id);
     Some(Persona {
         id: u32::from(id),
         name: party
             .map(|(_, name, _)| *name)
-            .or_else(|| lookup(t.personas, id))
+            .or_else(|| lookup(tables::PERSONAS.rows(), id))
             .map(str::to_owned),
         arcana: party
             .map(|(_, _, arcana)| *arcana)
             .or_else(|| {
-                lookup_u8(t.arcana, id).and_then(|i| t.arcana_names.get(usize::from(i)).copied())
+                lookup_u8(tables::PERSONA_ARCANA.rows(), id)
+                    .and_then(|i| tables::ARCANA_NAMES.rows().get(usize::from(i)).copied())
             })
             .map(str::to_owned),
-        level: u32::from(*entry.get(4)?).min(MAX_LEVEL),
-        experience: u32_le(entry, 8)?.min(MAX_EXPERIENCE),
-        skills,
-        stats: stats_of(&total),
-        stat_boosts: bonus.iter().any(|&v| v > 0).then(|| stats_of(&bonus)),
+        level: u32::from(*entry.get(PERSONA_LEVEL)?).min(MAX_LEVEL),
+        experience: u32_le(entry, PERSONA_EXPERIENCE)?.min(MAX_EXPERIENCE),
+        trait_: None,
+        skills: core.skills,
+        stats: core.stats,
+        stat_boosts: core.stat_boosts,
     })
 }
 
@@ -461,7 +415,7 @@ fn member(t: &Tables, blocks: &Blocks, id: u16, block: u32, who: PartyMember) ->
     if u16_le(unit, UNIT_ID)? != id {
         return None;
     }
-    let first = persona(t, unit.get(UNIT_PERSONAS..UNIT_PERSONAS + PERSONA_SIZE)?);
+    let first = persona(unit.get(UNIT_PERSONAS..UNIT_PERSONAS + PERSONA_SIZE)?);
     let leader = LEADERS.contains(&id);
     if !leader && first.is_none() {
         return None;
@@ -488,21 +442,23 @@ fn member(t: &Tables, blocks: &Blocks, id: u16, block: u32, who: PartyMember) ->
     };
     Some(Member {
         member: who,
-        level: level.min(MAX_LEVEL),
-        experience: experience.min(MAX_EXPERIENCE),
-        hp: u32_le(unit, UNIT_HP)?.min(MAX_HP),
-        sp: u32_le(unit, UNIT_SP)?.min(MAX_HP),
+        vitals: Vitals::capped(
+            level,
+            experience,
+            u32_le(unit, UNIT_HP)?,
+            u32_le(unit, UNIT_SP)?,
+        ),
         hp_bonus: bonus(UNIT_HP_BONUS),
         sp_bonus: bonus(UNIT_SP_BONUS),
         theurgies: special
             .iter()
             .filter(|&&skill| skill < TRAIT_FIRST_ID)
-            .map(|&skill| named(tables::SKILLS, skill))
+            .map(|&skill| Named::from_table(tables::SKILLS.rows(), skill))
             .collect(),
         traits: special
             .iter()
             .filter(|&&skill| skill >= TRAIT_FIRST_ID)
-            .map(|&skill| named(tables::SKILLS, skill))
+            .map(|&skill| Named::from_table(tables::SKILLS.rows(), skill))
             .collect(),
         persona: first,
         equipment: Equipment {
@@ -515,40 +471,12 @@ fn member(t: &Tables, blocks: &Blocks, id: u16, block: u32, who: PartyMember) ->
     })
 }
 
-fn stock(t: &Tables, blocks: &Blocks, story: Story) -> Vec<Persona> {
+fn stock(blocks: &Blocks, story: Story) -> Vec<Persona> {
     let block = match story {
         Story::Main => UNIT_BLOCK,
-        Story::EpisodeAigis => UNIT_BLOCK + 11,
+        Story::EpisodeAigis => UNIT_BLOCK + AIGIS_UNIT_OFFSET,
     };
-    let Some(unit) = blocks.get(block) else {
-        return Vec::new();
-    };
-    (0..MAX_PERSONA_SLOTS)
-        .filter_map(|slot| {
-            let at = UNIT_PERSONAS + slot * PERSONA_SIZE;
-            unit.get(at..at + PERSONA_SIZE).and_then(|e| persona(t, e))
-        })
-        .collect()
-}
-
-fn compendium(t: &Tables, blocks: &Blocks) -> Compendium {
-    let mut personas = Vec::new();
-    if let Some(block) = blocks.get(COMPENDIUM_BLOCK) {
-        for id in 1..(block.len() / PERSONA_SIZE).min(MAX_COMPENDIUM) {
-            let entry = &block[id * PERSONA_SIZE..(id + 1) * PERSONA_SIZE];
-            let flags = u16_le(entry, 0).unwrap_or(0);
-            if flags & PERSONA_VALID != 0
-                && u16_le(entry, 2) == Some(id as u16)
-                && lookup_u8(t.arcana, id as u16).is_some()
-            {
-                personas.push(named(t.personas, id as u16));
-            }
-        }
-    }
-    Compendium {
-        registered: personas.len() as u32,
-        personas,
-    }
+    persona::stock(blocks.get(block), UNIT_PERSONAS, persona)
 }
 
 fn social_stats(blocks: &Blocks) -> Vec<SocialStat> {
@@ -558,15 +486,8 @@ fn social_stats(blocks: &Blocks) -> Vec<SocialStat> {
     SOCIAL
         .iter()
         .filter_map(|(stat, word, thresholds, titles)| {
-            let points = u32_le(block, 4 * word)?.min(MAX_SOCIAL_POINTS);
-            let rank = threshold_rank(points, thresholds);
-            Some(SocialStat {
-                stat: *stat,
-                points,
-                rank,
-                title: titles[usize::from(rank) - 1].to_owned(),
-                next_rank_at: thresholds.get(usize::from(rank)).copied(),
-            })
+            let points = u32_le(block, 4 * word)?;
+            Some(social_stat(*stat, points, thresholds, titles))
         })
         .collect()
 }
@@ -589,43 +510,6 @@ fn social_links(blocks: &Blocks) -> Vec<SocialLink> {
         .collect()
 }
 
-fn inventory(t: &Tables, blocks: &Blocks) -> (Inventory, Vec<Item>) {
-    let Some(block) = blocks.get(ITEM_BLOCK) else {
-        return (Inventory::default(), Vec::new());
-    };
-    let mut out = Inventory::default();
-    for (index, (category, offset, size)) in CATEGORIES.iter().enumerate() {
-        let mut total = CategoryTotal {
-            category: *category,
-            distinct: 0,
-            total: 0,
-        };
-        for local in 0..*size {
-            let count = block.get(offset + local).copied().unwrap_or(0);
-            if count == 0 {
-                continue;
-            }
-            let id = ((index as u16) << 12) | local as u16;
-            total.distinct += 1;
-            total.total += u32::from(count);
-            if out.items.len() < MAX_ITEMS
-                && let Some(item) = item(t, id)
-            {
-                out.items.push(OwnedItem {
-                    item,
-                    count: u32::from(count),
-                });
-            }
-        }
-        out.categories.push(total);
-    }
-    let recent = (0..MAX_RECENT_ITEMS)
-        .filter_map(|i| u16_le(block, RECENT_ITEMS + 4 * i))
-        .filter_map(|id| item(t, id))
-        .collect();
-    (out, recent)
-}
-
 fn requests(blocks: &Blocks) -> Option<Requests> {
     let block = blocks.get(REQUEST_BLOCK)?;
     let word = match blocks.version(REQUEST_BLOCK)? {
@@ -636,6 +520,7 @@ fn requests(blocks: &Blocks) -> Option<Requests> {
     let statuses = block.get(4 * word..4 * word + REQUEST_SLOTS)?;
     let known = |slot: usize| {
         tables::REQUESTS
+            .rows()
             .iter()
             .find(|(s, _, _)| usize::from(*s) == slot)
     };
@@ -645,7 +530,7 @@ fn requests(blocks: &Blocks) -> Option<Requests> {
         }
     }
     let mut started = Vec::new();
-    for &(slot, number, title) in tables::REQUESTS {
+    for &(slot, number, title) in tables::REQUESTS.rows() {
         let status = match statuses.get(usize::from(slot)) {
             Some(1) => RequestStatus::InProgress,
             Some(3) => RequestStatus::Completed,
@@ -660,7 +545,7 @@ fn requests(blocks: &Blocks) -> Option<Requests> {
     started.sort_by_key(|r| r.number);
     let count = |s: RequestStatus| started.iter().filter(|r| r.status == s).count() as u32;
     Some(Requests {
-        total: tables::REQUESTS.len() as u32,
+        total: tables::REQUESTS.rows().len() as u32,
         completed: count(RequestStatus::Completed),
         in_progress: count(RequestStatus::InProgress),
         started,
@@ -689,7 +574,10 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
                 .collect()
         })
         .unwrap_or_default();
-    let (inventory, recent_items) = inventory(&t, blocks);
+    let (inventory, recent_items) =
+        inventory(blocks.get(ITEM_BLOCK), &CATEGORIES, RECENT_ITEMS, |id| {
+            item(&t, id)
+        });
     Some(Current {
         slot,
         story,
@@ -712,12 +600,18 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
         } else {
             Vec::new()
         },
-        party,
-        active_party,
-        persona_stock: stock(&t, blocks, story),
-        compendium: compendium(&t, blocks),
-        inventory,
-        recent_items,
+        roster: Roster {
+            party,
+            active_party,
+            persona_stock: stock(blocks, story),
+            compendium: compendium(
+                blocks.get(COMPENDIUM_BLOCK),
+                tables::PERSONA_ARCANA.rows(),
+                |id| Named::from_table(tables::PERSONAS.rows(), id).name,
+            ),
+            inventory,
+            recent_items,
+        },
         requests: main.then(|| requests(blocks)).flatten(),
         job_earnings: main
             .then(|| blocks.get(COUNTER_BLOCK))
@@ -725,4 +619,152 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
             .and_then(|block| u32_le(block, 4 * JOB_EARNINGS_COUNTER))
             .map(|yen| yen.min(MAX_MONEY)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats::gvas::{EngineVersion, SaveGame, TypeName};
+    use crate::games::atlus::test_bytes::{put_u16, put_u32};
+
+    const MAIN_CLASS: &str = "/Script/xrd777.UMyMainSaveGame";
+    const EPISODE_CLASS: &str = "/Script/xrd777.AstreaSaveGame";
+    const UNIT_BYTES: usize = 0x2c0;
+    const ASTREA_BOW: u16 = 49;
+
+    fn int(name: &str, index: u32, value: i64) -> Property {
+        Property {
+            name: name.to_owned(),
+            array_index: index,
+            type_name: TypeName {
+                name: "IntProperty".to_owned(),
+                params: Vec::new(),
+            },
+            value: Value::Int(value),
+        }
+    }
+
+    fn save_game(class: &str, properties: Vec<Property>) -> SaveGame {
+        SaveGame {
+            header: gvas::Header {
+                save_game_version: 2,
+                ue4_version: 522,
+                ue5_version: None,
+                engine: EngineVersion {
+                    major: 4,
+                    minor: 27,
+                    patch: 2,
+                    changelist: 0,
+                    branch: String::new(),
+                },
+                custom_versions: Vec::new(),
+                save_class: class.to_owned(),
+            },
+            properties,
+            unknown_values: 0,
+            trailing_bytes: 0,
+            complete: true,
+        }
+    }
+
+    fn header_of(class: &str) -> Header {
+        let mut fields = vec![
+            int("PlayerLevel", 0, 45),
+            int("Month", 0, 4),
+            int("Day", 0, 7),
+        ];
+        fields.extend(
+            b"Makoto"
+                .iter()
+                .zip(0..)
+                .map(|(&b, i)| int("FirstName", i, i64::from(b))),
+        );
+        let header = Property {
+            name: HEADER_PROPERTY.to_owned(),
+            array_index: 0,
+            type_name: TypeName {
+                name: "StructProperty".to_owned(),
+                params: Vec::new(),
+            },
+            value: Value::Struct(fields),
+        };
+        super::header(&save_game(class, vec![header])).expect("header reads")
+    }
+
+    #[test]
+    fn header_tells_the_two_stories_apart() {
+        let main = header_of(MAIN_CLASS);
+        assert_eq!(main.story, Story::Main);
+        assert_eq!(main.level, 45);
+        assert_eq!(main.first_name.as_deref(), Some("Makoto"));
+        assert_eq!(main.date.map(|d| (d.month, d.day)), Some((4, 7)));
+        assert_eq!(header_of(EPISODE_CLASS).story, Story::EpisodeAigis);
+    }
+
+    #[test]
+    fn words_keep_negative_ints_as_bits() {
+        let area = vec![
+            int(AREA_PROPERTY, 0, 5),
+            int(AREA_PROPERTY, 1, -1),
+            int(AREA_PROPERTY, 2, i64::from(i32::MIN)),
+        ];
+        let words = words(&save_game(MAIN_CLASS, area)).expect("words read");
+        assert_eq!(words, [5, 0xffff_ffff, 0x8000_0000]);
+    }
+
+    fn area(list: &[(u32, Vec<u8>)]) -> Vec<u32> {
+        let mut words = vec![0];
+        for (id, bytes) in list {
+            words.extend([*id, 0, bytes.len() as u32]);
+            words.extend(
+                bytes
+                    .chunks(4)
+                    .map(|chunk| chunk.iter().rev().fold(0, |w, &b| (w << 8) | u32::from(b))),
+            );
+        }
+        words.push(TERMINATOR);
+        words
+    }
+
+    #[test]
+    fn current_reads_money_and_the_protagonist() {
+        let mut unit = vec![0; UNIT_BYTES];
+        put_u16(&mut unit, UNIT_ID, 1);
+        put_u16(&mut unit, UNIT_LEVEL, 33);
+        put_u32(&mut unit, UNIT_HP, 250);
+        let words = area(&[
+            (MONEY_BLOCK, 98_765u32.to_le_bytes().to_vec()),
+            (UNIT_BLOCK, unit),
+        ]);
+        let blocks = Blocks::read(&words).expect("blocks read");
+        let current = current(&blocks, 1, Story::Main).expect("current reads");
+        assert_eq!(current.money, 98_765);
+        let protagonist = &current.roster.party[0];
+        assert_eq!(protagonist.member, PartyMember::Protagonist);
+        assert_eq!(protagonist.vitals.level, 33);
+        assert_eq!(protagonist.vitals.hp, 250);
+    }
+
+    #[test]
+    fn episode_aigis_renames_its_items() {
+        let name = |story| item(&tables_for(story), ASTREA_BOW).and_then(|i| i.name);
+        assert_eq!(name(Story::Main).as_deref(), Some("Heavenly Windbow"));
+        assert_eq!(
+            name(Story::EpisodeAigis).as_deref(),
+            Some("Longbow of Sorrow")
+        );
+    }
+
+    #[test]
+    fn decrypt_restores_the_gvas_magic() {
+        let plain = b"GVAS\x02\x00\x00\x00".to_vec();
+        let swap = |b: u8| ((b >> 4) & 3) | ((b & 3) << 4) | (b & 0xcc);
+        let mut sealed: Vec<u8> = plain
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| swap(b) ^ KEY[i % KEY.len()])
+            .collect();
+        decrypt(&mut sealed);
+        assert_eq!(sealed, plain);
+    }
 }
