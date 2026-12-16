@@ -106,7 +106,7 @@ pub(crate) fn run(action: Action, cx: &mut gpui::App) {
                 });
         }
         Action::Quit => {
-            super::main_window::quit(cx);
+            super::main_window::quit(cx, "tray menu");
         }
     }
 }

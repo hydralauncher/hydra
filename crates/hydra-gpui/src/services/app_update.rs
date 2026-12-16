@@ -628,7 +628,7 @@ pub fn restart(cx: &mut App) {
         return;
     }
     RESTART.store(true, Ordering::SeqCst);
-    super::main_window::quit(cx);
+    super::main_window::quit(cx, "restart to update");
 }
 
 /// How often a Hydra in the tray with an update waiting looks for a quiet

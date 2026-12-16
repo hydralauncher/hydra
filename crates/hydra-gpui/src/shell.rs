@@ -518,7 +518,7 @@ impl Shell {
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs_f32(seconds))
                     .await;
-                let _ = cx.update(|cx| crate::services::quit::request(cx, true));
+                let _ = cx.update(|cx| crate::services::quit::request(cx, true, "--quit-after"));
             })
             .detach();
         }

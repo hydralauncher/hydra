@@ -122,10 +122,16 @@ pub fn start_path() -> String {
 /// tray. Returns whether the window should close.
 pub fn on_close(window: &mut Window, cx: &mut App) -> bool {
     save(window);
-    let quit = prefs::flag(&prefs::get(), "preferQuitInsteadOfHiding") || !super::tray::available();
-    if quit {
+    let reason = if prefs::flag(&prefs::get(), "preferQuitInsteadOfHiding") {
+        Some("window closed (preferQuitInsteadOfHiding)")
+    } else if !super::tray::available() {
+        Some("window closed (no tray)")
+    } else {
+        None
+    };
+    if let Some(reason) = reason {
         // the window stays until the quit is confirmed (Epic may keep it open)
-        super::quit::request(cx, false);
+        super::quit::request(cx, false, reason);
         return false;
     }
     // the Hydra Cloud page's popup goes with the window
@@ -139,10 +145,10 @@ pub fn on_close(window: &mut Window, cx: &mut App) -> bool {
     false
 }
 
-/// Quit from the tray: the main window saves its bounds first.
-pub fn quit(cx: &mut App) {
+/// Quit from the tray or into an update: the main window saves its bounds first.
+pub fn quit(cx: &mut App, reason: &'static str) {
     if let Some(window) = crate::shell::main_window(cx) {
         let _ = window.update(cx, |_, window, _| save(window));
     }
-    super::quit::request(cx, false);
+    super::quit::request(cx, false, reason);
 }

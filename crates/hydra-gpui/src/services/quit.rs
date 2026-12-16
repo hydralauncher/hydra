@@ -11,7 +11,7 @@
 //! [`will_quit`] right before `process::exit`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 use std::time::Duration;
 
 use gpui::App;
@@ -56,6 +56,8 @@ fn settle_within(label: &str, timeout: Duration, step: impl FnOnce() + Send + 's
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
 static EXITING: AtomicBool = AtomicBool::new(false);
+
+static REASON: OnceLock<&str> = OnceLock::new();
 
 pub fn mark_exiting() {
     EXITING.store(true, Ordering::SeqCst);
@@ -135,8 +137,8 @@ fn shutdown_epic() -> Result<(), String> {
 /// confirmed stopped, the app stays open with an error box, and quitting
 /// again tries again. `force` (the
 /// `--quit-after` test switch) quits anyway.
-pub fn request(_cx: &mut App, force: bool) {
-    start(force, None);
+pub fn request(_cx: &mut App, force: bool, reason: &'static str) {
+    start(force, None, reason);
 }
 
 /// A quit nobody asked for (the update's restart while Hydra waits in the
@@ -158,11 +160,11 @@ pub fn request_quietly(_cx: &mut App, quiet: Quiet) -> bool {
     if CLOSING.load(Ordering::SeqCst) {
         return false;
     }
-    start(false, Some(quiet));
+    start(false, Some(quiet), "update restart from the tray");
     true
 }
 
-fn start(force: bool, quiet: Option<Quiet>) {
+fn start(force: bool, quiet: Option<Quiet>, reason: &'static str) {
     if CLOSING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -180,11 +182,13 @@ fn start(force: bool, quiet: Option<Quiet>) {
                     return;
                 }
                 super::epic_managed::mark_shut_down();
+                let _ = REASON.set(reason);
                 cx.quit();
             }
             Err(error) if force => {
                 log::error!("Epic operation shutdown failed ({error}); quitting anyway");
                 super::epic_managed::mark_shut_down();
+                let _ = REASON.set(reason);
                 cx.quit();
             }
             Err(error) => {
@@ -272,7 +276,10 @@ pub fn before_quit() {
 
 /// Right before the process exits.
 pub fn will_quit() {
-    log::info!("Application will quit");
+    let reason = REASON
+        .get()
+        .unwrap_or(&"not requested (session ended or last window closed)");
+    log::info!("Application will quit: {reason}");
     // stop the screenshot hotkey, give its telemetry 2s to flush
     crate::screenshots::shutdown();
 }
