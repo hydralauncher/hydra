@@ -57,6 +57,7 @@ fn sublevel_prefix(sublevel: &str) -> String {
 }
 
 const BACKUP_PREFIX: &str = "damaged-";
+const BACKUP_MAX_AGE_MILLIS: u128 = 30 * 24 * 60 * 60 * 1000;
 const COMPACTION_FLOOR: u64 = 16 * 1024 * 1024;
 
 fn dir_size(path: &Path) -> u64 {
@@ -106,18 +107,37 @@ fn options() -> Options {
     }
 }
 
-fn remove_backups(path: &Path, keep: Option<&Path>) -> std::io::Result<()> {
+fn now_millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis())
+}
+
+fn remove_backups(path: &Path, should_remove: impl Fn(&str) -> bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(path)? {
         let entry = entry?;
-        let is_backup = entry
+        if entry
             .file_name()
             .to_string_lossy()
-            .starts_with(BACKUP_PREFIX);
-        if is_backup && keep != Some(entry.path().as_path()) {
+            .strip_prefix(BACKUP_PREFIX)
+            .is_some_and(&should_remove)
+        {
             std::fs::remove_dir_all(entry.path())?;
         }
     }
     Ok(())
+}
+
+fn remove_expired_backups(path: &Path) {
+    let now = now_millis();
+    let expired = |created: &str| {
+        created
+            .parse::<u128>()
+            .is_ok_and(|created| now.saturating_sub(created) > BACKUP_MAX_AGE_MILLIS)
+    };
+    if let Err(error) = remove_backups(path, expired) {
+        log::warn!("hydra-db: could not remove an expired backup: {error}");
+    }
 }
 
 fn sync_backup(backup: &Path) -> std::io::Result<()> {
@@ -135,10 +155,8 @@ fn sync_backup(backup: &Path) -> std::io::Result<()> {
 }
 
 fn repair(path: &Path) -> Result<()> {
-    let millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis());
-    let backup = path.join(format!("{BACKUP_PREFIX}{millis}"));
+    let created = now_millis().to_string();
+    let backup = path.join(format!("{BACKUP_PREFIX}{created}"));
     let repaired = local_storage::copy_dir_without_lock(path, &backup)
         .and_then(|()| {
             sync_backup(&backup).map_err(|e| Error(format!("{}: {e}", backup.display())))
@@ -148,7 +166,7 @@ fn repair(path: &Path) -> Result<()> {
         let _ = std::fs::remove_dir_all(&backup);
     }
     repaired?;
-    if let Err(error) = remove_backups(path, Some(&backup)) {
+    if let Err(error) = remove_backups(path, |other| other != created) {
         log::warn!("hydra-db: could not remove an older backup: {error}");
     }
     log::warn!(
@@ -178,6 +196,7 @@ impl Db {
             }
             result => result?,
         };
+        remove_expired_backups(&path);
         compact_if_bloated(&mut db, &path);
         Ok(Db {
             inner: Mutex::new(db),
@@ -190,7 +209,7 @@ impl Db {
     }
 
     pub fn remove_backups(&self) -> std::io::Result<()> {
-        remove_backups(&self.path, None)
+        remove_backups(&self.path, |_| true)
     }
 
     fn get_raw(&self, key: &str) -> Option<Vec<u8>> {
@@ -460,6 +479,23 @@ mod tests {
         std::fs::write(table, bytes).unwrap();
         let recovered = assert_usable_after_reopen(&dir, true);
         assert!((1_190..1_199).contains(&recovered), "{recovered}");
+    }
+
+    #[test]
+    fn only_backups_older_than_the_limit_expire() {
+        let dir = database("expiry");
+        let day = 24 * 60 * 60 * 1000;
+        let backup = |days: u128| dir.join(format!("damaged-{}", super::now_millis() - days * day));
+        let (recent, expired) = (backup(29), backup(31));
+        for path in [&recent, &expired] {
+            std::fs::create_dir(path).unwrap();
+            std::fs::write(path.join("CURRENT"), "x").unwrap();
+        }
+        let db = Db::open(&dir).unwrap();
+        assert!(recent.exists() && !expired.exists());
+        assert_eq!(games(&db), 1_199);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
