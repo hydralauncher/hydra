@@ -506,19 +506,17 @@ impl VersionSet {
             self.descriptor_log = Some(LogWriter::new(
                 self.opt.env.open_writable_file(Path::new(&descname))?,
             ));
-            self.write_snapshot()?;
+            if let Err(e) = self.write_snapshot() {
+                self.descriptor_log = None;
+                return Err(e);
+            }
         }
 
-        let encoded = edit.encode();
-        if let Some(ref mut lw) = self.descriptor_log {
-            lw.add_record(&encoded)?;
-            lw.flush()?;
+        if let Err(e) = self.write_edit(&edit) {
+            self.descriptor_log = None;
+            self.manifest_num = self.new_file_number();
+            return Err(e);
         }
-        set_current_file(
-            self.opt.env.as_ref().as_ref(),
-            &self.dbname,
-            self.manifest_num,
-        )?;
 
         self.add_version(v);
         // log_number was set above.
@@ -526,6 +524,21 @@ impl VersionSet {
 
         // TODO: Roll back written files if something went wrong.
         Ok(())
+    }
+
+    fn write_edit(&mut self, edit: &VersionEdit) -> Result<()> {
+        if let Some(ref mut lw) = self.descriptor_log {
+            lw.add_record(&edit.encode())?;
+            lw.flush()?;
+            self.opt
+                .env
+                .sync(&manifest_file_name(&self.dbname, self.manifest_num))?;
+        }
+        set_current_file(
+            self.opt.env.as_ref().as_ref(),
+            &self.dbname,
+            self.manifest_num,
+        )
     }
 
     fn finalize(&self, v: &mut Version) {
@@ -585,10 +598,7 @@ impl VersionSet {
             let mut last_seq = None;
 
             let mut buf = Vec::new();
-            while let Ok(size) = logreader.read(&mut buf) {
-                if size == 0 {
-                    break;
-                }
+            while logreader.read(&mut buf)? > 0 {
                 let edit = VersionEdit::decode_from(&buf)?;
                 builder.apply(&edit, &mut self.compaction_ptrs);
                 if let Some(ln) = edit.log_number {
@@ -885,6 +895,7 @@ pub fn set_current_file<P: AsRef<Path>>(
         f.write_all(manifest_base.display().to_string().as_bytes())?;
         f.write_all(b"\n")?;
     }
+    env.sync(&tempfile)?;
     let currentfile = current_file_name(dbname);
     if let Err(e) = env.rename(Path::new(&tempfile), Path::new(&currentfile)) {
         // ignore error.

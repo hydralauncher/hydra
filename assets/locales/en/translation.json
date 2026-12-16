@@ -601,6 +601,7 @@
     "failed_update_game_visibility": "Could not update game visibility",
     "failed_update_favorites": "Failed to update favorites",
     "game_removed_from_library": "Game removed from library",
+    "failed_add_to_library": "Failed to add to library",
     "failed_remove_from_library": "Failed to remove from library",
     "files_removed_success": "Files removed successfully",
     "failed_remove_files": "Failed to remove files",
