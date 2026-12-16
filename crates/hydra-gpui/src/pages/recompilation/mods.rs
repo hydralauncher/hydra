@@ -28,6 +28,7 @@ use crate::ui_thread;
 
 const PAGE: usize = 30;
 const UNKNOWN: u32 = u32::MAX;
+const RETRY_GAP: f32 = 16.;
 
 pub(super) fn mt(key: &str) -> SharedString {
     tr(&format!("recompilation_mods.{key}"))
@@ -1065,7 +1066,7 @@ impl RecompilationPage {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(16.))
+                    .gap(px(RETRY_GAP))
                     .text_color(hex(theme::SUBTLE))
                     .child(text)
                     .when(failed, |d| {

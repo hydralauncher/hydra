@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,7 @@ const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 const PAGE_SIZE: usize = 100;
+const PAGE_WORKERS: usize = 6;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -820,20 +822,31 @@ pub fn catalog(api: &HydraApi, port: &Ref) -> Result<Vec<CatalogMod>, String> {
     let pages = first.total.div_ceil(PAGE_SIZE);
     let mut all = first.mods;
     if pages > 1 {
-        let rest: Vec<Result<ApiPage, String>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (1..pages)
-                .map(|page| scope.spawn(move || catalog_page(api, port, page * PAGE_SIZE)))
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| {
-                    h.join()
-                        .unwrap_or_else(|_| Err("catalog page panicked".into()))
-                })
-                .collect()
+        let next = AtomicUsize::new(1);
+        let fetched: Mutex<BTreeMap<usize, Result<ApiPage, String>>> = Mutex::default();
+        std::thread::scope(|scope| {
+            for _ in 0..PAGE_WORKERS.min(pages - 1) {
+                scope.spawn(|| {
+                    loop {
+                        let page = next.fetch_add(1, Ordering::Relaxed);
+                        if page >= pages {
+                            break;
+                        }
+                        let result = catalog_page(api, port, page * PAGE_SIZE);
+                        fetched
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .insert(page, result);
+                    }
+                });
+            }
         });
-        for page in rest {
-            all.extend(page?.mods);
+        let mut fetched = fetched.into_inner().unwrap_or_else(|e| e.into_inner());
+        for page in 1..pages {
+            let page = fetched
+                .remove(&page)
+                .ok_or_else(|| "catalog page missing".to_string())??;
+            all.extend(page.mods);
         }
     }
     let mut seen = BTreeSet::new();
@@ -1343,7 +1356,14 @@ pub fn install(
             if store.contains_key(&key) {
                 continue;
             }
-            let listed = list.iter().find(|m| m.key == key).cloned();
+            let pinned = (item.source == "thunderstore")
+                .then(|| dependency.rsplit_once('-').map(|(_, v)| v))
+                .flatten();
+            let listed = list
+                .iter()
+                .find(|m| m.key == key)
+                .filter(|m| pinned.is_none_or(|v| m.version.as_deref() == Some(v)))
+                .cloned();
             let fallback = || {
                 (item.source == "thunderstore")
                     .then(|| thunderstore_dependency(dependency))
