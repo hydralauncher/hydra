@@ -54,6 +54,13 @@
     )
     12px 12px / 20px 20px;
   mask-image: linear-gradient(180deg, transparent 0, #000 140px);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.pw-board--drag .pw-grid::before,
+.pw-board--resize .pw-grid::before {
+  opacity: 1;
 }
 
 .pw-board--narrow .pw-grid {
@@ -504,10 +511,11 @@
   position: relative;
   z-index: 1;
   min-width: 0;
-  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border: 1px dashed transparent;
   border-radius: 8px;
   background: none;
   color: transparent;
+  transform: scale(0.97);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -520,7 +528,8 @@
     inset 0 0 0 0 transparent,
     inset 0 0 0 0 transparent;
   transition:
-    border-color 0.2s ease,
+    border-color 0.25s ease,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.3s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
     color 0.2s ease;
@@ -529,8 +538,15 @@
     transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  .pw-board--drag &,
+  .pw-board--resize & {
+    border-color: rgba(255, 255, 255, 0.1);
+    transform: none;
+  }
+
   &:hover,
   &--tgt {
+    transform: none;
     border-style: solid;
     color: #f0f1f7;
     background: #080809;
