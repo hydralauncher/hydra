@@ -1,4 +1,4 @@
-import { useContext, type ReactElement } from "react";
+import { useContext, type CSSProperties, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { userProfileContext } from "@renderer/context";
 import { buildGameDetailsPath } from "@renderer/helpers";
@@ -30,14 +30,14 @@ const HEADER: MiniBlock = ["t", 6, 9, 30, 6];
 const repeat = (count: number, block: (i: number) => MiniBlock) =>
   Array.from({ length: count }, (_, i) => block(i));
 
-const MAX_COVERS = 10;
+const COVERS_PER_ROW = 10;
 
-function favoriteGames(pinned: UserGame[], library: UserGame[]) {
+function favoriteGames(pinned: UserGame[], library: UserGame[], max: number) {
   const seen = new Set<string>();
   const pick: UserGame[] = [];
   const add = (game: UserGame) => {
     const id = `${game.shop}:${game.objectId}`;
-    if (seen.has(id) || pick.length >= MAX_COVERS) return;
+    if (seen.has(id) || pick.length >= max) return;
     seen.add(id);
     pick.push(game);
   };
@@ -50,10 +50,20 @@ function favoriteGames(pinned: UserGame[], library: UserGame[]) {
   return pick;
 }
 
-function FavoriteGamesBody({ editing }: { editing: boolean }) {
+function FavoriteGamesBody({
+  widget,
+  editing,
+}: {
+  widget: PlacedWidget;
+  editing: boolean;
+}) {
   const { t } = useTranslation("user_profile");
   const { pinnedGames, libraryGames } = useContext(userProfileContext);
-  const games = favoriteGames(pinnedGames, libraryGames);
+  const games = favoriteGames(
+    pinnedGames,
+    libraryGames,
+    COVERS_PER_ROW * widget.h
+  );
 
   return (
     <div className="pw__in pw__in--covers">
@@ -61,7 +71,10 @@ function FavoriteGamesBody({ editing }: { editing: boolean }) {
       {games.length === 0 ? (
         <span className="pw__meta">{t("widget_favgames_empty")}</span>
       ) : (
-        <div className="pw__covers">
+        <div
+          className="pw__covers"
+          style={{ "--rows": widget.h } as CSSProperties}
+        >
           {games.map((game) => {
             const cover = game.customLibraryImageUrl ?? game.coverImageUrl;
             const image = cover ? (
@@ -158,6 +171,8 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
     sizes: [
       [4, 1],
       [2, 1],
+      [4, 2],
+      [2, 2],
     ],
     one: true,
     mini: [HEADER, ...repeat(6, (i) => ["i", 6 + i * 15.4, 26, 12.6, 62])],

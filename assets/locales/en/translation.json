@@ -2398,7 +2398,7 @@
     "widgets_saved_fixed_one": "Saved. {{count}} overlapping widget moved to a free spot",
     "widgets_saved_fixed_other": "Saved. {{count}} overlapping widgets moved to a free spot",
     "widget_favgames_name": "Favorite games",
-    "widget_favgames_desc": "Up to 10 covers in a row.",
+    "widget_favgames_desc": "Up to 10 covers per row, in one or two rows.",
     "widget_favgames_empty": "Favorite a game to show it here.",
     "widget_playtime_name": "Playtime",
     "widget_playtime_desc": "Total hours and games in the library.",

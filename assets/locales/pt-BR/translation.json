@@ -2355,7 +2355,7 @@
     "widgets_saved_fixed_one": "Salvo. {{count}} widget sobreposto foi movido para um espaço livre",
     "widgets_saved_fixed_other": "Salvo. {{count}} widgets sobrepostos foram movidos para um espaço livre",
     "widget_favgames_name": "Jogos favoritos",
-    "widget_favgames_desc": "Até 10 capas em uma linha.",
+    "widget_favgames_desc": "Até 10 capas por linha, em uma ou duas linhas.",
     "widget_favgames_empty": "Favorite um jogo para mostrá-lo aqui.",
     "widget_playtime_name": "Tempo de jogo",
     "widget_playtime_desc": "Total de horas e jogos na biblioteca.",
