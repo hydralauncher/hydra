@@ -48,8 +48,10 @@ export const settingsCategoryFromSlug = (
   return isSettingsCategoryId(id) ? id : null;
 };
 
-/** Profile tabs that have their own path. The library tab is the bare path. */
+/** Profile tabs that have their own path. The overview tab is the bare path. */
 export const PROFILE_PATH_TABS = [
+  "library",
+  "collections",
   "reviews",
   "souvenirs",
   "screenshots",
@@ -204,11 +206,11 @@ export const isGamePath = (
 
 export const buildProfilePath = (
   userId: string,
-  tab?: ProfilePathTab | "library" | null,
+  tab?: ProfilePathTab | "overview" | null,
   itemId?: string | null
 ) => {
   const base = `/profile/${encode(userId)}`;
-  if (!tab || tab === "library") return base;
+  if (!tab || tab === "overview") return base;
   return itemId ? `${base}/${tab}/${encode(itemId)}` : `${base}/${tab}`;
 };
 

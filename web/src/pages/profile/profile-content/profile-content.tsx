@@ -60,7 +60,9 @@ import { useSouvenirActions } from "./use-souvenir-actions";
 import type { ProfilePlatform } from "./library-tab";
 import { AnimatePresence } from "framer-motion";
 import { useNavigate, useParams } from "react-router";
-import { ConfirmationModal } from "@renderer/components";
+import { Button, ConfirmationModal } from "@renderer/components";
+import { AppsIcon, StackIcon } from "@primer/octicons-react";
+import { WidgetBoard } from "../profile-widgets/widget-board";
 import "./profile-content.scss";
 
 import { bridge } from "@renderer/platform";
@@ -80,6 +82,8 @@ const getRequestedProfileTab = (
     canShowMissions,
   }: RequestedProfileTabOptions
 ): ProfileTabType => {
+  if (requestedTab === "library") return "library";
+  if (requestedTab === "collections") return "collections";
   if (requestedTab === "reviews") return "reviews";
   if (requestedTab === "souvenirs") return "souvenirs";
   if (
@@ -89,7 +93,7 @@ const getRequestedProfileTab = (
     return "screenshots";
   }
   if (requestedTab === "missions" && canShowMissions) return "missions";
-  return "library";
+  return "overview";
 };
 
 interface UserReview {
@@ -482,7 +486,7 @@ export function ProfileContent() {
 
   useEffect(() => {
     if (!isScreenshotsEnabled && activeTab === "screenshots") {
-      setActiveTab("library");
+      setActiveTab("overview");
     }
   }, [activeTab, isScreenshotsEnabled]);
 
@@ -646,6 +650,17 @@ export function ProfileContent() {
     }
   };
 
+  const [isCustomizing, setIsCustomizing] = useState(false);
+  const [panelHost, setPanelHost] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== "overview" || !isMe) setIsCustomizing(false);
+  }, [activeTab, isMe]);
+
+  useEffect(() => {
+    setIsCustomizing(false);
+  }, [userProfile?.id]);
+
   const usersAreFriends = useMemo(() => {
     return userProfile?.relation?.status === "ACCEPTED";
   }, [userProfile]);
@@ -668,22 +683,31 @@ export function ProfileContent() {
     const shouldShowRightContent =
       hasAnyGames || userProfile.friends.length > 0 || isMe || level !== null;
 
+    if (activeTab === "overview") {
+      return (
+        <WidgetBoard
+          key={userProfile.id}
+          userId={userProfile.id}
+          owner={isMe}
+          editing={isCustomizing}
+          onEditingChange={setIsCustomizing}
+          panelHost={panelHost}
+        />
+      );
+    }
+
+    if (activeTab === "collections") {
+      return (
+        <section className="profile-content__placeholder">
+          <StackIcon size={24} />
+          <p>{t("collections_coming_soon")}</p>
+        </section>
+      );
+    }
+
     return (
       <section className="profile-content__section">
         <div className="profile-content__main">
-          <ProfileTabs
-            userId={routeUserId ?? userProfile.id}
-            activeTab={activeTab}
-            reviewsTotalCount={reviewsTotalCount}
-            souvenirsCount={souvenirsTotal}
-            showMissions={canShowMissions}
-            screenshotsCount={
-              screenshotsTotal ?? userProfile.screenshotCount ?? 0
-            }
-            showScreenshots={isScreenshotsEnabled}
-            onTabChange={handleTabChange}
-          />
-
           <div className="profile-content__tab-panels">
             <AnimatePresence mode="wait">
               {activeTab === "library" && (
@@ -823,59 +847,99 @@ export function ProfileContent() {
     );
   })();
 
+  const isProfileVisible =
+    Boolean(userProfile) &&
+    (isMe ||
+      !(
+        userProfile?.profileVisibility === "PRIVATE" ||
+        (userProfile?.profileVisibility === "FRIENDS" && !usersAreFriends)
+      ));
+
+  const tabs = isProfileVisible ? (
+    <ProfileTabs
+      userId={routeUserId ?? userProfile!.id}
+      activeTab={activeTab}
+      reviewsTotalCount={reviewsTotalCount}
+      souvenirsCount={souvenirsTotal}
+      showMissions={canShowMissions}
+      screenshotsCount={screenshotsTotal ?? userProfile?.screenshotCount ?? 0}
+      showScreenshots={isScreenshotsEnabled}
+      onTabChange={handleTabChange}
+    />
+  ) : null;
+
+  const customizeButton =
+    isMe && activeTab === "overview" ? (
+      <Button
+        data-track="profile_customize_widgets"
+        theme="outline"
+        className={isCustomizing ? "profile-hero__button--on" : undefined}
+        aria-pressed={isCustomizing}
+        onClick={() => setIsCustomizing((on) => !on)}
+      >
+        <AppsIcon />
+        {t("customize_widgets")}
+      </Button>
+    ) : null;
+
   return (
-    <div>
-      <ProfileHero />
+    <div
+      className={`profile-shell${isCustomizing ? " profile-shell--customizing" : ""}`}
+    >
+      <div className="profile-shell__panel" ref={setPanelHost} />
+      <div className="profile-shell__main">
+        <ProfileHero tabs={tabs} ownerActions={customizeButton} />
 
-      {content}
+        {content}
 
-      <SouvenirLightbox
-        souvenir={souvenir}
-        items={souvenirs}
-        index={openSouvenirIndex}
-        isOwner={isMe}
-        canLike={Boolean(userDetails)}
-        isLiking={Boolean(openSouvenirKey && likingKeys.has(openSouvenirKey))}
-        isUpdatingVisibility={Boolean(
-          openSouvenirKey && visibilityKeys.has(openSouvenirKey)
-        )}
-        isDeleting={Boolean(
-          openSouvenirKey && deletingKeys.has(openSouvenirKey)
-        )}
-        isReporting={Boolean(
-          openSouvenirKey && reportingKeys.has(openSouvenirKey)
-        )}
-        isReported={Boolean(
-          openSouvenirKey && reportedKeys.has(openSouvenirKey)
-        )}
-        isContentWarningVisible={Boolean(pendingSouvenir)}
-        onClose={closeSouvenir}
-        onNavigate={(index) => {
-          const nextSouvenir = souvenirs[index];
-          return nextSouvenir ? requestOpenSouvenir(nextSouvenir) : false;
-        }}
-        onLike={(item) => void likeSouvenir(item)}
-        onVisibilityChange={(item) => void changeSouvenirVisibility(item)}
-        onDelete={deleteSouvenir}
-        onReport={reportSouvenir}
-      />
+        <SouvenirLightbox
+          souvenir={souvenir}
+          items={souvenirs}
+          index={openSouvenirIndex}
+          isOwner={isMe}
+          canLike={Boolean(userDetails)}
+          isLiking={Boolean(openSouvenirKey && likingKeys.has(openSouvenirKey))}
+          isUpdatingVisibility={Boolean(
+            openSouvenirKey && visibilityKeys.has(openSouvenirKey)
+          )}
+          isDeleting={Boolean(
+            openSouvenirKey && deletingKeys.has(openSouvenirKey)
+          )}
+          isReporting={Boolean(
+            openSouvenirKey && reportingKeys.has(openSouvenirKey)
+          )}
+          isReported={Boolean(
+            openSouvenirKey && reportedKeys.has(openSouvenirKey)
+          )}
+          isContentWarningVisible={Boolean(pendingSouvenir)}
+          onClose={closeSouvenir}
+          onNavigate={(index) => {
+            const nextSouvenir = souvenirs[index];
+            return nextSouvenir ? requestOpenSouvenir(nextSouvenir) : false;
+          }}
+          onLike={(item) => void likeSouvenir(item)}
+          onVisibilityChange={(item) => void changeSouvenirVisibility(item)}
+          onDelete={deleteSouvenir}
+          onReport={reportSouvenir}
+        />
 
-      <ConfirmationModal
-        visible={Boolean(pendingSouvenir)}
-        title={t("souvenir_content_warning_title")}
-        descriptionText={t("souvenir_content_warning_description", {
-          title: pendingSouvenir?.gameTitle ?? t("unknown_game"),
-        })}
-        confirmButtonLabel={t("allow_nsfw_content", {
-          ns: "game_details",
-        })}
-        cancelButtonLabel={t("refuse_nsfw_content", {
-          ns: "game_details",
-        })}
-        onConfirm={confirmContentWarning}
-        onClose={dismissContentWarning}
-        clickOutsideToClose={false}
-      />
+        <ConfirmationModal
+          visible={Boolean(pendingSouvenir)}
+          title={t("souvenir_content_warning_title")}
+          descriptionText={t("souvenir_content_warning_description", {
+            title: pendingSouvenir?.gameTitle ?? t("unknown_game"),
+          })}
+          confirmButtonLabel={t("allow_nsfw_content", {
+            ns: "game_details",
+          })}
+          cancelButtonLabel={t("refuse_nsfw_content", {
+            ns: "game_details",
+          })}
+          onConfirm={confirmContentWarning}
+          onClose={dismissContentWarning}
+          clickOutsideToClose={false}
+        />
+      </div>
     </div>
   );
 }
