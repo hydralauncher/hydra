@@ -171,6 +171,9 @@ pub struct Current {
     pub recent_items: Vec<Item>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requests: Option<Requests>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_MONEY)))]
+    pub job_earnings: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -27,6 +27,12 @@ pub const MAX_FOLLOWER_RANK: u32 = 8;
 pub const MAX_ITEMS: usize = 2048;
 #[cfg(feature = "schemas")]
 pub const MAX_ITEM_COUNT: u32 = 255;
+pub const MAX_QUESTS: usize = 135;
+pub const MAX_QUEST_STEP: u32 = 255;
+pub const MAX_COUNT: u32 = 99_999_999;
+pub const MAX_ELECTION_RANK: u32 = 99_998;
+#[cfg(feature = "schemas")]
+pub const MAX_MILESTONES: u32 = 64;
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
@@ -119,6 +125,140 @@ pub struct Current {
     #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
     pub archetypes_mastered: u32,
     pub inventory: Inventory,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub difficulty: Option<Difficulty>,
+    #[cfg_attr(feature = "schemas", schemars(range(max = 99)))]
+    pub new_game_plus_cycle: u32,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_QUESTS)))]
+    pub quests: Vec<Quest>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub records: Option<Records>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub milestones: Option<Milestones>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Difficulty {
+    Storyteller,
+    Easy,
+    Normal,
+    Hard,
+    Regicide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum QuestKind {
+    Side,
+    Bounty,
+    Main,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum QuestStatus {
+    InProgress,
+    ReadyToReport,
+    Completed,
+    Skipped,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Quest {
+    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    pub id: u32,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
+    pub name: String,
+    pub kind: QuestKind,
+    pub status: QuestStatus,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_QUEST_STEP)))]
+    pub step: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<Date>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
+    pub bounty_target: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Records {
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub enemies_defeated: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub weaknesses_exploited: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub ailments_inflicted: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub one_turn_kills: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub pinches_overcome: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub knockouts_suffered: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub elementa_defeated: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub synthesis_skills_used: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub money_spent_on_skills: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub bounties_defeated: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub quests_accepted: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub quests_completed: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub glossary_entries: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub items_obtained: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub gallica_consultations: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub solo_reading_sessions: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub activist_donations: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub mag_from_choices: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub mag_banked_in_face_stones: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_COUNT)))]
+    pub mag_spent_on_gauntlet_runner: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_ELECTION_RANK)))]
+    pub election_rank: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_ELECTION_RANK)))]
+    pub previous_election_rank: Option<u32>,
+    pub growth_item_boosts: Stats,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_MILESTONES)))]
+    pub done: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_MILESTONES)))]
+    pub total: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Milestones {
+    pub story: Progress,
+    pub coliseum_ranks: Progress,
+    pub coliseum_champion: bool,
+    pub gauntlet_duels_won: Progress,
+    pub debates_won: Progress,
+    pub relics_found: Progress,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

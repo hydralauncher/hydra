@@ -15,6 +15,8 @@ const BLOCK_HEADER_WORDS: usize = 3;
 const TERMINATOR: u32 = 0xf0f0_f0f0;
 
 const REQUEST_BLOCK: u32 = 0x10020;
+const COUNTER_BLOCK: u32 = 0x10010;
+const JOB_EARNINGS_COUNTER: usize = 94;
 const CALENDAR_BLOCK: u32 = 0x10030;
 const SOCIAL_LINK_BLOCK: u32 = 0x10040;
 const FORMATION_BLOCK: u32 = 0x10050;
@@ -717,5 +719,10 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
         inventory,
         recent_items,
         requests: main.then(|| requests(blocks)).flatten(),
+        job_earnings: main
+            .then(|| blocks.get(COUNTER_BLOCK))
+            .flatten()
+            .and_then(|block| u32_le(block, 4 * JOB_EARNINGS_COUNTER))
+            .map(|yen| yen.min(MAX_MONEY)),
     })
 }

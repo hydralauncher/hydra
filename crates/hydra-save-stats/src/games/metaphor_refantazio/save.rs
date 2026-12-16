@@ -14,15 +14,67 @@ const MAX_BLOCKS: usize = 256;
 const MAX_GROUP: u16 = 8;
 const MAIN_GROUP: u16 = 1;
 
-const MAG_TAG: u16 = 1;
 const CHARACTER_TAG: u16 = 2;
 const PARTY_TAG: u16 = 3;
 const INVENTORY_TAG: u16 = 4;
 const MONEY_TAG: u16 = 5;
 const VIRTUE_TAG: u16 = 9;
 const FOLLOWER_TAG: u16 = 10;
+const FLAG_TAG: u16 = 0;
+const COUNTER_TAG: u16 = 1;
+const QUEST_TAG: u16 = 13;
 
-const MAG_OFFSET: usize = 8;
+const QUEST_SIZE: usize = 24;
+const QUEST_STATUS: usize = 0;
+const QUEST_STEP: usize = 4;
+const QUEST_ACCEPTED_DAY: usize = 8;
+const QUEST_KIND_MAIN: u8 = 2;
+
+const COUNTER_MAG: usize = 2;
+const COUNTER_DIFFICULTY: usize = 44;
+const COUNTER_ROUND: usize = 10;
+const COUNTER_SOLO_READING: [usize; 7] = [64, 65, 66, 67, 68, 69, 117];
+const COUNTER_DONATIONS: usize = 88;
+const COUNTER_BOUNTIES: usize = 96;
+const COUNTER_ELECTION_RANK: usize = 97;
+const COUNTER_ELECTION_RANK_PREVIOUS: usize = 98;
+const COUNTER_GALLICA: usize = 111;
+const COUNTER_GLOSSARY: usize = 121;
+const COUNTER_GROWTH: [usize; 5] = [143, 144, 145, 146, 147];
+const COUNTER_CHOICE_MAG: usize = 151;
+const COUNTER_ENEMIES: usize = 177;
+const COUNTER_PINCHES: usize = 183;
+const COUNTER_WEAKNESSES: usize = 186;
+const COUNTER_AILMENTS: usize = 188;
+const COUNTER_KNOCKOUTS: usize = 191;
+const COUNTER_ELEMENTA: usize = 212;
+const COUNTER_SYNTHESIS: usize = 213;
+const COUNTER_MONEY_SKILLS: usize = 214;
+const COUNTER_ONE_TURN_KILLS: usize = 215;
+const COUNTER_ITEMS: usize = 239;
+const COUNTER_QUESTS: usize = 244;
+const COUNTER_FACE_STONE_MAG: usize = 246;
+const COUNTER_GAUNTLET_MAG: usize = 247;
+
+const FLAGS_STORY: [usize; 13] = [
+    4463, 4467, 4484, 4512, 4520, 4535, 4556, 4571, 4577, 4599, 4609, 4614, 4615,
+];
+const FLAGS_COLISEUM: [usize; 9] = [6652, 6653, 6654, 6655, 6656, 6657, 6658, 6659, 6660];
+const FLAG_COLISEUM_CHAMPION: usize = 6661;
+const FLAGS_GAUNTLET: [usize; 11] = [
+    7012, 7014, 7015, 7017, 7018, 7019, 7020, 7022, 7023, 7024, 7026,
+];
+const FLAGS_DEBATES: [usize; 8] = [8071, 8072, 8073, 8074, 8075, 8076, 8077, 8078];
+const FLAGS_RELICS: [usize; 7] = [7460, 7461, 7462, 7463, 7464, 7465, 7466];
+
+const DIFFICULTIES: [Difficulty; 5] = [
+    Difficulty::Storyteller,
+    Difficulty::Easy,
+    Difficulty::Normal,
+    Difficulty::Hard,
+    Difficulty::Regicide,
+];
+
 const CHARACTER_SIZE: usize = 5800;
 const CHARACTER_ID: usize = 0x08;
 const CHARACTER_MAX_HP: usize = 0x0c;
@@ -111,18 +163,22 @@ pub struct Header {
     pub name: Option<String>,
 }
 
-pub fn header(bytes: &[u8]) -> Option<Header> {
-    let day_index = u32_le(bytes, HEADER_DAY)?;
-    if day_index > MAX_DAY {
-        return None;
-    }
-    let (month, day) = usize::try_from(day_index)
+fn month_day(day_index: u32) -> (Option<u32>, Option<u32>) {
+    usize::try_from(day_index)
         .ok()
         .and_then(|i| tables::DAYS.get(i))
         .filter(|(m, d)| (1..=12).contains(m) && (1..=31).contains(d))
         .map_or((None, None), |&(m, d)| {
             (Some(u32::from(m)), Some(u32::from(d)))
-        });
+        })
+}
+
+pub fn header(bytes: &[u8]) -> Option<Header> {
+    let day_index = u32_le(bytes, HEADER_DAY)?;
+    if day_index > MAX_DAY {
+        return None;
+    }
+    let (month, day) = month_day(day_index);
     let name: String = (0..HEADER_NAME_CHARS)
         .map_while(|i| u32_le(bytes, HEADER_NAME + 4 * i))
         .take_while(|&c| c != 0)
@@ -383,6 +439,129 @@ fn inventory(block: Option<&[u8]>) -> Inventory {
     out
 }
 
+fn counter(block: Option<&[u8]>, index: usize) -> u32 {
+    block
+        .and_then(|b| u32_le(b, 4 * index))
+        .filter(|&value| value <= MAX_COUNT)
+        .unwrap_or(0)
+}
+
+fn flag(block: &[u8], index: usize) -> bool {
+    block
+        .get(index / 8)
+        .is_some_and(|byte| byte >> (index % 8) & 1 == 1)
+}
+
+fn progress(block: &[u8], flags: &[usize]) -> Progress {
+    Progress {
+        done: flags.iter().filter(|&&i| flag(block, i)).count() as u32,
+        total: flags.len() as u32,
+    }
+}
+
+fn quests(block: Option<&[u8]>) -> Vec<Quest> {
+    let Some(block) = block else {
+        return Vec::new();
+    };
+    tables::QUESTS
+        .iter()
+        .filter_map(|&(id, kind, name)| {
+            let at = QUEST_SIZE * usize::from(id);
+            let status = match u16_le(block, at + QUEST_STATUS)? {
+                2 => QuestStatus::InProgress,
+                3 => QuestStatus::ReadyToReport,
+                4 => QuestStatus::Completed,
+                6 => QuestStatus::Skipped,
+                _ => return None,
+            };
+            let bounty_target = lookup(tables::BOUNTIES, id).map(str::to_owned);
+            let kind = if bounty_target.is_some() {
+                QuestKind::Bounty
+            } else if kind == QUEST_KIND_MAIN {
+                QuestKind::Main
+            } else {
+                QuestKind::Side
+            };
+            let accepted = u32_le(block, at + QUEST_ACCEPTED_DAY)
+                .filter(|&d| d > 0 && d <= MAX_DAY)
+                .map(|day_index| {
+                    let (month, day) = month_day(day_index);
+                    Date {
+                        day_index,
+                        month,
+                        day,
+                        weekday: None,
+                    }
+                });
+            Some(Quest {
+                id: u32::from(id),
+                name: name.to_owned(),
+                kind,
+                status,
+                step: u32::from(u16_le(block, at + QUEST_STEP)?).min(MAX_QUEST_STEP),
+                accepted,
+                bounty_target,
+            })
+        })
+        .take(MAX_QUESTS)
+        .collect()
+}
+
+fn records(counters: &[u8], quests: &[Quest]) -> Records {
+    let count = |i| counter(Some(counters), i);
+    let rank = |i| Some(count(i)).filter(|r| (1..=MAX_ELECTION_RANK).contains(r));
+    let growth = |i: usize| count(COUNTER_GROWTH[i]).min(255);
+    Records {
+        enemies_defeated: count(COUNTER_ENEMIES),
+        weaknesses_exploited: count(COUNTER_WEAKNESSES),
+        ailments_inflicted: count(COUNTER_AILMENTS),
+        one_turn_kills: count(COUNTER_ONE_TURN_KILLS),
+        pinches_overcome: count(COUNTER_PINCHES),
+        knockouts_suffered: count(COUNTER_KNOCKOUTS),
+        elementa_defeated: count(COUNTER_ELEMENTA),
+        synthesis_skills_used: count(COUNTER_SYNTHESIS),
+        money_spent_on_skills: count(COUNTER_MONEY_SKILLS),
+        bounties_defeated: count(COUNTER_BOUNTIES),
+        quests_accepted: count(COUNTER_QUESTS),
+        quests_completed: quests
+            .iter()
+            .filter(|q| q.status == QuestStatus::Completed && q.kind != QuestKind::Main)
+            .count() as u32,
+        glossary_entries: count(COUNTER_GLOSSARY),
+        items_obtained: count(COUNTER_ITEMS),
+        gallica_consultations: count(COUNTER_GALLICA),
+        solo_reading_sessions: COUNTER_SOLO_READING
+            .iter()
+            .map(|&i| count(i))
+            .fold(0u32, u32::saturating_add)
+            .min(MAX_COUNT),
+        activist_donations: count(COUNTER_DONATIONS),
+        mag_from_choices: count(COUNTER_CHOICE_MAG),
+        mag_banked_in_face_stones: count(COUNTER_FACE_STONE_MAG),
+        mag_spent_on_gauntlet_runner: count(COUNTER_GAUNTLET_MAG),
+        election_rank: rank(COUNTER_ELECTION_RANK),
+        previous_election_rank: rank(COUNTER_ELECTION_RANK_PREVIOUS),
+        growth_item_boosts: Stats {
+            strength: growth(0),
+            magic: growth(1),
+            endurance: growth(2),
+            agility: growth(3),
+            luck: growth(4),
+        },
+    }
+}
+
+fn milestones(flags: &[u8]) -> Milestones {
+    Milestones {
+        story: progress(flags, &FLAGS_STORY),
+        coliseum_ranks: progress(flags, &FLAGS_COLISEUM),
+        coliseum_champion: flag(flags, FLAG_COLISEUM_CHAMPION),
+        gauntlet_duels_won: progress(flags, &FLAGS_GAUNTLET),
+        debates_won: progress(flags, &FLAGS_DEBATES),
+        relics_found: progress(flags, &FLAGS_RELICS),
+    }
+}
+
 pub fn current(blocks: &Blocks, slot: u32, demo: bool) -> Option<Current> {
     let characters = blocks.get(CHARACTER_TAG)?;
     let follower_block = blocks.get(FOLLOWER_TAG);
@@ -400,6 +579,8 @@ pub fn current(blocks: &Blocks, slot: u32, demo: bool) -> Option<Current> {
         .iter()
         .filter(|a| a.rank >= MASTERED_RANK)
         .count() as u32;
+    let counter_block = blocks.get(COUNTER_TAG);
+    let quests = quests(blocks.get(QUEST_TAG));
     let active_party = blocks
         .get(PARTY_TAG)
         .map(|block| {
@@ -418,9 +599,8 @@ pub fn current(blocks: &Blocks, slot: u32, demo: bool) -> Option<Current> {
             .and_then(|b| u32_le(b, 0))
             .unwrap_or(0)
             .min(MAX_MONEY),
-        mag: blocks
-            .get(MAG_TAG)
-            .and_then(|b| u32_le(b, MAG_OFFSET))
+        mag: counter_block
+            .and_then(|b| u32_le(b, 4 * COUNTER_MAG))
             .unwrap_or(0)
             .min(MAX_MONEY),
         virtues: virtues(blocks.get(VIRTUE_TAG)),
@@ -430,5 +610,12 @@ pub fn current(blocks: &Blocks, slot: u32, demo: bool) -> Option<Current> {
         active_party,
         party,
         inventory: inventory(blocks.get(INVENTORY_TAG)),
+        difficulty: counter_block
+            .and_then(|b| u32_le(b, 4 * COUNTER_DIFFICULTY))
+            .and_then(|d| DIFFICULTIES.get(d as usize).copied()),
+        new_game_plus_cycle: counter(counter_block, COUNTER_ROUND).min(99),
+        records: counter_block.map(|b| records(b, &quests)),
+        milestones: blocks.get(FLAG_TAG).map(milestones),
+        quests,
     })
 }

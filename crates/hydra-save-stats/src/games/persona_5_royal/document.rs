@@ -20,6 +20,7 @@ pub const MAX_PERSONA_SLOTS: usize = 12;
 pub const MAX_SKILLS: usize = 8;
 pub const MAX_PARTY: usize = 10;
 pub const MAX_CONFIDANTS: usize = 25;
+pub const MAX_ABILITIES: usize = 12;
 pub const MAX_COMPENDIUM: usize = 464;
 pub const MAX_ITEMS: usize = 4096;
 #[cfg(feature = "schemas")]
@@ -30,8 +31,12 @@ pub const MAX_NEW_GAME_PLUS: u32 = 255;
 pub const MAX_REQUESTS: u32 = 100;
 #[cfg(feature = "schemas")]
 pub const MAX_MEMENTOS_PATHS: u32 = 10;
+pub const MAX_BOOKS: usize = 128;
+pub const MAX_PLACES: usize = 64;
+pub const MAX_VISITS: u32 = 99_999;
 #[cfg(feature = "schemas")]
-pub const MAX_BOOKS: u32 = 128;
+pub const MAX_DIARY_DAYS: usize = 366;
+pub const MAX_DAY_ACTIVITIES: usize = 2;
 pub const MAX_ENEMIES: u32 = 783;
 pub const MAX_CHALLENGES: usize = 16;
 pub const MAX_SCORE: u32 = 99_999_999;
@@ -218,9 +223,12 @@ pub struct Current {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_MEMENTOS_PATHS)))]
     pub mementos_paths_unlocked: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BOOKS)))]
-    pub books_read: Option<u32>,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_BOOKS)))]
+    pub books_finished: Vec<Named>,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_PLACES)))]
+    pub places_visited: Vec<PlaceVisit>,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_DIARY_DAYS)))]
+    pub diary: Vec<DiaryDay>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ENEMIES)))]
     pub shadows_analyzed: Option<u32>,
@@ -310,6 +318,8 @@ pub struct Confidant {
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_CONFIDANT_POINTS)))]
     pub points: u32,
     pub romance: bool,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ABILITIES)))]
+    pub abilities: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -344,6 +354,34 @@ pub struct Equipment {
     pub accessory: Option<Item>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outfit: Option<Item>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceVisit {
+    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    pub field_major: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    pub field_minor: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
+    pub area: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
+    pub place: Option<String>,
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_VISITS)))]
+    pub visits: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct DiaryDay {
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_DAY)))]
+    pub day_index: u32,
+    #[cfg_attr(feature = "schemas", schemars(length(min = 1, max = MAX_DAY_ACTIVITIES)))]
+    pub activities: Vec<Named>,
 }
 
 #[derive(Debug, Clone, Serialize)]

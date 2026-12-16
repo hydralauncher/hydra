@@ -18,6 +18,11 @@ const ANALYSIS_BLOCK: u32 = 0x10017;
 const REQUEST_BLOCK: u32 = 0x1001b;
 const MEMENTOS_BLOCK: u32 = 0x10023;
 const BOOK_BLOCK: u32 = 0x10024;
+const DIARY_BLOCK: u32 = 0x1002e;
+const FIELD_LOG_BLOCK: u32 = 0x30002;
+const FIELD_LOG_SLOTS: usize = 64;
+const FIELD_LOG_SIZE: usize = 8;
+const DIARY_DAYS: usize = 365;
 const CHALLENGE_BLOCK: u32 = 0x10034;
 const POINTS_BLOCK: u32 = 0x60002;
 const AWARD_BLOCK: u32 = 0x60006;
@@ -350,11 +355,79 @@ fn mementos_paths(blocks: &Blocks) -> Option<u32> {
     )
 }
 
-fn books_read(blocks: &Blocks) -> Option<u32> {
-    let flags = blocks
-        .get(BOOK_BLOCK)?
-        .get(BOOK_FINISHED..BOOK_FINISHED + BOOK_SLOTS)?;
-    Some(flags.iter().filter(|&&done| done != 0).count() as u32)
+fn books_finished(blocks: &Blocks) -> Vec<Named> {
+    let Some(flags) = blocks
+        .get(BOOK_BLOCK)
+        .and_then(|block| block.get(BOOK_FINISHED..BOOK_FINISHED + BOOK_SLOTS))
+    else {
+        return Vec::new();
+    };
+    flags
+        .iter()
+        .enumerate()
+        .filter(|(_, done)| **done != 0)
+        .filter_map(|(i, _)| tables::BOOKS.get(i).copied())
+        .filter(|&id| id != 0)
+        .map(|id| named(tables::ITEMS, id))
+        .take(MAX_BOOKS)
+        .collect()
+}
+
+fn places_visited(blocks: &Blocks) -> Vec<PlaceVisit> {
+    let Some(block) = blocks.get(FIELD_LOG_BLOCK) else {
+        return Vec::new();
+    };
+    let mut places: Vec<PlaceVisit> = (0..FIELD_LOG_SLOTS)
+        .filter_map(|i| {
+            let at = FIELD_LOG_SIZE * i;
+            let major = u16_le(block, at)?;
+            let minor = u16_le(block, at + 2)?;
+            let visits = u32_le(block, at + 4)?;
+            if visits == 0 || major > 255 || minor > 255 {
+                return None;
+            }
+            let known = tables::PLACES
+                .binary_search_by_key(&(major as u8, minor as u8), |(a, b, _, _)| (*a, *b))
+                .ok()
+                .map(|index| tables::PLACES[index]);
+            let text = |s: &str| (!s.is_empty()).then(|| s.to_owned());
+            Some(PlaceVisit {
+                field_major: u32::from(major),
+                field_minor: u32::from(minor),
+                area: known.and_then(|(_, _, area, _)| text(area)),
+                place: known.and_then(|(_, _, _, place)| text(place)),
+                visits: visits.min(MAX_VISITS),
+            })
+        })
+        .take(MAX_PLACES)
+        .collect();
+    places.sort_by_key(|place| std::cmp::Reverse(place.visits));
+    places
+}
+
+fn diary(blocks: &Blocks) -> Vec<DiaryDay> {
+    let Some(block) = blocks.get(DIARY_BLOCK) else {
+        return Vec::new();
+    };
+    (0..DIARY_DAYS)
+        .filter_map(|day| {
+            let activities: Vec<Named> = block
+                .get(2 * day..2 * day + MAX_DAY_ACTIVITIES)?
+                .iter()
+                .filter(|&&id| id != 0)
+                .map(|&id| Named {
+                    id: u32::from(id),
+                    name: tables::ACTIVITIES
+                        .get(usize::from(id))
+                        .map(|name| (*name).to_owned()),
+                })
+                .collect();
+            (!activities.is_empty()).then_some(DiaryDay {
+                day_index: day as u32,
+                activities,
+            })
+        })
+        .collect()
 }
 
 fn shadows_analyzed(blocks: &Blocks) -> Option<u32> {
@@ -553,13 +626,21 @@ fn confidants(blocks: &Blocks) -> Vec<Confidant> {
             let romance = ROMANCE.iter().find(|(r, _)| *r == raw);
             let base = romance.map_or(if raw == 36 { 33 } else { raw }, |(_, b)| *b);
             let known = CONFIDANTS.iter().find(|(id, _, _)| *id == base);
+            let rank = u32::from(u16_le(entry, 8)?).min(10);
+            let abilities = tables::CONFIDANT_ABILITIES
+                .iter()
+                .filter(|(id, needed, _)| u16::from(*id) == raw && u32::from(*needed) <= rank)
+                .map(|(_, _, name)| (*name).to_owned())
+                .take(MAX_ABILITIES)
+                .collect();
             Some(Confidant {
                 id: u32::from(base),
                 arcana: known.map(|(_, a, _)| (*a).to_owned()),
                 name: known.map(|(_, _, n)| (*n).to_owned()),
-                rank: u32::from(u16_le(entry, 8)?).min(10),
+                rank,
                 points: u32::from(u16_le(entry, 10)?),
                 romance: romance.is_some(),
+                abilities,
             })
         })
         .collect()
@@ -669,7 +750,9 @@ pub fn current(blocks: &Blocks, slot: u32) -> Option<Current> {
         recent_items,
         requests: requests(blocks),
         mementos_paths_unlocked: mementos_paths(blocks),
-        books_read: books_read(blocks),
+        books_finished: books_finished(blocks),
+        places_visited: places_visited(blocks),
+        diary: diary(blocks),
         shadows_analyzed: shadows_analyzed(blocks),
         challenge_battles: challenge_battles(blocks),
     })
