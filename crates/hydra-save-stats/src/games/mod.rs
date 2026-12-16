@@ -154,6 +154,23 @@ pub mod silent_hill_2;
 #[cfg(feature = "the-blood-of-dawnwalker")]
 pub mod the_blood_of_dawnwalker;
 
+#[cfg(any(
+    feature = "persona-5-royal",
+    feature = "persona-3-reload",
+    feature = "metaphor-refantazio"
+))]
+#[allow(dead_code)]
+pub mod atlus;
+
+#[cfg(feature = "persona-5-royal")]
+pub mod persona_5_royal;
+
+#[cfg(feature = "persona-3-reload")]
+pub mod persona_3_reload;
+
+#[cfg(feature = "metaphor-refantazio")]
+pub mod metaphor_refantazio;
+
 pub const GAMES: &[Game] = &[
     #[cfg(feature = "clair-obscur-expedition-33")]
     clair_obscur_expedition_33::GAME,
@@ -257,4 +274,10 @@ pub const GAMES: &[Game] = &[
     silent_hill_2::GAME,
     #[cfg(feature = "the-blood-of-dawnwalker")]
     the_blood_of_dawnwalker::GAME,
+    #[cfg(feature = "persona-5-royal")]
+    persona_5_royal::GAME,
+    #[cfg(feature = "persona-3-reload")]
+    persona_3_reload::GAME,
+    #[cfg(feature = "metaphor-refantazio")]
+    metaphor_refantazio::GAME,
 ];

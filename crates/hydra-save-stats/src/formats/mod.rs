@@ -11,7 +11,8 @@
     feature = "hollow-knight",
     feature = "hollow-knight-silksong",
     feature = "repo",
-    feature = "terraria"
+    feature = "terraria",
+    feature = "persona-5-royal"
 ))]
 #[allow(dead_code)]
 pub mod aes;
@@ -34,7 +35,8 @@ pub mod easy_save_3;
     feature = "lego-batman-legacy-of-the-dark-knight",
     feature = "silent-hill-f",
     feature = "silent-hill-townfall",
-    feature = "silent-hill-2"
+    feature = "silent-hill-2",
+    feature = "persona-3-reload"
 ))]
 #[allow(dead_code)]
 pub mod gvas;
