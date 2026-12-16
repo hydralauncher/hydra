@@ -53,6 +53,7 @@ pub struct DB {
 
     mem: MemTable,
     imm: Option<MemTable>,
+    imm_table: Option<(usize, FileMetaData)>,
 
     log: Option<LogWriter<BufWriter<Box<dyn Write>>>>,
     log_num: Option<FileNum>,
@@ -94,6 +95,7 @@ impl DB {
 
             mem: MemTable::new(opt.cmp.clone()),
             imm: None,
+            imm_table: None,
 
             opt,
 
@@ -416,18 +418,20 @@ impl DB {
     fn verify(&mut self) -> Result<()> {
         let mut unreadable = Ok(());
         for num in self.vset.borrow().live_files() {
-            match self.verify_table(num) {
-                Err(e) if e.code != StatusCode::Corruption => unreadable = Err(e),
-                result => result?,
+            match self.count_entries(num) {
+                Ok(_) => {}
+                Err(e) if e.code == StatusCode::Corruption => return Err(e),
+                Err(e) => unreadable = Err(e),
             }
         }
         unreadable
     }
 
-    fn verify_table(&self, num: FileNum) -> Result<()> {
+    fn count_entries(&self, num: FileNum) -> Result<usize> {
         let table = self.cache.borrow_mut().get_table(num)?;
-        match table.scan(|_, _| ())? {
-            0 => Ok(()),
+        let mut entries = 0;
+        match table.scan(|_, _| entries += 1)? {
+            0 => Ok(entries),
             damaged_blocks => err(
                 StatusCode::Corruption,
                 &format!("table {:06} has {} damaged blocks", num, damaged_blocks),
@@ -877,19 +881,18 @@ impl DB {
         let base = self.current();
 
         let imm = self.imm.take().unwrap();
-        if let Err(e) = self.write_l0_table(&imm, &mut ve, Some(&base.borrow())) {
+        if let Some((level, file)) = self.imm_table.take() {
+            ve.add_file(level, file);
+        } else if let Err(e) = self.write_l0_table(&imm, &mut ve, Some(&base.borrow())) {
             self.imm = Some(imm);
             return Err(e);
         }
         ve.set_log_num(self.log_num.unwrap_or(0));
-        let table = ve.new_files.first().map(|(_, file)| file.num);
+        let table = ve.new_files.first().cloned();
         let applied = self.vset.borrow_mut().log_and_apply(ve);
         if let Err(e) = applied {
-            if let Some(num) = table {
-                let _ = self.cache.borrow_mut().evict(num);
-                let _ = self.opt.env.delete(&table_file_name(&self.path, num));
-            }
             self.imm = Some(imm);
+            self.imm_table = table;
             return Err(e);
         }
         if let Err(e) = self.delete_obsolete_files() {
@@ -958,9 +961,10 @@ impl DB {
             assert!(current.borrow().num_level_files(cs.compaction.level()) > 0);
             assert!(cs.builder.is_none());
         }
+        let mut unread_entries = 0;
         for parent in 0..2 {
             for inp in 0..cs.compaction.num_inputs(parent) {
-                self.verify_table(cs.compaction.input(parent, inp).num)?;
+                unread_entries += self.count_entries(cs.compaction.input(parent, inp).num)?;
             }
         }
         let start_ts = self.opt.env.micros();
@@ -985,6 +989,7 @@ impl DB {
             // TODO: Do we need to do a memtable compaction here? Probably not, in the sequential
             // case.
             let (key_bytes, val_bytes) = input.current().expect("Iterator should be valid here");
+            unread_entries = unread_entries.saturating_sub(1);
 
             if cs.compaction.should_stop_before(&key_bytes) && cs.builder.is_some() {
                 self.finish_compaction_output(cs)?;
@@ -1051,6 +1056,13 @@ impl DB {
             }
 
             input.advance();
+        }
+
+        if unread_entries > 0 {
+            return err(
+                StatusCode::IOError,
+                &format!("{} input entries could not be read", unread_entries),
+            );
         }
 
         if cs.builder.is_some() {

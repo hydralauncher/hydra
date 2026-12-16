@@ -120,12 +120,29 @@ fn remove_backups(path: &Path, keep: Option<&Path>) -> std::io::Result<()> {
     Ok(())
 }
 
+fn sync_backup(backup: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(backup)? {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(entry?.path())?
+            .sync_all()?;
+    }
+    #[cfg(unix)]
+    for dir in [Some(backup), backup.parent()].into_iter().flatten() {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
+    Ok(())
+}
+
 fn repair(path: &Path) -> Result<()> {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis());
     let backup = path.join(format!("{BACKUP_PREFIX}{millis}"));
     let repaired = local_storage::copy_dir_without_lock(path, &backup)
+        .and_then(|()| {
+            sync_backup(&backup).map_err(|e| Error(format!("{}: {e}", backup.display())))
+        })
         .and_then(|()| Ok(DB::repair(path, options())?));
     if repaired.is_err() {
         let _ = std::fs::remove_dir_all(&backup);
