@@ -51,7 +51,6 @@ export const settingsCategoryFromSlug = (
 /** Profile tabs that have their own path. The overview tab is the bare path. */
 export const PROFILE_PATH_TABS = [
   "library",
-  "collections",
   "reviews",
   "souvenirs",
   "screenshots",
