@@ -12,7 +12,9 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_emulators::recompilation::Ref;
-use hydra_emulators::recompilation_mods::{self as mods, CatalogMod, Details, Installed};
+use hydra_emulators::recompilation_mods::{
+    self as mods, CatalogMod, CatalogPage, CatalogQuery, Category, Details, Installed,
+};
 
 use super::RecompilationPage;
 use crate::app::{self, tr, tr_with};
@@ -29,6 +31,7 @@ use crate::ui_thread;
 const PAGE: usize = 30;
 const UNKNOWN: u32 = u32::MAX;
 const RETRY_GAP: f32 = 16.;
+const SEARCH_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 
 pub(super) fn mt(key: &str) -> SharedString {
     tr(&format!("recompilation_mods.{key}"))
@@ -145,11 +148,20 @@ pub(super) struct ModsTab {
     generation: u64,
     port: Option<Ref>,
     loading: bool,
+    loading_more: bool,
+    loaded: bool,
     failed: bool,
     shown: bool,
-    pub(super) catalog: Vec<CatalogMod>,
+    list: Vec<CatalogMod>,
+    total: usize,
+    catalog_total: usize,
+    result_query: String,
+    pub(super) owned: Vec<CatalogMod>,
+    pub(super) square: bool,
+    pinned: Option<CatalogMod>,
     installed: BTreeMap<String, Installed>,
     search: Option<Entity<EditableTextState>>,
+    search_generation: u64,
     query: String,
     sort: Option<Entity<ModSelect>>,
     category: Option<Entity<ModSelect>>,
@@ -163,7 +175,6 @@ pub(super) struct ModsTab {
     fetching: HashSet<String>,
     opening: Option<String>,
     pub(super) progress: HashMap<String, Arc<AtomicU32>>,
-    limit: usize,
     pub(super) modal: Option<ModModal>,
 }
 
@@ -286,12 +297,12 @@ impl RecompilationPage {
         let slug = self.slug();
         mods::has_mods(&slug)
             && self.mods.slug == slug
-            && (self.mods.shown || self.mods.failed || !self.mods.catalog.is_empty())
+            && (self.mods.shown || self.mods.failed || self.mods.catalog_total > 0)
     }
 
     pub(super) fn mods_count(&self) -> usize {
         if self.mods.slug == self.slug() {
-            self.mods.catalog.len()
+            self.mods.catalog_total
         } else {
             0
         }
@@ -328,10 +339,10 @@ impl RecompilationPage {
             slug: slug.clone(),
             install,
             port: self.current.clone().filter(|r| r.slug == slug),
-            limit: PAGE,
             ..Default::default()
         };
         self.build_mod_toolbar(cx);
+        self.refresh_installed_mods(cx);
         self.load_mods(cx);
     }
 
@@ -339,68 +350,140 @@ impl RecompilationPage {
         if self.mods.loading {
             return;
         }
-        self.mods.generation += 1;
         self.load_mods(cx);
     }
 
+    fn mods_query(&self, skip: usize, cx: &Context<Self>) -> CatalogQuery {
+        let tab = &self.mods;
+        let value = |select: &Option<Entity<ModSelect>>| {
+            select
+                .as_ref()
+                .map(|s| s.read(cx).value.to_string())
+                .unwrap_or_default()
+        };
+        let keys = match tab.status {
+            "installed" => Some(tab.installed.keys().cloned().collect()),
+            "updates" => Some(
+                tab.owned
+                    .iter()
+                    .filter(|m| mod_state(m, &tab.installed) == ModState::Update)
+                    .map(|m| m.key.clone())
+                    .collect(),
+            ),
+            _ => None,
+        };
+        CatalogQuery {
+            search: tab.query.trim().to_string(),
+            category: value(&tab.category),
+            sort: value(&tab.sort),
+            keys,
+            skip,
+            take: PAGE,
+        }
+    }
+
+    fn load_more_mods(&mut self, cx: &mut Context<Self>) {
+        if self.mods.loading || self.mods.loading_more {
+            return;
+        }
+        self.mods.loading_more = true;
+        let query = self.mods_query(self.mods.list.len(), cx);
+        self.fetch_mods(query, true, cx);
+    }
+
     fn load_mods(&mut self, cx: &mut Context<Self>) {
-        let slug = self.mods.slug.clone();
-        let install = self.mods.install.clone();
-        let port = self.mods.port.clone();
+        self.mods.generation += 1;
         self.mods.loading = true;
+        self.mods.loading_more = false;
         self.mods.failed = false;
+        let query = self.mods_query(0, cx);
+        self.fetch_mods(query, false, cx);
+    }
+
+    fn fetch_mods(&mut self, query: CatalogQuery, append: bool, cx: &mut Context<Self>) {
         cx.notify();
+        let slug = self.mods.slug.clone();
+        let port = self.mods.port.clone();
         let generation = self.mods.generation;
         let weak = cx.entity().downgrade();
         let api = crate::app::api();
         ui_thread::spawn(
             "recompilation-mods-catalog",
             move || {
-                let catalog = match &port {
-                    Some(port) => mods::catalog(&api, port),
+                let page = match &port {
+                    Some(port) => mods::catalog_page(&api, port, &query),
                     None => Err("no recompilation".to_string()),
                 };
-                let installed = install
-                    .as_deref()
-                    .map(|i| read_installed(&slug, i))
-                    .unwrap_or_default();
-                (catalog, installed, slug)
+                (page, query, slug)
             },
-            move |(catalog, installed, slug), cx| {
-                let _ = weak.update(cx, |page, cx| {
-                    if page.mods.slug != slug || page.mods.generation != generation {
+            move |(page, query, slug), cx| {
+                let _ = weak.update(cx, |page_view, cx| {
+                    if page_view.mods.slug != slug || page_view.mods.generation != generation {
                         return;
                     }
-                    page.mods.loading = false;
-                    match catalog {
-                        Ok(list) => {
-                            page.mods.shown = page.mods.shown || !list.is_empty();
-                            page.mods.catalog = list;
-                        }
-                        Err(e) => {
-                            log::warn!("recompilation mods: {e}");
-                            page.mods.failed = true;
-                            page.mods.shown = true;
-                        }
-                    }
-                    page.mods.installed = installed;
-                    page.rebuild_categories(cx);
-                    if let Ok(name) = std::env::var("HYDRA_DEV_RECOMP_MOD")
-                        && !name.is_empty()
-                        && page.mods.modal.is_none()
-                        && let Some(item) = page
-                            .mods
-                            .catalog
-                            .iter()
-                            .find(|m| m.name.eq_ignore_ascii_case(&name))
-                    {
-                        let key = item.key.clone();
-                        page.open_mod(key, cx);
-                    }
+                    page_view.apply_mods_page(page, &query, append, cx);
                     cx.notify();
                 });
             },
         );
+    }
+
+    fn apply_mods_page(
+        &mut self,
+        result: Result<CatalogPage, String>,
+        query: &CatalogQuery,
+        append: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.mods.loading = false;
+        self.mods.loading_more = false;
+        let found = match result {
+            Ok(found) => found,
+            Err(e) => {
+                log::warn!("recompilation mods: {e}");
+                if !append {
+                    self.mods.failed = true;
+                    self.mods.shown = true;
+                }
+                return;
+            }
+        };
+        let unfiltered =
+            query.keys.is_none() && query.search.is_empty() && query.category.is_empty();
+        if append {
+            let known: HashSet<String> = self.mods.list.iter().map(|m| m.key.clone()).collect();
+            self.mods
+                .list
+                .extend(found.mods.into_iter().filter(|m| !known.contains(&m.key)));
+        } else {
+            self.mods.list = found.mods;
+            self.mods.result_query = query.search.clone();
+            if unfiltered {
+                self.mods.square = mods::square_pictures(&self.mods.list);
+            }
+        }
+        self.mods.total = found.total;
+        self.mods.loaded = true;
+        if unfiltered {
+            self.mods.catalog_total = found.total;
+            self.mods.shown = self.mods.shown || found.total > 0;
+        }
+        if self.mods.category.is_none() {
+            self.build_categories(&found.categories, cx);
+        }
+        if !append
+            && let Ok(name) = std::env::var("HYDRA_DEV_RECOMP_MOD")
+            && !name.is_empty()
+            && self.mods.modal.is_none()
+            && let Some(item) = self
+                .mods
+                .list
+                .iter()
+                .find(|m| m.name.eq_ignore_ascii_case(&name))
+        {
+            let key = item.key.clone();
+            self.open_mod(key, cx);
+        }
     }
 
     fn build_mod_toolbar(&mut self, cx: &mut Context<Self>) {
@@ -409,8 +492,7 @@ impl RecompilationPage {
             vec![
                 cx.subscribe(&search, |page: &mut Self, state, _: &TextChanged, cx| {
                     page.mods.query = state.read(cx).as_str().to_string();
-                    page.mods.limit = PAGE;
-                    cx.notify();
+                    page.search_mods(cx);
                 }),
             ];
         let sort = mod_select(
@@ -422,39 +504,45 @@ impl RecompilationPage {
                 .collect(),
         );
         subscriptions.push(cx.subscribe(&sort, |page, _, _: &SharedString, cx| {
-            page.mods.limit = PAGE;
-            cx.notify();
+            page.load_mods(cx);
         }));
         self.mods.search = Some(search);
         self.mods.sort = Some(sort);
         self.mods.subscriptions = subscriptions;
     }
 
-    fn rebuild_categories(&mut self, cx: &mut Context<Self>) {
-        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-        for item in &self.mods.catalog {
-            if let Some(category) = &item.category {
-                *counts.entry(category.clone()).or_default() += 1;
-            }
-        }
-        let mut ordered: Vec<(String, usize)> = counts.into_iter().collect();
-        ordered.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        if ordered.len() < 2 {
-            self.mods.category = None;
+    fn search_mods(&mut self, cx: &mut Context<Self>) {
+        self.mods.search_generation += 1;
+        let generation = self.mods.search_generation;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-mods-search",
+            || std::thread::sleep(SEARCH_DELAY),
+            move |_, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.mods.search_generation == generation {
+                        page.load_mods(cx);
+                    }
+                });
+            },
+        );
+    }
+
+    fn build_categories(&mut self, categories: &[Category], cx: &mut Context<Self>) {
+        if categories.len() < 2 {
             return;
         }
         let mut options = vec![SelectOption::new("", mt("category_all"))];
         options.extend(
-            ordered
-                .into_iter()
-                .map(|(name, _)| SelectOption::new(name.clone(), name)),
+            categories
+                .iter()
+                .map(|c| SelectOption::new(c.name.clone(), c.name.clone())),
         );
         let select = mod_select(cx, "recomp-mods-category", options);
         self.mods
             .subscriptions
             .push(cx.subscribe(&select, |page, _, _: &SharedString, cx| {
-                page.mods.limit = PAGE;
-                cx.notify();
+                page.load_mods(cx);
             }));
         self.mods.category = Some(select);
     }
@@ -463,19 +551,39 @@ impl RecompilationPage {
         let slug = self.mods.slug.clone();
         let Some(install) = self.mods.install.clone() else {
             self.mods.installed.clear();
+            self.mods.owned.clear();
             cx.notify();
             return;
         };
+        let port = self.mods.port.clone();
         let weak = cx.entity().downgrade();
+        let api = crate::app::api();
         ui_thread::spawn(
             "recompilation-mods-installed",
-            move || (read_installed(&slug, &install), slug),
-            move |(installed, slug), cx| {
+            move || {
+                let installed = read_installed(&slug, &install);
+                let keys: Vec<String> = installed.keys().cloned().collect();
+                let owned = match &port {
+                    Some(port) if !keys.is_empty() => mods::catalog_mods(&api, port, &keys)
+                        .inspect_err(|e| log::warn!("recompilation installed mods: {e}"))
+                        .ok(),
+                    _ => Some(Vec::new()),
+                };
+                (installed, owned, slug)
+            },
+            move |(installed, owned, slug), cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if page.mods.slug == slug {
-                        page.mods.installed = installed;
-                        cx.notify();
+                    if page.mods.slug != slug {
+                        return;
                     }
+                    page.mods.installed = installed;
+                    if let Some(owned) = owned {
+                        page.mods.owned = owned;
+                    }
+                    if !page.mods.status.is_empty() {
+                        page.load_mods(cx);
+                    }
+                    cx.notify();
                 });
             },
         );
@@ -506,7 +614,13 @@ impl RecompilationPage {
     }
 
     fn find_mod(&self, key: &str) -> Option<CatalogMod> {
-        self.mods.catalog.iter().find(|m| m.key == key).cloned()
+        self.mods
+            .list
+            .iter()
+            .chain(self.mods.owned.iter())
+            .chain(self.mods.pinned.iter())
+            .find(|m| m.key == key)
+            .cloned()
     }
 
     fn fetch_details(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -545,6 +659,7 @@ impl RecompilationPage {
     }
 
     fn open_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        self.mods.pinned = self.find_mod(&key);
         if self.mods.details.contains_key(&key) {
             self.show_mod(key, cx);
             return;
@@ -690,64 +805,6 @@ impl RecompilationPage {
         cx.notify();
     }
 
-    fn visible_mods(&self, cx: &Context<Self>) -> Vec<CatalogMod> {
-        let tab = &self.mods;
-        let query = tab.query.trim().to_lowercase();
-        let sort = tab
-            .sort
-            .as_ref()
-            .map(|s| s.read(cx).value.to_string())
-            .unwrap_or_default();
-        let category = tab
-            .category
-            .as_ref()
-            .map(|s| s.read(cx).value.to_string())
-            .unwrap_or_default();
-        let show = tab.status;
-        let mut list: Vec<CatalogMod> = tab
-            .catalog
-            .iter()
-            .filter(|m| category.is_empty() || m.category.as_deref() == Some(category.as_str()))
-            .filter(|m| {
-                query.is_empty()
-                    || m.name.to_lowercase().contains(&query)
-                    || m.author.to_lowercase().contains(&query)
-            })
-            .filter(|m| {
-                let state = mod_state(m, &tab.installed);
-                match show {
-                    "installed" => state != ModState::Available,
-                    "updates" => state == ModState::Update,
-                    _ => true,
-                }
-            })
-            .cloned()
-            .collect();
-        let popularity = |m: &CatalogMod| {
-            m.likes.unwrap_or(0) * 1000 + m.downloads.or(m.views).unwrap_or(0) / 1000
-        };
-        match sort.as_str() {
-            "downloads" => {
-                list.sort_by_key(|m| std::cmp::Reverse(m.downloads.or(m.views).unwrap_or(0)))
-            }
-            "updated" => list.sort_by_key(|m| std::cmp::Reverse(m.updated.unwrap_or(0))),
-            "newest" => {
-                list.sort_by_key(|m| std::cmp::Reverse(m.created.or(m.updated).unwrap_or(0)))
-            }
-            _ => {
-                if list
-                    .iter()
-                    .any(|m| m.likes.is_some() || m.downloads.is_some() || m.views.is_some())
-                {
-                    list.sort_by_key(|m| std::cmp::Reverse(popularity(m)));
-                } else {
-                    list.sort_by_key(|m| m.order);
-                }
-            }
-        }
-        list
-    }
-
     fn mod_action(
         &self,
         item: &CatalogMod,
@@ -890,7 +947,7 @@ impl RecompilationPage {
             .and_then(|url| self.request_mod_image(&url, cx));
         let stats = stats(item, None, theme::SMALL_SIZE, 14.);
         let action = self.mod_action(item, id.clone(), false, cx);
-        let square = mods::square_pictures(&self.mods.catalog);
+        let square = self.mods.square;
         div()
             .id(id)
             .h(px(118.))
@@ -1002,10 +1059,9 @@ impl RecompilationPage {
         }
         let loading = self.mods.loading;
         let failed = self.mods.failed;
-        let visible = self.visible_mods(cx);
-        let total = visible.len();
-        let shown: Vec<CatalogMod> = visible.into_iter().take(self.mods.limit).collect();
-        let more = total > shown.len();
+        let shown = self.mods.list.clone();
+        let total = self.mods.total;
+        let more = total > shown.len() && !loading && !failed;
         let cards: Vec<AnyElement> = shown.iter().map(|m| self.render_mod_card(m, cx)).collect();
         let toolbar = div()
             .flex()
@@ -1021,12 +1077,14 @@ impl RecompilationPage {
             }))
             .children(self.mods.sort.clone())
             .children(self.mods.category.clone());
-        let query = self.mods.query.trim().to_string();
+        let query = self.mods.result_query.clone();
         let tab = self.mods.status;
-        let status = if loading {
+        let status = if loading && shown.is_empty() {
             Some(mt("loading"))
         } else if failed {
             Some(mt("load_failed"))
+        } else if loading {
+            None
         } else if total == 0 && !query.is_empty() {
             Some(mtw("no_results_for", &[("query", query.as_str().into())]))
         } else if total == 0 && tab == "installed" {
@@ -1059,7 +1117,7 @@ impl RecompilationPage {
                         .child(mt("install_game_first")),
                 )
             })
-            .when(!loading && !failed, |d| d.child(summary))
+            .when(self.mods.loaded && !failed, |d| d.child(summary))
             .children(status.map(|text| {
                 div()
                     .py(px(48.))
@@ -1083,10 +1141,8 @@ impl RecompilationPage {
                     div().pt(px(8.)).flex().justify_center().child(
                         button("recomp-mods-more", ButtonTheme::Outline)
                             .label(mt("show_more"))
-                            .on_click(cx.listener(|page, _, _, cx| {
-                                page.mods.limit += PAGE;
-                                cx.notify();
-                            })),
+                            .disabled(self.mods.loading_more)
+                            .on_click(cx.listener(|page, _, _, cx| page.load_more_mods(cx))),
                     ),
                 )
             })
@@ -1131,7 +1187,7 @@ impl RecompilationPage {
         }
         let mut installed = 0;
         let mut updates = 0;
-        for item in &self.mods.catalog {
+        for item in &self.mods.owned {
             match mod_state(item, &self.mods.installed) {
                 ModState::Installed => installed += 1,
                 ModState::Update => {
@@ -1212,8 +1268,7 @@ impl RecompilationPage {
                                 "updates" => "updates",
                                 _ => "",
                             };
-                            page.mods.limit = PAGE;
-                            cx.notify();
+                            page.load_mods(cx);
                         },
                         cx,
                     )),
