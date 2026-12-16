@@ -116,25 +116,6 @@
     }
   }
 
-  &__placeholder {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 96px 24px;
-    color: #8e919b;
-    font:
-      400 14px/20px "Noto Sans",
-      sans-serif;
-    text-align: center;
-
-    p {
-      margin: 0;
-    }
-  }
-
   &__game-skeleton {
     width: 100%;
     aspect-ratio: 2 / 3;

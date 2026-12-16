@@ -6,7 +6,6 @@ import {
   CommentDiscussionIcon,
   ImageIcon,
   RocketIcon,
-  StackIcon,
   TrophyIcon,
   type Icon,
 } from "@primer/octicons-react";
@@ -15,13 +14,7 @@ import { isPlainLeftClick } from "../is-plain-left-click";
 import "./profile-content.scss";
 
 export type ProfileTabType =
-  | "overview"
-  | "library"
-  | "collections"
-  | "reviews"
-  | "souvenirs"
-  | "screenshots"
-  | "missions";
+  "overview" | "library" | "reviews" | "souvenirs" | "screenshots" | "missions";
 
 interface ProfileTabsProps {
   userId: string;
@@ -56,12 +49,6 @@ export function ProfileTabs({
   const tabs: ProfileTabDefinition[] = [
     { id: "overview", label: t("tab_overview"), count: 0, icon: AppsIcon },
     { id: "library", label: t("library"), count: 0, icon: BookIcon },
-    {
-      id: "collections",
-      label: t("tab_collections"),
-      count: 0,
-      icon: StackIcon,
-    },
   ];
 
   if (showScreenshots) {

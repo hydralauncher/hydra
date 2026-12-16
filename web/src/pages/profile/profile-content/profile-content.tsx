@@ -61,7 +61,7 @@ import type { ProfilePlatform } from "./library-tab";
 import { AnimatePresence } from "framer-motion";
 import { useNavigate, useParams } from "react-router";
 import { Button, ConfirmationModal } from "@renderer/components";
-import { AppsIcon, StackIcon } from "@primer/octicons-react";
+import { AppsIcon } from "@primer/octicons-react";
 import { WidgetBoard } from "../profile-widgets/widget-board";
 import "./profile-content.scss";
 
@@ -83,7 +83,6 @@ const getRequestedProfileTab = (
   }: RequestedProfileTabOptions
 ): ProfileTabType => {
   if (requestedTab === "library") return "library";
-  if (requestedTab === "collections") return "collections";
   if (requestedTab === "reviews") return "reviews";
   if (requestedTab === "souvenirs") return "souvenirs";
   if (
@@ -693,15 +692,6 @@ export function ProfileContent() {
           onEditingChange={setIsCustomizing}
           panelHost={panelHost}
         />
-      );
-    }
-
-    if (activeTab === "collections") {
-      return (
-        <section className="profile-content__placeholder">
-          <StackIcon size={24} />
-          <p>{t("collections_coming_soon")}</p>
-        </section>
       );
     }
 
