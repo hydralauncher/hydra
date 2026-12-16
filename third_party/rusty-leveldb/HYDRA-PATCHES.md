@@ -66,14 +66,14 @@ or logs, is also `Corruption`, and so is any damage in the manifest.
 `DB::open` reads every block of every live table before it deletes or compacts
 anything, and returns `Corruption` if one is damaged. If one cannot be read for
 another reason, the open goes on but deletes and compacts nothing. A compaction
-stops when any block of an input table cannot be read; it used to skip the
-block or table and delete the file. A failed compaction is logged and no longer
-fails the write that started it.
+counts the entries of its input tables and fails unless it reads them all; it
+used to skip unreadable blocks and tables and delete the files. A failed
+compaction is logged and no longer fails the write that started it.
 
 When the manifest cannot be written, the next edit starts a new one, and the
 memtable being flushed is kept for the next attempt instead of being dropped.
-Its table is deleted, so that repeated failures don't fill the disk; its log is
-still there.
+Its table is reused for that attempt: the failed edit may have reached the disk
+and list it.
 
 A log with a damaged tail was read up to the damage and then appended to, so
 everything written after it was lost at the next start. `LogReader` now reports
