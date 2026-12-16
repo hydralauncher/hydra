@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -16,8 +15,9 @@ use crate::recompilation::{PortPath, Ref, base_directory, resolve_path};
 const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
 const CATALOG_TTL: Duration = Duration::from_secs(600);
-const PAGE_SIZE: usize = 100;
-const PAGE_WORKERS: usize = 6;
+const CATALOG_CACHE_LIMIT: usize = 128;
+const KEYS_PAGE: usize = 100;
+const KEYS_MAX_LENGTH: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -678,7 +678,29 @@ pub struct CatalogMod {
     pub dependencies: Vec<String>,
     pub folder: Option<String>,
     pub sha256: Option<String>,
-    pub order: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CatalogQuery {
+    pub search: String,
+    pub category: String,
+    pub sort: String,
+    pub keys: Option<Vec<String>>,
+    pub skip: usize,
+    pub take: usize,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Category {
+    pub name: String,
+    pub count: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CatalogPage {
+    pub mods: Vec<CatalogMod>,
+    pub total: usize,
+    pub categories: Vec<Category>,
 }
 
 pub fn square_pictures(catalog: &[CatalogMod]) -> bool {
@@ -723,6 +745,8 @@ struct ApiPage {
     mods: Vec<ApiMod>,
     #[serde(default)]
     total: usize,
+    #[serde(default)]
+    categories: Vec<Category>,
 }
 
 fn filled(text: Option<String>) -> Option<String> {
@@ -736,7 +760,7 @@ fn timestamp(text: Option<&str>) -> Option<i64> {
 }
 
 impl ApiMod {
-    fn into_catalog(self, order: usize) -> CatalogMod {
+    fn into_catalog(self) -> CatalogMod {
         let id = match &self.id {
             Value::String(s) => s.clone(),
             other => other.to_string(),
@@ -781,12 +805,11 @@ impl ApiMod {
             dependencies: self.dependencies,
             folder: filled(self.folder),
             sha256: filled(self.sha256).map(|h| h.to_lowercase()),
-            order,
         }
     }
 }
 
-type CatalogCache = Mutex<HashMap<String, (Instant, Vec<CatalogMod>)>>;
+type CatalogCache = Mutex<HashMap<String, (Instant, CatalogPage)>>;
 
 fn catalog_cache() -> &'static CatalogCache {
     static CACHE: OnceLock<CatalogCache> = OnceLock::new();
@@ -797,70 +820,103 @@ fn mods_path(port: &Ref) -> String {
     format!("{}/mods", port.api_path())
 }
 
-fn catalog_page(api: &HydraApi, port: &Ref, skip: usize) -> Result<ApiPage, String> {
-    let value = api
-        .get(
-            &mods_path(port),
-            &[("take", PAGE_SIZE.to_string()), ("skip", skip.to_string())],
-            Options::public(),
-        )
-        .map_err(|e| e.to_string())?;
-    serde_json::from_value(value).map_err(|e| e.to_string())
+fn query_params(query: &CatalogQuery) -> Vec<(&'static str, String)> {
+    let mut params = vec![
+        ("take", query.take.to_string()),
+        ("skip", query.skip.to_string()),
+    ];
+    let search = query.search.trim();
+    if !search.is_empty() {
+        params.push(("search", search.to_string()));
+    }
+    if !query.category.is_empty() {
+        params.push(("category", query.category.clone()));
+    }
+    if !query.sort.is_empty() {
+        params.push(("sort", query.sort.clone()));
+    }
+    if let Some(keys) = &query.keys {
+        params.push(("keys", keys.join(",")));
+    }
+    params
 }
 
-pub fn catalog(api: &HydraApi, port: &Ref) -> Result<Vec<CatalogMod>, String> {
-    let cache_key = format!("{}/{}", port.object_id, port.slug);
-    if let Some((at, mods)) = catalog_cache()
+pub fn catalog_page(
+    api: &HydraApi,
+    port: &Ref,
+    query: &CatalogQuery,
+) -> Result<CatalogPage, String> {
+    if query.keys.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(CatalogPage::default());
+    }
+    let params = query_params(query);
+    let cache_key = format!("{}/{}?{params:?}", port.object_id, port.slug);
+    if let Some((at, page)) = catalog_cache()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get(&cache_key)
         && at.elapsed() < CATALOG_TTL
     {
-        return Ok(mods.clone());
+        return Ok(page.clone());
     }
-    let first = catalog_page(api, port, 0)?;
-    let pages = first.total.div_ceil(PAGE_SIZE);
-    let mut all = first.mods;
-    if pages > 1 {
-        let next = AtomicUsize::new(1);
-        let fetched: Mutex<BTreeMap<usize, Result<ApiPage, String>>> = Mutex::default();
-        std::thread::scope(|scope| {
-            for _ in 0..PAGE_WORKERS.min(pages - 1) {
-                scope.spawn(|| {
-                    loop {
-                        let page = next.fetch_add(1, Ordering::Relaxed);
-                        if page >= pages {
-                            break;
-                        }
-                        let result = catalog_page(api, port, page * PAGE_SIZE);
-                        fetched
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .insert(page, result);
-                    }
-                });
+    let value = api
+        .get(&mods_path(port), &params, Options::public())
+        .map_err(|e| e.to_string())?;
+    let found: ApiPage = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let page = CatalogPage {
+        mods: found.mods.into_iter().map(ApiMod::into_catalog).collect(),
+        total: found.total,
+        categories: found.categories,
+    };
+    let mut cache = catalog_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|_, (at, _)| at.elapsed() < CATALOG_TTL);
+    if cache.len() >= CATALOG_CACHE_LIMIT {
+        cache.clear();
+    }
+    cache.insert(cache_key, (Instant::now(), page.clone()));
+    Ok(page)
+}
+
+fn key_batches(keys: &[String]) -> Vec<Vec<String>> {
+    let mut batches: Vec<Vec<String>> = Vec::new();
+    let mut length = 0;
+    for key in keys {
+        let extra = key.len() + 1;
+        match batches.last_mut() {
+            Some(batch) if length + extra <= KEYS_MAX_LENGTH => batch.push(key.clone()),
+            _ => {
+                batches.push(vec![key.clone()]);
+                length = 0;
             }
-        });
-        let mut fetched = fetched.into_inner().unwrap_or_else(|e| e.into_inner());
-        for page in 1..pages {
-            let page = fetched
-                .remove(&page)
-                .ok_or_else(|| "catalog page missing".to_string())??;
-            all.extend(page.mods);
+        }
+        length += extra;
+    }
+    batches
+}
+
+pub fn catalog_mods(
+    api: &HydraApi,
+    port: &Ref,
+    keys: &[String],
+) -> Result<Vec<CatalogMod>, String> {
+    let mut found = Vec::new();
+    for batch in key_batches(keys) {
+        let mut query = CatalogQuery {
+            keys: Some(batch),
+            take: KEYS_PAGE,
+            ..Default::default()
+        };
+        loop {
+            let page = catalog_page(api, port, &query)?;
+            let fetched = page.mods.len();
+            found.extend(page.mods);
+            query.skip += fetched;
+            if fetched == 0 || query.skip >= page.total {
+                break;
+            }
         }
     }
-    let mut seen = BTreeSet::new();
-    let list: Vec<CatalogMod> = all
-        .into_iter()
-        .filter(|m| seen.insert(m.key.clone()))
-        .enumerate()
-        .map(|(i, m)| m.into_catalog(i))
-        .collect();
-    catalog_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(cache_key, (Instant::now(), list.clone()));
-    Ok(list)
+    Ok(found)
 }
 
 pub fn html_text(html: &str) -> String {
@@ -987,7 +1043,7 @@ pub fn details(api: &HydraApi, port: &Ref, item: &CatalogMod) -> Result<Details,
                 .map(|h| html_text(&h))
                 .filter(|t| !t.is_empty())
         });
-    let found = found.into_catalog(item.order);
+    let found = found.into_catalog();
     Ok(Details {
         description,
         downloads: found.downloads,
@@ -1346,13 +1402,17 @@ pub fn install(
     let spec = spec(&port.slug).ok_or("no mods")?;
     let dir = resolve(&spec.dir, install).ok_or("no mods folder")?;
     let mut store = installed(install);
-    if !item.dependencies.is_empty() {
-        let list = catalog(api, port).unwrap_or_default();
-        for dependency in &item.dependencies {
-            if dependency.starts_with("BepInEx") {
-                continue;
-            }
-            let key = dependency_key(item, dependency);
+    let dependencies: Vec<(String, &String)> = item
+        .dependencies
+        .iter()
+        .filter(|d| !d.starts_with("BepInEx"))
+        .map(|d| (dependency_key(item, d), d))
+        .filter(|(key, _)| !store.contains_key(key))
+        .collect();
+    if !dependencies.is_empty() {
+        let keys: Vec<String> = dependencies.iter().map(|(key, _)| key.clone()).collect();
+        let list = catalog_mods(api, port, &keys).unwrap_or_default();
+        for (key, dependency) in dependencies {
             if store.contains_key(&key) {
                 continue;
             }
