@@ -1,48 +1,204 @@
 @use "../../../scss/globals.scss";
 
 .profile-hero {
-  // A card inside the page column, like the home hero. It lines up with the
-  // profile content below, which stops at $detail-page-max-width.
-  &__content-box {
-    display: flex;
-    flex-direction: column;
-    position: relative;
-    width: calc(100% - 2 * #{globals.$page-gutter});
-    max-width: calc(
-      #{globals.$detail-page-max-width} - 2 * #{globals.$page-gutter}
-    );
-    margin: globals.$page-gutter auto 0;
-    border-radius: 12px;
-    border: solid 1px globals.$border-color;
-    box-shadow: 0px 0px 15px 0px #000000;
+  position: relative;
+  isolation: isolate;
+  font-family: "Noto Sans", sans-serif;
+
+  &__banner {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 400px;
     overflow: hidden;
-    // Its own stacking context, so the art's layers stay inside the card.
-    isolation: isolate;
+    z-index: -1;
 
-    @include globals.phone {
-      width: calc(100% - #{globals.$spacing-unit * 4});
-      margin-top: calc(globals.$spacing-unit * 2);
-    }
-  }
-
-  &__background {
-    &-image {
-      position: absolute;
+    img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      object-position: 50% 40%;
+      opacity: 0.6;
+      display: block;
+    }
+  }
+
+  &__fade {
+    position: absolute;
+    inset: 0 0 -1px;
+    background: linear-gradient(
+      180deg,
+      rgba(13, 13, 13, 0.1) 0%,
+      rgba(13, 13, 13, 0.5) 50%,
+      rgba(13, 13, 13, 0.92) 85%,
+      #0d0d0d 100%
+    );
+  }
+
+  &__head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: 400px;
+    padding: 0 max(24px, calc((100% - 1232px) / 2));
+    flex-wrap: wrap;
+    margin-bottom: -1px;
+
+    @include globals.phone {
+      min-height: 280px;
+      gap: 14px;
+      padding: 72px 16px 20px;
+      align-items: flex-end;
+    }
+  }
+
+  &__avatar {
+    position: relative;
+    flex: none;
+    width: 112px;
+    height: 112px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #1f1f1f;
+    overflow: hidden;
+    cursor: pointer;
+
+    .profile-avatar {
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0;
     }
 
-    &-overlay {
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-      background: transparent;
+    img {
+      object-fit: cover;
+    }
 
-      &--transparent {
-        background: transparent;
+    @include globals.phone {
+      width: 72px;
+      height: 72px;
+    }
+  }
+
+  &__text {
+    flex: 1 1 300px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  &__name-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    max-width: 100%;
+  }
+
+  &__name {
+    margin: 0;
+    font:
+      800 32px/40px "Noto Sans",
+      sans-serif;
+    color: #f0f1f7;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    @include globals.phone {
+      font-size: 22px;
+      line-height: 28px;
+    }
+  }
+
+  &__status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font:
+      400 13px "Noto Sans",
+      sans-serif;
+    color: #d0d1d7;
+
+    i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #1c9749;
+    }
+
+    a {
+      color: #f0f1f7;
+    }
+
+    small {
+      color: #8e919b;
+      font-size: 12px;
+    }
+  }
+
+  &__tabrow {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 max(24px, calc((100% - 1232px) / 2));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+
+    .profile-tabs {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+
+    @include globals.phone {
+      flex-wrap: wrap;
+      padding: 0 8px;
+    }
+  }
+
+  &__buttons {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    padding: 4px 0;
+
+    .button {
+      min-height: 40px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: transparent;
+      color: #f0f1f7;
+      font:
+        400 14px "Noto Sans",
+        sans-serif;
+      gap: 8px;
+
+      &:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.1);
       }
     }
+
+    @include globals.phone {
+      width: 100%;
+      padding: 12px 8px 0;
+
+      .button {
+        flex: 1;
+      }
+    }
+  }
+
+  &__button--on.button {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(240, 241, 247, 0.35);
   }
 
   &__copy-button {
@@ -74,21 +230,6 @@
     white-space: nowrap;
   }
 
-  &__user-information {
-    display: flex;
-    padding: calc(globals.$spacing-unit * 7) calc(globals.$spacing-unit * 3);
-    align-items: center;
-    gap: calc(globals.$spacing-unit * 2);
-
-    @include globals.phone {
-      // Room for the banner button in the top right corner.
-      padding: calc(globals.$spacing-unit * 8) calc(globals.$spacing-unit * 2)
-        calc(globals.$spacing-unit * 3);
-      gap: calc(globals.$spacing-unit * 1.5);
-      align-items: flex-start;
-    }
-  }
-
   &__gift-action {
     position: absolute;
     top: calc(globals.$spacing-unit * 2);
@@ -98,137 +239,5 @@
 
   &__gift-icon {
     color: #ffffff;
-  }
-
-  &__avatar-button {
-    width: 96px;
-    min-width: 96px;
-    height: 96px;
-    border-radius: 4px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background-color: globals.$background-color;
-    border: solid 1px globals.$border-color;
-    box-shadow: 0px 0px 5px 0px rgba(0, 0, 0, 0.7);
-    cursor: pointer;
-    transition: all ease 0.3s;
-    color: globals.$muted-color;
-    position: relative;
-
-    &:hover {
-      box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, 0.7);
-    }
-
-    @include globals.phone {
-      width: 72px;
-      min-width: 72px;
-      height: 72px;
-
-      // Avatar sets its size inline (96px); a phone gets 72px.
-      .profile-avatar {
-        width: 100% !important;
-        height: 100% !important;
-      }
-    }
-  }
-
-  &__information {
-    display: flex;
-    flex-direction: column;
-    gap: globals.$spacing-unit;
-    align-items: flex-start;
-    color: globals.$muted-color;
-    z-index: 1;
-    overflow: hidden;
-    min-width: 0;
-  }
-
-  &__display-name-container {
-    display: flex;
-    gap: globals.$spacing-unit;
-    align-items: center;
-    max-width: 100%;
-  }
-
-  &__display-name {
-    font-size: 24px;
-    line-height: 32px;
-    font-weight: bold;
-
-    @include globals.phone {
-      font-size: 20px;
-      line-height: 28px;
-    }
-    overflow: hidden;
-    text-overflow: ellipsis;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    position: relative;
-    text-shadow: 0 0 5px rgb(0 0 0 / 40%);
-  }
-
-  &__current-game {
-    &-wrapper {
-      display: flex;
-      flex-direction: column;
-      gap: calc(globals.$spacing-unit / 2);
-    }
-
-    &-details {
-      display: flex;
-      flex-direction: row;
-      gap: globals.$spacing-unit;
-      align-items: center;
-    }
-  }
-
-  &__hero-panel {
-    width: 100%;
-    min-height: 72px;
-    padding: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 3);
-    display: flex;
-    gap: globals.$spacing-unit;
-    justify-content: space-between;
-    backdrop-filter: blur(15px);
-    border-top: solid 1px rgba(255, 255, 255, 0.1);
-    box-shadow: 0px 0px 15px 0px rgba(0, 0, 0, 0.5);
-    background-color: rgba(0, 0, 0, 0.3);
-
-    &--transparent {
-      background: transparent;
-    }
-
-    @include globals.phone {
-      min-height: 0;
-      padding: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2);
-    }
-  }
-
-  // Wraps onto more lines rather than overflowing; on phones the buttons
-  // start at the left edge under the avatar.
-  &__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: globals.$spacing-unit;
-    justify-content: flex-end;
-    flex: 1;
-    min-width: 0;
-
-    @include globals.phone {
-      justify-content: flex-start;
-    }
-  }
-
-  &__button {
-    &--outline {
-      border-color: globals.$body-color;
-    }
-  }
-
-  // A route link drawn as an outline button.
-  &__link-button {
-    text-decoration: none;
   }
 }

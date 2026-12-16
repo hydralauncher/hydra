@@ -1,4 +1,11 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { userProfileContext } from "@renderer/context";
 import {
   BlockedIcon,
@@ -7,7 +14,6 @@ import {
   GiftIcon,
   PencilIcon,
   PersonAddIcon,
-  SignOutIcon,
   XCircleFillIcon,
   XCircleIcon,
 } from "@primer/octicons-react";
@@ -17,7 +23,6 @@ import { getAddFriendErrorKey } from "@renderer/pages/friends-window/add-friend-
 import {
   Avatar,
   Button,
-  ConfirmationModal,
   FullscreenMediaModal,
   Link,
 } from "@renderer/components";
@@ -30,7 +35,7 @@ import {
   useUserDetails,
 } from "@renderer/hooks";
 import { addSeconds } from "date-fns";
-import { Link as RouterLink, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { motion } from "framer-motion";
 import { AuthPage, buildProfilePath } from "@shared";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
@@ -40,25 +45,30 @@ import { EditProfileModal } from "../edit-profile-modal/edit-profile-modal";
 import Skeleton from "react-loading-skeleton";
 import { UploadBackgroundImageButton } from "../upload-background-image-button/upload-background-image-button";
 import { ProfileGamificationPills } from "./profile-gamification-pills";
-import { CoinIcon } from "@renderer/components/gamification";
 import "./profile-hero.scss";
 
 import { bridge } from "@renderer/platform";
 type FriendAction =
   FriendRequestAction | ("BLOCK" | "UNDO_FRIENDSHIP" | "SEND");
 
-export function ProfileHero() {
+export interface ProfileHeroProps {
+  tabs?: ReactNode;
+  ownerActions?: ReactNode;
+}
+
+export function ProfileHero({
+  tabs,
+  ownerActions,
+}: Readonly<ProfileHeroProps>) {
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
   const [isPerformingAction, setIsPerformingAction] = useState(false);
-  const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [isCopyButtonHovered, setIsCopyButtonHovered] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
   const { isMe, getUserProfile, userProfile, heroBackground, backgroundImage } =
     useContext(userProfileContext);
   const {
-    signOut,
     updateFriendRequestState,
     sendFriendRequest,
     undoFriendship,
@@ -79,9 +89,6 @@ export function ProfileHero() {
   }, [editRequested, isMe, navigate, routeUserId]);
 
   const { gameRunning } = useAppSelector((state) => state.gameRunning);
-  const isShopEnabled = useAppSelector(
-    (state) => state.gamification.isEnabled && state.gamification.isShopEnabled
-  );
   const { refreshProgress } = useGamificationProgress();
 
   useEffect(() => {
@@ -92,20 +99,6 @@ export function ProfileHero() {
   const { formatDistance } = useDate();
 
   const { showSuccessToast, showErrorToast } = useToast();
-
-  const handleSignOut = useCallback(async () => {
-    setIsPerformingAction(true);
-
-    try {
-      await signOut();
-
-      showSuccessToast(t("successfully_signed_out"));
-    } finally {
-      setIsPerformingAction(false);
-      setShowSignOutModal(false);
-    }
-    navigate("/");
-  }, [navigate, signOut, showSuccessToast, t]);
 
   const handleFriendAction = useCallback(
     async (userId: string, action: FriendAction) => {
@@ -196,16 +189,7 @@ export function ProfileHero() {
     if (isMe) {
       return (
         <>
-          {isShopEnabled && (
-            <RouterLink
-              to="/shop"
-              className="button button--outline profile-hero__button--outline profile-hero__link-button"
-            >
-              <CoinIcon />
-              {t("shop")}
-            </RouterLink>
-          )}
-
+          {ownerActions}
           <Button
             data-track="profile_edit"
             theme="outline"
@@ -215,16 +199,6 @@ export function ProfileHero() {
           >
             <PencilIcon />
             {t("edit_profile")}
-          </Button>
-
-          <Button
-            data-track="sign_out"
-            theme="danger"
-            onClick={() => setShowSignOutModal(true)}
-            disabled={isPerformingAction}
-          >
-            <SignOutIcon />
-            {t("sign_out")}
           </Button>
         </>
       );
@@ -332,7 +306,7 @@ export function ProfileHero() {
     t,
     isPerformingAction,
     userProfile,
-    isShopEnabled,
+    ownerActions,
   ]);
 
   const handleAvatarClick = useCallback(() => {
@@ -385,18 +359,6 @@ export function ProfileHero() {
         onClose={() => setShowEditProfileModal(false)}
       />
 
-      <ConfirmationModal
-        visible={showSignOutModal}
-        title={t("sign_out_modal_title")}
-        descriptionText={t("sign_out_modal_text")}
-        confirmButtonLabel={t("sign_out")}
-        cancelButtonLabel={t("cancel")}
-        confirmButtonTheme="danger"
-        buttonsIsDisabled={isPerformingAction}
-        onConfirm={() => void handleSignOut()}
-        onClose={() => setShowSignOutModal(false)}
-      />
-
       <FullscreenMediaModal
         visible={showFullscreenAvatar}
         onClose={() => setShowFullscreenAvatar(false)}
@@ -404,130 +366,116 @@ export function ProfileHero() {
         alt={userProfile?.displayName}
       />
 
-      <section
-        className="profile-hero__content-box"
-        style={{ background: !backgroundImage ? heroBackground : undefined }}
-      >
+      <section className="profile-hero">
+        <div
+          className="profile-hero__banner"
+          style={{ background: !backgroundImage ? heroBackground : undefined }}
+        >
+          {backgroundImage && <img src={backgroundImage} alt="" />}
+          <div className="profile-hero__fade" />
+        </div>
+
         {giftAction && (
           <div className="profile-hero__gift-action">{giftAction}</div>
         )}
 
-        {backgroundImage && (
-          <img
-            src={backgroundImage}
-            alt=""
-            className="profile-hero__background-image"
-          />
-        )}
+        <div className="profile-hero__head">
+          <button
+            type="button"
+            className="profile-hero__avatar"
+            onClick={handleAvatarClick}
+          >
+            <Avatar
+              size={112}
+              alt={userProfile?.displayName}
+              src={userProfile?.profileImageUrl}
+            />
+          </button>
 
-        <div
-          className={`profile-hero__background-overlay ${
-            !backgroundImage
-              ? "profile-hero__background-overlay--transparent"
-              : ""
-          }`}
-        >
-          <div className="profile-hero__user-information">
-            <button
-              type="button"
-              className="profile-hero__avatar-button"
-              onClick={handleAvatarClick}
-            >
-              <Avatar
-                size={96}
-                alt={userProfile?.displayName}
-                src={userProfile?.profileImageUrl}
-              />
-            </button>
+          <div className="profile-hero__text">
+            {userProfile ? (
+              <div className="profile-hero__name-row">
+                <h1 className="profile-hero__name">
+                  {userProfile.displayName}
+                </h1>
 
-            <div className="profile-hero__information">
-              {userProfile ? (
-                <div className="profile-hero__display-name-container">
-                  <h1 className="profile-hero__display-name">
-                    {userProfile?.displayName}
-                  </h1>
-
-                  <motion.button
-                    data-track="profile_copy_code"
-                    type="button"
-                    className="profile-hero__copy-button"
-                    onClick={copyFriendCode}
-                    title={t("copy_friend_code")}
-                    onMouseEnter={() => setIsCopyButtonHovered(true)}
-                    onMouseLeave={() => setIsCopyButtonHovered(false)}
-                    initial={{ width: 28 }}
+                <motion.button
+                  data-track="profile_copy_code"
+                  type="button"
+                  className="profile-hero__copy-button"
+                  onClick={copyFriendCode}
+                  title={t("copy_friend_code")}
+                  onMouseEnter={() => setIsCopyButtonHovered(true)}
+                  onMouseLeave={() => setIsCopyButtonHovered(false)}
+                  initial={{ width: 28 }}
+                  animate={{
+                    width: isCopyButtonHovered || isCopied ? 105 : 28,
+                  }}
+                  transition={{ duration: 0.2, ease: "easeInOut" }}
+                >
+                  <motion.span
+                    className="profile-hero__friend-code"
+                    initial={{ opacity: 0, marginRight: 0 }}
                     animate={{
-                      width: isCopyButtonHovered || isCopied ? 105 : 28,
+                      opacity: isCopyButtonHovered || isCopied ? 1 : 0,
+                      marginRight: isCopyButtonHovered || isCopied ? 8 : 0,
                     }}
                     transition={{ duration: 0.2, ease: "easeInOut" }}
                   >
-                    <motion.span
-                      className="profile-hero__friend-code"
-                      initial={{ opacity: 0, marginRight: 0 }}
-                      animate={{
-                        opacity: isCopyButtonHovered || isCopied ? 1 : 0,
-                        marginRight: isCopyButtonHovered || isCopied ? 8 : 0,
-                      }}
-                      transition={{ duration: 0.2, ease: "easeInOut" }}
-                    >
-                      {isCopied ? t("copied") : userProfile?.id}
-                    </motion.span>
-                    <CopyIcon size={16} />
-                  </motion.button>
-                </div>
-              ) : (
-                <Skeleton width={150} height={28} />
-              )}
+                    {isCopied ? t("copied") : userProfile.id}
+                  </motion.span>
+                  <CopyIcon size={16} />
+                </motion.button>
+              </div>
+            ) : (
+              <Skeleton width={150} height={40} />
+            )}
 
-              <ProfileGamificationPills />
-
-              {currentGame && (
-                <div className="profile-hero__current-game-wrapper">
-                  <div className="profile-hero__current-game-details">
-                    <Link
-                      to={buildGameDetailsPath({
-                        ...currentGame,
-                        objectId: currentGame.objectId,
-                      })}
-                    >
-                      {currentGame.title}
-                    </Link>
-                    <GameVisibilityBadge
-                      isHiddenFromOthers={
-                        "isHiddenFromOthers" in currentGame &&
-                        currentGame.isHiddenFromOthers === true
-                      }
-                    />
-                  </div>
-
-                  <small>
-                    {t("playing_for", {
-                      amount: formatDistance(
-                        addSeconds(
-                          new Date(),
-                          -currentGame.sessionDurationInSeconds
-                        ),
-                        new Date()
-                      ),
+            {currentGame && (
+              <div className="profile-hero__status">
+                <i aria-hidden="true" />
+                <span>{t("hero_online")}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t("hero_playing")}{" "}
+                  <Link
+                    to={buildGameDetailsPath({
+                      ...currentGame,
+                      objectId: currentGame.objectId,
                     })}
-                  </small>
-                </div>
-              )}
-            </div>
+                  >
+                    {currentGame.title}
+                  </Link>
+                </span>
+                <GameVisibilityBadge
+                  isHiddenFromOthers={
+                    "isHiddenFromOthers" in currentGame &&
+                    currentGame.isHiddenFromOthers === true
+                  }
+                />
+                <small>
+                  {t("playing_for", {
+                    amount: formatDistance(
+                      addSeconds(
+                        new Date(),
+                        -currentGame.sessionDurationInSeconds
+                      ),
+                      new Date()
+                    ),
+                  })}
+                </small>
+              </div>
+            )}
 
-            <UploadBackgroundImageButton />
+            <ProfileGamificationPills />
           </div>
+
+          <UploadBackgroundImageButton />
         </div>
 
-        <div
-          className={`profile-hero__hero-panel ${
-            !backgroundImage ? "profile-hero__hero-panel--transparent" : ""
-          }`}
-          style={{
-            background: !backgroundImage ? heroBackground : undefined,
-          }}
-        >
-          <div className="profile-hero__actions">{profileActions}</div>
+        <div className="profile-hero__tabrow">
+          {tabs}
+          <div className="profile-hero__buttons">{profileActions}</div>
         </div>
       </section>
     </>

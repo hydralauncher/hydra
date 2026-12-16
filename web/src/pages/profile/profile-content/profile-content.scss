@@ -116,78 +116,23 @@
     }
   }
 
-  // Scrolls sideways on narrow pages instead of wrapping. The bottom line is
-  // an inset shadow because a scroller would clip a border-overlapping
-  // underline.
-  &__tabs {
+  &__placeholder {
     display: flex;
-    gap: calc(globals.$spacing-unit);
-    margin-bottom: calc(globals.$spacing-unit * 2);
-    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.1);
-    position: relative;
-    overflow-x: auto;
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
-  }
-
-  &__tab-wrapper {
-    position: relative;
-    flex-shrink: 0;
-  }
-
-  &__tab {
-    background: none;
-    border: none;
-    color: globals.$subtle-color;
-    padding: calc(globals.$spacing-unit) calc(globals.$spacing-unit * 2);
-    cursor: pointer;
-    font-size: globals.$body-font-size;
-    font-weight: 500;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: color ease 0.2s;
-    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: calc(globals.$spacing-unit * 0.5);
+    gap: 12px;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 96px 24px;
+    color: #8e919b;
+    font:
+      400 14px/20px "Noto Sans",
+      sans-serif;
+    text-align: center;
 
-    &:focus-visible {
-      outline-offset: -2px;
+    p {
+      margin: 0;
     }
-
-    &:hover {
-      color: globals.$body-color;
-    }
-
-    &--active {
-      color: globals.$muted-color;
-    }
-  }
-
-  &__tab-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 calc(globals.$spacing-unit / 2);
-    background-color: rgba(255, 255, 255, 0.15);
-    border-radius: 999px;
-    font-size: globals.$tiny-font-size;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.9);
-    line-height: 1;
-  }
-
-  &__tab-underline {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: white;
   }
 
   &__game-skeleton {
@@ -1081,5 +1026,92 @@
     svg {
       fill: white;
     }
+  }
+}
+
+.profile-tabs {
+  display: flex;
+  align-self: flex-end;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &__tab {
+    height: 48px;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: #8e919b;
+    font:
+      500 14px "Noto Sans",
+      sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    text-decoration: none;
+    flex-shrink: 0;
+
+    &:hover {
+      color: #f0f1f7;
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+
+    &--on {
+      color: #f0f1f7;
+      border-bottom-color: #f0f1f7;
+    }
+
+    @include globals.phone {
+      padding: 0 10px;
+    }
+  }
+
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #c7c9d3;
+    font:
+      700 11px/18px "Noto Sans",
+      sans-serif;
+  }
+}
+
+.profile-shell {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 100%;
+  background: #0d0d0d;
+
+  &__panel {
+    position: sticky;
+    top: 0;
+    flex: none;
+    align-self: flex-start;
+    z-index: 25;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
   }
 }
