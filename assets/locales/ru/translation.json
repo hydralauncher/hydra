@@ -557,6 +557,7 @@
     "failed_update_game_visibility": "Не удалось обновить видимость игры",
     "failed_update_favorites": "Не удалось обновить избранное",
     "game_removed_from_library": "Игра удалена из библиотеки",
+    "failed_add_to_library": "Не удалось добавить в библиотеку",
     "failed_remove_from_library": "Не удалось удалить из библиотеки",
     "files_removed_success": "Файлы успешно удалены",
     "failed_remove_files": "Не удалось удалить файлы",

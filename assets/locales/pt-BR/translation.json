@@ -826,6 +826,7 @@
     "remove_from_favorites": "Remover dos favoritos",
     "failed_update_favorites": "Falha ao atualizar favoritos",
     "game_removed_from_library": "Jogo removido da biblioteca",
+    "failed_add_to_library": "Falha ao adicionar à biblioteca",
     "failed_remove_from_library": "Falha ao remover da biblioteca",
     "files_removed_success": "Arquivos removidos com sucesso",
     "failed_remove_files": "Falha ao remover arquivos",

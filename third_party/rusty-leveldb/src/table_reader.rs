@@ -20,9 +20,21 @@ use integer_encoding::FixedIntWriter;
 
 /// Reads the table footer.
 fn read_footer(f: &dyn RandomAccess, size: usize) -> Result<Footer> {
+    let Some(footer_offset) = size.checked_sub(table_builder::FULL_FOOTER_LENGTH) else {
+        return err(
+            error::StatusCode::Corruption,
+            "file is too short to be a table",
+        );
+    };
     let mut buf = vec![0; table_builder::FULL_FOOTER_LENGTH];
-    f.read_at(size - table_builder::FULL_FOOTER_LENGTH, &mut buf)?;
-    match Footer::decode(&buf) {
+    f.read_at(footer_offset, &mut buf)?;
+    let in_file = |block: &BlockHandle| {
+        block
+            .offset()
+            .checked_add(block.size())
+            .is_some_and(|end| end <= footer_offset)
+    };
+    match Footer::decode(&buf).filter(|f| in_file(&f.index) && in_file(&f.meta_index)) {
         Some(ok) => Ok(ok),
         None => err(
             error::StatusCode::Corruption,
@@ -56,11 +68,10 @@ impl Table {
         let footer = read_footer(file.as_ref().as_ref(), size)?;
         let indexblock =
             table_block::read_table_block(opt.clone(), file.as_ref().as_ref(), &footer.index)?;
-        let metaindexblock =
-            table_block::read_table_block(opt.clone(), file.as_ref().as_ref(), &footer.meta_index)?;
-
         let filter_block_reader =
-            Table::read_filter_block(&metaindexblock, file.as_ref().as_ref(), &opt)?;
+            table_block::read_table_block(opt.clone(), file.as_ref().as_ref(), &footer.meta_index)
+                .and_then(|metaix| Table::read_filter_block(&metaix, file.as_ref().as_ref(), &opt))
+                .unwrap_or_default();
         let cache_id = block_cache.borrow_mut().new_cache_id();
 
         Ok(Table {
@@ -155,6 +166,35 @@ impl Table {
         self.block_cache.borrow_mut().insert(&cachekey, b.clone());
 
         Ok(b)
+    }
+
+    pub fn scan(&self, mut entry: impl FnMut(&[u8], &[u8])) -> Result<usize> {
+        let mut damaged_blocks = 0;
+        let mut index_iter = self.indexblock.iter();
+        while let Some((_, handle)) = index_iter.next() {
+            let block = match BlockHandle::decode(&handle) {
+                Some((location, _)) => table_block::read_table_block(
+                    self.opt.clone(),
+                    self.file.as_ref().as_ref(),
+                    &location,
+                ),
+                None => err(
+                    error::StatusCode::Corruption,
+                    "Couldn't decode corrupt block handle",
+                ),
+            };
+            match block {
+                Ok(block) => {
+                    let mut iter = block.iter();
+                    while let Some((key, value)) = iter.next() {
+                        entry(&key, &value);
+                    }
+                }
+                Err(e) if e.code == error::StatusCode::Corruption => damaged_blocks += 1,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(damaged_blocks)
     }
 
     /// Returns the offset of the block that contains `key`.
