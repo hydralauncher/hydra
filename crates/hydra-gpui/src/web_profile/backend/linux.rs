@@ -88,8 +88,13 @@ fn view_window() -> Option<gdk::Window> {
 }
 
 pub fn prepare() {
-    if std::env::var_os("WEBKIT_DMABUF_RENDERER_FORCE_SHM").is_none() {
-        unsafe { std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1") };
+    for name in [
+        "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+        "WEBKIT_DISABLE_COMPOSITING_MODE",
+    ] {
+        if std::env::var_os(name).is_none() {
+            unsafe { std::env::set_var(name, "1") };
+        }
     }
 }
 
@@ -219,15 +224,23 @@ fn capture(window: &gtk::OffscreenWindow) -> Option<((u32, u32), Vec<u8>)> {
     if width <= 1 || height <= 1 {
         return None;
     }
-    let image =
-        cairo::ImageSurface::create(cairo::Format::ARgb32, width * scale, height * scale).ok()?;
-    {
-        let context = cairo::Context::new(&image).ok()?;
-        context.scale(scale as f64, scale as f64);
-        context.set_source_surface(&surface, 0.0, 0.0).ok()?;
-        context.set_operator(cairo::Operator::Source);
-        context.paint().ok()?;
-    }
+    let direct = cairo::ImageSurface::try_from(surface.clone())
+        .ok()
+        .filter(|image| scale == 1 && image.width() == width && image.height() == height);
+    let image = match direct {
+        Some(image) => image,
+        None => {
+            let image =
+                cairo::ImageSurface::create(cairo::Format::ARgb32, width * scale, height * scale)
+                    .ok()?;
+            let context = cairo::Context::new(&image).ok()?;
+            context.scale(scale as f64, scale as f64);
+            context.set_source_surface(&surface, 0.0, 0.0).ok()?;
+            context.set_operator(cairo::Operator::Source);
+            context.paint().ok()?;
+            image
+        }
+    };
     image.flush();
     let (w, h) = (image.width() as usize, image.height() as usize);
     let stride = image.stride() as usize;
@@ -352,12 +365,18 @@ pub fn show(_cx: &mut App) {
         s.shown = true;
         s.dirty = true;
     });
+    if let Some((_, window)) = gtk_objects() {
+        window.show();
+    }
 }
 
 pub fn hide(_cx: &mut App) {
-    with(|s| s.shown = false);
+    let was = with(|s| std::mem::take(&mut s.shown));
     leave();
     focus(false);
+    if was && let Some((_, window)) = gtk_objects() {
+        window.hide();
+    }
 }
 
 fn to_view(position: (f32, f32)) -> (f64, f64) {
