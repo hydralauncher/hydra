@@ -14,6 +14,7 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { ActivityWidget } from "../widgets/activity-widget";
 import { PlaytimeWidget } from "../widgets/playtime-widget";
 import { normalizePlaytimeSettings } from "../widgets/playtime-settings-model";
 import { PlaytimeSettings } from "../settings/playtime-settings";
@@ -189,7 +190,11 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 1],
       [4, 1],
     ],
-    { usesHighlight: true, infoKey: "widget_activity_info" }
+    {
+      usesHighlight: true,
+      infoKey: "widget_activity_info",
+      Component: ActivityWidget,
+    }
   ),
   spec("friends", "stats", [[1, 1]], { infoKey: "widget_friends_info" }),
   spec("streak", "stats", [[1, 1]]),
