@@ -181,6 +181,28 @@
     }
   }
 
+  &__games {
+    img {
+      flex: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      object-fit: cover;
+    }
+
+    span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__more {
+    font-size: globals.$small-font-size;
+    color: $soft-text;
+  }
+
   &__shelf {
     display: flex;
     flex-direction: column;

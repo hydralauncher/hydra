@@ -3053,7 +3053,10 @@
     "widget_tip_days_other": "{{count}} days",
     "widget_tip_rarest": "Rarest",
     "widget_tip_more_complete_one": "{{count}} more 100% game",
-    "widget_tip_more_complete_other": "{{count}} more 100% games"
+    "widget_tip_more_complete_other": "{{count}} more 100% games",
+    "widget_tip_no_session": "No sessions",
+    "widget_tip_session_hours": "{{hours}} h {{minutes}} min",
+    "widget_tip_session_minutes": "{{minutes}} min"
   },
   "library": {
     "library": "Library",
