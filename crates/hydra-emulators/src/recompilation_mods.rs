@@ -1,8 +1,9 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use hydra_core::api::{HydraApi, Options};
@@ -846,14 +847,72 @@ pub fn catalog_page(
     port: &Ref,
     query: &CatalogQuery,
 ) -> Result<CatalogPage, String> {
-    if query.keys.as_ref().is_some_and(Vec::is_empty) {
-        return Ok(CatalogPage::default());
+    match &query.keys {
+        Some(keys) if keys.is_empty() => Ok(CatalogPage::default()),
+        Some(keys) if keys_length(keys) > KEYS_MAX_LENGTH => batched_page(api, port, query, keys),
+        _ => fetch_page(api, port, query),
     }
+}
+
+fn keys_length(keys: &[String]) -> usize {
+    keys.iter()
+        .map(|key| key.len() + 1)
+        .sum::<usize>()
+        .saturating_sub(1)
+}
+
+fn batched_page(
+    api: &HydraApi,
+    port: &Ref,
+    query: &CatalogQuery,
+    keys: &[String],
+) -> Result<CatalogPage, String> {
+    let mut mods = Vec::new();
+    let mut categories = Vec::new();
+    for batch in key_batches(keys) {
+        let mut part = CatalogQuery {
+            keys: Some(batch),
+            skip: 0,
+            take: KEYS_PAGE,
+            ..query.clone()
+        };
+        loop {
+            let page = fetch_page(api, port, &part)?;
+            let fetched = page.mods.len();
+            mods.extend(page.mods);
+            categories = page.categories;
+            part.skip += fetched;
+            if fetched == 0 || part.skip >= page.total {
+                break;
+            }
+        }
+    }
+    sort_mods(&mut mods, &query.sort);
+    let total = mods.len();
+    let mods = mods.into_iter().skip(query.skip).take(query.take).collect();
+    Ok(CatalogPage {
+        mods,
+        total,
+        categories,
+    })
+}
+
+fn sort_mods(mods: &mut [CatalogMod], sort: &str) {
+    match sort {
+        "popular" => mods.sort_by_key(|m| Reverse((m.likes, m.downloads))),
+        "downloads" => mods.sort_by_key(|m| Reverse(m.downloads)),
+        "updated" => mods.sort_by_key(|m| Reverse(m.updated)),
+        "newest" => mods.sort_by_key(|m| Reverse(m.created.or(m.updated))),
+        _ => {}
+    }
+}
+
+fn fetch_page(api: &HydraApi, port: &Ref, query: &CatalogQuery) -> Result<CatalogPage, String> {
     let params = query_params(query);
     let cache_key = format!("{}/{}?{params:?}", port.object_id, port.slug);
     if let Some((at, page)) = catalog_cache()
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .get(&cache_key)
         && at.elapsed() < CATALOG_TTL
     {
@@ -868,7 +927,9 @@ pub fn catalog_page(
         total: found.total,
         categories: found.categories,
     };
-    let mut cache = catalog_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = catalog_cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     cache.retain(|_, (at, _)| at.elapsed() < CATALOG_TTL);
     if cache.len() >= CATALOG_CACHE_LIMIT {
         cache.clear();
