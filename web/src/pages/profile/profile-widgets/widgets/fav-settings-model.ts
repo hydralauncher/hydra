@@ -1,9 +1,11 @@
 import type { WidgetSettings } from "../layout/layout-document";
 import type { ArtMode } from "./game-art";
 
+export type FavStyle = "art" | "blur" | "card";
+
 export interface FavSettings {
   game: { shop: string; objectId: string } | null;
-  style: "art" | "card";
+  style: FavStyle;
   title: "name" | "logo";
   stats: boolean;
   art: ArtMode;
@@ -26,7 +28,10 @@ export function readFavSettings(settings: WidgetSettings): FavSettings {
     value.length <= MAX_GAME_ID_LENGTH;
   return {
     game: hasGame(shop) && hasGame(objectId) ? { shop, objectId } : null,
-    style: settings.style === "card" ? "card" : "art",
+    style:
+      settings.style === "card" || settings.style === "blur"
+        ? settings.style
+        : "art",
     title: settings.title === "logo" ? "logo" : "name",
     stats: settings.stats !== false,
     art: settings.art === "hero" ? "hero" : "default",

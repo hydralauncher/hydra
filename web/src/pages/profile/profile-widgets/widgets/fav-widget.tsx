@@ -39,7 +39,9 @@ export function FavWidget({
   }
 
   const tall = size.w < size.h;
-  const art = tall && config.art !== "hero" ? gameCover(game) : gameHero(game);
+  const blur = config.style === "blur";
+  const cover = gameCover(game);
+  const art = blur || tall ? cover : gameHero(game);
   const logo = config.title === "logo" ? gameLogo(game) : null;
   const hours = Math.round(game.playTimeInSeconds / 3600);
   const tag = (
@@ -87,7 +89,9 @@ export function FavWidget({
     <GameLink
       game={game}
       isEditing={isEditing}
-      className={cn("fav fav--art", { "fav--tall": tall })}
+      className={cn("fav", blur ? "fav--blur" : "fav--art", {
+        "fav--tall": tall,
+      })}
     >
       {art && (
         <img
@@ -99,6 +103,9 @@ export function FavWidget({
         />
       )}
       <div className="fav__fade" />
+      {blur && cover && (
+        <img className="fav__cv" src={cover} alt="" draggable={false} />
+      )}
       {tag}
       <div className="fav__tx">
         {logo ? (
