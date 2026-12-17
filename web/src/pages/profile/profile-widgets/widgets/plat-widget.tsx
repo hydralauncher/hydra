@@ -37,7 +37,7 @@ function PlatCard({ game }: Readonly<{ game: UserGame }>) {
 
   const rest = (event: React.PointerEvent<HTMLDivElement>) => {
     ["--rx", "--ry", "--mx", "--my"].forEach((name) =>
-      event.currentTarget.style.removeProperty(name),
+      event.currentTarget.style.removeProperty(name)
     );
   };
 
@@ -123,7 +123,7 @@ export function PlatWidget({ size }: Readonly<WidgetProps>) {
                         <CompleteMark />
                       </div>
                     </div>
-                  ),
+                  )
                 )}
             </div>
           ))}

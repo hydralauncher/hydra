@@ -6,7 +6,7 @@ const PIXELS_PER_SECOND = 12;
 export function useTicker<T extends HTMLElement>() {
   const [viewport, setViewport] = useState<T | null>(null);
   const [run, setRun] = useState<{ distance: number; seconds: number } | null>(
-    null,
+    null
   );
 
   useEffect(() => {
@@ -19,7 +19,7 @@ export function useTicker<T extends HTMLElement>() {
       setRun(
         overflows
           ? { distance, seconds: Math.round(distance / PIXELS_PER_SECOND) }
-          : null,
+          : null
       );
     };
     const observer = new ResizeObserver(check);

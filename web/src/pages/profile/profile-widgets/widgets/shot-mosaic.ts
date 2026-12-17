@@ -50,7 +50,7 @@ export function mosaic(n: number, wide: boolean, end = false): Tile[] {
               y: rest.y,
               w: rest.w / m,
               h: rest.h,
-            },
+            }
       );
     }
     return out;

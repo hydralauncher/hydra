@@ -8,5 +8,5 @@ export const readLevelStyle = (settings: WidgetSettings): LevelStyle =>
   LEVEL_STYLES.find((style) => style === settings.style) ?? "plain";
 
 export const normalizeLevelSettings = (
-  settings: WidgetSettings,
+  settings: WidgetSettings
 ): WidgetSettings => ({ style: readLevelStyle(settings) });

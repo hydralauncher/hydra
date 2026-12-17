@@ -16,7 +16,7 @@ export const readRevSettings = (settings: WidgetSettings): RevSettings => ({
 });
 
 export const normalizeRevSettings = (
-  settings: WidgetSettings,
+  settings: WidgetSettings
 ): WidgetSettings => {
   const { reviewId, look } = readRevSettings(settings);
   return reviewId ? { reviewId, look } : { look };

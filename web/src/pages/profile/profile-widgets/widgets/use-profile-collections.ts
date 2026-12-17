@@ -27,7 +27,7 @@ const coversOf = (games: CollectionGame[], id: string) =>
     .sort(
       (a, b) =>
         (a.collectionPositions?.[id] ?? Number.MAX_SAFE_INTEGER) -
-        (b.collectionPositions?.[id] ?? Number.MAX_SAFE_INTEGER),
+        (b.collectionPositions?.[id] ?? Number.MAX_SAFE_INTEGER)
     )
     .map(gameCover)
     .filter((cover): cover is string => Boolean(cover));
@@ -38,7 +38,7 @@ export function useProfileCollections() {
   const userId = userProfile?.id;
   const needsAuth = Boolean(userDetails?.id);
   const [collections, setCollections] = useState<ProfileCollection[] | null>(
-    null,
+    null
   );
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export function useProfileCollections() {
       }),
       bridge.hydraApi.get<LibraryPage>(
         `/users/${userId}/library?take=${LIBRARY_TAKE}&skip=0`,
-        { needsAuth },
+        { needsAuth }
       ),
     ])
       .then(([list, page]) => {
@@ -60,7 +60,7 @@ export function useProfileCollections() {
           (list ?? []).map((collection) => ({
             ...collection,
             covers: coversOf(games, collection.id),
-          })),
+          }))
         );
       })
       .catch((error) => {

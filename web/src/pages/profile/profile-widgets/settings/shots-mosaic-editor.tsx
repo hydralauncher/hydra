@@ -58,7 +58,7 @@ export function ShotsMosaicEditor({
   const tiles = mosaic(
     shots.length,
     box.width >= box.height,
-    config.big === "end",
+    config.big === "end"
   );
   const ids = shots.map((shot) => shot.id);
 
@@ -94,7 +94,7 @@ export function ShotsMosaicEditor({
           [next[from], next[to]] = [next[to], next[from]];
           onOrder(next);
         }
-      },
+      }
     );
   };
 
@@ -112,7 +112,7 @@ export function ShotsMosaicEditor({
           y: clamp(start.y - dy / start.z, 0, 100),
         });
       },
-      () => {},
+      () => {}
     );
   };
 

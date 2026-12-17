@@ -31,9 +31,9 @@ export function RevSettings({
           ({ review, text }) =>
             !needle ||
             review.game.title.toLowerCase().includes(needle) ||
-            text.toLowerCase().includes(needle),
+            text.toLowerCase().includes(needle)
         ),
-    [needle, reviews],
+    [needle, reviews]
   );
 
   return (
