@@ -228,6 +228,32 @@ $bar-white: #f0f1f7;
     }
   }
 
+  &__seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border-radius: 8px;
+    background: #111;
+
+    button {
+      appearance: none;
+      border: 0;
+      height: 28px;
+      border-radius: 6px;
+      background: transparent;
+      color: #8e919b;
+      font:
+        500 13px/18px "Noto Sans",
+        sans-serif;
+      cursor: pointer;
+    }
+
+    button[aria-checked="true"] {
+      background: #2a2a2e;
+      color: #f0f1f7;
+    }
+  }
+
   &__grid {
     display: grid;
     grid-template-columns: repeat(6, 1fr);

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { CheckIcon } from "@primer/octicons-react";
-import { isHexColor } from "../layout/layout-document";
+import { isHexColor, type HighlightStyle } from "../layout/layout-document";
 
 export const HIGHLIGHT_PRESETS = [
   ["#e6e7ec", "white"],
@@ -19,12 +19,18 @@ export const HIGHLIGHT_PRESETS = [
 
 interface HighlightPopoverProps {
   color: string;
+  style: HighlightStyle;
   onChange: (color: string) => void;
+  onStyleChange: (style: HighlightStyle) => void;
 }
+
+const STYLES: readonly HighlightStyle[] = ["tones", "flat"];
 
 export function HighlightPopover({
   color,
+  style,
   onChange,
+  onStyleChange,
 }: Readonly<HighlightPopoverProps>) {
   const { t } = useTranslation("user_profile");
   const current = color.toLowerCase();
@@ -38,6 +44,23 @@ export function HighlightPopover({
       <div className="highlight-popover__head">
         <b>{t("widgets_highlight_title")}</b>
         <span>{t("widgets_highlight_subtitle")}</span>
+      </div>
+      <div
+        className="highlight-popover__seg"
+        role="radiogroup"
+        aria-label={t("widgets_highlight_style")}
+      >
+        {STYLES.map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={style === value}
+            onClick={() => onStyleChange(value)}
+          >
+            {t(`widgets_highlight_${value}`)}
+          </button>
+        ))}
       </div>
       <div className="highlight-popover__grid">
         {HIGHLIGHT_PRESETS.map(([preset, key]) => {

@@ -1,10 +1,11 @@
-import type { LayoutWidget } from "./layout-document";
+import type { HighlightStyle, LayoutWidget } from "./layout-document";
 
 const HISTORY_LIMIT = 60;
 
 export interface LayoutSnapshot {
   widgets: readonly LayoutWidget[];
   highlightColor: string;
+  highlightStyle: HighlightStyle;
 }
 
 export interface LayoutState extends LayoutSnapshot {
@@ -21,6 +22,7 @@ export type LayoutAction =
 const snapshotOf = (state: LayoutState): LayoutSnapshot => ({
   widgets: state.widgets,
   highlightColor: state.highlightColor,
+  highlightStyle: state.highlightStyle,
 });
 
 export const createLayoutState = (snapshot: LayoutSnapshot): LayoutState => ({
@@ -39,7 +41,8 @@ export function layoutReducer(
     case "commit":
       if (
         action.snapshot.widgets === state.widgets &&
-        action.snapshot.highlightColor === state.highlightColor
+        action.snapshot.highlightColor === state.highlightColor &&
+        action.snapshot.highlightStyle === state.highlightStyle
       ) {
         return state;
       }

@@ -41,7 +41,10 @@ import { useProfileLayout } from "../layout/use-profile-layout";
 import { widgetSpec } from "../registry/widget-registry";
 import { WidgetMini } from "../registry/widget-mini";
 import { useProfileGames } from "../widgets/use-profile-games";
-import { HighlightContext } from "../widgets/highlight-context";
+import {
+  HighlightContext,
+  HighlightStyleContext,
+} from "../widgets/highlight-context";
 import { EditBar } from "../edit/edit-bar";
 import { WidgetsPanel } from "../edit/widgets-panel";
 import { WidgetSettingsPanel } from "../edit/widget-settings-panel";
@@ -502,67 +505,71 @@ export function WidgetCanvas({
       data-loaded={layout.isLoaded}
     >
       <HighlightContext.Provider value={layout.highlightColor}>
-        <div className="widget-canvas__grid" ref={gridRef} style={gridStyle}>
-          {cells.map((cell) => {
-            const isTarget =
-              panel === "library" &&
-              target?.col === cell.col &&
-              target?.row === cell.row;
-            return (
-              <button
-                key={`${cell.col},${cell.row}`}
-                type="button"
-                className={cn("widget-canvas__cell", {
-                  "widget-canvas__cell--target": isTarget,
+        <HighlightStyleContext.Provider value={layout.highlightStyle}>
+          <div className="widget-canvas__grid" ref={gridRef} style={gridStyle}>
+            {cells.map((cell) => {
+              const isTarget =
+                panel === "library" &&
+                target?.col === cell.col &&
+                target?.row === cell.row;
+              return (
+                <button
+                  key={`${cell.col},${cell.row}`}
+                  type="button"
+                  className={cn("widget-canvas__cell", {
+                    "widget-canvas__cell--target": isTarget,
+                  })}
+                  style={{ gridColumn: cell.col, gridRow: cell.row }}
+                  onClick={() => pickCell(cell)}
+                  aria-label={t("widgets_cell_aria", cell)}
+                  title={t("widgets_cell_title")}
+                >
+                  <PlusIcon size={16} />
+                  <span>
+                    {isTarget
+                      ? t("widgets_cell_target")
+                      : t("widgets_cell_add")}
+                  </span>
+                </button>
+              );
+            })}
+
+            {ghost && (
+              <div
+                className={cn("widget-canvas__footprint", {
+                  "widget-canvas__footprint--move": Boolean(dragWidget),
+                  "widget-canvas__footprint--bad": !ghostValid,
                 })}
-                style={{ gridColumn: cell.col, gridRow: cell.row }}
-                onClick={() => pickCell(cell)}
-                aria-label={t("widgets_cell_aria", cell)}
-                title={t("widgets_cell_title")}
+                style={{
+                  gridColumn: `${ghost.col} / span ${ghost.w}`,
+                  gridRow: `${ghost.row} / span ${ghost.h}`,
+                }}
               >
-                <PlusIcon size={16} />
-                <span>
-                  {isTarget ? t("widgets_cell_target") : t("widgets_cell_add")}
-                </span>
-              </button>
-            );
-          })}
+                {footprintLabel}
+              </div>
+            )}
 
-          {ghost && (
-            <div
-              className={cn("widget-canvas__footprint", {
-                "widget-canvas__footprint--move": Boolean(dragWidget),
-                "widget-canvas__footprint--bad": !ghostValid,
-              })}
-              style={{
-                gridColumn: `${ghost.col} / span ${ghost.w}`,
-                gridRow: `${ghost.row} / span ${ghost.h}`,
-              }}
-            >
-              {footprintLabel}
-            </div>
-          )}
-
-          {shown.map((widget) => (
-            <WidgetFrame
-              key={widget.id}
-              widget={widget}
-              isEditing={canEdit}
-              isSelected={canEdit && widget.id === selectedId}
-              isDragging={drag?.kind === "move" && drag.id === widget.id}
-              isResizing={drag?.kind === "resize" && drag.id === widget.id}
-              isBad={Boolean(bad[widget.id])}
-              isNew={widget.id === newId}
-              ghost={drag?.id === widget.id ? ghost : null}
-              onPointerDown={startMove}
-              onResizePointerDown={(event, w) =>
-                startDrag(event, { kind: "resize", id: w.id })
-              }
-              onSelect={handleSelect}
-              onRemove={(w) => removeWidget(w.id)}
-            />
-          ))}
-        </div>
+            {shown.map((widget) => (
+              <WidgetFrame
+                key={widget.id}
+                widget={widget}
+                isEditing={canEdit}
+                isSelected={canEdit && widget.id === selectedId}
+                isDragging={drag?.kind === "move" && drag.id === widget.id}
+                isResizing={drag?.kind === "resize" && drag.id === widget.id}
+                isBad={Boolean(bad[widget.id])}
+                isNew={widget.id === newId}
+                ghost={drag?.id === widget.id ? ghost : null}
+                onPointerDown={startMove}
+                onResizePointerDown={(event, w) =>
+                  startDrag(event, { kind: "resize", id: w.id })
+                }
+                onSelect={handleSelect}
+                onRemove={(w) => removeWidget(w.id)}
+              />
+            ))}
+          </div>
+        </HighlightStyleContext.Provider>
       </HighlightContext.Provider>
 
       {canEdit &&
@@ -590,6 +597,7 @@ export function WidgetCanvas({
           usedRows={used}
           overlapCount={overlapCount}
           highlightColor={layout.highlightColor}
+          highlightStyle={layout.highlightStyle}
           isLibraryOpen={panel === "library"}
           onUndo={() => {
             hideToast();
@@ -601,6 +609,7 @@ export function WidgetCanvas({
           }}
           onFix={fixAll}
           onHighlight={layout.commitHighlight}
+          onHighlightStyle={layout.commitHighlightStyle}
           onToggleLibrary={() => {
             setSelectedId(null);
             setTarget(null);

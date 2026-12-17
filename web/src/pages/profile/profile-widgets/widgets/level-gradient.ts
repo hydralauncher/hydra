@@ -67,7 +67,20 @@ export interface BarRect {
   c: string;
 }
 
-export function levelBar(pct: number, hl: string): BarRect[] {
+const INK_LUMINANCE = 0.45;
+
+const linearChannel = (hex: string, at: number) => {
+  const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+export const needsInk = (hex: string) =>
+  0.2126 * linearChannel(hex, 1) +
+    0.7152 * linearChannel(hex, 3) +
+    0.0722 * linearChannel(hex, 5) >
+  INK_LUMINANCE;
+
+export function levelBar(pct: number, hl: string, flat = false): BarRect[] {
   const w = 240;
   const fw = Math.round(w * pct);
   const out: BarRect[] = [{ x: 0, y: 0, w, h: 4, c: "rgba(255,255,255,.12)" }];
@@ -75,7 +88,11 @@ export function levelBar(pct: number, hl: string): BarRect[] {
   const deep = hexMix(hl, "#141414", 0.45);
   const pale = hexMix(hl, "#ffffff", 0.45);
   const tone = (f: number) =>
-    f < 0.55 ? hexMix(deep, hl, f / 0.55) : hexMix(hl, pale, (f - 0.55) / 0.45);
+    flat
+      ? hl
+      : f < 0.55
+        ? hexMix(deep, hl, f / 0.55)
+        : hexMix(hl, pale, (f - 0.55) / 0.45);
   for (let k = 0; k < steps; k++) {
     const x0 = Math.round((fw * k) / steps);
     const x1 = Math.round((fw * (k + 1)) / steps);
@@ -91,7 +108,7 @@ export function levelBar(pct: number, hl: string): BarRect[] {
           BAYER[(y / cs) % 4][Math.floor(x / cs) % 4] <
           (1 - (x - fw) / reach) * 16 * 0.9
         ) {
-          out.push({ x, y, w: cs, h: cs, c: pale });
+          out.push({ x, y, w: cs, h: cs, c: flat ? hl : pale });
         }
       }
     }

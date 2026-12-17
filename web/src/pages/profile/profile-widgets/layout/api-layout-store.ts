@@ -5,6 +5,7 @@ import {
   DEFAULT_HIGHLIGHT_COLOR,
   MAX_WIDGETS,
   isHexColor,
+  isHighlightStyle,
   isWidgetType,
   type LayoutDocument,
   type LayoutWidget,
@@ -32,6 +33,7 @@ interface WireLayout {
   schemaVersion: number;
   columns: number;
   widgets: WireWidget[];
+  highlightStyle?: string;
 }
 
 interface WireResponse {
@@ -61,6 +63,7 @@ const toWireLayout = (layout: LayoutDocument): WireLayout => ({
     .filter(hasGame)
     .slice(0, MAX_WIDGETS)
     .map(toWireWidget),
+  ...(layout.highlightStyle === "flat" ? { highlightStyle: "flat" } : {}),
 });
 
 const fromWireLayout = (layout: WireLayout): LayoutDocument => {
@@ -82,7 +85,14 @@ const fromWireLayout = (layout: WireLayout): LayoutDocument => {
       settings: widget.settings ?? {},
     });
   }
-  return { schemaVersion: 1, columns: 4, widgets };
+  return {
+    schemaVersion: 1,
+    columns: 4,
+    widgets,
+    highlightStyle: isHighlightStyle(layout.highlightStyle)
+      ? layout.highlightStyle
+      : "tones",
+  };
 };
 
 const fromWireResponse = (response: WireResponse): StoredLayout | null => {

@@ -7,6 +7,7 @@ import {
   DEFAULT_HIGHLIGHT_COLOR,
   isHexColor,
   repairLayout,
+  type HighlightStyle,
   type LayoutDocument,
   type LayoutWidget,
 } from "./layout-document";
@@ -25,6 +26,7 @@ import {
 const initialSnapshot = (): LayoutSnapshot => ({
   widgets: defaultLayout().widgets,
   highlightColor: DEFAULT_HIGHLIGHT_COLOR,
+  highlightStyle: "tones",
 });
 
 interface FallbackGame {
@@ -75,6 +77,7 @@ export function useProfileLayout(
               highlightColor: isHexColor(stored?.highlightColor)
                 ? stored.highlightColor
                 : DEFAULT_HIGHLIGHT_COLOR,
+              highlightStyle: layout.highlightStyle ?? "tones",
             }
           : initialSnapshot();
         versionRef.current = stored?.version ?? 0;
@@ -140,7 +143,8 @@ export function useProfileLayout(
       const saved = savedRef.current;
       if (
         current.widgets === saved.widgets &&
-        current.highlightColor === saved.highlightColor
+        current.highlightColor === saved.highlightColor &&
+        current.highlightStyle === saved.highlightStyle
       ) {
         return Promise.resolve(true);
       }
@@ -153,10 +157,12 @@ export function useProfileLayout(
             ? { ...widget, settings: { ...widget.settings, ...fallback } }
             : widget
         ),
+        highlightStyle: current.highlightStyle,
       };
       const snapshot: LayoutSnapshot = {
         widgets: current.widgets,
         highlightColor: current.highlightColor,
+        highlightStyle: current.highlightStyle,
       };
       setIsSaving(true);
       const request = layoutStore
@@ -204,10 +210,7 @@ export function useProfileLayout(
     (widgets: readonly LayoutWidget[]) =>
       dispatch({
         type: "commit",
-        snapshot: {
-          widgets,
-          highlightColor: stateRef.current.highlightColor,
-        },
+        snapshot: { ...stateRef.current, widgets },
       }),
     []
   );
@@ -216,7 +219,16 @@ export function useProfileLayout(
     (highlightColor: string) =>
       dispatch({
         type: "commit",
-        snapshot: { widgets: stateRef.current.widgets, highlightColor },
+        snapshot: { ...stateRef.current, highlightColor },
+      }),
+    []
+  );
+
+  const commitHighlightStyle = useCallback(
+    (highlightStyle: HighlightStyle) =>
+      dispatch({
+        type: "commit",
+        snapshot: { ...stateRef.current, highlightStyle },
       }),
     []
   );
@@ -224,6 +236,7 @@ export function useProfileLayout(
   return {
     widgets: state.widgets,
     highlightColor: state.highlightColor,
+    highlightStyle: state.highlightStyle,
     isLoaded,
     hasLoadFailed,
     isSaving,
@@ -232,6 +245,7 @@ export function useProfileLayout(
     canRedo: state.future.length > 0,
     commitWidgets,
     commitHighlight,
+    commitHighlightStyle,
     undo: useCallback(() => dispatch({ type: "undo" }), []),
     redo: useCallback(() => dispatch({ type: "redo" }), []),
   };

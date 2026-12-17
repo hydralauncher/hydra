@@ -25,6 +25,11 @@ export const WIDGET_TYPES: readonly WidgetType[] = [
   "shots",
 ];
 
+export type HighlightStyle = "tones" | "flat";
+
+export const isHighlightStyle = (value: unknown): value is HighlightStyle =>
+  value === "tones" || value === "flat";
+
 export type WidgetSettings = Record<string, unknown>;
 
 export interface LayoutWidget {
@@ -40,6 +45,7 @@ export interface LayoutDocument {
   schemaVersion: 1;
   columns: 4;
   widgets: LayoutWidget[];
+  highlightStyle?: HighlightStyle;
 }
 
 export interface StoredLayout {
@@ -145,7 +151,14 @@ export function sanitizeLayout(
     });
     if (widgets.length >= MAX_WIDGETS) break;
   }
-  return { schemaVersion: 1, columns: 4, widgets };
+  return {
+    schemaVersion: 1,
+    columns: 4,
+    widgets,
+    highlightStyle: isHighlightStyle(raw.highlightStyle)
+      ? raw.highlightStyle
+      : "tones",
+  };
 }
 
 export function buildDefaultLayout(
