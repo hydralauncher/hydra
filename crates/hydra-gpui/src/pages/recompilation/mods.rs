@@ -1279,9 +1279,8 @@ impl RecompilationPage {
                             };
                             if page.mods.owned_failed {
                                 page.refresh_installed_mods(cx);
-                            } else {
-                                page.load_mods(cx);
                             }
+                            page.load_mods(cx);
                         },
                         cx,
                     )),
