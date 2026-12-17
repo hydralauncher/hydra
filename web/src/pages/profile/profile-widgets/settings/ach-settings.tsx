@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { XIcon } from "@primer/octicons-react";
+import { GrabberIcon, XIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import {
   ACH_MAX,
   achKey,
+  formatAchPercent,
   achSlots,
   readAchSettings,
   type AchRef,
@@ -51,10 +52,7 @@ export function AchSettings({
 
   return (
     <>
-      <SettingField
-        label={t("widget_setting_look")}
-        hint={t(`widget_ach_look_${config.look}_hint`)}
-      >
+      <SettingField label={t("widget_setting_look")}>
         <Segmented
           label={t("widget_setting_look")}
           value={config.look}
@@ -64,6 +62,9 @@ export function AchSettings({
             { value: "shot", label: t("widget_ach_look_shot") },
           ]}
         />
+        <p className="widget-settings__hint">
+          {t(`widget_ach_look_${config.look}_hint`)}
+        </p>
       </SettingField>
 
       <SettingField
@@ -72,7 +73,11 @@ export function AchSettings({
         hint={
           slots >= ACH_MAX
             ? t("widget_ach_fit_all", { max: ACH_MAX })
-            : t("widget_ach_fit_some", { count: slots, max: ACH_MAX })
+            : t("widget_ach_fit_some", {
+                count: slots,
+                max: ACH_MAX,
+                size: `${size.w}×${size.h}`,
+              })
         }
       >
         {picked.length === 0 ? (
@@ -96,6 +101,7 @@ export function AchSettings({
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={() => dropOn(key)}
                 >
+                  <GrabberIcon size={16} className="ach-showcase__grip" />
                   <span className="ach-showcase__number">{index + 1}</span>
                   {item?.iconUrl ? (
                     <img
@@ -108,7 +114,16 @@ export function AchSettings({
                   )}
                   <span className="ach-showcase__text">
                     <b>{item?.displayName ?? ref.name}</b>
-                    <span>{item?.gameTitle ?? ""}</span>
+                    <span>
+                      {[
+                        item?.gameTitle,
+                        item?.percentage == null
+                          ? null
+                          : `${formatAchPercent(item.percentage)}%`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                     {index >= slots && (
                       <em className="ach-showcase__off">
                         {t("widget_ach_hidden_at_size")}
