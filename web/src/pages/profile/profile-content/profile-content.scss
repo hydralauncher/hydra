@@ -135,9 +135,10 @@
 
   &__tab-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: calc(globals.$spacing-unit * 2);
+    gap: globals.$spacing-unit calc(globals.$spacing-unit * 2);
     width: 100%;
     max-width: globals.$detail-page-max-width;
     margin-inline: auto;
@@ -150,7 +151,6 @@
     }
 
     @include globals.phone {
-      flex-wrap: wrap;
       padding: 0 calc(globals.$spacing-unit * 2);
     }
 
@@ -161,6 +161,11 @@
 
   &__tabs--with-icons &__tab {
     gap: calc(globals.$spacing-unit * 0.75);
+    padding-inline: calc(globals.$spacing-unit * 1.25);
+  }
+
+  &__tab-actions {
+    margin-left: auto;
   }
 
   &__tab-wrapper {

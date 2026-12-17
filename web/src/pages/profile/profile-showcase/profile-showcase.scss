@@ -193,6 +193,7 @@ $profile-showcase-inline-padding: max(
     min-height: 40px;
     gap: globals.$spacing-unit;
     border-radius: 8px;
+    white-space: nowrap;
   }
 
   &__button.button {
