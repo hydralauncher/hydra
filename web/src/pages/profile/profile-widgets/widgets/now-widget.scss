@@ -34,7 +34,7 @@
     transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  &:hover &__bg {
+  .widget-frame:hover &__bg {
     transform: scale(1.03);
   }
 

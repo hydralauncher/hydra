@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { formatNumber } from "@renderer/helpers";
 import { GenresRing } from "./genres-ring";
+import { useTip } from "../tooltip/use-tip";
 import {
   fitGenreRows,
   genreTone,
@@ -18,6 +19,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const genres = useTopGenres();
   const [hovered, setHovered] = useState(-1);
+  const tip = useTip();
   const look = readGenresLook(settings);
   const label = t("widget_genres_name");
 
@@ -40,6 +42,25 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
   const rows = items.slice(0, rowCount);
   const more = look === "radial" ? 0 : items.length - rowCount;
   const focus = items[hovered > -1 ? hovered : 0];
+  const pieceProps = (index: number) => {
+    const genre = items[index];
+    const props = tip(
+      index >= rowCount
+        ? { kind: "text", text: `${name(genre)} · ${value(genre)}` }
+        : null
+    );
+    return {
+      ...props,
+      onPointerEnter: (event: React.PointerEvent<Element>) => {
+        setHovered(index);
+        props.onPointerEnter(event);
+      },
+      onPointerLeave: () => {
+        setHovered(-1);
+        props.onPointerLeave();
+      },
+    };
+  };
   const state = (index: number) => ({
     "genres__item--on": hovered === index,
     "genres__item--dim": hovered > -1 && hovered !== index,
@@ -98,10 +119,8 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
                   flexGrow: shares[index],
                   background: genreTone(index),
                 }}
-                title={describe(genre)}
                 aria-label={describe(genre)}
-                onPointerEnter={() => setHovered(index)}
-                onPointerLeave={() => setHovered(-1)}
+                {...pieceProps(index)}
               />
             ))}
           </div>
@@ -143,8 +162,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
               shares={shares}
               isHalf={isHalf}
               hovered={hovered}
-              onHover={setHovered}
-              label={describe}
+              pieceProps={pieceProps}
             />
             <div className="genres__center">
               <b>{formatNumber(focus.gamesCount)}</b>

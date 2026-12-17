@@ -112,6 +112,14 @@
     overflow: hidden;
     background: #1a1a1a;
     isolation: isolate;
+    transition:
+      transform 0.25s cubic-bezier(0.33, 1, 0.68, 1),
+      box-shadow 0.25s cubic-bezier(0.33, 1, 0.68, 1);
+
+    .widget-frame:not(.widget-frame--editing):hover & {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    }
 
     &::after {
       content: "";

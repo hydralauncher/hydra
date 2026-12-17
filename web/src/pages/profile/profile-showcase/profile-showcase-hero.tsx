@@ -9,6 +9,8 @@ import { buildGameDetailsPath } from "@renderer/helpers";
 import { useAppSelector, useGamificationProgress } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
+import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
+import { useTip, whenClamped } from "../profile-widgets/tooltip/use-tip";
 import { UploadBackgroundImageButton } from "../upload-background-image-button/upload-background-image-button";
 import "./profile-showcase.scss";
 
@@ -51,8 +53,11 @@ export function ProfileShowcaseHero() {
     ? (currentGame.customIconUrl ?? currentGame.iconUrl)
     : null;
 
+  const tip = useTip();
+
   return (
     <section className="profile-showcase-hero">
+      <CursorTip />
       <FullscreenMediaModal
         visible={showFullscreenAvatar}
         onClose={() => setShowFullscreenAvatar(false)}
@@ -105,7 +110,12 @@ export function ProfileShowcaseHero() {
           )}
 
           {userProfile?.bio && (
-            <p className="profile-showcase-hero__bio">{userProfile.bio}</p>
+            <p
+              className="profile-showcase-hero__bio"
+              {...tip(whenClamped(userProfile.bio))}
+            >
+              {userProfile.bio}
+            </p>
           )}
 
           {currentGame && (

@@ -6,6 +6,7 @@ import { useHighlight } from "./highlight-context";
 import { needsInk } from "./level-gradient";
 import { paperOf, readNoteSettings } from "./note-settings-model";
 import type { WidgetProps } from "./widget-props";
+import { useTip, whenClamped } from "../tooltip/use-tip";
 import "./note-widget.scss";
 
 const TILT_STEP = 0.8;
@@ -14,6 +15,7 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
   const highlight = useHighlight();
+  const tip = useTip();
   const note = readNoteSettings(settings);
   const body = note.text.trim();
   const title = note.title.trim();
@@ -45,7 +47,7 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
     >
       {note.style === "paper" && <i className="note__tape" aria-hidden />}
       {title && <span className="note__title">{title}</span>}
-      <p className="note__text" title={body || undefined}>
+      <p className="note__text" {...tip(body ? whenClamped(body) : null)}>
         {body || (isMe ? t("widget_note_empty") : "")}
       </p>
     </div>
