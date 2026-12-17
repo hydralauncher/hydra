@@ -271,7 +271,7 @@ mod tests {
     use super::is_avif_url;
 
     #[test]
-    fn non_ascii_image_urls_do_not_panic() {
+    fn is_avif_url_handles_non_ascii_case_and_query() {
         assert!(!is_avif_url(
             "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1340140/extras/ドラクリオットロゴ（統合2）.png"
         ));
