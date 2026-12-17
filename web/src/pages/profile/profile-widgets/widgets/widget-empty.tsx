@@ -1,15 +1,21 @@
-import type { ReactNode } from "react";
+import cn from "classnames";
 
 interface WidgetEmptyProps {
-  icon: ReactNode;
+  label: string;
   text: string;
+  flush?: boolean;
 }
 
-export function WidgetEmpty({ icon, text }: Readonly<WidgetEmptyProps>) {
+export function WidgetEmpty({
+  label,
+  text,
+  flush = false,
+}: Readonly<WidgetEmptyProps>) {
   return (
-    <div className="widget-empty">
-      <span className="widget-empty__icon">{icon}</span>
-      <p className="widget-empty__text">{text}</p>
+    <div className={cn("w__in", { "w__in--pad": flush })}>
+      <span className="lbl">{label}</span>
+      <span className="sp" />
+      <span className="meta">{text}</span>
     </div>
   );
 }

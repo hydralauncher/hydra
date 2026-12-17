@@ -1,9 +1,10 @@
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { ClockIcon, DeviceDesktopIcon } from "@primer/octicons-react";
 import { userProfileContext } from "@renderer/context";
 import { useAppSelector, useFormat } from "@renderer/hooks";
 import { GameLink } from "./game-link";
+import { gameHero, gameKey } from "./game-art";
+import { useProfileGames } from "./use-profile-games";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 
@@ -12,6 +13,7 @@ export function NowWidget({ isEditing }: Readonly<WidgetProps>) {
   const { formatNumber } = useFormat();
   const { userProfile, isMe } = useContext(userProfileContext);
   const gameRunning = useAppSelector((state) => state.gameRunning.gameRunning);
+  const games = useProfileGames();
 
   const current = isMe && gameRunning ? gameRunning : userProfile?.currentGame;
   const recent = userProfile?.recentGames[0];
@@ -20,53 +22,64 @@ export function NowWidget({ isEditing }: Readonly<WidgetProps>) {
   if (!game) {
     return (
       <WidgetEmpty
-        icon={<DeviceDesktopIcon size={20} />}
+        flush
+        label={t("widget_now_name")}
         text={t("widget_now_empty")}
       />
     );
   }
 
-  const isPlaying = Boolean(current);
   const assets = game as {
     libraryHeroImageUrl?: string | null;
     libraryImageUrl?: string | null;
     coverImageUrl?: string | null;
   };
+  const owned = games.find((candidate) => gameKey(candidate) === gameKey(game));
   const art =
     assets.libraryHeroImageUrl ??
-    assets.libraryImageUrl ??
+    (owned ? gameHero(owned) : null) ??
     assets.coverImageUrl ??
+    assets.libraryImageUrl ??
     null;
-  const hours = recent && !current ? recent.playTimeInSeconds / 3600 : null;
+  const seconds = owned?.playTimeInSeconds ?? recent?.playTimeInSeconds ?? 0;
+  const chips = [
+    t("widget_now_hours_played", {
+      hours: formatNumber(Math.round(seconds / 3600)),
+    }),
+  ];
+  if (owned && owned.achievementCount > 0) {
+    chips.push(
+      t("widget_now_achievements", {
+        unlocked: owned.unlockedAchievementCount,
+        total: owned.achievementCount,
+      })
+    );
+  }
 
   return (
-    <GameLink
-      game={game}
-      isEditing={isEditing}
-      className={`now-widget${isPlaying ? " now-widget--live" : ""}`}
-    >
+    <GameLink game={game} isEditing={isEditing} className="now">
       {art && (
         <img
-          className="now-widget__art"
+          className="w__bg"
           src={art}
           alt=""
           loading="lazy"
           draggable={false}
         />
       )}
-      <span className="now-widget__badge">
-        {isPlaying ? t("widget_now_playing") : t("widget_now_last_played")}
-      </span>
-      <div className="now-widget__info">
-        <strong className="now-widget__title">{game.title}</strong>
-        {hours !== null && (
-          <span className="now-widget__meta">
-            <ClockIcon size={12} />
-            {t("widget_hours_total", {
-              hours: formatNumber(Math.round(hours)),
-            })}
-          </span>
-        )}
+      <div className="w__fade" />
+      <div className="w__pad">
+        <span className="lbl">
+          {current ? t("widget_now_playing") : t("widget_now_last_played")}
+        </span>
+        <h2 className="ttl">{game.title}</h2>
+        <div className="chips">
+          {chips.map((chip) => (
+            <span key={chip} className="chip">
+              {chip}
+            </span>
+          ))}
+        </div>
       </div>
     </GameLink>
   );

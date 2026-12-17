@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useScreenshotSpoiler,
@@ -8,9 +9,10 @@ import type { ProfileScreenshot } from "@types";
 interface ShotTileProps {
   shot: ProfileScreenshot;
   isEditing: boolean;
+  style: CSSProperties;
 }
 
-export function ShotTile({ shot, isEditing }: Readonly<ShotTileProps>) {
+export function ShotTile({ shot, isEditing, style }: Readonly<ShotTileProps>) {
   const { t } = useTranslation("screenshots");
   const sensitive = useSensitiveScreenshot(shot);
   const spoiler = useScreenshotSpoiler(shot);
@@ -29,18 +31,23 @@ export function ShotTile({ shot, isEditing }: Readonly<ShotTileProps>) {
   );
 
   if (!isCovered) {
-    return <div className="shots-widget__tile">{image}</div>;
+    return (
+      <span className="shot" style={style}>
+        {image}
+      </span>
+    );
   }
 
   return (
     <button
       type="button"
-      className="shots-widget__tile shots-widget__tile--hidden"
+      className="shot shot--hidden"
+      style={style}
       aria-label={label}
       onClick={sensitive.isHidden ? sensitive.reveal : spoiler.reveal}
     >
       {image}
-      <span className="shots-widget__reveal">{label}</span>
+      <span className="shot__reveal">{label}</span>
     </button>
   );
 }

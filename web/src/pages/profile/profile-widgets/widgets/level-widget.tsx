@@ -1,7 +1,10 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import cn from "classnames";
 import { useProfileGamification } from "../../use-profile-gamification";
 import { useFormat } from "@renderer/hooks";
-import { MortarBoardIcon } from "@primer/octicons-react";
+import { useHighlight } from "./highlight-context";
+import { levelBar, mountLevelGradient } from "./level-gradient";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 
@@ -10,42 +13,92 @@ export function useLevelHidden() {
   return !level;
 }
 
+function LevelGradient({ color }: Readonly<{ color: string }>) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const colorRef = useRef(color);
+  colorRef.current = color;
+  const redrawRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const mounted = mountLevelGradient(canvas, () => colorRef.current);
+    redrawRef.current = mounted.redraw;
+    return mounted.dispose;
+  }, []);
+
+  useEffect(() => {
+    redrawRef.current();
+  }, [color]);
+
+  return <canvas className="lw__gl" ref={canvasRef} aria-hidden />;
+}
+
 export function LevelWidget({ settings, isEditing }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const { level: progress } = useProfileGamification();
+  const color = useHighlight();
+  const label = t("widget_level_name");
+
   if (!progress) {
     return (
       <WidgetEmpty
-        icon={<MortarBoardIcon size={20} />}
+        label={label}
         text={t(isEditing ? "widget_level_empty_owner" : "widget_level_empty")}
       />
     );
   }
 
   const isMax = progress.xpToNextLevel === null;
-  const percent = isMax
-    ? 100
-    : Math.min(100, (progress.xp / (progress.xpToNextLevel ?? 1)) * 100);
-  const style = settings.style === "gradient" ? "gradient" : "plain";
+  const span = progress.xpToNextLevel ?? 0;
+  const ratio = isMax ? 1 : Math.min(1, progress.xp / Math.max(1, span));
+  const percent = Math.round(ratio * 100);
+  const gradient = settings.style === "gradient";
 
   return (
-    <div className={`level-widget level-widget--${style}`}>
-      <span className="level-widget__label widget-label">
-        {t("widget_level_name")}
-      </span>
-      <strong className="level-widget__value">{progress.level}</strong>
-      <div className="level-widget__bar">
-        <div className="level-widget__fill" style={{ width: `${percent}%` }} />
+    <>
+      {gradient && <LevelGradient color={color} />}
+      <div className={cn("w__in lw", { "lw--grad": gradient })}>
+        <span className="lbl">{label}</span>
+        <div className="lw__grp">
+          <span className="big">{progress.level}</span>
+          {gradient ? (
+            <div className="lw__track">
+              <i style={{ width: `${percent}%` }} />
+            </div>
+          ) : (
+            <svg
+              className="lw__bar"
+              viewBox="0 0 240 4"
+              preserveAspectRatio="none"
+              aria-hidden
+            >
+              {levelBar(ratio, color).map((r) => (
+                <rect
+                  key={`${r.x}-${r.y}-${r.w}`}
+                  x={r.x}
+                  y={r.y}
+                  width={r.w}
+                  height={r.h}
+                  fill={r.c}
+                />
+              ))}
+            </svg>
+          )}
+          <div className="lw__ft">
+            <span>
+              {isMax
+                ? t("max_level")
+                : t("widget_level_to_next", {
+                    xp: formatNumber(Math.max(0, span - progress.xp)),
+                    level: progress.level + 1,
+                  })}
+            </span>
+            <span>{percent}%</span>
+          </div>
+        </div>
       </div>
-      <span className="level-widget__hint">
-        {isMax
-          ? t("max_level")
-          : t("xp_progress", {
-              xp: formatNumber(progress.xp),
-              total: formatNumber(progress.xpToNextLevel ?? 0),
-            })}
-      </span>
-    </div>
+    </>
   );
 }
