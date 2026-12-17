@@ -2,10 +2,12 @@ import { useContext, useMemo } from "react";
 import { userProfileContext } from "@renderer/context";
 import type { UserGame } from "@types";
 import { gameKey } from "./game-art";
+import { useWidgetLibrary } from "./use-widget-library";
 
 export function useProfileGames(): UserGame[] {
   const { userProfile, libraryGames, pinnedGames } =
     useContext(userProfileContext);
+  const fullLibrary = useWidgetLibrary();
 
   return useMemo(() => {
     const seen = new Set<string>();
@@ -15,6 +17,7 @@ export function useProfileGames(): UserGame[] {
       pinnedGames,
       userProfile?.libraryGames ?? [],
       userProfile?.recentGames ?? [],
+      fullLibrary ?? [],
     ];
     for (const source of sources) {
       for (const game of source) {
@@ -25,5 +28,5 @@ export function useProfileGames(): UserGame[] {
       }
     }
     return merged;
-  }, [libraryGames, pinnedGames, userProfile]);
+  }, [libraryGames, pinnedGames, userProfile, fullLibrary]);
 }

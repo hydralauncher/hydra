@@ -1,3 +1,12 @@
+const START_HZ = 150;
+const END_HZ = 52;
+const PITCH_DROP_S = 0.12;
+const SILENT_GAIN = 0.0001;
+const PEAK_GAIN = 0.12;
+const ATTACK_S = 0.006;
+const DECAY_S = 0.17;
+const STOP_S = 0.2;
+
 let context: AudioContext | null = null;
 
 export function knock() {
@@ -9,15 +18,18 @@ export function knock() {
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(150, at);
-    oscillator.frequency.exponentialRampToValueAtTime(52, at + 0.12);
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.12, at + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.17);
+    oscillator.frequency.setValueAtTime(START_HZ, at);
+    oscillator.frequency.exponentialRampToValueAtTime(
+      END_HZ,
+      at + PITCH_DROP_S
+    );
+    gain.gain.setValueAtTime(SILENT_GAIN, at);
+    gain.gain.exponentialRampToValueAtTime(PEAK_GAIN, at + ATTACK_S);
+    gain.gain.exponentialRampToValueAtTime(SILENT_GAIN, at + DECAY_S);
     oscillator.connect(gain);
     gain.connect(context.destination);
     oscillator.start(at);
-    oscillator.stop(at + 0.2);
+    oscillator.stop(at + STOP_S);
   } catch {
     context = null;
   }

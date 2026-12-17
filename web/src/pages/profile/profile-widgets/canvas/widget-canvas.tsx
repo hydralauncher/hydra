@@ -44,6 +44,7 @@ import { WidgetFrame } from "./widget-frame";
 import "./widget-canvas.scss";
 
 const NEW_MS = 700;
+const CLICK_BLOCK_MS = 80;
 
 interface WidgetCanvasProps {
   userId: string;
@@ -191,7 +192,7 @@ export function WidgetCanvas({
     clickBlocked.current = true;
     window.setTimeout(() => {
       clickBlocked.current = false;
-    }, 80);
+    }, CLICK_BLOCK_MS);
   }, []);
 
   const marquee = useMarquee(

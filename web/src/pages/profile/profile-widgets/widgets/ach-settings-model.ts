@@ -54,13 +54,11 @@ export function normalizeAchSettings(settings: WidgetSettings): WidgetSettings {
 export const achSlots = (size: { w: number; h: number }) =>
   Math.min(ACH_MAX, size.w * size.h);
 
+const ACH_TIER_MAX_PERCENT = [50, 20, 10, 5] as const;
+
 export function achTier(percentage: number | null) {
   if (percentage === null) return 0;
-  if (percentage <= 5) return 4;
-  if (percentage <= 10) return 3;
-  if (percentage <= 20) return 2;
-  if (percentage <= 50) return 1;
-  return 0;
+  return ACH_TIER_MAX_PERCENT.filter((max) => percentage <= max).length;
 }
 
 export const ACH_TIER_KEYS = [
