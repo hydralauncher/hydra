@@ -1,0 +1,76 @@
+import type { CSSProperties } from "react";
+import { useTranslation } from "react-i18next";
+import cn from "classnames";
+import { AchItem } from "./ach-item";
+import { achLayout, achSlots, readAchSettings } from "./ach-settings-model";
+import { useShowcaseAchievements } from "./use-showcase-achievements";
+import type { WidgetProps } from "./widget-props";
+import "./widget-text.scss";
+import "./ach-widget.scss";
+
+export function AchWidget({ settings, size }: Readonly<WidgetProps>) {
+  const { t } = useTranslation("user_profile");
+  const config = readAchSettings(settings);
+  const items = useShowcaseAchievements(config.achievements);
+  const label = t("widget_ach_name");
+
+  if (items === null) return null;
+
+  const shown = items.slice(0, achSlots(size));
+  const layout = achLayout(size, shown.length);
+
+  if (config.look === "shot" && shown.length > 0) {
+    return (
+      <div
+        className={cn("ach-shots", { "ach-shots--one": layout.isOne })}
+        style={layout.list}
+      >
+        {shown.map((item) => (
+          <div
+            key={item.key}
+            className="ach-shots__item"
+            title={item.description}
+          >
+            {item.backgroundUrl && (
+              <img className="ach-shots__bg" src={item.backgroundUrl} alt="" />
+            )}
+            <div className="ach-shots__text">
+              {item.iconUrl && (
+                <img className="ach-shots__icon" src={item.iconUrl} alt="" />
+              )}
+              <b>{item.displayName}</b>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn("ach", `ach--${layout.variant}`, {
+        "ach--one": layout.isOne,
+        "ach--stack": layout.isStack,
+        "ach--tile": layout.isTile,
+      })}
+      style={
+        layout.iconSize
+          ? ({ "--ach-icon": `${layout.iconSize}px` } as CSSProperties)
+          : undefined
+      }
+    >
+      <div className="ach__head">
+        <span className="widget-text__label">{label}</span>
+      </div>
+      {shown.length === 0 ? (
+        <p className="widget-text__meta">{t("widget_ach_empty")}</p>
+      ) : (
+        <div className="ach__list" style={layout.list}>
+          {shown.map((item) => (
+            <AchItem key={item.key} item={item} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
