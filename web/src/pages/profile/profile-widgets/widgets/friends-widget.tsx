@@ -2,6 +2,7 @@ import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { userProfileContext } from "@renderer/context";
 import { useFormat } from "@renderer/hooks";
+import { useFriendsSummary } from "./use-friends-summary";
 import { WidgetEmpty } from "./widget-empty";
 
 const MAX_AVATARS = 5;
@@ -11,11 +12,11 @@ export function FriendsWidget() {
   const { formatNumber } = useFormat();
   const { userProfile } = useContext(userProfileContext);
   const friends = userProfile?.friends ?? [];
-  const total = userProfile?.totalFriends ?? friends.length;
-  const online = friends.filter((friend) => friend.isOnline).length;
+  const summary = useFriendsSummary();
+  const total = summary?.total ?? userProfile?.totalFriends ?? null;
   const label = t("widget_friends_name");
 
-  if (total === 0 && friends.length === 0) {
+  if ((total ?? 0) === 0 && friends.length === 0) {
     return <WidgetEmpty label={label} text={t("widget_friends_empty")} />;
   }
 
@@ -44,11 +45,15 @@ export function FriendsWidget() {
           )
         )}
       </div>
-      <span className="mid friends__n">{formatNumber(total)}</span>
-      <span className="meta">
-        <span className="dot friends__dot" />
-        {t("widget_friends_online", { count: online })}
-      </span>
+      {total !== null && (
+        <span className="mid friends__n">{formatNumber(total)}</span>
+      )}
+      {summary && (
+        <span className="meta">
+          <span className="dot friends__dot" />
+          {t("widget_friends_online", { count: summary.online })}
+        </span>
+      )}
     </div>
   );
 }
