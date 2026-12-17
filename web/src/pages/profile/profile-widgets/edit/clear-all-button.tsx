@@ -29,10 +29,11 @@ export function ClearAllButton({
         className="edit-bar__ghost"
         aria-disabled={count === 0}
         aria-expanded={open}
+        aria-label={t("widgets_clear_all")}
         onClick={() => count > 0 && onOpenChange(!open)}
       >
         <TrashIcon size={16} />
-        {t("widgets_clear_all")}
+        <span className="edit-bar__label">{t("widgets_clear_all")}</span>
       </Button>
       {open && count > 0 && (
         <div className="clear-confirm" role="alertdialog">

@@ -10,6 +10,10 @@
   z-index: 1200;
   pointer-events: none;
 
+  @include globals.phone {
+    bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom));
+  }
+
   > * {
     pointer-events: auto;
   }
@@ -24,6 +28,15 @@
     flex-direction: column;
     align-items: center;
     gap: 8px;
+
+    &--sheet {
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      transform: none;
+      max-width: none;
+      align-items: stretch;
+    }
   }
 
   &__toast {

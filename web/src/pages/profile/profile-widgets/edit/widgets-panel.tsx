@@ -23,6 +23,7 @@ interface WidgetsPanelProps {
   onClearTarget: () => void;
   onAdd: (type: WidgetType) => void;
   onDragStart: (event: ReactPointerEvent, type: WidgetType) => void;
+  isTapToAdd: boolean;
   wasDragged: () => boolean;
   onClose: () => void;
 }
@@ -33,6 +34,7 @@ export function WidgetsPanel({
   onClearTarget,
   onAdd,
   onDragStart,
+  isTapToAdd,
   wasDragged,
   onClose,
 }: Readonly<WidgetsPanelProps>) {
@@ -64,7 +66,13 @@ export function WidgetsPanel({
         type="button"
         className={cn("widget-tile", { "widget-tile--added": added })}
         aria-disabled={added}
-        title={added ? undefined : t("widgets_tile_title")}
+        title={
+          added
+            ? undefined
+            : t(isTapToAdd ? "widgets_tile_tap_title" : "widgets_tile_title", {
+                name: t(`widget_${spec.id}_name`),
+              })
+        }
         onPointerDown={(event) => {
           if (!added) onDragStart(event, spec.id);
         }}
@@ -90,7 +98,9 @@ export function WidgetsPanel({
   return (
     <TrayPanel
       title={t("widgets_panel_title")}
-      subtitle={t("widgets_panel_subtitle")}
+      subtitle={t(
+        isTapToAdd ? "widgets_panel_tap_subtitle" : "widgets_panel_subtitle"
+      )}
       onClose={onClose}
     >
       {target && (

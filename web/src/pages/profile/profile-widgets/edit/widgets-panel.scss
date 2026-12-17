@@ -340,6 +340,11 @@
     gap: 8px;
   }
 
+  &__moves {
+    display: flex;
+    gap: 8px;
+  }
+
   &__label {
     font-size: globals.$body-font-size;
     line-height: 20px;
@@ -439,4 +444,8 @@
       background: currentColor;
     }
   }
+}
+
+.edit-tray--sheet .widgets-panel__tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }

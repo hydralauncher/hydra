@@ -214,3 +214,8 @@
   position: relative;
   z-index: 1;
 }
+
+.widget-canvas--narrow .widget-frame__grip,
+.widget-canvas--narrow .widget-frame__resize {
+  display: none;
+}

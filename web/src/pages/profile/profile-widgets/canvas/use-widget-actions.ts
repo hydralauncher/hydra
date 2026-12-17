@@ -5,6 +5,7 @@ import {
   firstFit,
   fits,
   nearestFree,
+  readingOrder,
   type GridRect,
   type WidgetSize,
 } from "../layout/grid-model";
@@ -150,6 +151,26 @@ export function useWidgetActions({
     [updateRect, widgets]
   );
 
+  const shiftOrder = useCallback(
+    (id: string, step: number) => {
+      const order = readingOrder(placed);
+      const index = order.findIndex((p) => p.id === id);
+      const other = order[index + step];
+      if (index < 0 || !other) return;
+      const self = order[index];
+      commitWidgets(
+        widgets.map((w) => {
+          if (w.id === self.id)
+            return withRect(w, { ...self, col: other.col, row: other.row });
+          if (w.id === other.id)
+            return withRect(w, { ...other, col: self.col, row: self.row });
+          return w;
+        })
+      );
+    },
+    [commitWidgets, placed, widgets]
+  );
+
   const resizeTo = useCallback(
     (id: string, [w, h]: WidgetSize) => {
       const widget = widgets.find((item) => item.id === id);
@@ -204,6 +225,7 @@ export function useWidgetActions({
     removeMany,
     clearAll,
     nudge,
+    shiftOrder,
     resizeTo,
     moveToFree,
     resolve,

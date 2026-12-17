@@ -67,8 +67,8 @@ export function WidgetCanvas({
   const { t } = useTranslation("user_profile");
   const narrow = useNarrow();
   const layout = useProfileLayout(userId, editing, { onForbidden });
-  const canEdit =
-    owner && editing && !narrow && layout.isLoaded && !layout.hasLoadFailed;
+  const canEdit = owner && editing && layout.isLoaded && !layout.hasLoadFailed;
+  const canArrange = canEdit && !narrow;
   const { widgets, commitWidgets, save, isSaving } = layout;
   const selection = useSelection();
   const { toast, say, hide: hideToast } = useCanvasToast();
@@ -120,11 +120,11 @@ export function WidgetCanvas({
 
   const { reset: resetSelection, setPanel } = selection;
   useEffect(() => {
-    if (canEdit) setPanel("library");
+    if (canEdit && !narrow) setPanel("library");
     else resetSelection();
     setTarget(null);
     setPopover(null);
-  }, [canEdit, resetSelection, setPanel]);
+  }, [canEdit, narrow, resetSelection, setPanel]);
 
   finishImpl.current = async () => {
     const resolved = actions.resolve();
@@ -143,7 +143,7 @@ export function WidgetCanvas({
   const { drag, ghost, chipRef, draggedRef, startDrag, consumeFlip } =
     useCanvasDrag({
       gridRef,
-      enabled: canEdit,
+      enabled: canArrange,
       placed,
       onMove: actions.updateRect,
       onResize: actions.updateRect,
@@ -196,7 +196,7 @@ export function WidgetCanvas({
 
   const marquee = useMarquee(
     gridRef,
-    canEdit,
+    canArrange,
     (ids, additive) => {
       setTarget(null);
       selection.setMany(additive ? [...selection.ids, ...ids] : ids);
@@ -208,10 +208,10 @@ export function WidgetCanvas({
     (widget: LayoutWidget, additive: boolean) => {
       if (draggedRef.current || clickBlocked.current) return;
       setTarget(null);
-      if (additive) toggle(widget.id);
+      if (additive && !narrow) toggle(widget.id);
       else select(widget.id);
     },
-    [draggedRef, select, toggle]
+    [draggedRef, narrow, select, toggle]
   );
 
   const shown = useMemo(
@@ -285,7 +285,7 @@ export function WidgetCanvas({
       })}
       data-loaded={layout.isLoaded}
     >
-      {canEdit && <DotGrid />}
+      {canArrange && <DotGrid />}
       <HighlightContext.Provider value={layout.highlightColor}>
         <div
           className="widget-canvas__grid"
@@ -293,7 +293,7 @@ export function WidgetCanvas({
           style={gridStyle}
           onPointerDown={marquee.start}
         >
-          {canEdit && (
+          {canArrange && (
             <CanvasCells
               placed={placed}
               rows={rows}
@@ -395,6 +395,7 @@ export function WidgetCanvas({
           onPopoverChange={setPopover}
           onTargetChange={setTarget}
           onHideToast={hideToast}
+          narrow={narrow}
           onStartNew={(event, type) => startDrag(event, { kind: "new", type })}
           wasDragged={() => draggedRef.current}
           onDone={() => void finish()}
