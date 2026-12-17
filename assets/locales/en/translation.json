@@ -2902,6 +2902,8 @@
     "widget_now_empty": "Nothing played yet.",
     "widget_now_playing": "Playing now",
     "widget_now_last_played": "Last played",
+    "widget_now_total": "total",
+    "widget_now_last_played_ago": "Last played {{ago}}",
     "widget_playtime_name": "Playtime",
     "widget_playtime_desc": "Total hours and games in the library.",
     "widget_playtime_empty": "No playtime yet.",
