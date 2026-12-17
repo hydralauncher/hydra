@@ -3015,7 +3015,10 @@
     "widget_tip_days_other": "{{count}} dias",
     "widget_tip_rarest": "Mais rara",
     "widget_tip_more_complete_one": "Mais {{count}} jogo 100%",
-    "widget_tip_more_complete_other": "Mais {{count}} jogos 100%"
+    "widget_tip_more_complete_other": "Mais {{count}} jogos 100%",
+    "widget_tip_no_session": "Nenhuma sessão",
+    "widget_tip_session_hours": "{{hours}} h {{minutes}} min",
+    "widget_tip_session_minutes": "{{minutes}} min"
   },
   "achievement": {
     "achievement_unlocked": "Conquista desbloqueada",

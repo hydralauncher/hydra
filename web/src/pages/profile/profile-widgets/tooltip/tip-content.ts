@@ -8,6 +8,11 @@ export interface AchTipInfo {
   highlight: string;
 }
 
+export interface ActivityTipGame {
+  title: string;
+  icon: string | null;
+}
+
 export type TipContent =
   | { kind: "text"; text: string }
   | ({ kind: "game" } & AchTipInfo)
@@ -20,4 +25,10 @@ export type TipContent =
       description: string;
     }
   | { kind: "plat"; userId: string; game: UserGame }
-  | { kind: "shelf"; userId: string; games: UserGame[] };
+  | { kind: "shelf"; userId: string; games: UserGame[] }
+  | {
+      kind: "activity";
+      date: Date;
+      seconds: number;
+      games: ActivityTipGame[];
+    };
