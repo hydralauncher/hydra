@@ -10,6 +10,9 @@ import {
 } from "../layout/layout-document";
 import type { WidgetProps } from "../widgets/widget-props";
 import type { WidgetSettingsProps } from "../settings/settings-props";
+import { FavgamesSettings } from "../settings/favgames-settings";
+import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
+import { FavgamesWidget } from "../widgets/favgames-widget";
 
 export type WidgetCategory = "profile" | "stats";
 
@@ -61,11 +64,22 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     ],
     { flush: true, infoKey: "widget_now_info" }
   ),
-  spec("favgames", "profile", [
-    [2, 2],
-    [1, 2],
-    [3, 2],
-  ]),
+  spec(
+    "favgames",
+    "profile",
+    [
+      [2, 2],
+      [1, 2],
+      [3, 2],
+    ],
+    {
+      flush: true,
+      defaultSettings: { style: "art", title: "name", stats: true },
+      normalizeSettings: normalizeFavgamesSettings,
+      Component: FavgamesWidget,
+      Settings: FavgamesSettings,
+    }
+  ),
   spec(
     "shots",
     "profile",
