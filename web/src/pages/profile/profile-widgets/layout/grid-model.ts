@@ -74,14 +74,14 @@ export function firstFit(
 export function nearestFree(
   widgets: readonly PlacedWidget[],
   rect: GridRect,
-  except?: string
+  maxRows: number
 ) {
-  const rows = searchRows(widgets, rect.h);
-  let best = { col: 1, row: rows + 1 };
+  const rows = Math.min(searchRows(widgets, rect.h), maxRows - rect.h + 1);
+  let best: { col: number; row: number } | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (let row = 1; row <= rows; row++) {
     for (let col = 1; col <= GRID_COLUMNS; col++) {
-      if (!fits(widgets, { col, row, w: rect.w, h: rect.h }, except)) continue;
+      if (!fits(widgets, { col, row, w: rect.w, h: rect.h })) continue;
       const distance =
         Math.abs(row - rect.row) * GRID_COLUMNS + Math.abs(col - rect.col);
       if (distance < bestDistance) {
@@ -131,8 +131,8 @@ export function resolveOverlaps(
       kept.push(widget);
       continue;
     }
-    const spot = nearestFree(kept, widget);
-    if (spot.row + widget.h - 1 > maxRows) return null;
+    const spot = nearestFree(kept, widget, maxRows);
+    if (!spot) return null;
     kept.push({ ...widget, ...spot });
     moved++;
   }
