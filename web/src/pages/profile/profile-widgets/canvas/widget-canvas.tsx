@@ -1,0 +1,405 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MutableRefObject,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import cn from "classnames";
+import {
+  GRID_COLUMNS,
+  fits,
+  overlaps,
+  sizeLabel,
+  usedRows,
+} from "../layout/grid-model";
+import {
+  MAX_ROWS,
+  deriveMobileLayout,
+  type LayoutWidget,
+} from "../layout/layout-document";
+import { useProfileLayout } from "../layout/use-profile-layout";
+import { WidgetMini } from "../registry/widget-mini";
+import { HighlightContext } from "../widgets/highlight-context";
+import type { EditBarPopover } from "../edit/edit-bar";
+import { ROW_GAP, ROW_HEIGHT } from "./canvas-constants";
+import { CanvasCells } from "./canvas-cells";
+import { CanvasEditor } from "./canvas-editor";
+import { DotGrid } from "./dot-grid";
+import { playDrop } from "./drop-motion";
+import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
+import { useCanvasKeys } from "./use-canvas-keys";
+import { useCanvasToast } from "./use-canvas-toast";
+import { useMarquee } from "./use-marquee";
+import { useNarrow } from "./use-narrow";
+import { useSelection } from "./use-selection";
+import { useWidgetActions, type CellTarget } from "./use-widget-actions";
+import { WidgetFrame } from "./widget-frame";
+import "./widget-canvas.scss";
+
+const NEW_MS = 700;
+
+interface WidgetCanvasProps {
+  userId: string;
+  owner: boolean;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onSavingChange: (isSaving: boolean) => void;
+  onForbidden: () => void;
+  finishRef: MutableRefObject<(() => Promise<boolean>) | null>;
+}
+
+export function WidgetCanvas({
+  userId,
+  owner,
+  editing,
+  onEditingChange,
+  onSavingChange,
+  onForbidden,
+  finishRef,
+}: Readonly<WidgetCanvasProps>) {
+  const { t } = useTranslation("user_profile");
+  const narrow = useNarrow();
+  const layout = useProfileLayout(userId, editing, { onForbidden });
+  const canEdit =
+    owner && editing && !narrow && layout.isLoaded && !layout.hasLoadFailed;
+  const { widgets, commitWidgets, save, isSaving } = layout;
+  const selection = useSelection();
+  const { toast, say, hide: hideToast } = useCanvasToast();
+  const [target, setTarget] = useState<CellTarget | null>(null);
+  const [newId, setNewId] = useState<string | null>(null);
+  const [popover, setPopover] = useState<EditBarPopover>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const clickBlocked = useRef(false);
+
+  const { select, toggle } = selection;
+  const handleAdded = useCallback(
+    (id: string) => {
+      select(id);
+      setTarget(null);
+      setNewId(id);
+    },
+    [select]
+  );
+
+  const actions = useWidgetActions({
+    widgets,
+    commitWidgets,
+    say,
+    onAdded: handleAdded,
+  });
+  const { placed } = actions;
+
+  useEffect(() => {
+    onSavingChange(isSaving);
+  }, [isSaving, onSavingChange]);
+
+  useEffect(() => () => onSavingChange(false), [onSavingChange]);
+
+  const finishImpl = useRef<() => Promise<boolean>>(async () => false);
+  const finish = useCallback(() => finishImpl.current(), []);
+
+  useEffect(() => {
+    finishRef.current = finish;
+    return () => {
+      finishRef.current = null;
+    };
+  }, [finish, finishRef]);
+
+  useEffect(() => {
+    if (!newId) return;
+    const timer = window.setTimeout(() => setNewId(null), NEW_MS);
+    return () => window.clearTimeout(timer);
+  }, [newId]);
+
+  const { reset: resetSelection, setPanel } = selection;
+  useEffect(() => {
+    if (canEdit) setPanel("library");
+    else resetSelection();
+    setTarget(null);
+    setPopover(null);
+  }, [canEdit, resetSelection, setPanel]);
+
+  finishImpl.current = async () => {
+    const resolved = actions.resolve();
+    if (!resolved) return false;
+    const saved = await save(resolved.widgets);
+    if (!saved) return false;
+    resetSelection();
+    setTarget(null);
+    if (resolved.moved)
+      say(t("widgets_saved_moved", { count: resolved.moved }));
+    else hideToast();
+    onEditingChange(false);
+    return true;
+  };
+
+  const { drag, ghost, chipRef, draggedRef, startDrag, consumeFlip } =
+    useCanvasDrag({
+      gridRef,
+      enabled: canEdit,
+      placed,
+      onMove: actions.updateRect,
+      onResize: actions.updateRect,
+      onDrop: actions.add,
+      onDragStart: (info: DragInfo) => {
+        setNewId(null);
+        if (info.kind !== "new" && info.id) selection.setIds([info.id]);
+      },
+    });
+
+  useLayoutEffect(() => {
+    if (drag) return;
+    const flip = consumeFlip();
+    if (flip && gridRef.current) playDrop(gridRef.current, flip);
+  });
+
+  useCanvasKeys({
+    enabled: canEdit,
+    selectedIds: selection.ids,
+    onUndo: () => {
+      hideToast();
+      layout.undo();
+    },
+    onRedo: () => {
+      hideToast();
+      layout.redo();
+    },
+    onNudge: (id, dx, dy) => {
+      if (!actions.nudge(id, dx, dy)) return;
+      gridRef.current
+        ?.querySelector(`[data-wid="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    },
+    onRemove: (ids) => {
+      actions.removeMany(ids);
+      selection.deselect();
+    },
+    onEscape: () => {
+      setPopover(null);
+      if (selection.ids.length) selection.deselect();
+    },
+  });
+
+  const blockClick = useCallback(() => {
+    clickBlocked.current = true;
+    window.setTimeout(() => {
+      clickBlocked.current = false;
+    }, 80);
+  }, []);
+
+  const marquee = useMarquee(
+    gridRef,
+    canEdit,
+    (ids, additive) => {
+      setTarget(null);
+      selection.setMany(additive ? [...selection.ids, ...ids] : ids);
+    },
+    blockClick
+  );
+
+  const handleSelect = useCallback(
+    (widget: LayoutWidget, additive: boolean) => {
+      if (draggedRef.current || clickBlocked.current) return;
+      setTarget(null);
+      if (additive) toggle(widget.id);
+      else select(widget.id);
+    },
+    [draggedRef, select, toggle]
+  );
+
+  const shown = useMemo(
+    () =>
+      layout.hasLoadFailed
+        ? []
+        : narrow
+          ? deriveMobileLayout({
+              schemaVersion: 1,
+              columns: 4,
+              widgets: [...widgets],
+            })
+          : widgets,
+    [layout.hasLoadFailed, narrow, widgets]
+  );
+
+  const used = usedRows(placed);
+  const rows = narrow
+    ? Math.max(
+        1,
+        shown.reduce((sum, w) => sum + w.size.h, 0)
+      )
+    : Math.max(1, canEdit ? Math.min(MAX_ROWS, Math.max(used + 2, 4)) : used);
+  const bad = canEdit ? overlaps(placed) : {};
+  const dragWidget =
+    drag && drag.kind !== "new"
+      ? placed.find((p) => p.id === drag.id)
+      : undefined;
+  const ghostValid = ghost
+    ? ghost.row + ghost.h - 1 <= MAX_ROWS &&
+      fits(placed, ghost, drag?.kind === "new" ? undefined : drag?.id)
+    : true;
+  const isTrayOpen =
+    canEdit && (selection.panel !== null || selection.ids.length > 1);
+
+  let footprintLabel = "";
+  if (ghost && !(dragWidget && drag?.kind === "resize")) {
+    const size = sizeLabel(ghost.w, ghost.h);
+    const head = ghostValid ? "" : `${t("widget_overlaps")} · `;
+    footprintLabel = dragWidget
+      ? `${head}${size}`
+      : `${head}${drag?.type ? t(`widget_${drag.type}_name`) : ""} · ${size}`;
+  }
+
+  const gridStyle = {
+    "--pw-highlight": layout.highlightColor,
+    gridTemplateColumns: `repeat(${narrow ? 1 : GRID_COLUMNS}, minmax(0, 1fr))`,
+    gridTemplateRows: `repeat(${rows}, ${ROW_HEIGHT}px)`,
+    gap: ROW_GAP,
+  } as CSSProperties;
+
+  const startMove = (event: ReactPointerEvent, widget: LayoutWidget) => {
+    if (
+      (event.target as HTMLElement).closest(
+        "button, input, .widget-frame__resize"
+      )
+    ) {
+      return;
+    }
+    startDrag(event, { kind: "move", id: widget.id });
+  };
+
+  return (
+    <div
+      className={cn("widget-canvas", {
+        "widget-canvas--editing": canEdit,
+        "widget-canvas--tray": isTrayOpen,
+        "widget-canvas--narrow": narrow,
+        "widget-canvas--dragging": Boolean(drag) && drag?.kind !== "resize",
+        "widget-canvas--resizing": drag?.kind === "resize",
+      })}
+      data-loaded={layout.isLoaded}
+    >
+      {canEdit && <DotGrid />}
+      <HighlightContext.Provider value={layout.highlightColor}>
+        <div
+          className="widget-canvas__grid"
+          ref={gridRef}
+          style={gridStyle}
+          onPointerDown={marquee.start}
+        >
+          {canEdit && (
+            <CanvasCells
+              placed={placed}
+              rows={rows}
+              target={selection.panel === "library" ? target : null}
+              onPick={(cell) => {
+                setTarget(cell);
+                setPopover(null);
+                selection.setIds([]);
+                selection.setPanel("library");
+              }}
+            />
+          )}
+
+          {ghost && (
+            <div
+              className={cn("widget-canvas__footprint", {
+                "widget-canvas__footprint--move": Boolean(dragWidget),
+                "widget-canvas__footprint--bad": !ghostValid,
+              })}
+              style={{
+                gridColumn: `${ghost.col} / span ${ghost.w}`,
+                gridRow: `${ghost.row} / span ${ghost.h}`,
+              }}
+            >
+              {footprintLabel}
+            </div>
+          )}
+
+          {shown.map((widget) => (
+            <WidgetFrame
+              key={widget.id}
+              widget={widget}
+              isEditing={canEdit}
+              isSelected={canEdit && selection.ids.includes(widget.id)}
+              isDragging={drag?.kind === "move" && drag.id === widget.id}
+              isResizing={drag?.kind === "resize" && drag.id === widget.id}
+              isBad={Boolean(bad[widget.id])}
+              isNew={widget.id === newId}
+              ghost={drag?.id === widget.id ? ghost : null}
+              onPointerDown={startMove}
+              onResizePointerDown={(event, w) =>
+                startDrag(event, { kind: "resize", id: w.id })
+              }
+              onSelect={handleSelect}
+              onEdit={(w) => {
+                setTarget(null);
+                selection.select(w.id);
+              }}
+              onRemove={(w) => {
+                actions.removeMany([w.id]);
+                if (selection.ids.includes(w.id)) selection.deselect();
+              }}
+            />
+          ))}
+
+          {marquee.box && (
+            <div
+              className="widget-canvas__marquee"
+              style={{
+                left: marquee.box.x,
+                top: marquee.box.y,
+                width: marquee.box.w,
+                height: marquee.box.h,
+              }}
+              aria-hidden="true"
+            />
+          )}
+        </div>
+      </HighlightContext.Provider>
+
+      {canEdit &&
+        createPortal(
+          <div
+            className="widget-canvas__chip"
+            ref={chipRef}
+            hidden={drag?.kind !== "new"}
+          >
+            {drag?.type && (
+              <WidgetMini
+                type={drag.type}
+                className="widget-canvas__chip-mini"
+              />
+            )}
+            {drag?.type ? t(`widget_${drag.type}_name`) : ""}
+          </div>,
+          document.body
+        )}
+
+      {canEdit && (
+        <CanvasEditor
+          layout={layout}
+          actions={actions}
+          selection={selection}
+          usedRows={used}
+          overlaps={bad}
+          target={target}
+          toast={toast}
+          popover={popover}
+          onPopoverChange={setPopover}
+          onTargetChange={setTarget}
+          onHideToast={hideToast}
+          onStartNew={(event, type) => startDrag(event, { kind: "new", type })}
+          wasDragged={() => draggedRef.current}
+          onDone={() => void finish()}
+        />
+      )}
+    </div>
+  );
+}
