@@ -31,7 +31,9 @@ export function StreakWidget() {
       <span className="widget-text__label">{label}</span>
       <div className="streak__group">
         <div className="streak__top">
-          <FlameIcon days={streak.current} size={40} tint={highlight} />
+          <span className="streak__flame">
+            <FlameIcon days={streak.current} size={24} tint={highlight} />
+          </span>
           <b className="streak__count">
             {streak.current}
             <small>{t("widget_streak_days", { count: streak.current })}</small>
