@@ -73,7 +73,11 @@ export function WidgetSettingsPanel({
       }
     >
       {Settings ? (
-        <Settings settings={widget.settings} onChange={onChange} />
+        <Settings
+          settings={widget.settings}
+          size={widget.size}
+          onChange={onChange}
+        />
       ) : (
         <p className="floating-panel__note">{t("widget_no_settings")}</p>
       )}
