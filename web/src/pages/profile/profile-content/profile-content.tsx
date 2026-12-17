@@ -244,6 +244,13 @@ export function ProfileContent() {
     })
   );
   const [isEditingWidgets, setIsEditingWidgets] = useState(false);
+  const [isSavingWidgets, setIsSavingWidgets] = useState(false);
+  const [isLayoutForbidden, setIsLayoutForbidden] = useState(false);
+  const finishEditingRef = useRef<(() => Promise<boolean>) | null>(null);
+  const handleLayoutForbidden = useCallback(() => {
+    setIsLayoutForbidden(true);
+    setIsEditingWidgets(false);
+  }, []);
   const [screenshotsTotal, setScreenshotsTotal] = useState<number | null>(null);
   const screenshotsProfileRef = useRef(userProfile);
   screenshotsProfileRef.current = userProfile;
@@ -503,6 +510,11 @@ export function ProfileContent() {
   }, [activeTab, isMe, userProfile?.id]);
 
   const handleToggleEditingWidgets = useCallback(() => {
+    if (isEditingWidgets && finishEditingRef.current) {
+      void finishEditingRef.current();
+      return;
+    }
+
     if (activeTab === "overview") {
       setIsEditingWidgets((current) => !current);
       return;
@@ -516,7 +528,7 @@ export function ProfileContent() {
     }
     setActiveTab("overview");
     setIsEditingWidgets(true);
-  }, [activeTab, navigate, routeUserId]);
+  }, [activeTab, isEditingWidgets, navigate, routeUserId]);
 
   const fetchUserReviews = useCallback(async () => {
     if (!userProfile?.id) return;
@@ -728,6 +740,8 @@ export function ProfileContent() {
           isProfileLayoutEnabled ? (
             <ProfileShowcaseActions
               isEditing={isEditingWidgets}
+              isSaving={isSavingWidgets}
+              canCustomize={!isLayoutForbidden}
               onToggleEditing={handleToggleEditingWidgets}
             />
           ) : undefined
@@ -750,6 +764,9 @@ export function ProfileContent() {
                     key="overview"
                     isEditing={isEditingWidgets}
                     onEditingChange={setIsEditingWidgets}
+                    onSavingChange={setIsSavingWidgets}
+                    onForbidden={handleLayoutForbidden}
+                    finishRef={finishEditingRef}
                   />
                 )}
 

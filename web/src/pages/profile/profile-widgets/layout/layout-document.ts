@@ -7,6 +7,7 @@ import {
 
 export const SCHEMA_VERSION = 1;
 export const MAX_ROWS = 20;
+export const MAX_WIDGETS = 30;
 export const WIDGET_ID_PATTERN = /^[A-Za-z0-9_-]{4,40}$/;
 export const DEFAULT_HIGHLIGHT_COLOR = "#8b5cf6";
 
@@ -80,6 +81,7 @@ export interface WidgetShape {
   sizes: readonly WidgetSize[];
   singleton: boolean;
   defaultSettings: WidgetSettings;
+  normalizeSettings: (settings: WidgetSettings) => WidgetSettings;
 }
 
 export function sanitizeLayout(
@@ -120,11 +122,13 @@ export function sanitizeLayout(
       pos: { col, row },
       size: { w: sw, h: sh },
       settingsVersion: 1,
-      settings:
+      settings: shape.normalizeSettings(
         w.settings && typeof w.settings === "object"
           ? (w.settings as WidgetSettings)
-          : { ...shape.defaultSettings },
+          : {}
+      ),
     });
+    if (widgets.length >= MAX_WIDGETS) break;
   }
   return { schemaVersion: 1, columns: 4, widgets };
 }

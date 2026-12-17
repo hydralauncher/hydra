@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -20,6 +21,7 @@ import {
 } from "../layout/grid-model";
 import {
   MAX_ROWS,
+  MAX_WIDGETS,
   createWidgetId,
   deriveMobileLayout,
   toPlaced,
@@ -50,6 +52,9 @@ interface WidgetCanvasProps {
   owner: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
+  onSavingChange: (isSaving: boolean) => void;
+  onForbidden: () => void;
+  finishRef: MutableRefObject<(() => Promise<boolean>) | null>;
 }
 
 export function WidgetCanvas({
@@ -57,12 +62,32 @@ export function WidgetCanvas({
   owner,
   editing,
   onEditingChange,
+  onSavingChange,
+  onForbidden,
+  finishRef,
 }: Readonly<WidgetCanvasProps>) {
   const { t } = useTranslation("user_profile");
   const narrow = useNarrow();
-  const canEdit = owner && editing && !narrow;
-  const layout = useProfileLayout(userId, editing);
-  const { widgets, commitWidgets } = layout;
+  const layout = useProfileLayout(userId, editing, { onForbidden });
+  const canEdit = owner && editing && !narrow && !layout.hasLoadFailed;
+  const { widgets, commitWidgets, save, isSaving } = layout;
+
+  useEffect(() => {
+    onSavingChange(isSaving);
+  }, [isSaving, onSavingChange]);
+
+  const finish = useCallback(async () => {
+    const saved = await save();
+    if (saved) onEditingChange(false);
+    return saved;
+  }, [onEditingChange, save]);
+
+  useEffect(() => {
+    finishRef.current = finish;
+    return () => {
+      finishRef.current = null;
+    };
+  }, [finish, finishRef]);
 
   const [panel, setPanel] = useState<Panel>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -72,13 +97,15 @@ export function WidgetCanvas({
 
   const shown = useMemo(
     () =>
-      narrow
-        ? deriveMobileLayout({
-            schemaVersion: 1,
-            columns: 4,
-            widgets: [...widgets],
-          })
-        : widgets,
+      layout.hasLoadFailed
+        ? []
+        : narrow
+          ? deriveMobileLayout({
+              schemaVersion: 1,
+              columns: 4,
+              widgets: [...widgets],
+            })
+          : widgets,
     [narrow, widgets]
   );
   const placed = useMemo(() => widgets.map(toPlaced), [widgets]);
@@ -109,6 +136,10 @@ export function WidgetCanvas({
     (type: WidgetType, at?: GridRect) => {
       const spec = widgetSpec(type);
       if (spec.singleton && widgets.some((w) => w.type === type)) return;
+      if (widgets.length >= MAX_WIDGETS) {
+        say(t("widgets_no_room"));
+        return;
+      }
       const candidates = at
         ? [
             ...spec.sizes.filter(([w, h]) => w === at.w && h === at.h),
@@ -345,7 +376,8 @@ export function WidgetCanvas({
             setSelectedId(null);
             setPanel((current) => (current === "library" ? null : "library"));
           }}
-          onDone={() => onEditingChange(false)}
+          isSaving={isSaving}
+          onDone={() => void finish()}
         />
       )}
 

@@ -17,11 +17,15 @@ import "./profile-showcase.scss";
 
 interface ProfileShowcaseActionsProps {
   isEditing: boolean;
+  isSaving?: boolean;
+  canCustomize?: boolean;
   onToggleEditing: () => void;
 }
 
 export function ProfileShowcaseActions({
   isEditing,
+  isSaving = false,
+  canCustomize = true,
   onToggleEditing,
 }: Readonly<ProfileShowcaseActionsProps>) {
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
@@ -100,18 +104,23 @@ export function ProfileShowcaseActions({
         {t("edit_profile")}
       </Button>
 
-      <Button
-        data-track="profile_customize_widgets"
-        theme="outline"
-        onClick={onToggleEditing}
-        aria-pressed={isEditing}
-        className={cn("profile-showcase-actions__button", {
-          "profile-showcase-actions__button--active": isEditing,
-        })}
-      >
-        {isEditing ? <CheckIcon /> : <AppsIcon />}
-        {isEditing ? t("done_customizing") : t("customize_widgets")}
-      </Button>
+      {canCustomize && (
+        <Button
+          data-track="profile_customize_widgets"
+          theme="outline"
+          onClick={onToggleEditing}
+          disabled={isSaving}
+          aria-pressed={isEditing}
+          className={cn("profile-showcase-actions__button", {
+            "profile-showcase-actions__button--active": isEditing,
+          })}
+        >
+          {isEditing ? <CheckIcon /> : <AppsIcon />}
+          {isSaving && t("widgets_saving")}
+          {!isSaving && isEditing && t("done_customizing")}
+          {!isSaving && !isEditing && t("customize_widgets")}
+        </Button>
+      )}
     </div>
   );
 }

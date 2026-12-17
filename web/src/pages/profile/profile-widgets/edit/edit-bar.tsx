@@ -21,6 +21,7 @@ interface EditBarProps {
   highlightColor: string;
   isLibraryOpen: boolean;
   notice: string | null;
+  isSaving: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onHighlight: (color: string) => void;
@@ -37,6 +38,7 @@ export function EditBar({
   highlightColor,
   isLibraryOpen,
   notice,
+  isSaving,
   onUndo,
   onRedo,
   onHighlight,
@@ -151,10 +153,11 @@ export function EditBar({
       <button
         type="button"
         className="edit-bar__button edit-bar__button--primary"
+        disabled={isSaving}
         onClick={onDone}
       >
         <CheckIcon size={14} />
-        {t("widgets_done")}
+        {isSaving ? t("widgets_saving") : t("widgets_done")}
       </button>
     </div>,
     document.body

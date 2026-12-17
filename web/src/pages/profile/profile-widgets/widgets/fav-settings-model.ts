@@ -9,8 +9,9 @@ export interface FavSettings {
   art: ArtMode;
 }
 
-export const DEFAULT_FAV_SETTINGS: FavSettings = {
-  game: null,
+export const MAX_GAME_ID_LENGTH = 255;
+
+export const DEFAULT_FAV_SETTINGS: WidgetSettings = {
   style: "art",
   title: "name",
   stats: true,
@@ -18,15 +19,27 @@ export const DEFAULT_FAV_SETTINGS: FavSettings = {
 };
 
 export function readFavSettings(settings: WidgetSettings): FavSettings {
-  const game = settings.game as Record<string, unknown> | null | undefined;
+  const { shop, objectId } = settings;
+  const hasGame = (value: unknown): value is string =>
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= MAX_GAME_ID_LENGTH;
   return {
-    game:
-      game && typeof game.shop === "string" && typeof game.objectId === "string"
-        ? { shop: game.shop, objectId: game.objectId }
-        : null,
+    game: hasGame(shop) && hasGame(objectId) ? { shop, objectId } : null,
     style: settings.style === "card" ? "card" : "art",
     title: settings.title === "logo" ? "logo" : "name",
     stats: settings.stats !== false,
     art: settings.art === "hero" ? "hero" : "default",
+  };
+}
+
+export function normalizeFavSettings(settings: WidgetSettings): WidgetSettings {
+  const { game, style, title, stats, art } = readFavSettings(settings);
+  return {
+    ...(game ? { shop: game.shop, objectId: game.objectId } : {}),
+    style,
+    title,
+    stats,
+    art,
   };
 }

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { logger } from "@renderer/logger";
+import { useToast } from "@renderer/hooks/use-toast";
 import { defaultLayout, parseLayout } from "../registry/widget-registry";
 import {
   DEFAULT_HIGHLIGHT_COLOR,
@@ -7,7 +9,12 @@ import {
   type LayoutDocument,
   type LayoutWidget,
 } from "./layout-document";
-import { layoutStore } from "./layout-store";
+import { layoutStore } from "./api-layout-store";
+import {
+  LayoutForbiddenError,
+  LayoutInvalidError,
+  VersionConflictError,
+} from "./layout-store";
 import {
   createLayoutState,
   layoutReducer,
@@ -19,11 +26,24 @@ const initialSnapshot = (): LayoutSnapshot => ({
   highlightColor: DEFAULT_HIGHLIGHT_COLOR,
 });
 
-export function useProfileLayout(userId: string, isEditing: boolean) {
+interface ProfileLayoutOptions {
+  onForbidden: () => void;
+}
+
+export function useProfileLayout(
+  userId: string,
+  isEditing: boolean,
+  { onForbidden }: Readonly<ProfileLayoutOptions>
+) {
+  const { t } = useTranslation("user_profile");
+  const { showErrorToast, showConflictToast } = useToast();
   const [state, dispatch] = useReducer(layoutReducer, undefined, () =>
     createLayoutState(initialSnapshot())
   );
   const [isLoaded, setIsLoaded] = useState(false);
+  const [hasLoadFailed, setHasLoadFailed] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const inFlightRef = useRef<Promise<boolean> | null>(null);
   const versionRef = useRef(0);
   const savedRef = useRef<LayoutSnapshot>(state);
   const stateRef = useRef(state);
@@ -32,6 +52,7 @@ export function useProfileLayout(userId: string, isEditing: boolean) {
   useEffect(() => {
     let cancelled = false;
     setIsLoaded(false);
+    setHasLoadFailed(false);
     layoutStore
       .load(userId)
       .then((stored) => {
@@ -52,34 +73,62 @@ export function useProfileLayout(userId: string, isEditing: boolean) {
       })
       .catch((error) => {
         logger.error(error);
-        if (!cancelled) setIsLoaded(true);
+        if (cancelled) return;
+        setHasLoadFailed(true);
+        setIsLoaded(true);
       });
     return () => {
       cancelled = true;
     };
   }, [userId]);
 
-  const persist = useCallback(() => {
+  const reportFailure = useCallback(
+    (error: unknown) => {
+      if (error instanceof VersionConflictError) {
+        showConflictToast(t("profile_layout_conflict"), t("reload"));
+        return;
+      }
+      if (error instanceof LayoutForbiddenError) {
+        showErrorToast(t("profile_layout_save_failed"));
+        onForbidden();
+        return;
+      }
+      if (error instanceof LayoutInvalidError) {
+        if (import.meta.env.DEV) {
+          logger.error("profile layout rejected", {
+            path: error.path,
+            reason: error.reason,
+          });
+        }
+      } else {
+        logger.error(error);
+      }
+      showErrorToast(t("profile_layout_save_failed"));
+    },
+    [onForbidden, showConflictToast, showErrorToast, t]
+  );
+
+  const save = useCallback((): Promise<boolean> => {
+    if (inFlightRef.current) return inFlightRef.current;
     const current = stateRef.current;
     const saved = savedRef.current;
     if (
       current.widgets === saved.widgets &&
       current.highlightColor === saved.highlightColor
     ) {
-      return;
+      return Promise.resolve(true);
     }
     const layout: LayoutDocument = {
       schemaVersion: 1,
       columns: 4,
       widgets: [...current.widgets],
     };
-    const previous = saved;
     const snapshot: LayoutSnapshot = {
       widgets: current.widgets,
       highlightColor: current.highlightColor,
     };
-    savedRef.current = snapshot;
-    layoutStore
+    setIsSaving(true);
+    const request = layoutStore
       .save(userId, {
         baseVersion: versionRef.current,
         highlightColor: current.highlightColor,
@@ -87,21 +136,36 @@ export function useProfileLayout(userId: string, isEditing: boolean) {
       })
       .then((result) => {
         versionRef.current = result.version;
+        savedRef.current = snapshot;
+        return true;
       })
       .catch((error) => {
-        savedRef.current = previous;
-        logger.error(error);
+        reportFailure(error);
+        return false;
+      })
+      .finally(() => {
+        inFlightRef.current = null;
+        setIsSaving(false);
       });
-  }, [userId]);
+    inFlightRef.current = request;
+    return request;
+  }, [reportFailure, userId]);
+  const saveRef = useRef(save);
+  saveRef.current = save;
 
   const wasEditing = useRef(isEditing);
   useEffect(() => {
     const finished = wasEditing.current && !isEditing;
     wasEditing.current = isEditing;
-    if (finished) persist();
-  }, [isEditing, persist]);
+    if (finished) void saveRef.current();
+  }, [isEditing]);
 
-  useEffect(() => persist, [persist]);
+  useEffect(
+    () => () => {
+      void saveRef.current();
+    },
+    [userId]
+  );
 
   const commitWidgets = useCallback(
     (widgets: readonly LayoutWidget[]) =>
@@ -128,6 +192,9 @@ export function useProfileLayout(userId: string, isEditing: boolean) {
     widgets: state.widgets,
     highlightColor: state.highlightColor,
     isLoaded,
+    hasLoadFailed,
+    isSaving,
+    save,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
     commitWidgets,
