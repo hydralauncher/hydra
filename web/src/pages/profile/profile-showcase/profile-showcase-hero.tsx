@@ -43,7 +43,7 @@ export function ProfileShowcaseHero() {
   }, [userProfile?.id]);
 
   const currentGame = useMemo(() => {
-    if (isMe) return gameRunning;
+    if (isMe && gameRunning) return gameRunning;
     return userProfile?.currentGame ?? null;
   }, [isMe, userProfile, gameRunning]);
 
