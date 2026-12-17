@@ -5,7 +5,7 @@
     display: flex;
     gap: calc(globals.$spacing-unit * 3);
     width: 100%;
-    max-width: globals.$detail-page-max-width;
+    max-width: globals.$profile-page-max-width;
     margin-inline: auto;
     padding: globals.$page-gutter;
 
@@ -141,7 +141,7 @@
     justify-content: space-between;
     gap: globals.$spacing-unit calc(globals.$spacing-unit * 2);
     width: 100%;
-    max-width: globals.$detail-page-max-width;
+    max-width: globals.$profile-page-max-width;
     margin-inline: auto;
     padding: 0 globals.$page-gutter;
 
