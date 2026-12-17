@@ -41,6 +41,7 @@ export interface WidgetSpec extends WidgetShape {
   category: WidgetCategory;
   sizes: readonly WidgetSize[];
   singleton: boolean;
+  flush: boolean;
   usesHighlight: boolean;
   cloudOnly: boolean;
   defaultSettings: WidgetSettings;
@@ -78,6 +79,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 2],
     ],
     singleton: true,
+    flush: false,
     usesHighlight: false,
     cloudOnly: false,
     defaultSettings: {},
@@ -95,6 +97,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [3, 2],
     ],
     singleton: false,
+    flush: true,
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: { ...DEFAULT_FAV_SETTINGS },
@@ -111,6 +114,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [4, 1],
     ],
     singleton: true,
+    flush: true,
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: {},
@@ -124,6 +128,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     category: "stats",
     sizes: [[1, 1]],
     singleton: true,
+    flush: false,
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: {},
@@ -137,6 +142,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     category: "stats",
     sizes: [[1, 1]],
     singleton: true,
+    flush: false,
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: { style: "plain" },
@@ -151,6 +157,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     category: "stats",
     sizes: [[1, 1]],
     singleton: true,
+    flush: false,
     usesHighlight: false,
     cloudOnly: false,
     defaultSettings: {},
@@ -170,6 +177,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [4, 3],
     ],
     singleton: false,
+    flush: true,
     usesHighlight: false,
     cloudOnly: false,
     defaultSettings: {},

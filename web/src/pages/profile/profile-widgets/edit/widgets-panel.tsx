@@ -24,6 +24,8 @@ const FILTERS: readonly Filter[] = ["all", "profile", "stats", "games"];
 
 interface WidgetsPanelProps {
   placedTypes: ReadonlySet<WidgetType>;
+  target: { col: number; row: number } | null;
+  onClearTarget: () => void;
   onAdd: (type: WidgetType) => void;
   onDragStart: (event: ReactPointerEvent, type: WidgetType) => void;
   wasDragged: () => boolean;
@@ -32,6 +34,8 @@ interface WidgetsPanelProps {
 
 export function WidgetsPanel({
   placedTypes,
+  target,
+  onClearTarget,
   onAdd,
   onDragStart,
   wasDragged,
@@ -119,6 +123,14 @@ export function WidgetsPanel({
         </>
       }
     >
+      {target && (
+        <div className="panel-target">
+          {t("widgets_target", target)}
+          <button type="button" onClick={onClearTarget}>
+            {t("widgets_target_clear")}
+          </button>
+        </div>
+      )}
       <label className="panel-search">
         <SearchIcon size={14} />
         <input

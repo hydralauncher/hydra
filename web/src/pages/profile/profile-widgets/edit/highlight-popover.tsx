@@ -1,21 +1,20 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import cn from "classnames";
+import { CheckIcon } from "@primer/octicons-react";
 import { isHexColor } from "../layout/layout-document";
 
 export const HIGHLIGHT_PRESETS = [
-  "#8b5cf6",
-  "#3b82f6",
-  "#06b6d4",
-  "#16b195",
-  "#22c55e",
-  "#84cc16",
-  "#eab308",
-  "#f97316",
-  "#ef4444",
-  "#ec4899",
-  "#d946ef",
-  "#e2e8f0",
+  ["#e6e7ec", "white"],
+  ["#8a6cff", "violet"],
+  ["#3b82f6", "blue"],
+  ["#22c7ee", "cyan"],
+  ["#14b8a6", "teal"],
+  ["#22c55e", "green"],
+  ["#a3e635", "lime"],
+  ["#facc15", "yellow"],
+  ["#f97316", "orange"],
+  ["#ef4444", "red"],
+  ["#ec4899", "pink"],
+  ["#d946ef", "magenta"],
 ] as const;
 
 interface HighlightPopoverProps {
@@ -28,52 +27,54 @@ export function HighlightPopover({
   onChange,
 }: Readonly<HighlightPopoverProps>) {
   const { t } = useTranslation("user_profile");
-  const [custom, setCustom] = useState(color);
-  const isValid = isHexColor(custom);
-
-  const submit = (value: string) => {
-    setCustom(value);
-    if (isHexColor(value)) onChange(value.toLowerCase());
-  };
+  const current = color.toLowerCase();
 
   return (
     <div
       className="highlight-popover"
       role="dialog"
-      aria-label={t("widgets_highlight")}
+      aria-label={t("widgets_highlight_title")}
     >
-      <span className="highlight-popover__title">{t("widgets_highlight")}</span>
-      <div className="highlight-popover__swatches">
-        {HIGHLIGHT_PRESETS.map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            className={cn("highlight-popover__swatch", {
-              "highlight-popover__swatch--active":
-                preset === color.toLowerCase(),
-            })}
-            style={{ background: preset }}
-            aria-label={preset}
-            aria-pressed={preset === color.toLowerCase()}
-            onClick={() => submit(preset)}
-          />
-        ))}
+      <div className="highlight-popover__head">
+        <b>{t("widgets_highlight_title")}</b>
+        <span>{t("widgets_highlight_subtitle")}</span>
+      </div>
+      <div className="highlight-popover__grid">
+        {HIGHLIGHT_PRESETS.map(([preset, key]) => {
+          const on = preset === current;
+          return (
+            <button
+              key={preset}
+              type="button"
+              className="highlight-popover__swatch"
+              style={{ background: preset }}
+              aria-pressed={on}
+              aria-label={t(`widgets_color_${key}`)}
+              title={t(`widgets_color_${key}`)}
+              onClick={() => onChange(preset)}
+            >
+              {on && <CheckIcon size={14} />}
+            </button>
+          );
+        })}
       </div>
       <label className="highlight-popover__custom">
-        <span>{t("widgets_highlight_custom")}</span>
         <span
           className="highlight-popover__preview"
-          style={{ background: isValid ? custom : color }}
-        />
-        <input
-          type="text"
-          value={custom}
-          maxLength={7}
-          spellCheck={false}
-          aria-invalid={!isValid}
-          aria-label={t("widgets_highlight_custom")}
-          onChange={(event) => submit(event.target.value)}
-        />
+          style={{ background: color }}
+        >
+          <input
+            type="color"
+            value={isHexColor(color) ? color : "#8a6cff"}
+            aria-label={t("widgets_highlight_custom_aria")}
+            onInput={(event) => {
+              const value = (event.target as HTMLInputElement).value;
+              if (isHexColor(value)) onChange(value.toLowerCase());
+            }}
+          />
+        </span>
+        <span>{t("widgets_highlight_custom")}</span>
+        <span className="highlight-popover__hex">{current}</span>
       </label>
     </div>
   );

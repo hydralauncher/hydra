@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import {
-  CheckCircleFillIcon,
-  CheckIcon,
-  PlusIcon,
-  TrashIcon,
-  UndoIcon,
-  AlertFillIcon,
-} from "@primer/octicons-react";
+import { CheckIcon, PlusIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { MAX_ROWS } from "../layout/layout-document";
 import { HighlightPopover } from "./highlight-popover";
@@ -20,12 +13,11 @@ interface EditBarProps {
   overlapCount: number;
   highlightColor: string;
   isLibraryOpen: boolean;
-  notice: string | null;
   isSaving: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  onFix: () => void;
   onHighlight: (color: string) => void;
-  onClear: () => void;
   onToggleLibrary: () => void;
   onDone: () => void;
 }
@@ -37,12 +29,11 @@ export function EditBar({
   overlapCount,
   highlightColor,
   isLibraryOpen,
-  notice,
   isSaving,
   onUndo,
   onRedo,
+  onFix,
   onHighlight,
-  onClear,
   onToggleLibrary,
   onDone,
 }: Readonly<EditBarProps>) {
@@ -57,69 +48,75 @@ export function EditBar({
         setIsHighlightOpen(false);
       }
     };
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
+    window.addEventListener("pointerdown", close, true);
+    return () => window.removeEventListener("pointerdown", close, true);
   }, [isHighlightOpen]);
 
-  const hasOverlap = overlapCount > 0;
+  const rowsShown = Math.max(usedRows, 1);
 
   return createPortal(
     <div className="edit-bar" role="toolbar" aria-label={t("widgets_edit_bar")}>
-      <div className="edit-bar__group">
-        <button
-          type="button"
-          className="edit-bar__icon"
-          disabled={!canUndo}
-          onClick={onUndo}
-          aria-label={t("widgets_undo")}
-          title={t("widgets_undo")}
-        >
-          <UndoIcon size={16} />
-        </button>
-        <button
-          type="button"
-          className="edit-bar__icon edit-bar__icon--redo"
-          disabled={!canRedo}
-          onClick={onRedo}
-          aria-label={t("widgets_redo")}
-          title={t("widgets_redo")}
-        >
-          <UndoIcon size={16} />
-        </button>
+      <button
+        type="button"
+        className="edit-bar__btn edit-bar__btn--icon"
+        aria-disabled={!canUndo}
+        onClick={() => canUndo && onUndo()}
+        aria-label={t("widgets_undo")}
+        title={t("widgets_undo_hint")}
+      >
+        <svg className="edit-bar__ics" viewBox="0 0 16 16" aria-hidden>
+          <path d="M5.5 3 2.5 6l3 3" />
+          <path d="M2.5 6h7a3.5 3.5 0 0 1 0 7H8" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="edit-bar__btn edit-bar__btn--icon"
+        aria-disabled={!canRedo}
+        onClick={() => canRedo && onRedo()}
+        aria-label={t("widgets_redo")}
+        title={t("widgets_redo_hint")}
+      >
+        <svg className="edit-bar__ics" viewBox="0 0 16 16" aria-hidden>
+          <path d="m10.5 3 3 3-3 3" />
+          <path d="M13.5 6h-7a3.5 3.5 0 0 0 0 7H8" />
+        </svg>
+      </button>
+      <span className="edit-bar__sep" />
+      <div className="edit-bar__meter">
+        <div className="edit-bar__meter-track">
+          <div
+            className="edit-bar__meter-fill"
+            style={{
+              width: `${Math.round((rowsShown / MAX_ROWS) * 100)}%`,
+            }}
+          />
+        </div>
+        {t("widgets_rows_meter", { used: rowsShown, max: MAX_ROWS })}
       </div>
-
-      <div className="edit-bar__meter" aria-live="polite">
-        <span
-          className={cn("edit-bar__rows", {
-            "edit-bar__rows--full": usedRows >= MAX_ROWS,
-          })}
-        >
-          {t("widgets_rows_meter", { used: usedRows, max: MAX_ROWS })}
+      <span className="edit-bar__sep" />
+      {overlapCount > 0 ? (
+        <div className="edit-bar__conflict" role="status">
+          {t("widgets_overlaps", { count: overlapCount })}
+          <button type="button" onClick={onFix}>
+            {t("widgets_fix")}
+          </button>
+        </div>
+      ) : (
+        <span className="edit-bar__ok">
+          <CheckIcon size={16} />
+          {t("widgets_no_overlaps")}
         </span>
-        <span
-          className={cn("edit-bar__status", {
-            "edit-bar__status--bad": hasOverlap,
-          })}
-        >
-          {hasOverlap ? (
-            <AlertFillIcon size={12} />
-          ) : (
-            <CheckCircleFillIcon size={12} />
-          )}
-          {notice ??
-            (hasOverlap
-              ? t("widgets_overlaps", { count: overlapCount })
-              : t("widgets_no_overlaps"))}
-        </span>
-      </div>
-
-      <div className="edit-bar__group" ref={highlightRef}>
+      )}
+      <span className="edit-bar__sep" />
+      <div className="edit-bar__hl" ref={highlightRef}>
         <button
           type="button"
-          className={cn("edit-bar__button", {
-            "edit-bar__button--active": isHighlightOpen,
+          className={cn("edit-bar__btn", {
+            "edit-bar__btn--on": isHighlightOpen,
           })}
           aria-expanded={isHighlightOpen}
+          aria-haspopup="dialog"
           onClick={() => setIsHighlightOpen((open) => !open)}
         >
           <span
@@ -132,31 +129,22 @@ export function EditBar({
           <HighlightPopover color={highlightColor} onChange={onHighlight} />
         )}
       </div>
-
-      <button type="button" className="edit-bar__button" onClick={onClear}>
-        <TrashIcon size={14} />
-        {t("widgets_clear_all")}
-      </button>
-
+      <span className="edit-bar__sep" />
       <button
         type="button"
-        className={cn("edit-bar__button", {
-          "edit-bar__button--active": isLibraryOpen,
-        })}
-        aria-pressed={isLibraryOpen}
+        className={cn("edit-bar__btn", { "edit-bar__btn--on": isLibraryOpen })}
+        aria-expanded={isLibraryOpen}
         onClick={onToggleLibrary}
       >
-        <PlusIcon size={14} />
+        <PlusIcon size={16} />
         {t("widgets_add")}
       </button>
-
       <button
         type="button"
-        className="edit-bar__button edit-bar__button--primary"
-        disabled={isSaving}
-        onClick={onDone}
+        className="edit-bar__btn edit-bar__btn--primary"
+        aria-disabled={isSaving}
+        onClick={() => !isSaving && onDone()}
       >
-        <CheckIcon size={14} />
         {isSaving ? t("widgets_saving") : t("widgets_done")}
       </button>
     </div>,
