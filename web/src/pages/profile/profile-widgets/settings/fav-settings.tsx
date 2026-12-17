@@ -76,9 +76,7 @@ export function FavSettings({
                     "game-picker__item--selected": key === selectedKey,
                   })}
                   onClick={() =>
-                    onChange({
-                      game: { shop: game.shop, objectId: game.objectId },
-                    })
+                    onChange({ shop: game.shop, objectId: game.objectId })
                   }
                 >
                   {art ? (

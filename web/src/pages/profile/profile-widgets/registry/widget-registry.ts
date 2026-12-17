@@ -8,14 +8,17 @@ import {
   type WidgetShape,
   type WidgetType,
 } from "../layout/layout-document";
-import { DEFAULT_FAV_SETTINGS } from "../widgets/fav-settings-model";
+import {
+  DEFAULT_FAV_SETTINGS,
+  normalizeFavSettings,
+} from "../widgets/fav-settings-model";
 import { FavGamesWidget } from "../widgets/favgames-widget";
 import { FavWidget } from "../widgets/fav-widget";
 import { FriendsWidget } from "../widgets/friends-widget";
 import { LevelWidget, useLevelHidden } from "../widgets/level-widget";
 import { NowWidget } from "../widgets/now-widget";
 import { PlaytimeWidget } from "../widgets/playtime-widget";
-import { ShotsWidget } from "../widgets/shots-widget";
+import { MAX_SHOTS, ShotsWidget } from "../widgets/shots-widget";
 import type { WidgetProps } from "../widgets/widget-props";
 import { FavSettings } from "../settings/fav-settings";
 import { LevelSettings } from "../settings/level-settings";
@@ -47,6 +50,23 @@ export interface WidgetSpec extends WidgetShape {
   useIsHidden?: () => boolean;
 }
 
+const SCREENSHOT_ID_LENGTH = 8;
+
+const normalizeNone = (): WidgetSettings => ({});
+
+const normalizeLevelSettings = (settings: WidgetSettings): WidgetSettings => ({
+  style: settings.style === "gradient" ? "gradient" : "plain",
+});
+
+const normalizeShotsSettings = (settings: WidgetSettings): WidgetSettings => {
+  if (!Array.isArray(settings.screenshotIds)) return {};
+  const ids = settings.screenshotIds.filter(
+    (id): id is string =>
+      typeof id === "string" && id.length === SCREENSHOT_ID_LENGTH
+  );
+  return { screenshotIds: [...new Set(ids)].slice(0, MAX_SHOTS) };
+};
+
 export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
   {
     id: "favgames",
@@ -61,6 +81,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     usesHighlight: false,
     cloudOnly: false,
     defaultSettings: {},
+    normalizeSettings: normalizeNone,
     Component: FavGamesWidget,
     Settings: null,
     Preview: FavGamesPreview,
@@ -77,6 +98,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: { ...DEFAULT_FAV_SETTINGS },
+    normalizeSettings: normalizeFavSettings,
     Component: FavWidget,
     Settings: FavSettings,
     Preview: FavPreview,
@@ -92,6 +114,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: {},
+    normalizeSettings: normalizeNone,
     Component: NowWidget,
     Settings: null,
     Preview: NowPreview,
@@ -104,6 +127,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: {},
+    normalizeSettings: normalizeNone,
     Component: PlaytimeWidget,
     Settings: null,
     Preview: PlaytimePreview,
@@ -116,6 +140,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     usesHighlight: true,
     cloudOnly: false,
     defaultSettings: { style: "plain" },
+    normalizeSettings: normalizeLevelSettings,
     Component: LevelWidget,
     Settings: LevelSettings,
     Preview: LevelPreview,
@@ -129,6 +154,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     usesHighlight: false,
     cloudOnly: false,
     defaultSettings: {},
+    normalizeSettings: normalizeNone,
     Component: FriendsWidget,
     Settings: null,
     Preview: FriendsPreview,
@@ -147,6 +173,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     usesHighlight: false,
     cloudOnly: false,
     defaultSettings: {},
+    normalizeSettings: normalizeShotsSettings,
     Component: ShotsWidget,
     Settings: ShotsSettings,
     Preview: ShotsPreview,
