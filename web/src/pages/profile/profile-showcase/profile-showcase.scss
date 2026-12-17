@@ -236,6 +236,10 @@ $profile-showcase-inline-padding: max(
     .button {
       flex: 1;
     }
+
+    [data-track="profile_customize_widgets"] {
+      display: none;
+    }
   }
 }
 
