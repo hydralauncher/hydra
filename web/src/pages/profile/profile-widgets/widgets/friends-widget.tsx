@@ -15,7 +15,7 @@ export function FriendsWidget() {
   const { userProfile } = useContext(userProfileContext);
   const summary = useFriendsSummary();
   const friends = [...(userProfile?.friends ?? [])].sort(
-    (a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)),
+    (a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline))
   );
   const total = summary?.total ?? userProfile?.totalFriends ?? 0;
   const label = t("widget_friends_name");
@@ -41,7 +41,7 @@ export function FriendsWidget() {
             <span key={friend.id} title={friend.displayName}>
               {friend.displayName.slice(0, 1).toUpperCase()}
             </span>
-          ),
+          )
         )}
       </div>
       <span className="friends__total">{formatNumber(total)}</span>

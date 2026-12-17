@@ -19,7 +19,7 @@ export const readCollSettings = (settings: WidgetSettings): CollSettings => ({
 });
 
 export function normalizeCollSettings(
-  settings: WidgetSettings,
+  settings: WidgetSettings
 ): WidgetSettings {
   const { collectionId, look, showName } = readCollSettings(settings);
   return {

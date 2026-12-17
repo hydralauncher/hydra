@@ -14,7 +14,7 @@ const ROW_GAP = 8;
 export function fitShelves(
   width: number,
   height: number,
-  rows: number,
+  rows: number
 ): ShelfLayout {
   const innerHeight = height - HEAD;
   const rowHeight = Math.floor((innerHeight - (rows - 1) * ROW_GAP) / rows);
@@ -26,7 +26,7 @@ export function fitShelves(
     perRow > 1
       ? Math.max(
           10,
-          Math.floor((width - 30 - perRow * (coverWidth + 4)) / (perRow - 1)),
+          Math.floor((width - 30 - perRow * (coverWidth + 4)) / (perRow - 1))
         )
       : 10;
   return { rowHeight, coverWidth, coverHeight, perRow, gap };

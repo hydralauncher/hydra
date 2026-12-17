@@ -52,8 +52,8 @@ export function readShotsSettings(settings: WidgetSettings): ShotsSettings {
         ...new Set(
           settings.screenshotIds.filter(
             (id): id is string =>
-              typeof id === "string" && id.length === SCREENSHOT_ID_LENGTH,
-          ),
+              typeof id === "string" && id.length === SCREENSHOT_ID_LENGTH
+          )
         ),
       ].slice(0, MAX_SHOTS)
     : [];
@@ -77,7 +77,7 @@ export function readShotsSettings(settings: WidgetSettings): ShotsSettings {
 }
 
 export function normalizeShotsSettings(
-  settings: WidgetSettings,
+  settings: WidgetSettings
 ): WidgetSettings {
   const { ids, fx, big, crops } = readShotsSettings(settings);
   return {
