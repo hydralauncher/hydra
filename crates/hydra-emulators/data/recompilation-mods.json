@@ -4,93 +4,77 @@
     "state": { "win32": "<winLocalAppData>/Zelda64Recompiled/mods.json", "linux": "<home>/.config/Zelda64Recompiled/mods.json" },
     "kind": "n64",
     "files": ["nrm", "rtz"],
-    "manifest": "mod.json",
-    "sources": [{ "type": "thunderstore", "community": "zelda-64-recompiled" }]
+    "manifest": "mod.json"
   },
   "starfox64recomp": {
     "dir": { "win32": "<winLocalAppData>/Starfox64Recompiled/mods", "linux": "<home>/.config/Starfox64Recompiled/mods" },
     "state": { "win32": "<winLocalAppData>/Starfox64Recompiled/mods.json", "linux": "<home>/.config/Starfox64Recompiled/mods.json" },
     "kind": "n64",
     "files": ["nrm", "rtz"],
-    "manifest": "mod.json",
-    "sources": [{ "type": "thunderstore", "community": "starfox-64-recompiled" }]
+    "manifest": "mod.json"
   },
   "donkey-kong-64-recompiled": {
     "dir": { "win32": "<winLocalAppData>/DK64Recompiled/mods", "linux": "<home>/.config/DK64Recompiled/mods" },
     "state": { "win32": "<winLocalAppData>/DK64Recompiled/mods.json", "linux": "<home>/.config/DK64Recompiled/mods.json" },
     "kind": "n64",
     "files": ["nrm", "rtz"],
-    "manifest": "mod.json",
-    "sources": [{ "type": "dk64", "url": "https://dk64recomp.com/mods.json" }]
+    "manifest": "mod.json"
   },
   "shipwright": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
     "kind": "suffix",
-    "files": ["o2r", "otr"],
-    "sources": [{ "type": "gamebanana", "game": 16121 }]
+    "files": ["o2r", "otr"]
   },
   "ghostship": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
     "kind": "suffix",
-    "files": ["o2r", "otr"],
-    "sources": [{ "type": "gamebanana", "game": 24131 }]
+    "files": ["o2r", "otr"]
   },
   "spaghettikart": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
     "kind": "suffix",
-    "files": ["o2r", "otr"],
-    "sources": [
-      { "type": "gamebanana", "game": 22970 },
-      { "type": "thunderstore", "community": "spaghetti-kart" }
-    ]
+    "files": ["o2r", "otr"]
   },
   "battleship": {
     "dir": { "win32": "<base>/mods", "linux": "<xdgData>/BattleShip/mods" },
     "kind": "suffix",
-    "files": ["o2r", "otr"],
-    "sources": []
+    "files": ["o2r", "otr"]
   },
   "dusklight": {
     "dir": { "win32": "<winAppData>/TwilitRealm/Dusklight/mods", "linux": "<xdgData>/TwilitRealm/Dusklight/mods" },
     "kind": "suffix",
-    "files": ["dusk"],
-    "sources": [{ "type": "gamebanana", "game": 24774 }]
+    "files": ["dusk"]
   },
   "silent-hill-decomp": {
     "dir": { "win32": "<base>/gamedata/texturemods", "linux": "<base>/gamedata/texturemods" },
     "kind": "suffix",
     "files": ["zip"],
-    "folders": true,
-    "sources": []
+    "folders": true
   },
   "super-mario-bros-remastered-public": {
     "dir": { "win32": "<winAppData>/SMB1R/resource_packs", "linux": "<xdgData>/SMB1R/resource_packs" },
     "kind": "manual",
     "manifest": "pack_info.json",
-    "folders": true,
-    "sources": [{ "type": "gamebanana", "game": 22798 }]
+    "folders": true
   },
   "bloodborne-pc": {
     "dir": { "win32": "<base>/mods" },
     "state": { "win32": "<base>/mods.json" },
     "kind": "order-json",
-    "folders": true,
-    "sources": []
+    "folders": true
   },
   "bbport": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
     "state": { "win32": "<base>/mods.json", "linux": "<base>/mods.json" },
     "kind": "order-json",
-    "folders": true,
-    "sources": []
+    "folders": true
   },
   "spartanport": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
     "state": { "win32": "<base>/mods.json", "linux": "<base>/mods.json" },
     "kind": "order-json",
     "manifest": "mod.json",
-    "folders": true,
-    "sources": [{ "type": "gamebanana", "game": 26167 }]
+    "folders": true
   },
   "pt-pc": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
@@ -99,16 +83,14 @@
     "section": "mods",
     "default": true,
     "manifest": "mod.json",
-    "folders": true,
-    "sources": []
+    "folders": true
   },
   "tenkaichi3decomp": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
     "state": { "win32": "<base>/bt3_mods.txt", "linux": "<base>/bt3_mods.txt" },
     "kind": "flags",
     "default": false,
-    "folders": true,
-    "sources": []
+    "folders": true
   },
   "crashbandicoot-launcher": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
@@ -116,10 +98,7 @@
     "kind": "active-list",
     "files": ["zip"],
     "manifest": "mod.json",
-    "folders": true,
-    "sources": [
-      { "type": "crash", "url": "https://raw.githubusercontent.com/Matteo842/CrashBandicoot-Launcher/main/store/index.json" }
-    ]
+    "folders": true
   },
   "symphonyrecomp": {
     "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
@@ -127,31 +106,23 @@
     "kind": "option-flags",
     "files": ["zip"],
     "manifest": "mod.json",
-    "folders": true,
-    "sources": [{ "type": "thunderstore", "community": "castlevania-symphony-of-the-night-recompiled" }]
+    "folders": true
   },
   "metroidprimeport": {
     "dir": { "win32": "<base>/user/mods", "linux": "<base>/user/mods" },
     "kind": "manual",
-    "folders": true,
-    "sources": []
+    "folders": true
   },
   "gen1recomp": {
     "dir": { "win32": "<winAppData>/pokemon-love2d/mods", "linux": "<xdgData>/pokemon-love2d/mods" },
     "kind": "manual",
     "manifest": "manifest.json",
-    "folders": true,
-    "sources": [
-      { "type": "gen1", "url": "https://bryanthaboi.github.io/gen1recomp-mod-index/data/index.json", "games": ["gen1", "red", "blue", "yellow", "green", "all"], "untagged": true }
-    ]
+    "folders": true
   },
   "gen2recomped": {
     "dir": { "win32": "<winAppData>/Gen2Recomp/mods", "linux": "<xdgData>/Gen2Recomp/mods" },
     "kind": "manual",
     "manifest": "manifest.json",
-    "folders": true,
-    "sources": [
-      { "type": "gen1", "url": "https://bryanthaboi.github.io/gen1recomp-mod-index/data/index.json", "games": ["gen2", "gold", "silver", "crystal", "all"] }
-    ]
+    "folders": true
   }
 }
