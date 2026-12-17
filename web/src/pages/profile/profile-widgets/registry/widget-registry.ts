@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { LevelWidget } from "../widgets/level-widget";
+import { normalizeLevelSettings } from "../widgets/level-settings-model";
+import { LevelSettings } from "../settings/level-settings";
 import { BadgesWidget } from "../widgets/badges-widget";
 import { StreakWidget } from "../widgets/streak-widget";
 import { ActivityWidget } from "../widgets/activity-widget";
@@ -163,7 +166,13 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     ],
     { singleton: false }
   ),
-  spec("level", "stats", [[1, 1]], { usesHighlight: true }),
+  spec("level", "stats", [[1, 1]], {
+    usesHighlight: true,
+    defaultSettings: { style: "plain" },
+    normalizeSettings: normalizeLevelSettings,
+    Component: LevelWidget,
+    Settings: LevelSettings,
+  }),
   spec(
     "playtime",
     "stats",
