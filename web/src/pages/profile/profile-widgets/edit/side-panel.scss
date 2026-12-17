@@ -14,11 +14,14 @@
   color: #f0f1f7;
   font-family: "Noto Sans", sans-serif;
   z-index: 2;
-  animation: pw-side-in 0.2s ease;
 
   button {
     font-family: inherit;
   }
+}
+
+.pw-side--enter {
+  animation: pw-side-in 0.2s ease;
 }
 
 @keyframes pw-side-in {
