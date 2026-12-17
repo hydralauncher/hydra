@@ -1,9 +1,13 @@
-import { useContext, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import type { Badge } from "@types";
+import { formatMonthYear } from "../tooltip/use-completion";
+import { useTip } from "../tooltip/use-tip";
 import { fitBadges, pileSpots } from "./badges-layout";
+import { peelHover, peelMove, peelReset } from "./sticker-peel/sticker-peel";
 import { useElementSize } from "./use-element-size";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
@@ -22,10 +26,59 @@ function useEarnedBadges(): Badge[] {
   );
 }
 
-export function BadgesWidget({ size }: Readonly<WidgetProps>) {
+function useBadgeTip(isEditing: boolean) {
+  const { i18n } = useTranslation();
+  const { userProfile } = useContext(userProfileContext);
+  const tip = useTip();
+
+  useEffect(() => {
+    if (isEditing) peelReset();
+  }, [isEditing]);
+
+  const earnedAt = useMemo(
+    () =>
+      new Map(
+        (userProfile?.badgesDetails ?? []).map((detail) => [
+          detail.badge,
+          detail.unlockedAt,
+        ])
+      ),
+    [userProfile?.badgesDetails]
+  );
+
+  return (badge: Badge, withPeel: boolean) => {
+    const date = earnedAt.get(badge.name);
+    const props = tip({
+      kind: "badge",
+      icon: badge.badge.url,
+      name: badge.title,
+      earnedAt: date ? formatMonthYear(new Date(date), i18n.language) : null,
+      description: badge.description,
+    });
+    if (!withPeel) return props;
+    return {
+      ...props,
+      onPointerEnter: (event: ReactPointerEvent<Element>) => {
+        if (!isEditing) peelHover(event.currentTarget, true, event);
+        props.onPointerEnter(event);
+      },
+      onPointerMove: (event: ReactPointerEvent<Element>) => {
+        props.onPointerMove(event);
+        if (!isEditing) peelMove(event.currentTarget, event);
+      },
+      onPointerLeave: (event: ReactPointerEvent<Element>) => {
+        peelHover(event.currentTarget, false);
+        props.onPointerLeave();
+      },
+    };
+  };
+}
+
+export function BadgesWidget({ size, isEditing }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const earned = useEarnedBadges();
   const [ref, box] = useElementSize<HTMLDivElement>();
+  const badgeTip = useBadgeTip(isEditing);
   const label = t("widget_badges_name");
 
   if (earned.length === 0) {
@@ -51,7 +104,7 @@ export function BadgesWidget({ size }: Readonly<WidgetProps>) {
       </div>
 
       {layout.mode === "one" ? (
-        <div className="badges__one" title={first.description}>
+        <div className="badges__one" {...badgeTip(first, true)}>
           <img src={first.badge.url} alt="" />
           <b>{first.title}</b>
         </div>
@@ -70,7 +123,8 @@ export function BadgesWidget({ size }: Readonly<WidgetProps>) {
             <div
               key={badge.name}
               className="badges__item"
-              title={`${badge.title}: ${badge.description}`}
+              aria-label={badge.title}
+              {...badgeTip(badge, true)}
             >
               <img src={badge.badge.url} alt={badge.title} />
               {layout.mode === "grid" && <span>{badge.title}</span>}
@@ -90,7 +144,7 @@ export function BadgesWidget({ size }: Readonly<WidgetProps>) {
                     key={badge.name}
                     src={badge.badge.url}
                     alt=""
-                    title={badge.title}
+                    {...badgeTip(badge, false)}
                     style={
                       {
                         left: `${spots[index].left.toFixed(1)}%`,

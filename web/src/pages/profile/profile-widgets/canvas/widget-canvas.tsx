@@ -41,6 +41,8 @@ import { useNarrow } from "./use-narrow";
 import { useSelection } from "./use-selection";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { WidgetFrame } from "./widget-frame";
+import { hideTip } from "../tooltip/cursor-tip-store";
+import { TipEnabledContext } from "../tooltip/use-tip";
 import "./widget-canvas.scss";
 
 const NEW_MS = 700;
@@ -72,6 +74,10 @@ export function WidgetCanvas({
   const canArrange = canEdit && !narrow;
   const { widgets, commitWidgets, save, isSaving } = layout;
   const selection = useSelection();
+
+  useEffect(() => {
+    if (editing) hideTip();
+  }, [editing]);
   const { toast, say, hide: hideToast } = useCanvasToast();
   const [target, setTarget] = useState<CellTarget | null>(null);
   const [newId, setNewId] = useState<string | null>(null);
@@ -287,83 +293,85 @@ export function WidgetCanvas({
       data-loaded={layout.isLoaded}
     >
       {canArrange && <DotGrid />}
-      <HighlightContext.Provider value={layout.highlightColor}>
-        <div
-          className="widget-canvas__grid"
-          ref={gridRef}
-          style={gridStyle}
-          onPointerDown={marquee.start}
-        >
-          {canArrange && (
-            <CanvasCells
-              placed={placed}
-              rows={rows}
-              target={selection.panel === "library" ? target : null}
-              onPick={(cell) => {
-                setTarget(cell);
-                setPopover(null);
-                selection.setIds([]);
-                selection.setPanel("library");
-              }}
-            />
-          )}
+      <TipEnabledContext.Provider value={!editing}>
+        <HighlightContext.Provider value={layout.highlightColor}>
+          <div
+            className="widget-canvas__grid"
+            ref={gridRef}
+            style={gridStyle}
+            onPointerDown={marquee.start}
+          >
+            {canArrange && (
+              <CanvasCells
+                placed={placed}
+                rows={rows}
+                target={selection.panel === "library" ? target : null}
+                onPick={(cell) => {
+                  setTarget(cell);
+                  setPopover(null);
+                  selection.setIds([]);
+                  selection.setPanel("library");
+                }}
+              />
+            )}
 
-          {ghost && (
-            <div
-              className={cn("widget-canvas__footprint", {
-                "widget-canvas__footprint--move": Boolean(dragWidget),
-                "widget-canvas__footprint--bad": !ghostValid,
-              })}
-              style={{
-                gridColumn: `${ghost.col} / span ${ghost.w}`,
-                gridRow: `${ghost.row} / span ${ghost.h}`,
-              }}
-            >
-              {footprintLabel}
-            </div>
-          )}
+            {ghost && (
+              <div
+                className={cn("widget-canvas__footprint", {
+                  "widget-canvas__footprint--move": Boolean(dragWidget),
+                  "widget-canvas__footprint--bad": !ghostValid,
+                })}
+                style={{
+                  gridColumn: `${ghost.col} / span ${ghost.w}`,
+                  gridRow: `${ghost.row} / span ${ghost.h}`,
+                }}
+              >
+                {footprintLabel}
+              </div>
+            )}
 
-          {shown.map((widget) => (
-            <WidgetFrame
-              key={widget.id}
-              widget={widget}
-              isEditing={canEdit}
-              isSelected={canEdit && selection.ids.includes(widget.id)}
-              isDragging={drag?.kind === "move" && drag.id === widget.id}
-              isResizing={drag?.kind === "resize" && drag.id === widget.id}
-              isBad={Boolean(bad[widget.id])}
-              isNew={widget.id === newId}
-              ghost={drag?.id === widget.id ? ghost : null}
-              onPointerDown={startMove}
-              onResizePointerDown={(event, w) =>
-                startDrag(event, { kind: "resize", id: w.id })
-              }
-              onSelect={handleSelect}
-              onEdit={(w) => {
-                setTarget(null);
-                selection.select(w.id);
-              }}
-              onRemove={(w) => {
-                actions.removeMany([w.id]);
-                if (selection.ids.includes(w.id)) selection.deselect();
-              }}
-            />
-          ))}
+            {shown.map((widget) => (
+              <WidgetFrame
+                key={widget.id}
+                widget={widget}
+                isEditing={canEdit}
+                isSelected={canEdit && selection.ids.includes(widget.id)}
+                isDragging={drag?.kind === "move" && drag.id === widget.id}
+                isResizing={drag?.kind === "resize" && drag.id === widget.id}
+                isBad={Boolean(bad[widget.id])}
+                isNew={widget.id === newId}
+                ghost={drag?.id === widget.id ? ghost : null}
+                onPointerDown={startMove}
+                onResizePointerDown={(event, w) =>
+                  startDrag(event, { kind: "resize", id: w.id })
+                }
+                onSelect={handleSelect}
+                onEdit={(w) => {
+                  setTarget(null);
+                  selection.select(w.id);
+                }}
+                onRemove={(w) => {
+                  actions.removeMany([w.id]);
+                  if (selection.ids.includes(w.id)) selection.deselect();
+                }}
+              />
+            ))}
 
-          {marquee.box && (
-            <div
-              className="widget-canvas__marquee"
-              style={{
-                left: marquee.box.x,
-                top: marquee.box.y,
-                width: marquee.box.w,
-                height: marquee.box.h,
-              }}
-              aria-hidden="true"
-            />
-          )}
-        </div>
-      </HighlightContext.Provider>
+            {marquee.box && (
+              <div
+                className="widget-canvas__marquee"
+                style={{
+                  left: marquee.box.x,
+                  top: marquee.box.y,
+                  width: marquee.box.w,
+                  height: marquee.box.h,
+                }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
+        </HighlightContext.Provider>
+      </TipEnabledContext.Provider>
 
       {canEdit &&
         createPortal(
