@@ -228,7 +228,9 @@ fn temp_path(suffix: &str) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or_default();
-    std::env::temp_dir().join(format!("hydra-temp-{stamp}-{suffix}"))
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let unique = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("hydra-temp-{stamp}-{unique}-{suffix}"))
 }
 
 fn rotate(image: DynamicImage, rotation: i32) -> DynamicImage {

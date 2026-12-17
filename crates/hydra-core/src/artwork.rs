@@ -94,6 +94,17 @@ pub fn fetch_page(
     asset_type: &str,
     page: usize,
 ) -> Result<ArtworkPage, ApiError> {
+    fetch_page_with(api, shop, object_id, asset_type, page, &[])
+}
+
+pub fn fetch_page_with(
+    api: &HydraApi,
+    shop: &str,
+    object_id: &str,
+    asset_type: &str,
+    page: usize,
+    parameters: &[(&str, &str)],
+) -> Result<ArtworkPage, ApiError> {
     let kind = kind(asset_type);
     let mut query: Vec<(&str, String)> = vec![("nsfw", "false".into())];
     match kind {
@@ -107,6 +118,12 @@ pub fn fetch_page(
     }
     query.push(("limit", PAGE_SIZE.to_string()));
     query.push(("page", page.to_string()));
+    for (key, value) in parameters {
+        match query.iter_mut().find(|(existing, _)| existing == key) {
+            Some(entry) => entry.1 = (*value).to_string(),
+            None => query.push((*key, (*value).to_string())),
+        }
+    }
     let (body, cache) = match api.get_with_header(
         &format!("/games/{shop}/{object_id}/artwork/{kind}"),
         &query,

@@ -275,6 +275,31 @@ pub fn modal_frame_pinned_sized(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn modal_frame_pinned_box(
+    id: impl Into<gpui::ElementId>,
+    spec: ModalSpec,
+    width: f32,
+    height: f32,
+    anim: &ModalAnim,
+    now: Instant,
+    body: AnyElement,
+    on_close: impl Fn(&mut Window, &mut App) + Clone + 'static,
+) -> AnyElement {
+    modal_frame_full(
+        id,
+        spec,
+        None,
+        Some(width),
+        Some(height),
+        false,
+        anim,
+        now,
+        body,
+        on_close,
+    )
+}
+
 /// modal_frame whose description is an element (a guide link, say) instead
 /// of `spec.description`'s text.
 pub fn modal_frame_described(
