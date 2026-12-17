@@ -1,6 +1,9 @@
 @use "../../../scss/globals.scss";
 
 $profile-showcase-banner-height: 360px;
+$profile-showcase-banner-height-phone: 280px;
+$profile-showcase-bio-max-width: 560px;
+$profile-overview-min-height: 480px;
 $profile-showcase-inline-padding: max(
   globals.$page-gutter,
   calc((100% - globals.$detail-page-max-width) / 2 + globals.$page-gutter)
@@ -48,7 +51,7 @@ $profile-showcase-inline-padding: max(
       calc(globals.$spacing-unit * 4);
 
     @include globals.phone {
-      min-height: 280px;
+      min-height: $profile-showcase-banner-height-phone;
       align-items: flex-end;
       gap: calc(globals.$spacing-unit * 1.75);
       padding: calc(globals.$spacing-unit * 9) calc(globals.$spacing-unit * 2)
@@ -145,7 +148,7 @@ $profile-showcase-inline-padding: max(
 
   &__bio {
     display: -webkit-box;
-    max-width: 560px;
+    max-width: $profile-showcase-bio-max-width;
     margin: 0;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -238,5 +241,5 @@ $profile-showcase-inline-padding: max(
 
 .profile-overview {
   width: 100%;
-  min-height: 480px;
+  min-height: $profile-overview-min-height;
 }
