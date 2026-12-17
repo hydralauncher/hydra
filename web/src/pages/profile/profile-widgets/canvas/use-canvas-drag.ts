@@ -16,9 +16,14 @@ import { MAX_ROWS, type WidgetType } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import {
   DRAG_THRESHOLD,
+  DROP_EXTENSION,
+  MAX_SCROLL_SPEED,
+  MIN_RESIZE_HEIGHT_RATIO,
+  MIN_RESIZE_WIDTH_RATIO,
   ROW_GAP,
   ROW_HEIGHT,
   SCROLL_EDGE,
+  SCROLL_SPEED_DIVISOR,
 } from "./canvas-constants";
 
 export type DragKind = "move" | "resize" | "new";
@@ -122,7 +127,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         d.x >= rect.left &&
         d.x <= rect.right &&
         d.y >= rect.top &&
-        d.y <= rect.bottom + 200;
+        d.y <= rect.bottom + DROP_EXTENSION;
       if (inside) {
         const fx = (d.x - rect.left + ROW_GAP / 2) / (cellWidth + ROW_GAP);
         const fy = (d.y - rect.top + ROW_GAP / 2) / (ROW_HEIGHT + ROW_GAP);
@@ -151,8 +156,14 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
             Math.round((d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP)) + 1,
         });
       } else {
-        const width = Math.max(cellWidth * 0.6, d.r0.width + px);
-        const height = Math.max(ROW_HEIGHT * 0.5, d.r0.height + py + scrolled);
+        const width = Math.max(
+          cellWidth * MIN_RESIZE_WIDTH_RATIO,
+          d.r0.width + px
+        );
+        const height = Math.max(
+          ROW_HEIGHT * MIN_RESIZE_HEIGHT_RATIO,
+          d.r0.height + py + scrolled
+        );
         setVars(0, 0, width, height);
         const fw = (width + ROW_GAP) / (cellWidth + ROW_GAP);
         const fh = (height + ROW_GAP) / (ROW_HEIGHT + ROW_GAP);
@@ -188,11 +199,15 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       : scroller.getBoundingClientRect();
     let speed = 0;
     if (d.y < bounds.top + SCROLL_EDGE) {
-      speed = -Math.ceil((bounds.top + SCROLL_EDGE - d.y) / 3);
+      speed = -Math.ceil(
+        (bounds.top + SCROLL_EDGE - d.y) / SCROLL_SPEED_DIVISOR
+      );
     } else if (d.y > bounds.bottom - SCROLL_EDGE) {
-      speed = Math.ceil((d.y - (bounds.bottom - SCROLL_EDGE)) / 3);
+      speed = Math.ceil(
+        (d.y - (bounds.bottom - SCROLL_EDGE)) / SCROLL_SPEED_DIVISOR
+      );
     }
-    d.speed = Math.max(-28, Math.min(28, speed));
+    d.speed = Math.max(-MAX_SCROLL_SPEED, Math.min(MAX_SCROLL_SPEED, speed));
     if (d.speed && !d.raf) {
       const step = () => {
         if (dragRef.current !== d || !d.speed) {

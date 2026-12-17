@@ -5,6 +5,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { PANEL_MIN_VISIBLE_HEIGHT } from "../canvas/canvas-constants";
 
 interface FloatingPanelProps {
   label: string;
@@ -39,7 +40,10 @@ export function FloatingPanel({
           Math.max(0, ev.clientX - dx),
           window.innerWidth - box.width
         ),
-        top: Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - 80),
+        top: Math.min(
+          Math.max(0, ev.clientY - dy),
+          window.innerHeight - PANEL_MIN_VISIBLE_HEIGHT
+        ),
       });
     };
     const up = () => {

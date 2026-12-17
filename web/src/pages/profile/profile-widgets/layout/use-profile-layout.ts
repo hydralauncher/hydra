@@ -26,14 +26,20 @@ const initialSnapshot = (): LayoutSnapshot => ({
   highlightColor: DEFAULT_HIGHLIGHT_COLOR,
 });
 
+interface FallbackGame {
+  shop: string;
+  objectId: string;
+}
+
 interface ProfileLayoutOptions {
   onForbidden: () => void;
+  fallbackGame: FallbackGame | null;
 }
 
 export function useProfileLayout(
   userId: string,
   isEditing: boolean,
-  { onForbidden }: Readonly<ProfileLayoutOptions>
+  { onForbidden, fallbackGame }: Readonly<ProfileLayoutOptions>
 ) {
   const { t } = useTranslation("user_profile");
   const { showErrorToast, showConflictToast } = useToast();
@@ -48,6 +54,10 @@ export function useProfileLayout(
   const savedRef = useRef<LayoutSnapshot>(state);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const fallbackGameRef = useRef(fallbackGame);
+  fallbackGameRef.current = fallbackGame;
+  const isLoadedRef = useRef(false);
+  isLoadedRef.current = isLoaded && !hasLoadFailed;
 
   useEffect(() => {
     let cancelled = false;
@@ -109,7 +119,12 @@ export function useProfileLayout(
   );
 
   const save = useCallback((): Promise<boolean> => {
-    if (inFlightRef.current) return inFlightRef.current;
+    if (!isLoadedRef.current) return Promise.resolve(false);
+    if (inFlightRef.current) {
+      return inFlightRef.current.then((saved) =>
+        saved ? saveRef.current() : false
+      );
+    }
     const current = stateRef.current;
     const saved = savedRef.current;
     if (
@@ -118,10 +133,15 @@ export function useProfileLayout(
     ) {
       return Promise.resolve(true);
     }
+    const fallback = fallbackGameRef.current;
     const layout: LayoutDocument = {
       schemaVersion: 1,
       columns: 4,
-      widgets: [...current.widgets],
+      widgets: current.widgets.map((widget) =>
+        widget.type === "fav" && !widget.settings.shop && fallback
+          ? { ...widget, settings: { ...widget.settings, ...fallback } }
+          : widget
+      ),
     };
     const snapshot: LayoutSnapshot = {
       widgets: current.widgets,

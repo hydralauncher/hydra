@@ -32,6 +32,7 @@ import {
 } from "../layout/layout-document";
 import { useProfileLayout } from "../layout/use-profile-layout";
 import { widgetSpec } from "../registry/widget-registry";
+import { useProfileGames } from "../widgets/use-profile-games";
 import { EditBar } from "../edit/edit-bar";
 import { WidgetsPanel } from "../edit/widgets-panel";
 import { WidgetSettingsPanel } from "../edit/widget-settings-panel";
@@ -68,13 +69,26 @@ export function WidgetCanvas({
 }: Readonly<WidgetCanvasProps>) {
   const { t } = useTranslation("user_profile");
   const narrow = useNarrow();
-  const layout = useProfileLayout(userId, editing, { onForbidden });
-  const canEdit = owner && editing && !narrow && !layout.hasLoadFailed;
+  const games = useProfileGames();
+  const fallbackGame = useMemo(() => {
+    const favorite = games.find((game) => game.isFavorite);
+    return favorite
+      ? { shop: favorite.shop, objectId: favorite.objectId }
+      : null;
+  }, [games]);
+  const layout = useProfileLayout(userId, editing, {
+    onForbidden,
+    fallbackGame,
+  });
+  const canEdit =
+    owner && editing && !narrow && layout.isLoaded && !layout.hasLoadFailed;
   const { widgets, commitWidgets, save, isSaving } = layout;
 
   useEffect(() => {
     onSavingChange(isSaving);
   }, [isSaving, onSavingChange]);
+
+  useEffect(() => () => onSavingChange(false), [onSavingChange]);
 
   const finish = useCallback(async () => {
     const saved = await save();
@@ -106,7 +120,7 @@ export function WidgetCanvas({
               widgets: [...widgets],
             })
           : widgets,
-    [narrow, widgets]
+    [layout.hasLoadFailed, narrow, widgets]
   );
   const placed = useMemo(() => widgets.map(toPlaced), [widgets]);
 
