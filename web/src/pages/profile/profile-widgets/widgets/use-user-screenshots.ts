@@ -63,7 +63,11 @@ export function useUserScreenshots(
         const found = required.every((id) => items.some((i) => i.id === id));
         if (!cursor || (found && !loadAll)) break;
       }
-      loadedRef.current = { key: ownerKey, items, isComplete: !cursor };
+      loadedRef.current = {
+        key: ownerKey,
+        items,
+        isComplete: loadAll || !cursor,
+      };
       setState({ items, isLoading: false });
     };
 
