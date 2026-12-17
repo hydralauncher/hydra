@@ -41,12 +41,19 @@ export function NowWidget({ isEditing }: Readonly<WidgetProps>) {
     assets.coverImageUrl ??
     assets.libraryImageUrl ??
     null;
-  const seconds = owned?.playTimeInSeconds ?? recent?.playTimeInSeconds ?? 0;
-  const chips = [
-    t("widget_now_hours_played", {
-      hours: formatNumber(Math.round(seconds / 3600)),
-    }),
-  ];
+  const seconds =
+    owned?.playTimeInSeconds ??
+    (recent && gameKey(recent) === gameKey(game)
+      ? recent.playTimeInSeconds
+      : null);
+  const chips: string[] = [];
+  if (seconds !== null) {
+    chips.push(
+      t("widget_now_hours_played", {
+        hours: formatNumber(Math.round(seconds / 3600)),
+      })
+    );
+  }
   if (owned && owned.achievementCount > 0) {
     chips.push(
       t("widget_now_achievements", {
@@ -73,13 +80,15 @@ export function NowWidget({ isEditing }: Readonly<WidgetProps>) {
           {current ? t("widget_now_playing") : t("widget_now_last_played")}
         </span>
         <h2 className="ttl">{game.title}</h2>
-        <div className="chips">
-          {chips.map((chip) => (
-            <span key={chip} className="chip">
-              {chip}
-            </span>
-          ))}
-        </div>
+        {chips.length > 0 && (
+          <div className="chips">
+            {chips.map((chip) => (
+              <span key={chip} className="chip">
+                {chip}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </GameLink>
   );
