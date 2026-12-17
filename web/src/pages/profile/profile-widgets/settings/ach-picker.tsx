@@ -32,10 +32,14 @@ function useUnlocked(
   useEffect(() => {
     if (!open || !userId) return undefined;
     let cancelled = false;
-    loadGameAchievements(userId, game, i18n.language).then((all) => {
-      if (!cancelled)
-        setList(all.filter((achievement) => achievement.unlocked !== false));
-    });
+    loadGameAchievements(userId, game, i18n.language)
+      .then((all) => {
+        if (!cancelled)
+          setList(all.filter((achievement) => achievement.unlocked !== false));
+      })
+      .catch(() => {
+        if (!cancelled) setList([]);
+      });
     return () => {
       cancelled = true;
     };
