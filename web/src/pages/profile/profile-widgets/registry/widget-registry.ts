@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { PlaytimeWidget } from "../widgets/playtime-widget";
+import { normalizePlaytimeSettings } from "../widgets/playtime-settings-model";
+import { PlaytimeSettings } from "../settings/playtime-settings";
 
 export type WidgetCategory = "profile" | "stats";
 
@@ -161,7 +164,13 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 1],
       [2, 2],
     ],
-    { usesHighlight: true, infoKey: "widget_playtime_info" }
+    {
+      usesHighlight: true,
+      defaultSettings: { look: "plain" },
+      normalizeSettings: normalizePlaytimeSettings,
+      Component: PlaytimeWidget,
+      Settings: PlaytimeSettings,
+    }
   ),
   spec("ach", "stats", [
     [1, 1],
