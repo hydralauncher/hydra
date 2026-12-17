@@ -23,7 +23,7 @@ export function PlaytimeWidget() {
 
   return (
     <div className="playtime-widget">
-      <span className="playtime-widget__label">
+      <span className="playtime-widget__label widget-label">
         {t("widget_playtime_name")}
       </span>
       <strong className="playtime-widget__value">

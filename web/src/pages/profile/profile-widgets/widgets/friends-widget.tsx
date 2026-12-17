@@ -26,7 +26,9 @@ export function FriendsWidget() {
 
   return (
     <div className="friends-widget">
-      <span className="friends-widget__label">{t("widget_friends_name")}</span>
+      <span className="friends-widget__label widget-label">
+        {t("widget_friends_name")}
+      </span>
       <strong className="friends-widget__value">{formatNumber(total)}</strong>
       <div className="friends-widget__avatars">
         {friends.slice(0, MAX_AVATARS).map((friend) => (

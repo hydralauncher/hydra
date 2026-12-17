@@ -31,7 +31,9 @@ export function LevelWidget({ settings, isEditing }: Readonly<WidgetProps>) {
 
   return (
     <div className={`level-widget level-widget--${style}`}>
-      <span className="level-widget__label">{t("widget_level_name")}</span>
+      <span className="level-widget__label widget-label">
+        {t("widget_level_name")}
+      </span>
       <strong className="level-widget__value">{progress.level}</strong>
       <div className="level-widget__bar">
         <div className="level-widget__fill" style={{ width: `${percent}%` }} />
