@@ -1,5 +1,6 @@
 import {
   useRef,
+  useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -38,6 +39,7 @@ export function EditTray({
   children,
 }: Readonly<EditTrayProps>) {
   const ref = useRef<HTMLDivElement>(null);
+  const [isSettled, setIsSettled] = useState(false);
 
   const measure = () => {
     const tray = ref.current;
@@ -153,11 +155,15 @@ export function EditTray({
       ref={ref}
       className={cn("edit-tray", `edit-tray--${variant}`, {
         "edit-tray--sized": Boolean(box?.w),
+        "edit-tray--settled": isSettled,
       })}
       style={style}
       role="dialog"
       aria-label={label}
       onPointerDown={handleMoveStart}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) setIsSettled(true);
+      }}
     >
       <div className="edit-tray__grip" aria-hidden="true" />
       {children}

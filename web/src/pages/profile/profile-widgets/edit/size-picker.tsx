@@ -14,6 +14,7 @@ export function SizePicker({
   onPick,
 }: Readonly<SizePickerProps>) {
   const { t } = useTranslation("user_profile");
+  const rows = Math.max(2, ...sizes.map(([, h]) => h));
   return (
     <div
       className="size-picker"
@@ -34,10 +35,15 @@ export function SizePicker({
             onClick={() => onPick([w, h])}
           >
             <i aria-hidden="true">
-              {Array.from({ length: h * GRID_COLUMNS }, (_, index) => (
+              {Array.from({ length: rows * GRID_COLUMNS }, (_, index) => (
                 <b
                   key={index}
-                  className={index % GRID_COLUMNS < w ? "on" : undefined}
+                  className={
+                    index % GRID_COLUMNS < w &&
+                    Math.floor(index / GRID_COLUMNS) < h
+                      ? "on"
+                      : undefined
+                  }
                 />
               ))}
             </i>

@@ -155,7 +155,7 @@
 
 .clear-confirm {
   position: absolute;
-  right: 0;
+  left: 0;
   bottom: calc(100% + 12px);
   width: 280px;
   padding: 14px;
@@ -172,7 +172,7 @@
   &::after {
     content: "";
     position: absolute;
-    right: 48px;
+    left: 40px;
     bottom: -6px;
     width: 10px;
     height: 10px;
