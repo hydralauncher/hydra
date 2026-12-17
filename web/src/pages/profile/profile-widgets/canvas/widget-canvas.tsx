@@ -19,7 +19,6 @@ import {
   fits,
   occupied,
   overlaps,
-  resolveOverlaps,
   sizeLabel,
   usedRows,
   type GridRect,
@@ -29,6 +28,7 @@ import {
   MAX_WIDGETS,
   createWidgetId,
   deriveMobileLayout,
+  repairLayout,
   toPlaced,
   withRect,
   type LayoutWidget,
@@ -197,10 +197,12 @@ export function WidgetCanvas({
             rect = { ...spot, w: size[0], h: size[1] };
           }
         }
-        if (!rect) {
-          const [w, h] = spec.sizes[0];
+        for (const [w, h] of rect ? [] : spec.sizes) {
           const spotFree = firstFit(placed, w, h);
-          if (spotFree.row + h - 1 <= MAX_ROWS) rect = { ...spotFree, w, h };
+          if (spotFree.row + h - 1 <= MAX_ROWS) {
+            rect = { ...spotFree, w, h };
+            break;
+          }
         }
       }
       if (!rect) {
@@ -285,32 +287,31 @@ export function WidgetCanvas({
   );
 
   const applyResolved = useCallback(() => {
-    const result = resolveOverlaps(placed);
-    if (!result.moved) return null;
-    const byId = new Map(result.widgets.map((p) => [p.id, p]));
-    const next = widgets.map((w) => {
-      const p = byId.get(w.id);
-      return p ? withRect(w, p) : w;
-    });
-    commitWidgets(next);
-    return { next, moved: result.moved };
-  }, [commitWidgets, placed, widgets]);
+    const result = repairLayout(widgets);
+    if (!result) {
+      say(t("widgets_fix_no_room"));
+      return null;
+    }
+    if (result.moved) commitWidgets(result.widgets);
+    return result;
+  }, [commitWidgets, say, t, widgets]);
 
   const fixAll = useCallback(() => {
     const resolved = applyResolved();
-    if (!resolved) return;
+    if (!resolved?.moved) return;
     say(t("widgets_fixed", { count: resolved.moved }), true);
   }, [applyResolved, say, t]);
 
   finishImpl.current = async () => {
     const resolved = applyResolved();
-    const saved = await save(resolved?.next);
+    if (!resolved) return false;
+    const saved = await save(resolved.widgets);
     if (!saved) return false;
     setPanel(null);
     setSelectedId(null);
     setTarget(null);
-    if (resolved)
-      say(t("widgets_saved_moved", { count: resolved.moved }), true);
+    if (resolved.moved)
+      say(t("widgets_saved_moved", { count: resolved.moved }));
     else hideToast();
     onEditingChange(false);
     return true;
