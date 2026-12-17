@@ -14,6 +14,7 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { BadgesWidget } from "../widgets/badges-widget";
 import { StreakWidget } from "../widgets/streak-widget";
 import { ActivityWidget } from "../widgets/activity-widget";
 import { PlaytimeWidget } from "../widgets/playtime-widget";
@@ -104,14 +105,19 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     ],
     { singleton: false, flush: true }
   ),
-  spec("badges", "profile", [
-    [2, 1],
-    [1, 1],
-    [3, 1],
-    [4, 1],
-    [1, 2],
-    [2, 2],
-  ]),
+  spec(
+    "badges",
+    "profile",
+    [
+      [2, 1],
+      [1, 1],
+      [3, 1],
+      [4, 1],
+      [1, 2],
+      [2, 2],
+    ],
+    { Component: BadgesWidget }
+  ),
   spec("plat", "profile", [
     [2, 2],
     [1, 1],
