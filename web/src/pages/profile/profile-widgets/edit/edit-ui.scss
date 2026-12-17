@@ -1,0 +1,332 @@
+@use "../../../../scss/globals.scss";
+
+$panel-bg: rgba(24, 24, 24, 0.96);
+$panel-border: rgba(255, 255, 255, 0.12);
+
+$bar-white: #f0f1f7;
+
+.edit-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+  font-family: "Noto Sans", sans-serif;
+
+  &__btn {
+    min-height: 36px;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: transparent;
+    color: $bar-white;
+    font:
+      400 14px "Noto Sans",
+      sans-serif;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease,
+      border-color 0.2s ease;
+    white-space: nowrap;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    &[aria-disabled="true"] {
+      opacity: 0.4;
+      cursor: default;
+
+      &:hover {
+        background: transparent;
+      }
+    }
+
+    &--icon {
+      width: 36px;
+      min-width: 36px;
+      padding: 0;
+    }
+
+    &--on {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(240, 241, 247, 0.35);
+    }
+
+    &--primary {
+      background: $bar-white;
+      border-color: transparent;
+      color: #0d0d0d;
+
+      &:hover,
+      &[aria-disabled="true"]:hover {
+        background: #dadbe1;
+        color: #0d0d0d;
+      }
+    }
+  }
+
+  &__ics {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+
+  &__sep {
+    width: 1px;
+    height: 24px;
+    background: rgba(255, 255, 255, 0.1);
+    flex: none;
+  }
+
+  &__meter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    font:
+      500 13px "Noto Sans",
+      sans-serif;
+    color: #b6b8c0;
+  }
+
+  &__meter-track {
+    width: 64px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
+
+  &__meter-fill {
+    height: 100%;
+    background: $bar-white;
+  }
+
+  &__conflict {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 4px 0 10px;
+    border-radius: 8px;
+    background: rgba(229, 72, 77, 0.14);
+    color: #ff8589;
+    font:
+      600 13px "Noto Sans",
+      sans-serif;
+
+    button {
+      height: 28px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 6px;
+      background: #e5484d;
+      color: #fff;
+      font:
+        600 12px "Noto Sans",
+        sans-serif;
+      cursor: pointer;
+
+      &:hover {
+        background: #d13b40;
+      }
+    }
+  }
+
+  &__ok {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    font:
+      500 13px "Noto Sans",
+      sans-serif;
+    color: #8e919b;
+  }
+
+  &__hl {
+    position: relative;
+    display: flex;
+  }
+
+  &__dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  }
+
+  @include globals.phone {
+    display: none;
+  }
+}
+
+@keyframes highlight-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+}
+
+.highlight-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 14px);
+  transform: translateX(-50%);
+  width: 264px;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 12px;
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  white-space: normal;
+  animation: highlight-in 0.16s ease-out;
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    b {
+      font:
+        600 13px/18px "Noto Sans",
+        sans-serif;
+      color: $bar-white;
+    }
+
+    span {
+      font:
+        400 12px/16px "Noto Sans",
+        sans-serif;
+      color: #8e919b;
+    }
+  }
+
+  &__seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border-radius: 8px;
+    background: #111;
+
+    button {
+      appearance: none;
+      border: 0;
+      height: 28px;
+      border-radius: 6px;
+      background: transparent;
+      color: #8e919b;
+      font:
+        500 13px/18px "Noto Sans",
+        sans-serif;
+      cursor: pointer;
+    }
+
+    button[aria-checked="true"] {
+      background: #2a2a2e;
+      color: #f0f1f7;
+    }
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+  }
+
+  &__swatch {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    color: #0d0d0d;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+    transition: transform 0.12s;
+
+    &:hover {
+      transform: scale(1.08);
+    }
+
+    &[aria-pressed="true"] {
+      box-shadow:
+        0 0 0 2px #1a1a1a,
+        0 0 0 4px $bar-white;
+    }
+
+    svg {
+      fill: currentColor;
+    }
+  }
+
+  &__custom {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid #26272b;
+    cursor: pointer;
+    font:
+      500 13px/18px "Noto Sans",
+      sans-serif;
+    color: #d0d1d7;
+  }
+
+  &__preview {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    overflow: hidden;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+
+    input {
+      position: absolute;
+      inset: -8px;
+      width: 40px;
+      height: 40px;
+      opacity: 0;
+      cursor: pointer;
+      border: 0;
+      padding: 0;
+    }
+  }
+
+  &__hex {
+    margin-left: auto;
+    font:
+      400 12px/16px "JetBrains Mono",
+      monospace;
+    color: #8e919b;
+  }
+}

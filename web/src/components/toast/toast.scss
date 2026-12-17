@@ -67,6 +67,20 @@
     }
   }
 
+  &__action {
+    align-self: flex-start;
+    padding: calc(globals.$spacing-unit / 2) calc(globals.$spacing-unit * 1.5);
+    border: solid 1px globals.$border-color;
+    border-radius: 4px;
+    color: globals.$body-color;
+    cursor: pointer;
+    transition: background-color 0.2s ease-in-out;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+  }
+
   &__icon {
     &--success {
       color: globals.$success-color;

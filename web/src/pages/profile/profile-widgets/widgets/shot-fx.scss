@@ -1,0 +1,168 @@
+.shot-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.shot-fx--none {
+  display: none;
+}
+.shot-fx--snow,
+.shot-fx--snow::after {
+  background-image:
+    radial-gradient(
+      2px 2px at 20px 30px,
+      rgba(255, 255, 255, 0.9),
+      transparent
+    ),
+    radial-gradient(
+      1.5px 1.5px at 80px 120px,
+      rgba(255, 255, 255, 0.8),
+      transparent
+    ),
+    radial-gradient(
+      2.5px 2.5px at 150px 60px,
+      rgba(255, 255, 255, 0.85),
+      transparent
+    ),
+    radial-gradient(
+      1.5px 1.5px at 190px 170px,
+      rgba(255, 255, 255, 0.7),
+      transparent
+    ),
+    radial-gradient(
+      2px 2px at 110px 190px,
+      rgba(255, 255, 255, 0.8),
+      transparent
+    ),
+    radial-gradient(
+      1px 1px at 50px 150px,
+      rgba(255, 255, 255, 0.7),
+      transparent
+    );
+  background-size: 140px 140px;
+  animation: shot-fx-snow 9s linear infinite;
+}
+.shot-fx--snow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-size: 90px 90px;
+  opacity: 0.55;
+  filter: blur(0.6px);
+  animation: shot-fx-snow-drift 5.5s linear infinite;
+}
+@keyframes shot-fx-snow-drift {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 18px 90px;
+  }
+}
+@keyframes shot-fx-snow {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 28px 140px;
+  }
+}
+.shot-fx--rays {
+  background: radial-gradient(
+    120% 90% at 8% -10%,
+    rgba(255, 226, 170, 0.34),
+    rgba(255, 210, 140, 0.1) 40%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+}
+.shot-fx--rays::before {
+  content: "";
+  position: absolute;
+  left: -30%;
+  top: -60%;
+  width: 160%;
+  height: 200%;
+  transform-origin: 10% 20%;
+  background: repeating-conic-gradient(
+    from 100deg at 10% 20%,
+    rgba(255, 236, 200, 0.22) 0deg 3deg,
+    transparent 3deg 11deg,
+    rgba(255, 236, 200, 0.12) 11deg 13deg,
+    transparent 13deg 22deg
+  );
+  -webkit-mask-image: radial-gradient(
+    70% 60% at 10% 20%,
+    #000,
+    transparent 85%
+  );
+  mask-image: radial-gradient(70% 60% at 10% 20%, #000, transparent 85%);
+  filter: blur(3px);
+  animation: shot-fx-rays 14s ease-in-out infinite alternate;
+}
+@keyframes shot-fx-rays {
+  from {
+    transform: rotate(-4deg);
+    opacity: 0.75;
+  }
+  to {
+    transform: rotate(5deg);
+    opacity: 1;
+  }
+}
+.shot-fx--crt {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.32) 0 1px,
+      transparent 1px 3px
+    ),
+    radial-gradient(
+      120% 120% at 50% 50%,
+      transparent 60%,
+      rgba(0, 0, 0, 0.45) 100%
+    );
+  animation: shot-fx-flick 3.2s steps(2) infinite;
+}
+.shot-fx--crt::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -30%;
+  height: 30%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.08) 55%,
+    transparent
+  );
+  animation: shot-fx-roll 4.5s linear infinite;
+}
+@keyframes shot-fx-roll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(433%);
+  }
+}
+@keyframes shot-fx-flick {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.88;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shot-fx,
+  .shot-fx::before,
+  .shot-fx::after {
+    animation: none !important;
+  }
+}

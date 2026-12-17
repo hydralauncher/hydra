@@ -7,6 +7,7 @@ export interface ToastState {
   message?: string;
   type: ToastProps["type"];
   duration?: number;
+  action?: ToastProps["action"];
   visible: boolean;
 }
 
@@ -25,6 +26,7 @@ export const toastSlice = createSlice({
     showToast: (state, action: PayloadAction<Omit<ToastState, "visible">>) => {
       state.title = action.payload.title;
       state.message = action.payload.message;
+      state.action = action.payload.action;
       state.type = action.payload.type;
       state.duration = action.payload.duration ?? 3000;
       state.visible = true;
