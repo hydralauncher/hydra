@@ -19,12 +19,26 @@ export function useFriendsSummary(): FriendsSummary | null {
   const { userProfile, isMe } = useContext(userProfileContext);
   const userId = userProfile?.id;
   const [summary, setSummary] = useState<FriendsSummary | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    setSummary(null);
+  }, [userId]);
+
+  useEffect(() => {
+    const refresh = () => setRevision((value) => value + 1);
+    const unsubscribeFriends = bridge.onFriendsUpdated(refresh);
+    const unsubscribePresence = bridge.onFriendPresence(refresh);
+    return () => {
+      unsubscribeFriends();
+      unsubscribePresence();
+    };
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     const path = isMe ? "/profile/friends" : `/users/${userId}/friends`;
-    setSummary(null);
     bridge.hydraApi
       .get<FriendsPage>(path, { params: { take: SUMMARY_TAKE, skip: 0 } })
       .then((page) => {
@@ -38,7 +52,7 @@ export function useFriendsSummary(): FriendsSummary | null {
     return () => {
       cancelled = true;
     };
-  }, [isMe, userId]);
+  }, [isMe, userId, userProfile, revision]);
 
   return summary;
 }
