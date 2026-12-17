@@ -401,6 +401,7 @@
     "seek_video": "Перемотка",
     "video_quality": "Качество",
     "video_quality_auto": "Авто",
+    "video_failed": "Не удалось воспроизвести видео. Попробуйте ещё раз.",
     "fullscreen": "Полноэкранный режим",
     "exit_fullscreen": "Выйти из полноэкранного режима",
     "keyboard_space": "Пробел",

@@ -6,7 +6,8 @@
 //!   convert frames to BGRA (GPUI's atlas format) on that thread, so the UI
 //!   thread only wraps them. On Windows, D3D11VA frames stay on the GPU
 //!   instead: they are copied into shared NV12 textures the renderer samples
-//!   directly (`gpu_frames`; `HYDRA_VIDEO_CPU_FRAMES=1` turns that off).
+//!   directly (`gpu_frames`; `use_cpu_frames` and
+//!   `HYDRA_VIDEO_CPU_FRAMES=1` turn that off).
 //! - Audio is resampled to the output device format and played through cpal.
 //! - On the UI thread a presenter shows the frame that is due at the playback
 //!   clock and feeds the `Playback` global (time, buffering, end, quality).
@@ -33,6 +34,17 @@ const MAX_FAST_FRAMES: usize = 20;
 const AUDIO_AHEAD_SECONDS: f64 = 1.0;
 /// Audio this far from the clock is dropped (late) or held back (early).
 const AUDIO_SYNC_TOLERANCE: f64 = 0.06;
+
+#[cfg(windows)]
+static CPU_FRAMES: AtomicBool = AtomicBool::new(false);
+
+/// Videos opened from now on hand over their frames as pixels, not as shared
+/// textures (`gpu_frames`): a renderer on another adapter than the decoder
+/// (software rendering on a PC with a GPU) can't open those, and drew black.
+#[cfg(windows)]
+pub fn use_cpu_frames() {
+    CPU_FRAMES.store(true, Ordering::Relaxed);
+}
 
 pub struct Frame {
     pub pts: f64,
@@ -190,6 +202,9 @@ pub struct Status {
     pub buffered_to: f64,
     pub waiting: bool,
     pub ended: bool,
+    /// The stream broke and everything read before that was shown: only a
+    /// new session plays on.
+    pub failed: bool,
     pub active_height: u32,
     pub frame: Option<Picture>,
 }
@@ -286,6 +301,13 @@ impl Session {
                     && !demux_shared.stop.load(Ordering::SeqCst)
                 {
                     log::info!("video: {err}");
+                    // the decoder plays out what it holds, then reports the end
+                    let generation = demux_shared.generation.load(Ordering::SeqCst);
+                    demux_shared
+                        .packets
+                        .lock()
+                        .unwrap()
+                        .push_back(Item::End { generation });
                     *demux_shared.error.lock().unwrap() = Some(err);
                 }
             })
@@ -449,6 +471,20 @@ impl Session {
             self.shared.clock.lock().unwrap().stop();
         }
 
+        // the frames decoded before the error were all shown (the end the
+        // demuxer queued on its error), or nothing can come after a reposition
+        // (items queued before it are never shown, and may never be decoded)
+        let failed = self.shared.error.lock().unwrap().is_some()
+            && (drained
+                || self.needs_first_frame
+                    && self.shared.frames.lock().unwrap().is_empty()
+                    && !self.shared.packets.lock().unwrap().iter().any(|item| {
+                        matches!(item,
+                            Item::Tracks { generation: g, .. }
+                            | Item::Flush { generation: g, .. }
+                            | Item::Packet { generation: g, .. } if *g == generation)
+                    }));
+
         Status {
             time: if duration > 0.0 {
                 time.min(duration)
@@ -457,11 +493,12 @@ impl Session {
             },
             duration,
             buffered_to: *self.shared.buffered_to.lock().unwrap(),
-            waiting: (self.playing && self.stalled && !ended)
+            waiting: (self.playing && self.stalled && !ended && !failed)
                 || (self.needs_first_frame
                     && !drained
                     && self.shared.error.lock().unwrap().is_none()),
             ended,
+            failed,
             active_height: self.shared.active_height.load(Ordering::Relaxed),
             frame: shown,
         }
@@ -597,7 +634,7 @@ struct VideoTrack {
     /// The scaler's BGRA output, reused frame to frame.
     rgb: ff::frame::Video,
     /// Shared textures for D3D11VA frames (`gpu_frames`); `None` until the
-    /// first one, and always with `HYDRA_VIDEO_CPU_FRAMES`.
+    /// first one, and always with `gpu_frames` off.
     #[cfg(windows)]
     gpu_pool: Option<crate::gpu_frames::Pool>,
     #[cfg(windows)]
@@ -1119,6 +1156,10 @@ fn tracks_of(sources: &[Source]) -> Option<TrackParams> {
 /// Network read-ahead: keep this much demuxed (not yet decoded) media queued.
 const READ_AHEAD_SECONDS: f64 = 15.0;
 
+/// An end read this long before the stream's duration is a lost connection
+/// (FFmpeg skips the HLS segments it can't download).
+const EARLY_END_SECONDS: f64 = 5.0;
+
 /// Demux thread: owns the network inputs, handles seeks and rendition
 /// switches, and keeps READ_AHEAD_SECONDS of packets queued.
 fn demux_loop(
@@ -1313,6 +1354,12 @@ fn demux_loop(
                     packet,
                 });
             }
+            Err(ff::Error::Eof)
+                if source.read_to + EARLY_END_SECONDS < source.duration()
+                    && !shared.command_pending.load(Ordering::SeqCst) =>
+            {
+                return Err("the stream ended early".into());
+            }
             Err(ff::Error::Eof) => source.eof = true,
             Err(_) if shared.command_pending.load(Ordering::SeqCst) => source.interrupted = true,
             Err(ff::Error::Other { errno }) if errno == ff::ffi::EAGAIN => {
@@ -1354,7 +1401,8 @@ fn build_video(
         #[cfg(windows)]
         gpu_pool: None,
         #[cfg(windows)]
-        gpu_frames: std::env::var_os("HYDRA_VIDEO_CPU_FRAMES").is_none(),
+        gpu_frames: !CPU_FRAMES.load(Ordering::Relaxed)
+            && std::env::var_os("HYDRA_VIDEO_CPU_FRAMES").is_none(),
         #[cfg(windows)]
         uploader: None,
     })

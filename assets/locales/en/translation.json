@@ -444,6 +444,7 @@
     "seek_video": "Seek",
     "video_quality": "Quality",
     "video_quality_auto": "Auto",
+    "video_failed": "Couldn't play this video. Try again.",
     "fullscreen": "Fullscreen",
     "exit_fullscreen": "Exit fullscreen",
     "keyboard_space": "Space",
