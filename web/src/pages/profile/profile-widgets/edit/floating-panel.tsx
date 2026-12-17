@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { XIcon } from "@primer/octicons-react";
 import {
   PANEL_BOTTOM_INSET,
+  PANEL_DEFAULT_MIN_HEIGHT,
   PANEL_EDGE_GAP,
   PANEL_MIN_VISIBLE_HEIGHT,
 } from "../canvas/canvas-constants";
@@ -92,6 +94,27 @@ export function FloatingPanel({
     if (ref.current) setBox(initialBox(ref.current, anchorWidgetId));
   }, [anchorWidgetId]);
 
+  useEffect(() => {
+    const reclamp = () => {
+      const panel = ref.current;
+      if (!panel) return;
+      const rect = panel.getBoundingClientRect();
+      const left = clamp(
+        rect.left,
+        0,
+        window.innerWidth - rect.width - PANEL_EDGE_GAP
+      );
+      const top = clamp(
+        rect.top,
+        0,
+        window.innerHeight - PANEL_MIN_VISIBLE_HEIGHT
+      );
+      if (left !== rect.left || top !== rect.top) setBox({ left, top });
+    };
+    window.addEventListener("resize", reclamp);
+    return () => window.removeEventListener("resize", reclamp);
+  }, []);
+
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !ref.current) return;
     if ((event.target as HTMLElement).closest("button, input")) return;
@@ -132,7 +155,7 @@ export function FloatingPanel({
         ),
         height: clamp(
           rect.height + ev.clientY - startY,
-          minHeight ?? 240,
+          minHeight ?? PANEL_DEFAULT_MIN_HEIGHT,
           window.innerHeight - rect.top - PANEL_BOTTOM_INSET
         ),
       });
