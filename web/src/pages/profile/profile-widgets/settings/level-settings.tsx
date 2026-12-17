@@ -8,6 +8,7 @@ export function LevelSettings({
   onChange,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
+  const style = readLevelStyle(settings);
 
   return (
     <SettingField
@@ -16,7 +17,7 @@ export function LevelSettings({
     >
       <Segmented
         label={t("widget_setting_style")}
-        value={readLevelStyle(settings)}
+        value={style}
         onChange={(style) => onChange({ style })}
         options={[
           { value: "plain", label: t("widget_level_plain") },
@@ -24,6 +25,7 @@ export function LevelSettings({
           { value: "gradient", label: t("widget_level_gradient") },
         ]}
       />
+      <p className="widget-settings__hint">{t(`widget_level_${style}_hint`)}</p>
     </SettingField>
   );
 }
