@@ -2744,6 +2744,7 @@
     "profile_layout_save_failed": "Não foi possível salvar o layout do seu perfil. Tente novamente.",
     "reload": "Recarregar",
     "widgets_no_room": "Sem espaço para este widget",
+    "widgets_fix_no_room": "Sem espaço para corrigir as sobreposições. Diminua ou remova um widget.",
     "widgets_cloud_badge": "Cloud",
     "widgets_on_profile": "Já está no seu perfil",
     "widgets_games_empty": "Ainda não há widgets de jogos",

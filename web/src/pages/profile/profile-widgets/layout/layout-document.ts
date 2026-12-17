@@ -1,6 +1,7 @@
 import {
   GRID_COLUMNS,
   readingOrder,
+  resolveOverlaps,
   type PlacedWidget,
   type WidgetSize,
 } from "./grid-model";
@@ -64,6 +65,20 @@ export const withRect = (
   pos: { col: rect.col, row: rect.row },
   size: { w: rect.w, h: rect.h },
 });
+
+export function repairLayout(widgets: readonly LayoutWidget[]) {
+  const result = resolveOverlaps(widgets.map(toPlaced), MAX_ROWS);
+  if (!result) return null;
+  if (!result.moved) return { widgets, moved: 0 };
+  const byId = new Map(result.widgets.map((placed) => [placed.id, placed]));
+  return {
+    widgets: widgets.map((widget) => {
+      const placed = byId.get(widget.id);
+      return placed ? withRect(widget, placed) : widget;
+    }),
+    moved: result.moved,
+  };
+}
 
 export const createWidgetId = (type: WidgetType) =>
   `${type}-${Math.random().toString(36).slice(2, 8)}`;

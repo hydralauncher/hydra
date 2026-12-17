@@ -115,7 +115,10 @@ export function overlaps(widgets: readonly PlacedWidget[]): OverlapMap {
   return bad;
 }
 
-export function resolveOverlaps(widgets: readonly PlacedWidget[]) {
+export function resolveOverlaps(
+  widgets: readonly PlacedWidget[],
+  maxRows: number
+) {
   const bad = overlaps(widgets);
   if (Object.keys(bad).length === 0) return { widgets, moved: 0 };
   const kept = widgets.filter((w) => !bad[w.id]);
@@ -128,7 +131,9 @@ export function resolveOverlaps(widgets: readonly PlacedWidget[]) {
       kept.push(widget);
       continue;
     }
-    kept.push({ ...widget, ...nearestFree(kept, widget) });
+    const spot = nearestFree(kept, widget);
+    if (spot.row + widget.h - 1 > maxRows) return null;
+    kept.push({ ...widget, ...spot });
     moved++;
   }
   const byId = new Map(kept.map((w) => [w.id, w]));

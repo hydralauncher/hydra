@@ -2782,6 +2782,7 @@
     "profile_layout_save_failed": "Could not save your profile layout. Try again.",
     "reload": "Reload",
     "widgets_no_room": "No room for this widget",
+    "widgets_fix_no_room": "Not enough room to fix the overlaps. Shrink or remove a widget.",
     "widgets_cloud_badge": "Cloud",
     "widgets_on_profile": "Already on your profile",
     "widgets_games_empty": "No game widgets yet",

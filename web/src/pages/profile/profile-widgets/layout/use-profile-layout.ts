@@ -6,6 +6,7 @@ import { defaultLayout, parseLayout } from "../registry/widget-registry";
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   isHexColor,
+  repairLayout,
   type LayoutDocument,
   type LayoutWidget,
 } from "./layout-document";
@@ -127,9 +128,14 @@ export function useProfileLayout(
           saved ? saveRef.current(override) : false
         );
       }
+      const repaired = repairLayout(override ?? stateRef.current.widgets);
+      if (!repaired) {
+        showErrorToast(t("widgets_fix_no_room"));
+        return Promise.resolve(false);
+      }
       const current = {
         ...stateRef.current,
-        widgets: override ?? stateRef.current.widgets,
+        widgets: repaired.widgets,
       };
       const saved = savedRef.current;
       if (
@@ -175,7 +181,7 @@ export function useProfileLayout(
       inFlightRef.current = request;
       return request;
     },
-    [reportFailure, userId]
+    [reportFailure, showErrorToast, t, userId]
   );
   const saveRef = useRef(save);
   saveRef.current = save;
