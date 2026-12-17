@@ -1,0 +1,180 @@
+import {
+  GRID_COLUMNS,
+  readingOrder,
+  type PlacedWidget,
+  type WidgetSize,
+} from "./grid-model";
+
+export const SCHEMA_VERSION = 1;
+export const MAX_ROWS = 20;
+export const WIDGET_ID_PATTERN = /^[A-Za-z0-9_-]{4,40}$/;
+export const DEFAULT_HIGHLIGHT_COLOR = "#8b5cf6";
+
+export type WidgetType =
+  "favgames" | "fav" | "now" | "playtime" | "level" | "friends" | "shots";
+
+export const WIDGET_TYPES: readonly WidgetType[] = [
+  "favgames",
+  "fav",
+  "now",
+  "playtime",
+  "level",
+  "friends",
+  "shots",
+];
+
+export type WidgetSettings = Record<string, unknown>;
+
+export interface LayoutWidget {
+  id: string;
+  type: WidgetType;
+  pos: { col: number; row: number };
+  size: { w: number; h: number };
+  settingsVersion: 1;
+  settings: WidgetSettings;
+}
+
+export interface LayoutDocument {
+  schemaVersion: 1;
+  columns: 4;
+  widgets: LayoutWidget[];
+}
+
+export interface StoredLayout {
+  version: number;
+  highlightColor: string;
+  layout: LayoutDocument;
+}
+
+export const toPlaced = (widget: LayoutWidget): PlacedWidget => ({
+  id: widget.id,
+  type: widget.type,
+  col: widget.pos.col,
+  row: widget.pos.row,
+  w: widget.size.w,
+  h: widget.size.h,
+});
+
+export const withRect = (
+  widget: LayoutWidget,
+  rect: { col: number; row: number; w: number; h: number }
+): LayoutWidget => ({
+  ...widget,
+  pos: { col: rect.col, row: rect.row },
+  size: { w: rect.w, h: rect.h },
+});
+
+export const createWidgetId = (type: WidgetType) =>
+  `${type}-${Math.random().toString(36).slice(2, 8)}`;
+
+export const isWidgetType = (value: unknown): value is WidgetType =>
+  typeof value === "string" && WIDGET_TYPES.includes(value as WidgetType);
+
+const isPositiveInt = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1;
+
+export const isHexColor = (value: unknown): value is string =>
+  typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
+
+export interface WidgetShape {
+  sizes: readonly WidgetSize[];
+  singleton: boolean;
+  defaultSettings: WidgetSettings;
+}
+
+export function sanitizeLayout(
+  input: unknown,
+  shapeOf: (type: WidgetType) => WidgetShape
+): LayoutDocument | null {
+  if (!input || typeof input !== "object") return null;
+  const raw = input as Record<string, unknown>;
+  if (raw.schemaVersion !== SCHEMA_VERSION || !Array.isArray(raw.widgets)) {
+    return null;
+  }
+  const widgets: LayoutWidget[] = [];
+  const ids = new Set<string>();
+  const singletons = new Set<WidgetType>();
+  for (const item of raw.widgets) {
+    if (!item || typeof item !== "object") continue;
+    const w = item as Record<string, unknown>;
+    const pos = w.pos as Record<string, unknown> | undefined;
+    const size = w.size as Record<string, unknown> | undefined;
+    if (!isWidgetType(w.type)) continue;
+    if (typeof w.id !== "string" || !WIDGET_ID_PATTERN.test(w.id)) continue;
+    if (ids.has(w.id)) continue;
+    if (!pos || !size) continue;
+    if (![pos.col, pos.row, size.w, size.h].every(isPositiveInt)) continue;
+    const shape = shapeOf(w.type);
+    const col = pos.col as number;
+    const row = pos.row as number;
+    const sw = size.w as number;
+    const sh = size.h as number;
+    if (!shape.sizes.some(([a, b]) => a === sw && b === sh)) continue;
+    if (col + sw - 1 > GRID_COLUMNS || row + sh - 1 > MAX_ROWS) continue;
+    if (shape.singleton && singletons.has(w.type)) continue;
+    ids.add(w.id);
+    singletons.add(w.type);
+    widgets.push({
+      id: w.id,
+      type: w.type,
+      pos: { col, row },
+      size: { w: sw, h: sh },
+      settingsVersion: 1,
+      settings:
+        w.settings && typeof w.settings === "object"
+          ? (w.settings as WidgetSettings)
+          : { ...shape.defaultSettings },
+    });
+  }
+  return { schemaVersion: 1, columns: 4, widgets };
+}
+
+export function buildDefaultLayout(
+  shapeOf: (type: WidgetType) => WidgetShape
+): LayoutDocument {
+  const place = (
+    type: WidgetType,
+    col: number,
+    row: number,
+    w: number,
+    h: number
+  ): LayoutWidget => ({
+    id: `${type}-main`,
+    type,
+    pos: { col, row },
+    size: { w, h },
+    settingsVersion: 1,
+    settings: { ...shapeOf(type).defaultSettings },
+  });
+  return {
+    schemaVersion: 1,
+    columns: 4,
+    widgets: [
+      place("fav", 1, 1, 2, 2),
+      place("now", 3, 1, 2, 1),
+      place("playtime", 3, 2, 1, 1),
+      place("level", 4, 2, 1, 1),
+      place("favgames", 1, 3, 4, 1),
+      place("friends", 1, 4, 1, 1),
+      place("shots", 2, 4, 2, 1),
+    ],
+  };
+}
+
+export function deriveMobileLayout(layout: LayoutDocument): LayoutWidget[] {
+  const ordered = readingOrder(layout.widgets.map(toPlaced));
+  const byId = new Map(layout.widgets.map((w) => [w.id, w]));
+  let row = 1;
+  const result: LayoutWidget[] = [];
+  for (const placed of ordered) {
+    const widget = byId.get(placed.id);
+    if (!widget) continue;
+    result.push({
+      ...widget,
+      pos: { col: 1, row },
+      size: { w: 1, h: widget.size.h },
+    });
+    row += widget.size.h;
+  }
+  return result;
+}

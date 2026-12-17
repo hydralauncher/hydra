@@ -1,0 +1,314 @@
+@use "../../../../scss/globals.scss";
+
+.widget-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  color: globals.$subtle-color;
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &__text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    max-width: 22ch;
+  }
+}
+
+@mixin media-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@mixin scrim {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0) 35%,
+      rgba(0, 0, 0, 0.82) 100%
+    );
+  }
+}
+
+.favgames-widget {
+  display: grid;
+  gap: 8px;
+  height: 100%;
+  padding: 8px;
+
+  &__tile {
+    position: relative;
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    color: inherit;
+    text-decoration: none;
+    @include scrim;
+
+    img {
+      @include media-cover;
+    }
+  }
+
+  &__name {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 8px;
+    z-index: 1;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.fav-widget {
+  position: absolute;
+  inset: 0;
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  @include scrim;
+
+  &__art {
+    @include media-cover;
+  }
+
+  &--card {
+    background: globals.$dark-background-color;
+
+    .fav-widget__art {
+      height: 62%;
+    }
+
+    &::after {
+      background: linear-gradient(
+        180deg,
+        rgba(13, 13, 13, 0) 30%,
+        globals.$dark-background-color 62%
+      );
+    }
+  }
+
+  &__label {
+    position: absolute;
+    top: 12px;
+    left: 14px;
+    z-index: 1;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+
+  &__info {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__title {
+    font-size: 22px;
+    letter-spacing: 0.02em;
+    color: #fff;
+    text-transform: uppercase;
+  }
+
+  &__logo {
+    max-width: 70%;
+    max-height: 64px;
+    object-fit: contain;
+    object-position: left bottom;
+  }
+
+  &__stats {
+    display: flex;
+    gap: 12px;
+    font-size: 12px;
+    color: globals.$body-color;
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    svg {
+      color: var(--pw-highlight);
+    }
+  }
+}
+
+.now-widget {
+  position: absolute;
+  inset: 0;
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  @include scrim;
+
+  &__art {
+    @include media-cover;
+  }
+
+  &__badge {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 1;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(13, 13, 13, 0.7);
+    font-size: 11px;
+    font-weight: 600;
+    color: globals.$body-color;
+  }
+
+  &--live &__badge {
+    color: #fff;
+    background: color-mix(in srgb, var(--pw-highlight) 70%, #000);
+  }
+
+  &__info {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__title {
+    font-size: 18px;
+    color: #fff;
+  }
+
+  &__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: globals.$body-color;
+  }
+}
+
+.playtime-widget,
+.friends-widget,
+.level-widget {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 4px;
+
+  &__label {
+    font-size: 12px;
+    font-weight: 600;
+    color: globals.$subtle-color;
+  }
+
+  &__value {
+    margin-top: auto;
+    font-size: 30px;
+    line-height: 1.1;
+    color: globals.$muted-color;
+  }
+
+  &__hint {
+    font-size: 12px;
+    color: globals.$subtle-color;
+  }
+}
+
+.playtime-widget__value {
+  color: var(--pw-highlight);
+}
+
+.level-widget {
+  &__bar {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+
+  &__fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--pw-highlight);
+  }
+
+  &--gradient &__fill {
+    background: linear-gradient(
+      90deg,
+      var(--pw-highlight),
+      color-mix(in srgb, var(--pw-highlight) 40%, #fff)
+    );
+  }
+
+  &--gradient {
+    background: linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--pw-highlight) 28%, transparent),
+      transparent 70%
+    );
+  }
+}
+
+.friends-widget__avatars {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.shots-widget {
+  display: grid;
+  gap: 6px;
+  height: 100%;
+  padding: 6px;
+
+  &__image {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    object-fit: cover;
+    border-radius: 10px;
+
+    &--hidden {
+      filter: blur(18px);
+    }
+  }
+}
