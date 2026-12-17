@@ -1,0 +1,148 @@
+import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { CheckIcon, PlusIcon, SearchIcon } from "@primer/octicons-react";
+import cn from "classnames";
+import type { WidgetType } from "../layout/layout-document";
+import {
+  WIDGET_REGISTRY,
+  type WidgetCategory,
+  type WidgetSpec,
+} from "../registry/widget-registry";
+import { WidgetMini } from "../registry/widget-mini";
+import { TrayPanel } from "./tray-panel";
+import "./widgets-panel.scss";
+
+type Filter = "all" | WidgetCategory;
+
+const FILTERS: readonly Filter[] = ["all", "profile", "stats"];
+const GROUPS: readonly WidgetCategory[] = ["profile", "stats"];
+
+interface WidgetsPanelProps {
+  placedTypes: ReadonlySet<WidgetType>;
+  target: { col: number; row: number } | null;
+  onClearTarget: () => void;
+  onAdd: (type: WidgetType) => void;
+  onDragStart: (event: ReactPointerEvent, type: WidgetType) => void;
+  wasDragged: () => boolean;
+  onClose: () => void;
+}
+
+export function WidgetsPanel({
+  placedTypes,
+  target,
+  onClearTarget,
+  onAdd,
+  onDragStart,
+  wasDragged,
+  onClose,
+}: Readonly<WidgetsPanelProps>) {
+  const { t } = useTranslation("user_profile");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const needle = query.trim().toLowerCase();
+  const matches = (spec: WidgetSpec) =>
+    !needle ||
+    `${t(`widget_${spec.id}_name`)} ${t(`widget_${spec.id}_desc`)}`
+      .toLowerCase()
+      .includes(needle);
+
+  const groups = GROUPS.filter((group) => filter === "all" || filter === group)
+    .map((group) => ({
+      group,
+      items: WIDGET_REGISTRY.filter(
+        (spec) => spec.category === group && matches(spec)
+      ),
+    }))
+    .filter(({ items }) => items.length > 0);
+
+  const renderTile = (spec: WidgetSpec) => {
+    const added = spec.singleton && placedTypes.has(spec.id);
+    return (
+      <button
+        key={spec.id}
+        type="button"
+        className={cn("widget-tile", { "widget-tile--added": added })}
+        aria-disabled={added}
+        title={added ? undefined : t("widgets_tile_title")}
+        onPointerDown={(event) => {
+          if (!added) onDragStart(event, spec.id);
+        }}
+        onClick={() => {
+          if (added || wasDragged()) return;
+          onAdd(spec.id);
+        }}
+      >
+        <WidgetMini type={spec.id} />
+        <span className="widget-tile__text">
+          <b>{t(`widget_${spec.id}_name`)}</b>
+          <span>{t(`widget_${spec.id}_desc`)}</span>
+        </span>
+        {added && (
+          <em className="widget-tile__tag" title={t("widgets_on_profile")}>
+            <CheckIcon size={12} />
+          </em>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <TrayPanel
+      title={t("widgets_panel_title")}
+      subtitle={t("widgets_panel_subtitle")}
+      onClose={onClose}
+    >
+      {target && (
+        <div className="widgets-panel__target">
+          <PlusIcon size={16} />
+          {t("widgets_target", target)}
+          <button type="button" onClick={onClearTarget}>
+            {t("widgets_target_clear")}
+          </button>
+        </div>
+      )}
+      <label className="widgets-panel__search">
+        <SearchIcon size={16} />
+        <input
+          type="text"
+          value={query}
+          placeholder={t("widgets_search")}
+          aria-label={t("widgets_search")}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <div
+        className="widgets-panel__tabs"
+        role="tablist"
+        aria-label={t("widgets_category")}
+      >
+        {FILTERS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={filter === value}
+            onClick={() => setFilter(value)}
+          >
+            {t(`widget_category_${value}`)}
+          </button>
+        ))}
+      </div>
+      {groups.map(({ group, items }) => (
+        <div key={group}>
+          <div className="widgets-panel__group">
+            <h3>{t(`widget_group_${group}`)}</h3>
+            <span>{items.length}</span>
+          </div>
+          <div className="widgets-panel__tiles">{items.map(renderTile)}</div>
+        </div>
+      ))}
+      {groups.length === 0 && (
+        <p className="widgets-panel__empty">
+          {t("widgets_no_match", { query: query.trim() })}
+        </p>
+      )}
+    </TrayPanel>
+  );
+}
