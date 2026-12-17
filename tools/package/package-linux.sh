@@ -148,7 +148,7 @@ if [ "$SKIP_BUILD" = 0 ]; then
   profile_args=(--release)
   [ "$PROFILE" = debug ] && profile_args=()
   start=$(date +%s)
-  (cd "$REPO" && cargo build --locked -p hydra-gpui "${profile_args[@]}")
+  (cd "$REPO" && cargo build --locked -p hydra-gpui -p hydra-profile-cef "${profile_args[@]}")
   if [ "$SKIP_VULKAN_LAYER" = 0 ]; then
     (cd "$REPO" && cargo zigbuild --locked --target "$LAYER_TARGET.$LAYER_GLIBC" -p hydra-overlay-vulkan "${profile_args[@]}")
   fi
@@ -175,6 +175,22 @@ mkdir -p "$WORK"
 PAYLOAD="$WORK/payload"
 mkdir -p "$PAYLOAD"
 cp "$BIN" "$PAYLOAD/hydra"
+[ -f "$REPO/web/dist-embed/embed.html" ] || { echo "no web profile at $REPO/web/dist-embed (yarn build:embed in web/)" >&2; exit 1; }
+cp -r "$REPO/web/dist-embed" "$PAYLOAD/profile-web"
+cp "$TARGET/$PROFILE/hydra-profile-cef-helper" "$PAYLOAD/"
+if [ -n "${CEF_PATH:-}" ] && [ -f "$CEF_PATH/archive.json" ]; then
+  CEF_DIR="$CEF_PATH"
+else
+  CEF_DIR=$(dirname "$(find "$TARGET/$PROFILE/build" -path '*/cef_*/archive.json' | head -1)")
+fi
+[ -f "$CEF_DIR/libcef.so" ] || { echo "no CEF runtime under $TARGET/$PROFILE/build" >&2; exit 1; }
+cef_files=()
+for f in "$CEF_DIR"/*; do
+  case "$(basename "$f")" in
+    include|libcef_dll|cmake|CMakeLists.txt|archive.json|*.a) ;;
+    *) cp -r "$f" "$PAYLOAD/"; cef_files+=("$(basename "$f")") ;;
+  esac
+done
 cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/lib/libhydra_torrent_bridge.so" "$PAYLOAD/"
 cp "$LAYER" "$PAYLOAD/"
 # umu-run and 7zzs are found beside the executable first
@@ -221,7 +237,7 @@ cp "$REPO/crates/hydra-epic/data/epic-umu-map.json" "$REPO/crates/hydra-epic/dat
 for lib in "${ffmpeg_libs[@]}"; do
   cp -a "$FFMPEG_PREFIX"/lib/lib"$lib".so.* "$PAYLOAD/lib/"
 done
-executables=(hydra umu-run 7zzs)
+executables=(hydra hydra-profile-cef-helper umu-run 7zzs)
 # Legendary and the Epic prerequisite runner, in legendary/ and epic/ beside
 # the executable, where Hydra looks for them
 if [ "$SKIP_LEGENDARY" = 0 ]; then
@@ -291,6 +307,7 @@ if want appimage; then
   mv "$APPDIR/usr/bin/libhydra_torrent_bridge.so" "$APPDIR/usr/lib/"
   mv "$APPDIR/usr/bin/lib/"* "$APPDIR/usr/lib/"
   rmdir "$APPDIR/usr/bin/lib"
+  for f in "${cef_files[@]}"; do mv "$APPDIR/usr/bin/$f" "$APPDIR/usr/lib/"; done
   desktop_file hydra > "$APPDIR/usr/share/applications/hydra-neo.desktop"
   cp "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
 
@@ -305,9 +322,41 @@ if want appimage; then
     "libvulkan.so*" "libasound.so*" "libpulse*.so*" "libpipewire*.so*" "libva*.so*"
     "libvdpau.so*" "libOpenCL.so*" "libfontconfig.so*" "libfreetype.so*" "libexpat.so*"
     "libz.so*" "libstdc++.so*" "libgcc_s.so*"
+    "libnss3.so*" "libnssutil3.so*" "libsmime3.so*" "libssl3.so*" "libsoftokn3.so*"
+    "libfreebl3.so*" "libfreeblpriv3.so*" "libnssdbm3.so*" "libnssckbi.so*"
+    "libnspr4.so*" "libplc4.so*" "libplds4.so*"
   )
   args=()
   for pattern in "${EXCLUDES[@]}"; do args+=(--exclude-library "$pattern"); done
+  mkdir -p "$APPDIR/usr/lib/nss"
+  for lib in libnss3.so libnssutil3.so libsmime3.so libssl3.so libsoftokn3.so libfreebl3.so \
+    libfreeblpriv3.so libnssdbm3.so libnssckbi.so libnspr4.so libplc4.so libplds4.so; do
+    path=$(ldconfig -p | awk -v l="$lib" '$1 == l && /x86-64/ { print $NF; exit }')
+    if [ -z "$path" ]; then
+      echo "$lib not found: install libnss3 and libnspr4" >&2
+      exit 1
+    fi
+    cp -L "$path" "$APPDIR/usr/lib/nss/"
+  done
+  cat > "$WORK/AppRun" <<'APPRUN'
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+system_nss() {
+  for ldconfig in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
+    cache=$("$ldconfig" -p 2>/dev/null) && break
+  done
+  for lib in libnss3.so libnssutil3.so libsmime3.so libsoftokn3.so libnspr4.so libplc4.so libplds4.so; do
+    printf '%s\n' "$cache" | grep -qF "$lib (libc6,x86-64)" || return 1
+  done
+}
+if ! system_nss; then
+  LD_LIBRARY_PATH="$here/usr/lib/nss${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export LD_LIBRARY_PATH
+fi
+exec "$here/usr/bin/hydra" "$@"
+APPRUN
+  chmod 755 "$WORK/AppRun"
+  args+=(--custom-apprun "$WORK/AppRun")
 
   # no FUSE needed (containers, CI): AppImages extract themselves and run
   OUTPUT="$NAME-x86_64.AppImage"
