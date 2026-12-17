@@ -1,0 +1,54 @@
+.activity {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+
+    .widget-text__meta {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__area {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: flex-end;
+  }
+
+  &__heat {
+    display: grid;
+    grid-auto-flow: column;
+  }
+
+  &__cell {
+    display: block;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.045);
+
+    &--1 {
+      background: color-mix(in srgb, var(--pw-highlight) 22%, #1c1c1c);
+    }
+
+    &--2 {
+      background: color-mix(in srgb, var(--pw-highlight) 60%, #1c1c1c);
+    }
+
+    &--3 {
+      background: var(--pw-highlight);
+    }
+
+    &--future {
+      background: none;
+    }
+  }
+}
