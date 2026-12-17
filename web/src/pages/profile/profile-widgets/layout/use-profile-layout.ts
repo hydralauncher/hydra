@@ -100,6 +100,7 @@ export function useProfileLayout(
       }
       if (error instanceof LayoutForbiddenError) {
         showErrorToast(t("profile_layout_forbidden"));
+        dispatch({ type: "reset", snapshot: savedRef.current });
         onForbidden();
         return;
       }
