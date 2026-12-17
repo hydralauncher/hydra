@@ -2876,6 +2876,7 @@
     "widget_now_playing": "Jogando agora",
     "widget_now_last_played": "Jogado por último",
     "widget_now_total": "no total",
+    "widget_now_play": "Jogar {{title}}",
     "widget_now_last_played_ago": "Jogado pela última vez {{ago}}",
     "widget_playtime_name": "Tempo de jogo",
     "widget_playtime_desc": "Total de horas e jogos na biblioteca.",
