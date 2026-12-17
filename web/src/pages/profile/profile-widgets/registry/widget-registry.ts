@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { AchWidget } from "../widgets/ach-widget";
+import { normalizeAchSettings } from "../widgets/ach-settings-model";
+import { AchSettings } from "../settings/ach-settings";
 import { GenresWidget } from "../widgets/genres-widget";
 import { normalizeGenresSettings } from "../widgets/genres-settings-model";
 import { GenresSettings } from "../settings/genres-settings";
@@ -244,16 +247,28 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       Settings: PlaytimeSettings,
     }
   ),
-  spec("ach", "stats", [
-    [1, 1],
-    [2, 1],
-    [3, 1],
-    [4, 1],
-    [1, 2],
-    [1, 3],
-    [1, 4],
-    [2, 2],
-  ]),
+  spec(
+    "ach",
+    "stats",
+    [
+      [1, 1],
+      [2, 1],
+      [3, 1],
+      [4, 1],
+      [1, 2],
+      [1, 3],
+      [1, 4],
+      [2, 2],
+    ],
+    {
+      flush: true,
+      usesHighlight: true,
+      defaultSettings: { look: "list" },
+      normalizeSettings: normalizeAchSettings,
+      Component: AchWidget,
+      Settings: AchSettings,
+    }
+  ),
   spec(
     "activity",
     "stats",
