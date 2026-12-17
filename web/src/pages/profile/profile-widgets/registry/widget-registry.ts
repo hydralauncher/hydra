@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { CollWidget } from "../widgets/coll-widget";
+import { normalizeCollSettings } from "../widgets/coll-settings-model";
+import { CollSettings } from "../settings/coll-settings";
 import { NoteWidget } from "../widgets/note-widget";
 import { normalizeNoteSettings } from "../widgets/note-settings-model";
 import { NoteSettings } from "../settings/note-settings";
@@ -206,7 +209,14 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 1],
       [1, 2],
     ],
-    { singleton: false },
+    {
+      singleton: false,
+      flush: true,
+      defaultSettings: { look: "fan", showName: true },
+      normalizeSettings: normalizeCollSettings,
+      Component: CollWidget,
+      Settings: CollSettings,
+    },
   ),
   spec("level", "stats", [[1, 1]], {
     usesHighlight: true,
