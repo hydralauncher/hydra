@@ -40,6 +40,32 @@ const clamp = (value: number, min: number, max: number) =>
 
 const roundTenth = (value: number) => Math.round(value * 10) / 10;
 
+const CROP_FRAME_MAX_HEIGHT = 220;
+
+function trackPointer(
+  onMove: (event: PointerEvent) => void,
+  onEnd?: () => void
+) {
+  const move = (event: PointerEvent) => {
+    if (event.buttons === 0) {
+      end();
+      return;
+    }
+    onMove(event);
+  };
+  const end = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    window.removeEventListener("blur", end);
+    onEnd?.();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+  window.addEventListener("blur", end);
+}
+
 export function ShotsSettings({
   settings,
   size,
@@ -138,15 +164,11 @@ export function ShotsSettings({
       order = next;
       onChange({ screenshotIds: next });
     };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+    trackPointer(move, () => {
       setTimeout(() => {
         movedRef.current = false;
       }, 0);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    });
   };
 
   const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -175,12 +197,7 @@ export function ShotsSettings({
         ),
       });
     };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    trackPointer(move);
   };
 
   return (
@@ -279,7 +296,10 @@ export function ShotsSettings({
             </div>
             <div
               className="crop__f"
-              style={{ aspectRatio: frameRatio.toFixed(3) }}
+              style={{
+                aspectRatio: frameRatio.toFixed(3),
+                width: `min(100%, ${Math.round(CROP_FRAME_MAX_HEIGHT * frameRatio)}px)`,
+              }}
               title={t("widget_shots_crop_drag")}
               onPointerDown={startPan}
             >
