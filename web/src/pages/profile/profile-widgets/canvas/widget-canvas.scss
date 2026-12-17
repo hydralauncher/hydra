@@ -105,6 +105,11 @@
       border-color: rgba(255, 255, 255, 0.34);
     }
 
+    &:focus-visible {
+      outline: none;
+      border-color: var(--pw-highlight);
+    }
+
     .widget-label {
       visibility: hidden;
     }

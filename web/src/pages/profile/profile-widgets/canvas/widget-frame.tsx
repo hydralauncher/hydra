@@ -1,4 +1,8 @@
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import type { LayoutWidget } from "../layout/layout-document";
@@ -36,6 +40,13 @@ export function WidgetFrame({
   };
   const Component = spec.Component;
 
+  const handleKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    onSelect(widget);
+  };
+
   return (
     <article
       className={cn("widget-frame", {
@@ -49,6 +60,9 @@ export function WidgetFrame({
       data-wid={widget.id}
       onPointerDown={isEditing ? (e) => onPointerDown(e, widget) : undefined}
       onClick={isEditing ? () => onSelect(widget) : undefined}
+      onKeyDown={isEditing ? handleKeyDown : undefined}
+      tabIndex={isEditing ? 0 : undefined}
+      aria-label={isEditing ? t(`widget_${widget.type}_name`) : undefined}
     >
       <div className="widget-frame__content">
         <Component
