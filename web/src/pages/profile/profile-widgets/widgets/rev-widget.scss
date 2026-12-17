@@ -1,0 +1,155 @@
+@use "../../../../scss/globals.scss";
+
+.rev {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+
+  &--empty {
+    position: absolute;
+    inset: 0;
+  }
+
+  &__bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.3;
+  }
+
+  &__inner {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+  }
+
+  &--art &__inner {
+    background: linear-gradient(
+      180deg,
+      rgba(20, 20, 20, 0.35),
+      rgba(20, 20, 20, 0.92)
+    );
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__cover {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 6px;
+    object-fit: cover;
+    object-position: 50% 22%;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  &__title {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    b {
+      font-size: 16px;
+      line-height: 20px;
+      font-weight: 700;
+      color: globals.$muted-color;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__viewport {
+    position: relative;
+    flex: none;
+    margin-top: auto;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+
+    p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 22px;
+      color: globals.$body-color;
+      white-space: pre-line;
+    }
+
+    &--run {
+      justify-content: flex-start;
+      mask: linear-gradient(
+        180deg,
+        transparent 0,
+        #000 18px,
+        #000 calc(100% - 18px),
+        transparent 100%
+      );
+
+      p + p {
+        margin-top: 28px;
+      }
+    }
+  }
+
+  &__viewport--run &__track {
+    animation: rev-ticker var(--duration, 40s) linear infinite;
+    will-change: transform;
+  }
+
+  &:hover &__track {
+    animation-play-state: paused;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: globals.$subtle-color;
+    font-variant-numeric: tabular-nums;
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    svg {
+      fill: currentColor;
+    }
+  }
+}
+
+@keyframes rev-ticker {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(calc(-1 * var(--distance, 0px)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rev__viewport--run {
+    overflow-y: auto;
+  }
+
+  .rev__viewport--run .rev__track {
+    animation: none;
+  }
+}
