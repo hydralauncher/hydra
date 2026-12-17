@@ -2714,7 +2714,12 @@
     "souvenirs_visibility_updated_description": "Your souvenirs are now {{visibility}}.",
     "loading_souvenirs": "Loading souvenirs...",
     "shop": "Shop",
-    "no_reviews": "No reviews yet"
+    "no_reviews": "No reviews yet",
+    "overview": "Overview",
+    "store": "Store",
+    "customize_widgets": "Customize widgets",
+    "done_customizing": "Done",
+    "playing_label": "Playing"
   },
   "library": {
     "library": "Library",

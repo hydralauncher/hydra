@@ -133,6 +133,36 @@
     }
   }
 
+  &__tab-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(globals.$spacing-unit * 2);
+    width: 100%;
+    max-width: globals.$detail-page-max-width;
+    margin-inline: auto;
+    padding: 0 globals.$page-gutter;
+
+    .profile-content__tabs {
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-bottom: 0;
+    }
+
+    @include globals.phone {
+      flex-wrap: wrap;
+      padding: 0 calc(globals.$spacing-unit * 2);
+    }
+
+    &--actions-only {
+      justify-content: flex-end;
+    }
+  }
+
+  &__tabs--with-icons &__tab {
+    gap: calc(globals.$spacing-unit * 0.75);
+  }
+
   &__tab-wrapper {
     position: relative;
     flex-shrink: 0;
