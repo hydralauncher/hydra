@@ -2960,8 +2960,6 @@
     "widget_badges_name": "Badges",
     "widget_badges_desc": "Badges you earned on Hydra, in the order you choose.",
     "widget_badges_empty": "No badges yet.",
-    "widget_badges_count_one": "{{count}} badge",
-    "widget_badges_count_other": "{{count}} badges",
     "widget_badges_more_one": "{{count}} more badge: {{names}}",
     "widget_badges_more_other": "{{count}} more badges: {{names}}",
     "widget_activity_name": "Activity",

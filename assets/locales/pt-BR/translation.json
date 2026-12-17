@@ -2922,8 +2922,6 @@
     "widget_badges_name": "Insígnias",
     "widget_badges_desc": "Insígnias que você ganhou na Hydra, na ordem que escolher.",
     "widget_badges_empty": "Nenhuma insígnia ainda.",
-    "widget_badges_count_one": "{{count}} insígnia",
-    "widget_badges_count_other": "{{count}} insígnias",
     "widget_badges_more_one": "Mais {{count}} insígnia: {{names}}",
     "widget_badges_more_other": "Mais {{count}} insígnias: {{names}}",
     "widget_activity_name": "Atividade",
