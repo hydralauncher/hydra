@@ -13,6 +13,7 @@ import type { WidgetSettingsProps } from "../settings/settings-props";
 import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
+import { NowWidget } from "../widgets/now-widget";
 
 export type WidgetCategory = "profile" | "stats";
 
@@ -62,7 +63,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [3, 2],
       [4, 2],
     ],
-    { flush: true, infoKey: "widget_now_info" }
+    { flush: true, infoKey: "widget_now_info", Component: NowWidget }
   ),
   spec(
     "favgames",
