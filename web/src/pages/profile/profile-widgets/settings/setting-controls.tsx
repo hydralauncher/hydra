@@ -5,18 +5,25 @@ import "./setting-controls.scss";
 
 interface SettingFieldProps {
   label?: ReactNode;
+  count?: string;
   hint?: string;
   children?: ReactNode;
 }
 
 export function SettingField({
   label,
+  count,
   hint,
   children,
 }: Readonly<SettingFieldProps>) {
   return (
     <div className="widget-settings__field">
-      {label && <span className="widget-settings__label">{label}</span>}
+      {label && (
+        <span className="widget-settings__label">
+          {label}
+          {count && <em className="widget-settings__count">{count}</em>}
+        </span>
+      )}
       {hint && <p className="widget-settings__hint">{hint}</p>}
       {children}
     </div>

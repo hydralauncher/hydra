@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { ShotsWidget } from "../widgets/shots-widget";
+import { normalizeShotsSettings } from "../widgets/shots-settings-model";
+import { ShotsSettings } from "../settings/shots-settings";
 import { RevWidget } from "../widgets/rev-widget";
 import { normalizeRevSettings } from "../widgets/rev-settings-model";
 import { RevSettings } from "../settings/rev-settings";
@@ -111,7 +114,13 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [3, 3],
       [4, 3],
     ],
-    { singleton: false, flush: true }
+    {
+      singleton: false,
+      flush: true,
+      normalizeSettings: normalizeShotsSettings,
+      Component: ShotsWidget,
+      Settings: ShotsSettings,
+    }
   ),
   spec(
     "badges",
