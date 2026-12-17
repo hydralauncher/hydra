@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { CheckIcon, PlusIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { MAX_ROWS } from "../layout/layout-document";
+import type { HighlightStyle } from "../layout/layout-document";
 import { HighlightPopover } from "./highlight-popover";
 
 interface EditBarProps {
@@ -12,12 +13,14 @@ interface EditBarProps {
   usedRows: number;
   overlapCount: number;
   highlightColor: string;
+  highlightStyle: HighlightStyle;
   isLibraryOpen: boolean;
   isSaving: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onFix: () => void;
   onHighlight: (color: string) => void;
+  onHighlightStyle: (style: HighlightStyle) => void;
   onToggleLibrary: () => void;
   onDone: () => void;
 }
@@ -28,12 +31,14 @@ export function EditBar({
   usedRows,
   overlapCount,
   highlightColor,
+  highlightStyle,
   isLibraryOpen,
   isSaving,
   onUndo,
   onRedo,
   onFix,
   onHighlight,
+  onHighlightStyle,
   onToggleLibrary,
   onDone,
 }: Readonly<EditBarProps>) {
@@ -126,7 +131,12 @@ export function EditBar({
           {t("widgets_highlight")}
         </button>
         {isHighlightOpen && (
-          <HighlightPopover color={highlightColor} onChange={onHighlight} />
+          <HighlightPopover
+            color={highlightColor}
+            style={highlightStyle}
+            onChange={onHighlight}
+            onStyleChange={onHighlightStyle}
+          />
         )}
       </div>
       <span className="edit-bar__sep" />

@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { useProfileGamification } from "../../use-profile-gamification";
 import { useFormat } from "@renderer/hooks";
-import { useHighlight } from "./highlight-context";
-import { levelBar, mountLevelGradient } from "./level-gradient";
+import { useHighlight, useHighlightFlat } from "./highlight-context";
+import { levelBar, mountLevelGradient, needsInk } from "./level-gradient";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 
@@ -39,6 +39,7 @@ export function LevelWidget({ settings, isEditing }: Readonly<WidgetProps>) {
   const { formatNumber } = useFormat();
   const { level: progress } = useProfileGamification();
   const color = useHighlight();
+  const flat = useHighlightFlat();
   const label = t("widget_level_name");
 
   if (!progress) {
@@ -58,8 +59,17 @@ export function LevelWidget({ settings, isEditing }: Readonly<WidgetProps>) {
 
   return (
     <>
-      {gradient && <LevelGradient color={color} />}
-      <div className={cn("w__in lw", { "lw--grad": gradient })}>
+      {gradient && !flat && <LevelGradient color={color} />}
+      {gradient && flat && (
+        <span className="lw__gl" style={{ background: color }} aria-hidden />
+      )}
+      <div
+        className={cn("w__in lw", {
+          "lw--grad": gradient && !flat,
+          "lw--solid": gradient && flat,
+          "lw--ink": gradient && flat && needsInk(color),
+        })}
+      >
         <span className="lbl">{label}</span>
         <div className="lw__grp">
           <span className="big">{progress.level}</span>
@@ -74,7 +84,7 @@ export function LevelWidget({ settings, isEditing }: Readonly<WidgetProps>) {
               preserveAspectRatio="none"
               aria-hidden
             >
-              {levelBar(ratio, color).map((r) => (
+              {levelBar(ratio, color, flat).map((r) => (
                 <rect
                   key={`${r.x}-${r.y}-${r.w}`}
                   x={r.x}
