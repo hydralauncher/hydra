@@ -30,6 +30,11 @@
     }
   }
 
+  &__grip {
+    flex: none;
+    color: globals.$subtle-color;
+  }
+
   &__number {
     width: 16px;
     flex: none;

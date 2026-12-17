@@ -1,7 +1,27 @@
 import { bridge } from "@renderer/platform";
-import type { UserAchievement } from "@types";
+import type { SteamAchievement, UserAchievement } from "@types";
 
 const cache = new Map<string, Promise<UserAchievement[]>>();
+
+const withDefinitions = (
+  unlocked: UserAchievement[],
+  definitions: SteamAchievement[]
+) => {
+  const byName = new Map(
+    definitions.map((definition) => [definition.name, definition])
+  );
+  return unlocked.map((achievement) => {
+    const definition = byName.get(achievement.name);
+    if (!definition) return achievement;
+    return {
+      ...achievement,
+      icon: achievement.icon || definition.icon,
+      description: achievement.description || definition.description,
+      globalUnlockPercentage:
+        achievement.globalUnlockPercentage ?? definition.globalUnlockPercentage,
+    };
+  });
+};
 
 export function loadGameAchievements(
   userId: string,
@@ -16,12 +36,21 @@ export function loadGameAchievements(
       objectId: game.objectId,
       language,
     });
-    request = bridge.hydraApi
-      .get<UserAchievement[]>(
+    request = Promise.all([
+      bridge.hydraApi.get<UserAchievement[]>(
         `/users/${userId}/games/achievements?${params.toString()}`,
         { needsAuth: true }
+      ),
+      bridge.hydraApi
+        .get<SteamAchievement[]>(
+          `/games/${game.shop}/${game.objectId}/achievements?language=${language}`,
+          { needsAuth: false }
+        )
+        .catch(() => []),
+    ])
+      .then(([unlocked, definitions]) =>
+        withDefinitions(unlocked ?? [], definitions ?? [])
       )
-      .then((list) => list ?? [])
       .catch(() => {
         cache.delete(key);
         return [];
