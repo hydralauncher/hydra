@@ -1,0 +1,194 @@
+import type { ComponentType } from "react";
+import type { WidgetSize } from "../layout/grid-model";
+import {
+  buildDefaultLayout,
+  sanitizeLayout,
+  type LayoutDocument,
+  type WidgetSettings,
+  type WidgetShape,
+  type WidgetType,
+} from "../layout/layout-document";
+import type { WidgetProps } from "../widgets/widget-props";
+import type { WidgetSettingsProps } from "../settings/settings-props";
+
+export type WidgetCategory = "profile" | "stats";
+
+export interface WidgetSpec extends WidgetShape {
+  id: WidgetType;
+  category: WidgetCategory;
+  sizes: readonly WidgetSize[];
+  singleton: boolean;
+  flush: boolean;
+  usesHighlight: boolean;
+  defaultSettings: WidgetSettings;
+  Component?: ComponentType<WidgetProps>;
+  Settings?: ComponentType<WidgetSettingsProps>;
+  infoKey?: string;
+  useIsHidden?: () => boolean;
+}
+
+const keepSettings = (settings: WidgetSettings): WidgetSettings => settings;
+
+const spec = (
+  id: WidgetType,
+  category: WidgetCategory,
+  sizes: readonly WidgetSize[],
+  extra: Partial<WidgetSpec> = {}
+): WidgetSpec => ({
+  id,
+  category,
+  sizes,
+  singleton: true,
+  flush: false,
+  usesHighlight: false,
+  defaultSettings: {},
+  normalizeSettings: keepSettings,
+  ...extra,
+});
+
+export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
+  spec(
+    "now",
+    "profile",
+    [
+      [2, 1],
+      [1, 1],
+      [2, 2],
+      [3, 1],
+      [4, 1],
+      [3, 2],
+      [4, 2],
+    ],
+    { flush: true, infoKey: "widget_now_info" }
+  ),
+  spec("favgames", "profile", [
+    [2, 2],
+    [1, 2],
+    [3, 2],
+  ]),
+  spec(
+    "shots",
+    "profile",
+    [
+      [2, 2],
+      [1, 1],
+      [2, 1],
+      [3, 1],
+      [1, 2],
+      [3, 2],
+      [4, 2],
+      [1, 3],
+      [2, 3],
+      [3, 3],
+      [4, 3],
+    ],
+    { singleton: false, flush: true }
+  ),
+  spec("badges", "profile", [
+    [2, 1],
+    [1, 1],
+    [3, 1],
+    [4, 1],
+    [1, 2],
+    [2, 2],
+  ]),
+  spec("plat", "profile", [
+    [2, 2],
+    [1, 1],
+    [1, 2],
+    [1, 3],
+    [1, 4],
+    [2, 1],
+    [2, 3],
+    [2, 4],
+  ]),
+  spec(
+    "rev",
+    "profile",
+    [
+      [2, 1],
+      [1, 1],
+      [2, 2],
+      [1, 2],
+      [3, 2],
+      [3, 3],
+    ],
+    { singleton: false, flush: true }
+  ),
+  spec(
+    "note",
+    "profile",
+    [
+      [2, 1],
+      [1, 1],
+      [1, 2],
+      [2, 2],
+      [3, 1],
+      [4, 1],
+    ],
+    { singleton: false }
+  ),
+  spec(
+    "coll",
+    "profile",
+    [
+      [2, 1],
+      [1, 2],
+    ],
+    { singleton: false }
+  ),
+  spec("level", "stats", [[1, 1]], { usesHighlight: true }),
+  spec(
+    "playtime",
+    "stats",
+    [
+      [1, 1],
+      [2, 1],
+      [2, 2],
+    ],
+    { usesHighlight: true, infoKey: "widget_playtime_info" }
+  ),
+  spec("ach", "stats", [
+    [1, 1],
+    [2, 1],
+    [3, 1],
+    [4, 1],
+    [1, 2],
+    [1, 3],
+    [1, 4],
+    [2, 2],
+  ]),
+  spec(
+    "activity",
+    "stats",
+    [
+      [2, 1],
+      [4, 1],
+    ],
+    { usesHighlight: true, infoKey: "widget_activity_info" }
+  ),
+  spec("friends", "stats", [[1, 1]], { infoKey: "widget_friends_info" }),
+  spec("streak", "stats", [[1, 1]]),
+  spec(
+    "genres",
+    "stats",
+    [
+      [1, 2],
+      [1, 1],
+      [2, 1],
+      [2, 2],
+    ],
+    { usesHighlight: true }
+  ),
+];
+
+const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
+
+export const widgetSpec = (type: WidgetType): WidgetSpec =>
+  BY_ID.get(type) as WidgetSpec;
+
+export const parseLayout = (input: unknown): LayoutDocument | null =>
+  sanitizeLayout(input, widgetSpec);
+
+export const defaultLayout = (): LayoutDocument =>
+  buildDefaultLayout(widgetSpec);
