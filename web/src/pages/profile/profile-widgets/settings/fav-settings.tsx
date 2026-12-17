@@ -14,6 +14,7 @@ const PICKER_LIMIT = 30;
 
 export function FavSettings({
   settings,
+  size,
   onChange,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
@@ -116,17 +117,19 @@ export function FavSettings({
         />
       </SettingField>
 
-      <SettingField label={t("widget_setting_art")}>
-        <Segmented
-          label={t("widget_setting_art")}
-          value={config.art}
-          onChange={(value) => onChange({ art: value })}
-          options={[
-            { value: "default", label: t("widget_art_default") },
-            { value: "hero", label: t("widget_art_hero") },
-          ]}
-        />
-      </SettingField>
+      {size.w < size.h && (
+        <SettingField label={t("widget_setting_art")}>
+          <Segmented
+            label={t("widget_setting_art")}
+            value={config.art}
+            onChange={(value) => onChange({ art: value })}
+            options={[
+              { value: "default", label: t("widget_art_default") },
+              { value: "hero", label: t("widget_art_hero") },
+            ]}
+          />
+        </SettingField>
+      )}
 
       <div className="setting-row">
         <span className="setting-field__label">
