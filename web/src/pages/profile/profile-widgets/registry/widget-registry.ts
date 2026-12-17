@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { GenresWidget } from "../widgets/genres-widget";
+import { normalizeGenresSettings } from "../widgets/genres-settings-model";
+import { GenresSettings } from "../settings/genres-settings";
 import { CollWidget } from "../widgets/coll-widget";
 import { normalizeCollSettings } from "../widgets/coll-settings-model";
 import { CollSettings } from "../settings/coll-settings";
@@ -281,7 +284,13 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 1],
       [2, 2],
     ],
-    { usesHighlight: true }
+    {
+      usesHighlight: true,
+      defaultSettings: { look: "strip" },
+      normalizeSettings: normalizeGenresSettings,
+      Component: GenresWidget,
+      Settings: GenresSettings,
+    }
   ),
 ];
 

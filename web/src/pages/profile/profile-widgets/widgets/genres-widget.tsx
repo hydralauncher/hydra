@@ -1,0 +1,165 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import cn from "classnames";
+import { formatNumber } from "@renderer/helpers";
+import { GenresRing } from "./genres-ring";
+import {
+  fitGenreRows,
+  genreTone,
+  readGenresLook,
+} from "./genres-settings-model";
+import { useTopGenres, type TopGenre } from "./use-top-genres";
+import { WidgetEmpty } from "./widget-empty";
+import type { WidgetProps } from "./widget-props";
+import "./widget-text.scss";
+import "./genres-widget.scss";
+
+export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
+  const { t } = useTranslation("user_profile");
+  const genres = useTopGenres();
+  const [hovered, setHovered] = useState(-1);
+  const look = readGenresLook(settings);
+  const label = t("widget_genres_name");
+
+  if (genres === null) return null;
+  if (genres.items.length === 0) {
+    return <WidgetEmpty label={label} text={t("widget_genres_empty")} />;
+  }
+
+  const { items } = genres;
+  const name = (genre: TopGenre) =>
+    genre.isOther ? t("widget_genres_other") : genre.genre;
+  const value = (genre: TopGenre) =>
+    t("widget_genres_games", { count: genre.gamesCount });
+  const describe = (genre: TopGenre) => `${name(genre)}, ${value(genre)}`;
+  const total = items.reduce((sum, genre) => sum + genre.gamesCount, 0);
+  const shares = items.map((genre) => (genre.gamesCount / total) * 100);
+  const maxShare = Math.max(...shares);
+  const isHalf = look === "radial" && size.w === 1 && size.h === 1;
+  const rowCount = fitGenreRows(look, size, items.length);
+  const rows = items.slice(0, rowCount);
+  const more = look === "radial" ? 0 : items.length - rowCount;
+  const focus = items[hovered > -1 ? hovered : 0];
+  const state = (index: number) => ({
+    "genres__item--on": hovered === index,
+    "genres__item--dim": hovered > -1 && hovered !== index,
+  });
+
+  const legend = rows.length > 0 && (
+    <div className="genres__rows">
+      {rows.map((genre, index) => (
+        <div
+          key={genre.genre}
+          className={cn("genres__row genres__item", state(index))}
+          onPointerEnter={() => setHovered(index)}
+          onPointerLeave={() => setHovered(-1)}
+        >
+          <i style={{ background: genreTone(index) }} />
+          <span>{name(genre)}</span>
+          <b>{value(genre)}</b>
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div
+      className={cn(
+        "genres",
+        `genres--${look}`,
+        `genres--${size.w}x${size.h}`,
+        {
+          "genres--half": isHalf,
+        }
+      )}
+    >
+      <span className="widget-text__label">{label}</span>
+
+      {look === "strip" && (
+        <>
+          <div className="genres__head">
+            <span className="genres__big">
+              {formatNumber(genres.totalGames)}
+              <i>
+                {" "}
+                {t("widget_genres_games_unit", { count: genres.totalGames })}
+              </i>
+            </span>
+            <span className="genres__side">
+              {t("widget_genres_count", { count: items.length })}
+            </span>
+          </div>
+          <div className="genres__strip">
+            {items.map((genre, index) => (
+              <i
+                key={genre.genre}
+                className={cn("genres__piece genres__item", state(index))}
+                style={{
+                  flexGrow: shares[index],
+                  background: genreTone(index),
+                }}
+                title={describe(genre)}
+                aria-label={describe(genre)}
+                onPointerEnter={() => setHovered(index)}
+                onPointerLeave={() => setHovered(-1)}
+              />
+            ))}
+          </div>
+          {legend}
+        </>
+      )}
+
+      {look === "bars" && (
+        <div className="genres__bars">
+          {rows.map((genre, index) => (
+            <div
+              key={genre.genre}
+              className={cn("genres__bar genres__item", state(index))}
+              onPointerEnter={() => setHovered(index)}
+              onPointerLeave={() => setHovered(-1)}
+            >
+              <div className="genres__bar-text">
+                <span>{name(genre)}</span>
+                <b>{value(genre)}</b>
+              </div>
+              <div className="genres__bar-track">
+                <i
+                  style={{
+                    width: `${((shares[index] / maxShare) * 100).toFixed(1)}%`,
+                    background: genreTone(index),
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {look === "radial" && (
+        <div className="genres__radial">
+          <div className="genres__ring">
+            <GenresRing
+              genres={items}
+              shares={shares}
+              isHalf={isHalf}
+              hovered={hovered}
+              onHover={setHovered}
+              label={describe}
+            />
+            <div className="genres__center">
+              <b>{formatNumber(focus.gamesCount)}</b>
+              <span>{name(focus)}</span>
+            </div>
+          </div>
+          {legend}
+        </div>
+      )}
+
+      {more > 0 && (
+        <span className="genres__more">
+          {t("widget_genres_more", { count: more })}
+        </span>
+      )}
+    </div>
+  );
+}
