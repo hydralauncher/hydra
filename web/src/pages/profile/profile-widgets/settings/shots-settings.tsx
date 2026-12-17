@@ -11,8 +11,8 @@ export function ShotsSettings({
   onChange,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
-  const { items, isLoading } = useUserScreenshots();
   const ids = readScreenshotIds(settings);
+  const { items, isLoading } = useUserScreenshots(ids);
 
   const toggle = (id: string) => {
     if (ids.includes(id)) {

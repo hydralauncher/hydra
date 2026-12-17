@@ -59,11 +59,7 @@ export function useProfileLayout(userId: string, isEditing: boolean) {
     };
   }, [userId]);
 
-  const wasEditing = useRef(isEditing);
-  useEffect(() => {
-    const finished = wasEditing.current && !isEditing;
-    wasEditing.current = isEditing;
-    if (!finished) return;
+  const persist = useCallback(() => {
     const current = stateRef.current;
     const saved = savedRef.current;
     if (
@@ -77,10 +73,12 @@ export function useProfileLayout(userId: string, isEditing: boolean) {
       columns: 4,
       widgets: [...current.widgets],
     };
+    const previous = saved;
     const snapshot: LayoutSnapshot = {
       widgets: current.widgets,
       highlightColor: current.highlightColor,
     };
+    savedRef.current = snapshot;
     layoutStore
       .save(userId, {
         baseVersion: versionRef.current,
@@ -89,10 +87,21 @@ export function useProfileLayout(userId: string, isEditing: boolean) {
       })
       .then((result) => {
         versionRef.current = result.version;
-        savedRef.current = snapshot;
       })
-      .catch((error) => logger.error(error));
-  }, [isEditing, userId]);
+      .catch((error) => {
+        savedRef.current = previous;
+        logger.error(error);
+      });
+  }, [userId]);
+
+  const wasEditing = useRef(isEditing);
+  useEffect(() => {
+    const finished = wasEditing.current && !isEditing;
+    wasEditing.current = isEditing;
+    if (finished) persist();
+  }, [isEditing, persist]);
+
+  useEffect(() => persist, [persist]);
 
   const commitWidgets = useCallback(
     (widgets: readonly LayoutWidget[]) =>
