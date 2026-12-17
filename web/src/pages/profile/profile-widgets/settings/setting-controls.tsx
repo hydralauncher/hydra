@@ -1,23 +1,36 @@
 import type { ReactNode } from "react";
+import { CheckIcon } from "@primer/octicons-react";
 import cn from "classnames";
 
 interface SettingFieldProps {
-  label: string;
-  children: ReactNode;
+  label?: ReactNode;
+  hint?: string;
+  children?: ReactNode;
 }
 
-export function SettingField({ label, children }: Readonly<SettingFieldProps>) {
+export function SettingField({
+  label,
+  hint,
+  children,
+}: Readonly<SettingFieldProps>) {
   return (
-    <div className="setting-field">
-      <span className="setting-field__label">{label}</span>
+    <div className="fl">
+      {label && <span>{label}</span>}
+      {hint && <p className="phint">{hint}</p>}
       {children}
     </div>
   );
 }
 
-interface SegmentedProps<T extends string> {
+interface Option<T extends string> {
   value: T;
-  options: readonly { value: T; label: string }[];
+  label: string;
+  sub?: string;
+}
+
+interface ChoiceProps<T extends string> {
+  value: T;
+  options: readonly Option<T>[];
   onChange: (value: T) => void;
   label: string;
 }
@@ -27,18 +40,16 @@ export function Segmented<T extends string>({
   options,
   onChange,
   label,
-}: Readonly<SegmentedProps<T>>) {
+}: Readonly<ChoiceProps<T>>) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <div className="seg" role="radiogroup" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           role="radio"
           aria-checked={option.value === value}
-          className={cn("segmented__option", {
-            "segmented__option--active": option.value === value,
-          })}
+          className={option.value === value ? "on" : ""}
           onClick={() => onChange(option.value)}
         >
           {option.label}
@@ -48,23 +59,57 @@ export function Segmented<T extends string>({
   );
 }
 
-interface ToggleProps {
+export function RadioList<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: Readonly<ChoiceProps<T>>) {
+  return (
+    <div className="rl" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          className={cn("ri", { "ri--on": option.value === value })}
+          onClick={() => onChange(option.value)}
+        >
+          <span className="ri__r" aria-hidden="true" />
+          <span className="ri__t">
+            <b>{option.label}</b>
+            {option.sub && <span>{option.sub}</span>}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface CheckRowProps {
   checked: boolean;
   label: string;
   onChange: (checked: boolean) => void;
 }
 
-export function Toggle({ checked, label, onChange }: Readonly<ToggleProps>) {
+export function CheckRow({
+  checked,
+  label,
+  onChange,
+}: Readonly<CheckRowProps>) {
   return (
     <button
       type="button"
-      role="switch"
+      className="ckr"
+      role="checkbox"
       aria-checked={checked}
-      aria-label={label}
-      className={cn("toggle", { "toggle--on": checked })}
       onClick={() => onChange(!checked)}
     >
-      <span className="toggle__knob" />
+      <span className={cn("cbx", { "cbx-on": checked })}>
+        <CheckIcon size={12} className="ic" />
+      </span>
+      {label}
     </button>
   );
 }
