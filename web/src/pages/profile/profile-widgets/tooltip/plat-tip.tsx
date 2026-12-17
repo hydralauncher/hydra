@@ -107,6 +107,8 @@ function ShelfRow({ userId, game }: Readonly<PlatTipProps>) {
   );
 }
 
+const MAX_SHELF_ROWS = 8;
+
 interface ShelfTipProps {
   userId: string;
   games: UserGame[];
@@ -120,7 +122,7 @@ export function ShelfTip({ userId, games }: Readonly<ShelfTipProps>) {
         {t("widget_tip_more_complete", { count: games.length })}
       </b>
       <div className="cursor-tip__shelf">
-        {games.map((game) => (
+        {games.slice(0, MAX_SHELF_ROWS).map((game) => (
           <ShelfRow
             key={`${game.shop}:${game.objectId}`}
             userId={userId}
