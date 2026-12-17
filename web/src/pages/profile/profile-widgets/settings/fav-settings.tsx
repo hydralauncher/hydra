@@ -45,12 +45,12 @@ export function FavSettings({
   }, [games, query]);
 
   const tall = size.w < size.h;
-  const arts = current
-    ? [
-        { value: "default" as const, img: gameCover(current) },
-        { value: "hero" as const, img: gameHero(current) },
-      ]
-    : [];
+  const useCover = tall || config.style === "blur";
+  const artImage = current
+    ? useCover
+      ? gameCover(current)
+      : gameHero(current)
+    : null;
 
   return (
     <>
@@ -61,6 +61,7 @@ export function FavSettings({
           onChange={(value) => onChange({ style: value })}
           options={[
             { value: "art", label: t("widget_style_art") },
+            { value: "blur", label: t("widget_style_blur") },
             { value: "card", label: t("widget_style_card") },
           ]}
         />
@@ -83,33 +84,32 @@ export function FavSettings({
         />
       </SettingField>
 
-      {tall && arts.length > 0 && (
+      {current && (
         <SettingField
-          label={t("widget_setting_cover")}
-          hint={t("widget_setting_cover_hint")}
+          label={t(useCover ? "widget_setting_cover" : "widget_setting_hero")}
+          hint={t(
+            useCover ? "widget_setting_cover_hint" : "widget_setting_hero_hint"
+          )}
         >
-          <div className="optg optg--cov" role="radiogroup">
-            {arts.map(({ value, img }) => {
-              const on = config.art === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  className={cn("opt", { "opt-on": on })}
-                  onClick={() => onChange({ art: value })}
-                >
-                  <span className="opt__img">
-                    {img && <img src={img} alt="" />}
-                  </span>
-                  <span className="opt__t">{t(`widget_art_${value}`)}</span>
-                  <span className="opt__ck">
-                    <CheckIcon size={12} className="ic" />
-                  </span>
-                </button>
-              );
-            })}
+          <div
+            className={cn("optg", useCover ? "optg--cov" : "optg--wide")}
+            role="radiogroup"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked
+              className="opt opt-on"
+              onClick={() => onChange({ art: "default" })}
+            >
+              <span className="opt__img">
+                {artImage && <img src={artImage} alt="" />}
+              </span>
+              <span className="opt__t">{t("widget_art_default")}</span>
+              <span className="opt__ck">
+                <CheckIcon size={12} className="ic" />
+              </span>
+            </button>
           </div>
         </SettingField>
       )}
