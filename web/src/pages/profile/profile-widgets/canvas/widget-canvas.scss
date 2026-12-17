@@ -1,0 +1,178 @@
+@use "../../../../scss/globals.scss";
+
+.widget-canvas {
+  --pw-highlight: #8b5cf6;
+  position: relative;
+  width: 100%;
+
+  &__grid {
+    position: relative;
+    display: grid;
+    width: 100%;
+    padding-bottom: 8px;
+  }
+
+  &--editing &__grid {
+    padding-bottom: 120px;
+  }
+
+  &__cells {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    pointer-events: none;
+    padding-bottom: inherit;
+  }
+
+  &__cell {
+    border-radius: 14px;
+    background-image: radial-gradient(
+      circle,
+      rgba(255, 255, 255, 0.5) 1px,
+      transparent 1.5px
+    );
+    background-size: 14px 14px;
+    background-position: center;
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+    opacity: 0.7;
+  }
+
+  &__ghost {
+    z-index: 1;
+    border-radius: 16px;
+    border: 2px dashed var(--pw-highlight);
+    background: color-mix(in srgb, var(--pw-highlight) 14%, transparent);
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 10px 12px;
+    pointer-events: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: globals.$muted-color;
+
+    &--invalid {
+      border-color: globals.$error-color;
+      background: rgba(225, 29, 72, 0.14);
+    }
+  }
+
+  &__chip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1300;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--pw-highlight, #8b5cf6);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  }
+
+  &--dragging {
+    user-select: none;
+    cursor: grabbing;
+  }
+}
+
+.widget-frame {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid globals.$border-color;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &__content {
+    position: absolute;
+    inset: 0;
+  }
+
+  &--editing {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    border-color: rgba(255, 255, 255, 0.18);
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.34);
+    }
+  }
+
+  &--selected {
+    border-color: var(--pw-highlight);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--pw-highlight) 40%, transparent);
+  }
+
+  &--dragging {
+    z-index: 5;
+    opacity: 0.92;
+    cursor: grabbing;
+    transform: translate(var(--dx, 0), var(--dy, 0));
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    transition: none;
+  }
+
+  &--resizing {
+    z-index: 5;
+    align-self: start;
+    justify-self: start;
+    width: var(--rw);
+    height: var(--rh);
+    transition: none;
+  }
+
+  &__tag {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 3;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(13, 13, 13, 0.75);
+    backdrop-filter: blur(6px);
+    font-size: 11px;
+    font-weight: 600;
+    color: globals.$muted-color;
+    pointer-events: none;
+  }
+
+  &__handle {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    z-index: 3;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background:
+      linear-gradient(
+        135deg,
+        transparent 50%,
+        rgba(255, 255, 255, 0.75) 50%,
+        rgba(255, 255, 255, 0.75) 58%,
+        transparent 58%,
+        transparent 72%,
+        rgba(255, 255, 255, 0.75) 72%,
+        rgba(255, 255, 255, 0.75) 80%,
+        transparent 80%
+      ),
+      rgba(13, 13, 13, 0.6);
+    cursor: nwse-resize;
+    touch-action: none;
+  }
+}
+
+.widget-canvas--narrow .widget-frame {
+  min-height: 0;
+}
