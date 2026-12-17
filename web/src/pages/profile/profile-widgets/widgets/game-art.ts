@@ -27,13 +27,22 @@ export const gameCardArt = (game: UserGame, art: ArtMode = "default") => {
 export const gameLogo = (game: UserGame) =>
   game.customLogoImageUrl?.trim() || game.logoImageUrl?.trim() || null;
 
-export const gameCover = (game: UserGame) => gameCardArt(game, "default");
+const firstImage = (sources: readonly (string | null | undefined)[]) =>
+  sources.find((source) => Boolean(source?.trim())) ?? null;
 
-export const gameHero = (game: UserGame) =>
-  [
-    game.customLibraryHeroImageUrl,
-    game.libraryHeroImageUrl,
+export const gameCover = (game: UserGame) =>
+  firstImage([
     game.coverImageUrl,
     game.customLibraryImageUrl,
     game.libraryImageUrl,
-  ].find((source) => Boolean(source?.trim())) ?? null;
+    game.libraryHeroImageUrl,
+  ]);
+
+export const gameHero = (game: UserGame) =>
+  firstImage([
+    game.customLibraryHeroImageUrl,
+    game.libraryHeroImageUrl,
+    game.customLibraryImageUrl,
+    game.libraryImageUrl,
+    game.coverImageUrl,
+  ]);
