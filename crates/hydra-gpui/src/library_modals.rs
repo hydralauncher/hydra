@@ -311,7 +311,11 @@ impl LibraryModals {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "add-custom-game",
-            move || scan::add_custom_game(&db, &title, &path).map_err(|e| e.to_string()),
+            move || {
+                let added = scan::add_custom_game(&db, &title, &path).map_err(|e| e.to_string())?;
+                crate::services::custom_icons::assign(&db, &format!("custom:{}", added.0));
+                Ok::<_, String>(added)
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |m, cx| {
                     m.custom_adding = false;

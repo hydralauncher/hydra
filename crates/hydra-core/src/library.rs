@@ -410,6 +410,7 @@ pub fn load_library(
         ] {
             row.set_opt(field, game.get(field).cloned());
         }
+        settle_local_art(&mut row, &shop);
         library.push(row);
     }
     Ok(library)
@@ -498,6 +499,43 @@ fn cached_platform(db: &Db, game_key: &str) -> Option<String> {
                 .filter(|p| !p.is_empty())
                 .map(str::to_string)
         })
+}
+
+const LOCAL_ART_FIELDS: [&str; 9] = [
+    "customIconUrl",
+    "customLogoImageUrl",
+    "customHeroImageUrl",
+    "customCoverImageUrl",
+    "iconUrl",
+    "logoImageUrl",
+    "libraryHeroImageUrl",
+    "libraryImageUrl",
+    "coverImageUrl",
+];
+
+fn settle_local_art(row: &mut LibraryGame, shop: &str) {
+    for field in LOCAL_ART_FIELDS {
+        let missing = row
+            .str(field)
+            .and_then(|url| url.strip_prefix("local:"))
+            .is_some_and(|path| !Path::new(path).exists());
+        if missing {
+            row.set(field, Value::Null);
+        }
+    }
+    if shop == "custom"
+        && let Some(icon) = row.str("customIconUrl").map(str::to_string)
+    {
+        let cover_selected = row
+            .get("selectedArtworkTypes")
+            .and_then(Value::as_array)
+            .is_some_and(|types| types.iter().any(|t| t.as_str() == Some("grid")));
+        if row.str("customCoverImageUrl").is_none() && !cover_selected {
+            row.set("coverImageUrl", Value::String(icon.clone()));
+        }
+        row.set("iconUrl", Value::String(icon.clone()));
+        row.set("libraryImageUrl", Value::String(icon));
+    }
 }
 
 fn truthy_value(value: &Value) -> bool {

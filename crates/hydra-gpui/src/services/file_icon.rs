@@ -13,6 +13,8 @@ use std::sync::Mutex;
 use image::RgbaImage;
 
 const ICON_SIZE: u32 = 32;
+#[cfg(windows)]
+const EXECUTABLE_ICON_SIZE: i32 = 256;
 const MAX_CACHED_ICONS: usize = 200;
 
 /// (path:mtime, icon), oldest first.
@@ -40,6 +42,49 @@ pub fn file_icon(path: &Path) -> Option<RgbaImage> {
     }
     cache.push((key, icon.clone()));
     Some(icon)
+}
+
+pub fn executable_icon(path: &Path) -> Option<RgbaImage> {
+    if !path.is_absolute() {
+        return None;
+    }
+    extract_large(path).or_else(|| load(path))
+}
+
+#[cfg(not(windows))]
+fn extract_large(_path: &Path) -> Option<RgbaImage> {
+    None
+}
+
+#[cfg(windows)]
+fn extract_large(path: &Path) -> Option<RgbaImage> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON, PrivateExtractIconsW};
+
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut icon: HICON = std::ptr::null_mut();
+    unsafe {
+        let found = PrivateExtractIconsW(
+            wide.as_ptr(),
+            0,
+            EXECUTABLE_ICON_SIZE,
+            EXECUTABLE_ICON_SIZE,
+            &mut icon,
+            std::ptr::null_mut(),
+            1,
+            0,
+        );
+        if found == 0 || found == u32::MAX || icon.is_null() {
+            return None;
+        }
+        let rgba = icon_rgba(icon);
+        DestroyIcon(icon);
+        rgba
+    }
 }
 
 fn load(path: &Path) -> Option<RgbaImage> {
