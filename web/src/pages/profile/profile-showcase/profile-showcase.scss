@@ -6,7 +6,7 @@ $profile-showcase-bio-max-width: 560px;
 $profile-overview-min-height: 480px;
 $profile-showcase-inline-padding: max(
   globals.$page-gutter,
-  calc((100% - globals.$detail-page-max-width) / 2 + globals.$page-gutter)
+  calc((100% - globals.$profile-page-max-width) / 2 + globals.$page-gutter)
 );
 
 .profile-showcase-hero {

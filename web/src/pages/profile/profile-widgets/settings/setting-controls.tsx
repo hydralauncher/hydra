@@ -1,0 +1,104 @@
+import type { ReactNode } from "react";
+import { CheckIcon } from "@primer/octicons-react";
+import cn from "classnames";
+import "./setting-controls.scss";
+
+interface SettingFieldProps {
+  label?: ReactNode;
+  hint?: string;
+  children?: ReactNode;
+}
+
+export function SettingField({
+  label,
+  hint,
+  children,
+}: Readonly<SettingFieldProps>) {
+  return (
+    <div className="widget-settings__field">
+      {label && <span className="widget-settings__label">{label}</span>}
+      {hint && <p className="widget-settings__hint">{hint}</p>}
+      {children}
+    </div>
+  );
+}
+
+interface SegmentOption<T extends string> {
+  value: T;
+  label: string;
+  glyph?: string;
+  isDisabled?: boolean;
+  title?: string;
+}
+
+interface SegmentedProps<T extends string> {
+  label: string;
+  value: T;
+  options: readonly SegmentOption<T>[];
+  onChange: (value: T) => void;
+}
+
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: Readonly<SegmentedProps<T>>) {
+  return (
+    <div className="setting-segmented" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          aria-disabled={option.isDisabled}
+          title={option.title}
+          className={cn({
+            "setting-segmented--on": option.value === value,
+            "setting-segmented--disabled": option.isDisabled,
+          })}
+          onClick={() => {
+            if (!option.isDisabled) onChange(option.value);
+          }}
+        >
+          {option.glyph && (
+            <i className={cn("setting-glyph", option.glyph)} aria-hidden />
+          )}
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface CheckRowProps {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+export function CheckRow({
+  label,
+  checked,
+  onChange,
+}: Readonly<CheckRowProps>) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      className="setting-check"
+      onClick={() => onChange(!checked)}
+    >
+      <span
+        className={cn("setting-check__box", {
+          "setting-check__box--on": checked,
+        })}
+      >
+        <CheckIcon size={12} />
+      </span>
+      {label}
+    </button>
+  );
+}
