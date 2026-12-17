@@ -347,6 +347,15 @@
     color: globals.$muted-color;
   }
 
+  &__count {
+    margin-left: 6px;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    font-style: normal;
+    font-weight: 500;
+    color: globals.$subtle-color;
+  }
+
   &__hint {
     font-size: globals.$hint-font-size;
     line-height: 18px;
