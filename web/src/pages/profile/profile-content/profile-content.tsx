@@ -486,6 +486,7 @@ export function ProfileContent() {
     }
   }, [
     isScreenshotsEnabled,
+    isProfileLayoutEnabled,
     requestedScreenshot,
     requestedTab,
     userProfile?.id,
