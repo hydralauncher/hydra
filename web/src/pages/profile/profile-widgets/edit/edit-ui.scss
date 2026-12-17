@@ -3,120 +3,179 @@
 $panel-bg: rgba(24, 24, 24, 0.96);
 $panel-border: rgba(255, 255, 255, 0.12);
 
+$bar-white: #f0f1f7;
+
 .edit-bar {
   position: fixed;
   left: 50%;
   bottom: 24px;
-  z-index: 1200;
   transform: translateX(-50%);
+  z-index: 1200;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 16px;
-  background: $panel-bg;
-  border: 1px solid $panel-border;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
-  max-width: calc(100vw - 24px);
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+  font-family: "Noto Sans", sans-serif;
 
-  &__group {
-    position: relative;
-    display: flex;
-    gap: 2px;
-  }
-
-  &__icon,
-  &__button {
+  &__btn {
+    min-height: 36px;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: transparent;
+    color: $bar-white;
+    font:
+      400 14px "Noto Sans",
+      sans-serif;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: globals.$body-color;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s ease;
-
-    &:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.08);
-    }
-
-    &:disabled {
-      opacity: 0.35;
-      cursor: default;
-    }
-  }
-
-  &__icon {
-    width: 34px;
-    height: 34px;
     justify-content: center;
-
-    &--redo svg {
-      transform: scaleX(-1);
-    }
-  }
-
-  &__button {
-    height: 34px;
-    padding: 0 12px;
+    gap: 8px;
+    cursor: pointer;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease,
+      border-color 0.2s ease;
     white-space: nowrap;
 
-    &--active {
-      background: rgba(255, 255, 255, 0.12);
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    &[aria-disabled="true"] {
+      opacity: 0.4;
+      cursor: default;
+
+      &:hover {
+        background: transparent;
+      }
+    }
+
+    &--icon {
+      width: 36px;
+      min-width: 36px;
+      padding: 0;
+    }
+
+    &--on {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(240, 241, 247, 0.35);
     }
 
     &--primary {
-      background: var(--pw-highlight, #8b5cf6);
-      color: #fff;
+      background: $bar-white;
+      border-color: transparent;
+      color: #0d0d0d;
 
-      &:hover:not(:disabled) {
-        background: var(--pw-highlight, #8b5cf6);
-        filter: brightness(1.12);
+      &:hover,
+      &[aria-disabled="true"]:hover {
+        background: #dadbe1;
+        color: #0d0d0d;
       }
     }
   }
 
-  &__dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.4);
+  &__ics {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+
+  &__sep {
+    width: 1px;
+    height: 24px;
+    background: rgba(255, 255, 255, 0.1);
+    flex: none;
   }
 
   &__meter {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 0 10px;
-    border-inline: 1px solid globals.$border-color;
-    min-width: 118px;
-  }
-
-  &__rows {
-    font-size: 12px;
-    font-weight: 700;
-    color: globals.$muted-color;
-
-    &--full {
-      color: globals.$warning-color;
-    }
-  }
-
-  &__status {
-    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: 11px;
-    color: globals.$brand-teal;
+    gap: 8px;
+    padding: 0 10px;
+    font:
+      500 13px "Noto Sans",
+      sans-serif;
+    color: #b6b8c0;
+  }
 
-    &--bad {
-      color: globals.$error-color;
+  &__meter-track {
+    width: 64px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
+
+  &__meter-fill {
+    height: 100%;
+    background: $bar-white;
+  }
+
+  &__conflict {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 4px 0 10px;
+    border-radius: 8px;
+    background: rgba(229, 72, 77, 0.14);
+    color: #ff8589;
+    font:
+      600 13px "Noto Sans",
+      sans-serif;
+
+    button {
+      height: 28px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 6px;
+      background: #e5484d;
+      color: #fff;
+      font:
+        600 12px "Noto Sans",
+        sans-serif;
+      cursor: pointer;
+
+      &:hover {
+        background: #d13b40;
+      }
     }
+  }
+
+  &__ok {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    font:
+      500 13px "Noto Sans",
+      sans-serif;
+    color: #8e919b;
+  }
+
+  &__hl {
+    position: relative;
+    display: flex;
+  }
+
+  &__dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
   }
 
   @include globals.phone {
@@ -124,80 +183,152 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 }
 
+@keyframes highlight-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+}
+
 .highlight-popover {
   position: absolute;
-  bottom: calc(100% + 18px);
   left: 50%;
+  bottom: calc(100% + 14px);
   transform: translateX(-50%);
-  width: 232px;
+  width: 264px;
+  box-sizing: border-box;
   padding: 14px;
-  border-radius: 14px;
-  background: $panel-bg;
-  border: 1px solid $panel-border;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  border-radius: 12px;
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
   gap: 12px;
+  white-space: normal;
+  animation: highlight-in 0.16s ease-out;
 
-  &__title {
-    font-size: 12px;
-    font-weight: 700;
-    color: globals.$muted-color;
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    b {
+      font:
+        600 13px/18px "Noto Sans",
+        sans-serif;
+      color: $bar-white;
+    }
+
+    span {
+      font:
+        400 12px/16px "Noto Sans",
+        sans-serif;
+      color: #8e919b;
+    }
   }
 
-  &__swatches {
+  &__grid {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     gap: 8px;
   }
 
   &__swatch {
+    appearance: none;
+    border: 0;
+    padding: 0;
     aspect-ratio: 1;
     border-radius: 50%;
-    border: 2px solid transparent;
     cursor: pointer;
-    padding: 0;
+    display: grid;
+    place-items: center;
+    color: #0d0d0d;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+    transition: transform 0.12s;
 
-    &--active {
-      border-color: #fff;
-      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6) inset;
+    &:hover {
+      transform: scale(1.08);
+    }
+
+    &[aria-pressed="true"] {
+      box-shadow:
+        0 0 0 2px #1a1a1a,
+        0 0 0 4px $bar-white;
+    }
+
+    svg {
+      fill: currentColor;
     }
   }
 
   &__custom {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    color: globals.$subtle-color;
-
-    > span:first-child {
-      font-weight: 600;
-    }
-
-    input {
-      flex: 1;
-      min-width: 0;
-      height: 30px;
-      padding: 0 8px;
-      border-radius: 8px;
-      border: 1px solid $panel-border;
-      background: rgba(255, 255, 255, 0.05);
-      color: globals.$muted-color;
-      font: inherit;
-      font-family: monospace;
-
-      &[aria-invalid="true"] {
-        border-color: globals.$error-color;
-      }
-    }
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid #26272b;
+    cursor: pointer;
+    font:
+      500 13px/18px "Noto Sans",
+      sans-serif;
+    color: #d0d1d7;
   }
 
   &__preview {
-    width: 20px;
-    height: 20px;
+    position: relative;
+    width: 24px;
+    height: 24px;
     border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    overflow: hidden;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+
+    input {
+      position: absolute;
+      inset: -8px;
+      width: 40px;
+      height: 40px;
+      opacity: 0;
+      cursor: pointer;
+      border: 0;
+      padding: 0;
+    }
+  }
+
+  &__hex {
+    margin-left: auto;
+    font:
+      400 12px/16px "JetBrains Mono",
+      monospace;
+    color: #8e919b;
+  }
+}
+
+.panel-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(240, 241, 247, 0.35);
+  font:
+    500 14px "Noto Sans",
+    sans-serif;
+  color: $bar-white;
+
+  button {
+    margin-left: auto;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #d0d1d7;
+    font:
+      500 13px "Noto Sans",
+      sans-serif;
+    cursor: pointer;
   }
 }
 
