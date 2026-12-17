@@ -219,3 +219,8 @@
 .widget-canvas--narrow .widget-frame__resize {
   display: none;
 }
+
+.widget-canvas--narrow .widget-frame--editing {
+  cursor: pointer;
+  touch-action: auto;
+}

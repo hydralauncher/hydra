@@ -5,6 +5,7 @@ import {
   firstFit,
   fits,
   nearestFree,
+  packInOrder,
   readingOrder,
   type GridRect,
   type WidgetSize,
@@ -155,16 +156,14 @@ export function useWidgetActions({
     (id: string, step: number) => {
       const order = readingOrder(placed);
       const index = order.findIndex((p) => p.id === id);
-      const other = order[index + step];
-      if (index < 0 || !other) return;
-      const self = order[index];
+      const target = index + step;
+      if (index < 0 || target < 0 || target >= order.length) return;
+      [order[index], order[target]] = [order[target], order[index]];
+      const rects = new Map(packInOrder(order).map((p) => [p.id, p]));
       commitWidgets(
         widgets.map((w) => {
-          if (w.id === self.id)
-            return withRect(w, { ...self, col: other.col, row: other.row });
-          if (w.id === other.id)
-            return withRect(w, { ...other, col: self.col, row: self.row });
-          return w;
+          const rect = rects.get(w.id);
+          return rect ? withRect(w, rect) : w;
         })
       );
     },

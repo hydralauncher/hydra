@@ -14,7 +14,8 @@ export interface UserScreenshots {
 }
 
 export function useUserScreenshots(
-  requiredIds: readonly string[] = []
+  requiredIds: readonly string[] = [],
+  loadAll = false
 ): UserScreenshots {
   const { userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
@@ -25,10 +26,11 @@ export function useUserScreenshots(
     items: [],
     isLoading: true,
   });
-  const loadedRef = useRef<{ key: string; items: ProfileScreenshot[] }>({
-    key: "",
-    items: [],
-  });
+  const loadedRef = useRef<{
+    key: string;
+    items: ProfileScreenshot[];
+    isComplete: boolean;
+  }>({ key: "", items: [], isComplete: false });
 
   useEffect(() => {
     if (!userId) return;
@@ -38,7 +40,9 @@ export function useUserScreenshots(
     const loaded = loadedRef.current;
     if (
       loaded.key === ownerKey &&
-      required.every((id) => loaded.items.some((item) => item.id === id))
+      (loaded.isComplete ||
+        (!loadAll &&
+          required.every((id) => loaded.items.some((item) => item.id === id))))
     ) {
       setState({ items: loaded.items, isLoading: false });
       return;
@@ -57,9 +61,9 @@ export function useUserScreenshots(
         items.push(...(response?.items ?? []).filter((i) => i.thumbnailUrl));
         cursor = response?.nextCursor ?? null;
         const found = required.every((id) => items.some((i) => i.id === id));
-        if (!cursor || found) break;
+        if (!cursor || (found && !loadAll)) break;
       }
-      loadedRef.current = { key: ownerKey, items };
+      loadedRef.current = { key: ownerKey, items, isComplete: !cursor };
       setState({ items, isLoading: false });
     };
 
@@ -71,7 +75,7 @@ export function useUserScreenshots(
     return () => {
       cancelled = true;
     };
-  }, [userId, viewerId, requiredKey]);
+  }, [userId, viewerId, requiredKey, loadAll]);
 
   return state;
 }
