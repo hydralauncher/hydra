@@ -36,6 +36,11 @@
       height: var(--badge);
       object-fit: contain;
       filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &:hover img {
+      transform: translateY(-3px) scale(1.06);
     }
 
     span {
@@ -108,6 +113,11 @@
       height: var(--badge);
       object-fit: contain;
       filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5));
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &:hover img {
+      transform: translateY(-3px) scale(1.05);
     }
 
     b {
