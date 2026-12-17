@@ -1,7 +1,23 @@
 import { bridge } from "@renderer/platform";
 import type { SteamAchievement, UserAchievement } from "@types";
 
+const MAX_CONCURRENT_LOADS = 4;
+
 const cache = new Map<string, Promise<UserAchievement[]>>();
+const waiting: (() => void)[] = [];
+let active = 0;
+
+async function withLoadSlot<T>(task: () => Promise<T>) {
+  if (active < MAX_CONCURRENT_LOADS) active++;
+  else await new Promise<void>((resolve) => waiting.push(resolve));
+  try {
+    return await task();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else active--;
+  }
+}
 
 const withDefinitions = (
   unlocked: UserAchievement[],
@@ -36,18 +52,20 @@ export function loadGameAchievements(
       objectId: game.objectId,
       language,
     });
-    request = Promise.all([
-      bridge.hydraApi.get<UserAchievement[]>(
-        `/users/${userId}/games/achievements?${params.toString()}`,
-        { needsAuth: true }
-      ),
-      bridge.hydraApi
-        .get<SteamAchievement[]>(
-          `/games/${game.shop}/${game.objectId}/achievements?language=${language}`,
-          { needsAuth: false }
-        )
-        .catch(() => []),
-    ])
+    request = withLoadSlot(() =>
+      Promise.all([
+        bridge.hydraApi.get<UserAchievement[]>(
+          `/users/${userId}/games/achievements?${params.toString()}`,
+          { needsAuth: true }
+        ),
+        bridge.hydraApi
+          .get<SteamAchievement[]>(
+            `/games/${game.shop}/${game.objectId}/achievements?language=${language}`,
+            { needsAuth: false }
+          )
+          .catch(() => []),
+      ])
+    )
       .then(([unlocked, definitions]) =>
         withDefinitions(unlocked ?? [], definitions ?? [])
       )
