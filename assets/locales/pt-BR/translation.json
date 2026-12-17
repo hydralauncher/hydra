@@ -2910,6 +2910,7 @@
     "widget_activity_summary_other": "{{range}} · {{count}} dias jogados",
     "widget_plat_name": "100% concluídos",
     "widget_plat_desc": "Uma estante com os jogos em que você desbloqueou todas as conquistas.",
+    "widget_plat_empty": "Nenhum jogo em 100% ainda.",
     "widget_rev_name": "Análise",
     "widget_rev_desc": "Uma das suas análises, com quantas pessoas a acharam útil.",
     "widget_streak_name": "Sequência",
