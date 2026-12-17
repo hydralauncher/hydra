@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { userProfileContext } from "@renderer/context";
 import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
@@ -25,11 +25,24 @@ export function useUserScreenshots(
     items: [],
     isLoading: true,
   });
+  const loadedRef = useRef<{ key: string; items: ProfileScreenshot[] }>({
+    key: "",
+    items: [],
+  });
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     const required = requiredKey ? requiredKey.split(",") : [];
+    const ownerKey = `${userId}:${viewerId ?? ""}`;
+    const loaded = loadedRef.current;
+    if (
+      loaded.key === ownerKey &&
+      required.every((id) => loaded.items.some((item) => item.id === id))
+    ) {
+      setState({ items: loaded.items, isLoading: false });
+      return;
+    }
 
     const load = async () => {
       const items: ProfileScreenshot[] = [];
@@ -46,10 +59,11 @@ export function useUserScreenshots(
         const found = required.every((id) => items.some((i) => i.id === id));
         if (!cursor || found) break;
       }
+      loadedRef.current = { key: ownerKey, items };
       setState({ items, isLoading: false });
     };
 
-    setState({ items: [], isLoading: true });
+    if (loaded.key !== ownerKey) setState({ items: [], isLoading: true });
     load().catch((error) => {
       logger.error(error);
       if (!cancelled) setState({ items: [], isLoading: false });
