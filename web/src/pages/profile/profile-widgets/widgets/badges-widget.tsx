@@ -48,9 +48,6 @@ export function BadgesWidget({ size }: Readonly<WidgetProps>) {
     >
       <div className="badges__head">
         <span className="widget-text__label">{label}</span>
-        <span className="badges__total">
-          {t("widget_badges_count", { count: earned.length })}
-        </span>
       </div>
 
       {layout.mode === "one" ? (

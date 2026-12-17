@@ -14,13 +14,6 @@
     gap: 8px;
   }
 
-  &__total {
-    font-size: globals.$body-font-size;
-    line-height: 20px;
-    color: #a6a8b2;
-    font-variant-numeric: tabular-nums;
-  }
-
   &__list {
     flex: 1;
     min-height: 0;
