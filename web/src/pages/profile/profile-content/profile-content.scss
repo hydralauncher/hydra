@@ -160,9 +160,23 @@
     }
   }
 
+  &__tabs--with-icons {
+    gap: 0;
+    box-shadow: none;
+  }
+
   &__tabs--with-icons &__tab {
-    gap: calc(globals.$spacing-unit * 0.75);
-    padding-inline: calc(globals.$spacing-unit * 1.25);
+    height: 36px;
+    gap: globals.$spacing-unit;
+    padding: 0 14px;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__tabs--with-icons &__tab-wrapper:first-child {
+    margin-left: -14px;
   }
 
   &__tab-actions {

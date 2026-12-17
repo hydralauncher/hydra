@@ -129,7 +129,7 @@ export function ProfileTabs({
             >
               {showOverview && <TabIcon size={14} />}
               {tab.label}
-              {tab.count > 0 && (
+              {!showOverview && tab.count > 0 && (
                 <span className="profile-content__tab-badge">{tab.count}</span>
               )}
             </Link>
