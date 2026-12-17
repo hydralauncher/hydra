@@ -2948,6 +2948,7 @@
     "widget_activity_summary_other": "{{range}} · {{count}} days played",
     "widget_plat_name": "100% completed",
     "widget_plat_desc": "A shelf of the games where you unlocked every achievement.",
+    "widget_plat_empty": "No game at 100% yet.",
     "widget_rev_name": "Review",
     "widget_rev_desc": "One of your game reviews, with how many people found it helpful.",
     "widget_streak_name": "Streak",
