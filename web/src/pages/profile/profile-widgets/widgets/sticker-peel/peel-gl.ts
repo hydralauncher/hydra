@@ -137,12 +137,13 @@ function convexHull(points: Point[]) {
   if (sorted.length < 3) return sorted;
   const cross = (o: Point, a: Point, b: Point) =>
     (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const turnsInward = (hull: Point[], p: Point) => {
+    const [a, b] = hull.slice(-2);
+    return hull.length >= 2 && cross(a, b, p) <= 0;
+  };
   const lower: Point[] = [];
   for (const p of sorted) {
-    while (
-      lower.length >= 2 &&
-      cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0
-    ) {
+    while (turnsInward(lower, p)) {
       lower.pop();
     }
     lower.push(p);
@@ -150,10 +151,7 @@ function convexHull(points: Point[]) {
   const upper: Point[] = [];
   for (let i = sorted.length - 1; i >= 0; i--) {
     const p = sorted[i];
-    while (
-      upper.length >= 2 &&
-      cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0
-    ) {
+    while (turnsInward(upper, p)) {
       upper.pop();
     }
     upper.push(p);

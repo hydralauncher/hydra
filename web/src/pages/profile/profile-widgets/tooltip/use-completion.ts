@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { UserGame } from "@types";
+import type { UserAchievement, UserGame } from "@types";
 import { loadGameAchievements } from "../widgets/game-achievements";
 
 const DAY_MS = 86_400_000;
@@ -31,13 +31,14 @@ export function useCompletion(
           (achievement) =>
             typeof achievement.globalUnlockPercentage === "number"
         );
-        const rarest = rated.length
-          ? rated.reduce((low, achievement) =>
-              achievement.globalUnlockPercentage! < low.globalUnlockPercentage!
-                ? achievement
-                : low
-            )
-          : null;
+        const rarest = rated.reduce<UserAchievement | null>(
+          (low, achievement) =>
+            !low ||
+            achievement.globalUnlockPercentage! < low.globalUnlockPercentage!
+              ? achievement
+              : low,
+          null
+        );
         setCompletion({
           completedAt: new Date(last),
           days: Math.max(1, Math.ceil((last - first) / DAY_MS)),
