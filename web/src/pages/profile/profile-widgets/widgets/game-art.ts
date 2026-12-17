@@ -26,3 +26,14 @@ export const gameCardArt = (game: UserGame, art: ArtMode = "default") => {
 
 export const gameLogo = (game: UserGame) =>
   game.customLogoImageUrl?.trim() || game.logoImageUrl?.trim() || null;
+
+export const gameCover = (game: UserGame) => gameCardArt(game, "default");
+
+export const gameHero = (game: UserGame) =>
+  [
+    game.customLibraryHeroImageUrl,
+    game.libraryHeroImageUrl,
+    game.coverImageUrl,
+    game.customLibraryImageUrl,
+    game.libraryImageUrl,
+  ].find((source) => Boolean(source?.trim())) ?? null;
