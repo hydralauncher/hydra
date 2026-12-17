@@ -1,0 +1,29 @@
+import { useTranslation } from "react-i18next";
+import { readLevelStyle } from "../widgets/level-settings-model";
+import { Segmented, SettingField } from "./setting-controls";
+import type { WidgetSettingsProps } from "./settings-props";
+
+export function LevelSettings({
+  settings,
+  onChange,
+}: Readonly<WidgetSettingsProps>) {
+  const { t } = useTranslation("user_profile");
+
+  return (
+    <SettingField
+      label={t("widget_setting_style")}
+      hint={t("widget_level_style_hint")}
+    >
+      <Segmented
+        label={t("widget_setting_style")}
+        value={readLevelStyle(settings)}
+        onChange={(style) => onChange({ style })}
+        options={[
+          { value: "plain", label: t("widget_level_plain") },
+          { value: "color", label: t("widget_level_color") },
+          { value: "gradient", label: t("widget_level_gradient") },
+        ]}
+      />
+    </SettingField>
+  );
+}
