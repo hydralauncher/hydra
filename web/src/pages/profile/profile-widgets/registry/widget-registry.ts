@@ -14,6 +14,7 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { PlatWidget } from "../widgets/plat-widget";
 import { FriendsWidget } from "../widgets/friends-widget";
 import { LevelWidget } from "../widgets/level-widget";
 import { normalizeLevelSettings } from "../widgets/level-settings-model";
@@ -122,16 +123,21 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     ],
     { Component: BadgesWidget }
   ),
-  spec("plat", "profile", [
-    [2, 2],
-    [1, 1],
-    [1, 2],
-    [1, 3],
-    [1, 4],
-    [2, 1],
-    [2, 3],
-    [2, 4],
-  ]),
+  spec(
+    "plat",
+    "profile",
+    [
+      [2, 2],
+      [1, 1],
+      [1, 2],
+      [1, 3],
+      [1, 4],
+      [2, 1],
+      [2, 3],
+      [2, 4],
+    ],
+    { usesHighlight: true, Component: PlatWidget }
+  ),
   spec(
     "rev",
     "profile",
