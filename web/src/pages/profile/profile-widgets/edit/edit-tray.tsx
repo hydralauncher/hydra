@@ -20,6 +20,7 @@ interface EditTrayProps {
   label: string;
   variant: TrayVariant;
   box: TrayBox | null;
+  sheet: boolean;
   onBoxChange: (box: TrayBox) => void;
   children: ReactNode;
 }
@@ -34,10 +35,12 @@ const clamp = (value: number, min: number, max: number) =>
 export function EditTray({
   label,
   variant,
-  box,
+  box: savedBox,
+  sheet,
   onBoxChange,
   children,
 }: Readonly<EditTrayProps>) {
+  const box = sheet ? null : savedBox;
   const ref = useRef<HTMLDivElement>(null);
   const [isSettled, setIsSettled] = useState(false);
 
@@ -79,7 +82,7 @@ export function EditTray({
   };
 
   const handleMoveStart = (event: ReactPointerEvent) => {
-    if (event.button !== 0) return;
+    if (sheet || event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (!target.closest(".edit-tray__grip, .tray-panel__head")) return;
     if (target.closest(NO_DRAG)) return;
@@ -156,6 +159,7 @@ export function EditTray({
       className={cn("edit-tray", `edit-tray--${variant}`, {
         "edit-tray--sized": Boolean(box?.w),
         "edit-tray--settled": isSettled,
+        "edit-tray--sheet": sheet,
       })}
       style={style}
       role="dialog"
@@ -167,11 +171,13 @@ export function EditTray({
     >
       <div className="edit-tray__grip" aria-hidden="true" />
       {children}
-      <span
-        className="edit-tray__resize"
-        aria-hidden="true"
-        onPointerDown={handleResizeStart}
-      />
+      {!sheet && (
+        <span
+          className="edit-tray__resize"
+          aria-hidden="true"
+          onPointerDown={handleResizeStart}
+        />
+      )}
     </div>
   );
 }

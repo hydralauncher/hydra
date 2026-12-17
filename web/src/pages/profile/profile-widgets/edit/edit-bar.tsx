@@ -12,6 +12,7 @@ import "./edit-bar.scss";
 export type EditBarPopover = "highlight" | "clear" | null;
 
 interface EditBarProps {
+  compact: boolean;
   canUndo: boolean;
   canRedo: boolean;
   usedRows: number;
@@ -47,6 +48,7 @@ function HistoryIcon({ redo = false }: Readonly<{ redo?: boolean }>) {
 }
 
 export function EditBar({
+  compact,
   canUndo,
   canRedo,
   usedRows,
@@ -79,52 +81,62 @@ export function EditBar({
   const rowsShown = Math.max(usedRows, 1);
 
   return (
-    <div className="edit-bar" role="toolbar" aria-label={t("widgets_edit_bar")}>
-      <Button
-        theme="outline"
-        className="edit-bar__icon"
-        aria-disabled={!canUndo}
-        onClick={() => canUndo && onUndo()}
-        aria-label={t("widgets_undo")}
-        title={t("widgets_undo_hint")}
-      >
-        <HistoryIcon />
-      </Button>
-      <Button
-        theme="outline"
-        className="edit-bar__icon"
-        aria-disabled={!canRedo}
-        onClick={() => canRedo && onRedo()}
-        aria-label={t("widgets_redo")}
-        title={t("widgets_redo_hint")}
-      >
-        <HistoryIcon redo />
-      </Button>
-      <span className="edit-bar__sep" />
-      <div className="edit-bar__meter">
-        <div className="edit-bar__meter-track">
-          <div
-            className="edit-bar__meter-fill"
-            style={{ width: `${Math.round((rowsShown / MAX_ROWS) * 100)}%` }}
-          />
-        </div>
-        {t("widgets_rows_meter", { used: rowsShown, max: MAX_ROWS })}
-      </div>
-      <span className="edit-bar__sep" />
-      {overlapCount > 0 ? (
-        <div className="edit-bar__conflict" role="status">
-          {t("widgets_overlaps", { count: overlapCount })}
-          <button type="button" onClick={onFix}>
-            {t("widgets_fix")}
-          </button>
-        </div>
-      ) : (
-        <span className="edit-bar__ok">
-          <CheckIcon size={16} />
-          {t("widgets_no_overlaps")}
-        </span>
+    <div
+      className={cn("edit-bar", { "edit-bar--compact": compact })}
+      role="toolbar"
+      aria-label={t("widgets_edit_bar")}
+    >
+      {!compact && (
+        <>
+          <Button
+            theme="outline"
+            className="edit-bar__icon"
+            aria-disabled={!canUndo}
+            onClick={() => canUndo && onUndo()}
+            aria-label={t("widgets_undo")}
+            title={t("widgets_undo_hint")}
+          >
+            <HistoryIcon />
+          </Button>
+          <Button
+            theme="outline"
+            className="edit-bar__icon"
+            aria-disabled={!canRedo}
+            onClick={() => canRedo && onRedo()}
+            aria-label={t("widgets_redo")}
+            title={t("widgets_redo_hint")}
+          >
+            <HistoryIcon redo />
+          </Button>
+          <span className="edit-bar__sep" />
+          <div className="edit-bar__meter">
+            <div className="edit-bar__meter-track">
+              <div
+                className="edit-bar__meter-fill"
+                style={{
+                  width: `${Math.round((rowsShown / MAX_ROWS) * 100)}%`,
+                }}
+              />
+            </div>
+            {t("widgets_rows_meter", { used: rowsShown, max: MAX_ROWS })}
+          </div>
+          <span className="edit-bar__sep" />
+          {overlapCount > 0 ? (
+            <div className="edit-bar__conflict" role="status">
+              {t("widgets_overlaps", { count: overlapCount })}
+              <button type="button" onClick={onFix}>
+                {t("widgets_fix")}
+              </button>
+            </div>
+          ) : (
+            <span className="edit-bar__ok">
+              <CheckIcon size={16} />
+              {t("widgets_no_overlaps")}
+            </span>
+          )}
+          <span className="edit-bar__sep" />
+        </>
       )}
-      <span className="edit-bar__sep" />
       <div className="edit-bar__anchor" ref={highlightRef}>
         <Button
           theme="outline"
@@ -164,6 +176,7 @@ export function EditBar({
         <PlusIcon size={16} />
         {t("widgets_add")}
       </Button>
+      {compact && <span className="edit-bar__spacer" />}
       <Button
         theme="primary"
         aria-disabled={isSaving}
