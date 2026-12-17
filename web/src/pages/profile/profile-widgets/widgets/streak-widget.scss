@@ -7,6 +7,13 @@
   flex-direction: column;
   gap: 8px;
 
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+  }
+
   &__top {
     display: flex;
     align-items: center;
@@ -35,7 +42,6 @@
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 6px;
-    margin-top: auto;
   }
 
   &__day {
