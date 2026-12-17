@@ -1,0 +1,1016 @@
+10	Agi
+11	Agilao
+12	Agidyne
+13	Maragi
+14	Maragion
+15	Maragidyne
+16	Agi
+17	Maragi
+18	Fire Ball
+19	Raging Flames
+20	Bufu
+21	Bufula
+22	Bufudyne
+23	Mabufu
+24	Mabufula
+25	Mabufudyne
+26	Bufu
+27	Mabufu
+28	Snow Ball
+29	Megidolaon
+30	Garu
+31	Garula
+32	Garudyne
+33	Magaru
+34	Magarula
+35	Magarudyne
+36	Garu
+37	Gale Ball
+38	Bless Ball
+39	Curse Ball
+40	Zio
+41	Zionga
+42	Ziodyne
+43	Mazio
+44	Mazionga
+45	Maziodyne
+46	Zio
+47	Mazio
+48	Volt Ball
+49	Make it Rain
+50	Hama
+51	Hamaon
+52	Mahama
+53	Mahamaon
+54	Kouha
+55	Kouga
+56	Kougaon
+57	Makouha
+58	Makouga
+59	Makougaon
+60	Mudo
+61	Mudoon
+62	Mamudo
+63	Mamudoon
+64	Eiha
+65	Eiga
+66	Eigaon
+67	Maeiha
+68	Maeiga
+69	Maeigaon
+70	Megido
+71	Megidola
+72	Megidolaon
+73	Frei
+74	Freila
+75	Freidyne
+76	Mafrei
+77	Mafreila
+78	Mafreidyne
+79	Nuke Ball
+80	Dazzler
+81	Nocturnal Flash
+82	Pulinpa
+83	Tentarafoo
+84	Evil Touch
+85	Evil Smile
+86	Makajama
+87	Makajamaon
+88	Famine's Breath
+89	Famine's Scream
+90	Dormina
+91	Lullaby
+92	Taunt
+93	Wage War
+94	Ominous Words
+95	Abysmal Surge
+96	Marin Karin
+97	Brain Jack
+98	Trapped Rat
+99	Psy Ball
+100	Self-destruct
+101	Self-destruct
+102	Self-destruct
+103	Life Drain
+104	Spirit Drain
+105	Life Leech
+106	Spirit Leech
+107	Spirit Drain
+110	Foul Breath
+111	Stagnant Air
+112	Reverse Rub
+113	Ghastly Wail
+115	Drain
+116	Megidola
+117	Launch
+118	Special Fireworks
+119	Drift
+120	Inferno
+121	Blazing Hell
+122	Low Burn
+123	Mid Burn
+124	High Burn
+125	Low Freeze
+126	Mid Freeze
+127	High Freeze
+128	Low Shock
+129	Mid Shock
+130	Diamond Dust
+131	Ice Age
+132	High Shock
+133	Low Dizzy
+134	Mid Dizzy
+135	High Dizzy
+136	Low Confuse
+137	Mid Confuse
+138	High Confuse
+139	Low Fear
+140	Panta Rhei
+141	Vacuum Wave
+142	Mid Fear
+143	High Fear
+144	Low Forget
+145	Mid Forget
+146	High Forget
+147	Low Brainwash
+148	Mid Brainwash
+149	High Brainwash
+150	Thunder Reign
+151	Wild Thunder
+152	Low Sleep
+153	Mid Sleep
+154	High Sleep
+155	Low Rage
+156	Mid Rage
+157	High Rage
+158	Low Despair
+159	Mid Despair
+160	Divine Judgment
+161	Samsara
+162	High Despair
+163	Low All Ail
+164	Mid All Ail
+165	High All Ail
+166	Adam Skill 1
+167	Revitalize Soul
+168	Grand Palm
+169	Full Force
+170	Demonic Decree
+171	Die For Me!
+172	Support Plus 3
+173	Support Plus 2
+174	Support Plus 1
+175	Support Rate Up
+176	Atomic Flare
+177	Cosmic Flare
+178	Mindfulness
+179	Wakefulness
+180	Black Viper
+181	Morning Star
+182	Abyssal Eye
+183	Champion's Cup
+184	Bleeding Dry Brush
+185	Vault Guardian
+186	Wings of Wisdom
+187	President's Insight
+188	Gambler's Foresight
+189	Tyrant's Will
+190	Psi
+191	Psio
+192	Psiodyne
+193	Mapsi
+194	Mapsio
+195	Mapsiodyne
+196	Attack Position
+197	Psycho Force
+198	Psycho Blast
+199	Universal Power
+200	Lunge
+201	Assault Dive
+202	Megaton Raid
+203	God's Hand
+204	Lunge
+205	Lucky Punch
+206	Miracle Punch
+207	Kill Rush
+208	Gatling Blow
+209	Piercing Strike
+210	Cleave
+211	Giant Slice
+212	Brave Blade
+213	Sword Dance
+214	Holy Benevolence
+215	Hassou Tobi
+216	Ayamur
+217	Death Scythe
+218	UNUSED
+220	Cornered Fang
+221	Rising Slash
+222	Deadly Fury
+223	Nuclear Crush
+224	Snap
+225	Triple Down
+226	One-shot Kill
+227	Riot Gun
+228	Double Shot
+229	Origin Light
+230	Vajra Blast
+231	Vorpal Blade
+235	Vicious Strike
+236	Heat Wave
+237	Gigantomachia
+238	Swirling Psychokinesis
+239	Tyrant's Purge
+240	Mass Ball
+241	Rampage
+242	Swift Strike
+243	Deathbound
+244	Agneyastra
+246	Regeneration
+247	Rising Slash
+248	Deadly Fury
+249	Tyrant's Judgement
+250	Double Fangs
+251	Power Slash
+252	Shapeless Guard
+253	Tempest Slash
+254	Myriad Slashes
+255	Amplify Force
+256	Amplify Magic
+257	Raining Seeds
+258	Energy Stream
+259	Flow
+260	Sledgehammer
+261	Skull Cracker
+262	Terror Claw
+263	Headbutt
+264	Stomach Blow
+265	Dream Needle
+266	Hysterical Slap
+267	Negative Pile
+268	Brain Shake
+269	Attack
+270	Flash Bomb
+271	Mind Slice
+272	Bloodbath
+273	Memory Blow
+274	Insatiable Strike
+275	Dormin Rush
+276	Oni-Kagura
+277	Bad Beat
+278	Brain Buster
+279	Laevateinn
+280	Handgun
+281	Shotgun
+282	Slingshot
+283	Machine Gun
+284	Assault Rifle
+285	Revolver
+286	Grenade Launcher
+287	Laser Gun
+288	Antique Rifle
+289	Tyrant Stance
+290	Fighting Spirit
+291	Miracle Rush
+292	Checkmate
+293	Hyakka Ryouran
+294	High Energy
+295	Ultimate Healing Support
+296	Life Wall
+297	Rebellion Blade
+298	Masquerade
+299	Guiding Tendril
+300	Dia
+301	Diarama
+302	Diarahan
+303	Brave Step
+304	Maruki Punch
+305	Media
+306	Mediarama
+307	Mediarahan
+308	Brutal Impact
+309	Cursed Strike
+310	Recarm
+311	Samarecarm
+312	Recarmdra
+313	Sleuthing Instinct
+314	Sleuthing Mastery
+315	Amrita Drop
+316	Amrita Shower
+317	Holy Strike
+318	Salvation
+319	Nuclear Strike
+320	Psychokinesis Strike
+321	Taunting Aura
+322	Storm Punishment
+323	Concealment
+324	Lightning Punishment
+325	Patra
+326	Punishing Hail
+327	Energy Shower
+328	Energy Drop
+329	Baisudi
+330	Me Patra
+331	Mabaisudi
+332	Charge Ball
+333	Concentrated Ball
+334	Inferno Punishment
+335	Tarukaja
+336	Rakukaja
+337	Sukukaja
+338	Heat Riser
+339	Gunfire Punishment
+340	Matarukaja
+341	Marakukaja
+342	Masukukaja
+343	Thermopylae
+344	Guillotine Punishment
+345	Tarunda
+346	Rakunda
+347	Sukunda
+348	Debilitate
+349	Quadruple Summon
+350	Matarunda
+351	Marakunda
+352	Masukunda
+353	Analysis
+354	Analysis
+355	Dekunda
+356	Dekaja
+357	Explosion!
+358	Explosion!
+359	Sphinx Swipe
+360	Charge
+361	Concentrate
+362	Nose Dive
+363	Kill Reward Up
+364	Guard Reward Up
+365	Rebellion
+366	Revolution
+367	Make it Rain
+368	Special Guards
+369	Fake Artist's Grace
+370	Tetrakarn
+371	Makarakarn
+372	Tetraja
+373	Taste of Wrath
+374	True Fake
+375	Tetra Break
+376	Makara Break
+377	Killshot of Love
+380	Fire Wall
+381	Ice Wall
+382	Elec Wall
+383	Wind Wall
+385	Fire Break
+386	Ice Break
+387	Wind Break
+388	Elec Break
+390	Trafuri
+391	Traesto
+392	Active Barrier
+393	Nuke Wall
+394	Psy Wall
+395	Nuke Break
+396	Psy Break
+399	Flow
+400	All-out Lv 1
+401	All-out Lv 2
+402	All-out Lv 3
+403	Emergency Escape
+404	Attack
+405	Down Shot
+406	Summon
+407	Call for Backup
+408	Outlaw Attack
+409	Barrage
+410	Follow Crush
+411	Follow Claw
+412	Follow Whip
+413	Follow Blade
+414	Follow Knuckle
+415	Follow Axe
+416	Follow Saber
+417	Dispose Item
+418	Heal Enemy
+419	Death (Despair)
+420	Ally1 Follow-Up
+421	Ally2 Follow-Up
+422	Ally3 Follow-Up
+423	Ally4 Follow-Up
+424	Ally5 Follow-Up
+425	Ally6 Follow-Up
+426	Ally7 Follow-Up
+427	Power Up Enemy
+428	Power Up Enemy
+429	Power Up Enemy
+430	Steal Info
+431	Sup Matarukaja
+432	Sup Marakukaja
+433	Sup Masukukaja
+434	Sup All Kaja
+435	Sup Charge
+436	Sup HP +30%
+437	Sup SP +10%
+438	Sup Escape Route
+439	Sup Third Eye
+440	Subrecover HP
+441	Subrecover SP
+442	Analysis
+443	Deep Analysis
+444	Full Analysis
+445	All-Out Attack
+446	Dust Flurry
+447	Tongue Whip
+448	Whip Strike
+449	Lustful Slurp
+450	Libido Boost
+451	Golden Knife
+452	Lick
+453	Gold Medal Spike
+454	Volleyball Assault
+455	Maelstrom
+456	Flame Dance
+457	Silent Snowscape
+458	Thunderclap
+459	Maeiga
+460	Hunger All
+461	Ocular Vulcan
+462	Missile Party
+463	Fear Gas
+464	Super VIP Form
+465	March of the Piggy
+466	Sphinx Swipe
+467	Wing Blast
+468	Rapid Ascent
+469	Sphinx Dive
+470	Dreadful Scream
+471	Bite
+472	Restore
+473	The Artist's Grace
+474	Work Order
+475	Sacrifice Order
+476	Selfless Devotion
+477	Penalty
+478	Coin Attack
+479	Severing Slash
+480	Gatling Gun
+481	Berserker Dance
+482	Roulette: HP
+483	Roulette: SP
+484	Roulette: Money
+485	Roulette: Aid 1
+486	Roulette: Aid 2
+487	Roulette: Aid 3
+488	Beast King's Wrath
+489	Hunting Stance
+490	Arm of Destruction
+491	Gryphon's Breath
+492	Royal Wing Beam
+493	Cannon Fire
+494	Cannon Barrage
+495	Unholy Convergence
+496	Pyramid Blast
+497	Tyrant's Fist
+498	Tyrant's Glare
+499	Tyrant's Wave
+500	Fig Seed
+501	Medicine
+502	Ointment
+503	Antibiotic Gel
+504	Life Stone
+505	Bead
+506	Value Medicine
+507	Medical Kit
+508	Maka Leaf
+509	Bead Chain
+510	Soul Drop
+511	Snuff Soul
+512	Chewing Soul
+513	Soul Food
+514	Revival Bead
+515	Balm of Life
+516	Royel Jelly
+517	Organic Herb
+518	Disclose
+519	Tranquilizer
+520	Kopi Luwak
+521	Goho-M
+522	Vanish Ball
+523	Soma
+524	Amrita Soda
+525	Hiranya
+526	Muscle Drink
+527	Odd Morsel
+528	Rancid Gravy
+529	Plume of Dusk
+530	Magic Mirror
+531	Physical Mirror
+532	Universe Ring
+533	Sleipnir
+534	Obsidian Mirror
+535	Purifying Water
+536	Purifying Salt
+537	Firecracker
+538	San-zun Tama
+539	Ice Cube
+540	Dry Ice
+541	Pinwheel
+542	Yashichi
+543	Ball Lightning
+544	Tesla Coil
+545	Smart Bomb
+546	Segami Rice
+547	Curse Paper
+548	Flame Magatama
+549	Wind Magatama
+550	Freeze Magatama
+551	Bolt Magatama
+552	Homunculus
+553	Removal Potion
+554	Kouga Ball
+555	Makouha Ball
+556	Eiga Ball
+557	Maeiga Ball
+558	Psio Ball
+559	Mapsi Ball
+560	Freila Ball
+561	Mafrei Ball
+562	Nuke Magatama
+563	Psy Magatama
+564	Bless Magatama
+565	Curse Magatama
+566	Cooking
+567	Snack
+568	Shoes 1
+569	Shoes 2
+570	Shoes 3
+571	Juice Bar 1
+572	Juice Bar 2
+573	Juice Bar 3
+574	Juice Bar 4
+575	Energy Drink 1
+576	Energy Drink 2
+577	Energy Drink 3
+578	Soda 1
+579	Soda 2
+580	Soda 3
+581	Soda 4
+582	Ration 1
+583	Ration 2
+584	Ration 3
+585	Drug Store 1
+586	Drug Store 2
+587	Drug Store 3
+588	Drug Store 4
+589	Drug Store 5
+590	Drug Store 6
+591	Drug Store 7
+592	Drug Store 8
+593	Drug Store 9
+594	Drug Store 10
+595	Drug Store 11
+596	Drug Store 12
+597	Special Coffee 1
+598	Special Coffee 2
+599	Double Fangs
+600	Twins Down Attack
+601	Caro Rod
+602	Caro Attack
+603	Megidolaon
+604	Rays of Control
+605	Rays of Control
+606	Rays of Control
+607	Rays of Control
+608	Arrow of Light
+609	Diffraction Arrow
+610	Light Edge
+611	Gathering Light
+612	Eternal Light
+613	Holy Change
+614	Distortion Wave
+615	Tough Law
+616	Frail Law
+617	New Creation
+618	Distortion Surge
+619	Arrow of Light
+620	Manifest Sword
+621	Manifest Gun
+622	Manifest Bell
+623	Sword of Judgment
+624	Capital Punishment
+625	Manifest Book
+626	Distorted Lust
+627	Gospel
+628	Distorted Wrath
+629	Distorted Vanity
+630	Song of Salvation
+631	Wrath of God
+632	Distorted Gluttony
+633	Distorted Envy
+634	Song of Placation
+635	Divine Apex
+636	Rays of Control
+637	Distorted Avarice
+638	Will of the People
+639	Rays of Control
+640	Moral Support
+641	Active Support
+642	Mental Hack
+643	Emergency Shift
+644	Final Guard
+645	Position Hack
+646	High Analyze
+647	Treasure Skimmer
+648	Subrecover HP EX
+649	Subrecover SP EX
+650	Big Bang Treat
+651	Explosion!
+652	Explosion!
+653	Explosion!
+654	Big Bang Order
+655	Roulette Time
+656	Trip-Upper
+657	Lust Sphere
+658	Down Shot 2
+659	Down Shot 3
+660	Down Shot 4
+661	Electro Attack
+662	Sinful Shell
+663	Follow Black
+664	Summon
+665	Madara-Megido
+666	Curry Raku
+667	Enemy Benefit
+668	Diarahan
+669	Curry Suku
+670	Decoy Ball
+671	Super Decoy Ball
+672	Metabolic Wave
+673	Laevateinn
+674	Desperation
+675	Call of Chaos
+676	Big Bang Challenge
+677	Grail Light 2
+678	Megidola
+679	Rage Transmission
+680	Hundred Slaps
+681	Distorted Pride
+682	Divine Punishment
+683	Will of the People
+684	Wind Cutter
+685	Shoot Up
+686	Executive Punch
+687	Megidolaon
+688	Vorpal Blade
+689	Megidolaon
+690	Big Bang Burger
+691	Earth Burger
+692	Mars Burger
+693	Moon Burger
+694	Saturn Burger
+695	Justine Attack
+696	Caroline Attack
+697	Curry Makara
+698	Curry Tetra
+699	Curry Endure
+700	Curry Charge
+701	Curry Concentrate
+702	Curry Heat Riser
+703	Magic Wall
+704	Cadenza
+705	Cross Slash
+706	Door of Hades
+707	Magatsu Mandala
+708	Shining Arrows
+709	Beast Weaver
+710	Titanomachia
+711	Abyssal Wings
+712	Oratario
+713	Myriad Truths
+714	Neo Cadenza
+715	Akashic Arts
+716	Phantom Show
+717	Confuse Ball
+718	Baptism Ball
+719	Exorcism Ball
+720	Megido
+721	Megidola
+722	Megidolaon
+723	Slam
+724	Megaton Raid
+725	One-shot Kill
+726	Inferno
+727	Diamond Dust
+728	Eternal Radiance
+729	Tyrant Chaos
+730	New Curry 1
+731	New Curry 2
+732	Reviv-All
+733	Reviv-All Z
+734	Dark Akechi-For pursuing
+735	Dark Akechi-For Gun pursuing
+736	Wild Talk
+737	Baton Pass
+738	Punk Talk
+739	Pickpocket
+740	Harisen Recovery
+741	Protect
+742	Girl Talk
+743	Crocodile Tears
+744	Sexy Technique
+745	Detective Talk
+746	Artist Talk
+747	Negotiating
+748	Fundraising
+749	Manipulation
+750	Mind Control
+751	Charisma Speech
+752	Brainiac Talk
+753	Sabaki
+754	Kakoi Kuzushi
+755	Touryou
+756	Togo System
+757	Bullet Hail
+758	Warning Shot
+759	Celeb Talk
+760	Kitty Talk
+761	Marin Karin
+762	Womanizing
+763	Indignant Revenge
+764	Healing Power
+765	Healing Power
+766	Taunt
+767	Iridescent Change
+768	Brave Blade
+769	Assault Dive
+770	Terror Claw
+771	Bufudyne
+772	Psiodyne
+773	Mazionga
+774	Maziodyne
+775	Maeiga
+776	Maeigaon
+777	Adam Skill 5
+778	Adam SKill 6
+779	Vorpal Blade
+780	Mona/Ryuji Unison Attack
+781	Mona/Ann Unison Attack
+782	Mona/Haru Unison Attack
+783	Yusuke/Ann Unison Attack
+784	Ryuji/Yusuke Unison Attack
+785	Ryuji/Makoto Unison Attack
+786	Protag/Akechi Unison Attack
+787	Makoto/Haru Unison Attack
+788	UNUSED: Akechi Unison Attack
+789	Protag/Kasumi Unison Attack
+790	Mona/Ryuji Unison Attack
+791	Mona/Ann Unison Attack
+792	Mona/Haru Unison Attack
+793	Yusuke/Ann Unison Attack
+794	Ryuji/Yusuke Unison Attack
+795	Ryuji/Makoto Unison Attack
+796	Protag/Akechi Unison Attack
+797	Makoto/Haru Unison Attack
+798	UNUSED: Akechi Unison Attack
+799	Protag/Kasumi Unison Attack
+800	Counter
+801	Counterstrike
+802	High Counter
+803	Resist Burn
+804	Null Burn
+805	Endure
+806	Enduring Soul
+807	Resist Freeze
+808	Null Freeze
+809	Survival Trick
+810	Dodge Fire
+811	Evade Fire
+812	Dodge Ice
+813	Evade Ice
+814	Dodge Wind
+815	Evade Wind
+816	Dodge Elec
+817	Evade Elec
+818	Dodge Phys
+819	Evade Phys
+820	Fire Boost
+821	Fire Amp
+822	Ice Boost
+823	Ice Amp
+824	Wind Boost
+825	Wind Amp
+826	Elec Boost
+827	Elec Amp
+828	Angelic Grace
+829	Divine Grace
+830	Regenerate 1
+831	Regenerate 2
+832	Regenerate 3
+833	Dodge Bless
+834	Dodge Curse
+835	Invigorate 1
+836	Invigorate 2
+837	Invigorate 3
+838	Evade Bless
+839	Evade Curse
+840	Attack Master
+841	Auto-Mataru
+842	Resist Shock
+843	Defense Master
+844	Auto-Maraku
+845	Null Shock
+846	Speed Master
+847	Auto-Masuku
+848	Resist Hunger
+849	Null Hunger
+850	Fast Heal
+851	Insta-Heal
+852	Arms Master
+853	Spell Master
+854	Rage Atk Up
+855	Sharp Student
+856	Apt Pupil
+857	Ali Dance
+858	Firm Stance
+859	Plus 50% EXP
+860	Life Aid
+861	Victory Cry
+862	Growth 1
+863	Growth 2
+864	Growth 3
+865	Unshaken Will
+866	Null Bless Insta-kill
+867	Baton Pass
+868	Soul Touch
+869	Kakoi Kuzushi
+870	Resist Fire
+871	Null Fire
+872	Repel Fire
+873	Drain Fire
+874	Null Curse Insta-kill
+875	Resist Ice
+876	Null Ice
+877	Repel Ice
+878	Drain Ice
+879	Plus 15% EXP
+880	Resist Wind
+881	Null Wind
+882	Repel Wind
+883	Drain Wind
+884	All-Out Attack Boost
+885	Resist Elec
+886	Null Elec
+887	Repel Elec
+888	Drain Elec
+889	Money Boost
+890	Resist Bless
+891	Null Bless
+892	Repel Bless
+893	Drain Bless
+894	Hide
+895	Resist Curse
+896	Null Curse
+897	Repel Curse
+898	Drain Curse
+899	Life Boost
+900	Resist Phys
+901	Null Phys
+902	Repel Phys
+903	Drain Phys
+904	Null Bless/Curse
+905	Ailment Boost
+906	Hama Boost
+907	Mudo Boost
+908	Gun Accuracy Plus 5%
+909	Samurai Spirit
+910	Dizzy Boost
+911	Confuse Boost
+912	Fear Boost
+913	Forget Boost
+914	Sleep Boost
+915	Rage Boost
+916	Despair Boost
+917	Kuzunoha Emblem
+918	Brainwash Boost
+919	Critical Rate Up (High)
+920	Resist Dizzy
+921	Resist Confuse
+922	Resist Fear
+923	Resist Forget
+924	Resist Sleep
+925	Resist Rage
+926	Resist Despair
+927	Fusion Accident Up
+928	Resist Brainwash
+929	Tyrant's Mind
+930	Null Dizzy
+931	Null Confuse
+932	Null Fear
+933	Null Forget
+934	Null Sleep
+935	Null Rage
+936	Null Despair
+937	Holy Whisper
+938	Null Brainwash
+939	Holy Embrace
+940	Burn Boost
+941	Freeze Boost
+942	Shock Boost
+944	Fortified Moxy
+945	Adverse Resolve
+946	Last Stand
+947	Heat Up
+949	Touch n' Go
+950	Climate Decorum
+951	Ambient Aid
+953	Snipe
+954	Cripple
+955	Trigger Happy
+956	Resist Nuke
+957	Null Nuke
+958	Repel Nuke
+959	Drain Nuke
+961	Resist Psy
+962	Null Psy
+963	Repel Psy
+964	Drain Psy
+966	Nuke Boost
+967	Nuke Amp
+969	Psy Boost
+970	Psy Amp
+971	Sexy Technique
+972	Dodge Nuke
+973	Evade Nuke
+974	Detox
+975	Dodge Psy
+976	Evade Psy
+977	Detox
+978	Bless Boost
+979	Bless Amp
+981	Curse Boost
+982	Curse Amp
+983	Not Found By Enemy
+984	Magic Ability
+985	Fortify Spirit
+986	Almighty Boost
+987	Almighty Amp
+988	Zenith Defense
+989	Soul Chain
+990	Vanity Copy
+991	Gluttonous Snuff
+992	Sloth Defense
+993	Brush Of Vanity
+994	Life Rise
+995	Mana Rise
+996	Soul Touch
+997	Victory Cry
+998	Trait DLC for Bitedown
+1000	Ailment Effect Up
+1001	Ailment Effect Up +
+1002	Instakil SP Heal Low
+1003	Instakil SP Heal Mid
+1004	Instakil SP Heal High
+1005	Technical Effect Up
+1006	Technical Effect Up +
+1007	Low HP Attack Up
+1008	Low HP Attack Up +
+1009	WEAK Hit Effect Up
+1010	WEAK Hit Effect Up +
+1011	Null Insta-kill
+1012	HP Cost Down 10%
+1013	HP Cost Down 25%
+1014	SP Cost Down 10%
+1015	SP Cost Down 25%
+1016	Heal Magic Up 10%
+1017	Heal Magic Up 25%
+1018	Chance of 0 HP cost
+1019	Chance of 0 SP cost
+1020	Target ATK up
+1021	Target ATK up +
+1022	All Crits, No evasion
+1023	Heal Cost Down 25%
+1024	Heal Cost Down 10%
+1025	ATK Up, Aim Down
+1026	Ailment Success Up
+1028	4-Affinity Boost
+1029	3-Affinity Light Boost
+1030	Support Turn Extend
+1031	Insta-kill Up
+1032	Insta-kill Up +
+1033	Life Bonus
+1034	Life Gain
+1035	Life Surge
+1036	Mana Bonus
+1037	Mana Gain
+1038	Mana Surge
+1039	Critical Effect Up
+1040	Critical Effect Up +
+1041	Hit Damage Doubled
+1042	All Target ATK up
+1043	All Target ATK up +
+1044	Auto Barrier
+1045	Backup Support
+1046	Absolute Escape
+1047	Shield of Loyalty
+1048	All Amp

@@ -1,0 +1,489 @@
+49	Longbow of Sorrow
+51	Longbow of Betrayal
+53	Longbow of Treason
+55	Longbow of Anguish
+57	Longbow of Eminence
+65	Longbow of Heresy
+76	Sword of Sorrow
+87	Sword of Treason
+89	Sword of Anguish
+91	Sword of Eminence
+92	Sword of Betrayal
+102	Sword of Heresy
+117	Fists of Sorrow
+119	Fists of Betrayal
+121	Fists of Treason
+123	Fists of Anguish
+125	Fists of Eminence
+133	Fists of Heresy
+146	Rapier of Betrayal
+150	Rapier of Sorrow
+152	Rapier of Heresy
+154	Rapier of Treason
+155	Rapier of Anguish
+170	Rapier Eminence
+180	Cannon of Sorrow
+182	Cannon of Betrayal
+184	Cannon of Treason
+187	Cannon of Anguish
+188	Cannon of Eminence
+194	Cannon of Heresy
+206	Blade of Betrayal
+208	Blade of Treason
+210	Blade of Anguish
+213	Blade of Eminence
+219	Blade of Sorrow
+220	Blade of Heresy
+229	Spear of Sorrow
+231	Spear of Betrayal
+234	Spear of Treason
+237	Spear of Anguish
+239	Spear of Eminence
+248	Spear of Heresy
+320	Cross Rod
+321	SEES Battle-Axe
+322	Ogre Hammer
+323	Axe of Sorrow
+324	Bus Stop Sign
+325	Guillotine Axe
+326	Axe of Betrayal
+327	Charun's Hammer
+328	Gaea's Grace
+329	Celtis
+330	Golden Crusher
+331	Mjolnir
+332	Corpse Rod
+333	Hellacious Halberd
+334	Monstrous Bludgeon
+335	Axe of Treason
+336	Bardiche
+337	Mace Rod
+338	Propulsion Hammer
+339	Axe of Anguish
+340	Macuahuitl
+341	Axe of Heresy
+342	Axe of Eminence
+343	Gambanteinn
+344	Hephaestus Hammer
+350	Longbow of Sorrow
+351	Longbow of Sorrow
+352	Longbow of Betrayal
+353	Longbow of Betrayal
+354	Longbow of Treason
+355	Longbow of Treason
+356	Longbow of Treason
+357	Longbow of Anguish
+358	Longbow of Anguish
+359	Longbow of Anguish
+360	Longbow of Heresy
+361	Longbow of Heresy
+362	Longbow of Heresy
+363	Longbow of Eminence
+364	Longbow of Eminence
+365	Longbow of Eminence
+366	Sword of Sorrow
+367	Sword of Sorrow
+368	Sword of Betrayal
+369	Sword of Betrayal
+370	Sword of Treason
+371	Sword of Treason
+372	Sword of Treason
+373	Sword of Anguish
+374	Sword of Anguish
+375	Sword of Anguish
+376	Sword of Heresy
+377	Sword of Heresy
+378	Sword of Heresy
+379	Sword of Eminence
+380	Sword of Eminence
+381	Sword of Eminence
+382	Fists of Sorrow
+383	Fists of Sorrow
+384	Fists of Betrayal
+385	Fists of Betrayal
+386	Fists of Treason
+387	Fists of Treason
+388	Fists of Treason
+389	Fists of Anguish
+390	Fists of Anguish
+391	Fists of Anguish
+392	Fists of Heresy
+393	Fists of Heresy
+394	Fists of Heresy
+395	Fists of Eminence
+396	Fists of Eminence
+397	Fists of Eminence
+398	Rapier of Sorrow
+399	Rapier of Sorrow
+400	Rapier of Betrayal
+401	Rapier of Betrayal
+402	Rapier of Treason
+403	Rapier of Treason
+404	Rapier of Treason
+405	Rapier of Anguish
+406	Rapier of Anguish
+407	Rapier of Anguish
+408	Rapier of Heresy
+409	Rapier of Heresy
+410	Rapier of Heresy
+411	Rapier of Eminence
+412	Rapier of Eminence
+413	Rapier of Eminence
+414	Cannon of Sorrow
+415	Cannon of Sorrow
+416	Cannon of Betrayal
+417	Cannon of Betrayal
+418	Cannon of Treason
+419	Cannon of Treason
+420	Cannon of Treason
+421	Cannon of Anguish
+422	Cannon of Anguish
+423	Cannon of Anguish
+424	Cannon of Heresy
+425	Cannon of Heresy
+426	Cannon of Heresy
+427	Cannon of Eminence
+428	Cannon of Eminence
+429	Cannon of Eminence
+430	Blade of Sorrow
+431	Blade of Sorrow
+432	Blade of Betrayal
+433	Blade of Betrayal
+434	Blade of Treason
+435	Blade of Treason
+436	Blade of Treason
+437	Blade of Anguish
+438	Blade of Anguish
+439	Blade of Anguish
+440	Blade of Heresy
+441	Blade of Heresy
+442	Blade of Heresy
+443	Blade of Eminence
+444	Blade of Eminence
+445	Blade of Eminence
+446	Spear of Sorrow
+447	Spear of Sorrow
+448	Spear of Betrayal
+449	Spear of Betrayal
+450	Spear of Treason
+451	Spear of Treason
+452	Spear of Treason
+453	Spear of Anguish
+454	Spear of Anguish
+455	Spear of Anguish
+456	Spear of Heresy
+457	Spear of Heresy
+458	Spear of Heresy
+459	Spear of Eminence
+460	Spear of Eminence
+461	Spear of Eminence
+462	Axe of Sorrow
+463	Axe of Sorrow
+464	Axe of Betrayal
+465	Axe of Betrayal
+466	Axe of Treason
+467	Axe of Treason
+468	Axe of Treason
+469	Axe of Anguish
+470	Axe of Anguish
+471	Axe of Anguish
+472	Axe of Heresy
+473	Axe of Heresy
+474	Axe of Heresy
+475	Axe of Eminence
+476	Axe of Eminence
+477	Axe of Eminence
+4122	Cloak of Sorrow
+4125	Haori of Betrayal
+4128	Dress Shirt of Treason
+4134	Waistcoat of Anguish
+4136	Coat of Eminence
+4148	Robe of Heresy
+4165	Vest of Sorrow
+4167	Vest of Betrayal
+4169	Vest of Treason
+4171	Vest of Anguish
+4173	Vest of Eminence
+4177	Vest of Heresy
+4181	Dog Suit of Sorrow
+4183	Dog Suit of Betrayal
+4185	Dog Suit of Treason
+4187	Dog Suit of Anguish
+4190	Dog Suit of Eminence
+4193	Dog Suit of Heresy
+4256	Nacre Torso
+4257	Bisque Torso
+4258	Bulletproof Torso
+4259	Chevalier Torso
+4260	Torso of Sorrow
+4261	Jacquedrose
+4262	Torso of Betrayal
+4263	Oceanus Scale
+4264	Joruri Tengu
+4265	Meseauzer
+4266	Torso of Treason
+4267	Rare Metal Torso
+4268	Lacquer Torso
+4269	Torso of Anguish
+4270	Carbon Torso
+4271	Evil Frame
+4272	Magne-Torso
+4273	Cyber Torso
+4274	Slayer Torso
+4275	Torso of Heresy
+4276	Torso of Eminence
+4277	Cloak of Sorrow
+4278	Cloak of Sorrow
+4279	Haori of Betrayal
+4280	Haori of Betrayal
+4281	Dress Shirt of Treason
+4282	Dress Shirt of Treason
+4283	Dress Shirt of Treason
+4284	Waistcoat of Anguish
+4285	Waistcoat of Anguish
+4286	Waistcoat of Anguish
+4287	Robe of Heresy
+4288	Robe of Heresy
+4289	Robe of Heresy
+4290	Coat of Eminence
+4291	Coat of Eminence
+4292	Coat of Eminence
+4293	Vest of Sorrow
+4294	Vest of Sorrow
+4295	Vest of Betrayal
+4296	Vest of Betrayal
+4297	Vest of Treason
+4298	Vest of Treason
+4299	Vest of Treason
+4300	Vest of Anguish
+4301	Vest of Anguish
+4302	Vest of Anguish
+4303	Vest of Heresy
+4304	Vest of Heresy
+4305	Vest of Heresy
+4306	Vest of Eminence
+4307	Vest of Eminence
+4308	Vest of Eminence
+4309	Dog Suit of Sorrow
+4310	Dog Suit of Sorrow
+4311	Dog Suit of Betrayal
+4312	Dog Suit of Betrayal
+4313	Dog Suit of Treason
+4314	Dog Suit of Treason
+4315	Dog Suit of Treason
+4316	Dog Suit of Anguish
+4317	Dog Suit of Anguish
+4318	Dog Suit of Anguish
+4319	Dog Suit of Heresy
+4320	Dog Suit of Heresy
+4321	Dog Suit of Heresy
+4322	Dog Suit of Eminence
+4323	Dog Suit of Eminence
+4324	Dog Suit of Eminence
+4325	Torso of Sorrow
+4326	Torso of Sorrow
+4327	Torso of Betrayal
+4328	Torso of Betrayal
+4329	Torso of Treason
+4330	Torso of Treason
+4331	Torso of Treason
+4332	Torso of Anguish
+4333	Torso of Anguish
+4334	Torso of Anguish
+4335	Torso of Heresy
+4336	Torso of Heresy
+4337	Torso of Heresy
+4338	Torso of Eminence
+4339	Torso of Eminence
+4340	Torso of Eminence
+8218	Sneakers of Betrayal
+8221	Sandals of Treason
+8225	Geta of Anguish
+8230	Leather Shoes of Eminence
+8245	Boots of Sorrow
+8247	Socks of Heresy
+8267	Legs of Sorrow
+8269	Legs of Betrayal
+8271	Legs of Treason
+8273	Legs of Anguish
+8277	Legs of Heresy
+8282	Legs of Eminence
+8302	Solid Pied
+8303	Bisque Pied
+8304	Alumina Pied
+8305	Titanium Pied
+8306	Pied of Sorrow
+8307	Baskins
+8308	Leprechaun Toe
+8309	Blood Aries
+8310	Ella's Slippers
+8311	Queen Pied
+8312	Pied of Betrayal
+8313	Pied of Treason
+8314	Black Unit
+8315	Pied of Anguish
+8316	Perkunas Pied
+8317	Smart Pied
+8318	Exhaust Pied
+8319	Leonidas' Vine
+8320	Pied of Heresy
+8321	Pied of Eminence
+8332	Boots of Sorrow
+8333	Boots of Sorrow
+8334	Sneakers of Betrayal
+8335	Sneakers of Betrayal
+8336	Sandals of Treason
+8337	Sandals of Treason
+8338	Sandals of Treason
+8339	Geta of Anguish
+8340	Geta of Anguish
+8341	Geta of Anguish
+8342	Socks of Heresy
+8343	Socks of Heresy
+8344	Socks of Heresy
+8345	Leather Shoes of Eminence
+8346	Leather Shoes of Eminence
+8347	Leather Shoes of Eminence
+8348	Legs of Sorrow
+8349	Legs of Sorrow
+8350	Legs of Betrayal
+8351	Legs of Betrayal
+8352	Legs of Treason
+8353	Legs of Treason
+8354	Legs of Treason
+8355	Legs of Anguish
+8356	Legs of Anguish
+8357	Legs of Anguish
+8358	Legs of Heresy
+8359	Legs of Heresy
+8360	Legs of Heresy
+8361	Legs of Eminence
+8362	Legs of Eminence
+8363	Legs of Eminence
+8364	Pied of Sorrow
+8365	Pied of Sorrow
+8366	Pied of Betrayal
+8367	Pied of Betrayal
+8368	Pied of Treason
+8369	Pied of Treason
+8370	Pied of Treason
+8371	Pied of Anguish
+8372	Pied of Anguish
+8373	Pied of Anguish
+8374	Pied of Heresy
+8375	Pied of Heresy
+8376	Pied of Heresy
+8377	Pied of Eminence
+8378	Pied of Eminence
+8379	Pied of Eminence
+12568	Silver Ring
+12569	Metis's Profile Book
+12588	Ring of Sorrow
+12589	Ring of Sorrow
+12590	Ring of Sorrow
+12591	Ring of Sorrow
+12592	Ring of Sorrow
+12593	Ring of Sorrow
+12594	Ring of Sorrow
+12595	Ring of Sorrow
+12596	Ring of Sorrow
+12597	Ring of Sorrow
+12598	Bracelet of Betrayal
+12599	Bracelet of Betrayal
+12600	Bracelet of Betrayal
+12601	Bracelet of Betrayal
+12602	Bracelet of Betrayal
+12603	Bracelet of Betrayal
+12604	Bracelet of Betrayal
+12605	Bracelet of Betrayal
+12606	Bracelet of Betrayal
+12607	Bracelet of Betrayal
+12608	Bracers of Treason
+12609	Bracers of Treason
+12610	Bracers of Treason
+12611	Bracers of Treason
+12612	Bracers of Treason
+12613	Bracers of Treason
+12614	Bracers of Treason
+12615	Bracers of Treason
+12616	Bracers of Treason
+12617	Bracers of Treason
+12618	Choker of Anguish
+12619	Choker of Anguish
+12620	Choker of Anguish
+12621	Choker of Anguish
+12622	Choker of Anguish
+12623	Choker of Anguish
+12624	Choker of Anguish
+12625	Choker of Anguish
+12626	Choker of Anguish
+12627	Choker of Anguish
+12628	Medallion of Heresy
+12629	Medallion of Heresy
+12630	Medallion of Heresy
+12631	Medallion of Heresy
+12632	Medallion of Heresy
+12633	Medallion of Heresy
+12634	Medallion of Heresy
+12635	Medallion of Heresy
+12636	Medallion of Heresy
+12637	Medallion of Heresy
+12638	Ring of Eminence
+12639	Ring of Eminence
+12640	Ring of Eminence
+12641	Ring of Eminence
+12642	Ring of Eminence
+12643	Ring of Eminence
+12644	Ring of Eminence
+12645	Ring of Eminence
+12646	Ring of Eminence
+12647	Ring of Eminence
+16635	Tetracorn
+16636	Makaracorn
+16764	Custom Parts
+16765	ASII Custom Parts
+16766	ASIII Custom Parts
+16767	RE Custom Parts
+16768	TE Custom Parts
+16774	Foreign Drama DVD
+16775	Nonfiction Novel
+16776	Best Bouts DVD
+16777	Spice Set
+16778	Martial Arts 101
+16779	Masters of Strength
+16780	Hardcore Shoot 'Em Up
+16781	Dog Toy
+16782	Math Workbook
+16783	Effortless Workout DVD
+16784	Budget Tracker
+16785	Tattered Book
+16786	Large Bone
+16787	Premium Dog Food
+16788	Drip Coffee Maker
+16789	Profile Book
+20650	Twilight Butterfly
+20651	True Key
+20652	Key of Time
+20653	Flower Shop Flyer
+20654	Velvet Bookmark
+24705	Muspell Rock
+32938	Normal Body
+32939	Combat Gear
+32940	Black Leotard
+32941	Yasogami Uniform
+32942	Winter Uniform
+32943	Shujin Uniform
+32944	Maid Outfit
+32945	Velvet Outfit
+32959	Heavy Combat Gear
+32960	Heavy Infiltration Outfit
+32969	Velvet Outfit
+32970	Velvet Outfit
+32971	Velvet Outfit
+32972	Velvet Outfit
+32973	Velvet Outfit
+32974	Velvet Outfit
+32975	Velvet Outfit
+32976	Velvet Outfit
+32977	Velvet Outfit
+32978	Velvet Outfit
