@@ -37,7 +37,7 @@ export function ShotsSettings({
   const { t } = useTranslation("user_profile");
   const config = readShotsSettings(settings);
   const { ids, crops } = config;
-  const { items } = useUserScreenshots(ids);
+  const { items } = useUserScreenshots(ids, true);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [cropId, setCropId] = useState<string | null>(null);
 

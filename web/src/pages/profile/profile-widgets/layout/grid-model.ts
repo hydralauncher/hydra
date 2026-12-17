@@ -71,6 +71,32 @@ export function firstFit(
   return { col: 1, row: rows + 1 };
 }
 
+function fitFrom(
+  widgets: readonly PlacedWidget[],
+  w: number,
+  h: number,
+  start: { col: number; row: number }
+) {
+  const rows = searchRows(widgets, h);
+  for (let row = start.row; row <= rows; row++) {
+    const firstCol = row === start.row ? start.col : 1;
+    for (let col = firstCol; col <= GRID_COLUMNS; col++) {
+      if (fits(widgets, { col, row, w, h })) return { col, row };
+    }
+  }
+  return { col: 1, row: rows + 1 };
+}
+
+export function packInOrder<T extends PlacedWidget>(items: readonly T[]): T[] {
+  const packed: T[] = [];
+  let start = { col: 1, row: 1 };
+  for (const item of items) {
+    start = fitFrom(packed, item.w, item.h, start);
+    packed.push({ ...item, ...start });
+  }
+  return packed;
+}
+
 export function nearestFree(
   widgets: readonly PlacedWidget[],
   rect: GridRect,
