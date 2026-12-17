@@ -51,7 +51,9 @@ export function FavWidget({ settings, isEditing }: Readonly<WidgetProps>) {
           draggable={false}
         />
       )}
-      <span className="fav-widget__label">{t("widget_fav_label")}</span>
+      <span className="fav-widget__label widget-label">
+        {t("widget_fav_label")}
+      </span>
       <div className="fav-widget__info">
         {logo ? (
           <img className="fav-widget__logo" src={logo} alt={game.title} />

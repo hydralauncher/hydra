@@ -104,6 +104,10 @@
     &:hover {
       border-color: rgba(255, 255, 255, 0.34);
     }
+
+    .widget-label {
+      visibility: hidden;
+    }
   }
 
   &--selected {
