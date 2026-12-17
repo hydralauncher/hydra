@@ -28,6 +28,9 @@ export function SidePanel({
 }: Readonly<SidePanelProps>) {
   const { t } = useTranslation("user_profile");
   const [shell] = useState(() => document.querySelector(SHELL_SELECTOR));
+  const [entering] = useState(
+    () => !document.body.classList.contains(OPEN_CLASS)
+  );
 
   useEffect(() => {
     document.body.classList.add(OPEN_CLASS);
@@ -35,7 +38,10 @@ export function SidePanel({
   }, []);
 
   const panel = (
-    <aside className="pw-side" aria-label={label}>
+    <aside
+      className={entering ? "pw-side pw-side--enter" : "pw-side"}
+      aria-label={label}
+    >
       <section className="pn" aria-label={label}>
         <div className="pn__h">
           <div className="pn__titles">
