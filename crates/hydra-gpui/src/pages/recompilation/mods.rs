@@ -157,6 +157,8 @@ pub(super) struct ModsTab {
     catalog_total: usize,
     result_query: String,
     pub(super) owned: Vec<CatalogMod>,
+    owned_failed: bool,
+    installed_generation: u64,
     pub(super) square: bool,
     pinned: Option<CatalogMod>,
     installed: BTreeMap<String, Installed>,
@@ -349,6 +351,9 @@ impl RecompilationPage {
     fn retry_mods(&mut self, cx: &mut Context<Self>) {
         if self.mods.loading {
             return;
+        }
+        if self.mods.owned_failed {
+            self.refresh_installed_mods(cx);
         }
         self.load_mods(cx);
     }
@@ -548,10 +553,13 @@ impl RecompilationPage {
     }
 
     pub(super) fn refresh_installed_mods(&mut self, cx: &mut Context<Self>) {
+        self.mods.installed_generation += 1;
+        let generation = self.mods.installed_generation;
         let slug = self.mods.slug.clone();
         let Some(install) = self.mods.install.clone() else {
             self.mods.installed.clear();
             self.mods.owned.clear();
+            self.mods.owned_failed = false;
             cx.notify();
             return;
         };
@@ -573,10 +581,11 @@ impl RecompilationPage {
             },
             move |(installed, owned, slug), cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if page.mods.slug != slug {
+                    if page.mods.slug != slug || page.mods.installed_generation != generation {
                         return;
                     }
                     page.mods.installed = installed;
+                    page.mods.owned_failed = owned.is_none();
                     if let Some(owned) = owned {
                         page.mods.owned = owned;
                     }
@@ -1268,7 +1277,11 @@ impl RecompilationPage {
                                 "updates" => "updates",
                                 _ => "",
                             };
-                            page.load_mods(cx);
+                            if page.mods.owned_failed {
+                                page.refresh_installed_mods(cx);
+                            } else {
+                                page.load_mods(cx);
+                            }
                         },
                         cx,
                     )),
