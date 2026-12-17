@@ -99,7 +99,7 @@ export function useProfileLayout(
         return;
       }
       if (error instanceof LayoutForbiddenError) {
-        showErrorToast(t("profile_layout_save_failed"));
+        showErrorToast(t("profile_layout_forbidden"));
         onForbidden();
         return;
       }

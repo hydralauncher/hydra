@@ -231,6 +231,11 @@ export function WidgetCanvas({
   useEffect(() => {
     if (!canEdit) return;
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedId(null);
+        setPanel(null);
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA"].includes(target.tagName)) return;
       const mod = event.ctrlKey || event.metaKey;
@@ -245,9 +250,6 @@ export function WidgetCanvas({
       } else if (selectedId && (key === "delete" || key === "backspace")) {
         event.preventDefault();
         removeWidget(selectedId);
-      } else if (key === "escape") {
-        setSelectedId(null);
-        setPanel((current) => (current === "settings" ? "library" : current));
       }
     };
     window.addEventListener("keydown", onKey);

@@ -203,11 +203,9 @@ $panel-border: rgba(255, 255, 255, 0.12);
 
 .floating-panel {
   position: fixed;
-  top: 96px;
-  right: 24px;
   z-index: 1150;
-  width: 340px;
-  max-height: calc(100vh - 160px);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 112px);
   display: flex;
   flex-direction: column;
   border-radius: 16px;
@@ -216,19 +214,26 @@ $panel-border: rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(16px);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
 
-  &[data-positioned] {
-    right: auto;
-  }
-
   &__header {
+    position: relative;
     display: flex;
     align-items: flex-start;
-    justify-content: space-between;
     gap: 8px;
-    padding: 14px 14px 10px;
+    padding: 20px 14px 10px;
     cursor: grab;
     user-select: none;
     touch-action: none;
+  }
+
+  &__grip {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    transform: translateX(-50%);
   }
 
   &__titles {
@@ -266,6 +271,8 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 
   &__body {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -280,10 +287,13 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 
   &__footer {
+    flex: none;
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding-top: 4px;
+    padding: 12px 14px;
+    border-top: 1px solid $panel-border;
   }
 
   &__danger,
@@ -310,6 +320,30 @@ $panel-border: rgba(255, 255, 255, 0.12);
   &__primary {
     background: var(--pw-highlight, #8b5cf6);
     color: #fff;
+  }
+
+  &__resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 0 0 16px 0;
+    background: linear-gradient(
+      135deg,
+      transparent 55%,
+      rgba(255, 255, 255, 0.35) 55%,
+      rgba(255, 255, 255, 0.35) 62%,
+      transparent 62%,
+      transparent 74%,
+      rgba(255, 255, 255, 0.35) 74%,
+      rgba(255, 255, 255, 0.35) 81%,
+      transparent 81%
+    );
+    cursor: nwse-resize;
+    touch-action: none;
   }
 
   @include globals.phone {
@@ -367,11 +401,12 @@ $panel-border: rgba(255, 255, 255, 0.12);
 }
 
 .widget-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 
   &__empty {
+    grid-column: 1 / -1;
     margin: 12px 0;
     text-align: center;
     font-size: 12px;
@@ -380,9 +415,11 @@ $panel-border: rgba(255, 255, 255, 0.12);
 }
 
 .widget-card {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
   padding: 10px;
   border-radius: 12px;
   border: 1px solid globals.$border-color;
@@ -406,19 +443,14 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 
   &__preview {
-    flex: none;
-    width: 64px;
-    height: 48px;
-    display: grid;
-    place-items: center;
+    display: block;
   }
 
   &__text {
-    flex: 1;
-    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
+    min-width: 0;
   }
 
   &__name {
@@ -431,6 +463,12 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 
   &__desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    min-height: calc(2 * 1.35em);
     font-size: 11px;
     line-height: 1.35;
     color: globals.$subtle-color;
@@ -445,19 +483,21 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 
   &__state {
-    flex: none;
+    position: absolute;
+    top: 16px;
+    right: 16px;
     color: globals.$brand-teal;
   }
 }
 
 .mini {
-  width: 64px;
-  height: 48px;
-  padding: 5px;
-  border-radius: 8px;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  padding: 10px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.06);
   display: grid;
-  gap: 3px;
+  gap: 6px;
 
   i,
   b {
@@ -479,7 +519,7 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 
   &--fav {
-    grid-template-rows: 1fr 6px;
+    grid-template-rows: 1fr 10px;
 
     i {
       background: linear-gradient(135deg, #8b5cf6, #3b82f6);
@@ -491,7 +531,7 @@ $panel-border: rgba(255, 255, 255, 0.12);
   }
 
   &--now {
-    grid-template-rows: 1fr 5px 5px;
+    grid-template-rows: 1fr 8px 8px;
 
     i {
       background: linear-gradient(135deg, #16b195, #3b82f6);
@@ -509,18 +549,18 @@ $panel-border: rgba(255, 255, 255, 0.12);
 
     b {
       width: 55%;
-      height: 12px;
+      height: 20px;
     }
   }
 
   &--stat i {
     width: 80%;
-    height: 4px;
+    height: 7px;
   }
 
   &--level span {
     display: block;
-    height: 4px;
+    height: 7px;
     border-radius: 2px;
     background: rgba(255, 255, 255, 0.15);
 
@@ -533,11 +573,11 @@ $panel-border: rgba(255, 255, 255, 0.12);
 
   &--friends div {
     display: flex;
-    gap: 3px;
+    gap: 5px;
 
     i {
-      width: 10px;
-      height: 10px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
     }
   }

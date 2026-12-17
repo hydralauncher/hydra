@@ -4,6 +4,8 @@ import type { LayoutWidget, WidgetSettings } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import { FloatingPanel } from "./floating-panel";
 
+const SETTINGS_WIDTH = 390;
+
 interface WidgetSettingsPanelProps {
   widget: LayoutWidget;
   onBack: () => void;
@@ -27,24 +29,46 @@ export function WidgetSettingsPanel({
     <FloatingPanel
       label={t(`widget_${widget.type}_name`)}
       className="floating-panel--settings"
-      header={
+      width={SETTINGS_WIDTH}
+      anchorWidgetId={widget.id}
+      onClose={onDone}
+      leading={
+        <button
+          type="button"
+          className="floating-panel__icon"
+          onClick={onBack}
+          aria-label={t("widgets_back")}
+        >
+          <ArrowLeftIcon size={16} />
+        </button>
+      }
+      titles={
+        <>
+          <h2 className="floating-panel__title">
+            {t(`widget_${widget.type}_name`)}
+          </h2>
+          <p className="floating-panel__subtitle">
+            {t(`widget_${widget.type}_desc`)}
+          </p>
+        </>
+      }
+      footer={
         <>
           <button
             type="button"
-            className="floating-panel__icon"
-            onClick={onBack}
-            aria-label={t("widgets_back")}
+            className="floating-panel__danger"
+            onClick={onRemove}
           >
-            <ArrowLeftIcon size={16} />
+            <TrashIcon size={14} />
+            {t("widget_remove")}
           </button>
-          <div className="floating-panel__titles">
-            <h2 className="floating-panel__title">
-              {t(`widget_${widget.type}_name`)}
-            </h2>
-            <p className="floating-panel__subtitle">
-              {t(`widget_${widget.type}_desc`)}
-            </p>
-          </div>
+          <button
+            type="button"
+            className="floating-panel__primary"
+            onClick={onDone}
+          >
+            {t("widgets_done")}
+          </button>
         </>
       }
     >
@@ -54,23 +78,6 @@ export function WidgetSettingsPanel({
         <p className="floating-panel__note">{t("widget_no_settings")}</p>
       )}
       <p className="floating-panel__note">{t("widget_size_hint")}</p>
-      <div className="floating-panel__footer">
-        <button
-          type="button"
-          className="floating-panel__danger"
-          onClick={onRemove}
-        >
-          <TrashIcon size={14} />
-          {t("widget_remove")}
-        </button>
-        <button
-          type="button"
-          className="floating-panel__primary"
-          onClick={onDone}
-        >
-          {t("widgets_done")}
-        </button>
-      </div>
     </FloatingPanel>
   );
 }

@@ -2739,6 +2739,7 @@
     "widgets_done": "Done",
     "widgets_saving": "Saving...",
     "profile_layout_conflict": "Your profile changed in another tab. Reload to see the latest version.",
+    "profile_layout_forbidden": "Customizing your profile is not available yet.",
     "profile_layout_save_failed": "Could not save your profile layout. Try again.",
     "reload": "Reload",
     "widgets_no_room": "No room for this widget",

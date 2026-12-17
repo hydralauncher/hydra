@@ -4,7 +4,6 @@ import {
   CheckCircleFillIcon,
   LockIcon,
   SearchIcon,
-  XIcon,
 } from "@primer/octicons-react";
 import cn from "classnames";
 import type { WidgetType } from "../layout/layout-document";
@@ -16,6 +15,10 @@ import {
 import { FloatingPanel } from "./floating-panel";
 
 type Filter = "all" | WidgetCategory;
+
+const LIBRARY_WIDTH = 620;
+const LIBRARY_MIN_WIDTH = 440;
+const LIBRARY_MIN_HEIGHT = 360;
 
 const FILTERS: readonly Filter[] = ["all", "profile", "stats", "games"];
 
@@ -102,24 +105,17 @@ export function WidgetsPanel({
     <FloatingPanel
       label={t("widgets_panel_title")}
       className="floating-panel--library"
-      header={
+      width={LIBRARY_WIDTH}
+      minWidth={LIBRARY_MIN_WIDTH}
+      minHeight={LIBRARY_MIN_HEIGHT}
+      resizable
+      onClose={onClose}
+      titles={
         <>
-          <div className="floating-panel__titles">
-            <h2 className="floating-panel__title">
-              {t("widgets_panel_title")}
-            </h2>
-            <p className="floating-panel__subtitle">
-              {t("widgets_panel_subtitle")}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="floating-panel__icon"
-            onClick={onClose}
-            aria-label={t("widgets_close_panel")}
-          >
-            <XIcon size={16} />
-          </button>
+          <h2 className="floating-panel__title">{t("widgets_panel_title")}</h2>
+          <p className="floating-panel__subtitle">
+            {t("widgets_panel_subtitle")}
+          </p>
         </>
       }
     >

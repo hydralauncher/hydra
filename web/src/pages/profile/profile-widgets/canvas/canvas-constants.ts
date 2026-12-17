@@ -9,3 +9,5 @@ export const DROP_EXTENSION = 200;
 export const MIN_RESIZE_WIDTH_RATIO = 0.6;
 export const MIN_RESIZE_HEIGHT_RATIO = 0.5;
 export const PANEL_MIN_VISIBLE_HEIGHT = 80;
+export const PANEL_EDGE_GAP = 16;
+export const PANEL_BOTTOM_INSET = 96;
