@@ -25,6 +25,22 @@
     width: 480px;
   }
 
+  &--sheet,
+  &--sheet.edit-tray--settings,
+  &--sheet.edit-tray--multi {
+    left: 12px;
+    right: 12px;
+    bottom: 76px;
+    translate: none;
+    width: auto;
+    max-width: none;
+    height: min(560px, 70vh);
+  }
+
+  &--sheet &__grip {
+    cursor: default;
+  }
+
   &--moving,
   &--moving * {
     cursor: grabbing !important;

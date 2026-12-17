@@ -202,3 +202,24 @@
     margin-top: 6px;
   }
 }
+
+.edit-bar--compact {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  gap: 4px;
+
+  .button {
+    padding: 0 10px;
+  }
+
+  .edit-bar__sep,
+  .edit-bar__label {
+    display: none;
+  }
+
+  .edit-bar__spacer {
+    flex: 1;
+  }
+}

@@ -1,6 +1,7 @@
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { OverlapMap } from "../layout/grid-model";
+import cn from "classnames";
+import { readingOrder, type OverlapMap } from "../layout/grid-model";
 import type { LayoutWidget, WidgetType } from "../layout/layout-document";
 import type { useProfileLayout } from "../layout/use-profile-layout";
 import { EditBar, type EditBarPopover } from "../edit/edit-bar";
@@ -27,6 +28,7 @@ interface CanvasEditorProps {
   onHideToast: () => void;
   onStartNew: (event: ReactPointerEvent, type: WidgetType) => void;
   wasDragged: () => boolean;
+  narrow: boolean;
   onDone: () => void;
 }
 
@@ -44,6 +46,7 @@ export function CanvasEditor({
   onHideToast,
   onStartNew,
   wasDragged,
+  narrow,
   onDone,
 }: Readonly<CanvasEditorProps>) {
   const { t } = useTranslation("user_profile");
@@ -68,6 +71,10 @@ export function CanvasEditor({
     selection.reset();
   };
 
+  const leaveWidget = narrow ? closeTray : selection.deselect;
+  const order = readingOrder(actions.placed);
+  const position = single ? order.findIndex((p) => p.id === single.id) : -1;
+
   const renderTray = () => {
     if (isMulti) {
       return (
@@ -75,6 +82,7 @@ export function CanvasEditor({
           label={t("widgets_selected_label")}
           variant="multi"
           box={box}
+          sheet={narrow}
           onBoxChange={setBox}
         >
           <MultiPanel
@@ -95,6 +103,7 @@ export function CanvasEditor({
           label={t("widgets_settings_label")}
           variant="settings"
           box={box}
+          sheet={narrow}
           onBoxChange={setBox}
         >
           <WidgetSettingsPanel
@@ -104,14 +113,23 @@ export function CanvasEditor({
               const other = widgets.find((w) => w.id === id);
               return other ? actions.nameOf(other.type) : id;
             })}
-            onBack={selection.deselect}
+            onBack={leaveWidget}
             onClose={closeTray}
             onChange={(patch) => actions.updateSettings(single.id, patch)}
             onResize={(size) => actions.resizeTo(single.id, size)}
             onMoveToFree={() => actions.moveToFree(single.id)}
+            order={
+              narrow
+                ? {
+                    position: position + 1,
+                    total: order.length,
+                    onMove: (step) => actions.shiftOrder(single.id, step),
+                  }
+                : null
+            }
             onRemove={() => {
               actions.removeMany([single.id]);
-              selection.deselect();
+              leaveWidget();
             }}
           />
         </EditTray>
@@ -123,13 +141,18 @@ export function CanvasEditor({
           label={t("widgets_library_label")}
           variant="library"
           box={box}
+          sheet={narrow}
           onBoxChange={setBox}
         >
           <WidgetsPanel
             placedTypes={new Set(widgets.map((w) => w.type))}
             target={target}
             onClearTarget={() => onTargetChange(null)}
-            onAdd={(type) => actions.add(type, target)}
+            isTapToAdd={narrow}
+            onAdd={(type) => {
+              actions.add(type, target);
+              if (narrow) closeTray();
+            }}
             onDragStart={onStartNew}
             wasDragged={wasDragged}
             onClose={closeTray}
@@ -145,8 +168,13 @@ export function CanvasEditor({
   return (
     <EditLayer>
       {tray}
-      <div className="edit-layer__dock">
+      <div
+        className={cn("edit-layer__dock", {
+          "edit-layer__dock--sheet": narrow,
+        })}
+      >
         <EditBar
+          compact={narrow}
           canUndo={layout.canUndo}
           canRedo={layout.canRedo}
           usedRows={usedRows}

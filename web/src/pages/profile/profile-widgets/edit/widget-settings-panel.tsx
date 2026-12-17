@@ -1,11 +1,17 @@
 import { useTranslation } from "react-i18next";
-import { TrashIcon } from "@primer/octicons-react";
+import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "@primer/octicons-react";
 import { Button } from "@renderer/components";
 import type { WidgetSize } from "../layout/grid-model";
 import type { LayoutWidget, WidgetSettings } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import { SizePicker } from "./size-picker";
 import { TrayPanel } from "./tray-panel";
+
+interface WidgetOrder {
+  position: number;
+  total: number;
+  onMove: (step: number) => void;
+}
 
 interface WidgetSettingsPanelProps {
   widget: LayoutWidget;
@@ -15,6 +21,7 @@ interface WidgetSettingsPanelProps {
   onChange: (patch: WidgetSettings) => void;
   onResize: (size: WidgetSize) => void;
   onMoveToFree: () => void;
+  order: WidgetOrder | null;
   onRemove: () => void;
 }
 
@@ -26,6 +33,7 @@ export function WidgetSettingsPanel({
   onChange,
   onResize,
   onMoveToFree,
+  order,
   onRemove,
 }: Readonly<WidgetSettingsPanelProps>) {
   const { t } = useTranslation("user_profile");
@@ -84,6 +92,37 @@ export function WidgetSettingsPanel({
             size={widget.size}
             onChange={onChange}
           />
+        )}
+
+        {order && (
+          <div className="widget-settings__field">
+            <span className="widget-settings__label">
+              {t("widget_position", {
+                position: order.position,
+                total: order.total,
+              })}
+            </span>
+            <div className="widget-settings__moves">
+              <Button
+                theme="outline"
+                size="small"
+                disabled={order.position <= 1}
+                onClick={() => order.onMove(-1)}
+              >
+                <ArrowUpIcon size={14} />
+                {t("widget_move_up")}
+              </Button>
+              <Button
+                theme="outline"
+                size="small"
+                disabled={order.position >= order.total}
+                onClick={() => order.onMove(1)}
+              >
+                <ArrowDownIcon size={14} />
+                {t("widget_move_down")}
+              </Button>
+            </div>
+          </div>
         )}
 
         <div className="widget-settings__field">
