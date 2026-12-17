@@ -183,8 +183,9 @@ export function buildDefaultLayout(
       place("activity", 1, 3, 2, 1),
       place("rev", 3, 3, 2, 1),
       place("badges", 1, 4, 4, 1),
-      place("plat", 1, 5, 2, 2),
+      place("plat", 1, 5, 2, 1),
       place("streak", 3, 5, 1, 1),
+      place("level", 4, 5, 1, 1),
     ],
   };
 }
