@@ -1,26 +1,21 @@
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useTranslation } from "react-i18next";
-import {
-  CheckCircleFillIcon,
-  LockIcon,
-  SearchIcon,
-} from "@primer/octicons-react";
+import { Trans, useTranslation } from "react-i18next";
+import { CheckIcon, PlusIcon, SearchIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import type { WidgetType } from "../layout/layout-document";
+import { sizeLabel } from "../layout/grid-model";
 import {
   WIDGET_REGISTRY,
   type WidgetCategory,
   type WidgetSpec,
 } from "../registry/widget-registry";
-import { FloatingPanel } from "./floating-panel";
+import { WidgetMini } from "../registry/widget-mini";
+import { SidePanel } from "./side-panel";
 
 type Filter = "all" | WidgetCategory;
 
-const LIBRARY_WIDTH = 620;
-const LIBRARY_MIN_WIDTH = 440;
-const LIBRARY_MIN_HEIGHT = 360;
-
 const FILTERS: readonly Filter[] = ["all", "profile", "stats", "games"];
+const GROUPS: readonly WidgetCategory[] = ["profile", "stats", "games"];
 
 interface WidgetsPanelProps {
   placedTypes: ReadonlySet<WidgetType>;
@@ -46,93 +41,88 @@ export function WidgetsPanel({
   const [filter, setFilter] = useState<Filter>("all");
 
   const needle = query.trim().toLowerCase();
-  const items = WIDGET_REGISTRY.filter(
-    (spec) =>
-      (filter === "all" || spec.category === filter) &&
-      (!needle ||
-        `${t(`widget_${spec.id}_name`)} ${t(`widget_${spec.id}_desc`)}`
-          .toLowerCase()
-          .includes(needle))
-  );
+  const matches = (spec: WidgetSpec) =>
+    !needle ||
+    `${t(`widget_${spec.id}_name`)} ${t(`widget_${spec.id}_desc`)}`
+      .toLowerCase()
+      .includes(needle);
 
-  const renderCard = (spec: WidgetSpec) => {
+  const groups = GROUPS.filter(
+    (group) => filter === "all" || filter === group
+  ).map((group) => ({
+    group,
+    items: WIDGET_REGISTRY.filter(
+      (spec) => spec.category === group && matches(spec)
+    ),
+  }));
+  const shown = groups.filter(({ items }) => items.length > 0);
+
+  const renderTile = (spec: WidgetSpec) => {
     const added = spec.singleton && placedTypes.has(spec.id);
-    const locked = spec.cloudOnly;
-    const disabled = added || locked;
-    const Preview = spec.Preview;
+    const off = added || spec.cloudOnly;
+    const status = added
+      ? ""
+      : spec.cloudOnly
+        ? t("widgets_cloud_badge")
+        : spec.sizes.map(([w, h]) => sizeLabel(w, h)).join(" · ");
     return (
       <button
         key={spec.id}
         type="button"
-        className={cn("widget-card", {
-          "widget-card--added": added,
-          "widget-card--locked": locked,
-        })}
-        aria-disabled={disabled}
+        className={cn("pi", { "pi--off": off, "pi--added": added })}
+        aria-disabled={off}
+        title={off ? undefined : t("widgets_tile_title")}
         onPointerDown={(event) => {
-          if (!disabled) onDragStart(event, spec.id);
+          if (!off) onDragStart(event, spec.id);
         }}
         onClick={() => {
-          if (disabled || wasDragged()) return;
+          if (off || wasDragged()) return;
           onAdd(spec.id);
         }}
       >
-        <span className="widget-card__preview">
-          <Preview />
+        <WidgetMini type={spec.id} />
+        <span className="pi__t">
+          <b>{t(`widget_${spec.id}_name`)}</b>
+          <span>{t(`widget_${spec.id}_desc`)}</span>
         </span>
-        <span className="widget-card__text">
-          <span className="widget-card__name">
-            {t(`widget_${spec.id}_name`)}
-            {spec.cloudOnly && (
-              <span className="widget-card__cloud">
-                {t("widgets_cloud_badge")}
-              </span>
-            )}
-          </span>
-          <span className="widget-card__desc">
-            {t(`widget_${spec.id}_desc`)}
-          </span>
-        </span>
-        {added && (
-          <CheckCircleFillIcon
-            size={16}
-            className="widget-card__state"
-            aria-label={t("widgets_on_profile")}
-          />
-        )}
-        {locked && <LockIcon size={16} className="widget-card__state" />}
+        <em
+          className={cn("tag", { "tag--on tag--ic": added })}
+          title={added ? t("widgets_on_profile") : undefined}
+        >
+          {added && <CheckIcon size={12} className="ic" />}
+          {status}
+        </em>
       </button>
     );
   };
 
   return (
-    <FloatingPanel
-      label={t("widgets_panel_title")}
-      className="floating-panel--library"
-      width={LIBRARY_WIDTH}
-      minWidth={LIBRARY_MIN_WIDTH}
-      minHeight={LIBRARY_MIN_HEIGHT}
-      resizable
+    <SidePanel
+      label={t("widgets_add_label")}
+      title={t("widgets_panel_title")}
+      subtitle={t("widgets_panel_subtitle")}
       onClose={onClose}
-      titles={
-        <>
-          <h2 className="floating-panel__title">{t("widgets_panel_title")}</h2>
-          <p className="floating-panel__subtitle">
-            {t("widgets_panel_subtitle")}
-          </p>
-        </>
+      after={
+        <div className="tip tip--side">
+          <Trans
+            i18nKey="widgets_tip"
+            ns="user_profile"
+            components={{ b: <b /> }}
+          />
+        </div>
       }
     >
       {target && (
-        <div className="panel-target">
+        <div className="tgt">
+          <PlusIcon size={16} className="ic" />
           {t("widgets_target", target)}
           <button type="button" onClick={onClearTarget}>
             {t("widgets_target_clear")}
           </button>
         </div>
       )}
-      <label className="panel-search">
-        <SearchIcon size={14} />
+      <label className="srch">
+        <SearchIcon size={16} className="ic" />
         <input
           type="text"
           value={query}
@@ -141,32 +131,36 @@ export function WidgetsPanel({
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <div className="segmented" role="tablist">
+      <div className="seg" role="tablist" aria-label={t("widgets_category")}>
         {FILTERS.map((value) => (
           <button
             key={value}
             type="button"
             role="tab"
             aria-selected={filter === value}
-            className={cn("segmented__option", {
-              "segmented__option--active": filter === value,
-            })}
+            className={filter === value ? "on" : ""}
             onClick={() => setFilter(value)}
           >
             {t(`widget_category_${value}`)}
           </button>
         ))}
       </div>
-      <div className="widget-cards">
-        {items.map(renderCard)}
-        {items.length === 0 && (
-          <p className="widget-cards__empty">
-            {filter === "games"
-              ? t("widgets_games_empty")
-              : t("widgets_no_results")}
-          </p>
-        )}
-      </div>
-    </FloatingPanel>
+      {shown.map(({ group, items }) => (
+        <div key={group}>
+          <div className="grp">
+            <h3>{t(`widget_group_${group}`)}</h3>
+            <span className="cnt">{items.length}</span>
+          </div>
+          <div className="tiles">{items.map(renderTile)}</div>
+        </div>
+      ))}
+      {shown.length === 0 && (
+        <p className="empty">
+          {needle
+            ? t("widgets_no_match", { query: query.trim() })
+            : t("widgets_games_empty")}
+        </p>
+      )}
+    </SidePanel>
   );
 }

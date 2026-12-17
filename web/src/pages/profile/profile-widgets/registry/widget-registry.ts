@@ -24,15 +24,6 @@ import { FavSettings } from "../settings/fav-settings";
 import { LevelSettings } from "../settings/level-settings";
 import { ShotsSettings } from "../settings/shots-settings";
 import type { WidgetSettingsProps } from "../settings/settings-props";
-import {
-  FavGamesPreview,
-  FavPreview,
-  FriendsPreview,
-  LevelPreview,
-  NowPreview,
-  PlaytimePreview,
-  ShotsPreview,
-} from "./widget-previews";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
@@ -47,7 +38,7 @@ export interface WidgetSpec extends WidgetShape {
   defaultSettings: WidgetSettings;
   Component: ComponentType<WidgetProps>;
   Settings: ComponentType<WidgetSettingsProps> | null;
-  Preview: ComponentType;
+  infoKey?: string;
   useIsHidden?: () => boolean;
 }
 
@@ -86,7 +77,6 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     normalizeSettings: normalizeNone,
     Component: FavGamesWidget,
     Settings: null,
-    Preview: FavGamesPreview,
   },
   {
     id: "fav",
@@ -104,7 +94,6 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     normalizeSettings: normalizeFavSettings,
     Component: FavWidget,
     Settings: FavSettings,
-    Preview: FavPreview,
   },
   {
     id: "now",
@@ -121,7 +110,6 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     normalizeSettings: normalizeNone,
     Component: NowWidget,
     Settings: null,
-    Preview: NowPreview,
   },
   {
     id: "playtime",
@@ -135,7 +123,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     normalizeSettings: normalizeNone,
     Component: PlaytimeWidget,
     Settings: null,
-    Preview: PlaytimePreview,
+    infoKey: "widget_playtime_info",
   },
   {
     id: "level",
@@ -149,7 +137,6 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     normalizeSettings: normalizeLevelSettings,
     Component: LevelWidget,
     Settings: LevelSettings,
-    Preview: LevelPreview,
     useIsHidden: useLevelHidden,
   },
   {
@@ -164,7 +151,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     normalizeSettings: normalizeNone,
     Component: FriendsWidget,
     Settings: null,
-    Preview: FriendsPreview,
+    infoKey: "widget_friends_info",
   },
   {
     id: "shots",
@@ -184,7 +171,6 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     normalizeSettings: normalizeShotsSettings,
     Component: ShotsWidget,
     Settings: ShotsSettings,
-    Preview: ShotsPreview,
   },
 ];
 

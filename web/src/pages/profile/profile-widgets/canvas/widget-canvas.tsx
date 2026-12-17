@@ -17,11 +17,13 @@ import {
   GRID_COLUMNS,
   firstFit,
   fits,
+  nearestFree,
   occupied,
   overlaps,
   sizeLabel,
   usedRows,
   type GridRect,
+  type WidgetSize,
 } from "../layout/grid-model";
 import {
   MAX_ROWS,
@@ -37,6 +39,7 @@ import {
 } from "../layout/layout-document";
 import { useProfileLayout } from "../layout/use-profile-layout";
 import { widgetSpec } from "../registry/widget-registry";
+import { WidgetMini } from "../registry/widget-mini";
 import { useProfileGames } from "../widgets/use-profile-games";
 import { HighlightContext } from "../widgets/highlight-context";
 import { EditBar } from "../edit/edit-bar";
@@ -284,6 +287,38 @@ export function WidgetCanvas({
         ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     },
     [updateRect, widgets]
+  );
+
+  const resizeTo = useCallback(
+    (id: string, size: WidgetSize) => {
+      const widget = widgets.find((w) => w.id === id);
+      if (!widget) return;
+      updateRect(id, {
+        col: Math.min(widget.pos.col, GRID_COLUMNS - size[0] + 1),
+        row: Math.min(widget.pos.row, MAX_ROWS - size[1] + 1),
+        w: size[0],
+        h: size[1],
+      });
+    },
+    [updateRect, widgets]
+  );
+
+  const moveToFree = useCallback(
+    (id: string) => {
+      const widget = placed.find((p) => p.id === id);
+      if (!widget) return;
+      const spot = nearestFree(
+        placed.filter((p) => p.id !== id),
+        widget,
+        MAX_ROWS
+      );
+      if (!spot) {
+        say(t("widgets_fix_no_room"));
+        return;
+      }
+      updateRect(id, { ...spot, w: widget.w, h: widget.h });
+    },
+    [placed, say, t, updateRect]
   );
 
   const applyResolved = useCallback(() => {
@@ -538,12 +573,10 @@ export function WidgetCanvas({
             hidden={drag?.kind !== "new"}
           >
             {drag?.type && (
-              <span className="widget-canvas__chip-mini" aria-hidden>
-                {(() => {
-                  const Preview = widgetSpec(drag.type).Preview;
-                  return <Preview />;
-                })()}
-              </span>
+              <WidgetMini
+                type={drag.type}
+                className="widget-canvas__chip-mini"
+              />
             )}
             {drag?.type ? t(`widget_${drag.type}_name`) : ""}
           </div>,
@@ -612,7 +645,14 @@ export function WidgetCanvas({
             setSelectedId(null);
             setPanel("library");
           }}
+          overlapsWith={[...(bad[selected.id] ?? [])].map((id) => {
+            const other = widgets.find((w) => w.id === id);
+            return other ? t(`widget_${other.type}_name`) : id;
+          })}
           onChange={(patch) => updateSettings(selected.id, patch)}
+          onResize={(size) => resizeTo(selected.id, size)}
+          onNudge={(dx, dy) => nudge(selected.id, dx, dy)}
+          onMoveToFree={() => moveToFree(selected.id)}
           onRemove={() => removeWidget(selected.id)}
           onDone={() => {
             setSelectedId(null);
