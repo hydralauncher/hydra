@@ -13,7 +13,7 @@ const PAD = 32;
 export function fitBadges(
   width: number,
   height: number,
-  span: { w: number; h: number },
+  span: { w: number; h: number }
 ): BadgesLayout {
   const innerWidth = width - PAD;
   const innerHeight = height - PAD - HEAD;
@@ -35,8 +35,8 @@ export function fitBadges(
       Math.min(
         80,
         Math.floor((innerHeight + 8) / rows - 50),
-        Math.floor((innerWidth + 8) / columns - 16),
-      ),
+        Math.floor((innerWidth + 8) / columns - 16)
+      )
     );
     return { mode: "grid", size, slots: columns * rows, columns };
   }
@@ -76,11 +76,11 @@ export function pileSpots(count: number): PileSpot[] {
     return {
       left: clamp(
         (columns > 1 ? column / (columns - 1) : 0.5) * room +
-          (jitter(index, 1) - 0.5) * 34,
+          (jitter(index, 1) - 0.5) * 34
       ),
       top: clamp(
         (rows > 1 ? row / (rows - 1) : 0.5) * room +
-          (jitter(index, 2) - 0.5) * 34,
+          (jitter(index, 2) - 0.5) * 34
       ),
       size,
       layer: 1 + Math.round(jitter(index, 3) * 9),

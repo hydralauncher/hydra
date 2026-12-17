@@ -13,9 +13,9 @@ export function useCompletedGames(): UserGame[] {
         .filter(
           (game) =>
             game.achievementCount > 0 &&
-            game.unlockedAchievementCount >= game.achievementCount,
+            game.unlockedAchievementCount >= game.achievementCount
         )
         .sort((a, b) => lastPlayed(b) - lastPlayed(a)),
-    [games],
+    [games]
   );
 }

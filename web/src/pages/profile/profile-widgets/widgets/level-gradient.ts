@@ -48,7 +48,7 @@ export const hexMix = (a: string, b: string, k: number) => {
     .map((v, j) =>
       Math.round(v + (y[j] - v) * k)
         .toString(16)
-        .padStart(2, "0"),
+        .padStart(2, "0")
     )
     .join("")}`;
 };
@@ -148,7 +148,7 @@ function createLevelGl(canvas: HTMLCanvasElement): LevelGl | null {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   const uniforms = Object.fromEntries(
-    UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
+    UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)])
   ) as Record<Uniform, WebGLUniformLocation | null>;
   return { gl, program, uniforms, vao: gl.createVertexArray() };
 }
@@ -161,7 +161,7 @@ const TIME_OFFSET = 3;
 
 export function mountLevelGradient(
   canvas: HTMLCanvasElement,
-  readAccent: () => string,
+  readAccent: () => string
 ) {
   const ctx = createLevelGl(canvas);
   if (!ctx) return { redraw: () => {}, dispose: () => {} };

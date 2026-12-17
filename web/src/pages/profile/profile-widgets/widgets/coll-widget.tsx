@@ -39,7 +39,7 @@ export function CollWidget({
 
   const covers = collection.covers.slice(
     0,
-    config.look === "grid" ? GRID_COVERS : FAN_COVERS,
+    config.look === "grid" ? GRID_COVERS : FAN_COVERS
   );
   const canOpen = isMe && !isEditing;
   const className = cn("coll", `coll--${config.look}`, {

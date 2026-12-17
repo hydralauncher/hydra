@@ -35,7 +35,7 @@ export interface NoteSettings {
 const pick = <T extends string>(
   options: readonly T[],
   value: unknown,
-  fallback: T,
+  fallback: T
 ): T => options.find((option) => option === value) ?? fallback;
 
 const text = (value: unknown, max: number) =>
@@ -48,7 +48,7 @@ export const readNoteSettings = (settings: WidgetSettings): NoteSettings => ({
   paper: pick(
     NOTE_PAPERS.map((paper) => paper.id),
     settings.paper,
-    "cream",
+    "cream"
   ),
   size: pick(NOTE_SIZES, settings.size, "m"),
   align: pick(NOTE_ALIGNS, settings.align, "left"),
@@ -56,7 +56,7 @@ export const readNoteSettings = (settings: WidgetSettings): NoteSettings => ({
 });
 
 export function normalizeNoteSettings(
-  settings: WidgetSettings,
+  settings: WidgetSettings
 ): WidgetSettings {
   const note = readNoteSettings(settings);
   return {

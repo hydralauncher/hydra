@@ -55,7 +55,7 @@ export function RevWidget({
   const frameHeight = size.h * 168 + (size.h - 1) * 16;
   const textHeight = Math.max(
     44,
-    Math.floor((frameHeight - 32 - HEAD - FOOT - GAPS) / LINE) * LINE,
+    Math.floor((frameHeight - 32 - HEAD - FOOT - GAPS) / LINE) * LINE
   );
   const text = reviewText(review.reviewHtml);
   const hours =

@@ -43,7 +43,7 @@ export function ShotsSettings({
 
   const selected = useMemo(
     () => ids.flatMap((id) => items.filter((item) => item.id === id)),
-    [ids, items],
+    [ids, items]
   );
 
   const groups = useMemo(() => {
@@ -66,7 +66,7 @@ export function ShotsSettings({
 
   const setIds = (next: string[]) => {
     const kept = Object.fromEntries(
-      Object.entries(crops).filter(([id]) => next.includes(id)),
+      Object.entries(crops).filter(([id]) => next.includes(id))
     );
     onChange({ screenshotIds: next, crops: kept });
   };
@@ -165,14 +165,14 @@ export function ShotsSettings({
               {
                 value: "start",
                 label: t(
-                  isWide ? "widget_shots_big_left" : "widget_shots_big_top",
+                  isWide ? "widget_shots_big_left" : "widget_shots_big_top"
                 ),
                 glyph: `setting-glyph--shots-${isWide ? "h" : "v"}-start`,
               },
               {
                 value: "end",
                 label: t(
-                  isWide ? "widget_shots_big_right" : "widget_shots_big_bottom",
+                  isWide ? "widget_shots_big_right" : "widget_shots_big_bottom"
                 ),
                 glyph: `setting-glyph--shots-${isWide ? "h" : "v"}-end`,
               },
@@ -219,7 +219,7 @@ export function ShotsSettings({
           {groups.map((group) => {
             const isOpen = Boolean(open[group.title]);
             const picked = group.items.filter((item) =>
-              ids.includes(item.id),
+              ids.includes(item.id)
             ).length;
             return (
               <div key={group.title}>

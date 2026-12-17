@@ -14,7 +14,7 @@ export interface UserScreenshots {
 }
 
 export function useUserScreenshots(
-  requiredIds: readonly string[] = [],
+  requiredIds: readonly string[] = []
 ): UserScreenshots {
   const { userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
@@ -51,7 +51,7 @@ export function useUserScreenshots(
         const response: ScreenshotsResponse | null =
           await bridge.hydraApi.get<ScreenshotsResponse>(
             buildUserScreenshotsPath({ userId, cursor }),
-            { needsAuth: Boolean(viewerId) },
+            { needsAuth: Boolean(viewerId) }
           );
         if (cancelled) return;
         items.push(...(response?.items ?? []).filter((i) => i.thumbnailUrl));

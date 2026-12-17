@@ -18,7 +18,7 @@ function useEarnedBadges(): Badge[] {
         const badge = badges.find((item) => item.name === name);
         return badge ? [badge] : [];
       }),
-    [badges, userProfile?.badges],
+    [badges, userProfile?.badges]
   );
 }
 
