@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { NoteWidget } from "../widgets/note-widget";
+import { normalizeNoteSettings } from "../widgets/note-settings-model";
+import { NoteSettings } from "../settings/note-settings";
 import { ShotsWidget } from "../widgets/shots-widget";
 import { normalizeShotsSettings } from "../widgets/shots-settings-model";
 import { ShotsSettings } from "../settings/shots-settings";
@@ -54,7 +57,7 @@ const spec = (
   id: WidgetType,
   category: WidgetCategory,
   sizes: readonly WidgetSize[],
-  extra: Partial<WidgetSpec> = {}
+  extra: Partial<WidgetSpec> = {},
 ): WidgetSpec => ({
   id,
   category,
@@ -80,7 +83,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [3, 2],
       [4, 2],
     ],
-    { flush: true, infoKey: "widget_now_info", Component: NowWidget }
+    { flush: true, infoKey: "widget_now_info", Component: NowWidget },
   ),
   spec(
     "favgames",
@@ -96,7 +99,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       normalizeSettings: normalizeFavgamesSettings,
       Component: FavgamesWidget,
       Settings: FavgamesSettings,
-    }
+    },
   ),
   spec(
     "shots",
@@ -120,7 +123,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       normalizeSettings: normalizeShotsSettings,
       Component: ShotsWidget,
       Settings: ShotsSettings,
-    }
+    },
   ),
   spec(
     "badges",
@@ -133,7 +136,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [1, 2],
       [2, 2],
     ],
-    { Component: BadgesWidget }
+    { Component: BadgesWidget },
   ),
   spec(
     "plat",
@@ -148,7 +151,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 3],
       [2, 4],
     ],
-    { usesHighlight: true, Component: PlatWidget }
+    { usesHighlight: true, Component: PlatWidget },
   ),
   spec(
     "rev",
@@ -168,7 +171,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       normalizeSettings: normalizeRevSettings,
       Component: RevWidget,
       Settings: RevSettings,
-    }
+    },
   ),
   spec(
     "note",
@@ -181,7 +184,20 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [3, 1],
       [4, 1],
     ],
-    { singleton: false }
+    {
+      singleton: false,
+      flush: true,
+      usesHighlight: true,
+      defaultSettings: {
+        style: "plain",
+        size: "m",
+        align: "left",
+        font: "sans",
+      },
+      normalizeSettings: normalizeNoteSettings,
+      Component: NoteWidget,
+      Settings: NoteSettings,
+    },
   ),
   spec(
     "coll",
@@ -190,7 +206,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 1],
       [1, 2],
     ],
-    { singleton: false }
+    { singleton: false },
   ),
   spec("level", "stats", [[1, 1]], {
     usesHighlight: true,
@@ -213,7 +229,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       normalizeSettings: normalizePlaytimeSettings,
       Component: PlaytimeWidget,
       Settings: PlaytimeSettings,
-    }
+    },
   ),
   spec("ach", "stats", [
     [1, 1],
@@ -236,7 +252,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       usesHighlight: true,
       infoKey: "widget_activity_info",
       Component: ActivityWidget,
-    }
+    },
   ),
   spec("friends", "stats", [[1, 1]], {
     infoKey: "widget_friends_info",
@@ -255,7 +271,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 1],
       [2, 2],
     ],
-    { usesHighlight: true }
+    { usesHighlight: true },
   ),
 ];
 
