@@ -10,9 +10,15 @@ interface ShotTileProps {
   shot: ProfileScreenshot;
   isEditing: boolean;
   style: CSSProperties;
+  imageStyle?: CSSProperties;
 }
 
-export function ShotTile({ shot, isEditing, style }: Readonly<ShotTileProps>) {
+export function ShotTile({
+  shot,
+  isEditing,
+  style,
+  imageStyle,
+}: Readonly<ShotTileProps>) {
   const { t } = useTranslation("screenshots");
   const sensitive = useSensitiveScreenshot(shot);
   const spoiler = useScreenshotSpoiler(shot);
@@ -27,6 +33,7 @@ export function ShotTile({ shot, isEditing, style }: Readonly<ShotTileProps>) {
       alt={shot.gameTitle ?? ""}
       loading="lazy"
       draggable={false}
+      style={imageStyle}
     />
   );
 
