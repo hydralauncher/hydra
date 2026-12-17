@@ -38,7 +38,7 @@ export function ProfileShowcaseHero() {
 
   const copyUserId = useCallback(() => {
     if (!userProfile?.id) return;
-    bridge.clipboard.writeText(userProfile.id);
+    void bridge.clipboard.writeText(userProfile.id);
     setIsCopied(true);
   }, [userProfile?.id]);
 
