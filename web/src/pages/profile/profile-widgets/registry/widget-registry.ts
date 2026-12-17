@@ -18,7 +18,8 @@ import { FriendsWidget } from "../widgets/friends-widget";
 import { LevelWidget, useLevelHidden } from "../widgets/level-widget";
 import { NowWidget } from "../widgets/now-widget";
 import { PlaytimeWidget } from "../widgets/playtime-widget";
-import { MAX_SHOTS, ShotsWidget } from "../widgets/shots-widget";
+import { ShotsWidget } from "../widgets/shots-widget";
+import { normalizeShotsSettings } from "../widgets/shots-settings-model";
 import type { WidgetProps } from "../widgets/widget-props";
 import { FavSettings } from "../settings/fav-settings";
 import { LevelSettings } from "../settings/level-settings";
@@ -42,22 +43,11 @@ export interface WidgetSpec extends WidgetShape {
   useIsHidden?: () => boolean;
 }
 
-const SCREENSHOT_ID_LENGTH = 8;
-
 const normalizeNone = (): WidgetSettings => ({});
 
 const normalizeLevelSettings = (settings: WidgetSettings): WidgetSettings => ({
   style: settings.style === "gradient" ? "gradient" : "plain",
 });
-
-const normalizeShotsSettings = (settings: WidgetSettings): WidgetSettings => {
-  if (!Array.isArray(settings.screenshotIds)) return {};
-  const ids = settings.screenshotIds.filter(
-    (id): id is string =>
-      typeof id === "string" && id.length === SCREENSHOT_ID_LENGTH
-  );
-  return { screenshotIds: [...new Set(ids)].slice(0, MAX_SHOTS) };
-};
 
 export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
   {
@@ -157,10 +147,17 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     id: "shots",
     category: "profile",
     sizes: [
+      [2, 2],
       [1, 1],
       [2, 1],
-      [2, 2],
+      [3, 1],
+      [4, 1],
+      [1, 2],
+      [3, 2],
       [4, 2],
+      [1, 3],
+      [2, 3],
+      [3, 3],
       [4, 3],
     ],
     singleton: false,

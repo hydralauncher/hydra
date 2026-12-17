@@ -1673,3 +1673,77 @@ body.pw-side-open .app-shell > .sidebar {
 .pw-side .pi--added .mini {
   opacity: 1;
 }
+
+.pw-side .fx,
+.pw-side .fx::before,
+.pw-side .fx::after {
+  animation: none !important;
+}
+
+.pw-side .fxg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pw-side .fxo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #141414;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-family: "Noto Sans", sans-serif;
+  transition: border-color 0.2s ease;
+}
+
+.pw-side .fxo:hover {
+  border-color: rgba(240, 241, 247, 0.35);
+}
+
+.pw-side .fxo--on,
+.pw-side .fxo--on:hover {
+  border-color: #f0f1f7;
+  box-shadow: inset 0 0 0 1px #f0f1f7;
+}
+
+.pw-side .fxp {
+  position: relative;
+  display: block;
+  aspect-ratio: 16/9;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #26262a;
+}
+
+.pw-side .fxp img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pw-side .fxo__t {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 2px 2px;
+}
+
+.pw-side .fxo__t b {
+  font:
+    500 12px/16px "Noto Sans",
+    sans-serif;
+  color: #f0f1f7;
+}
+
+.pw-side .fxo__t span {
+  font:
+    400 11px/15px "Noto Sans",
+    sans-serif;
+  color: #8e919b;
+}
