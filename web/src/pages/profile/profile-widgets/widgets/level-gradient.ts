@@ -136,6 +136,12 @@ function createLevelGl(canvas: HTMLCanvasElement): LevelGl | null {
   return { gl, program, uniforms, vao: gl.createVertexArray() };
 }
 
+const MAX_PIXEL_RATIO = 2;
+const MAX_FRAME_SECONDS = 0.05;
+const FALLBACK_FRAME_SECONDS = 1 / 60;
+const FLOW_SPEED = 0.16;
+const TIME_OFFSET = 3;
+
 export function mountLevelGradient(
   canvas: HTMLCanvasElement,
   readAccent: () => string
@@ -149,7 +155,7 @@ export function mountLevelGradient(
   let alive = true;
   const fit = () => {
     const r = canvas.getBoundingClientRect();
-    const d = Math.min(2, window.devicePixelRatio || 1);
+    const d = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(r.width * d));
     const h = Math.max(1, Math.round(r.height * d));
     if (canvas.width !== w || canvas.height !== h) {
@@ -166,7 +172,7 @@ export function mountLevelGradient(
     gl.useProgram(program);
     gl.bindVertexArray(vao);
     gl.uniform2f(u.uRes, canvas.width, canvas.height);
-    gl.uniform1f(u.uTime, time + 3);
+    gl.uniform1f(u.uTime, time + TIME_OFFSET);
     gl.uniform1f(u.uFrame, 0);
     gl.uniform1f(u.uMode, c.mode);
     gl.uniform1f(u.uAngle, c.angle);
@@ -182,10 +188,12 @@ export function mountLevelGradient(
   };
   const tick = (now: number) => {
     if (!alive) return;
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+    const dt = last
+      ? Math.min(MAX_FRAME_SECONDS, (now - last) / 1000)
+      : FALLBACK_FRAME_SECONDS;
     last = now;
     if (!document.hidden) {
-      time += dt * 0.16;
+      time += dt * FLOW_SPEED;
       draw();
     }
     raf = requestAnimationFrame(tick);

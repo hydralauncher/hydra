@@ -12,6 +12,19 @@ const SLAM_THUD_DELAY = 130;
 const GLIDE_CLEANUP_MS = 320;
 const DUST_MAX = 26;
 const DUST_LIFETIME_MS = 1200;
+const DUST_BASE_COUNT = 10;
+const DUST_PX_PER_PARTICLE = 40;
+const DUST_SIDE_PARTICLES = 6;
+const DUST_MIN_SIZE = 10;
+const DUST_SIZE_RANGE = 14;
+const DUST_MIN_DURATION = 480;
+const DUST_DURATION_RANGE = 360;
+const DUST_EASE = "cubic-bezier(.15,.7,.3,1)";
+const SLAM_SCALE = "scale(1.03)";
+const THUD_MIN_STRENGTH = 0.25;
+const THUD_LIFT_PX = 3.2;
+const THUD_SWAY_PX = 0.9;
+const GLIDE_DURATION = ".2s";
 const LOCK_EASE = "cubic-bezier(.55,0,.85,.45)";
 const SETTLE =
   "translate .3s cubic-bezier(.22,1,.36,1), box-shadow .3s cubic-bezier(.22,1,.36,1), border-color .15s ease";
@@ -25,7 +38,7 @@ const widgetEl = (grid: HTMLElement, id: string) =>
 
 export function slam(el: HTMLElement) {
   if (prefersReducedMotion() || !el.animate) return;
-  el.animate([{ transform: "scale(1.03)" }, { transform: "none" }], {
+  el.animate([{ transform: SLAM_SCALE }, { transform: "none" }], {
     duration: SLAM_DURATION,
     easing: LOCK_EASE,
   });
@@ -36,12 +49,15 @@ export function dust(grid: HTMLElement, el: HTMLElement) {
   const y0 = el.offsetTop;
   const w = el.offsetWidth;
   const h = el.offsetHeight;
-  const n = Math.min(DUST_MAX, 10 + Math.round(w / 40));
+  const n = Math.min(
+    DUST_MAX,
+    DUST_BASE_COUNT + Math.round(w / DUST_PX_PER_PARTICLE)
+  );
   for (let i = 0; i < n; i++) {
     const p = document.createElement("i");
     p.className = "widget-canvas__dust";
-    const side = i < n - 6 ? "b" : i % 2 ? "l" : "r";
-    const s = 10 + Math.random() * 14;
+    const side = i < n - DUST_SIDE_PARTICLES ? "b" : i % 2 ? "l" : "r";
+    const s = DUST_MIN_SIZE + Math.random() * DUST_SIZE_RANGE;
     let x: number;
     let y: number;
     let dx: number;
@@ -68,8 +84,8 @@ export function dust(grid: HTMLElement, el: HTMLElement) {
         },
       ],
       {
-        duration: 480 + Math.random() * 360,
-        easing: "cubic-bezier(.15,.7,.3,1)",
+        duration: DUST_MIN_DURATION + Math.random() * DUST_DURATION_RANGE,
+        easing: DUST_EASE,
       }
     );
     animation.onfinish = () => p.remove();
@@ -92,9 +108,9 @@ export function thud(grid: HTMLElement, id: string, delay: number) {
       const bx = b.left + b.width / 2;
       const d = Math.hypot(bx - cx, b.top + b.height / 2 - cy);
       if (d > THUD_RADIUS) return;
-      const k = Math.max(0.25, 1 - d / THUD_RADIUS);
-      const y = 3.2 * k;
-      const x = (bx < cx ? -1 : 1) * 0.9 * k;
+      const k = Math.max(THUD_MIN_STRENGTH, 1 - d / THUD_RADIUS);
+      const y = THUD_LIFT_PX * k;
+      const x = (bx < cx ? -1 : 1) * THUD_SWAY_PX * k;
       el.animate(
         [
           { transform: "none" },
@@ -128,9 +144,9 @@ export function playDrop(grid: HTMLElement, flip: PendingFlip) {
     const fy = flip.from.top - to.top;
     if (Math.abs(fx) + Math.abs(fy) > 1) {
       el.style.transition = SETTLE;
-      el.style.transform = `translate(${fx}px, ${fy}px) scale(1.03)`;
+      el.style.transform = `translate(${fx}px, ${fy}px) ${SLAM_SCALE}`;
       void el.offsetWidth;
-      el.style.transition = `transform .2s ${LOCK_EASE}, ${SETTLE}`;
+      el.style.transition = `transform ${GLIDE_DURATION} ${LOCK_EASE}, ${SETTLE}`;
       el.style.transform = "";
       window.setTimeout(() => {
         el.style.transition = "";
