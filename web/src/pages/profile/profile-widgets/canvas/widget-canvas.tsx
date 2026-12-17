@@ -78,14 +78,14 @@ export function WidgetCanvas({
   const gridRef = useRef<HTMLDivElement>(null);
   const clickBlocked = useRef(false);
 
-  const { select, toggle } = selection;
+  const { select, toggle, setIds } = selection;
   const handleAdded = useCallback(
     (id: string) => {
-      select(id);
+      setIds([id]);
       setTarget(null);
       setNewId(id);
     },
-    [select]
+    [setIds]
   );
 
   const actions = useWidgetActions({
