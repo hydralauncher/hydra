@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceCameraIcon } from "@primer/octicons-react";
+import { ShotTile } from "./shot-tile";
 import { useUserScreenshots } from "./use-user-screenshots";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
@@ -14,10 +15,14 @@ export const readScreenshotIds = (settings: Record<string, unknown>) =>
         .slice(0, MAX_SHOTS)
     : [];
 
-export function ShotsWidget({ settings, size }: Readonly<WidgetProps>) {
+export function ShotsWidget({
+  settings,
+  size,
+  isEditing,
+}: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
-  const { items, isLoading } = useUserScreenshots();
   const ids = readScreenshotIds(settings);
+  const { items, isLoading } = useUserScreenshots(ids);
   const capacity = size.w * size.h;
 
   const shots = useMemo(() => {
@@ -46,14 +51,7 @@ export function ShotsWidget({ settings, size }: Readonly<WidgetProps>) {
       }}
     >
       {shots.map((shot) => (
-        <img
-          key={shot.id}
-          className={`shots-widget__image${shot.isSpoiler || shot.isSensitive ? " shots-widget__image--hidden" : ""}`}
-          src={shot.thumbnailUrl ?? undefined}
-          alt={shot.gameTitle ?? ""}
-          loading="lazy"
-          draggable={false}
-        />
+        <ShotTile key={shot.id} shot={shot} isEditing={isEditing} />
       ))}
     </div>
   );

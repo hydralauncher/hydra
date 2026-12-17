@@ -1,21 +1,19 @@
-import { useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { userProfileContext } from "@renderer/context";
+import { useProfileGamification } from "../../use-profile-gamification";
 import { useFormat } from "@renderer/hooks";
 import { MortarBoardIcon } from "@primer/octicons-react";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 
 export function useLevelHidden() {
-  const { userProfile } = useContext(userProfileContext);
-  return !userProfile?.progress;
+  const { level } = useProfileGamification();
+  return !level;
 }
 
 export function LevelWidget({ settings, isEditing }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
-  const { userProfile } = useContext(userProfileContext);
-  const progress = userProfile?.progress;
+  const { level: progress } = useProfileGamification();
   if (!progress) {
     return (
       <WidgetEmpty

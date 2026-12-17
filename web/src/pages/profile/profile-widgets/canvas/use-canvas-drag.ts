@@ -148,9 +148,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
             Math.round((d.r0.left + px - rect.left) / (cellWidth + ROW_GAP)) +
             1,
           row:
-            Math.round(
-              (d.r0.top + py + scrolled - rect.top) / (ROW_HEIGHT + ROW_GAP)
-            ) + 1,
+            Math.round((d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP)) + 1,
         });
       } else {
         const width = Math.max(cellWidth * 0.6, d.r0.width + px);
