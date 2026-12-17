@@ -2,7 +2,15 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { AchItem } from "./ach-item";
-import { achLayout, achSlots, readAchSettings } from "./ach-settings-model";
+import { useHighlight } from "./highlight-context";
+import { useTip } from "../tooltip/use-tip";
+import {
+  achLayout,
+  achSlots,
+  achTier,
+  formatAchPercent,
+  readAchSettings,
+} from "./ach-settings-model";
 import { useShowcaseAchievements } from "./use-showcase-achievements";
 import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
@@ -13,6 +21,8 @@ export function AchWidget({ settings, size }: Readonly<WidgetProps>) {
   const config = readAchSettings(settings);
   const items = useShowcaseAchievements(config.achievements);
   const label = t("widget_ach_name");
+  const highlight = useHighlight();
+  const tip = useTip();
 
   if (items === null) return null;
 
@@ -29,7 +39,21 @@ export function AchWidget({ settings, size }: Readonly<WidgetProps>) {
           <div
             key={item.key}
             className="ach-shots__item"
-            title={item.description}
+            {...tip({
+              kind: "ach",
+              title: item.displayName,
+              description: item.description,
+              game: item.gameTitle,
+              gameIcon: item.gameIconUrl,
+              tier: achTier(item.percentage),
+              percent:
+                item.percentage === null
+                  ? null
+                  : t("widget_ach_percent", {
+                      value: formatAchPercent(item.percentage),
+                    }),
+              highlight,
+            })}
           >
             {item.backgroundUrl && (
               <img className="ach-shots__bg" src={item.backgroundUrl} alt="" />

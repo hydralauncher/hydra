@@ -1,3 +1,4 @@
+import type { DOMAttributes } from "react";
 import cn from "classnames";
 import { genreTone } from "./genres-settings-model";
 import type { TopGenre } from "./use-top-genres";
@@ -7,8 +8,7 @@ interface GenresRingProps {
   shares: number[];
   isHalf: boolean;
   hovered: number;
-  onHover: (index: number) => void;
-  label: (genre: TopGenre) => string;
+  pieceProps: (index: number) => DOMAttributes<Element>;
 }
 
 export function GenresRing({
@@ -16,8 +16,7 @@ export function GenresRing({
   shares,
   isHalf,
   hovered,
-  onHover,
-  label,
+  pieceProps,
 }: Readonly<GenresRingProps>) {
   const scale = isHalf ? 0.5 : 1;
   const gap = isHalf ? 1.1 : 1.4;
@@ -53,11 +52,8 @@ export function GenresRing({
               strokeDasharray: `${Math.max(0.1, value - gap).toFixed(2)} ${(100 - value + gap).toFixed(2)}`,
               strokeDashoffset: (-offset).toFixed(2),
             }}
-            onPointerEnter={() => onHover(index)}
-            onPointerLeave={() => onHover(-1)}
-          >
-            <title>{label(genre)}</title>
-          </circle>
+            {...pieceProps(index)}
+          />
         );
       })}
     </svg>

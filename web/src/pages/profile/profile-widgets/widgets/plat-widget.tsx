@@ -1,6 +1,9 @@
+import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { TrophyIcon } from "@primer/octicons-react";
 import type { UserGame } from "@types";
+import { userProfileContext } from "@renderer/context";
+import { useTip } from "../tooltip/use-tip";
 import { gameCover, gameHero, gameKey } from "./game-art";
 import { useHighlight } from "./highlight-context";
 import { needsInk } from "./level-gradient";
@@ -21,8 +24,12 @@ function CompleteMark({ className }: Readonly<{ className?: string }>) {
   );
 }
 
-function PlatCard({ game }: Readonly<{ game: UserGame }>) {
+function PlatCard({
+  game,
+  userId,
+}: Readonly<{ game: UserGame; userId: string }>) {
   const art = gameHero(game) ?? gameCover(game);
+  const tip = useTip();
 
   const tilt = (event: React.PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -44,7 +51,7 @@ function PlatCard({ game }: Readonly<{ game: UserGame }>) {
   return (
     <div className="plat-one" onPointerMove={tilt} onPointerLeave={rest}>
       <span className="plat-one__rays" aria-hidden />
-      <div className="plat-one__card" title={game.title}>
+      <div className="plat-one__card" {...tip({ kind: "plat", userId, game })}>
         {art && <img className="plat-one__img" src={art} alt="" />}
         <span className="plat-one__shine" aria-hidden />
         <CompleteMark className="plat-one__mark" />
@@ -60,6 +67,8 @@ export function PlatWidget({ size }: Readonly<WidgetProps>) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   const label = t("widget_plat_name");
   const ink = needsInk(color) ? "#141414" : "#fff";
+  const tip = useTip();
+  const userId = useContext(userProfileContext).userProfile?.id ?? "";
 
   if (games.length === 0) {
     return <WidgetEmpty label={label} text={t("widget_plat_empty")} />;
@@ -71,7 +80,7 @@ export function PlatWidget({ size }: Readonly<WidgetProps>) {
         className="plat"
         style={{ "--plat-ink": ink } as React.CSSProperties}
       >
-        <PlatCard game={games[0]} />
+        <PlatCard game={games[0]} userId={userId} />
       </div>
     );
   }
@@ -80,7 +89,8 @@ export function PlatWidget({ size }: Readonly<WidgetProps>) {
   const capacity = layout.perRow * size.h;
   const overflow = games.length > capacity;
   const shown = overflow ? games.slice(0, capacity - 1) : games;
-  const restCount = games.length - shown.length;
+  const rest = games.slice(shown.length);
+  const restCount = rest.length;
   const cells: (UserGame | "more")[] = overflow ? [...shown, "more"] : shown;
   const cover = { width: layout.coverWidth, height: layout.coverHeight };
 
@@ -104,7 +114,12 @@ export function PlatWidget({ size }: Readonly<WidgetProps>) {
                 .slice(row * layout.perRow, (row + 1) * layout.perRow)
                 .map((cell) =>
                   cell === "more" ? (
-                    <div key="more" className="plat__slot" style={cover}>
+                    <div
+                      key="more"
+                      className="plat__slot"
+                      style={cover}
+                      {...tip({ kind: "shelf", userId, games: rest })}
+                    >
                       <div className="plat__item plat__item--more">
                         <span>+{restCount}</span>
                       </div>
@@ -114,7 +129,7 @@ export function PlatWidget({ size }: Readonly<WidgetProps>) {
                       key={gameKey(cell)}
                       className="plat__slot"
                       style={cover}
-                      title={cell.title}
+                      {...tip({ kind: "plat", userId, game: cell })}
                     >
                       <div className="plat__item">
                         {gameCover(cell) && (

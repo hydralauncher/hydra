@@ -34,11 +34,10 @@ export function FriendsWidget() {
               key={friend.id}
               src={friend.profileImageUrl}
               alt={friend.displayName}
-              title={friend.displayName}
               draggable={false}
             />
           ) : (
-            <span key={friend.id} title={friend.displayName}>
+            <span key={friend.id} aria-label={friend.displayName}>
               {friend.displayName.slice(0, 1).toUpperCase()}
             </span>
           )

@@ -3044,7 +3044,16 @@
     "widgets_selected": "{{count}} widgets selected",
     "widgets_selected_hint": "Shift-click a widget to add or drop it. Drag across empty space to select an area.",
     "widgets_unselect": "Unselect",
-    "widgets_unselect_named": "Unselect {{name}}"
+    "widgets_unselect_named": "Unselect {{name}}",
+    "widget_tip_earned": "Earned {{date}}",
+    "widget_tip_complete": "100% completed",
+    "widget_tip_complete_since": "100% since {{date}}",
+    "widget_tip_time_to_complete": "Time to 100%",
+    "widget_tip_days_one": "{{count}} day",
+    "widget_tip_days_other": "{{count}} days",
+    "widget_tip_rarest": "Rarest",
+    "widget_tip_more_complete_one": "{{count}} more 100% game",
+    "widget_tip_more_complete_other": "{{count}} more 100% games"
   },
   "library": {
     "library": "Library",

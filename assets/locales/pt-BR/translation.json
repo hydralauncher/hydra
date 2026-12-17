@@ -3006,7 +3006,16 @@
     "widgets_selected": "{{count}} widgets selecionados",
     "widgets_selected_hint": "Shift+clique num widget para incluir ou tirar. Arraste num espaço vazio para selecionar uma área.",
     "widgets_unselect": "Desmarcar",
-    "widgets_unselect_named": "Desmarcar {{name}}"
+    "widgets_unselect_named": "Desmarcar {{name}}",
+    "widget_tip_earned": "Conquistada em {{date}}",
+    "widget_tip_complete": "100% concluído",
+    "widget_tip_complete_since": "100% desde {{date}}",
+    "widget_tip_time_to_complete": "Tempo até 100%",
+    "widget_tip_days_one": "{{count}} dia",
+    "widget_tip_days_other": "{{count}} dias",
+    "widget_tip_rarest": "Mais rara",
+    "widget_tip_more_complete_one": "Mais {{count}} jogo 100%",
+    "widget_tip_more_complete_other": "Mais {{count}} jogos 100%"
   },
   "achievement": {
     "achievement_unlocked": "Conquista desbloqueada",
