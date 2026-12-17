@@ -119,58 +119,64 @@ export function useProfileLayout(
     [onForbidden, showConflictToast, showErrorToast, t]
   );
 
-  const save = useCallback((): Promise<boolean> => {
-    if (!isLoadedRef.current) return Promise.resolve(false);
-    if (inFlightRef.current) {
-      return inFlightRef.current.then((saved) =>
-        saved ? saveRef.current() : false
-      );
-    }
-    const current = stateRef.current;
-    const saved = savedRef.current;
-    if (
-      current.widgets === saved.widgets &&
-      current.highlightColor === saved.highlightColor
-    ) {
-      return Promise.resolve(true);
-    }
-    const fallback = fallbackGameRef.current;
-    const layout: LayoutDocument = {
-      schemaVersion: 1,
-      columns: 4,
-      widgets: current.widgets.map((widget) =>
-        widget.type === "fav" && !widget.settings.shop && fallback
-          ? { ...widget, settings: { ...widget.settings, ...fallback } }
-          : widget
-      ),
-    };
-    const snapshot: LayoutSnapshot = {
-      widgets: current.widgets,
-      highlightColor: current.highlightColor,
-    };
-    setIsSaving(true);
-    const request = layoutStore
-      .save(userId, {
-        baseVersion: versionRef.current,
+  const save = useCallback(
+    (override?: readonly LayoutWidget[]): Promise<boolean> => {
+      if (!isLoadedRef.current) return Promise.resolve(false);
+      if (inFlightRef.current) {
+        return inFlightRef.current.then((saved) =>
+          saved ? saveRef.current(override) : false
+        );
+      }
+      const current = {
+        ...stateRef.current,
+        widgets: override ?? stateRef.current.widgets,
+      };
+      const saved = savedRef.current;
+      if (
+        current.widgets === saved.widgets &&
+        current.highlightColor === saved.highlightColor
+      ) {
+        return Promise.resolve(true);
+      }
+      const fallback = fallbackGameRef.current;
+      const layout: LayoutDocument = {
+        schemaVersion: 1,
+        columns: 4,
+        widgets: current.widgets.map((widget) =>
+          widget.type === "fav" && !widget.settings.shop && fallback
+            ? { ...widget, settings: { ...widget.settings, ...fallback } }
+            : widget
+        ),
+      };
+      const snapshot: LayoutSnapshot = {
+        widgets: current.widgets,
         highlightColor: current.highlightColor,
-        layout,
-      })
-      .then((result) => {
-        versionRef.current = result.version;
-        savedRef.current = snapshot;
-        return true;
-      })
-      .catch((error) => {
-        reportFailure(error);
-        return false;
-      })
-      .finally(() => {
-        inFlightRef.current = null;
-        setIsSaving(false);
-      });
-    inFlightRef.current = request;
-    return request;
-  }, [reportFailure, userId]);
+      };
+      setIsSaving(true);
+      const request = layoutStore
+        .save(userId, {
+          baseVersion: versionRef.current,
+          highlightColor: current.highlightColor,
+          layout,
+        })
+        .then((result) => {
+          versionRef.current = result.version;
+          savedRef.current = snapshot;
+          return true;
+        })
+        .catch((error) => {
+          reportFailure(error);
+          return false;
+        })
+        .finally(() => {
+          inFlightRef.current = null;
+          setIsSaving(false);
+        });
+      inFlightRef.current = request;
+      return request;
+    },
+    [reportFailure, userId]
+  );
   const saveRef = useRef(save);
   saveRef.current = save;
 

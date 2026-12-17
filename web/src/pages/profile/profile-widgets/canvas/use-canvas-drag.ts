@@ -7,8 +7,6 @@ import {
 } from "react";
 import {
   GRID_COLUMNS,
-  clampToGrid,
-  fits,
   type GridRect,
   type PlacedWidget,
 } from "../layout/grid-model";
@@ -25,6 +23,7 @@ import {
   SCROLL_EDGE,
   SCROLL_SPEED_DIVISOR,
 } from "./canvas-constants";
+import type { PendingFlip } from "./drop-motion";
 
 export type DragKind = "move" | "resize" | "new";
 
@@ -45,6 +44,7 @@ interface DragState extends DragInfo {
   speed: number;
   raf: number;
   r0?: DOMRect;
+  el?: HTMLElement;
   ghost?: GridRect;
 }
 
@@ -54,8 +54,15 @@ export interface CanvasDragOptions {
   placed: readonly PlacedWidget[];
   onMove: (id: string, rect: GridRect) => void;
   onResize: (id: string, rect: GridRect) => void;
-  onDrop: (type: WidgetType, rect: GridRect) => void;
+  onDrop: (type: WidgetType, rect: GridRect) => string | null;
   onDragStart: (info: DragInfo) => void;
+}
+
+function viewport(scroller: HTMLElement | null): DOMRect {
+  if (!scroller || scroller === document.scrollingElement) {
+    return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+  }
+  return scroller.getBoundingClientRect();
 }
 
 function scrollParent(el: HTMLElement | null): HTMLElement {
@@ -73,6 +80,9 @@ function scrollParent(el: HTMLElement | null): HTMLElement {
   return (document.scrollingElement as HTMLElement) ?? document.body;
 }
 
+const clamp = (value: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, value));
+
 const sameRect = (a: GridRect | undefined | null, b: GridRect | null) =>
   Boolean(
     a && b && a.col === b.col && a.row === b.row && a.w === b.w && a.h === b.h
@@ -85,6 +95,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
   const dragRef = useRef<DragState | null>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
   const draggedRef = useRef(false);
+  const flipRef = useRef<PendingFlip | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
@@ -123,20 +134,25 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       const spec = d.type ? widgetSpec(d.type) : null;
       if (!spec) return;
       const [w, h] = spec.sizes[0];
+      const view = viewport(scrollerRef.current);
       const inside =
         d.x >= rect.left &&
         d.x <= rect.right &&
-        d.y >= rect.top &&
-        d.y <= rect.bottom + DROP_EXTENSION;
+        d.y >= Math.max(rect.top, view.top) &&
+        d.y <= Math.min(rect.bottom + DROP_EXTENSION, view.bottom);
       if (inside) {
         const fx = (d.x - rect.left + ROW_GAP / 2) / (cellWidth + ROW_GAP);
         const fy = (d.y - rect.top + ROW_GAP / 2) / (ROW_HEIGHT + ROW_GAP);
-        next = clampToGrid({
-          col: Math.floor(fx) + 1 - Math.floor((w - 1) / 2),
-          row: Math.floor(fy) + 1,
+        next = {
+          col: clamp(
+            Math.floor(fx) + 1 - Math.floor((w - 1) / 2),
+            1,
+            GRID_COLUMNS - w + 1
+          ),
+          row: clamp(Math.floor(fy) + 1, 1, MAX_ROWS - h + 1),
           w,
           h,
-        });
+        };
       }
     } else {
       const widget = optionsRef.current.placed.find((p) => p.id === d.id);
@@ -146,15 +162,21 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       const scrolled = (scrollerRef.current?.scrollTop ?? 0) - d.scroll0;
       if (d.kind === "move") {
         setVars(px, py + scrolled);
-        next = clampToGrid({
+        next = {
           w: widget.w,
           h: widget.h,
-          col:
+          col: clamp(
             Math.round((d.r0.left + px - rect.left) / (cellWidth + ROW_GAP)) +
+              1,
             1,
-          row:
+            GRID_COLUMNS - widget.w + 1
+          ),
+          row: clamp(
             Math.round((d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP)) + 1,
-        });
+            1,
+            MAX_ROWS - widget.h + 1
+          ),
+        };
       } else {
         const width = Math.max(
           cellWidth * MIN_RESIZE_WIDTH_RATIO,
@@ -170,7 +192,12 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         let best: readonly [number, number] | null = null;
         let bestDistance = Number.POSITIVE_INFINITY;
         for (const size of widgetSpec(widget.type as WidgetType).sizes) {
-          if (widget.col + size[0] - 1 > GRID_COLUMNS) continue;
+          if (
+            widget.col + size[0] - 1 > GRID_COLUMNS ||
+            widget.row + size[1] - 1 > MAX_ROWS
+          ) {
+            continue;
+          }
           const distance = Math.abs(size[0] - fw) + Math.abs(size[1] - fh);
           if (distance < bestDistance) {
             bestDistance = distance;
@@ -193,12 +220,11 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
     const d = dragRef.current;
     const scroller = scrollerRef.current;
     if (!d || !scroller) return;
-    const isRoot = scroller === document.scrollingElement;
-    const bounds = isRoot
-      ? new DOMRect(0, 0, window.innerWidth, window.innerHeight)
-      : scroller.getBoundingClientRect();
+    const bounds = viewport(scroller);
     let speed = 0;
-    if (d.y < bounds.top + SCROLL_EDGE) {
+    if (d.x < bounds.left || d.x > bounds.right) {
+      speed = 0;
+    } else if (d.y < bounds.top + SCROLL_EDGE) {
       speed = -Math.ceil(
         (bounds.top + SCROLL_EDGE - d.y) / SCROLL_SPEED_DIVISOR
       );
@@ -222,29 +248,35 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
     }
   }, [apply]);
 
-  const finish = useCallback(
-    (d: DragState) => {
-      dragRef.current = null;
-      const { placed, onMove, onResize, onDrop } = optionsRef.current;
-      const rect = d.ghost;
-      setDrag(null);
-      setGhost(null);
-      clearVars();
-      if (!d.started) return;
-      window.setTimeout(() => {
-        draggedRef.current = false;
-      }, 0);
-      if (!rect) return;
-      const valid =
-        rect.row + rect.h - 1 <= MAX_ROWS &&
-        fits(placed, rect, d.kind === "new" ? undefined : d.id);
-      if (!valid) return;
-      if (d.kind === "new" && d.type) onDrop(d.type, rect);
-      else if (d.kind === "move" && d.id) onMove(d.id, rect);
-      else if (d.kind === "resize" && d.id) onResize(d.id, rect);
-    },
-    [clearVars]
-  );
+  const finish = useCallback((d: DragState) => {
+    dragRef.current = null;
+    const { onMove, onResize, onDrop } = optionsRef.current;
+    const rect = d.ghost;
+    if (!d.started) return;
+    window.setTimeout(() => {
+      draggedRef.current = false;
+    }, 0);
+    if (d.kind === "new") {
+      const id = rect && d.type ? onDrop(d.type, rect) : null;
+      flipRef.current = id ? { id, from: null } : null;
+    } else if (d.id) {
+      flipRef.current = {
+        id: d.id,
+        from: d.kind === "move" && d.el ? d.el.getBoundingClientRect() : null,
+      };
+      if (rect && d.kind === "move") onMove(d.id, rect);
+      else if (rect && d.kind === "resize") onResize(d.id, rect);
+    }
+    setDrag(null);
+    setGhost(null);
+  }, []);
+
+  const consumeFlip = useCallback(() => {
+    const flip = flipRef.current;
+    flipRef.current = null;
+    clearVars();
+    return flip;
+  }, [clearVars]);
 
   const startDrag = useCallback(
     (event: ReactPointerEvent, info: DragInfo) => {
@@ -269,6 +301,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           `[data-wid="${info.id}"]`
         );
         if (!el) return;
+        d.el = el;
         d.r0 = el.getBoundingClientRect();
       }
       if (info.kind === "resize") event.stopPropagation();
@@ -317,6 +350,8 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", up);
         window.removeEventListener("blur", up);
+        window.removeEventListener("mouseup", up);
+        window.removeEventListener("pointerdown", up, true);
         if (d.raf) cancelAnimationFrame(d.raf);
         d.raf = 0;
         d.speed = 0;
@@ -327,9 +362,13 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
       window.addEventListener("blur", up);
+      window.addEventListener("mouseup", up);
+      window.setTimeout(() => {
+        if (!d.ended) window.addEventListener("pointerdown", up, true);
+      }, 0);
     },
     [apply, autoScroll, finish, setVars]
   );
 
-  return { drag, ghost, chipRef, draggedRef, startDrag };
+  return { drag, ghost, chipRef, draggedRef, startDrag, consumeFlip };
 }
