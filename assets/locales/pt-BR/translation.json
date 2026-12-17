@@ -2676,7 +2676,12 @@
     "souvenirs_visibility_updated": "Visibilidade das lembranças atualizada",
     "souvenirs_visibility_updated_description": "Suas lembranças agora estão como {{visibility}}.",
     "loading_souvenirs": "Carregando lembranças...",
-    "shop": "Loja"
+    "shop": "Loja",
+    "overview": "Visão geral",
+    "store": "Loja",
+    "customize_widgets": "Personalizar widgets",
+    "done_customizing": "Concluir",
+    "playing_label": "Jogando"
   },
   "achievement": {
     "achievement_unlocked": "Conquista desbloqueada",
