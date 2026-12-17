@@ -14,6 +14,9 @@ import { FavgamesSettings } from "../settings/favgames-settings";
 import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
 import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
+import { RevWidget } from "../widgets/rev-widget";
+import { normalizeRevSettings } from "../widgets/rev-settings-model";
+import { RevSettings } from "../settings/rev-settings";
 import { PlatWidget } from "../widgets/plat-widget";
 import { FriendsWidget } from "../widgets/friends-widget";
 import { LevelWidget } from "../widgets/level-widget";
@@ -149,7 +152,14 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [3, 2],
       [3, 3],
     ],
-    { singleton: false, flush: true }
+    {
+      singleton: false,
+      flush: true,
+      defaultSettings: { look: "art" },
+      normalizeSettings: normalizeRevSettings,
+      Component: RevWidget,
+      Settings: RevSettings,
+    }
   ),
   spec(
     "note",
