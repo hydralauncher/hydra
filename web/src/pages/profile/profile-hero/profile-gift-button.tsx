@@ -26,11 +26,11 @@ export function ProfileGiftButton({
       theme="cloud"
       onClick={() => {
         if (!userDetails) {
-          bridge.openAuthWindow(AuthPage.SignIn);
+          void bridge.openAuthWindow(AuthPage.SignIn);
           return;
         }
 
-        bridge.openCheckout({
+        void bridge.openCheckout({
           path: "/gift",
           recipientId: userProfile.id,
         });

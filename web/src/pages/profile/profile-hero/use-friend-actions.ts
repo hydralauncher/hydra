@@ -31,7 +31,7 @@ export function useFriendActions() {
       if (!userProfile) return;
 
       if (!userDetails) {
-        bridge.openAuthWindow(AuthPage.SignIn);
+        void bridge.openAuthWindow(AuthPage.SignIn);
         return;
       }
 
