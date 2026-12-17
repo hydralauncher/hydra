@@ -31,7 +31,8 @@
     user-select: none;
   }
 
-  &--moving {
+  &--moving,
+  &--settled {
     transition: none !important;
     animation: none !important;
   }
