@@ -22,7 +22,12 @@ import {
   type LayoutSnapshot,
 } from "./layout-reducer";
 
-const initialSnapshot = (): LayoutSnapshot => ({
+const emptySnapshot = (): LayoutSnapshot => ({
+  widgets: [],
+  highlightColor: DEFAULT_HIGHLIGHT_COLOR,
+});
+
+const defaultSnapshot = (): LayoutSnapshot => ({
   widgets: defaultLayout().widgets,
   highlightColor: DEFAULT_HIGHLIGHT_COLOR,
 });
@@ -39,11 +44,12 @@ export function useProfileLayout(
   const { t } = useTranslation("user_profile");
   const { showErrorToast, showConflictToast } = useToast();
   const [state, dispatch] = useReducer(layoutReducer, undefined, () =>
-    createLayoutState(initialSnapshot())
+    createLayoutState(emptySnapshot())
   );
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasLoadFailed, setHasLoadFailed] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const inFlightRef = useRef<Promise<boolean> | null>(null);
   const versionRef = useRef(0);
   const savedRef = useRef<LayoutSnapshot>(state);
@@ -68,7 +74,7 @@ export function useProfileLayout(
                 ? stored.highlightColor
                 : DEFAULT_HIGHLIGHT_COLOR,
             }
-          : initialSnapshot();
+          : defaultSnapshot();
         versionRef.current = stored?.version ?? 0;
         savedRef.current = snapshot;
         dispatch({ type: "reset", snapshot });
@@ -83,7 +89,9 @@ export function useProfileLayout(
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, attempt]);
+
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
   const reportFailure = useCallback(
     (error: unknown) => {
@@ -222,6 +230,7 @@ export function useProfileLayout(
     isLoaded,
     hasLoadFailed,
     isSaving,
+    retry,
     save,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
