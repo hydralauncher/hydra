@@ -37,7 +37,12 @@ export function EditProfileModal(
       .string()
       .required(t("required_field"))
       .min(NAME_MIN, t("displayname_min_length"))
-      .max(NAME_MAX, t("displayname_max_length", { max: NAME_MAX })),
+      .test(
+        "displayname-max",
+        t("displayname_max_length", { max: NAME_MAX }),
+        (value) =>
+          value === userDetails?.displayName || (value?.length ?? 0) <= NAME_MAX
+      ),
     bio: yup.string().max(BIO_MAX).defined(),
   });
 
