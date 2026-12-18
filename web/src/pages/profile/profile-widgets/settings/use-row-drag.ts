@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { createEdgeAutoscroll, findScroller } from "./edge-autoscroll";
 
 const START_DISTANCE = 4;
 const OVERSHOOT = 0.4;
@@ -26,20 +27,15 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
     const step =
       rows.length > 1 ? rects[1].top - rects[0].top : rects[0].height;
     const startY = event.clientY;
+    const scroller = findScroller(list);
+    const startScroll = scroller?.scrollTop ?? 0;
+    let pointerY = startY;
     let isLifted = false;
     let to = from;
 
-    const move = (moveEvent: PointerEvent) => {
-      const dy = moveEvent.clientY - startY;
-      if (!isLifted && Math.abs(dy) < START_DISTANCE) return;
-      if (!isLifted) {
-        isLifted = true;
-        row.classList.add(LIFT_CLASS);
-        rows.forEach((item) => {
-          if (item !== row) item.style.transition = EASE;
-        });
-        document.body.style.cursor = "grabbing";
-      }
+    const place = () => {
+      const dy =
+        pointerY - startY + (scroller ? scroller.scrollTop - startScroll : 0);
       const low = rects[0].top - rects[from].top;
       const high = rects[rects.length - 1].top - rects[from].top;
       const offset = Math.max(
@@ -60,6 +56,25 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
       });
     };
 
+    const autoscroll = scroller
+      ? createEdgeAutoscroll(scroller, rects[from].height, place)
+      : null;
+
+    const move = (moveEvent: PointerEvent) => {
+      pointerY = moveEvent.clientY;
+      if (!isLifted && Math.abs(pointerY - startY) < START_DISTANCE) return;
+      if (!isLifted) {
+        isLifted = true;
+        row.classList.add(LIFT_CLASS);
+        rows.forEach((item) => {
+          if (item !== row) item.style.transition = EASE;
+        });
+        document.body.style.cursor = "grabbing";
+      }
+      place();
+      autoscroll?.update(pointerY);
+    };
+
     const reset = () => {
       rows.forEach((item) => {
         item.style.transition = "none";
@@ -74,6 +89,7 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
     };
 
     const stop = () => {
+      autoscroll?.stop();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
