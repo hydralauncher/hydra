@@ -23,6 +23,7 @@ export function findScroller(from: HTMLElement) {
 
 export function createEdgeAutoscroll(
   scroller: HTMLElement,
+  content: HTMLElement,
   rowHeight: number,
   onScroll: () => void
 ) {
@@ -59,11 +60,23 @@ export function createEdgeAutoscroll(
     }
     const elapsed = last ? Math.min(now - last, MAX_FRAME_MS) : FIRST_FRAME_MS;
     last = now;
+    const view = scroller.getBoundingClientRect();
+    const box = content.getBoundingClientRect();
+    const room =
+      speed > 0
+        ? box.bottom - (view.bottom - BAND_INSET)
+        : view.top + BAND_INSET - box.top;
+    if (room <= 0) {
+      last = 0;
+      carry = 0;
+      return;
+    }
     carry += (speed * elapsed) / MS_PER_SECOND;
     const whole = Math.trunc(carry);
     carry -= whole;
     const before = scroller.scrollTop;
-    scroller.scrollTop = before + whole;
+    scroller.scrollTop =
+      before + Math.sign(whole) * Math.min(Math.abs(whole), Math.ceil(room));
     if (scroller.scrollTop !== before) onScroll();
     else if (whole !== 0) {
       last = 0;
