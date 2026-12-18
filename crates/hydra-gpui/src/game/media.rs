@@ -428,7 +428,6 @@ pub struct Player {
 /// in a 1280px window), since every decoded pixel costs CPU there.
 const SOFTWARE_AUTO_HEIGHT: u32 = 480;
 
-/// Auto's height: at most `SOFTWARE_AUTO_HEIGHT` on software rendering.
 fn auto_height(height: u32) -> u32 {
     if crate::theme::software_rendering() {
         height.min(SOFTWARE_AUTO_HEIGHT)
