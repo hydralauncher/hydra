@@ -95,7 +95,9 @@ export function BadgesSettings({
           isLocked={Boolean(needle)}
           numberOf={(badge) => shown.indexOf(badge) + 1}
           rowClassName={(badge) =>
-            isFull && !shown.includes(badge) ? "badge-order--full" : undefined
+            isFull && !shown.includes(badge)
+              ? "sortable-list__row--full"
+              : undefined
           }
         >
           {(badge) => {
@@ -119,7 +121,7 @@ export function BadgesSettings({
                 </span>
                 <button
                   type="button"
-                  className="badge-order__eye"
+                  className="sortable-list__eye"
                   aria-pressed={isShown}
                   aria-label={label}
                   title={label}

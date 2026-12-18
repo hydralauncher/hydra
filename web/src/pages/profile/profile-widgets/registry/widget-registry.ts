@@ -35,6 +35,8 @@ import { RevWidget } from "../widgets/rev-widget";
 import { normalizeRevSettings } from "../widgets/rev-settings-model";
 import { RevSettings } from "../settings/rev-settings";
 import { PlatWidget } from "../widgets/plat-widget";
+import { normalizePlatSettings } from "../widgets/plat-settings-model";
+import { PlatSettings } from "../settings/plat-settings";
 import { FriendsWidget } from "../widgets/friends-widget";
 import { LevelWidget } from "../widgets/level-widget";
 import { normalizeLevelSettings } from "../widgets/level-settings-model";
@@ -166,7 +168,12 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [2, 3],
       [2, 4],
     ],
-    { usesHighlight: true, Component: PlatWidget }
+    {
+      usesHighlight: true,
+      normalizeSettings: normalizePlatSettings,
+      Component: PlatWidget,
+      Settings: PlatSettings,
+    }
   ),
   spec(
     "rev",
