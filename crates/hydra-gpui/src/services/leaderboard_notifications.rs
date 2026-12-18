@@ -1,5 +1,7 @@
 //! Leaderboard notifications: after a realtime "notification" event and a
-//! reconnect, with GLOBAL_LEADERBOARDS on (GET /features), the unread
+//! reconnect, with GLOBAL_LEADERBOARDS on (the shared feature flags; while
+//! their load has not answered this session, it is retried first
+//! and the run waits for it), the unread
 //! notifications (take 20) that are leaderboard ones asking for a push,
 //! under an hour old and not shown before (the last 100 keys,
 //! `id:createdAt`, in leaderboardNotificationsShown) go out: a drop with
@@ -25,7 +27,6 @@ use crate::{app, ui_thread};
 const FETCH_TAKE: &str = "20";
 const FRESH_MS: i64 = 60 * 60 * 1000;
 const MAX_SHOWN_KEYS: usize = 100;
-const FEATURES_TIMEOUT_SECS: u64 = 10;
 
 /// One run at a time; a request during a run runs again after it.
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -126,29 +127,32 @@ fn target(item: &Item, user_id: &str) -> Option<String> {
 }
 
 /// Publish the new leaderboard notifications (signed in only).
-pub fn publish(_cx: &mut App) {
+pub fn publish(cx: &mut App) {
     if !app::api().is_logged_in() {
+        return;
+    }
+    // the startup feature load failed: retry it (saved for everyone) and run on
+    // its answer, not on stale flags that could skip this alert; refetching
+    // it on every notification event and reconnect adds needless requests
+    if !crate::services::features::loaded() {
+        crate::services::features::load_then(cx, |cx| {
+            if crate::services::features::loaded() {
+                publish(cx);
+            }
+        });
         return;
     }
     if RUNNING.swap(true, Ordering::SeqCst) {
         AGAIN.store(true, Ordering::SeqCst);
         return;
     }
+    let enabled = crate::services::features::enabled("GLOBAL_LEADERBOARDS");
     let api = app::api();
     let db = app::db();
     ui_thread::spawn(
         "leaderboard-notifications",
         move || -> Vec<Value> {
-            let features = hydra_store::http_client()
-                .get(format!(
-                    "{}/features",
-                    hydra_core::config::api_url().trim_end_matches('/')
-                ))
-                .timeout(std::time::Duration::from_secs(FEATURES_TIMEOUT_SECS))
-                .send()
-                .ok()
-                .and_then(|r| r.json::<Vec<String>>().ok());
-            if !features.is_some_and(|f| f.iter().any(|n| n == "GLOBAL_LEADERBOARDS")) {
+            if !enabled {
                 return Vec::new();
             }
             let Ok(response) = api.get(
