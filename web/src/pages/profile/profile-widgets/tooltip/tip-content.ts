@@ -1,4 +1,5 @@
 import type { UserGame } from "@types";
+import type { PlayActivityGame } from "../../../leaderboards/global-leaderboard";
 
 export interface AchTipInfo {
   game: string | null;
@@ -6,11 +7,6 @@ export interface AchTipInfo {
   tier: number;
   percent: string | null;
   highlight: string;
-}
-
-export interface ActivityTipGame {
-  title: string;
-  icon: string | null;
 }
 
 export type TipContent =
@@ -30,5 +26,5 @@ export type TipContent =
       kind: "activity";
       date: Date;
       seconds: number;
-      games: ActivityTipGame[];
+      games: PlayActivityGame[];
     };
