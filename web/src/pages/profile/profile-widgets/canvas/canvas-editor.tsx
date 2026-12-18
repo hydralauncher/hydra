@@ -9,8 +9,6 @@ import { EditTray, type TrayBox } from "../edit/edit-tray";
 import { MultiPanel } from "../edit/multi-panel";
 import { WidgetSettingsPanel } from "../edit/widget-settings-panel";
 import { WidgetsPanel } from "../edit/widgets-panel";
-import { CanvasToast, type ToastState } from "./canvas-toast";
-import { EditLayer } from "./edit-layer";
 import type { useSelection } from "./use-selection";
 import type { CellTarget, useWidgetActions } from "./use-widget-actions";
 
@@ -21,7 +19,6 @@ interface CanvasEditorProps {
   usedRows: number;
   overlaps: OverlapMap;
   target: CellTarget | null;
-  toast: ToastState | null;
   popover: EditBarPopover;
   onPopoverChange: (popover: EditBarPopover) => void;
   onTargetChange: (target: CellTarget | null) => void;
@@ -39,7 +36,6 @@ export function CanvasEditor({
   usedRows,
   overlaps,
   target,
-  toast,
   popover,
   onPopoverChange,
   onTargetChange,
@@ -167,7 +163,7 @@ export function CanvasEditor({
   const tray = renderTray();
 
   return (
-    <EditLayer>
+    <>
       {tray}
       <div
         className={cn("edit-layer__dock", {
@@ -213,17 +209,6 @@ export function CanvasEditor({
           onDone={onDone}
         />
       </div>
-      {toast && (
-        <div
-          className={
-            tray
-              ? "edit-layer__toast edit-layer__toast--top"
-              : "edit-layer__toast"
-          }
-        >
-          <CanvasToast toast={toast} canUndo={layout.canUndo} onUndo={undo} />
-        </div>
-      )}
-    </EditLayer>
+    </>
   );
 }

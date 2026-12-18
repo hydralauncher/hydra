@@ -7,6 +7,7 @@ import {
   nearestFree,
   packInOrder,
   readingOrder,
+  sizeLabel,
   type GridRect,
   type WidgetSize,
 } from "../layout/grid-model";
@@ -191,7 +192,7 @@ export function useWidgetActions({
       const others = placed.filter((p) => p.id !== id);
       const spot = nearestFree(others, widget, MAX_ROWS);
       if (!spot) {
-        say(t("widgets_fix_no_room"));
+        say(t("widgets_no_free_spot", { size: sizeLabel(widget.w, widget.h) }));
         return;
       }
       updateRect(id, { ...spot, w: widget.w, h: widget.h });
@@ -202,7 +203,14 @@ export function useWidgetActions({
   const resolve = useCallback(() => {
     const result = repairLayout(widgets);
     if (!result) {
-      say(t("widgets_fix_no_room"));
+      const largest = widgets.reduce((best, w) =>
+        w.size.w * w.size.h > best.size.w * best.size.h ? w : best
+      );
+      say(
+        t("widgets_no_free_spot", {
+          size: sizeLabel(largest.size.w, largest.size.h),
+        })
+      );
       return null;
     }
     if (result.moved) commitWidgets([...result.widgets]);

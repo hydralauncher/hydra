@@ -1,4 +1,8 @@
-import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, PlusIcon, SearchIcon } from "@primer/octicons-react";
 import cn from "classnames";
@@ -42,6 +46,12 @@ export function WidgetsPanel({
   const { t } = useTranslation("user_profile");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+
+  const targetCol = target?.col;
+  const targetRow = target?.row;
+  useEffect(() => {
+    if (targetCol !== undefined) setQuery("");
+  }, [targetCol, targetRow]);
 
   const needle = query.trim().toLowerCase();
   const matches = (spec: WidgetSpec) =>
