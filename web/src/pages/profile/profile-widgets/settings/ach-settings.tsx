@@ -1,11 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { XIcon } from "@primer/octicons-react";
+import { useUserDetails } from "@renderer/hooks";
 import {
   ACH_MAX,
   achKey,
   formatAchPercent,
   achSlots,
   readAchSettings,
+  type AchLook,
   type AchRef,
 } from "../widgets/ach-settings-model";
 import { useShowcaseAchievements } from "../widgets/use-showcase-achievements";
@@ -20,8 +22,10 @@ export function AchSettings({
   settings,
   size,
   onChange,
+  say,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
+  const { hasActiveSubscription } = useUserDetails();
   const config = readAchSettings(settings);
   const picked = config.achievements;
   const items = useShowcaseAchievements(picked) ?? [];
@@ -32,11 +36,21 @@ export function AchSettings({
 
   const toggle = (ref: AchRef) => {
     const key = achKey(ref);
-    setPicked(
-      picked.some((item) => achKey(item) === key)
-        ? picked.filter((item) => achKey(item) !== key)
-        : [...picked, ref]
-    );
+    if (picked.some((item) => achKey(item) === key)) {
+      setPicked(picked.filter((item) => achKey(item) !== key));
+    } else if (picked.length >= ACH_MAX) {
+      say(t("widget_ach_full", { max: ACH_MAX }));
+    } else {
+      setPicked([...picked, ref]);
+    }
+  };
+
+  const setLook = (look: AchLook) => {
+    if (look === "shot" && !hasActiveSubscription) {
+      say(t("widget_ach_souvenirs_cloud"));
+      return;
+    }
+    onChange({ look });
   };
 
   return (
@@ -45,10 +59,14 @@ export function AchSettings({
         <Segmented
           label={t("widget_setting_look")}
           value={config.look}
-          onChange={(look) => onChange({ look })}
+          onChange={setLook}
           options={[
             { value: "list", label: t("widget_ach_look_list") },
-            { value: "shot", label: t("widget_ach_look_shot") },
+            {
+              value: "shot",
+              label: t("widget_ach_look_shot"),
+              tag: t("widget_cloud_tag"),
+            },
           ]}
         />
         <p className="widget-settings__hint">
