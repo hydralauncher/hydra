@@ -31,8 +31,9 @@ export function useFlip(listRef: RefObject<HTMLElement | null>) {
     });
     if (!moved.length) return;
 
-    const lead = moved.reduce((far, item) =>
-      Math.abs(item.delta) > Math.abs(far.delta) ? item : far
+    const lead = moved.reduce(
+      (far, item) => (Math.abs(item.delta) > Math.abs(far.delta) ? item : far),
+      moved[0]
     );
     lead.row.classList.add(MOVING_CLASS);
     moved.forEach(({ row, delta }) => {
