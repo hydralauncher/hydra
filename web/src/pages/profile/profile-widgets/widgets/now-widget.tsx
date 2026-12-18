@@ -5,10 +5,11 @@ import { Play } from "lucide-react";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import { buildGameDetailsPath } from "@renderer/helpers";
-import { useDate, useFormat } from "@renderer/hooks";
+import { useFormat } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
 import { GameLink } from "./game-link";
 import { useNowGame } from "./use-now-game";
+import { useNowTime } from "./use-now-time";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
@@ -17,7 +18,7 @@ import "./now-widget.scss";
 export function NowWidget({ size, isEditing }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
-  const { formatDistance } = useDate();
+  const { relative, duration } = useNowTime();
   const now = useNowGame();
   const { isMe } = useContext(userProfileContext);
 
@@ -27,15 +28,19 @@ export function NowWidget({ size, isEditing }: Readonly<WidgetProps>) {
     );
   }
 
-  const { game, isLive, art, icon, playSeconds, lastPlayed } = now;
+  const { game, isLive, art, icon, playSeconds, sessionMillis, lastPlayed } =
+    now;
   const isBig = size.h >= 2;
   const isOne = size.w === 1 && size.h === 1;
-  const meta = isLive
-    ? t("widget_now_playing")
-    : lastPlayed &&
-      t("widget_now_last_played_ago", {
-        ago: formatDistance(lastPlayed, new Date(), { addSuffix: true }),
-      });
+  let meta: string | null = null;
+  if (isLive) {
+    meta =
+      sessionMillis === null
+        ? t("widget_now_playing")
+        : t("widget_now_playing_for", { time: duration(sessionMillis) });
+  } else if (lastPlayed) {
+    meta = t("widget_now_played_ago", { ago: relative(lastPlayed) });
+  }
 
   const openGame = () => {
     if (!isEditing)
@@ -54,19 +59,17 @@ export function NowWidget({ size, isEditing }: Readonly<WidgetProps>) {
         })}
       >
         {art && <img className="now__bg" src={art} alt="" draggable={false} />}
-        {isLive && (
-          <span className="now__pill">
-            <i />
-            {t("widget_now_playing")}
-          </span>
-        )}
+        <span className="now__pill">
+          {isLive && <i />}
+          {isLive ? t("widget_now_playing") : t("widget_now_last_played")}
+        </span>
         <div className="now__panel">
           {icon && (
             <img className="now__icon" src={icon} alt="" draggable={false} />
           )}
           <div className="now__text">
             <b>{game.title}</b>
-            {isBig && meta && <span className="now__meta">{meta}</span>}
+            {meta && <span className="now__meta">{meta}</span>}
             {playSeconds !== null && (
               <span className="now__stat">
                 <ClockIcon size={14} />

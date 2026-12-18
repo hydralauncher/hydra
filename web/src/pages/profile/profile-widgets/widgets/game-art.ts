@@ -27,3 +27,6 @@ export const gameHero = (game: UserGame) =>
     game.libraryImageUrl,
     game.coverImageUrl,
   ]);
+
+export const gameIcon = (game: UserGame) =>
+  firstImage([game.customIconUrl, game.iconUrl]);
