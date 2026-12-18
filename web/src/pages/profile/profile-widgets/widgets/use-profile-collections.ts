@@ -5,6 +5,7 @@ import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { GameCollection } from "@types";
 import { gameCover } from "./game-art";
+import { useProfileGeneration } from "./use-profile-generation";
 import { useWidgetLibrary, type WidgetLibraryGame } from "./use-widget-library";
 
 export interface ProfileCollection extends GameCollection {
@@ -29,6 +30,7 @@ export function useProfileCollections() {
   const needsAuth = Boolean(userDetails?.id);
   const library = useWidgetLibrary();
   const ownCount = useAppSelector((state) => state.collections.items.length);
+  const generation = useProfileGeneration();
   const [list, setList] = useState<GameCollection[] | null>(null);
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function useProfileCollections() {
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth, ownCount]);
+  }, [userId, needsAuth, ownCount, generation]);
 
   return useMemo(() => {
     if (!list || !library) return null;

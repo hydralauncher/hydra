@@ -66,6 +66,7 @@ import { AnimatePresence } from "framer-motion";
 import { useNavigate, useParams } from "react-router";
 import { ConfirmationModal } from "@renderer/components";
 import "./profile-content.scss";
+import { PROFILE_CHANGED_EVENT } from "../profile-widgets/widgets/use-profile-generation";
 
 import { bridge } from "@renderer/platform";
 type SortOption = "playtime" | "achievementCount" | "playedRecently";
@@ -443,6 +444,14 @@ export function ProfileContent() {
     return () =>
       window.removeEventListener("hydra:game-visibility-updated", refresh);
   }, [getUserProfile, isMe]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void getUserProfile();
+    };
+    window.addEventListener(PROFILE_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(PROFILE_CHANGED_EVENT, refresh);
+  }, [getUserProfile]);
 
   // Read through a ref so a late feature flag response does not re-run the reset below and wipe
   // reviews that already loaded.
