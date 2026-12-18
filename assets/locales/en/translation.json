@@ -2764,6 +2764,7 @@
     "widget_shots_remove": "Remove",
     "widget_shots_yours": "Your screenshots",
     "widget_shots_selected_hint": "Laid out like your widget. Drag a screenshot onto another to swap them. Click one to crop it.",
+    "widget_shots_max": "You can pick up to 8. Remove one first.",
     "widget_shots_pick_hint": "Pick screenshots from your games below.",
     "widget_shots_chip_title": "Drag to swap, click to crop",
     "widget_shots_crop_big": "Big screenshot",

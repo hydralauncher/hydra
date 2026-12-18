@@ -2726,6 +2726,7 @@
     "widget_shots_remove": "Remover",
     "widget_shots_yours": "Suas capturas de tela",
     "widget_shots_selected_hint": "Na mesma disposição do widget. Arraste uma captura sobre outra para trocá-las. Clique em uma para recortar.",
+    "widget_shots_max": "Você pode escolher até 8. Remova uma primeiro.",
     "widget_shots_pick_hint": "Escolha capturas dos seus jogos abaixo.",
     "widget_shots_chip_title": "Arraste para trocar, clique para recortar",
     "widget_shots_crop_big": "Captura grande",
