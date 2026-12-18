@@ -27,8 +27,6 @@ interface EditBarProps {
   onRedo: () => void;
   onFix: () => void;
   onHighlight: (color: string) => void;
-  onHighlightCheckpoint: () => void;
-  onHighlightPreview: (color: string) => void;
   onClearAll: () => void;
   onToggleLibrary: () => void;
   onDone: () => void;
@@ -63,8 +61,6 @@ export function EditBar({
   onRedo,
   onFix,
   onHighlight,
-  onHighlightCheckpoint,
-  onHighlightPreview,
   onClearAll,
   onToggleLibrary,
   onDone,
@@ -152,12 +148,7 @@ export function EditBar({
           {t("widgets_highlight")}
         </Button>
         {isHighlightOpen && (
-          <HighlightPopover
-            color={highlightColor}
-            onChange={onHighlight}
-            onCheckpoint={onHighlightCheckpoint}
-            onPreview={onHighlightPreview}
-          />
+          <HighlightPopover color={highlightColor} onChange={onHighlight} />
         )}
       </div>
       <span className="edit-bar__sep" />
