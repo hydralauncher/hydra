@@ -8,6 +8,7 @@ import {
   fitGenreRows,
   genreTone,
   readGenresLook,
+  readGenresShow,
 } from "./genres-settings-model";
 import { useTopGenres, type TopGenre } from "./use-top-genres";
 import { WidgetEmpty } from "./widget-empty";
@@ -17,7 +18,8 @@ import "./genres-widget.scss";
 
 export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
-  const genres = useTopGenres();
+  const show = readGenresShow(settings);
+  const genres = useTopGenres(show);
   const [hovered, setHovered] = useState(-1);
   const tip = useTip();
   const look = readGenresLook(settings);
@@ -31,12 +33,25 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
   const { items } = genres;
   const name = (genre: TopGenre) =>
     genre.isOther ? t("widget_genres_other") : genre.genre;
-  const value = (genre: TopGenre) =>
-    t("widget_genres_games", { count: genre.gamesCount });
-  const describe = (genre: TopGenre) => `${name(genre)}, ${value(genre)}`;
-  const total = items.reduce((sum, genre) => sum + genre.gamesCount, 0);
-  const shares = items.map((genre) => (genre.gamesCount / total) * 100);
-  const maxShare = Math.max(...shares);
+  const amount = (genre: TopGenre) =>
+    show === "games" ? genre.gamesCount : genre.playTimeInSeconds;
+  const total = items.reduce((sum, genre) => sum + amount(genre), 0) || 1;
+  const shares = items.map((genre) => (amount(genre) / total) * 100);
+  const maxShare = Math.max(...shares) || 1;
+  const value = (genre: TopGenre, index: number) =>
+    show === "games"
+      ? t("widget_genres_games", { count: genre.gamesCount })
+      : `${Math.round(shares[index])}%`;
+  const describe = (genre: TopGenre, index: number) =>
+    `${name(genre)}, ${value(genre, index)}`;
+  const headTotal =
+    show === "games"
+      ? genres.totalGames
+      : Math.round(genres.totalPlayTimeInSeconds / 3600);
+  const headUnit =
+    show === "games"
+      ? t("widget_genres_games_unit", { count: genres.totalGames })
+      : t("widget_hours_suffix");
   const isHalf = look === "radial" && size.w === 1 && size.h === 1;
   const rowCount = fitGenreRows(look, size, items.length);
   const rows = items.slice(0, rowCount);
@@ -46,7 +61,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
     const genre = items[index];
     const props = tip(
       index >= rowCount
-        ? { kind: "text", text: `${name(genre)} · ${value(genre)}` }
+        ? { kind: "text", text: `${name(genre)} · ${value(genre, index)}` }
         : null
     );
     return {
@@ -77,7 +92,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
         >
           <i style={{ background: genreTone(index) }} />
           <span>{name(genre)}</span>
-          <b>{value(genre)}</b>
+          <b>{value(genre, index)}</b>
         </div>
       ))}
     </div>
@@ -100,11 +115,8 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
         <>
           <div className="genres__head">
             <span className="genres__big">
-              {formatNumber(genres.totalGames)}
-              <i>
-                {" "}
-                {t("widget_genres_games_unit", { count: genres.totalGames })}
-              </i>
+              {formatNumber(headTotal)}
+              <i> {headUnit}</i>
             </span>
             <span className="genres__side">
               {t("widget_genres_count", { count: items.length })}
@@ -119,7 +131,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
                   flexGrow: shares[index],
                   background: genreTone(index),
                 }}
-                aria-label={describe(genre)}
+                aria-label={describe(genre, index)}
                 {...pieceProps(index)}
               />
             ))}
@@ -139,7 +151,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
             >
               <div className="genres__bar-text">
                 <span>{name(genre)}</span>
-                <b>{value(genre)}</b>
+                <b>{value(genre, index)}</b>
               </div>
               <div className="genres__bar-track">
                 <i
@@ -165,7 +177,11 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
               pieceProps={pieceProps}
             />
             <div className="genres__center">
-              <b>{formatNumber(focus.gamesCount)}</b>
+              <b>
+                {show === "games"
+                  ? formatNumber(focus.gamesCount)
+                  : value(focus, hovered > -1 ? hovered : 0)}
+              </b>
               <span>{name(focus)}</span>
             </div>
           </div>
