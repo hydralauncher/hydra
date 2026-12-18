@@ -30,6 +30,15 @@ export function SettingField({
   );
 }
 
+export function CloudTag({ label }: Readonly<{ label: string }>) {
+  return (
+    <em className="setting-segmented__tag">
+      <CloudIcon size={10} />
+      {label}
+    </em>
+  );
+}
+
 interface SegmentOption<T extends string> {
   value: T;
   label: string;
@@ -76,12 +85,7 @@ export function Segmented<T extends string>({
             <i className={cn("setting-glyph", option.glyph)} aria-hidden />
           )}
           {option.label}
-          {option.tag && (
-            <em className="setting-segmented__tag">
-              <CloudIcon size={10} />
-              {option.tag}
-            </em>
-          )}
+          {option.tag && <CloudTag label={option.tag} />}
         </button>
       ))}
     </div>
