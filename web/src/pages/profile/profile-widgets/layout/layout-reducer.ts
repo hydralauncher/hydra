@@ -8,22 +8,15 @@ export interface LayoutSnapshot {
 }
 
 export interface LayoutState extends LayoutSnapshot {
-  past: LayoutSnapshot[];
-  future: LayoutSnapshot[];
+  past: (readonly LayoutWidget[])[];
+  future: (readonly LayoutWidget[])[];
 }
 
 export type LayoutAction =
   | { type: "reset"; snapshot: LayoutSnapshot }
   | { type: "commit"; snapshot: LayoutSnapshot }
-  | { type: "checkpoint" }
-  | { type: "preview"; snapshot: LayoutSnapshot }
   | { type: "undo" }
   | { type: "redo" };
-
-const snapshotOf = (state: LayoutState): LayoutSnapshot => ({
-  widgets: state.widgets,
-  highlightColor: state.highlightColor,
-});
 
 export const createLayoutState = (snapshot: LayoutSnapshot): LayoutState => ({
   ...snapshot,
@@ -39,40 +32,34 @@ export function layoutReducer(
     case "reset":
       return createLayoutState(action.snapshot);
     case "commit":
-      if (
-        action.snapshot.widgets === state.widgets &&
-        action.snapshot.highlightColor === state.highlightColor
-      ) {
-        return state;
+      if (action.snapshot.widgets === state.widgets) {
+        if (action.snapshot.highlightColor === state.highlightColor) {
+          return state;
+        }
+        return { ...state, highlightColor: action.snapshot.highlightColor };
       }
       return {
         ...action.snapshot,
-        past: [...state.past, snapshotOf(state)].slice(-HISTORY_LIMIT),
+        past: [...state.past, state.widgets].slice(-HISTORY_LIMIT),
         future: [],
       };
-    case "checkpoint":
-      return {
-        ...state,
-        past: [...state.past, snapshotOf(state)].slice(-HISTORY_LIMIT),
-        future: [],
-      };
-    case "preview":
-      return { ...state, ...action.snapshot };
     case "undo": {
       const previous = state.past[state.past.length - 1];
       if (!previous) return state;
       return {
-        ...previous,
+        ...state,
+        widgets: previous,
         past: state.past.slice(0, -1),
-        future: [...state.future, snapshotOf(state)],
+        future: [...state.future, state.widgets],
       };
     }
     case "redo": {
       const next = state.future[state.future.length - 1];
       if (!next) return state;
       return {
-        ...next,
-        past: [...state.past, snapshotOf(state)],
+        ...state,
+        widgets: next,
+        past: [...state.past, state.widgets],
         future: state.future.slice(0, -1),
       };
     }

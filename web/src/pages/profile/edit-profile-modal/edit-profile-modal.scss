@@ -74,16 +74,11 @@
     display: flex;
     flex: none;
     align-items: center;
+    justify-content: flex-end;
     gap: globals.$spacing-unit;
     padding: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2);
     border-top: 1px solid globals.$border-color;
     background: globals.$background-color;
-  }
-
-  &__hint {
-    flex: 1;
-    min-width: 0;
-    color: globals.$subtle-color;
   }
 
   &__dirty {

@@ -27,8 +27,6 @@ export const HIGHLIGHT_PRESETS = [
 interface HighlightPopoverProps {
   color: string;
   onChange: (color: string) => void;
-  onCheckpoint: () => void;
-  onPreview: (color: string) => void;
 }
 
 const MIN_CHANNEL = 0.02;
@@ -36,8 +34,6 @@ const MIN_CHANNEL = 0.02;
 export function HighlightPopover({
   color,
   onChange,
-  onCheckpoint,
-  onPreview,
 }: Readonly<HighlightPopoverProps>) {
   const { t } = useTranslation("user_profile");
   const [isCustomOpen, setIsCustomOpen] = useState(false);
@@ -60,9 +56,8 @@ export function HighlightPopover({
       );
       setHexDraft(null);
       setLastHue(hue);
-      onPreview(hsvToHex(hue, s, v));
+      onChange(hsvToHex(hue, s, v));
     };
-    onCheckpoint();
     at(event);
     const up = () => {
       window.removeEventListener("pointermove", at);
@@ -79,7 +74,7 @@ export function HighlightPopover({
         : [Math.max(saturation, MIN_CHANNEL), Math.max(value, MIN_CHANNEL)];
     setLastHue(next);
     setHexDraft(null);
-    onPreview(hsvToHex(next, s, v));
+    onChange(hsvToHex(next, s, v));
   };
 
   const handleHex = (raw: string) => {
@@ -166,8 +161,6 @@ export function HighlightPopover({
             value={hue}
             aria-label={t("widgets_highlight_hue")}
             style={{ "--thumb": pure } as CSSProperties}
-            onPointerDown={onCheckpoint}
-            onKeyDown={onCheckpoint}
             onChange={(event) => handleHue(Number(event.target.value))}
           />
           <label className="color-picker__hex">

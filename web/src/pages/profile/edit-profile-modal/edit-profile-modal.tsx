@@ -1,15 +1,9 @@
 import { useContext, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
-import {
-  Button,
-  Link,
-  Modal,
-  ModalProps,
-  TextField,
-} from "@renderer/components";
+import { Button, Modal, ModalProps, TextField } from "@renderer/components";
 import { userProfileContext } from "@renderer/context";
 import { useToast, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
@@ -159,11 +153,6 @@ export function EditProfileModal(
         </div>
 
         <div className="edit-profile-modal__footer">
-          <small className="edit-profile-modal__hint">
-            <Trans i18nKey="privacy_hint" ns="user_profile">
-              <Link to="/settings" />
-            </Trans>
-          </small>
           {hasChanges && (
             <span className="edit-profile-modal__dirty">
               {t("unsaved_changes")}

@@ -192,8 +192,6 @@ export function CanvasEditor({
           }}
           onFix={actions.fixAll}
           onHighlight={layout.commitHighlight}
-          onHighlightCheckpoint={layout.checkpoint}
-          onHighlightPreview={layout.previewHighlight}
           onClearAll={() => {
             actions.clearAll();
             onPopoverChange(null);

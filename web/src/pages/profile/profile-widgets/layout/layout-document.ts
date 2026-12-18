@@ -8,7 +8,7 @@ import {
 
 export const SCHEMA_VERSION = 1;
 export const MAX_ROWS = 20;
-export const MAX_WIDGETS = 30;
+export const MAX_WIDGETS = 80;
 export const WIDGET_ID_PATTERN = /^[A-Za-z0-9_-]{4,40}$/;
 export const DEFAULT_HIGHLIGHT_COLOR = "#8a6cff";
 
