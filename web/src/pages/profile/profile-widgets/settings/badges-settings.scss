@@ -31,7 +31,7 @@
     span {
       font-size: 13px;
       line-height: 20px;
-      color: globals.$subtle-color;
+      color: globals.$soft-color;
     }
   }
 
@@ -44,7 +44,7 @@
     border: 0;
     border-radius: 6px;
     background: none;
-    color: globals.$body-color;
+    color: globals.$soft-color;
     cursor: pointer;
 
     &:hover {
