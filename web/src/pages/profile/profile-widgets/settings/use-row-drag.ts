@@ -3,7 +3,6 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { createEdgeAutoscroll, findScroller } from "./edge-autoscroll";
 
 const START_DISTANCE = 4;
-const OVERSHOOT = 0.4;
 const SETTLE_MS = 200;
 const LIFT_CLASS = "sortable-list__row--lift";
 const EASE = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
@@ -38,10 +37,7 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
         pointerY - startY + (scroller ? scroller.scrollTop - startScroll : 0);
       const low = rects[0].top - rects[from].top;
       const high = rects[rects.length - 1].top - rects[from].top;
-      const offset = Math.max(
-        low - step * OVERSHOOT,
-        Math.min(high + step * OVERSHOOT, dy)
-      );
+      const offset = Math.max(low, Math.min(high, dy));
       row.style.transform = `translateY(${offset}px) scale(1.02)`;
       to = Math.max(
         0,
@@ -57,7 +53,7 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
     };
 
     const autoscroll = scroller
-      ? createEdgeAutoscroll(scroller, rects[from].height, place)
+      ? createEdgeAutoscroll(scroller, list, rects[from].height, place)
       : null;
 
     const move = (moveEvent: PointerEvent) => {
