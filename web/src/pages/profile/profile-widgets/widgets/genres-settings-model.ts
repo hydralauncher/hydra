@@ -6,9 +6,18 @@ export type GenresLook = (typeof GENRES_LOOKS)[number];
 export const readGenresLook = (settings: WidgetSettings): GenresLook =>
   GENRES_LOOKS.find((look) => look === settings.look) ?? "strip";
 
+export const GENRES_SHOWS = ["playtime", "games"] as const;
+export type GenresShow = (typeof GENRES_SHOWS)[number];
+
+export const readGenresShow = (settings: WidgetSettings): GenresShow =>
+  GENRES_SHOWS.find((show) => show === settings.show) ?? "games";
+
 export const normalizeGenresSettings = (
   settings: WidgetSettings
-): WidgetSettings => ({ look: readGenresLook(settings) });
+): WidgetSettings => ({
+  look: readGenresLook(settings),
+  show: readGenresShow(settings),
+});
 
 const TONES = [
   "var(--pw-highlight)",

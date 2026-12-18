@@ -307,7 +307,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     ],
     {
       usesHighlight: true,
-      defaultSettings: { look: "strip" },
+      defaultSettings: { look: "strip", show: "games" },
       normalizeSettings: normalizeGenresSettings,
       Component: GenresWidget,
       Settings: GenresSettings,
