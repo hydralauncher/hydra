@@ -791,7 +791,11 @@ pub fn render_parts<H: Host>(
                 .mb(px(m.big_play / 2. + 12.))
                 .flex()
                 .justify_center()
-                .child(failed_label(theme::HINT_SIZE))
+                .child(
+                    failed_label(theme::HINT_SIZE)
+                        .max_w(gpui::relative(0.9))
+                        .text_center(),
+                )
                 .into_any_element(),
         );
     }

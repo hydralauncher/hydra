@@ -554,6 +554,8 @@ impl Player {
     }
 
     pub fn play(&mut self) {
+        // a paused player isn't polled: see a failure before resuming
+        self.advance();
         if self.session.is_none() {
             self.start(0.0);
             return;
@@ -590,6 +592,7 @@ impl Player {
             return;
         }
         self.quality = quality;
+        self.advance();
         if self.failed {
             self.start(self.time);
             return;
@@ -638,6 +641,7 @@ impl Player {
 
     pub fn seek(&mut self, seconds: f64) {
         let target = seconds.clamp(0.0, self.duration.max(0.0));
+        self.advance();
         if self.failed {
             self.start(target);
             return;
@@ -674,9 +678,9 @@ impl Player {
     /// only the frame in the player's slot, or something the page has to
     /// render (a new image frame, buffering started or ended, the end).
     pub fn poll_change(&mut self) -> Change {
-        let before = (self.waiting, self.playing, self.ended);
+        let before = (self.waiting, self.playing, self.ended, self.failed);
         let frame = self.advance();
-        if before != (self.waiting, self.playing, self.ended) {
+        if before != (self.waiting, self.playing, self.ended, self.failed) {
             Change::Page
         } else if !frame {
             Change::None

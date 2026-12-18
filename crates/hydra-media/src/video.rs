@@ -474,7 +474,8 @@ impl Session {
         // the frames decoded before the error were all shown (the end the
         // demuxer queued on its error), or nothing can come after a reposition
         // (items queued before it are never shown, and may never be decoded)
-        let failed = self.shared.error.lock().unwrap().is_some()
+        let errored = self.shared.error.lock().unwrap().is_some();
+        let failed = errored
             && (drained
                 || self.needs_first_frame
                     && self.shared.frames.lock().unwrap().is_empty()
@@ -494,9 +495,7 @@ impl Session {
             duration,
             buffered_to: *self.shared.buffered_to.lock().unwrap(),
             waiting: (self.playing && self.stalled && !ended && !failed)
-                || (self.needs_first_frame
-                    && !drained
-                    && self.shared.error.lock().unwrap().is_none()),
+                || (self.needs_first_frame && !drained && !errored),
             ended,
             failed,
             active_height: self.shared.active_height.load(Ordering::Relaxed),
@@ -1355,7 +1354,8 @@ fn demux_loop(
                 });
             }
             Err(ff::Error::Eof)
-                if source.read_to + EARLY_END_SECONDS < source.duration()
+                if source.playlist.is_some()
+                    && source.read_to + EARLY_END_SECONDS < source.duration()
                     && !shared.command_pending.load(Ordering::SeqCst) =>
             {
                 return Err(format!(
