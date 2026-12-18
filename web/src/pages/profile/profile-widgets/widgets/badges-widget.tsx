@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
@@ -7,12 +7,20 @@ import type { Badge } from "@types";
 import { formatMonthYear } from "../tooltip/use-completion";
 import { useTip } from "../tooltip/use-tip";
 import { fitBadges, pileSpots } from "./badges-layout";
-import { peelHover, peelMove, peelReset } from "./sticker-peel/sticker-peel";
+import {
+  peelHover,
+  peelMove,
+  peelReset,
+  peelWarm,
+} from "./sticker-peel/sticker-peel";
 import { useElementSize } from "./use-element-size";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./badges-widget.scss";
+
+const warmOnLoad = (event: SyntheticEvent<HTMLImageElement>) =>
+  peelWarm(event.currentTarget);
 
 function useEarnedBadges(): Badge[] {
   const { userProfile, badges } = useContext(userProfileContext);
@@ -105,7 +113,7 @@ export function BadgesWidget({ size, isEditing }: Readonly<WidgetProps>) {
 
       {layout.mode === "one" ? (
         <div className="badges__one" {...badgeTip(first, true)}>
-          <img src={first.badge.url} alt="" />
+          <img src={first.badge.url} alt="" onLoad={warmOnLoad} />
           <b>{first.title}</b>
         </div>
       ) : (
@@ -126,7 +134,11 @@ export function BadgesWidget({ size, isEditing }: Readonly<WidgetProps>) {
               aria-label={badge.title}
               {...badgeTip(badge, true)}
             >
-              <img src={badge.badge.url} alt={badge.title} />
+              <img
+                src={badge.badge.url}
+                alt={badge.title}
+                onLoad={warmOnLoad}
+              />
               {layout.mode === "grid" && <span>{badge.title}</span>}
             </div>
           ))}
