@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckIcon } from "@primer/octicons-react";
+import { CheckIcon, CloudIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import "./setting-controls.scss";
 
@@ -36,6 +36,7 @@ interface SegmentOption<T extends string> {
   glyph?: string;
   isDisabled?: boolean;
   title?: string;
+  tag?: string;
 }
 
 interface SegmentedProps<T extends string> {
@@ -73,6 +74,12 @@ export function Segmented<T extends string>({
             <i className={cn("setting-glyph", option.glyph)} aria-hidden />
           )}
           {option.label}
+          {option.tag && (
+            <em className="setting-segmented__tag">
+              <CloudIcon size={10} />
+              {option.tag}
+            </em>
+          )}
         </button>
       ))}
     </div>

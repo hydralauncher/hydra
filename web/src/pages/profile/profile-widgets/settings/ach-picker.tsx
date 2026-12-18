@@ -153,7 +153,7 @@ function AchGroup({
                   "ach-groups__row--on": isOn,
                   "ach-groups__row--disabled": isDisabled,
                 })}
-                onClick={() => !isDisabled && onToggle(ref)}
+                onClick={() => onToggle(ref)}
               >
                 <img
                   className="ach-groups__achievement-icon"
