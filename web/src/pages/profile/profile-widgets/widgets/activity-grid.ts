@@ -7,7 +7,7 @@ export interface ActivityGrid {
 
 const DAYS = 7;
 const MIN_CELL = 6;
-const MAX_CELL = 18;
+const MAX_CELL = 11;
 const GAP_RATIO = 0.25;
 const MIN_GAP = 2;
 
