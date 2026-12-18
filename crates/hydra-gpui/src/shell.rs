@@ -68,6 +68,7 @@ pub struct Shell {
     recompilation: Option<Entity<crate::pages::recompilation::RecompilationPage>>,
     leaderboards: Option<Entity<crate::pages::leaderboards::LeaderboardsPage>>,
     profile: Option<Entity<crate::pages::profile::ProfilePage>>,
+    web_profile: Option<Entity<crate::web_profile::WebProfilePage>>,
     /// The account whose profile and leaderboards were loaded ahead.
     warmed_user: Option<String>,
     /// The startup round of `warm` ran.
@@ -544,6 +545,7 @@ impl Shell {
             recompilation: None,
             leaderboards: None,
             profile: None,
+            web_profile: None,
             warmed_user: None,
             warmed: false,
             groups: Rc::new(Vec::new()),
@@ -688,6 +690,25 @@ impl Shell {
         page
     }
 
+    fn web_profile_page(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<crate::web_profile::WebProfilePage> {
+        if let Some(page) = &self.web_profile {
+            return page.clone();
+        }
+        let page = cx.new(crate::web_profile::WebProfilePage::new);
+        cx.subscribe_in(
+            &page,
+            window,
+            |this: &mut Shell, _, ev: &NavEvent, window, cx| this.on_nav(ev.clone(), window, cx),
+        )
+        .detach();
+        self.web_profile = Some(page.clone());
+        page
+    }
+
     /// Loads the signed-in user's profile and the leaderboards before they
     /// are opened, once per account; a sign-out drops the kept profile.
     /// `HYDRA_PREFETCH=0` turns it off.
@@ -703,6 +724,9 @@ impl Shell {
         if self.warmed_user.is_some()
             && let Some(page) = &self.profile
         {
+            page.update(cx, |p, _| p.forget());
+        }
+        if let Some(page) = &self.web_profile {
             page.update(cx, |p, _| p.forget());
         }
         self.warmed_user = user_id.clone();
@@ -724,7 +748,9 @@ impl Shell {
         }
         // asked ahead: behind whatever the route on screen is waiting on
         crate::ui_thread::background(|| {
-            if let Some(user_id) = user_id {
+            if let Some(user_id) = user_id
+                && !crate::web_profile::enabled()
+            {
                 let page = self.profile_page(window, cx);
                 page.update(cx, |p, cx| p.prefetch(&user_id, cx));
             }
@@ -862,7 +888,16 @@ impl Shell {
         {
             page.update(cx, |p, _| p.close());
         }
-        if route == RouteName::Profile {
+        if route != RouteName::Profile
+            && let Some(page) = &self.web_profile
+        {
+            page.update(cx, |p, cx| p.close(cx));
+        }
+        if route == RouteName::Profile && crate::web_profile::enabled() {
+            let page = self.web_profile_page(window, cx);
+            let pathname = location.pathname.clone();
+            page.update(cx, |p, cx| p.open(&pathname, cx));
+        } else if route == RouteName::Profile {
             let page = self.profile_page(window, cx);
             let user_id = location
                 .pathname
@@ -1261,6 +1296,9 @@ impl Render for Shell {
             }
             (RouteName::Catalogue, _) if self.catalogue.is_some() => {
                 self.catalogue.clone().unwrap().into_any_element()
+            }
+            (RouteName::Profile, _) if self.web_profile.is_some() => {
+                self.web_profile.clone().unwrap().into_any_element()
             }
             (RouteName::Profile, _) if self.profile.is_some() => {
                 self.profile.clone().unwrap().into_any_element()

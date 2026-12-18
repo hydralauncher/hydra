@@ -1,0 +1,149 @@
+(() => {
+  if (window.__hydraHost) return;
+  const config = __HYDRA_CONFIG__;
+  const TOKEN_TTL_MS = 4 * 60 * 1000;
+  const TOKEN_WAIT_MS = 5000;
+
+  const post = (message) => {
+    const payload = JSON.stringify(message);
+    if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(payload);
+    else if (window.ipc) window.ipc.postMessage(payload);
+  };
+
+  let token = null;
+  let tokenAt = 0;
+  let waiting = [];
+  let timer = null;
+
+  const receiveToken = (value) => {
+    clearTimeout(timer);
+    timer = null;
+    token = value || null;
+    tokenAt = Date.now();
+    const callbacks = waiting;
+    waiting = [];
+    callbacks.forEach((callback) => callback(token));
+  };
+
+  const withToken = (callback) => {
+    if (tokenAt && Date.now() - tokenAt < TOKEN_TTL_MS) return callback(token);
+    waiting.push(callback);
+    if (timer) return;
+    timer = setTimeout(() => receiveToken(token), TOKEN_WAIT_MS);
+    post({ type: "token" });
+  };
+
+  const needsAuth = (url) => {
+    try {
+      const target = new URL(url, location.href);
+      if (target.origin === location.origin) return target.pathname.startsWith("/api/");
+      return !!config.apiBase && target.href.startsWith(config.apiBase + "/");
+    } catch {
+      return false;
+    }
+  };
+
+  const xhr = XMLHttpRequest.prototype;
+  const open = xhr.open;
+  const send = xhr.send;
+  const setHeader = xhr.setRequestHeader;
+  xhr.open = function (method, url, ...rest) {
+    this.__hydraAuth = needsAuth(String(url));
+    this.__hydraHasAuth = false;
+    return open.call(this, method, url, ...rest);
+  };
+  xhr.setRequestHeader = function (name, value) {
+    if (String(name).toLowerCase() === "authorization") this.__hydraHasAuth = true;
+    return setHeader.call(this, name, value);
+  };
+  xhr.send = function (body) {
+    if (!this.__hydraAuth || this.__hydraHasAuth) return send.call(this, body);
+    withToken((value) => {
+      if (value) setHeader.call(this, "Authorization", "Bearer " + value);
+      send.call(this, body);
+    });
+  };
+
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!needsAuth(url)) return nativeFetch(input, init);
+    return new Promise((resolve) => withToken(resolve)).then((value) => {
+      const request = new Request(input, init);
+      if (value && !request.headers.has("Authorization")) {
+        request.headers.set("Authorization", "Bearer " + value);
+      }
+      return nativeFetch(request);
+    });
+  };
+
+  const inProfile = (path) => path === "/profile" || path.startsWith("/profile/");
+
+  const appPath = (url) => {
+    const target = new URL(url, location.href);
+    if (target.origin !== location.origin || inProfile(target.pathname)) return null;
+    return target.pathname + target.search;
+  };
+
+  const gameOf = (element) => {
+    const anchor = element.closest("a[href]");
+    if (!anchor) return null;
+    const target = new URL(anchor.href, location.href);
+    const parts = target.pathname.split("/").filter(Boolean);
+    if (target.origin !== location.origin || parts[0] !== "game" || parts.length < 3) return null;
+    return { shop: parts[1], objectId: parts[2] };
+  };
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      const anchor = event.target instanceof Element && event.target.closest("a[href]");
+      const path = anchor && appPath(anchor.href);
+      if (!path) return;
+      event.preventDefault();
+      event.stopPropagation();
+      post({ type: "navigate", path, title: anchor.getAttribute("aria-label") || undefined });
+    },
+    true
+  );
+
+  document.addEventListener(
+    "contextmenu",
+    (event) => {
+      const element = event.target instanceof Element ? event.target : null;
+      if (element && element.closest("input, textarea, [contenteditable='true']")) return;
+      event.preventDefault();
+      const game = element && gameOf(element);
+      if (!game) return;
+      event.stopPropagation();
+      post({ type: "context-menu", ...game, x: event.clientX, y: event.clientY });
+    },
+    true
+  );
+
+  for (const name of ["pushState", "replaceState"]) {
+    const original = history[name];
+    history[name] = function (state, title, url) {
+      const result = original.call(this, state, title, url);
+      const path = url == null ? null : appPath(String(url));
+      if (path) {
+        post({ type: "navigate", path });
+        if (name === "pushState") setTimeout(() => history.back(), 0);
+      }
+      return result;
+    };
+  }
+
+  const addStyle = () => {
+    if (document.getElementById("hydra-host-style")) return;
+    const element = document.createElement("style");
+    element.id = "hydra-host-style";
+    element.textContent = config.css;
+    (document.head || document.documentElement).appendChild(element);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addStyle);
+  else addStyle();
+
+  window.__hydraHost = { token: receiveToken };
+})();
