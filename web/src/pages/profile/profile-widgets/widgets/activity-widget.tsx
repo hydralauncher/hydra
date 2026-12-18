@@ -11,6 +11,7 @@ import "./activity-widget.scss";
 
 const WEEKS_PER_MONTH = 4.35;
 const MONTHS_PER_YEAR = 12;
+const DAYS_PER_WEEK = 7;
 
 function useDayTip() {
   const tip = useTip();
@@ -39,10 +40,20 @@ export function ActivityWidget() {
 
   if (!cells) return null;
 
-  const grid = fitActivityGrid(box.width, box.height);
-  const visible = box.width > 0 ? cells.slice(-grid.columns * 7) : [];
+  const grid = fitActivityGrid(
+    box.width,
+    box.height,
+    Math.floor(cells.length / DAYS_PER_WEEK)
+  );
+  const visible =
+    box.width > 0 && grid.columns > 0
+      ? cells.slice(-grid.columns * DAYS_PER_WEEK)
+      : [];
   const played = visible.filter((cell) => cell.seconds > 0).length;
-  const months = Math.max(1, Math.round(grid.columns / WEEKS_PER_MONTH));
+  const months = Math.max(
+    1,
+    Math.round(visible.length / DAYS_PER_WEEK / WEEKS_PER_MONTH)
+  );
   const since = visible[0]?.date;
   const range =
     months > MONTHS_PER_YEAR && since
@@ -70,7 +81,7 @@ export function ActivityWidget() {
           aria-hidden
           {...{ [TIP_TARGET_ATTRIBUTE]: "" }}
           style={{
-            gridTemplateRows: `repeat(7, ${grid.cell}px)`,
+            gridTemplateRows: `repeat(${DAYS_PER_WEEK}, ${grid.cell}px)`,
             gridAutoColumns: `${grid.cell}px`,
             gap: `${grid.gap}px`,
             marginLeft: `${grid.offset}px`,
