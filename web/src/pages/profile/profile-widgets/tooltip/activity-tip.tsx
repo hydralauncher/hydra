@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { ClockIcon } from "@primer/octicons-react";
-import type { ActivityTipGame } from "./tip-content";
+import type { PlayActivityGame } from "../../../leaderboards/global-leaderboard";
 
 const MAX_GAME_ROWS = 3;
 const GAME_ICON_SIZE = 13;
@@ -10,7 +10,7 @@ const MINUTES_PER_HOUR = 60;
 interface ActivityTipProps {
   date: Date;
   seconds: number;
-  games: ActivityTipGame[];
+  games: PlayActivityGame[];
 }
 
 function useDuration(seconds: number) {
@@ -53,8 +53,8 @@ export function ActivityTip({
         <div className="cursor-tip__stats cursor-tip__games">
           {shown.map((game) => (
             <div key={game.title}>
-              {game.icon ? (
-                <img src={game.icon} alt="" />
+              {game.iconUrl ? (
+                <img src={game.iconUrl} alt="" />
               ) : (
                 <ClockIcon size={GAME_ICON_SIZE} />
               )}

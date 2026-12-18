@@ -302,9 +302,9 @@ export function StatsTab({
       >
         {cellSummary(cell)}
         {cell.games.map((game, index) => (
-          <Fragment key={`${game}-${index}`}>
+          <Fragment key={`${game.title}-${index}`}>
             {index === 0 ? " · " : ", "}
-            <span className="leaderboards__heat-tip-game">{game}</span>
+            <span className="leaderboards__heat-tip-game">{game.title}</span>
           </Fragment>
         ))}
       </span>
@@ -399,7 +399,10 @@ export function StatsTab({
                   aria-label={
                     cell.isFuture
                       ? undefined
-                      : [cellSummary(cell), cell.games.join(", ")]
+                      : [
+                          cellSummary(cell),
+                          cell.games.map((game) => game.title).join(", "),
+                        ]
                           .filter(Boolean)
                           .join(" · ")
                   }
