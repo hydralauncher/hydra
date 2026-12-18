@@ -1,11 +1,13 @@
 import { Avatar } from "@renderer/components";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
+import { useProfileAccent } from "../profile-showcase/use-profile-accent";
 
 interface EditProfilePreviewProps {
   name: string;
   bio: string;
   photo: string | null;
   banner: string | null;
+  userId: string | undefined;
 }
 
 export function EditProfilePreview({
@@ -13,7 +15,10 @@ export function EditProfilePreview({
   bio,
   photo,
   banner,
+  userId,
 }: Readonly<EditProfilePreviewProps>) {
+  const [accent] = useProfileAccent(userId);
+
   return (
     <div className="edit-profile-preview">
       {banner && (
@@ -24,7 +29,7 @@ export function EditProfilePreview({
         <div className="edit-profile-preview__text">
           <b>{name}</b>
           {bio && <p>{bio}</p>}
-          <ProfileGamificationPills showCoins={false} />
+          <ProfileGamificationPills showCoins={false} accent={accent} />
         </div>
       </div>
     </div>
