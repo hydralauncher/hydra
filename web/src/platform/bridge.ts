@@ -33,6 +33,7 @@ import { leveldb } from "./level";
 import {
   cropImage,
   getImageMetadata,
+  pickImageFromUrl,
   showOpenDialog,
   type CropParams,
 } from "./files";
@@ -114,6 +115,7 @@ export const bridge = {
 
   /* Files and images */
   showOpenDialog,
+  pickImageFromUrl,
   getProfileImageMetadata: getImageMetadata,
   processProfileImage: async (path: string) => ({
     imagePath: path,
