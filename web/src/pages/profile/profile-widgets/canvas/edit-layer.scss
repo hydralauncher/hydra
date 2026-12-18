@@ -7,7 +7,7 @@
   left: var(--pw-area-left, 0);
   right: var(--pw-area-right, 0);
   bottom: 0;
-  z-index: 1200;
+  z-index: $edit-layer-z-index;
   pointer-events: none;
 
   @include globals.phone {

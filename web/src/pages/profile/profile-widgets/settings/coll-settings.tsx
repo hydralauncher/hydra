@@ -100,6 +100,7 @@ export function CollSettings({
       <CreateCollectionModal
         visible={isCreating}
         onClose={() => setIsCreating(false)}
+        backdropClassName="coll-create-backdrop"
         onCreated={(collection) => {
           setIsCreating(false);
           onChange({ collectionId: collection.id });
