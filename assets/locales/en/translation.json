@@ -2919,6 +2919,8 @@
     "widget_ach_tier_rare": "Rare",
     "widget_ach_tier_very_rare": "Very rare",
     "widget_ach_tier_ultra_rare": "Ultra rare",
+    "widget_cloud_tag": "Cloud",
+    "widget_ach_souvenirs_cloud": "Souvenirs come with Hydra Cloud",
     "widget_ach_look_list": "Icons",
     "widget_ach_look_shot": "Souvenirs",
     "widget_ach_look_list_hint": "Icons, with how rare each achievement is.",

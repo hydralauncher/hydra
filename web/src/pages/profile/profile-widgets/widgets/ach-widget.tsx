@@ -60,7 +60,18 @@ export function AchWidget({ settings, size }: Readonly<WidgetProps>) {
             )}
             <div className="ach-shots__text">
               {item.iconUrl && (
-                <img className="ach-shots__icon" src={item.iconUrl} alt="" />
+                <span
+                  className={cn("ach__icon-wrap", {
+                    "ach__icon-wrap--rays": achTier(item.percentage) >= 3,
+                    "ach__icon-wrap--hot": achTier(item.percentage) === 4,
+                  })}
+                >
+                  <img
+                    className={`ach-shots__icon ach__icon--tier-${achTier(item.percentage)}`}
+                    src={item.iconUrl}
+                    alt=""
+                  />
+                </span>
               )}
               <b>{item.displayName}</b>
             </div>
