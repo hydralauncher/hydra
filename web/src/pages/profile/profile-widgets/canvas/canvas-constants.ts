@@ -1,5 +1,7 @@
 export const ROW_HEIGHT = 168;
 export const ROW_GAP = 16;
+export const NARROW_ROW_HEIGHT = 148;
+export const NARROW_ROW_GAP = 12;
 export const NARROW_QUERY = "(max-width: 719px)";
 export const DRAG_THRESHOLD = 5;
 export const SCROLL_EDGE = 72;

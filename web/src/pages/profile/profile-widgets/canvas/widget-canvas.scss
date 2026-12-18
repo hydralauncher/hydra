@@ -225,6 +225,10 @@
   z-index: 1;
 }
 
+.widget-canvas--narrow:not(.widget-canvas--editing) .widget-canvas__grid {
+  padding-bottom: 104px;
+}
+
 .widget-canvas--narrow .widget-frame__grip,
 .widget-canvas--narrow .widget-frame__resize {
   display: none;
