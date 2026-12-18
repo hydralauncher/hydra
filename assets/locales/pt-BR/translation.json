@@ -2904,7 +2904,6 @@
     "widget_activity_desc": "Com que frequência você jogou ultimamente.",
     "widget_activity_info": "A grade preenche o widget, então tamanhos maiores mostram mais tempo. Nada para configurar.",
     "widget_activity_empty": "Nenhum tempo de jogo registrado ainda.",
-    "widget_activity_owner_only": "Por enquanto só o dono do perfil vê isso.",
     "widget_activity_months_one": "Último mês",
     "widget_activity_months_other": "Últimos {{count}} meses",
     "widget_activity_since": "Desde {{date}}",

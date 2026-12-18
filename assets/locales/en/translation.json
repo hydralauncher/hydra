@@ -2942,7 +2942,6 @@
     "widget_activity_desc": "How often you played lately.",
     "widget_activity_info": "The grid fills the widget, so bigger sizes go further back. Nothing to set up.",
     "widget_activity_empty": "No play time tracked yet.",
-    "widget_activity_owner_only": "Only the profile owner sees this for now.",
     "widget_activity_months_one": "Last month",
     "widget_activity_months_other": "Last {{count}} months",
     "widget_activity_since": "Since {{date}}",

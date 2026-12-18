@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { userProfileContext } from "@renderer/context";
+import { useUserDetails } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
 import {
   PLAY_ACTIVITY_WEEKS,
@@ -8,19 +9,22 @@ import {
   type HeatmapCell,
 } from "../../../leaderboards/global-leaderboard";
 
-export type PlayActivityState = HeatmapCell[] | "hidden" | "none" | null;
+export type PlayActivityState = HeatmapCell[] | "none" | null;
 
 export function usePlayActivity(): PlayActivityState {
-  const { isMe } = useContext(userProfileContext);
-  const [cells, setCells] = useState<HeatmapCell[] | "none" | null>(null);
+  const { userProfile } = useContext(userProfileContext);
+  const { userDetails } = useUserDetails();
+  const userId = userProfile?.id;
+  const needsAuth = Boolean(userDetails?.id);
+  const [cells, setCells] = useState<PlayActivityState>(null);
 
   useEffect(() => {
-    if (!isMe) return undefined;
+    if (!userId) return undefined;
     let isActive = true;
     bridge.hydraApi
-      .get<unknown>("/users/me/play-activity", {
+      .get<unknown>(`/users/${userId}/play-activity`, {
         params: { weeks: PLAY_ACTIVITY_WEEKS },
-        needsAuth: true,
+        needsAuth,
       })
       .then((response) => {
         if (!isActive) return;
@@ -33,7 +37,7 @@ export function usePlayActivity(): PlayActivityState {
     return () => {
       isActive = false;
     };
-  }, [isMe]);
+  }, [userId, needsAuth]);
 
-  return isMe ? cells : "hidden";
+  return cells;
 }
