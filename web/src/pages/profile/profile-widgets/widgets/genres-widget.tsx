@@ -4,6 +4,7 @@ import cn from "classnames";
 import { formatNumber } from "@renderer/helpers";
 import { GenresRing } from "./genres-ring";
 import { useTip } from "../tooltip/use-tip";
+import { useElementSize } from "./use-element-size";
 import {
   fitGenreRows,
   genreTone,
@@ -22,6 +23,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
   const genres = useTopGenres(show);
   const [hovered, setHovered] = useState(-1);
   const tip = useTip();
+  const [ref, box] = useElementSize<HTMLDivElement>();
   const look = readGenresLook(settings);
   const label = t("widget_genres_name");
 
@@ -53,7 +55,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
       ? t("widget_genres_games_unit", { count: genres.totalGames })
       : t("widget_hours_suffix");
   const isHalf = look === "radial" && size.w === 1 && size.h === 1;
-  const rowCount = fitGenreRows(look, size, items.length);
+  const rowCount = fitGenreRows(look, size, box.height, items.length);
   const rows = items.slice(0, rowCount);
   const more = look === "radial" ? 0 : items.length - rowCount;
   const focus = items[hovered > -1 ? hovered : 0];
@@ -100,6 +102,7 @@ export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
 
   return (
     <div
+      ref={ref}
       className={cn(
         "genres",
         `genres--${look}`,
