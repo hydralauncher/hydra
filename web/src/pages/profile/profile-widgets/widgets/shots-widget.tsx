@@ -27,15 +27,13 @@ export function ShotsWidget({
   const { items, isLoading } = useUserScreenshots(ids);
 
   const shots = useMemo(() => {
-    const chosen =
-      ids.length > 0
-        ? ids.flatMap((id) => items.filter((item) => item.id === id))
-        : items;
-    return chosen.slice(0, MAX_SHOTS);
+    return ids
+      .flatMap((id) => items.filter((item) => item.id === id))
+      .slice(0, MAX_SHOTS);
   }, [ids, items]);
 
   if (shots.length === 0) {
-    if (isLoading) return null;
+    if (ids.length > 0 && isLoading) return null;
     return (
       <WidgetEmpty
         label={t("widget_shots_name")}

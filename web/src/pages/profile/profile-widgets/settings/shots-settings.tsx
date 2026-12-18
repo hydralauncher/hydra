@@ -34,6 +34,7 @@ export function ShotsSettings({
   settings,
   size,
   onChange,
+  say,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
   const config = readShotsSettings(settings);
@@ -79,7 +80,9 @@ export function ShotsSettings({
     if (ids.includes(id)) {
       setIds(ids.filter((item) => item !== id));
       if (activeCrop === id) setCropId(null);
-    } else if (!isFull) {
+    } else if (isFull) {
+      say(t("widget_shots_max"));
+    } else {
       setIds([...ids, id]);
     }
   };
@@ -192,39 +195,6 @@ export function ShotsSettings({
         )}
       </SettingField>
 
-      <SettingField
-        label={t("widget_shots_fx")}
-        hint={t("widget_shots_fx_hint")}
-      >
-        <div
-          className="shots-fx"
-          role="radiogroup"
-          aria-label={t("widget_shots_fx")}
-        >
-          {SHOT_FX.map((fx) => (
-            <button
-              key={fx}
-              type="button"
-              role="radio"
-              aria-checked={config.fx === fx}
-              className={cn("shots-fx__option", {
-                "shots-fx__option--on": config.fx === fx,
-              })}
-              onClick={() => onChange({ fx })}
-            >
-              <span className="shots-fx__preview">
-                {fxPreview && <img src={fxPreview} alt="" />}
-                <span className={`shot-fx shot-fx--${fx}`} />
-              </span>
-              <span className="shots-fx__text">
-                <b>{t(`widget_shots_fx_${fx}`)}</b>
-                <span>{t(`widget_shots_fx_${fx}_sub`)}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </SettingField>
-
       <SettingField label={t("widget_shots_yours")}>
         <div className="shots-groups">
           {groups.map((group) => {
@@ -303,6 +273,39 @@ export function ShotsSettings({
               </div>
             );
           })}
+        </div>
+      </SettingField>
+
+      <SettingField
+        label={t("widget_shots_fx")}
+        hint={t("widget_shots_fx_hint")}
+      >
+        <div
+          className="shots-fx"
+          role="radiogroup"
+          aria-label={t("widget_shots_fx")}
+        >
+          {SHOT_FX.map((fx) => (
+            <button
+              key={fx}
+              type="button"
+              role="radio"
+              aria-checked={config.fx === fx}
+              className={cn("shots-fx__option", {
+                "shots-fx__option--on": config.fx === fx,
+              })}
+              onClick={() => onChange({ fx })}
+            >
+              <span className="shots-fx__preview">
+                {fxPreview && <img src={fxPreview} alt="" />}
+                <span className={`shot-fx shot-fx--${fx}`} />
+              </span>
+              <span className="shots-fx__text">
+                <b>{t(`widget_shots_fx_${fx}`)}</b>
+                <span>{t(`widget_shots_fx_${fx}_sub`)}</span>
+              </span>
+            </button>
+          ))}
         </div>
       </SettingField>
     </>
