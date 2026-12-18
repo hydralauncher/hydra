@@ -11,7 +11,6 @@ import { bridge } from "@renderer/platform";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
 import { useTip, whenClamped } from "../profile-widgets/tooltip/use-tip";
-import { UploadBackgroundImageButton } from "../upload-background-image-button/upload-background-image-button";
 import "./profile-showcase.scss";
 
 const COPIED_FEEDBACK_MS = 1200;
@@ -146,8 +145,6 @@ export function ProfileShowcaseHero() {
           <ProfileGamificationPills showCoins={false} />
         </div>
       </div>
-
-      <UploadBackgroundImageButton />
     </section>
   );
 }
