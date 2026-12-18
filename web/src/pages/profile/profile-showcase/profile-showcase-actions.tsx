@@ -9,10 +9,10 @@ import { userProfileContext } from "@renderer/context";
 import { useAppSelector, useFormat } from "@renderer/hooks";
 import { buildProfilePath } from "@shared";
 import { EditProfileModal } from "../edit-profile-modal/edit-profile-modal";
-import { ProfileFriendActions } from "../profile-hero/profile-friend-actions";
 import { ProfileGiftButton } from "../profile-hero/profile-gift-button";
 import { useFriendActions } from "../profile-hero/use-friend-actions";
 import { useProfileGamification } from "../use-profile-gamification";
+import { ProfileVisitorActions } from "./profile-visitor-actions";
 import "./profile-showcase.scss";
 
 interface ProfileShowcaseActionsProps {
@@ -59,13 +59,12 @@ export function ProfileShowcaseActions({
             disabled={isPerformingAction}
           />
         )}
-        <ProfileFriendActions
+        <ProfileVisitorActions
           userProfile={userProfile}
           isPerformingAction={isPerformingAction}
           onFriendAction={(userId, action) =>
             void handleFriendAction(userId, action)
           }
-          outlineClassName="profile-showcase-actions__button"
         />
       </div>
     );

@@ -15,6 +15,7 @@ import {
 } from "react";
 import { ProfileHero } from "../profile-hero/profile-hero";
 import { ProfileShowcaseHero } from "../profile-showcase/profile-showcase-hero";
+import { useProfileAccent } from "../profile-showcase/use-profile-accent";
 import { ProfileShowcaseActions } from "../profile-showcase/profile-showcase-actions";
 import { ProfileOverview } from "../profile-showcase/profile-overview";
 import {
@@ -244,6 +245,9 @@ export function ProfileContent() {
     })
   );
   const [isEditingWidgets, setIsEditingWidgets] = useState(false);
+  const [accent, setAccent] = useProfileAccent(
+    isProfileLayoutEnabled ? userProfile?.id : undefined
+  );
   const [isSavingWidgets, setIsSavingWidgets] = useState(false);
   const [isLayoutForbidden, setIsLayoutForbidden] = useState(false);
   const finishEditingRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -766,6 +770,7 @@ export function ProfileContent() {
                     onEditingChange={setIsEditingWidgets}
                     onSavingChange={setIsSavingWidgets}
                     onForbidden={handleLayoutForbidden}
+                    onHighlightChange={setAccent}
                     finishRef={finishEditingRef}
                   />
                 )}
@@ -916,7 +921,11 @@ export function ProfileContent() {
 
   return (
     <div>
-      {isProfileLayoutEnabled ? <ProfileShowcaseHero /> : <ProfileHero />}
+      {isProfileLayoutEnabled ? (
+        <ProfileShowcaseHero accent={accent} isEditing={isEditingWidgets} />
+      ) : (
+        <ProfileHero />
+      )}
 
       {content}
 

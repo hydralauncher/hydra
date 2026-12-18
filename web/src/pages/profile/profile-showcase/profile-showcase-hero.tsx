@@ -10,12 +10,34 @@ import { useAppSelector, useGamificationProgress } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
-import { useTip, whenClamped } from "../profile-widgets/tooltip/use-tip";
+import {
+  TipEnabledContext,
+  useTip,
+  whenClamped,
+} from "../profile-widgets/tooltip/use-tip";
 import "./profile-showcase.scss";
 
 const COPIED_FEEDBACK_MS = 1200;
 
-export function ProfileShowcaseHero() {
+interface ProfileShowcaseHeroProps {
+  accent: string | null;
+  isEditing: boolean;
+}
+
+export function ProfileShowcaseHero({
+  accent,
+  isEditing,
+}: Readonly<ProfileShowcaseHeroProps>) {
+  return (
+    <TipEnabledContext.Provider value={!isEditing}>
+      <ProfileShowcaseHeroContent accent={accent} />
+    </TipEnabledContext.Provider>
+  );
+}
+
+function ProfileShowcaseHeroContent({
+  accent,
+}: Readonly<{ accent: string | null }>) {
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const { isMe, userProfile, heroBackground, backgroundImage } =
@@ -80,7 +102,7 @@ export function ProfileShowcaseHero() {
           disabled={!userProfile?.profileImageUrl}
         >
           <Avatar
-            size={128}
+            size={160}
             alt={userProfile?.displayName}
             src={userProfile?.profileImageUrl}
           />
@@ -142,7 +164,7 @@ export function ProfileShowcaseHero() {
             </div>
           )}
 
-          <ProfileGamificationPills showCoins={false} />
+          <ProfileGamificationPills showCoins={false} accent={accent} />
         </div>
       </div>
     </section>
