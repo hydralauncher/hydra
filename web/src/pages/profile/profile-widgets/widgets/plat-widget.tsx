@@ -60,9 +60,9 @@ function PlatCard({
   );
 }
 
-export function PlatWidget({ size }: Readonly<WidgetProps>) {
+export function PlatWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
-  const games = useCompletedGames();
+  const { shown: games } = useCompletedGames(settings);
   const color = useHighlight();
   const [ref, box] = useElementSize<HTMLDivElement>();
   const label = t("widget_plat_name");
