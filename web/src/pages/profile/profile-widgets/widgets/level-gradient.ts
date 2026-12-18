@@ -59,6 +59,11 @@ export const linearRgb = (hex: string) =>
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
 
+export const linearLuminance = (hex: string) => {
+  const [r, g, b] = linearRgb(hex);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
 export interface BarRect {
   x: number;
   y: number;
