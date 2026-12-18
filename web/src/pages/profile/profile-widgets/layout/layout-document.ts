@@ -106,6 +106,19 @@ export interface WidgetShape {
   normalizeSettings: (settings: WidgetSettings) => WidgetSettings;
 }
 
+function largestFittingSize(
+  sizes: readonly WidgetSize[],
+  w: number,
+  h: number
+): WidgetSize | null {
+  let best: WidgetSize | null = null;
+  for (const size of sizes) {
+    if (size[0] > w || size[1] > h) continue;
+    if (!best || size[0] * size[1] > best[0] * best[1]) best = size;
+  }
+  return best;
+}
+
 export function sanitizeLayout(
   input: unknown,
   shapeOf: (type: WidgetType) => WidgetShape
@@ -131,9 +144,13 @@ export function sanitizeLayout(
     const shape = shapeOf(w.type);
     const col = pos.col as number;
     const row = pos.row as number;
-    const sw = size.w as number;
-    const sh = size.h as number;
-    if (!shape.sizes.some(([a, b]) => a === sw && b === sh)) continue;
+    const fitted = largestFittingSize(
+      shape.sizes,
+      size.w as number,
+      size.h as number
+    );
+    if (!fitted) continue;
+    const [sw, sh] = fitted;
     if (col + sw - 1 > GRID_COLUMNS || row + sh - 1 > MAX_ROWS) continue;
     if (shape.singleton && singletons.has(w.type)) continue;
     ids.add(w.id);

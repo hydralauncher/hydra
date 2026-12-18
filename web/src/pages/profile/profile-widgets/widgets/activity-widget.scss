@@ -36,15 +36,19 @@
     background: rgba(255, 255, 255, 0.045);
 
     &--1 {
-      background: color-mix(in srgb, var(--pw-highlight) 22%, #1c1c1c);
+      background: var(--tone-1);
     }
 
     &--2 {
-      background: color-mix(in srgb, var(--pw-highlight) 60%, #1c1c1c);
+      background: var(--tone-2);
     }
 
     &--3 {
-      background: var(--pw-highlight);
+      background: var(--tone-3);
+    }
+
+    &--4 {
+      background: var(--tone-4);
     }
 
     &--future {

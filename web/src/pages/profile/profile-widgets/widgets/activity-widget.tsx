@@ -4,6 +4,8 @@ import { TIP_TARGET_ATTRIBUTE } from "../tooltip/cursor-tip-store";
 import { useTip } from "../tooltip/use-tip";
 import { useElementSize } from "./use-element-size";
 import { fitActivityGrid } from "./activity-grid";
+import { activityLevel, activityTones } from "./activity-tones";
+import { useHighlight } from "./highlight-context";
 import { usePlayActivity } from "./use-play-activity";
 import { WidgetEmpty } from "./widget-empty";
 import "./widget-text.scss";
@@ -32,6 +34,7 @@ export function ActivityWidget() {
   const cells = usePlayActivity();
   const [ref, box] = useElementSize<HTMLDivElement>();
   const dayTip = useDayTip();
+  const highlight = useHighlight();
   const label = t("widget_activity_name");
 
   if (cells === "none") {
@@ -81,6 +84,7 @@ export function ActivityWidget() {
           aria-hidden
           {...{ [TIP_TARGET_ATTRIBUTE]: "" }}
           style={{
+            ...activityTones(highlight),
             gridTemplateRows: `repeat(${DAYS_PER_WEEK}, ${grid.cell}px)`,
             gridAutoColumns: `${grid.cell}px`,
             gap: `${grid.gap}px`,
@@ -90,7 +94,7 @@ export function ActivityWidget() {
           {visible.map((cell) => (
             <i
               key={cell.date.toISOString()}
-              className={`activity__cell activity__cell--${cell.isFuture ? "future" : cell.level}`}
+              className={`activity__cell activity__cell--${cell.isFuture ? "future" : activityLevel(cell.seconds)}`}
               {...dayTip(cell)}
             />
           ))}

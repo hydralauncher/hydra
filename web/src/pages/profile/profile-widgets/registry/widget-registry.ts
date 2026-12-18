@@ -276,19 +276,11 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       Settings: AchSettings,
     }
   ),
-  spec(
-    "activity",
-    "stats",
-    [
-      [2, 1],
-      [4, 1],
-    ],
-    {
-      usesHighlight: true,
-      infoKey: "widget_activity_info",
-      Component: ActivityWidget,
-    }
-  ),
+  spec("activity", "stats", [[2, 1]], {
+    usesHighlight: true,
+    infoKey: "widget_activity_info",
+    Component: ActivityWidget,
+  }),
   spec("friends", "stats", [[1, 1]], {
     infoKey: "widget_friends_info",
     Component: FriendsWidget,
