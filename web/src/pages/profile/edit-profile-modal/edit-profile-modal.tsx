@@ -111,6 +111,7 @@ export function EditProfileModal(
           bio={bio}
           photo={photo === undefined ? currentPhoto : photo}
           banner={banner === undefined ? currentBanner : banner}
+          userId={userProfile?.id}
         />
 
         <div className="edit-profile-modal__body">
