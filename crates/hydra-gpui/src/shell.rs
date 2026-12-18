@@ -336,6 +336,7 @@ pub fn reload_library_ticket(_cx: &mut gpui::App) -> u64 {
             if let Some(shell) = handle.shell.upgrade() {
                 shell.update(cx, |s, cx| s.apply_library(loaded, cx));
             }
+            crate::web_profile::library_changed(cx);
         },
     );
     asked
