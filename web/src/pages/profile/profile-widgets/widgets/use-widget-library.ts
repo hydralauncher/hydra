@@ -4,6 +4,7 @@ import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { UserGame } from "@types";
+import { useProfileGeneration } from "./use-profile-generation";
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
@@ -37,8 +38,8 @@ async function fetchLibrary(userId: string, needsAuth: boolean) {
   return games;
 }
 
-function loadLibrary(userId: string, needsAuth: boolean) {
-  const key = `${userId}:${needsAuth}`;
+function loadLibrary(userId: string, needsAuth: boolean, generation: number) {
+  const key = `${userId}:${needsAuth}:${generation}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.games;
   const games = fetchLibrary(userId, needsAuth);
@@ -52,12 +53,13 @@ export function useWidgetLibrary(): WidgetLibraryGame[] | null {
   const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
   const needsAuth = Boolean(userDetails?.id);
+  const generation = useProfileGeneration();
   const [games, setGames] = useState<WidgetLibraryGame[] | null>(null);
 
   useEffect(() => {
     if (!userId) return undefined;
     let cancelled = false;
-    loadLibrary(userId, needsAuth)
+    loadLibrary(userId, needsAuth, generation)
       .then((result) => {
         if (!cancelled) setGames(result);
       })
@@ -68,7 +70,7 @@ export function useWidgetLibrary(): WidgetLibraryGame[] | null {
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth]);
+  }, [userId, needsAuth, generation]);
 
   return games;
 }

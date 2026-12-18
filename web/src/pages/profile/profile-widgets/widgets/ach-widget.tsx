@@ -1,6 +1,7 @@
-import type { CSSProperties } from "react";
+import { useContext, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
+import { userProfileContext } from "@renderer/context";
 import { AchItem } from "./ach-item";
 import { useHighlight } from "./highlight-context";
 import { useTip } from "../tooltip/use-tip";
@@ -18,6 +19,7 @@ import "./ach-widget.scss";
 
 export function AchWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
+  const { isMe } = useContext(userProfileContext);
   const config = readAchSettings(settings);
   const items = useShowcaseAchievements(config.achievements);
   const label = t("widget_ach_name");
@@ -98,7 +100,9 @@ export function AchWidget({ settings, size }: Readonly<WidgetProps>) {
         <span className="widget-text__label">{label}</span>
       </div>
       {shown.length === 0 ? (
-        <p className="widget-text__meta">{t("widget_ach_empty")}</p>
+        <p className="widget-text__meta">
+          {t(isMe ? "widget_ach_empty_owner" : "widget_ach_empty")}
+        </p>
       ) : (
         <div className="ach__list" style={layout.list}>
           {shown.map((item) => (
