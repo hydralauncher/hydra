@@ -1,9 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { useReducedMotion } from "@renderer/hooks/use-reduced-motion";
-import { ROW_EASE } from "./use-row-drag";
-
-const MOVING_CLASS = "sortable-list__row--moving";
+import { MOVING_CLASS, ROW_EASE } from "./use-row-drag";
 
 const sameKeys = (prev: Map<string, number>, next: Map<string, number>) =>
   prev.size === next.size && [...next.keys()].every((key) => prev.has(key));
