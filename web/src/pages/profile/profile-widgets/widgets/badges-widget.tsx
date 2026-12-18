@@ -86,7 +86,12 @@ export function BadgesWidget({
     return <WidgetEmpty label={label} text={t("widget_badges_empty")} />;
   }
 
-  const layout = fitBadges(box.width + 32, box.height + 32, size);
+  const layout = fitBadges(
+    box.width + 32,
+    box.height + 32,
+    size,
+    earned.length
+  );
   const overflow =
     earned.length > layout.slots ? earned.length - layout.slots + 1 : 0;
   const shown = earned.slice(0, overflow ? layout.slots - 1 : layout.slots);
