@@ -16,6 +16,8 @@ use crate::theme;
 
 const BRIDGE: &str = include_str!("bridge.js");
 
+const REFRESH: &str = "window.__hydraHost && window.__hydraHost.refresh()";
+
 const HOST_CSS: &str = ".app-header, .app-footer, .bottom-nav, .chat-dock, \
 main.app-shell > :not(article.container) { display: none !important; }";
 
@@ -96,6 +98,17 @@ fn send_token() {
     );
 }
 
+pub fn library_changed(cx: &mut App) {
+    let Some(page) = current_page() else {
+        return;
+    };
+    if page.read(cx).shown {
+        backend::evaluate(REFRESH);
+    } else {
+        page.update(cx, |page, _| page.stale = true);
+    }
+}
+
 fn show_game_menu(message: &serde_json::Value, cx: &mut App) {
     let (Some(shop), Some(object_id)) = (message["shop"].as_str(), message["objectId"].as_str())
     else {
@@ -144,6 +157,8 @@ fn redraw(cx: &mut App) {
 
 pub struct WebProfilePage {
     path: Option<String>,
+    shown: bool,
+    stale: bool,
     focus: FocusHandle,
     origin: Rc<Cell<Point<Pixels>>>,
     _blur: Option<Subscription>,
@@ -157,6 +172,8 @@ impl WebProfilePage {
         PAGE.with(|p| *p.borrow_mut() = Some(weak));
         WebProfilePage {
             path: None,
+            shown: false,
+            stale: false,
             focus: cx.focus_handle(),
             origin: Rc::new(Cell::new(Point::default())),
             _blur: None,
@@ -169,7 +186,11 @@ impl WebProfilePage {
         {
             backend::open(&url, &bridge_script(), cx);
             self.path = Some(pathname.to_string());
+        } else if self.stale {
+            backend::evaluate(REFRESH);
         }
+        self.stale = false;
+        self.shown = true;
         backend::show(cx);
         cx.notify();
     }
@@ -179,6 +200,7 @@ impl WebProfilePage {
     }
 
     pub fn close(&mut self, cx: &mut App) {
+        self.shown = false;
         backend::hide(cx);
     }
 }

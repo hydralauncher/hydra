@@ -123,7 +123,10 @@ pub fn set(members: Vec<(String, String)>, favorite: bool, cx: &mut App) {
                 // the library already shows what was saved: reloading it
                 // would only redo that work (mid-way through the sidebar's
                 // motion). A reload still reading may hold the old flag.
-                Ok(written) => settle(&written, crate::shell::reload_in_flight()),
+                Ok(written) => {
+                    settle(&written, crate::shell::reload_in_flight());
+                    crate::web_profile::library_changed(cx);
+                }
                 Err(error) => {
                     log::error!("Failed to toggle favorite: {error}");
                     settle(&versions, None);

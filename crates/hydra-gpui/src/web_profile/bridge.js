@@ -145,5 +145,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addStyle);
   else addStyle();
 
-  window.__hydraHost = { token: receiveToken };
+  const refresh = () => window.dispatchEvent(new Event("hydra:profile-changed"));
+
+  window.__hydraHost = { token: receiveToken, refresh };
 })();
