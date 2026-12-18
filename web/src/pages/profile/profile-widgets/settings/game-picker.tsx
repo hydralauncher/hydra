@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   BookIcon,
   CheckIcon,
+  HeartIcon,
   ClockIcon,
   SearchIcon,
   TrophyIcon,
@@ -17,7 +18,15 @@ import "./game-picker.scss";
 const SHORT_LIST = 5;
 const SEARCH_LIMIT = 30;
 
-type PickerTab = "recent" | "most";
+type PickerTab = "recent" | "most" | "favorites";
+
+const TAB_IDS: readonly PickerTab[] = ["recent", "most", "favorites"];
+
+const TAB_LABELS: Record<PickerTab, string> = {
+  recent: "widget_pick_recent",
+  most: "widget_pick_most",
+  favorites: "widget_pick_favorites",
+};
 
 const lastPlayed = (game: UserGame) =>
   game.lastTimePlayed ? new Date(game.lastTimePlayed).getTime() : 0;
@@ -25,6 +34,7 @@ const lastPlayed = (game: UserGame) =>
 const SORTERS: Record<PickerTab, (a: UserGame, b: UserGame) => number> = {
   recent: (a, b) => lastPlayed(b) - lastPlayed(a),
   most: (a, b) => b.playTimeInSeconds - a.playTimeInSeconds,
+  favorites: (a, b) => lastPlayed(b) - lastPlayed(a),
 };
 
 interface GamePickerProps {
@@ -50,7 +60,9 @@ export function GamePicker({
         .filter((game) => game.title.toLowerCase().includes(needle))
         .slice(0, SEARCH_LIMIT);
     }
-    return [...games].sort(SORTERS[tab]).slice(0, SHORT_LIST);
+    const pool =
+      tab === "favorites" ? games.filter((game) => game.isFavorite) : games;
+    return [...pool].sort(SORTERS[tab]).slice(0, SHORT_LIST);
   }, [games, needle, tab]);
 
   const footer = needle
@@ -82,7 +94,7 @@ export function GamePicker({
 
       {!needle && (
         <div className="game-picker__tabs" role="tablist">
-          {(["recent", "most"] as const).map((id) => (
+          {TAB_IDS.map((id) => (
             <button
               key={id}
               type="button"
@@ -93,7 +105,7 @@ export function GamePicker({
               })}
               onClick={() => setTab(id)}
             >
-              {t(id === "recent" ? "widget_pick_recent" : "widget_pick_most")}
+              {t(TAB_LABELS[id])}
             </button>
           ))}
         </div>
@@ -101,6 +113,14 @@ export function GamePicker({
 
       {needle && rows.length === 0 && (
         <SearchEmpty query={query} onClear={() => setQuery("")} />
+      )}
+
+      {!needle && tab === "favorites" && rows.length === 0 && (
+        <ListEmpty
+          icon={HeartIcon}
+          title={t("widget_favorites_empty_title")}
+          text={t("widget_favorites_empty_text")}
+        />
       )}
 
       <div className="game-picker__list" role="listbox">
