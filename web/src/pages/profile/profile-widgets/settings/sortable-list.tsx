@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { GrabberIcon } from "@primer/octicons-react";
@@ -34,23 +33,24 @@ export function SortableList<Item>({
   const { t } = useTranslation("user_profile");
   const movable = items.filter((item) => !isHidden(item));
 
-  const move = useCallback(
-    (from: number, to: number) => {
-      if (to < 0 || to >= movable.length || from === to) return;
-      const next = [...movable];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
-      onReorder(next);
-    },
-    [movable, onReorder]
-  );
+  const move = (from: number, to: number) => {
+    if (from < 0 || to < 0 || to >= movable.length || from === to) return;
+    const next = [...movable];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    onReorder(next);
+  };
 
-  const startDrag = useRowDrag(move);
+  const keys = movable.map(getKey);
+  const startDrag = useRowDrag((fromKey, toKey) =>
+    move(keys.indexOf(fromKey), keys.indexOf(toKey))
+  );
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>, index: number) => {
     const step = KEY_STEPS[event.key];
     if (!step || event.target !== event.currentTarget) return;
     event.preventDefault();
+    event.stopPropagation();
     move(index, index + step);
   };
 

@@ -16,7 +16,7 @@
     border-radius: 8px;
     background: #141414;
     cursor: grab;
-    touch-action: none;
+    touch-action: pan-y;
     user-select: none;
     will-change: transform;
 
@@ -79,6 +79,7 @@
   &__grip {
     flex: none;
     color: globals.$subtle-color;
+    touch-action: none;
   }
 
   &__number {
