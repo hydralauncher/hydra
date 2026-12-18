@@ -19,6 +19,7 @@ interface WidgetSettingsPanelProps {
   onBack: () => void;
   onClose: () => void;
   onChange: (patch: WidgetSettings) => void;
+  onSay: (text: string) => void;
   onResize: (size: WidgetSize) => void;
   onMoveToFree: () => void;
   order: WidgetOrder | null;
@@ -31,6 +32,7 @@ export function WidgetSettingsPanel({
   onBack,
   onClose,
   onChange,
+  onSay,
   onResize,
   onMoveToFree,
   order,
@@ -91,6 +93,7 @@ export function WidgetSettingsPanel({
             settings={widget.settings}
             size={widget.size}
             onChange={onChange}
+            say={onSay}
           />
         )}
 
