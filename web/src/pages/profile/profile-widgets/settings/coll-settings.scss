@@ -1,4 +1,11 @@
 @use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+.coll-create-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: $edit-layer-z-index + 1;
+}
 
 .coll-list {
   display: flex;
