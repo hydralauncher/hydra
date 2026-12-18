@@ -5,6 +5,7 @@ import { createEdgeAutoscroll, findScroller } from "./edge-autoscroll";
 const START_DISTANCE = 4;
 const SETTLE_MS = 200;
 const LIFT_CLASS = "sortable-list__row--lift";
+export const MOVING_CLASS = "sortable-list__row--moving";
 export const ROW_EASE = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
 
 export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
@@ -22,6 +23,11 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
     const rows = [...list.querySelectorAll<HTMLElement>("[data-drag]")];
     const from = rows.indexOf(row);
     if (from < 0) return;
+    rows.forEach((item) => {
+      item.style.transition = "none";
+      item.style.transform = "";
+      item.classList.remove(MOVING_CLASS);
+    });
     const rects = rows.map((item) => item.getBoundingClientRect());
     const step =
       rows.length > 1 ? rects[1].top - rects[0].top : rects[0].height;
