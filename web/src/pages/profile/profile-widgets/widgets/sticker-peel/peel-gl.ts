@@ -12,7 +12,7 @@ export interface Target {
   height: number;
 }
 
-type Point = [number, number];
+export type Point = [number, number];
 
 export function linkProgram(
   gl: WebGL2RenderingContext,
@@ -78,9 +78,10 @@ export function createMesh(gl: WebGL2RenderingContext, grid: number) {
 
 export function uploadTexture(
   gl: WebGL2RenderingContext,
-  source: HTMLCanvasElement
+  source: HTMLCanvasElement,
+  reuse?: WebGLTexture
 ) {
-  const texture = gl.createTexture();
+  const texture = reuse ?? gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
@@ -160,16 +161,14 @@ function convexHull(points: Point[]) {
 }
 
 export function alphaHull(
-  image: HTMLImageElement,
+  image: CanvasImageSource,
+  ratio: number,
   samples: number,
   minRows: number,
   cutoff: number
 ): Point[] {
   const width = samples;
-  const height = Math.max(
-    minRows,
-    Math.round((samples * image.naturalHeight) / image.naturalWidth)
-  );
+  const height = Math.max(minRows, Math.round(samples * ratio));
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
