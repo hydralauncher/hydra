@@ -247,6 +247,7 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
     ],
     {
       usesHighlight: true,
+      infoKey: "widget_playtime_info",
       defaultSettings: { look: "plain" },
       normalizeSettings: normalizePlaytimeSettings,
       Component: PlaytimeWidget,
