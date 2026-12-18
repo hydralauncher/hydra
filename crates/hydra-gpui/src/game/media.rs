@@ -424,11 +424,14 @@ pub struct Player {
     pub convert_ms: f64,
 }
 
-/// Auto's height: on software rendering at most 480p (about the game page's
-/// slot in a 1280px window), since every decoded pixel costs CPU there.
+/// Auto's highest rendition on software rendering (about the game page's slot
+/// in a 1280px window), since every decoded pixel costs CPU there.
+const SOFTWARE_AUTO_HEIGHT: u32 = 480;
+
+/// Auto's height: at most `SOFTWARE_AUTO_HEIGHT` on software rendering.
 fn auto_height(height: u32) -> u32 {
     if crate::theme::software_rendering() {
-        height.min(480)
+        height.min(SOFTWARE_AUTO_HEIGHT)
     } else {
         height
     }
