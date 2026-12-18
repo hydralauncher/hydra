@@ -139,13 +139,14 @@ export function EditBar({
           className={cn({ "edit-bar__on": isHighlightOpen })}
           aria-expanded={isHighlightOpen}
           aria-haspopup="dialog"
+          aria-label={t("widgets_highlight")}
           onClick={() => onPopoverChange(isHighlightOpen ? null : "highlight")}
         >
           <span
             className="edit-bar__dot"
             style={{ background: highlightColor }}
           />
-          {t("widgets_highlight")}
+          <span className="edit-bar__label">{t("widgets_highlight")}</span>
         </Button>
         {isHighlightOpen && (
           <HighlightPopover color={highlightColor} onChange={onHighlight} />
