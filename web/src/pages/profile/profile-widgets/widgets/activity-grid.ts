@@ -6,25 +6,33 @@ export interface ActivityGrid {
 }
 
 const DAYS = 7;
+const MIN_CELL = 6;
+const MAX_CELL = 18;
+const GAP_RATIO = 0.25;
+const MIN_GAP = 2;
 
-export function fitActivityGrid(width: number, height: number): ActivityGrid {
-  let best: (ActivityGrid & { left: number }) | null = null;
+const gapFor = (cell: number) =>
+  Math.max(MIN_GAP, Math.round(cell * GAP_RATIO));
 
-  for (const gap of [3, 4]) {
-    for (let cell = 6; DAYS * cell + (DAYS - 1) * gap <= height; cell++) {
-      const columns = Math.floor((width + gap) / (cell + gap));
-      const left = width - (columns * cell + (columns - 1) * gap);
-      if (
-        !best ||
-        left < best.left ||
-        (left === best.left && cell > best.cell)
-      ) {
-        best = { cell, gap, columns, left, offset: Math.floor(left / 2) };
-      }
-    }
-  }
+const heightOf = (cell: number) => DAYS * cell + (DAYS - 1) * gapFor(cell);
 
-  return (
-    best ?? { cell: 6, gap: 3, columns: Math.floor((width + 3) / 9), offset: 0 }
+export function fitActivityGrid(
+  width: number,
+  height: number,
+  maxColumns: number
+): ActivityGrid {
+  let cell = MAX_CELL;
+  while (cell > MIN_CELL && heightOf(cell) > height) cell--;
+  const gap = gapFor(cell);
+  const columns = Math.max(
+    0,
+    Math.min(maxColumns, Math.floor((width + gap) / (cell + gap)))
   );
+  const used = columns > 0 ? columns * (cell + gap) - gap : 0;
+  return {
+    cell,
+    gap,
+    columns,
+    offset: Math.max(0, Math.floor((width - used) / 2)),
+  };
 }
