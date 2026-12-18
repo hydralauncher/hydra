@@ -11,6 +11,7 @@ import { gameCover, gameHero, gameKey } from "./game-art";
 import { readRevSettings } from "./rev-settings-model";
 import { ReviewStars } from "./review-stars";
 import { useProfileGames } from "./use-profile-games";
+import { useElementSize } from "./use-element-size";
 import { useTicker } from "./use-ticker";
 import { reviewText, useUserReviews } from "./use-user-reviews";
 import { WidgetEmpty } from "./widget-empty";
@@ -23,16 +24,13 @@ const FOOT = 18;
 const GAPS = 20;
 const LINE = 22;
 
-export function RevWidget({
-  settings,
-  size,
-  isEditing,
-}: Readonly<WidgetProps>) {
+export function RevWidget({ settings, isEditing }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const reviews = useUserReviews();
   const games = useProfileGames();
   const [viewport, run] = useTicker<HTMLDivElement>();
+  const [innerRef, box] = useElementSize<HTMLDivElement>();
   const config = readRevSettings(settings);
   const label = t("widget_rev_name");
 
@@ -52,10 +50,9 @@ export function RevWidget({
   const owned = games.find((game) => gameKey(game) === gameKey(review.game));
   const background = config.look === "art" && owned ? gameHero(owned) : null;
   const cover = (owned && gameCover(owned)) || review.game.iconUrl;
-  const frameHeight = size.h * 168 + (size.h - 1) * 16;
   const textHeight = Math.max(
     44,
-    Math.floor((frameHeight - 32 - HEAD - FOOT - GAPS) / LINE) * LINE
+    Math.floor((box.height - HEAD - FOOT - GAPS) / LINE) * LINE
   );
   const text = reviewText(review.reviewHtml);
   const hours =
@@ -72,7 +69,7 @@ export function RevWidget({
       className={cn("rev", `rev--${config.look}`)}
     >
       {background && <img className="rev__bg" src={background} alt="" />}
-      <div className="rev__inner">
+      <div ref={innerRef} className="rev__inner">
         <div className="rev__head">
           {cover && <img className="rev__cover" src={cover} alt="" />}
           <div className="rev__title">
