@@ -34,33 +34,6 @@
       color: globals.$soft-color;
     }
   }
-
-  &__eye {
-    flex: none;
-    width: 32px;
-    height: 32px;
-    display: grid;
-    place-items: center;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: globals.$soft-color;
-    cursor: pointer;
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.08);
-      color: globals.$muted-color;
-    }
-
-    &:focus-visible {
-      outline: 2px solid globals.$muted-color;
-      outline-offset: 2px;
-    }
-  }
-
-  &--full &__eye {
-    opacity: 0.35;
-  }
 }
 
 .sortable-list__row--hidden {

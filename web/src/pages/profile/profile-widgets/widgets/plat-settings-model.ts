@@ -1,0 +1,59 @@
+import type { WidgetSettings } from "../layout/layout-document";
+import { gameKey } from "./game-art";
+import { readGameRef, type GameRef } from "./favgames-settings-model";
+
+export const PLAT_SHOWN_MAX = 12;
+const PLAT_HIDDEN_MAX = 100;
+
+export interface PlatSettings {
+  order: GameRef[] | null;
+  hidden: GameRef[];
+}
+
+const readRefs = (value: unknown, max: number): GameRef[] | null => {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<string>();
+  const refs: GameRef[] = [];
+  for (const entry of value) {
+    const ref = readGameRef(entry);
+    if (!ref || seen.has(gameKey(ref))) continue;
+    seen.add(gameKey(ref));
+    refs.push(ref);
+  }
+  return refs.slice(0, max);
+};
+
+export function readPlatSettings(settings: WidgetSettings): PlatSettings {
+  return {
+    order: readRefs(settings.order, PLAT_SHOWN_MAX),
+    hidden: readRefs(settings.hidden, PLAT_HIDDEN_MAX) ?? [],
+  };
+}
+
+export function normalizePlatSettings(
+  settings: WidgetSettings
+): WidgetSettings {
+  const { order, hidden } = readPlatSettings(settings);
+  return {
+    ...(order ? { order } : {}),
+    ...(hidden.length > 0 ? { hidden } : {}),
+  };
+}
+
+export function splitPlatGames<Item extends GameRef>(
+  completed: readonly Item[],
+  { order, hidden }: PlatSettings
+) {
+  const byKey = new Map(completed.map((item) => [gameKey(item), item]));
+  const ordered = (order ?? []).flatMap((ref) => {
+    const item = byKey.get(gameKey(ref));
+    return item ? [item] : [];
+  });
+  const listed = new Set([...(order ?? []), ...hidden].map(gameKey));
+  const shown = [
+    ...ordered,
+    ...completed.filter((item) => !listed.has(gameKey(item))),
+  ].slice(0, PLAT_SHOWN_MAX);
+  const visible = new Set(shown);
+  return { shown, hidden: completed.filter((item) => !visible.has(item)) };
+}

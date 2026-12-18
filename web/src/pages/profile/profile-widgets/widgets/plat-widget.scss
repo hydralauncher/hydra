@@ -207,6 +207,52 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
   font-weight: 800;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.18);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      189.6deg,
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(255, 255, 255, 0.48) 50%,
+      rgba(255, 255, 255, 0) 82%
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    opacity: 0.7;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background: linear-gradient(
+      195deg,
+      transparent 40%,
+      globals.$metal-shine-warm 46%,
+      rgba(255, 255, 255, 0.7) 50%,
+      globals.$metal-shine-warm 54%,
+      transparent 60%
+    );
+    background-size: 100% 300%;
+    background-repeat: no-repeat;
+    animation: plat-metal-shine 3.6s ease-in-out infinite;
+  }
+
+  > * {
+    position: relative;
+    z-index: 2;
+  }
 
   svg {
     flex: none;
@@ -358,6 +404,17 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
   }
 }
 
+@keyframes plat-metal-shine {
+  0% {
+    background-position: 0 160%;
+  }
+
+  55%,
+  100% {
+    background-position: 0 -70%;
+  }
+}
+
 @keyframes plat-rays {
   to {
     --plat-rays: 360deg;
@@ -384,5 +441,11 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
   .plat-one__card,
   .plat-one__rays {
     animation: none;
+  }
+
+  .plat-mark::after {
+    animation: none;
+    background-position: 0 50%;
+    opacity: 0.25;
   }
 }
