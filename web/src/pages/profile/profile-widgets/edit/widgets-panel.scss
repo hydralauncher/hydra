@@ -122,13 +122,6 @@
     gap: 8px;
     margin: 0 -8px;
   }
-
-  &__empty {
-    padding: 24px 8px;
-    font-size: globals.$hint-font-size;
-    color: $soft-text;
-    text-align: center;
-  }
 }
 
 .widget-tile {
