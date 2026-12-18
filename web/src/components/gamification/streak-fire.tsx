@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BAYER_4X4, prefersReducedMotion } from "./gamification-colors";
-import { getFirePalette } from "./streak-stages";
+import { getAccentFirePalette, getFirePalette } from "./streak-stages";
 
 /**
  * Streak length where embers show, where they turn into a growing fire, where it
@@ -38,7 +38,10 @@ interface Spark {
  * Embers from 7 days, a fire that grows with the streak from 14, a glow from 100.
  * The colors follow the streak stage (see streak-stages.ts).
  */
-export function StreakFire({ days }: Readonly<{ days: number }>) {
+export function StreakFire({
+  days,
+  accent,
+}: Readonly<{ days: number; accent?: string | null }>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -48,7 +51,9 @@ export function StreakFire({ days }: Readonly<{ days: number }>) {
 
     const growth = fireGrowth(days);
     const isEmbers = days < STREAK_FIRE_DAYS;
-    const palette = getFirePalette(days);
+    const palette = accent
+      ? getAccentFirePalette(accent)
+      : getFirePalette(days);
     const flameHeight = isEmbers ? 14 : Math.round(8 + growth * 20);
     const width = Math.max(40, host.clientWidth);
     const height = Math.round(flameHeight * 1.7) + 8;
@@ -177,7 +182,7 @@ export function StreakFire({ days }: Readonly<{ days: number }>) {
       window.clearTimeout(timer);
       cancelAnimationFrame(animationFrame);
     };
-  }, [days]);
+  }, [days, accent]);
 
   return (
     <canvas
