@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  BookIcon,
   CheckIcon,
   ClockIcon,
   SearchIcon,
@@ -10,6 +11,7 @@ import cn from "classnames";
 import { useFormat } from "@renderer/hooks";
 import type { UserGame } from "@types";
 import { gameCover, gameKey } from "../widgets/game-art";
+import { ListEmpty, SearchEmpty } from "./list-empty";
 import "./game-picker.scss";
 
 const SHORT_LIST = 5;
@@ -55,6 +57,16 @@ export function GamePicker({
     ? rows.length > 0 && t("widget_pick_matches", { count: rows.length })
     : t("widget_pick_more", { count: games.length });
 
+  if (games.length === 0) {
+    return (
+      <ListEmpty
+        icon={BookIcon}
+        title={t("widget_games_empty_title")}
+        text={t("widget_games_empty_text")}
+      />
+    );
+  }
+
   return (
     <div className="game-picker">
       <label className="game-picker__search">
@@ -85,6 +97,10 @@ export function GamePicker({
             </button>
           ))}
         </div>
+      )}
+
+      {needle && rows.length === 0 && (
+        <SearchEmpty query={query} onClear={() => setQuery("")} />
       )}
 
       <div className="game-picker__list" role="listbox">

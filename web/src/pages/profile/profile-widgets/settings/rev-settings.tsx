@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, SearchIcon } from "@primer/octicons-react";
+import { CheckIcon, CommentIcon, SearchIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { useDate } from "@renderer/hooks";
 import { readRevSettings } from "../widgets/rev-settings-model";
 import { ReviewStars } from "../widgets/review-stars";
 import { reviewText, useUserReviews } from "../widgets/use-user-reviews";
+import { ListEmpty, SearchEmpty } from "./list-empty";
 import { Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 import "./game-picker.scss";
@@ -36,6 +37,16 @@ export function RevSettings({
     [needle, reviews]
   );
 
+  if (reviews?.length === 0) {
+    return (
+      <ListEmpty
+        icon={CommentIcon}
+        title={t("widget_rev_empty_title")}
+        text={t("widget_rev_empty_text")}
+      />
+    );
+  }
+
   return (
     <>
       <SettingField
@@ -53,7 +64,7 @@ export function RevSettings({
           />
         </label>
         {needle && rows.length === 0 && (
-          <p className="widget-settings__hint">{t("widget_rev_no_match")}</p>
+          <SearchEmpty query={query} onClear={() => setQuery("")} />
         )}
         <div className="review-list" role="listbox">
           {rows.map(({ review, text }) => {

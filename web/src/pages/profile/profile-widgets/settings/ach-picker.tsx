@@ -1,6 +1,10 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDownIcon, SearchIcon } from "@primer/octicons-react";
+import {
+  ChevronDownIcon,
+  SearchIcon,
+  TrophyIcon,
+} from "@primer/octicons-react";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import type { UserAchievement, UserGame } from "@types";
@@ -12,8 +16,10 @@ import {
   formatAchPercent,
   type AchRef,
 } from "../widgets/ach-settings-model";
+import { gameKey } from "../widgets/game-art";
 import { loadGameAchievements } from "../widgets/game-achievements";
 import { useProfileGames } from "../widgets/use-profile-games";
+import { ListEmpty, SearchEmpty } from "./list-empty";
 
 const ROWS_CAP = 12;
 
@@ -52,9 +58,16 @@ interface GroupProps {
   query: string;
   picked: AchRef[];
   onToggle: (ref: AchRef) => void;
+  onMiss: (key: string, isMiss: boolean) => void;
 }
 
-function AchGroup({ game, query, picked, onToggle }: Readonly<GroupProps>) {
+function AchGroup({
+  game,
+  query,
+  picked,
+  onToggle,
+  onMiss,
+}: Readonly<GroupProps>) {
   const { t } = useTranslation("user_profile");
   const { userProfile } = useContext(userProfileContext);
   const [isOpen, setOpen] = useState(false);
@@ -75,8 +88,14 @@ function AchGroup({ game, query, picked, onToggle }: Readonly<GroupProps>) {
     (ref) => ref.shop === game.shop && ref.objectId === game.objectId
   ).length;
   const isFull = picked.length >= ACH_MAX;
+  const isMiss = Boolean(query && list && rows.length === 0 && !titleHit);
+  const key = gameKey(game);
 
-  if (query && list && rows.length === 0 && !titleHit) return null;
+  useEffect(() => {
+    onMiss(key, isMiss);
+  }, [key, isMiss, onMiss]);
+
+  if (isMiss) return null;
 
   const shown = showAll || query ? rows : rows.slice(0, ROWS_CAP);
 
@@ -182,6 +201,29 @@ export function AchPicker({ picked, onToggle }: Readonly<AchPickerProps>) {
     [games]
   );
   const term = query.trim().toLowerCase();
+  const [misses, setMisses] = useState<ReadonlySet<string>>(new Set());
+  const onMiss = useCallback((key: string, isMiss: boolean) => {
+    setMisses((current) => {
+      if (current.has(key) === isMiss) return current;
+      const next = new Set(current);
+      if (isMiss) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  const isNoMatch =
+    Boolean(term) &&
+    withAchievements.every((game) => misses.has(gameKey(game)));
+
+  if (withAchievements.length === 0) {
+    return (
+      <ListEmpty
+        icon={TrophyIcon}
+        title={t("widget_ach_empty_title")}
+        text={t("widget_ach_empty_text")}
+      />
+    );
+  }
 
   return (
     <>
@@ -203,9 +245,11 @@ export function AchPicker({ picked, onToggle }: Readonly<AchPickerProps>) {
             query={term}
             picked={picked}
             onToggle={onToggle}
+            onMiss={onMiss}
           />
         ))}
       </div>
+      {isNoMatch && <SearchEmpty query={query} onClear={() => setQuery("")} />}
     </>
   );
 }
