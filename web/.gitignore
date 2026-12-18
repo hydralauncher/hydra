@@ -5,5 +5,3 @@ dist
 !.env.example
 *.tsbuildinfo
 .wrangler
-!.env.embed
-dist-embed
