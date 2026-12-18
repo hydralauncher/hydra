@@ -173,6 +173,8 @@ pub fn note_renderer(window: &gpui::Window, cx: &mut gpui::App) {
     crate::services::analytics::note_window(&gpu, window, cx);
     if gpu.is_software_emulated {
         let already = SOFTWARE_RENDERING.swap(true, std::sync::atomic::Ordering::Relaxed);
+        #[cfg(windows)]
+        hydra_media::video::use_cpu_frames();
         cx.set_reduce_motion(true);
         hydra_theme::css::set_reduced_motion(true);
         // what scrolls under the pointer changes hover once the wheel pauses, not every frame

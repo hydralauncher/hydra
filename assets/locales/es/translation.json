@@ -394,6 +394,7 @@
     "seek_video": "Barra de progreso",
     "video_quality": "Calidad",
     "video_quality_auto": "Automática",
+    "video_failed": "No se pudo reproducir este vídeo. Inténtalo de nuevo.",
     "fullscreen": "Pantalla completa",
     "exit_fullscreen": "Salir de pantalla completa",
     "keyboard_space": "Espacio",

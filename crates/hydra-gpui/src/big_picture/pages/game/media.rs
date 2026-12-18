@@ -347,6 +347,7 @@ pub fn render(
         state.synced = Some(selected);
     }
     let mut frames: HashMap<usize, (crate::game::media::VideoFrame, _)> = HashMap::new();
+    let mut failed = Vec::new();
     for (index, player) in state.players.iter_mut() {
         // the viewer asks for the view's height
         player.set_auto_height(if Some(*index) == viewer_index {
@@ -368,6 +369,9 @@ pub fn render(
         }
         if let Some(frame) = player.frame.clone() {
             frames.insert(*index, (frame, player.fit.clone()));
+        }
+        if player.failed {
+            failed.push(*index);
         }
     }
 
@@ -409,6 +413,7 @@ pub fn render(
                 )
             });
             let focus_visible = nav::is_focus_visible(&id);
+            let failed = failed.contains(&index);
             let surface = div()
                 .id(gpui::SharedString::from(id.clone()))
                 .relative()
@@ -461,12 +466,15 @@ pub fn render(
                     .inset_0()
                     .size_full()
                 }))
-                .when(item.video && !autoplay, |d| {
+                // the play button: without autoplay, and over a trailer that broke
+                .when(item.video && (!autoplay || failed), |d| {
                     d.child(
                         div()
                             .absolute()
                             .inset_0()
                             .flex()
+                            .flex_col()
+                            .gap(px(12.))
                             .items_center()
                             .justify_center()
                             .child(
@@ -478,7 +486,10 @@ pub fn render(
                                     .rounded_full()
                                     .bg(crate::theme::black(0.6))
                                     .child(icon("play-fill", 28., white(1.))),
-                            ),
+                            )
+                            .when(failed, |d| {
+                                d.child(crate::game::player_ui::failed_label(16.))
+                            }),
                     )
                 })
                 .when(focus_visible, |d| d.child(outline(2., 4., 8., white(1.))));
