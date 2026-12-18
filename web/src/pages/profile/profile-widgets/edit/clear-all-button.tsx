@@ -33,7 +33,7 @@ export function ClearAllButton({
         onClick={() => count > 0 && onOpenChange(!open)}
       >
         <TrashIcon size={16} />
-        <span className="edit-bar__label">{t("widgets_clear_all")}</span>
+        {t("widgets_clear_all")}
       </Button>
       {open && count > 0 && (
         <div className="clear-confirm" role="alertdialog">

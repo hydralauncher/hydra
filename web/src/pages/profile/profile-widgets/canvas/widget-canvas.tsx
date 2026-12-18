@@ -28,7 +28,12 @@ import { useProfileLayout } from "../layout/use-profile-layout";
 import { WidgetMini } from "../registry/widget-mini";
 import { HighlightContext } from "../widgets/highlight-context";
 import type { EditBarPopover } from "../edit/edit-bar";
-import { ROW_GAP, ROW_HEIGHT } from "./canvas-constants";
+import {
+  NARROW_ROW_GAP,
+  NARROW_ROW_HEIGHT,
+  ROW_GAP,
+  ROW_HEIGHT,
+} from "./canvas-constants";
 import { CanvasCells } from "./canvas-cells";
 import { CanvasEditor } from "./canvas-editor";
 import { DotGrid } from "./dot-grid";
@@ -276,8 +281,8 @@ export function WidgetCanvas({
   const gridStyle = {
     "--pw-highlight": layout.highlightColor,
     gridTemplateColumns: `repeat(${narrow ? 1 : GRID_COLUMNS}, minmax(0, 1fr))`,
-    gridTemplateRows: `repeat(${rows}, ${ROW_HEIGHT}px)`,
-    gap: ROW_GAP,
+    gridTemplateRows: `repeat(${rows}, ${narrow ? NARROW_ROW_HEIGHT : ROW_HEIGHT}px)`,
+    gap: narrow ? NARROW_ROW_GAP : ROW_GAP,
   } as CSSProperties;
 
   const undoFromToast = () => {
