@@ -2857,6 +2857,7 @@
     "widget_duration_minutes": "{{minutes}} min",
     "widget_playtime_name": "Tempo de jogo",
     "widget_playtime_desc": "Total de horas e jogos na biblioteca.",
+    "widget_playtime_info": "Conta todos os jogos da sua biblioteca, da Hydra e de outras lojas. Nada para configurar.",
     "widget_playtime_empty": "Sem tempo de jogo ainda.",
     "widget_playtime_library_one": "{{formatted}} jogo na biblioteca",
     "widget_playtime_library_other": "{{formatted}} jogos na biblioteca",

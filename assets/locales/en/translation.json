@@ -2895,6 +2895,7 @@
     "widget_duration_minutes": "{{minutes}} min",
     "widget_playtime_name": "Playtime",
     "widget_playtime_desc": "Total hours and games in the library.",
+    "widget_playtime_info": "Counts every game in your library, Hydra and other stores. Nothing to set up.",
     "widget_playtime_empty": "No playtime yet.",
     "widget_playtime_library_one": "{{formatted}} game in the library",
     "widget_playtime_library_other": "{{formatted}} games in the library",
