@@ -5,7 +5,7 @@ import { bridge } from "@renderer/platform";
 import type { ArtworkItem } from "@types";
 import { readArtUrl, type GameRef } from "./favgames-settings-model";
 
-export type FavArtKind = "heroes" | "grids";
+export type FavArtKind = "heroes" | "grids" | "icons";
 
 export interface FavArtOption {
   id: number;
@@ -30,7 +30,11 @@ const toOptions = (items: readonly ArtworkItem[]): FavArtOption[] =>
       thumb: item.thumb || item.url,
     }));
 
-export function useGameArtwork(game: GameRef | null, kind: FavArtKind) {
+export function useGameArtwork(
+  game: GameRef | null,
+  kind: FavArtKind,
+  limit = FETCH_LIMIT
+) {
   const { userDetails } = useUserDetails();
   const isSignedIn = Boolean(userDetails?.id);
   const shop = game?.shop;
@@ -47,7 +51,7 @@ export function useGameArtwork(game: GameRef | null, kind: FavArtKind) {
     bridge.hydraApi
       .get<ArtworkResponse>(
         `/games/${shop}/${encodeURIComponent(objectId)}/artwork/${kind}`,
-        { needsAuth: true, params: { limit: FETCH_LIMIT } }
+        { needsAuth: true, params: { limit } }
       )
       .then((response) => {
         if (!cancelled) setOptions(toOptions(response?.data ?? []));
@@ -59,7 +63,7 @@ export function useGameArtwork(game: GameRef | null, kind: FavArtKind) {
     return () => {
       cancelled = true;
     };
-  }, [shop, objectId, kind, isSignedIn]);
+  }, [shop, objectId, kind, limit, isSignedIn]);
 
   return options;
 }
