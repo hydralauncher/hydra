@@ -19,10 +19,9 @@ import {
   isRejectedProfileImage,
 } from "../profile-image-errors";
 import { EditProfileMedia, type MediaValue } from "./edit-profile-media";
+import { BIO_MAX, NAME_MAX, NAME_MIN, flattenBio } from "./edit-profile-model";
 import { EditProfilePreview } from "./edit-profile-preview";
 import "./edit-profile-modal.scss";
-
-const BIO_MAX = 255;
 
 interface FormValues {
   displayName: string;
@@ -43,8 +42,8 @@ export function EditProfileModal(
     displayName: yup
       .string()
       .required(t("required_field"))
-      .min(3, t("displayname_min_length"))
-      .max(50, t("displayname_max_length")),
+      .min(NAME_MIN, t("displayname_min_length"))
+      .max(NAME_MAX, t("displayname_max_length", { max: NAME_MAX })),
     bio: yup.string().max(BIO_MAX).defined(),
   });
 
@@ -63,7 +62,7 @@ export function EditProfileModal(
     if (!props.visible) return;
     reset({
       displayName: userDetails?.displayName ?? "",
-      bio: userProfile?.bio ?? "",
+      bio: flattenBio(userProfile?.bio ?? ""),
     });
     setPhoto(undefined);
     setBanner(undefined);
@@ -73,13 +72,14 @@ export function EditProfileModal(
   const currentBanner = userProfile?.backgroundImageUrl ?? null;
   const name = watch("displayName");
   const bio = watch("bio");
-  const canSave =
-    !isSubmitting && (isDirty || photo !== undefined || banner !== undefined);
+  const hasChanges = isDirty || photo !== undefined || banner !== undefined;
+  const canSave = !isSubmitting && hasChanges;
+  const bioField = register("bio");
 
   const onSubmit = async (values: FormValues) => {
     const patch: UpdateProfileRequest = {
       displayName: values.displayName,
-      bio: values.bio,
+      bio: flattenBio(values.bio).trim(),
       ...(photo !== undefined && { profileImageUrl: photo }),
       ...(banner !== undefined && { backgroundImageUrl: banner }),
     };
@@ -87,7 +87,7 @@ export function EditProfileModal(
       await patchUser(patch);
       await Promise.allSettled([fetchUserDetails(), getUserProfile()]);
       props.onClose();
-      showSuccessToast(t("saved_successfully"));
+      showSuccessToast(t("profile_saved"));
     } catch (error) {
       if (!isRejectedProfileImage(error)) {
         logger.error("Failed to save profile", error);
@@ -105,6 +105,7 @@ export function EditProfileModal(
       title={t("edit_profile")}
       description={t("edit_profile_subtitle")}
       clickOutsideToClose={false}
+      noContentPadding
       className="edit-profile-modal"
     >
       <form
@@ -118,38 +119,44 @@ export function EditProfileModal(
           banner={banner === undefined ? currentBanner : banner}
         />
 
-        <TextField
-          {...register("displayName")}
-          label={t("display_name")}
-          minLength={3}
-          maxLength={50}
-          containerProps={{ style: { width: "100%" } }}
-          error={errors.displayName?.message}
-        />
-
-        <label className="edit-profile-modal__bio">
-          <span className="edit-profile-modal__label">
-            {t("edit_profile_bio")}
-            <em>
-              {bio.length} / {BIO_MAX}
-            </em>
-          </span>
-          <textarea
-            {...register("bio")}
-            rows={3}
-            maxLength={BIO_MAX}
-            placeholder={t("edit_profile_bio_placeholder")}
+        <div className="edit-profile-modal__body">
+          <TextField
+            {...register("displayName")}
+            label={t("display_name")}
+            minLength={NAME_MIN}
+            maxLength={NAME_MAX}
+            containerProps={{ style: { width: "100%" } }}
+            error={errors.displayName?.message}
           />
-        </label>
 
-        <EditProfileMedia
-          photo={photo}
-          banner={banner}
-          currentPhoto={currentPhoto}
-          currentBanner={currentBanner}
-          onPhotoChange={setPhoto}
-          onBannerChange={setBanner}
-        />
+          <label className="edit-profile-modal__bio">
+            <span className="edit-profile-modal__label">
+              {t("edit_profile_bio")}
+              <em>
+                {bio.length} / {BIO_MAX}
+              </em>
+            </span>
+            <textarea
+              {...bioField}
+              onChange={(event) => {
+                event.target.value = flattenBio(event.target.value);
+                return bioField.onChange(event);
+              }}
+              rows={3}
+              maxLength={BIO_MAX}
+              placeholder={t("edit_profile_bio_placeholder")}
+            />
+          </label>
+
+          <EditProfileMedia
+            photo={photo}
+            banner={banner}
+            currentPhoto={currentPhoto}
+            currentBanner={currentBanner}
+            onPhotoChange={setPhoto}
+            onBannerChange={setBanner}
+          />
+        </div>
 
         <div className="edit-profile-modal__footer">
           <small className="edit-profile-modal__hint">
@@ -157,6 +164,11 @@ export function EditProfileModal(
               <Link to="/settings" />
             </Trans>
           </small>
+          {hasChanges && (
+            <span className="edit-profile-modal__dirty">
+              {t("unsaved_changes")}
+            </span>
+          )}
           <Button theme="outline" onClick={props.onClose}>
             {t("cancel")}
           </Button>

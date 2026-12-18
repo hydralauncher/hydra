@@ -4,15 +4,32 @@
   width: 840px;
   min-width: 0;
   max-width: calc(100vw - 48px);
-  max-height: min(690px, calc(100vh - 48px));
+  height: min(820px, calc(100vh - 48px));
   border-radius: 14px;
+
+  .modal__content {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+  }
 }
 
 .edit-profile-modal {
   &__form {
     display: flex;
     flex-direction: column;
+    height: 100%;
+  }
+
+  &__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     gap: calc(globals.$spacing-unit * 2);
+    min-height: 0;
+    padding: calc(globals.$spacing-unit * 2);
+    overflow-y: auto;
   }
 
   &__label {
@@ -54,12 +71,10 @@
   }
 
   &__footer {
-    position: sticky;
-    bottom: calc(globals.$spacing-unit * -3);
     display: flex;
+    flex: none;
     align-items: center;
     gap: globals.$spacing-unit;
-    margin: 0 calc(globals.$spacing-unit * -2) calc(globals.$spacing-unit * -3);
     padding: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2);
     border-top: 1px solid globals.$border-color;
     background: globals.$background-color;
@@ -70,13 +85,19 @@
     min-width: 0;
     color: globals.$subtle-color;
   }
+
+  &__dirty {
+    margin-right: globals.$spacing-unit;
+    font-size: globals.$small-font-size;
+    font-weight: 500;
+    color: globals.$body-color;
+  }
 }
 
 .edit-profile-preview {
-  position: sticky;
-  top: calc(globals.$spacing-unit * -3);
-  z-index: 2;
+  position: relative;
   flex: none;
+  margin: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 2) 0;
   overflow: hidden;
   border-radius: 10px;
   border: 1px solid globals.$border-color;
@@ -118,111 +139,5 @@
       line-height: 18px;
       color: globals.$body-color;
     }
-  }
-}
-
-.edit-profile-media {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-
-  &__tabs {
-    display: flex;
-    gap: 4px;
-    border-bottom: 1px solid globals.$border-color;
-
-    button {
-      padding: 10px 12px;
-      border: 0;
-      border-bottom: 2px solid transparent;
-      margin-bottom: -1px;
-      background: none;
-      color: globals.$subtle-color;
-      font: inherit;
-      font-size: globals.$body-font-size;
-      cursor: pointer;
-
-      &[aria-selected="true"] {
-        color: globals.$muted-color;
-        border-bottom-color: globals.$muted-color;
-      }
-    }
-  }
-
-  &__hint {
-    font-size: globals.$hint-font-size;
-    color: globals.$body-color;
-  }
-
-  &__grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  &__tile {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    padding: 8px 8px 10px;
-    border-radius: 8px;
-    border: 1px solid globals.$border-color;
-    background: transparent;
-    color: globals.$subtle-color;
-    font: inherit;
-    font-size: globals.$hint-font-size;
-    text-align: left;
-    cursor: pointer;
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.03);
-    }
-
-    b {
-      margin-top: 8px;
-      font-size: globals.$body-font-size;
-      color: globals.$muted-color;
-    }
-
-    &--on {
-      border-color: globals.$muted-color;
-    }
-  }
-
-  &__thumb {
-    width: 100%;
-    height: 72px;
-    display: grid;
-    place-items: center;
-    border-radius: 6px;
-    background: globals.$dark-background-color;
-    color: globals.$muted-color;
-
-    img {
-      width: 56px;
-      height: 56px;
-      border-radius: 6px;
-      object-fit: cover;
-    }
-
-    &--wide img {
-      width: 100%;
-      height: 100%;
-    }
-  }
-
-  &__check {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    width: 18px;
-    height: 18px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: globals.$muted-color;
-    color: globals.$dark-background-color;
   }
 }
