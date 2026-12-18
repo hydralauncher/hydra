@@ -797,7 +797,7 @@
     // Sized by the library column itself, which shares the page with the
     // stats rail: four covers a row at $detail-page-max-width.
     // profile-library-grid.tsx mirrors these widths.
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 
     @include globals.phone {
       grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

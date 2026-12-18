@@ -20,6 +20,12 @@ pub fn checkout_url() -> String {
     )
 }
 
+pub fn web_url() -> String {
+    runtime_or("MAIN_VITE_WEB_URL", env!("HYDRA_BUILD_MAIN_VITE_WEB_URL"))
+        .trim_end_matches('/')
+        .to_string()
+}
+
 pub fn app_version() -> &'static str {
     env!("HYDRA_APP_VERSION")
 }

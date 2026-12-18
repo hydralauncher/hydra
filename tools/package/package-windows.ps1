@@ -135,9 +135,6 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $app | Out-Null
 
 Copy-Item $exe (Join-Path $app "Hydra Neo.exe")
-$profileWeb = Join-Path $repo "web\dist-embed"
-if (-not (Test-Path (Join-Path $profileWeb "embed.html"))) { throw "no web profile at $profileWeb (yarn build:embed in web/)" }
-Copy-Item -Recurse $profileWeb (Join-Path $app "profile-web")
 $overlayHook = Join-Path $TargetDir "$profileDir\hydra_overlay_hook.dll"
 if (-not (Test-Path $overlayHook)) { throw "no overlay hook at $overlayHook" }
 Copy-Item $overlayHook $app

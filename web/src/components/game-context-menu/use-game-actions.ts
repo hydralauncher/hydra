@@ -56,7 +56,6 @@ export function useGameActions(requestedGame: GameContextMenuGame) {
       notify("hydra:game-favorite-toggled", {
         shop: game.shop,
         objectId: game.objectId,
-        favorite: !isFavorite,
       });
     } catch (error) {
       showErrorToast(t("failed_update_favorites"));
@@ -102,7 +101,6 @@ export function useGameActions(requestedGame: GameContextMenuGame) {
       notify("hydra:game-pin-toggled", {
         shop: game.shop,
         objectId: game.objectId,
-        pinned: !isPinned,
       });
     } catch (error) {
       showErrorToast(t("failed_update_pinned"));

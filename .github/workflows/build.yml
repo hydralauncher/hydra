@@ -310,18 +310,6 @@ jobs:
           cargo about generate --locked --fail -o .cache/third-party-rust/THIRD-PARTY-RUST.html about.hbs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Set up Node.js (web profile)
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24.21.0
-
-      - name: Build the web profile
-        working-directory: web
-        run: |
-          corepack enable
-          yarn install --frozen-lockfile --ignore-scripts
-          yarn build:embed
-
       - name: Build and package
         env:
           MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
@@ -552,18 +540,6 @@ jobs:
         run: |
           mkdir -p .cache/third-party-rust
           cargo about generate --locked --fail -o .cache/third-party-rust/THIRD-PARTY-RUST.html about.hbs
-
-      - name: Set up Node.js (web profile)
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24.21.0
-
-      - name: Build the web profile
-        working-directory: web
-        run: |
-          corepack enable
-          yarn install --frozen-lockfile --ignore-scripts
-          yarn build:embed
 
       - name: Build and package
         env:
