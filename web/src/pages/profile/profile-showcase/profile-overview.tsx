@@ -9,6 +9,7 @@ export interface ProfileOverviewProps {
   onEditingChange: (isEditing: boolean) => void;
   onSavingChange: (isSaving: boolean) => void;
   onForbidden: () => void;
+  onHighlightChange: (highlightColor: string) => void;
   finishRef: MutableRefObject<(() => Promise<boolean>) | null>;
 }
 
@@ -17,6 +18,7 @@ export function ProfileOverview({
   onEditingChange,
   onSavingChange,
   onForbidden,
+  onHighlightChange,
   finishRef,
 }: Readonly<ProfileOverviewProps>) {
   const { userProfile, isMe } = useContext(userProfileContext);
@@ -36,6 +38,7 @@ export function ProfileOverview({
           onEditingChange={onEditingChange}
           onSavingChange={onSavingChange}
           onForbidden={onForbidden}
+          onHighlightChange={onHighlightChange}
           finishRef={finishRef}
         />
       )}

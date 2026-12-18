@@ -1,6 +1,6 @@
 @use "../../../scss/globals.scss";
 
-$profile-showcase-banner-height: 360px;
+$profile-showcase-banner-height: 400px;
 $profile-showcase-banner-height-phone: 280px;
 $profile-showcase-bio-max-width: 560px;
 $profile-overview-min-height: 480px;
@@ -61,8 +61,8 @@ $profile-showcase-inline-padding: max(
 
   &__avatar {
     flex: none;
-    width: 128px;
-    height: 128px;
+    width: 160px;
+    height: 160px;
     padding: 0;
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -209,6 +209,11 @@ $profile-showcase-inline-padding: max(
     &:hover:not(:disabled) {
       background-color: rgba(255, 255, 255, 0.08);
     }
+  }
+
+  &__more.button {
+    width: 40px;
+    padding: 0;
   }
 
   &__button--active.button {

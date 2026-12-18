@@ -55,6 +55,7 @@ interface WidgetCanvasProps {
   onEditingChange: (editing: boolean) => void;
   onSavingChange: (isSaving: boolean) => void;
   onForbidden: () => void;
+  onHighlightChange: (highlightColor: string) => void;
   finishRef: MutableRefObject<(() => Promise<boolean>) | null>;
 }
 
@@ -65,6 +66,7 @@ export function WidgetCanvas({
   onEditingChange,
   onSavingChange,
   onForbidden,
+  onHighlightChange,
   finishRef,
 }: Readonly<WidgetCanvasProps>) {
   const { t } = useTranslation("user_profile");
@@ -78,6 +80,11 @@ export function WidgetCanvas({
   useEffect(() => {
     if (editing) hideTip();
   }, [editing]);
+
+  const { isLoaded, hasLoadFailed, highlightColor } = layout;
+  useEffect(() => {
+    if (isLoaded && !hasLoadFailed) onHighlightChange(highlightColor);
+  }, [isLoaded, hasLoadFailed, highlightColor, onHighlightChange]);
   const { toast, say, hide: hideToast } = useCanvasToast();
   const [target, setTarget] = useState<CellTarget | null>(null);
   const [newId, setNewId] = useState<string | null>(null);
