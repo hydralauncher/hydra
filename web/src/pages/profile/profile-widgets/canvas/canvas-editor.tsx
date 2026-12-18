@@ -116,6 +116,7 @@ export function CanvasEditor({
             onBack={leaveWidget}
             onClose={closeTray}
             onChange={(patch) => actions.updateSettings(single.id, patch)}
+            onSay={actions.say}
             onResize={(size) => actions.resizeTo(single.id, size)}
             onMoveToFree={() => actions.moveToFree(single.id)}
             order={

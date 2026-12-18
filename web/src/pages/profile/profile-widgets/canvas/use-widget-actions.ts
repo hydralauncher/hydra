@@ -218,6 +218,7 @@ export function useWidgetActions({
   return {
     placed,
     nameOf,
+    say,
     add,
     updateRect,
     updateSettings,

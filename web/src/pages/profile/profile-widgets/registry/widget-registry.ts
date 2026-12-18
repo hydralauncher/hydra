@@ -16,6 +16,8 @@ import { FavgamesWidget } from "../widgets/favgames-widget";
 import { NowWidget } from "../widgets/now-widget";
 import { AchWidget } from "../widgets/ach-widget";
 import { normalizeAchSettings } from "../widgets/ach-settings-model";
+import { normalizeBadgesSettings } from "../widgets/badges-settings-model";
+import { BadgesSettings } from "../settings/badges-settings";
 import { AchSettings } from "../settings/ach-settings";
 import { GenresWidget } from "../widgets/genres-widget";
 import { normalizeGenresSettings } from "../widgets/genres-settings-model";
@@ -145,7 +147,11 @@ export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
       [1, 2],
       [2, 2],
     ],
-    { Component: BadgesWidget }
+    {
+      normalizeSettings: normalizeBadgesSettings,
+      Component: BadgesWidget,
+      Settings: BadgesSettings,
+    }
   ),
   spec(
     "plat",

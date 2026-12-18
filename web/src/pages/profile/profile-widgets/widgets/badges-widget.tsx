@@ -13,6 +13,7 @@ import {
   peelReset,
   peelWarm,
 } from "./sticker-peel/sticker-peel";
+import { useEarnedBadges } from "./use-earned-badges";
 import { useElementSize } from "./use-element-size";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
@@ -21,18 +22,6 @@ import "./badges-widget.scss";
 
 const warmOnLoad = (event: SyntheticEvent<HTMLImageElement>) =>
   peelWarm(event.currentTarget);
-
-function useEarnedBadges(): Badge[] {
-  const { userProfile, badges } = useContext(userProfileContext);
-  return useMemo(
-    () =>
-      (userProfile?.badges ?? []).flatMap((name) => {
-        const badge = badges.find((item) => item.name === name);
-        return badge ? [badge] : [];
-      }),
-    [badges, userProfile?.badges]
-  );
-}
 
 function useBadgeTip(isEditing: boolean) {
   const { i18n } = useTranslation();
@@ -82,9 +71,13 @@ function useBadgeTip(isEditing: boolean) {
   };
 }
 
-export function BadgesWidget({ size, isEditing }: Readonly<WidgetProps>) {
+export function BadgesWidget({
+  settings,
+  size,
+  isEditing,
+}: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
-  const earned = useEarnedBadges();
+  const { shown: earned } = useEarnedBadges(settings);
   const [ref, box] = useElementSize<HTMLDivElement>();
   const badgeTip = useBadgeTip(isEditing);
   const label = t("widget_badges_name");

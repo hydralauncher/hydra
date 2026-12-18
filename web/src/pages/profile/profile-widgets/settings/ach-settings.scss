@@ -1,48 +1,9 @@
 @use "../../../../scss/globals.scss";
 
 .ach-showcase {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-
-  &__row {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 6px 6px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    background: #141414;
-    cursor: grab;
-
-    &:hover .ach-showcase__remove,
-    &:focus-within .ach-showcase__remove {
-      opacity: 1;
-    }
-
-    &--off {
-      opacity: 0.55;
-    }
-
-    &--drag {
-      opacity: 0.4;
-    }
-  }
-
-  &__grip {
-    flex: none;
-    color: globals.$subtle-color;
-  }
-
-  &__number {
-    width: 16px;
-    flex: none;
-    font-size: globals.$hint-font-size;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    color: globals.$subtle-color;
+  .sortable-list__row:hover &__remove,
+  .sortable-list__row:focus-within &__remove {
+    opacity: 1;
   }
 
   &__icon {
