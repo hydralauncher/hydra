@@ -33,6 +33,16 @@ export const releasePickedFile = (path: string) => {
   URL.revokeObjectURL(path);
 };
 
+export const pickImageFromUrl = async (url: string) => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("image-not-found");
+  const blob = await response.blob();
+  const extension = blob.type.split("/")[1] ?? "png";
+  return register(
+    new File([blob], `artwork.${extension}`, { type: blob.type })
+  );
+};
+
 /** Opens the browser file picker. Folders cannot be picked. */
 export const showOpenDialog = (
   options: OpenDialogOptions = {}

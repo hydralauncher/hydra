@@ -12,8 +12,10 @@ import {
 import { ProfileImageCropModal } from "../profile-image-crop-modal/profile-image-crop-modal";
 import { CloudTag } from "../profile-widgets/settings/setting-controls";
 import { EditProfileBannerLock } from "./edit-profile-banner-lock";
+import { EditProfileGameTile } from "./edit-profile-game-tile";
 import { PHOTO_MIN_SIDE } from "./edit-profile-model";
 import { EditProfileTile } from "./edit-profile-tile";
+import { useRandomArtGames } from "./use-random-art-games";
 import "./edit-profile-media.scss";
 
 export type MediaValue = string | null | undefined;
@@ -46,6 +48,7 @@ export function EditProfileMedia({
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
   const { showErrorToast } = useToast();
+  const { photoGames, bannerGames } = useRandomArtGames();
   const [tab, setTab] = useState<MediaKind>("avatar");
   const [crop, setCrop] = useState<{
     path: string;
@@ -60,13 +63,6 @@ export function EditProfileMedia({
   const apply = isAvatar ? onPhotoChange : onBannerChange;
 
   const prepare = async (path: string) => {
-    if (isAvatar) {
-      const size = await getProfileImageSize(path);
-      if (size && Math.min(size.width, size.height) < PHOTO_MIN_SIDE) {
-        showErrorToast(t("image_too_small_avatar", { size: PHOTO_MIN_SIDE }));
-        return;
-      }
-    }
     const metadata = await getProfileImageMetadata(path);
     if (!metadata.isAnimated || !isAvatar || hasActiveSubscription) {
       setCrop({ path, isAnimated: metadata.isAnimated });
@@ -87,7 +83,24 @@ export function EditProfileMedia({
       properties: ["openFile"],
       filters: IMAGE_FILTERS,
     });
-    if (filePaths?.length) await prepare(filePaths[0]);
+    if (!filePaths?.length) return;
+    if (isAvatar) {
+      const size = await getProfileImageSize(filePaths[0]);
+      if (size && Math.min(size.width, size.height) < PHOTO_MIN_SIDE) {
+        showErrorToast(t("image_too_small_avatar", { size: PHOTO_MIN_SIDE }));
+        return;
+      }
+    }
+    await prepare(filePaths[0]);
+  };
+
+  const pickGameArt = async (url: string) => {
+    try {
+      await prepare(await bridge.pickImageFromUrl(url));
+    } catch (error) {
+      logger.error("Failed to load game artwork", error);
+      showErrorToast(t("image_process_failure"));
+    }
   };
 
   return (
@@ -145,6 +158,14 @@ export function EditProfileMedia({
             >
               {isAvatar && <Avatar size={56} src={null} />}
             </EditProfileTile>
+            {(isAvatar ? photoGames : bannerGames).map((game) => (
+              <EditProfileGameTile
+                key={`${tab}-${game.shop}-${game.objectId}`}
+                game={game}
+                kind={isAvatar ? "icons" : "heroes"}
+                onPick={(url) => void pickGameArt(url)}
+              />
+            ))}
           </div>
         </>
       )}
