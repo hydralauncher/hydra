@@ -213,17 +213,6 @@ export function useProfileLayout(
     []
   );
 
-  const checkpoint = useCallback(() => dispatch({ type: "checkpoint" }), []);
-
-  const previewHighlight = useCallback(
-    (highlightColor: string) =>
-      dispatch({
-        type: "preview",
-        snapshot: { ...stateRef.current, highlightColor },
-      }),
-    []
-  );
-
   return {
     widgets: state.widgets,
     highlightColor: state.highlightColor,
@@ -236,8 +225,6 @@ export function useProfileLayout(
     canRedo: state.future.length > 0,
     commitWidgets,
     commitHighlight,
-    checkpoint,
-    previewHighlight,
     undo: useCallback(() => dispatch({ type: "undo" }), []),
     redo: useCallback(() => dispatch({ type: "redo" }), []),
   };

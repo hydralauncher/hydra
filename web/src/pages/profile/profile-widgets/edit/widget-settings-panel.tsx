@@ -99,12 +99,6 @@ export function WidgetSettingsPanel({
 
         {order && (
           <div className="widget-settings__field">
-            <span className="widget-settings__label">
-              {t("widget_position", {
-                position: order.position,
-                total: order.total,
-              })}
-            </span>
             <div className="widget-settings__moves">
               <Button
                 theme="outline"
