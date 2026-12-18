@@ -1,6 +1,7 @@
 @use "../../../../scss/globals.scss";
 
 .sortable-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -56,6 +57,11 @@
       .sortable-list__number {
         visibility: hidden;
       }
+    }
+
+    &--moving {
+      z-index: 1;
+      background: #141414;
     }
 
     &--lift {
