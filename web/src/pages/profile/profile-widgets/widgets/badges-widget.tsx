@@ -117,7 +117,7 @@ export function BadgesWidget({
               ? {
                   gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
                 }
-              : undefined
+              : { gap: `${layout.gap}px` }
           }
         >
           {shown.map((badge) => (
