@@ -84,14 +84,14 @@
 
   &__grip {
     flex: none;
-    color: globals.$subtle-color;
+    color: globals.$faint-color;
     touch-action: none;
   }
 
   &__number {
     width: 18px;
     flex: none;
-    font-size: 13px;
+    font-size: 12px;
     line-height: 18px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
