@@ -1,19 +1,17 @@
-import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
-import { FlameIcon } from "@renderer/components/gamification/gamification-icons";
-import { userProfileContext } from "@renderer/context";
 import { buildStreakDays } from "../../missions-tab/streak-days";
+import { useProfileGamification } from "../../use-profile-gamification";
 import { useHighlight } from "./highlight-context";
+import { StreakFlame } from "./streak-flame";
 import { WidgetEmpty } from "./widget-empty";
 import "./widget-text.scss";
 import "./streak-widget.scss";
 
 export function StreakWidget() {
   const { t, i18n } = useTranslation("user_profile");
-  const { userProfile } = useContext(userProfileContext);
+  const { loginStreak: streak } = useProfileGamification();
   const highlight = useHighlight();
-  const streak = userProfile?.loginStreak;
   const label = t("widget_streak_name");
 
   if (!streak) {
@@ -32,7 +30,7 @@ export function StreakWidget() {
       <div className="streak__group">
         <div className="streak__top">
           <span className="streak__flame">
-            <FlameIcon days={streak.current} size={24} tint={highlight} />
+            <StreakFlame days={streak.current} size={40} accent={highlight} />
           </span>
           <b className="streak__count">
             {streak.current}
@@ -44,7 +42,7 @@ export function StreakWidget() {
             <span
               key={day.date.toISOString()}
               className={cn("streak__day", {
-                "streak__day--lit": day.isLit,
+                "streak__day--lit": index < streak.current,
                 "streak__day--today": day.isToday,
               })}
               style={
