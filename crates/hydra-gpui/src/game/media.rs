@@ -704,7 +704,7 @@ impl Player {
         if status.active_height > 0 {
             self.active_height = status.active_height;
         }
-        if status.failed {
+        if status.failed && !self.failed {
             self.failed = true;
             self.playing = false;
             session.pause();

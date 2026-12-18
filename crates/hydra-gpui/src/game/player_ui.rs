@@ -781,14 +781,14 @@ pub fn render_parts<H: Host>(
         );
     }
 
-    if failed {
+    if show_big_play && failed {
         layers.push(
             div()
                 .absolute()
                 .left_0()
                 .right_0()
-                .top(gpui::relative(0.5))
-                .mt(px(m.big_play / 2. + 12.))
+                .bottom(gpui::relative(0.5))
+                .mb(px(m.big_play / 2. + 12.))
                 .flex()
                 .justify_center()
                 .child(failed_label(theme::HINT_SIZE))
