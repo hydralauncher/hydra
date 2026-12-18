@@ -18,7 +18,8 @@ const ROW_TARGETS: Record<number, number> = { 2: 5, 3: 8, 4: 11 };
 export function fitBadges(
   width: number,
   height: number,
-  span: { w: number; h: number }
+  span: { w: number; h: number },
+  count: number
 ): BadgesLayout {
   const innerWidth = width - PAD;
   const innerHeight = height - PAD - HEAD;
@@ -52,8 +53,9 @@ export function fitBadges(
   let slots = ROW_TARGETS[span.w] ?? 5;
   while (slots > 1 && sizeFor(slots) < ROW_MIN_SIZE) slots--;
   const size = Math.max(0, Math.min(ROW_MAX_SIZE, innerHeight, sizeFor(slots)));
+  const placed = Math.max(1, Math.min(slots, count));
   const gap =
-    slots > 1 ? Math.max(0, (innerWidth - slots * size) / (slots - 1)) : 0;
+    placed > 1 ? Math.max(0, (innerWidth - placed * size) / (placed - 1)) : 0;
   return { mode: "row", size, slots, columns: 1, gap };
 }
 
