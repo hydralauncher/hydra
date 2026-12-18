@@ -9,8 +9,8 @@ const UNMEASURED_ROW_HEIGHT = 300;
 const ROW_OVERSCAN = 2;
 
 // Mirrors .profile-content__games-grid:
-// `repeat(auto-fill, minmax(200px, 1fr))`, 140px on phones.
-const MIN_COVER_WIDTH = 200;
+// `repeat(auto-fill, minmax(180px, 1fr))`, 140px on phones.
+const MIN_COVER_WIDTH = 180;
 const PHONE_MIN_COVER_WIDTH = 140;
 const PHONE_QUERY = "(max-width: 719px)";
 

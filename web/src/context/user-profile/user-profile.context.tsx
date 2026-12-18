@@ -513,31 +513,6 @@ export function UserProfileContextProvider({
   }, [i18n]);
 
   useEffect(() => {
-    const onFavoriteToggled = (event: Event) => {
-      const { shop, objectId, favorite } =
-        (event as CustomEvent<Partial<UserGame> & { favorite?: boolean }>)
-          .detail ?? {};
-      if (!shop || !objectId || typeof favorite !== "boolean") return;
-      const apply = (games: UserGame[]) =>
-        games.some((g) => g.shop === shop && g.objectId === objectId)
-          ? games.map((g) =>
-              g.shop === shop && g.objectId === objectId
-                ? { ...g, isFavorite: favorite }
-                : g
-            )
-          : games;
-      setLibraryGames(apply);
-      setPinnedGames(apply);
-    };
-    window.addEventListener("hydra:game-favorite-toggled", onFavoriteToggled);
-    return () =>
-      window.removeEventListener(
-        "hydra:game-favorite-toggled",
-        onFavoriteToggled
-      );
-  }, []);
-
-  useEffect(() => {
     if (previousUserIdRef.current !== userId) {
       previousUserIdRef.current = userId;
       libraryRequestIdRef.current++;

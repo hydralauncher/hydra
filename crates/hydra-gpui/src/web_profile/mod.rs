@@ -1,32 +1,26 @@
-//! The profile drawn by a web renderer (proof of concept): the React page
-//! from web/ (`yarn build:embed`), served by hydra-profile-web on 127.0.0.1
-//! with this app's session, in a native web view placed over the page's
-//! area. `backend.rs` is the renderer; `HYDRA_WEB_PROFILE=0` keeps the GPUI
-//! profile.
-
 mod backend;
 
-use std::cell::RefCell;
-
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
     App, Bounds, Context, EventEmitter, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
     ScrollWheelEvent, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, canvas,
-    div, prelude::FluentBuilder, px,
+    div, px,
 };
-use hydra_profile_web::{ProfileServer, Session};
 
 use crate::nav::NavEvent;
 use crate::theme;
 
-pub use backend::LABEL;
+const BRIDGE: &str = include_str!("bridge.js");
+
+const HOST_CSS: &str = ".app-header, .app-footer, .bottom-nav, .chat-dock, \
+main.app-shell > :not(article.container) { display: none !important; }";
 
 thread_local! {
-    static SERVER: RefCell<Option<ProfileServer>> = const { RefCell::new(None) };
     static PAGE: RefCell<Option<WeakEntity<WebProfilePage>>> = const { RefCell::new(None) };
+    static ORIGIN: Cell<(f32, f32)> = const { Cell::new((0.0, 0.0)) };
 }
 
 #[cfg(target_os = "linux")]
@@ -37,34 +31,33 @@ pub fn prepare() {
 }
 
 pub fn enabled() -> bool {
-    backend::available() && std::env::var("HYDRA_WEB_PROFILE").map_or(true, |v| v != "0")
+    backend::available()
+        && !hydra_core::config::web_url().is_empty()
+        && std::env::var("HYDRA_WEB_PROFILE").map_or(true, |v| v != "0")
 }
 
-fn url_for(path: &str) -> Option<String> {
-    SERVER.with(|server| {
-        let mut server = server.borrow_mut();
-        if server.is_none() {
-            let api_base = hydra_core::config::api_url();
-            let session = Session::from_provider(
-                &api_base,
-                Box::new(|| crate::app::api().valid_access_token()),
-            );
-            match ProfileServer::start(hydra_profile_web::dist_dir(), session) {
-                Ok(started) => {
-                    log::info!("web profile: serving on {}", started.addr);
-                    *server = Some(started);
-                }
-                Err(e) => {
-                    log::error!("web profile: {e}");
-                    return None;
-                }
-            }
-        }
-        let language = crate::app::i18n().language().to_string();
-        server
-            .as_ref()
-            .map(|s| s.url(backend::NAME, path, &language))
-    })
+fn bridge_script() -> String {
+    let config = serde_json::json!({
+        "apiBase": hydra_core::config::api_url().trim_end_matches('/'),
+        "css": HOST_CSS,
+    });
+    BRIDGE.replace("__HYDRA_CONFIG__", &config.to_string())
+}
+
+fn url_for(path: &str) -> String {
+    let language = crate::app::i18n().language().to_string();
+    format!(
+        "{}{path}?lng={}",
+        hydra_core::config::web_url(),
+        language_tag(&language)
+    )
+}
+
+fn language_tag(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect()
 }
 
 fn query_value<'a>(query: &'a str, name: &str) -> Option<&'a str> {
@@ -97,91 +90,51 @@ fn app_path(web_path: &str, title: Option<&str>) -> String {
     }
 }
 
-fn game_identity(path: &str) -> Option<(String, String)> {
-    let path = path.split('?').next().unwrap_or_default();
-    let mut parts = path.trim_start_matches('/').split('/');
-    if parts.next() != Some("game") {
-        return None;
-    }
-    let shop = parts.next().filter(|s| !s.is_empty())?;
-    let object_id = parts.next().filter(|s| !s.is_empty())?;
-    Some((shop.to_string(), object_id.to_string()))
-}
-
-fn library_changed(message: &serde_json::Value, cx: &mut App) {
-    let (Some(shop), Some(object_id)) = (message["shop"].as_str(), message["objectId"].as_str())
-    else {
-        return;
-    };
-    let (shop, object_id) = (shop.to_string(), object_id.to_string());
-    if let Some(favorite) = message["favorite"].as_bool() {
-        crate::services::favorites::set(vec![(shop, object_id)], favorite, cx);
-        return;
-    }
-    let pinned = message["pinned"].as_bool();
-    let removed = message["removed"].as_bool() == Some(true);
-    if pinned.is_none() && !removed {
-        return;
-    }
-    let (db, api) = (crate::app::db(), crate::app::api());
+fn send_token() {
+    let api = crate::app::api();
     crate::ui_thread::spawn(
-        "web-profile-library",
-        move || {
-            use hydra_core::library_actions as actions;
-            if removed {
-                return actions::remove_from_library(&db, &api, &shop, &object_id)
-                    .map_err(|error| error.to_string());
-            }
-            let pinned = pinned.unwrap_or_default();
-            let date = if pinned {
-                serde_json::Value::String(actions::now_iso())
-            } else {
-                serde_json::Value::Null
-            };
-            actions::update_game_record(&db, &actions::game_key(&shop, &object_id), |game| {
-                game.insert("isPinned".into(), serde_json::Value::Bool(pinned));
-                game.insert("pinnedDate".into(), date);
-            })
-            .map(|_| ())
-            .map_err(|error| error.to_string())
-        },
-        |result: Result<(), String>, cx| {
-            if let Err(error) = result {
-                log::error!("web profile: library change: {error}");
-            }
-            crate::shell::reload_library(cx);
+        "web-profile-token",
+        move || api.valid_access_token(),
+        |token: Option<String>, _| {
+            let token = serde_json::to_string(&token).unwrap_or_else(|_| "null".into());
+            backend::evaluate(&format!(
+                "window.__hydraHost && window.__hydraHost.token({token})"
+            ));
         },
     );
 }
 
-/// A JSON message from the page (`ready`, `navigate`).
+fn context_menu(message: &serde_json::Value, cx: &mut App) {
+    let (Some(shop), Some(object_id)) = (message["shop"].as_str(), message["objectId"].as_str())
+    else {
+        return;
+    };
+    let Some(game) = crate::app::find_library_game(shop, object_id) else {
+        return;
+    };
+    let (left, top) = ORIGIN.with(Cell::get);
+    let x = left + message["x"].as_f64().unwrap_or_default() as f32;
+    let y = top + message["y"].as_f64().unwrap_or_default() as f32;
+    backend::focus(false);
+    crate::services::game_menu::show(Rc::new(game), x, y, None, cx);
+}
+
 pub fn on_message(message: &str, cx: &mut App) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(message) else {
         return;
     };
     match message["type"].as_str() {
-        Some("ready") => log::info!("web profile: ready in {}", LABEL),
+        Some("token") => send_token(),
+        Some("context-menu") => context_menu(&message, cx),
         Some("navigate") => {
             let Some(web_path) = message["path"].as_str() else {
                 return;
             };
             let path = app_path(web_path, message["title"].as_str());
-            let modal = match message["modal"].as_str() {
-                Some("options") => Some(crate::game::PageModal::Options("general")),
-                Some("repacks") => Some(crate::game::PageModal::Repacks),
-                _ => None,
-            };
-            if let (Some(modal), Some((shop, object_id))) = (modal, game_identity(&path)) {
-                crate::game::request_modal(&shop, &object_id, modal);
-            }
             let page = PAGE.with(|p| p.borrow().as_ref().and_then(WeakEntity::upgrade));
             if let Some(page) = page {
                 page.update(cx, |_, cx| cx.emit(NavEvent::Navigate(path)));
             }
-        }
-        Some("library-changed") => library_changed(&message, cx),
-        Some("hydra-cloud") => {
-            crate::hydra_cloud::show(message["feature"].as_str().unwrap_or_default())
         }
         _ => {}
     }
@@ -220,10 +173,7 @@ impl WebProfilePage {
     /// Shows `/profile/<user>[/<tab>]`; the same path again keeps the page.
     pub fn open(&mut self, pathname: &str, cx: &mut Context<Self>) {
         if self.path.as_deref() != Some(pathname) {
-            match url_for(pathname) {
-                Some(url) => backend::open(&url, cx),
-                None => return,
-            }
+            backend::open(&url_for(pathname), &bridge_script(), cx);
             self.path = Some(pathname.to_string());
         }
         backend::show(cx);
@@ -248,7 +198,6 @@ impl Render for WebProfilePage {
             let at = position - origin.get();
             (f32::from(at.x), f32::from(at.y))
         };
-        let ready = backend::ready();
         let focus = self.focus.clone();
         div()
             .id("web-profile")
@@ -262,7 +211,6 @@ impl Render for WebProfilePage {
             .text_color(theme::hex(theme::MUTED))
             .track_focus(&self.focus)
             .cursor(backend::cursor())
-            .when(!ready, |page| page.child(format!("Perfil via {LABEL}")))
             .on_mouse_move({
                 let local = local.clone();
                 move |event: &MouseMoveEvent, _, _| {
@@ -299,6 +247,9 @@ impl Render for WebProfilePage {
                 canvas(
                     move |bounds: Bounds<Pixels>, window, _| {
                         origin.set(bounds.origin);
+                        ORIGIN.with(|o| {
+                            o.set((f32::from(bounds.origin.x), f32::from(bounds.origin.y)))
+                        });
                         let frame = (
                             f32::from(bounds.origin.x),
                             f32::from(bounds.origin.y),

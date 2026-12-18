@@ -1,6 +1,3 @@
-//! The web profile in the system webview (wry): WebView2 on Windows,
-//! WebKitGTK on Linux, placed like the Hydra Cloud page (hydra_cloud_page*.rs).
-
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -10,16 +7,6 @@ pub use windows::*;
 mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::*;
-
-#[cfg(windows)]
-pub const NAME: &str = "webview2";
-#[cfg(windows)]
-pub const LABEL: &str = "WebView2";
-
-#[cfg(target_os = "linux")]
-pub const NAME: &str = "webkitgtk";
-#[cfg(target_os = "linux")]
-pub const LABEL: &str = "WebKitGTK";
 
 pub fn available() -> bool {
     true
@@ -38,11 +25,16 @@ fn origin_of(url: &str) -> String {
 }
 
 #[cfg(target_os = "linux")]
-fn page_handlers<'a>(builder: wry::WebViewBuilder<'a>, url: &str) -> wry::WebViewBuilder<'a> {
+fn page_handlers<'a>(
+    builder: wry::WebViewBuilder<'a>,
+    url: &str,
+    script: &str,
+) -> wry::WebViewBuilder<'a> {
     let origin = origin_of(url);
     let nav_origin = origin.clone();
     builder
         .with_url(url)
+        .with_initialization_script(script)
         .with_background_color((0x12, 0x12, 0x12, 0xff))
         .with_devtools(true)
         .with_ipc_handler(move |request: wry::http::Request<String>| {

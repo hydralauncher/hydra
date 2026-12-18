@@ -98,15 +98,25 @@ pub fn prepare() {
     }
 }
 
-pub fn open(url: &str, cx: &mut App) {
+pub fn open(url: &str, script: &str, cx: &mut App) {
     let loaded = with(|s| {
         s.page
             .as_ref()
             .map(|page| page.webview.load_url(url).is_ok())
     });
     if loaded.is_none() {
-        create(url, cx);
+        create(url, script, cx);
     }
+}
+
+pub fn evaluate(script: &str) {
+    with(|s| {
+        if let Some(page) = s.page.as_ref()
+            && let Err(error) = page.webview.evaluate_script(script)
+        {
+            log::error!("web profile script: {error}");
+        }
+    });
 }
 
 fn image_surface(width: i32, height: i32) -> cairo::Surface {
@@ -116,7 +126,7 @@ fn image_surface(width: i32, height: i32) -> cairo::Surface {
     cairo::Surface::clone(&image)
 }
 
-fn create(url: &str, cx: &mut App) {
+fn create(url: &str, script: &str, cx: &mut App) {
     if !auth_gtk::ensure_gtk() {
         log::error!("web profile: GTK did not start");
         return;
@@ -128,8 +138,11 @@ fn create(url: &str, cx: &mut App) {
     }
     let mut context =
         wry::WebContext::new(hydra_db::paths::native_user_data().map(|d| d.join("WebKitGTK")));
-    let builder =
-        super::page_handlers(wry::WebViewBuilder::new_with_web_context(&mut context), url);
+    let builder = super::page_handlers(
+        wry::WebViewBuilder::new_with_web_context(&mut context),
+        url,
+        script,
+    );
     let webview = match builder.build_gtk(&window) {
         Ok(webview) => webview,
         Err(error) => {

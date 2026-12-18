@@ -1276,12 +1276,7 @@ impl Render for Shell {
             .with(|w| w.set(f32::from(window.viewport_size().width) - self.themed_sidebar_width()));
         let route = self.location().route();
         // the game page sets its own title (it knows the game's name)
-        if route == RouteName::Profile && crate::web_profile::enabled() {
-            set_window_title(
-                Some(&format!("Perfil via {}", crate::web_profile::LABEL)),
-                window,
-            );
-        } else if route != RouteName::Game {
+        if route != RouteName::Game {
             set_window_title(None, window);
         }
         let content = match (route, &self.game) {

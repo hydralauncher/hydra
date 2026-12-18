@@ -6,9 +6,10 @@ use gpui::{
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
-    CoreWebView2EnvironmentOptions, CreateCoreWebView2CompositionControllerCompletedHandler,
+    AddScriptToExecuteOnDocumentCreatedCompletedHandler, CoreWebView2EnvironmentOptions,
+    CreateCoreWebView2CompositionControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, CursorChangedEventHandler,
-    NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
 };
 use windows::Win32::Foundation::{E_POINTER, HWND, POINT, RECT};
@@ -46,6 +47,7 @@ struct State {
     portal: Option<Portal>,
     creating: bool,
     pending_url: Option<String>,
+    script: String,
     origin: String,
     loaded: bool,
     shown: bool,
@@ -70,10 +72,11 @@ fn missing() -> windows::core::Error {
     windows::core::Error::from_hresult(E_POINTER)
 }
 
-pub fn open(url: &str, _cx: &mut App) {
+pub fn open(url: &str, script: &str, _cx: &mut App) {
     let origin = super::origin_of(url);
     let webview = with(|s| {
         s.origin = origin;
+        s.script = script.to_string();
         if s.page.is_none() {
             s.pending_url = Some(url.to_string());
         }
@@ -273,6 +276,13 @@ fn attach(composition: ICoreWebView2CompositionController) -> windows::core::Res
                 Ok(())
             })),
             &mut token,
+        )?;
+    }
+    let script = HSTRING::from(with(|s| s.script.clone()));
+    unsafe {
+        webview.AddScriptToExecuteOnDocumentCreated(
+            &script,
+            &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
         )?;
     }
     let pending = with(|s| {
@@ -583,6 +593,17 @@ pub fn focus(focused: bool) {
         } else if main != 0 {
             let _ = SetFocus(Some(HWND(main as _)));
         }
+    }
+}
+
+pub fn evaluate(script: &str) {
+    let Some(webview) = with(|s| s.page.as_ref().map(|page| page.webview.clone())) else {
+        return;
+    };
+    let script = HSTRING::from(script);
+    let done = ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
+    if let Err(error) = unsafe { webview.ExecuteScript(&script, &done) } {
+        log::error!("web profile script: {error}");
     }
 }
 

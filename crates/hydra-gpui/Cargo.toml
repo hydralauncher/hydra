@@ -24,7 +24,6 @@ hydra-db = { path = "../hydra-db" }
 # custom themes (hydrathemes.shop): the CSS engine and the themes sublevel
 hydra-theme = { path = "../hydra-theme" }
 hydra-core = { path = "../hydra-core" }
-hydra-profile-web = { path = "../hydra-profile-web" }
 # usage and error events
 hydra-analytics = { path = "../hydra-analytics" }
 hydra-anim = { path = "../hydra-anim" }
