@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { EyeClosedIcon, EyeIcon, SearchIcon } from "@primer/octicons-react";
+import {
+  EyeClosedIcon,
+  EyeIcon,
+  SearchIcon,
+  VerifiedIcon,
+} from "@primer/octicons-react";
 import type { Badge } from "@types";
 import { BADGES_SHOWN_MAX } from "../widgets/badges-settings-model";
 import { useEarnedBadges } from "../widgets/use-earned-badges";
+import { ListEmpty, SearchEmpty } from "./list-empty";
 import { SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 import { SortableList } from "./sortable-list";
@@ -50,7 +56,13 @@ export function BadgesSettings({
   const rows = [...shown, ...hidden].filter(matches);
 
   if (shown.length + hidden.length === 0) {
-    return <p className="widget-settings__hint">{t("widget_badges_empty")}</p>;
+    return (
+      <ListEmpty
+        icon={VerifiedIcon}
+        title={t("widget_badges_empty_title")}
+        text={t("widget_badges_empty_text")}
+      />
+    );
   }
 
   return (
@@ -73,7 +85,7 @@ export function BadgesSettings({
         />
       </label>
       {rows.length === 0 ? (
-        <p className="widget-settings__hint">{t("widget_badges_no_match")}</p>
+        <SearchEmpty query={query} onClear={() => setQuery("")} />
       ) : (
         <SortableList
           items={rows}

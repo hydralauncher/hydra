@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon } from "@primer/octicons-react";
+import { CheckIcon, StackIcon } from "@primer/octicons-react";
+import { CreateCollectionModal } from "@renderer/components";
 import cn from "classnames";
 import { CollStack } from "../widgets/coll-stack";
 import { readCollSettings } from "../widgets/coll-settings-model";
 import { useProfileCollections } from "../widgets/use-profile-collections";
+import { ListEmpty } from "./list-empty";
 import { CheckRow, Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 import "../widgets/coll-widget.scss";
@@ -16,9 +19,11 @@ export function CollSettings({
   onChange,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
-  const collections = useProfileCollections() ?? [];
+  const loaded = useProfileCollections();
+  const collections = loaded ?? [];
   const config = readCollSettings(settings);
   const current = config.collectionId ?? collections[0]?.id ?? null;
+  const [isCreating, setIsCreating] = useState(false);
 
   return (
     <>
@@ -26,8 +31,16 @@ export function CollSettings({
         label={t("widget_coll_name")}
         hint={t("widget_coll_pick_hint")}
       >
-        {collections.length === 0 ? (
-          <p className="widget-settings__hint">{t("widget_coll_empty")}</p>
+        {loaded?.length === 0 ? (
+          <ListEmpty
+            icon={StackIcon}
+            title={t("widget_coll_empty_title")}
+            text={t("widget_coll_empty_text")}
+            action={{
+              label: t("widget_coll_create"),
+              onClick: () => setIsCreating(true),
+            }}
+          />
         ) : (
           <div
             className="coll-list"
@@ -83,6 +96,15 @@ export function CollSettings({
           onChange={(showName) => onChange({ showName })}
         />
       </SettingField>
+
+      <CreateCollectionModal
+        visible={isCreating}
+        onClose={() => setIsCreating(false)}
+        onCreated={(collection) => {
+          setIsCreating(false);
+          onChange({ collectionId: collection.id });
+        }}
+      />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDownIcon, SearchIcon } from "@primer/octicons-react";
+import { ChevronDownIcon, ImageIcon, SearchIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import type { ProfileScreenshot } from "@types";
 import {
@@ -16,6 +16,7 @@ import {
   type ShotCrop,
 } from "../widgets/shots-settings-model";
 import { useUserScreenshots } from "../widgets/use-user-screenshots";
+import { ListEmpty } from "./list-empty";
 import { Segmented, SettingField } from "./setting-controls";
 import { ShotsMosaicEditor } from "./shots-mosaic-editor";
 import type { WidgetSettingsProps } from "./settings-props";
@@ -37,7 +38,7 @@ export function ShotsSettings({
   const { t } = useTranslation("user_profile");
   const config = readShotsSettings(settings);
   const { ids, crops } = config;
-  const { items } = useUserScreenshots(ids, true);
+  const { items, isLoading } = useUserScreenshots(ids, true);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [cropId, setCropId] = useState<string | null>(null);
 
@@ -82,6 +83,16 @@ export function ShotsSettings({
       setIds([...ids, id]);
     }
   };
+
+  if (!isLoading && items.length === 0) {
+    return (
+      <ListEmpty
+        icon={ImageIcon}
+        title={t("widget_shots_empty_title")}
+        text={t("widget_shots_empty_text")}
+      />
+    );
+  }
 
   return (
     <>

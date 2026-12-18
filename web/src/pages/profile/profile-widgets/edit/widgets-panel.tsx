@@ -11,6 +11,7 @@ import {
 import { WidgetMini } from "../registry/widget-mini";
 import { TrayPanel } from "./tray-panel";
 import "./widgets-panel.scss";
+import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
 
 type Filter = "all" | WidgetCategory;
 
@@ -148,11 +149,12 @@ export function WidgetsPanel({
           <div className="widgets-panel__tiles">{items.map(renderTile)}</div>
         </div>
       ))}
-      {groups.length === 0 && (
-        <p className="widgets-panel__empty">
-          {t("widgets_no_match", { query: query.trim() })}
-        </p>
-      )}
+      {groups.length === 0 &&
+        (needle ? (
+          <SearchEmpty query={query} onClear={() => setQuery("")} />
+        ) : (
+          <FilterEmpty onShowAll={() => setFilter("all")} />
+        ))}
     </TrayPanel>
   );
 }

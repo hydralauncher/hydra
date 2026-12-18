@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { userProfileContext } from "@renderer/context";
-import { useUserDetails } from "@renderer/hooks";
+import { useAppSelector, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { GameCollection } from "@types";
@@ -28,6 +28,7 @@ export function useProfileCollections() {
   const userId = userProfile?.id;
   const needsAuth = Boolean(userDetails?.id);
   const library = useWidgetLibrary();
+  const ownCount = useAppSelector((state) => state.collections.items.length);
   const [list, setList] = useState<GameCollection[] | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function useProfileCollections() {
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth]);
+  }, [userId, needsAuth, ownCount]);
 
   return useMemo(() => {
     if (!list || !library) return null;
