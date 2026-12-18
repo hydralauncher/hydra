@@ -5,10 +5,15 @@ export interface BadgesLayout {
   size: number;
   slots: number;
   columns: number;
+  gap: number;
 }
 
 const HEAD = 30;
 const PAD = 32;
+const ROW_MAX_SIZE = 96;
+const ROW_MIN_SIZE = 56;
+const ROW_GAP = 20;
+const ROW_TARGETS: Record<number, number> = { 2: 5, 3: 8, 4: 11 };
 
 export function fitBadges(
   width: number,
@@ -21,9 +26,10 @@ export function fitBadges(
   if (span.w === 1 && span.h === 1) {
     return {
       mode: "one",
-      size: Math.max(0, Math.min(height - PAD - 24, innerWidth)),
+      size: Math.max(0, Math.min(innerHeight - 24, innerWidth)),
       slots: 1,
       columns: 1,
+      gap: 0,
     };
   }
 
@@ -38,16 +44,17 @@ export function fitBadges(
         Math.floor((innerWidth + 8) / columns - 16)
       )
     );
-    return { mode: "grid", size, slots: columns * rows, columns };
+    return { mode: "grid", size, slots: columns * rows, columns, gap: 8 };
   }
 
-  const size = Math.min(innerHeight, 96);
-  return {
-    mode: "row",
-    size,
-    slots: Math.max(1, Math.floor((innerWidth + 12) / (size + 12))),
-    columns: 1,
-  };
+  const sizeFor = (count: number) =>
+    Math.floor((innerWidth - (count - 1) * ROW_GAP) / count);
+  let slots = ROW_TARGETS[span.w] ?? 5;
+  while (slots > 1 && sizeFor(slots) < ROW_MIN_SIZE) slots--;
+  const size = Math.max(0, Math.min(ROW_MAX_SIZE, innerHeight, sizeFor(slots)));
+  const gap =
+    slots > 1 ? Math.max(0, (innerWidth - slots * size) / (slots - 1)) : 0;
+  return { mode: "row", size, slots, columns: 1, gap };
 }
 
 const jitter = (index: number, salt: number) => {
