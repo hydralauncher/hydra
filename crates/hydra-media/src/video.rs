@@ -303,12 +303,12 @@ impl Session {
                     log::info!("video: {err}");
                     // the decoder plays out what it holds, then reports the end
                     let generation = demux_shared.generation.load(Ordering::SeqCst);
+                    *demux_shared.error.lock().unwrap() = Some(err);
                     demux_shared
                         .packets
                         .lock()
                         .unwrap()
                         .push_back(Item::End { generation });
-                    *demux_shared.error.lock().unwrap() = Some(err);
                 }
             })
             .expect("spawn demux thread");
@@ -1358,7 +1358,12 @@ fn demux_loop(
                 if source.read_to + EARLY_END_SECONDS < source.duration()
                     && !shared.command_pending.load(Ordering::SeqCst) =>
             {
-                return Err("the stream ended early".into());
+                return Err(format!(
+                    "{} ended early at {:.1}s of {:.1}s",
+                    source.tag,
+                    source.read_to,
+                    source.duration()
+                ));
             }
             Err(ff::Error::Eof) => source.eof = true,
             Err(_) if shared.command_pending.load(Ordering::SeqCst) => source.interrupted = true,
