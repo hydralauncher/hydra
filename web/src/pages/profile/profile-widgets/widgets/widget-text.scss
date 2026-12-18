@@ -1,0 +1,41 @@
+@use "../../../../scss/globals.scss";
+
+.widget-text {
+  &__label {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 500;
+    color: globals.$body-color;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 700;
+    color: globals.$muted-color;
+  }
+
+  &__big {
+    font-size: 34px;
+    line-height: 40px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: globals.$muted-color;
+  }
+
+  &__meta {
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: #b6b8c0;
+  }
+}
+
+.widget-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px;
+}

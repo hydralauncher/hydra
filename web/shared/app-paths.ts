@@ -50,6 +50,7 @@ export const settingsCategoryFromSlug = (
 
 /** Profile tabs that have their own path. The library tab is the bare path. */
 export const PROFILE_PATH_TABS = [
+  "library",
   "reviews",
   "souvenirs",
   "screenshots",
@@ -204,11 +205,11 @@ export const isGamePath = (
 
 export const buildProfilePath = (
   userId: string,
-  tab?: ProfilePathTab | "library" | null,
+  tab?: ProfilePathTab | null,
   itemId?: string | null
 ) => {
   const base = `/profile/${encode(userId)}`;
-  if (!tab || tab === "library") return base;
+  if (!tab) return base;
   return itemId ? `${base}/${tab}/${encode(itemId)}` : `${base}/${tab}`;
 };
 

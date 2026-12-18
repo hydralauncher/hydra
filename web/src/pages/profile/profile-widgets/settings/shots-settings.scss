@@ -1,0 +1,464 @@
+@use "../../../../scss/globals.scss";
+
+.shots-editor {
+  position: relative;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: globals.$dark-background-color;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  touch-action: none;
+  user-select: none;
+
+  &__tile {
+    position: absolute;
+    padding: 2px;
+    cursor: grab;
+    transition: opacity 0.15s;
+
+    &:hover .shots-editor__remove {
+      opacity: 1;
+    }
+
+    &--on {
+      z-index: 3;
+      cursor: move;
+    }
+
+    &--on .shots-editor__image {
+      box-shadow: 0 0 0 2px globals.$muted-color;
+    }
+
+    &--dim {
+      opacity: 0.45;
+    }
+
+    &--drag {
+      opacity: 0.6;
+      cursor: grabbing;
+    }
+  }
+
+  &__image {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #1a1a1a;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+  }
+
+  &__number {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    z-index: 2;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: rgba(13, 13, 13, 0.75);
+    font-size: 10px;
+    line-height: 16px;
+    font-weight: 600;
+    text-align: center;
+    color: globals.$muted-color;
+  }
+
+  &__remove {
+    position: absolute;
+    right: 7px;
+    top: 7px;
+    z-index: 2;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 4px;
+    background: rgba(13, 13, 13, 0.75);
+    color: globals.$body-color;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+}
+
+.shots-crop {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: globals.$dark-background-color;
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    b {
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: #a6a8b2;
+    }
+  }
+
+  &__zoom {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: globals.$subtle-color;
+
+    input {
+      flex: 1;
+      accent-color: globals.$muted-color;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  &__button {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: none;
+    color: globals.$muted-color;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    &--primary {
+      border-color: globals.$muted-color;
+      background: globals.$muted-color;
+      color: globals.$dark-background-color;
+
+      &:hover {
+        background: #fff;
+      }
+    }
+  }
+}
+
+.shots-fx {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+
+  &__option {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    background: #141414;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s;
+
+    &:hover {
+      border-color: rgba(240, 241, 247, 0.35);
+    }
+
+    &--on,
+    &--on:hover {
+      border-color: globals.$muted-color;
+      box-shadow: inset 0 0 0 1px globals.$muted-color;
+    }
+  }
+
+  &__preview {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #26262a;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 0 2px 2px;
+
+    b {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: 11px;
+      line-height: 15px;
+      color: globals.$subtle-color;
+    }
+  }
+}
+
+.shots-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -8px;
+
+  &__head {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: globals.$muted-color;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.2s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+  }
+
+  &__icon {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 6px;
+    object-fit: cover;
+    object-position: 50% 18%;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  &__title {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 62%;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+
+    b {
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    span {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__line {
+    flex: 1;
+    min-width: 12px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  &__count {
+    font-size: globals.$hint-font-size;
+    color: globals.$subtle-color;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__chevron {
+    color: globals.$subtle-color;
+    transition: transform 0.2s ease;
+  }
+
+  &__head--open &__chevron {
+    transform: rotate(180deg);
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 4px 8px 10px;
+  }
+
+  &__option {
+    position: relative;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+
+    &:hover .shots-groups__thumb {
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
+    }
+
+    &--on .shots-groups__thumb,
+    &--on:hover .shots-groups__thumb {
+      box-shadow: 0 0 0 2px globals.$muted-color;
+    }
+
+    &--on .shots-groups__check {
+      border-color: globals.$muted-color;
+      background: globals.$muted-color;
+    }
+
+    &--disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  }
+
+  &__thumb {
+    display: block;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #1a1a1a;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+    transition: box-shadow 0.15s;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__check {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(13, 13, 13, 0.7);
+    font-size: 11px;
+    font-weight: 700;
+    color: globals.$dark-background-color;
+  }
+}
+
+.setting-glyph[class*="setting-glyph--shots-"] {
+  background: none;
+
+  &::before,
+  &::after {
+    border-radius: 2px;
+  }
+
+  &::before {
+    background: currentColor;
+  }
+
+  &::after {
+    background: rgba(255, 255, 255, 0.4);
+  }
+}
+
+.setting-glyph--shots-h-start::before {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 19px;
+}
+
+.setting-glyph--shots-h-end::before {
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 19px;
+}
+
+.setting-glyph--shots-h-start::after,
+.setting-glyph--shots-h-end::after {
+  top: 0;
+  width: 11px;
+  height: 10px;
+  box-shadow: 0 12px 0 rgba(255, 255, 255, 0.4);
+}
+
+.setting-glyph--shots-h-start::after {
+  right: 0;
+}
+
+.setting-glyph--shots-h-end::after {
+  left: 0;
+}
+
+.setting-glyph--shots-v-start::before {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 13px;
+}
+
+.setting-glyph--shots-v-end::before {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 13px;
+}
+
+.setting-glyph--shots-v-start::after,
+.setting-glyph--shots-v-end::after {
+  left: 0;
+  width: 15px;
+  height: 7px;
+  box-shadow: 17px 0 0 rgba(255, 255, 255, 0.4);
+}
+
+.setting-glyph--shots-v-start::after {
+  bottom: 0;
+}
+
+.setting-glyph--shots-v-end::after {
+  top: 0;
+}

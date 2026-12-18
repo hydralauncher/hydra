@@ -1,0 +1,240 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+@keyframes widget-pop {
+  from {
+    transform: scale(0.96);
+    opacity: 0.4;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.widget-canvas {
+  --pw-highlight: #{$default-highlight};
+  position: relative;
+  width: 100%;
+
+  &__grid {
+    position: relative;
+    display: grid;
+    width: 100%;
+    padding-bottom: 8px;
+    isolation: isolate;
+  }
+
+  &--editing &__grid {
+    padding-bottom: 120px;
+  }
+
+  &--tray &__grid {
+    padding-bottom: 720px;
+  }
+
+  &__error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 2);
+    padding: calc(globals.$spacing-unit * 6) 0;
+    text-align: center;
+    color: globals.$body-color;
+  }
+
+  &__dots {
+    position: fixed;
+    top: var(--pw-area-top, 0);
+    left: var(--pw-area-left, 0);
+    right: var(--pw-area-right, 0);
+    bottom: 0;
+    z-index: 0;
+    width: calc(100vw - var(--pw-area-left, 0px) - var(--pw-area-right, 0px));
+    height: calc(100vh - var(--pw-area-top, 0px));
+    pointer-events: none;
+  }
+
+  &__marquee {
+    position: absolute;
+    z-index: 6;
+    border: 1px solid rgba(240, 241, 247, 0.7);
+    background: rgba(240, 241, 247, 0.07);
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  &__cell {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    border: 1px dashed rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: none;
+    color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font:
+      500 13px "Noto Sans",
+      sans-serif;
+    cursor: pointer;
+    box-shadow:
+      inset 0 0 0 0 transparent,
+      inset 0 0 0 0 transparent;
+    transition:
+      border-color 0.2s ease,
+      background 0.3s $slab-ease,
+      box-shadow 0.3s $slab-ease,
+      color 0.2s ease;
+
+    > * {
+      transition: transform 0.3s $slab-ease;
+    }
+
+    svg {
+      fill: currentColor;
+    }
+
+    &:hover,
+    &--target {
+      border-style: solid;
+      background: #080809;
+      color: globals.$muted-color;
+      box-shadow:
+        inset 0 8px 0 0 rgba(240, 241, 247, 0.26),
+        inset 0 26px 24px -14px rgba(0, 0, 0, 0.95);
+
+      > * {
+        transform: translateY(4px);
+      }
+    }
+
+    &:hover {
+      border-color: rgba(240, 241, 247, 0.5);
+    }
+
+    &--target {
+      border-color: globals.$muted-color;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &,
+      > * {
+        transition: none;
+      }
+    }
+  }
+
+  &__footprint {
+    position: relative;
+    z-index: 1;
+    border-radius: 8px;
+    border: 2px solid rgba(240, 241, 247, 0.55);
+    background: rgba(240, 241, 247, 0.05);
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font:
+      500 13px "Noto Sans",
+      sans-serif;
+    color: globals.$muted-color;
+    transition: none;
+
+    &--move {
+      align-items: flex-end;
+      justify-content: flex-start;
+      padding: 10px;
+    }
+
+    &--bad {
+      border-color: $overlap-red;
+      background: rgba(229, 72, 77, 0.12);
+      color: #ff8589;
+    }
+  }
+
+  &__dust {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      rgba(220, 218, 212, 0.55) 0%,
+      rgba(196, 194, 188, 0.2) 45%,
+      transparent 70%
+    );
+    filter: blur(1px);
+  }
+
+  &__chip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1300;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 12px 0 6px;
+    border-radius: 8px;
+    background: globals.$muted-color;
+    color: #0d0d0d;
+    font:
+      600 13px "Noto Sans",
+      sans-serif;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    white-space: nowrap;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__chip-mini {
+    position: relative;
+    display: block;
+    width: 48px;
+    aspect-ratio: 16 / 10;
+    flex: none;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #141414;
+  }
+
+  &--dragging,
+  &--dragging * {
+    cursor: grabbing !important;
+    user-select: none !important;
+  }
+
+  &--resizing,
+  &--resizing * {
+    cursor: nwse-resize !important;
+    user-select: none !important;
+  }
+}
+
+.pw-dots-host > :not(.widget-canvas__dots) {
+  position: relative;
+  z-index: 1;
+}
+
+.widget-canvas--narrow:not(.widget-canvas--editing) .widget-canvas__grid {
+  padding-bottom: 104px;
+}
+
+.widget-canvas--narrow .widget-frame__grip,
+.widget-canvas--narrow .widget-frame__resize {
+  display: none;
+}
+
+.widget-canvas--narrow .widget-frame--editing {
+  cursor: pointer;
+  touch-action: auto;
+}

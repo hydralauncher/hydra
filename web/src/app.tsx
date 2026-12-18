@@ -315,6 +315,10 @@ export function App() {
     dispatch(closeToast());
   }, [dispatch]);
 
+  const handleToastAction = useCallback(() => {
+    if (toast.action?.kind === "reload") window.location.reload();
+  }, [toast.action]);
+
   return (
     <>
       <AppHeader
@@ -327,6 +331,8 @@ export function App() {
         title={toast.title}
         message={toast.message}
         type={toast.type}
+        action={toast.action}
+        onAction={handleToastAction}
         onClose={handleToastClose}
         duration={toast.duration}
       />

@@ -1,0 +1,101 @@
+@use "../../../../scss/globals.scss";
+
+.level {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+
+  &__fill {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #050505;
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  &__number {
+    font-size: 40px;
+    line-height: 44px;
+    font-weight: 700;
+    color: globals.$muted-color;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__bar {
+    display: block;
+    width: 100%;
+    height: 4px;
+    shape-rendering: crispEdges;
+  }
+
+  &__track {
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.22);
+
+    i {
+      display: block;
+      height: 100%;
+      border-radius: 2px;
+      background: #fff;
+    }
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    color: globals.$subtle-color;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--gradient &__number,
+  &--gradient &__foot {
+    color: #fff;
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.35);
+  }
+
+  &--gradient .widget-text__label {
+    color: rgba(255, 255, 255, 0.85);
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.35);
+  }
+
+  &--color &__number,
+  &--color &__foot {
+    color: #fff;
+  }
+
+  &--color .widget-text__label {
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  &--ink &__number,
+  &--ink &__foot {
+    color: #0d0d0d;
+  }
+
+  &--ink .widget-text__label {
+    color: rgba(13, 13, 13, 0.75);
+  }
+
+  &--ink &__track {
+    background: rgba(0, 0, 0, 0.18);
+
+    i {
+      background: #0d0d0d;
+    }
+  }
+}

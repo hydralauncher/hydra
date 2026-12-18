@@ -1,0 +1,27 @@
+@use "../../../../scss/globals.scss";
+
+@mixin ach-tier-chip {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  font-style: normal;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  color: #b6b8c0;
+
+  &--2 {
+    background: rgba(255, 255, 255, 0.12);
+    color: globals.$muted-color;
+  }
+
+  &--3 {
+    background: color-mix(in srgb, var(--pw-highlight) 30%, #141414);
+    color: color-mix(in srgb, var(--pw-highlight) 45%, #ffffff);
+  }
+
+  &--4 {
+    background: var(--pw-highlight);
+  }
+}

@@ -1,0 +1,37 @@
+.setting-glyph--fav-art {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.4),
+    rgba(255, 255, 255, 0.08)
+  );
+
+  &::after {
+    left: 4px;
+    bottom: 4px;
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+}
+
+.setting-glyph--fav-card {
+  &::before {
+    left: 4px;
+    top: 4px;
+    width: 9px;
+    height: 14px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  &::after {
+    left: 16px;
+    top: 6px;
+    width: 11px;
+    height: 3px;
+    border-radius: 2px;
+    background: currentColor;
+    box-shadow: 0 5px 0 rgba(255, 255, 255, 0.4);
+  }
+}

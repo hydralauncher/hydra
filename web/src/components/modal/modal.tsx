@@ -20,6 +20,7 @@ export interface ModalProps {
   children: React.ReactNode;
   clickOutsideToClose?: boolean;
   className?: string;
+  backdropClassName?: string;
 }
 
 export function Modal({
@@ -34,6 +35,7 @@ export function Modal({
   children,
   clickOutsideToClose = true,
   className,
+  backdropClassName,
 }: ModalProps) {
   const [isClosing, setIsClosing] = useState(false);
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
@@ -127,7 +129,7 @@ export function Modal({
   if (!visible) return null;
 
   return createPortal(
-    <Backdrop isClosing={isClosing}>
+    <Backdrop isClosing={isClosing} className={backdropClassName}>
       <div
         className={cn(
           "modal",

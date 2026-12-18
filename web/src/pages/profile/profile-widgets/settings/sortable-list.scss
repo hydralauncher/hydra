@@ -1,0 +1,128 @@
+@use "../../../../scss/globals.scss";
+
+.sortable-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 6px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background: #141414;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    will-change: transform;
+
+    &:hover {
+      background: #181818;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    &:hover .sortable-list__grip {
+      color: globals.$body-color;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$muted-color;
+      outline-offset: 2px;
+    }
+
+    &--off {
+      opacity: 0.55;
+    }
+
+    &--locked {
+      cursor: default;
+    }
+
+    &--hidden {
+      cursor: default;
+      background: none;
+      border-style: dashed;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.03);
+        border-color: globals.$border-color;
+      }
+
+      .sortable-list__grip,
+      .sortable-list__number {
+        visibility: hidden;
+      }
+    }
+
+    &--moving {
+      z-index: 1;
+      background: #141414;
+    }
+
+    &--lift {
+      z-index: 5;
+      cursor: grabbing;
+      background: #1e1e1e;
+      border-color: rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 14px 32px rgba(0, 0, 0, 0.55),
+        0 2px 6px rgba(0, 0, 0, 0.4);
+      transition:
+        box-shadow 0.2s ease,
+        background 0.2s ease;
+
+      .sortable-list__grip {
+        color: globals.$muted-color;
+      }
+    }
+  }
+
+  &__grip {
+    flex: none;
+    color: globals.$faint-color;
+    touch-action: none;
+  }
+
+  &__number {
+    width: 18px;
+    flex: none;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: globals.$subtle-color;
+  }
+
+  &__eye {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: globals.$soft-color;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$muted-color;
+      outline-offset: 2px;
+    }
+  }
+
+  &__row--full &__eye {
+    opacity: 0.35;
+  }
+}

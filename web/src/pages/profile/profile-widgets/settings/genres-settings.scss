@@ -1,0 +1,44 @@
+.setting-glyph--gn-strip::after {
+  left: 4px;
+  right: 4px;
+  bottom: 5px;
+  height: 5px;
+  background: linear-gradient(
+    90deg,
+    currentColor 0 34%,
+    transparent 34% 38%,
+    currentColor 38% 60%,
+    transparent 60% 64%,
+    currentColor 64% 80%,
+    transparent 80% 84%,
+    currentColor 84%
+  );
+  opacity: 0.9;
+}
+
+.setting-glyph--gn-radial::after {
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: conic-gradient(
+    currentColor 0 40%,
+    rgba(255, 255, 255, 0.35) 40% 70%,
+    currentColor 70% 85%,
+    rgba(255, 255, 255, 0.2) 85%
+  );
+  mask: radial-gradient(circle, transparent 4.5px, #000 5px);
+}
+
+.setting-glyph--gn-bars::after {
+  left: 5px;
+  top: 5px;
+  width: 22px;
+  height: 12px;
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 100% 3px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 4.5px / 70% 3px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 9px / 40% 3px no-repeat;
+}

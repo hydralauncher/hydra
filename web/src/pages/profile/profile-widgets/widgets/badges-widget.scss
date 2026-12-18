@@ -1,0 +1,126 @@
+@use "../../../../scss/globals.scss";
+
+.badges {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__list {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__item {
+    position: relative;
+    cursor: default;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    min-width: 0;
+
+    img {
+      width: var(--badge);
+      height: var(--badge);
+      object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+    }
+
+    span {
+      max-width: 100%;
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 500;
+      color: globals.$muted-color;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__pile-box {
+    position: relative;
+    display: block;
+    width: var(--badge);
+    height: var(--badge);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+    img {
+      position: absolute;
+      object-fit: contain;
+      transform: rotate(var(--turn));
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+
+      &:hover {
+        z-index: 20 !important;
+        transform: rotate(0deg) scale(1.25);
+      }
+    }
+  }
+
+  &--grid &__list {
+    display: grid;
+    align-items: start;
+    align-content: start;
+    gap: 8px;
+  }
+
+  &--grid &__item {
+    flex: initial;
+    padding: 12px 4px 4px;
+    border-radius: 8px;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+  }
+
+  &--one &__head {
+    display: none;
+  }
+
+  &__one {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: default;
+
+    img {
+      width: var(--badge);
+      height: var(--badge);
+      object-fit: contain;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5));
+    }
+
+    b {
+      max-width: 100%;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 500;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+}

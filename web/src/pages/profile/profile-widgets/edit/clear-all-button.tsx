@@ -1,0 +1,59 @@
+import { useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { TrashIcon } from "@primer/octicons-react";
+import { Button } from "@renderer/components";
+import { useDismiss } from "./use-dismiss";
+
+interface ClearAllButtonProps {
+  count: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}
+
+export function ClearAllButton({
+  count,
+  open,
+  onOpenChange,
+  onConfirm,
+}: Readonly<ClearAllButtonProps>) {
+  const { t } = useTranslation("user_profile");
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+  useDismiss(open && count > 0, ref, close);
+
+  return (
+    <div className="edit-bar__anchor" ref={ref}>
+      <Button
+        theme="outline"
+        className="edit-bar__ghost"
+        aria-disabled={count === 0}
+        aria-expanded={open}
+        aria-label={t("widgets_clear_all")}
+        onClick={() => count > 0 && onOpenChange(!open)}
+      >
+        <TrashIcon size={16} />
+        {t("widgets_clear_all")}
+      </Button>
+      {open && count > 0 && (
+        <div className="clear-confirm" role="alertdialog">
+          <b>{t("widgets_clear_title", { count })}</b>
+          <p>{t("widgets_clear_body")}</p>
+          <div className="clear-confirm__actions">
+            <Button theme="outline" size="small" onClick={close}>
+              {t("widgets_cancel")}
+            </Button>
+            <Button
+              theme="outline"
+              size="small"
+              className="tray-panel__danger"
+              onClick={onConfirm}
+            >
+              {t("widgets_clear_confirm")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

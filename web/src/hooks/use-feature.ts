@@ -23,7 +23,18 @@ export enum Feature {
   LeaderboardBadges = "LEADERBOARD_BADGES",
   Recompilations = "RECOMPILATIONS",
   RecompilationCloudSaves = "RECOMPILATION_CLOUD_SAVES",
+  ProfileLayout = "PROFILE_LAYOUT",
 }
+
+const DEV_FORCED_FEATURES_KEY = "dev-forced-features";
+
+export const readDevForcedFeatures = (): string[] => {
+  if (!import.meta.env.DEV) return [];
+  return (localStorage.getItem(DEV_FORCED_FEATURES_KEY) ?? "")
+    .split(",")
+    .map((feature) => feature.trim())
+    .filter(Boolean);
+};
 
 export const readCachedFeatures = (): string[] => {
   try {
@@ -54,7 +65,10 @@ export function useFeature() {
 
   const isFeatureEnabled = useCallback(
     (feature: Feature) => {
-      return (features ?? readCachedFeatures()).includes(feature);
+      return (
+        (features ?? readCachedFeatures()).includes(feature) ||
+        readDevForcedFeatures().includes(feature)
+      );
     },
     [features]
   );

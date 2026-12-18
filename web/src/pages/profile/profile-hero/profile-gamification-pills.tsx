@@ -10,6 +10,7 @@ import {
   STREAK_HOT_DAYS,
   StreakFire,
   XpBar,
+  getAccentFirePalette,
   getFirePalette,
   useAnimatedNumber,
   useHoverHalo,
@@ -19,12 +20,21 @@ import { useAppSelector, useFormat } from "@renderer/hooks";
 import { buildProfilePath, KEEP_SCROLL_STATE } from "@shared";
 import type { LevelProgress, LoginStreak } from "@types";
 import { useProfileGamification } from "../use-profile-gamification";
+import { useTip } from "../profile-widgets/tooltip/use-tip";
 import "./profile-gamification-pills.scss";
 
 const LEVEL_PILL_HALO_ALPHA = 0.07;
 
+interface ProfileGamificationPillsProps {
+  showCoins?: boolean;
+  accent?: string | null;
+}
+
 /** The profile hero pills, fed by the viewed profile. */
-export function ProfileGamificationPills() {
+export function ProfileGamificationPills({
+  showCoins = true,
+  accent = null,
+}: Readonly<ProfileGamificationPillsProps>) {
   const { level, loginStreak, coins, isMe } = useProfileGamification();
   const { userProfile } = useContext(userProfileContext);
   const { userId: routeUserId } = useParams();
@@ -40,13 +50,14 @@ export function ProfileGamificationPills() {
     <GamificationPills
       level={level}
       loginStreak={loginStreak}
-      coins={coins}
+      coins={showCoins ? coins : null}
       levelTo={
         isMe && profileUserId
           ? buildProfilePath(profileUserId, "missions")
           : undefined
       }
       coinsTo={isShopEnabled ? "/shop" : undefined}
+      accent={accent}
     />
   );
 }
@@ -58,6 +69,7 @@ interface GamificationPillsProps {
   /** The level pill links here (the Missions tab, a tab switch in place). */
   levelTo?: To;
   coinsTo?: To;
+  accent?: string | null;
 }
 
 /** Level, streak and coins pills. Pills without data are left out. */
@@ -67,9 +79,11 @@ export function GamificationPills({
   coins = null,
   levelTo,
   coinsTo,
+  accent = null,
 }: Readonly<GamificationPillsProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
+  const tip = useTip();
   // The host is a link or a plain box depending on levelTo.
   const halo = useHoverHalo<HTMLElement>(LEVEL_PILL_HALO_ALPHA);
   const shownCoins = useAnimatedNumber(coins ?? 0);
@@ -93,11 +107,26 @@ export function GamificationPills({
 
   const levelContent = (
     <>
-      <strong>{t("level_number", { level: level.level })}</strong>
+      <strong
+        {...tip(
+          level.xpToNextLevel === null
+            ? null
+            : {
+                kind: "text",
+                text: t("level_xp_remaining", {
+                  xp: formatNumber(Math.max(0, level.xpToNextLevel - level.xp)),
+                  level: level.level + 1,
+                }),
+              }
+        )}
+      >
+        {t("level_number", { level: level.level })}
+      </strong>
       <XpBar
         xp={level.xp}
         xpToNextLevel={level.xpToNextLevel}
         trail={halo.intensity}
+        color={accent}
         className="profile-gamification-pills__bar"
       />
       <span>
@@ -153,7 +182,10 @@ export function GamificationPills({
           )}
           style={
             {
-              "--streak-fire-background": getFirePalette(streakDays).background,
+              "--streak-fire-background": (accent
+                ? getAccentFirePalette(accent)
+                : getFirePalette(streakDays)
+              ).background,
             } as React.CSSProperties
           }
           title={t("streak_tooltip", {
@@ -161,8 +193,10 @@ export function GamificationPills({
             record: loginStreak.record,
           })}
         >
-          {streakDays >= STREAK_EMBERS_DAYS && <StreakFire days={streakDays} />}
-          <FlameIcon days={streakDays} />
+          {streakDays >= STREAK_EMBERS_DAYS && (
+            <StreakFire days={streakDays} accent={accent} />
+          )}
+          <FlameIcon days={streakDays} tint={accent ?? undefined} />
           <strong>{t("streak_days", { count: streakDays })}</strong>
         </div>
       )}

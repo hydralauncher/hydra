@@ -1,0 +1,85 @@
+@use "../../../../scss/globals.scss";
+
+.review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+
+  &__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    &--on {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .game-picker__check {
+      margin-top: 2px;
+    }
+  }
+
+  &__icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 6px;
+    object-fit: cover;
+    object-position: 50% 22%;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__snippet {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: #b6b8c0;
+  }
+
+  &__meta {
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    color: globals.$subtle-color;
+  }
+}

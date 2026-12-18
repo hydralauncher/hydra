@@ -1,0 +1,451 @@
+@use "../../../../scss/globals.scss";
+
+@property --plat-rays {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+$plat-glow: color-mix(in srgb, var(--pw-highlight) 38%, #141414);
+$plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
+
+@function plat-tone($toward, $amount) {
+  @return color-mix(in srgb, var(--pw-highlight) (100% - $amount), $toward);
+}
+
+.plat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__shelves {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__shelf {
+    position: relative;
+    flex: none;
+    height: var(--row);
+    display: flex;
+    align-items: flex-end;
+    padding: 0 16px 12px 14px;
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 8px;
+      height: 7px;
+      background: linear-gradient(180deg, #2c2c31 0, #36363c 100%);
+      clip-path: polygon(1.5% 0, 98.5% 0, 100% 100%, 0 100%);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      height: 8px;
+      border-radius: 0 0 2px 2px;
+      background: linear-gradient(180deg, #232327 0, #18181b 70%, #111113 100%);
+      box-shadow:
+        0 8px 14px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+  }
+
+  &__slot {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    margin-left: 4px;
+    transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: -5px;
+      top: 3px;
+      bottom: 0;
+      width: 5px;
+      border-radius: 2px 0 0 0;
+      background: linear-gradient(90deg, #060607 0, #1d1d20 45%, #34343a 100%);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: -5px;
+      top: 0;
+      width: 5px;
+      height: 3px;
+      background: linear-gradient(90deg, #2a2a2e, #4a4a50);
+      clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    }
+
+    &:not(:has(.plat__item--more)):hover {
+      z-index: 3;
+      transform: translateY(5px) scale(1.1);
+    }
+  }
+
+  &__item {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 1px 4px 4px 1px;
+    background: #1c1c1e;
+    box-shadow:
+      0 1px 0 rgba(0, 0, 0, 0.6),
+      0 3px 4px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      inset -2px 0 0 rgba(0, 0, 0, 0.28);
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    &:not(.plat__item--more)::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      padding: 2px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(
+        0deg,
+        var(--pw-highlight) 0%,
+        transparent 100%
+      );
+      mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+    }
+
+    &:not(.plat__item--more)::after {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      pointer-events: none;
+      background: linear-gradient(
+        115deg,
+        transparent 42%,
+        rgba(255, 255, 255, 0.38) 50%,
+        transparent 58%
+      );
+      transform: translateX(-70%);
+      animation: plat-shine 5.5s ease-in-out infinite;
+    }
+
+    &--more {
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.04);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$body-color;
+    }
+  }
+
+  @for $index from 2 through 5 {
+    &__shelf &__slot:nth-child(#{$index}) &__item::after {
+      animation-delay: ($index - 1) * 0.35s;
+    }
+  }
+}
+
+.plat-mark {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px 0 5px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: linear-gradient(
+    118deg,
+    plat-tone(#fff, 12%) 0.6%,
+    plat-tone(#000, 12%) 11.31%,
+    plat-tone(#fff, 14%) 16.44%,
+    plat-tone(#fff, 6%) 29.24%,
+    plat-tone(#000, 30%) 34.32%,
+    plat-tone(#000, 32%) 40.3%,
+    plat-tone(#fff, 20%) 45.31%,
+    plat-tone(#fff, 12%) 50.2%,
+    plat-tone(#000, 42%) 55.81%,
+    plat-tone(#000, 72%) 82.04%,
+    plat-tone(#000, 50%) 85.71%,
+    plat-tone(#000, 56%) 87.27%,
+    plat-tone(#000, 80%) 93.47%,
+    plat-tone(#000, 85%) 96.6%
+  );
+  color: var(--plat-ink);
+  font-size: 11px;
+  line-height: 20px;
+  font-weight: 800;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      189.6deg,
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(255, 255, 255, 0.48) 50%,
+      rgba(255, 255, 255, 0) 82%
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    opacity: 0.7;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    background: linear-gradient(
+      195deg,
+      transparent 40%,
+      globals.$metal-shine-warm 46%,
+      rgba(255, 255, 255, 0.7) 50%,
+      globals.$metal-shine-warm 54%,
+      transparent 60%
+    );
+    background-size: 100% 300%;
+    background-repeat: no-repeat;
+    animation: plat-metal-shine 3.6s ease-in-out infinite;
+  }
+
+  > * {
+    position: relative;
+    z-index: 2;
+  }
+
+  svg {
+    flex: none;
+    fill: currentColor;
+  }
+}
+
+.plat-one {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  perspective: 700px;
+  border-radius: inherit;
+  background:
+    radial-gradient(70% 90% at 50% 55%, $plat-glow, transparent 72%), #141414;
+
+  &__rays {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 240%;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    pointer-events: none;
+    opacity: 0.18;
+    background: repeating-conic-gradient(
+      from var(--plat-rays),
+      var(--pw-highlight) 0deg 5deg,
+      transparent 5deg 20deg
+    );
+    mask: radial-gradient(
+      closest-side,
+      #000 6%,
+      rgba(0, 0, 0, 0.45) 22%,
+      rgba(0, 0, 0, 0.12) 38%,
+      transparent 55%
+    );
+    animation: plat-rays 140s linear infinite;
+  }
+
+  &__card {
+    position: relative;
+    width: calc(100% - 44px);
+    height: calc(100% - 50px);
+    margin-top: -6px;
+    overflow: hidden;
+    border-radius: 6px;
+    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+    transition:
+      transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.35s;
+    box-shadow:
+      0 1px 0 $plat-depth,
+      0 2px 0 $plat-depth,
+      0 3px 0 $plat-depth,
+      0 4px 0 $plat-depth,
+      0 5px 0 $plat-depth,
+      0 6px 0 #0b0b0c,
+      0 18px 30px rgba(0, 0, 0, 0.65),
+      0 0 22px $plat-glow;
+    animation: plat-float 6s ease-in-out infinite;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      padding: 3px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(
+        0deg,
+        var(--pw-highlight) 0%,
+        transparent 100%
+      );
+      mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.28;
+      mix-blend-mode: screen;
+      background: linear-gradient(0deg, var(--pw-highlight) 0, transparent 55%);
+    }
+  }
+
+  &:hover &__card {
+    animation: none;
+    transition-duration: 0.12s;
+  }
+
+  &__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1.08)
+      translate(
+        calc((50% - var(--mx, 50%)) * 0.08),
+        calc((50% - var(--my, 50%)) * 0.08)
+      );
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  &__shine {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.5;
+    mix-blend-mode: overlay;
+    background: radial-gradient(
+      circle at var(--mx, 30%) var(--my, 20%),
+      rgba(255, 255, 255, 0.35),
+      transparent 50%
+    );
+    transition: opacity 0.25s;
+  }
+
+  &:hover &__shine {
+    opacity: 1;
+  }
+
+  &__mark {
+    left: 8px;
+    bottom: 8px;
+  }
+}
+
+.widget-frame:has(.plat-one) {
+  padding: 0;
+}
+
+@keyframes plat-shine {
+  0%,
+  62% {
+    transform: translateX(-70%);
+  }
+
+  82%,
+  100% {
+    transform: translateX(70%);
+  }
+}
+
+@keyframes plat-metal-shine {
+  0% {
+    background-position: 0 160%;
+  }
+
+  55%,
+  100% {
+    background-position: 0 -70%;
+  }
+}
+
+@keyframes plat-rays {
+  to {
+    --plat-rays: 360deg;
+  }
+}
+
+@keyframes plat-float {
+  0%,
+  100% {
+    transform: rotateX(2deg) rotateY(-4deg);
+  }
+
+  50% {
+    transform: rotateX(-2deg) rotateY(4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plat__item::after {
+    animation: none !important;
+    opacity: 0;
+  }
+
+  .plat-one__card,
+  .plat-one__rays {
+    animation: none;
+  }
+
+  .plat-mark::after {
+    animation: none;
+    background-position: 0 50%;
+    opacity: 0.25;
+  }
+}

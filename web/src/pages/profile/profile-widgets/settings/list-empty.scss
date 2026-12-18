@@ -1,0 +1,40 @@
+@use "../../../../scss/globals.scss";
+
+.list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  text-align: center;
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: globals.$body-color;
+  }
+
+  &__title {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 700;
+    color: globals.$muted-color;
+    overflow-wrap: anywhere;
+  }
+
+  &__text {
+    max-width: 280px;
+    margin: 0 0 6px;
+    font-size: 13px;
+    line-height: 18px;
+    color: globals.$subtle-color;
+  }
+}

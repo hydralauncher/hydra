@@ -23,7 +23,8 @@ export class HydraApiError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
-    readonly code: string | null
+    readonly code: string | null,
+    readonly data: unknown = null
   ) {
     super(message);
     this.name = "HydraApiError";
@@ -64,7 +65,8 @@ const toError = (error: unknown): Error => {
       return new HydraApiError(
         message,
         error.response?.status ?? null,
-        error.code ?? null
+        error.code ?? null,
+        error.response?.data
       );
     }
     if (!error.response) {

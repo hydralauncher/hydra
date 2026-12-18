@@ -21,10 +21,10 @@ interface FormValues {
   description: string;
 }
 
-export function ReportProfile() {
+export function useReportProfile() {
   const [showReportProfileModal, setShowReportProfileModal] = useState(false);
 
-  const { userProfile, isMe } = useContext(userProfileContext);
+  const { userProfile } = useContext(userProfileContext);
 
   const { t } = useTranslation("user_profile");
 
@@ -97,56 +97,65 @@ export function ReportProfile() {
     setShowReportProfileModal(true);
   };
 
+  const reportModal = (
+    <Modal
+      visible={showReportProfileModal}
+      onClose={() => setShowReportProfileModal(false)}
+      title={t("report_profile")}
+      clickOutsideToClose={false}
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="report-profile__form">
+        <Controller
+          control={control}
+          name="reason"
+          render={({ field }) => {
+            return (
+              <SelectField
+                label={t("report_reason_label")}
+                value={field.value}
+                onChange={field.onChange}
+                options={reportReasons.map((reason) => ({
+                  key: reason,
+                  value: reason,
+                  label: t(`report_reason_${reason}`),
+                }))}
+              />
+            );
+          }}
+        />
+
+        <TextField
+          {...register("description")}
+          label={t("report_description")}
+          placeholder={t("report_description_placeholder")}
+          error={errors.description?.message}
+        />
+
+        <Button type="submit" className="report-profile__submit">
+          {t("report")}
+        </Button>
+      </form>
+    </Modal>
+  );
+
+  return { openReport: handleReportClick, reportModal, isSubmitting };
+}
+
+export function ReportProfile() {
+  const { isMe } = useContext(userProfileContext);
+  const { t } = useTranslation("user_profile");
+  const { openReport, reportModal, isSubmitting } = useReportProfile();
+
   if (isMe) return null;
 
   return (
     <>
-      <Modal
-        visible={showReportProfileModal}
-        onClose={() => setShowReportProfileModal(false)}
-        title={t("report_profile")}
-        clickOutsideToClose={false}
-      >
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          className="report-profile__form"
-        >
-          <Controller
-            control={control}
-            name="reason"
-            render={({ field }) => {
-              return (
-                <SelectField
-                  label={t("report_reason_label")}
-                  value={field.value}
-                  onChange={field.onChange}
-                  options={reportReasons.map((reason) => ({
-                    key: reason,
-                    value: reason,
-                    label: t(`report_reason_${reason}`),
-                  }))}
-                />
-              );
-            }}
-          />
-
-          <TextField
-            {...register("description")}
-            label={t("report_description")}
-            placeholder={t("report_description_placeholder")}
-            error={errors.description?.message}
-          />
-
-          <Button type="submit" className="report-profile__submit">
-            {t("report")}
-          </Button>
-        </form>
-      </Modal>
+      {reportModal}
 
       <button
         type="button"
         className="report-profile__button"
-        onClick={handleReportClick}
+        onClick={openReport}
         disabled={isSubmitting}
       >
         <ReportIcon size={13} />

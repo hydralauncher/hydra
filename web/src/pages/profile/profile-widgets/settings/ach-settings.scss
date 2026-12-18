@@ -1,0 +1,294 @@
+@use "../../../../scss/globals.scss";
+
+.ach-showcase {
+  .sortable-list__row:hover &__remove,
+  .sortable-list__row:focus-within &__remove {
+    opacity: 1;
+  }
+
+  &__icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 4px;
+    object-fit: cover;
+    background: globals.$dark-background-color;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    b,
+    span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    b {
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__off {
+    font-size: 12px;
+    font-style: normal;
+    white-space: nowrap;
+    color: globals.$subtle-color;
+  }
+
+  &__remove {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 6px;
+    background: #141414;
+    color: globals.$body-color;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity 0.15s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+  }
+}
+
+.ach-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px -8px 0;
+
+  &__head {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: globals.$muted-color;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.2s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+  }
+
+  &__icon {
+    width: 44px;
+    height: 28px;
+    flex: none;
+    border-radius: 4px;
+    object-fit: cover;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  &__title {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 62%;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+
+    b {
+      overflow: hidden;
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 600;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    span {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__line {
+    flex: 1;
+    min-width: 12px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  &__count {
+    font-size: globals.$hint-font-size;
+    font-variant-numeric: tabular-nums;
+    color: globals.$subtle-color;
+  }
+
+  &__chevron {
+    color: globals.$subtle-color;
+    transition: transform 0.2s ease;
+  }
+
+  &__head--open &__chevron {
+    transform: rotate(180deg);
+  }
+
+  &__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0 8px;
+  }
+
+  &__row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    &--on {
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    &--disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  }
+
+  &__achievement-icon {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 4px;
+    object-fit: cover;
+    background: globals.$dark-background-color;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    b,
+    span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    b {
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__rarity {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 18px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: globals.$body-color;
+    }
+  }
+
+  &__tier {
+    font-size: 12px;
+    font-style: normal;
+    color: globals.$subtle-color;
+
+    &--2 {
+      color: #b6b8c0;
+    }
+
+    &--3 {
+      color: globals.$body-color;
+    }
+
+    &--4 {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__check {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 600;
+    color: globals.$dark-background-color;
+  }
+
+  &__row--on &__check {
+    border-color: globals.$muted-color;
+    background: globals.$muted-color;
+  }
+
+  &__more {
+    align-self: flex-start;
+    height: 30px;
+    margin: 4px 8px 0;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: none;
+    color: globals.$muted-color;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

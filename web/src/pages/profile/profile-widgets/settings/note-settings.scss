@@ -1,0 +1,57 @@
+@use "../../../../scss/globals.scss";
+
+.note-field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  outline: 0;
+  background: globals.$dark-background-color;
+  color: globals.$muted-color;
+  font-family: inherit;
+  font-size: globals.$body-font-size;
+  line-height: 20px;
+
+  &:focus {
+    border-color: rgba(240, 241, 247, 0.5);
+  }
+
+  &--area {
+    min-height: 120px;
+    resize: vertical;
+  }
+}
+
+.note-papers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  &__swatch {
+    width: 36px;
+    height: 36px;
+    padding: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+
+    i {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+    }
+
+    &--on {
+      padding: 2px;
+      border: 2px solid globals.$muted-color;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$muted-color;
+      outline-offset: 2px;
+    }
+  }
+}

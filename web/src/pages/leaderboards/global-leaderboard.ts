@@ -72,10 +72,15 @@ export interface MyGameRanking {
   cutoff: (LeaderboardRankTarget & { user: null }) | null;
 }
 
+export interface PlayActivityGame {
+  title: string;
+  iconUrl: string | null;
+}
+
 export interface PlayActivityDay {
   date: string;
   seconds: number;
-  games: string[];
+  games: PlayActivityGame[];
 }
 
 export interface PlayActivity {
@@ -278,7 +283,7 @@ export const getPlayLevel = (seconds: number) => {
 export interface HeatmapCell {
   date: Date;
   seconds: number;
-  games: string[];
+  games: PlayActivityGame[];
   level: number;
   isFuture: boolean;
   isToday: boolean;
@@ -451,6 +456,17 @@ export const normalizeMyGames = (response: unknown): MyGameRanking[] => {
   });
 };
 
+const normalizePlayActivityGame = (game: unknown): PlayActivityGame[] => {
+  if (typeof game === "string") return [{ title: game, iconUrl: null }];
+  if (!isRecord(game) || typeof game.title !== "string") return [];
+  return [
+    {
+      title: game.title,
+      iconUrl: typeof game.iconUrl === "string" ? game.iconUrl : null,
+    },
+  ];
+};
+
 export const normalizePlayActivity = (
   response: unknown,
   weeks = PLAY_ACTIVITY_WEEKS
@@ -471,9 +487,7 @@ export const normalizePlayActivity = (
               date: day.date,
               seconds: toNonNegativeNumber(day.seconds),
               games: Array.isArray(day.games)
-                ? day.games.filter(
-                    (game): game is string => typeof game === "string"
-                  )
+                ? day.games.flatMap(normalizePlayActivityGame)
                 : [],
             },
           ]

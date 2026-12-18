@@ -1,0 +1,15 @@
+@use "../../../../scss/globals.scss";
+
+.review-stars {
+  display: flex;
+  flex: none;
+  gap: 2px;
+
+  &__star {
+    fill: rgba(255, 255, 255, 0.18);
+
+    &--on {
+      fill: globals.$muted-color;
+    }
+  }
+}

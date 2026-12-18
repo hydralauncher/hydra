@@ -1,0 +1,47 @@
+@use "../../../../scss/globals.scss";
+
+.plat-order {
+  &__cover {
+    width: 32px;
+    height: 44px;
+    flex: none;
+    border-radius: 4px;
+    object-fit: cover;
+    background: #1a1a1a;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    b,
+    span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    b {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: 13px;
+      line-height: 20px;
+      color: globals.$soft-color;
+    }
+  }
+}
+
+.sortable-list__row--hidden {
+  .plat-order__cover,
+  .plat-order__text {
+    opacity: 0.45;
+  }
+}

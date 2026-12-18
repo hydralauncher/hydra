@@ -26,3 +26,12 @@ export const getProfileImageMetadata = async (
     };
   }
 };
+
+export const getProfileImageSize = (imagePath: string) =>
+  new Promise<{ width: number; height: number } | null>((resolve) => {
+    const image = new Image();
+    image.onload = () =>
+      resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => resolve(null);
+    image.src = imagePath;
+  });

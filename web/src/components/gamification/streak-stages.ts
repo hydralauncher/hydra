@@ -1,3 +1,5 @@
+import { mixHex } from "./gamification-colors";
+
 // Streak stages (prototype v4.2.0): the flame and the pill fire step up as the streak grows.
 export const STREAK_STAGES = [
   { key: "none", minDays: 0 },
@@ -53,4 +55,13 @@ const FIRE_PALETTE_BY_STAGE: Record<
 
 export function getFirePalette(days: number) {
   return FIRE_PALETTE_BY_STAGE[STREAK_STAGES[getStreakStageIndex(days)].key];
+}
+
+export function getAccentFirePalette(accent: string) {
+  return {
+    background: mixHex(accent, "#161616", 0.74),
+    mid: accent,
+    hot: mixHex(accent, "#ffffff", 0.35),
+    core: mixHex(accent, "#ffffff", 0.7),
+  };
 }

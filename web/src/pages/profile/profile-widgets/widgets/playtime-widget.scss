@@ -1,0 +1,121 @@
+@use "../../../../scss/globals.scss";
+
+.playtime {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .widget-text__label {
+    margin-bottom: auto;
+  }
+}
+
+.playtime-dial {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+
+  &__glow {
+    position: absolute;
+    left: 50%;
+    top: 82%;
+    width: 80%;
+    aspect-ratio: 1;
+    z-index: -1;
+    transform: translate(-50%, -50%);
+    opacity: 0.22;
+    filter: blur(24px);
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--pw-highlight) 80%, #0d0d0d),
+      transparent
+    );
+  }
+
+  &__ticks {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    stroke: globals.$muted-color;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    mask-image: radial-gradient(75% 140% at 50% 0%, #000 60%, transparent 88%);
+
+    &--soft {
+      filter: blur(3px);
+      opacity: 0.9;
+      mask-image: radial-gradient(
+        75% 140% at 50% 0%,
+        transparent 56%,
+        #000 82%
+      );
+    }
+  }
+
+  &__label {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    z-index: 1;
+  }
+
+  &__center {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 8%;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    text-align: center;
+  }
+
+  &__hours {
+    font-size: 30px;
+    line-height: 36px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    color: #f6f6f8;
+    font-variant-numeric: tabular-nums;
+
+    i {
+      margin-left: 3px;
+      font-style: normal;
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &--wide &__center {
+    bottom: 14%;
+  }
+
+  &--wide &__hours {
+    font-size: 40px;
+    line-height: 46px;
+
+    i {
+      font-size: 20px;
+    }
+  }
+
+  &--big &__center {
+    bottom: 22%;
+  }
+
+  &--big &__hours {
+    font-size: 64px;
+    line-height: 70px;
+
+    i {
+      font-size: 28px;
+    }
+  }
+}

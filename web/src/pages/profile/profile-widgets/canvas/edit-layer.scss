@@ -1,0 +1,89 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+.edit-layer {
+  position: fixed;
+  top: var(--pw-area-top, 0);
+  left: var(--pw-area-left, 0);
+  right: var(--pw-area-right, 0);
+  bottom: 0;
+  z-index: $edit-layer-z-index;
+  pointer-events: none;
+
+  @include globals.phone {
+    bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom));
+  }
+
+  > * {
+    pointer-events: auto;
+  }
+
+  &__dock {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    max-width: calc(100% - 48px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+
+    &--sheet {
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      transform: none;
+      max-width: none;
+      align-items: stretch;
+    }
+  }
+
+  &__toast {
+    position: absolute;
+    left: 50%;
+    bottom: 84px;
+    transform: translateX(-50%);
+    z-index: 21;
+
+    &--top {
+      top: 16px;
+      bottom: auto;
+    }
+  }
+}
+
+.canvas-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  min-height: 40px;
+  border-radius: 10px;
+  background: globals.$muted-color;
+  color: globals.$dark-background-color;
+  font-size: globals.$hint-font-size;
+  font-weight: 500;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+
+  button {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: rgba(13, 13, 13, 0.1);
+    color: globals.$dark-background-color;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(13, 13, 13, 0.18);
+    }
+  }
+
+  &__spacer {
+    width: 8px;
+  }
+}
