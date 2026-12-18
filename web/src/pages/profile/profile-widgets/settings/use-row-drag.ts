@@ -5,7 +5,7 @@ import { createEdgeAutoscroll, findScroller } from "./edge-autoscroll";
 const START_DISTANCE = 4;
 const SETTLE_MS = 200;
 const LIFT_CLASS = "sortable-list__row--lift";
-const EASE = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
+export const ROW_EASE = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
 
 export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
   const latest = useRef(onDrop);
@@ -63,7 +63,7 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
         isLifted = true;
         row.classList.add(LIFT_CLASS);
         rows.forEach((item) => {
-          if (item !== row) item.style.transition = EASE;
+          if (item !== row) item.style.transition = ROW_EASE;
         });
         document.body.style.cursor = "grabbing";
       }
@@ -102,7 +102,7 @@ export function useRowDrag(onDrop: (fromKey: string, toKey: string) => void) {
       if (!isLifted) return;
       const fromKey = row.dataset.drag;
       const toKey = rows[to].dataset.drag;
-      row.style.transition = EASE;
+      row.style.transition = ROW_EASE;
       row.style.transform = `translateY(${(to - from) * step}px)`;
       window.setTimeout(() => {
         reset();
