@@ -135,11 +135,12 @@ export function loadPeelSource(url: string) {
   let source = sources.get(url);
   if (!source) {
     source = buildSource(url)
+      .catch(() => null)
       .then((built) => {
         if (built) ready.set(url, built);
+        else sources.delete(url);
         return built;
-      })
-      .catch(() => null);
+      });
     sources.set(url, source);
   }
   return source;
