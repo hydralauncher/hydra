@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PlusIcon } from "@primer/octicons-react";
-import { Avatar } from "@renderer/components";
 import { useToast, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
@@ -13,7 +12,11 @@ import { ProfileImageCropModal } from "../profile-image-crop-modal/profile-image
 import { CloudTag } from "../profile-widgets/settings/setting-controls";
 import { EditProfileBannerLock } from "./edit-profile-banner-lock";
 import { EditProfileGameTile } from "./edit-profile-game-tile";
-import { PHOTO_MIN_SIDE } from "./edit-profile-model";
+import {
+  PHOTO_MIN_SIDE,
+  PIXEL_AVATAR_SIZE,
+  buildPixelAvatarUrl,
+} from "./edit-profile-model";
 import { EditProfileTile } from "./edit-profile-tile";
 import { useRandomArtGames } from "./use-random-art-games";
 import "./edit-profile-media.scss";
@@ -46,7 +49,7 @@ export function EditProfileMedia({
   onBannerChange,
 }: Readonly<EditProfileMediaProps>) {
   const { t } = useTranslation("user_profile");
-  const { hasActiveSubscription } = useUserDetails();
+  const { hasActiveSubscription, userDetails } = useUserDetails();
   const { showErrorToast } = useToast();
   const { photoGames, bannerGames } = useRandomArtGames();
   const [tab, setTab] = useState<MediaKind>("avatar");
@@ -92,6 +95,20 @@ export function EditProfileMedia({
       }
     }
     await prepare(filePaths[0]);
+  };
+
+  const pixelUrl = userDetails?.id ? buildPixelAvatarUrl(userDetails.id) : null;
+
+  const pickPixel = async () => {
+    if (!pixelUrl) return;
+    try {
+      await prepare(
+        await bridge.pickRasterizedImage(pixelUrl, PIXEL_AVATAR_SIZE)
+      );
+    } catch (error) {
+      logger.error("Failed to load pixel avatar", error);
+      showErrorToast(t("image_process_failure"));
+    }
   };
 
   const pickGameArt = async (url: string) => {
@@ -149,15 +166,27 @@ export function EditProfileMedia({
                 <img src={shown} alt="" />
               </EditProfileTile>
             )}
-            <EditProfileTile
-              label={t("edit_profile_default")}
-              sub={t(`edit_profile_default_${tab}`)}
-              isOn={!shown}
-              isWide={!isAvatar}
-              onClick={() => apply(null)}
-            >
-              {isAvatar && <Avatar size={56} src={null} />}
-            </EditProfileTile>
+            {isAvatar ? (
+              pixelUrl && (
+                <EditProfileTile
+                  label={t("edit_profile_pixel")}
+                  sub={t("edit_profile_pixel_sub")}
+                  isOn={false}
+                  isWide={false}
+                  onClick={() => void pickPixel()}
+                >
+                  <img src={pixelUrl} alt="" />
+                </EditProfileTile>
+              )
+            ) : (
+              <EditProfileTile
+                label={t("edit_profile_default")}
+                sub={t("edit_profile_default_banner")}
+                isOn={!shown}
+                isWide
+                onClick={() => apply(null)}
+              />
+            )}
             {(isAvatar ? photoGames : bannerGames).map((game) => (
               <EditProfileGameTile
                 key={`${tab}-${game.shop}-${game.objectId}`}
