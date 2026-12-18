@@ -130,7 +130,7 @@
       pointer-events: none;
     }
 
-    > img:not(.fav__logo) {
+    > :is(img, video):not(.fav__logo) {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -140,7 +140,7 @@
     }
   }
 
-  &--tall &__art > img:not(.fav__logo) {
+  &--tall &__art > :is(img, video):not(.fav__logo) {
     object-position: center top;
   }
 

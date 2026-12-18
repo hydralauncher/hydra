@@ -37,6 +37,7 @@ interface SegmentOption<T extends string> {
   isDisabled?: boolean;
   title?: string;
   tag?: string;
+  onBlocked?: () => void;
 }
 
 interface SegmentedProps<T extends string> {
@@ -67,7 +68,8 @@ export function Segmented<T extends string>({
             "setting-segmented--disabled": option.isDisabled,
           })}
           onClick={() => {
-            if (!option.isDisabled) onChange(option.value);
+            if (option.isDisabled) option.onBlocked?.();
+            else onChange(option.value);
           }}
         >
           {option.glyph && (

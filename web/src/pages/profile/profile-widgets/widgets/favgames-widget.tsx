@@ -3,6 +3,7 @@ import { ClockIcon, TrophyIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { useFormat } from "@renderer/hooks";
 import type { UserGame } from "@types";
+import { ArtMedia } from "./art-media";
 import { GameLink } from "./game-link";
 import { gameCover, gameHero, gameLogo } from "./game-art";
 import { readFavgamesSettings } from "./favgames-settings-model";
@@ -52,7 +53,9 @@ export function FavgamesWidget({
   }
 
   const isTall = size.w < size.h;
-  const art = isTall ? gameCover(game) : gameHero(game);
+  const art = isTall
+    ? (config.cover ?? gameCover(game))
+    : (config.hero ?? gameHero(game));
   const logo = config.title === "logo" ? gameLogo(game) : null;
   const tag = <span className="fav__tag">{t("widget_favgames_name")}</span>;
   const stats = config.stats && <GameStats game={game} />;
@@ -65,7 +68,7 @@ export function FavgamesWidget({
         className={cn("fav fav--card", { "fav--tall": isTall })}
       >
         <div className="fav__art">
-          {art && <img src={art} alt="" loading="lazy" draggable={false} />}
+          {art && <ArtMedia src={art} />}
           {tag}
           {logo && <img className="fav__logo" src={logo} alt={game.title} />}
         </div>
@@ -83,7 +86,7 @@ export function FavgamesWidget({
       isEditing={isEditing}
       className={cn("fav fav--art", { "fav--tall": isTall })}
     >
-      {art && <img className="fav__bg" src={art} alt="" draggable={false} />}
+      {art && <ArtMedia className="fav__bg" src={art} />}
       <div className="fav__fade" />
       {tag}
       <div className="fav__text">
