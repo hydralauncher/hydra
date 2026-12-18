@@ -136,7 +136,7 @@ export function WidgetSettingsPanel({
             onPick={onResize}
           />
           {spec.sizes.length < 2 && (
-            <span className="widget-settings__hint">
+            <span className="widget-settings__one-size">
               {t("widget_one_size")}
             </span>
           )}

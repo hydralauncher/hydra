@@ -32,6 +32,9 @@ import { ROW_GAP, ROW_HEIGHT } from "./canvas-constants";
 import { CanvasCells } from "./canvas-cells";
 import { CanvasEditor } from "./canvas-editor";
 import { DotGrid } from "./dot-grid";
+import { EditLayer } from "./edit-layer";
+import { LayoutLoadError } from "./layout-load-error";
+import { CanvasToast } from "./canvas-toast";
 import { playDrop } from "./drop-motion";
 import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
@@ -175,7 +178,7 @@ export function WidgetCanvas({
   });
 
   useCanvasKeys({
-    enabled: canEdit,
+    enabled: canEdit && !narrow,
     selectedIds: selection.ids,
     onUndo: () => {
       hideToast();
@@ -230,7 +233,7 @@ export function WidgetCanvas({
 
   const shown = useMemo(
     () =>
-      layout.hasLoadFailed
+      !layout.isLoaded || layout.hasLoadFailed
         ? []
         : narrow
           ? deriveMobileLayout({
@@ -239,7 +242,7 @@ export function WidgetCanvas({
               widgets: [...widgets],
             })
           : widgets,
-    [layout.hasLoadFailed, narrow, widgets]
+    [layout.isLoaded, layout.hasLoadFailed, narrow, widgets]
   );
 
   const used = usedRows(placed);
@@ -277,6 +280,12 @@ export function WidgetCanvas({
     gap: ROW_GAP,
   } as CSSProperties;
 
+  const undoFromToast = () => {
+    hideToast();
+    layout.undo();
+    if (!editing) onEditingChange(true);
+  };
+
   const startMove = (event: ReactPointerEvent, widget: LayoutWidget) => {
     if (
       (event.target as HTMLElement).closest(
@@ -287,6 +296,14 @@ export function WidgetCanvas({
     }
     startDrag(event, { kind: "move", id: widget.id });
   };
+
+  if (layout.hasLoadFailed) {
+    return (
+      <div className="widget-canvas">
+        <LayoutLoadError onRetry={layout.retry} />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -398,24 +415,42 @@ export function WidgetCanvas({
           document.body
         )}
 
-      {canEdit && (
-        <CanvasEditor
-          layout={layout}
-          actions={actions}
-          selection={selection}
-          usedRows={used}
-          overlaps={bad}
-          target={target}
-          toast={toast}
-          popover={popover}
-          onPopoverChange={setPopover}
-          onTargetChange={setTarget}
-          onHideToast={hideToast}
-          narrow={narrow}
-          onStartNew={(event, type) => startDrag(event, { kind: "new", type })}
-          wasDragged={() => draggedRef.current}
-          onDone={() => void finish()}
-        />
+      {(canEdit || toast) && (
+        <EditLayer>
+          {canEdit && (
+            <CanvasEditor
+              layout={layout}
+              actions={actions}
+              selection={selection}
+              usedRows={used}
+              overlaps={bad}
+              target={target}
+              popover={popover}
+              onPopoverChange={setPopover}
+              onTargetChange={setTarget}
+              onHideToast={hideToast}
+              narrow={narrow}
+              onStartNew={(event, type) =>
+                startDrag(event, { kind: "new", type })
+              }
+              wasDragged={() => draggedRef.current}
+              onDone={() => void finish()}
+            />
+          )}
+          {toast && (
+            <div
+              className={cn("edit-layer__toast", {
+                "edit-layer__toast--top": isTrayOpen,
+              })}
+            >
+              <CanvasToast
+                toast={toast}
+                canUndo={layout.canUndo}
+                onUndo={undoFromToast}
+              />
+            </div>
+          )}
+        </EditLayer>
       )}
     </div>
   );

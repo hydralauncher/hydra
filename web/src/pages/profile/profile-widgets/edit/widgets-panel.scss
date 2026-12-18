@@ -360,6 +360,13 @@
     color: $soft-text;
   }
 
+  &__one-size {
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
   &__warn {
     display: flex;
     flex-direction: column;
