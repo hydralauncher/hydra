@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ShotTile } from "./shot-tile";
 import { mosaic } from "./shot-mosaic";
 import {
-  MAX_SHOTS,
+  maxShots,
   cropOf,
   cropStyle,
   readShotsSettings,
@@ -29,7 +29,7 @@ export function ShotsWidget({
   const shots = useMemo(() => {
     return ids
       .flatMap((id) => items.filter((item) => item.id === id))
-      .slice(0, MAX_SHOTS);
+      .slice(0, maxShots());
   }, [ids, items]);
 
   if (shots.length === 0) {

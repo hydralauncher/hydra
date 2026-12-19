@@ -1,13 +1,19 @@
 import type { ComponentType } from "react";
 import type { WidgetSize } from "../layout/grid-model";
 import {
-  buildDefaultLayout,
   sanitizeLayout,
   type LayoutDocument,
   type WidgetSettings,
   type WidgetShape,
   type WidgetType,
 } from "../layout/layout-document";
+import {
+  getLayoutRules,
+  hasWidgetRule,
+  isSingleton,
+  widgetDefaults,
+  widgetSizes,
+} from "../layout/layout-rules";
 import type { WidgetProps } from "../widgets/widget-props";
 import type { WidgetSettingsProps } from "../settings/settings-props";
 import { FavgamesSettings } from "../settings/favgames-settings";
@@ -64,264 +70,135 @@ export interface WidgetSpec extends WidgetShape {
   useIsHidden?: () => boolean;
 }
 
+type WidgetPresentation = Omit<
+  WidgetSpec,
+  "sizes" | "singleton" | "defaultSettings"
+>;
+
 const keepSettings = (settings: WidgetSettings): WidgetSettings => settings;
 
 const spec = (
   id: WidgetType,
   category: WidgetCategory,
-  sizes: readonly WidgetSize[],
-  extra: Partial<WidgetSpec> = {}
-): WidgetSpec => ({
+  extra: Partial<WidgetPresentation> = {}
+): WidgetPresentation => ({
   id,
   category,
-  sizes,
-  singleton: true,
   flush: false,
   usesHighlight: false,
-  defaultSettings: {},
   normalizeSettings: keepSettings,
   ...extra,
 });
 
-export const WIDGET_REGISTRY: readonly WidgetSpec[] = [
-  spec(
-    "now",
-    "profile",
-    [
-      [2, 1],
-      [1, 1],
-      [2, 2],
-      [3, 1],
-      [4, 1],
-      [3, 2],
-      [4, 2],
-    ],
-    { flush: true, infoKey: "widget_now_info", Component: NowWidget }
-  ),
-  spec(
-    "favgames",
-    "profile",
-    [
-      [2, 2],
-      [1, 2],
-      [3, 2],
-    ],
-    {
-      flush: true,
-      defaultSettings: { style: "art", title: "name", stats: true },
-      normalizeSettings: normalizeFavgamesSettings,
-      Component: FavgamesWidget,
-      Settings: FavgamesSettings,
-    }
-  ),
-  spec(
-    "shots",
-    "profile",
-    [
-      [2, 2],
-      [1, 1],
-      [2, 1],
-      [3, 1],
-      [1, 2],
-      [3, 2],
-      [4, 2],
-      [1, 3],
-      [2, 3],
-      [3, 3],
-      [4, 3],
-    ],
-    {
-      singleton: false,
-      flush: true,
-      normalizeSettings: normalizeShotsSettings,
-      Component: ShotsWidget,
-      Settings: ShotsSettings,
-    }
-  ),
-  spec(
-    "badges",
-    "profile",
-    [
-      [2, 1],
-      [1, 1],
-      [3, 1],
-      [4, 1],
-      [1, 2],
-      [2, 2],
-    ],
-    {
-      normalizeSettings: normalizeBadgesSettings,
-      Component: BadgesWidget,
-      Settings: BadgesSettings,
-    }
-  ),
-  spec(
-    "plat",
-    "profile",
-    [
-      [2, 2],
-      [1, 1],
-      [1, 2],
-      [1, 3],
-      [1, 4],
-      [2, 1],
-      [2, 3],
-      [2, 4],
-    ],
-    {
-      usesHighlight: true,
-      normalizeSettings: normalizePlatSettings,
-      Component: PlatWidget,
-      Settings: PlatSettings,
-    }
-  ),
-  spec(
-    "rev",
-    "profile",
-    [
-      [2, 1],
-      [1, 1],
-      [2, 2],
-      [1, 2],
-      [3, 2],
-      [3, 3],
-    ],
-    {
-      singleton: false,
-      flush: true,
-      defaultSettings: { look: "art" },
-      normalizeSettings: normalizeRevSettings,
-      Component: RevWidget,
-      Settings: RevSettings,
-    }
-  ),
-  spec(
-    "note",
-    "profile",
-    [
-      [2, 1],
-      [1, 1],
-      [1, 2],
-      [2, 2],
-      [3, 1],
-      [4, 1],
-    ],
-    {
-      singleton: false,
-      flush: true,
-      usesHighlight: true,
-      defaultSettings: {
-        style: "plain",
-        size: "m",
-        align: "left",
-        font: "sans",
-      },
-      normalizeSettings: normalizeNoteSettings,
-      Component: NoteWidget,
-      Settings: NoteSettings,
-    }
-  ),
-  spec(
-    "coll",
-    "profile",
-    [
-      [2, 1],
-      [1, 2],
-    ],
-    {
-      singleton: false,
-      flush: true,
-      defaultSettings: { look: "fan", showName: true },
-      normalizeSettings: normalizeCollSettings,
-      Component: CollWidget,
-      Settings: CollSettings,
-    }
-  ),
-  spec("level", "stats", [[1, 1]], {
+export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
+  spec("now", "profile", {
+    flush: true,
+    infoKey: "widget_now_info",
+    Component: NowWidget,
+  }),
+  spec("favgames", "profile", {
+    flush: true,
+    normalizeSettings: normalizeFavgamesSettings,
+    Component: FavgamesWidget,
+    Settings: FavgamesSettings,
+  }),
+  spec("shots", "profile", {
+    flush: true,
+    normalizeSettings: normalizeShotsSettings,
+    Component: ShotsWidget,
+    Settings: ShotsSettings,
+  }),
+  spec("badges", "profile", {
+    normalizeSettings: normalizeBadgesSettings,
+    Component: BadgesWidget,
+    Settings: BadgesSettings,
+  }),
+  spec("plat", "profile", {
     usesHighlight: true,
-    defaultSettings: { style: "plain" },
+    normalizeSettings: normalizePlatSettings,
+    Component: PlatWidget,
+    Settings: PlatSettings,
+  }),
+  spec("rev", "profile", {
+    flush: true,
+    normalizeSettings: normalizeRevSettings,
+    Component: RevWidget,
+    Settings: RevSettings,
+  }),
+  spec("note", "profile", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeNoteSettings,
+    Component: NoteWidget,
+    Settings: NoteSettings,
+  }),
+  spec("coll", "profile", {
+    flush: true,
+    normalizeSettings: normalizeCollSettings,
+    Component: CollWidget,
+    Settings: CollSettings,
+  }),
+  spec("level", "stats", {
+    usesHighlight: true,
     normalizeSettings: normalizeLevelSettings,
     Component: LevelWidget,
     Settings: LevelSettings,
   }),
-  spec(
-    "playtime",
-    "stats",
-    [
-      [1, 1],
-      [2, 1],
-      [2, 2],
-    ],
-    {
-      usesHighlight: true,
-      infoKey: "widget_playtime_info",
-      defaultSettings: { look: "plain" },
-      normalizeSettings: normalizePlaytimeSettings,
-      Component: PlaytimeWidget,
-      Settings: PlaytimeSettings,
-    }
-  ),
-  spec(
-    "ach",
-    "stats",
-    [
-      [1, 1],
-      [2, 1],
-      [3, 1],
-      [4, 1],
-      [1, 2],
-      [1, 3],
-      [1, 4],
-      [2, 2],
-    ],
-    {
-      flush: true,
-      usesHighlight: true,
-      defaultSettings: { look: "list" },
-      normalizeSettings: normalizeAchSettings,
-      Component: AchWidget,
-      Settings: AchSettings,
-    }
-  ),
-  spec("activity", "stats", [[2, 1]], {
+  spec("playtime", "stats", {
+    usesHighlight: true,
+    infoKey: "widget_playtime_info",
+    normalizeSettings: normalizePlaytimeSettings,
+    Component: PlaytimeWidget,
+    Settings: PlaytimeSettings,
+  }),
+  spec("ach", "stats", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeAchSettings,
+    Component: AchWidget,
+    Settings: AchSettings,
+  }),
+  spec("activity", "stats", {
     usesHighlight: true,
     infoKey: "widget_activity_info",
     Component: ActivityWidget,
   }),
-  spec("friends", "stats", [[1, 1]], {
+  spec("friends", "stats", {
     infoKey: "widget_friends_info",
     Component: FriendsWidget,
   }),
-  spec("streak", "stats", [[1, 1]], {
+  spec("streak", "stats", {
     usesHighlight: true,
     Component: StreakWidget,
   }),
-  spec(
-    "genres",
-    "stats",
-    [
-      [1, 2],
-      [1, 1],
-      [2, 1],
-      [2, 2],
-    ],
-    {
-      usesHighlight: true,
-      defaultSettings: { look: "strip", show: "games" },
-      normalizeSettings: normalizeGenresSettings,
-      Component: GenresWidget,
-      Settings: GenresSettings,
-    }
-  ),
+  spec("genres", "stats", {
+    usesHighlight: true,
+    normalizeSettings: normalizeGenresSettings,
+    Component: GenresWidget,
+    Settings: GenresSettings,
+  }),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
 
-export const widgetSpec = (type: WidgetType): WidgetSpec =>
-  BY_ID.get(type) as WidgetSpec;
+export const widgetSpec = (type: WidgetType): WidgetSpec => ({
+  ...(BY_ID.get(type) as WidgetPresentation),
+  sizes: widgetSizes(type),
+  singleton: isSingleton(type),
+  defaultSettings: widgetDefaults(type),
+});
 
-export const parseLayout = (input: unknown): LayoutDocument | null =>
-  sanitizeLayout(input, widgetSpec);
+export const isWidgetType = (value: unknown): value is WidgetType =>
+  typeof value === "string" &&
+  BY_ID.has(value as WidgetType) &&
+  hasWidgetRule(value);
 
-export const defaultLayout = (): LayoutDocument =>
-  buildDefaultLayout(widgetSpec);
+export const parseLayout = (input: unknown): LayoutDocument | null => {
+  const rules = getLayoutRules();
+  if (!rules) return null;
+  return sanitizeLayout(
+    input,
+    rules,
+    (type) => BY_ID.get(type as WidgetType) ?? null
+  );
+};

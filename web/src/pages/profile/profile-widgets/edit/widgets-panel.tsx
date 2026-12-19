@@ -7,8 +7,10 @@ import { useTranslation } from "react-i18next";
 import { CheckIcon, PlusIcon, SearchIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import type { WidgetType } from "../layout/layout-document";
+import { hasWidgetRule } from "../layout/layout-rules";
 import {
   WIDGET_REGISTRY,
+  widgetSpec,
   type WidgetCategory,
   type WidgetSpec,
 } from "../registry/widget-registry";
@@ -64,8 +66,10 @@ export function WidgetsPanel({
     .map((group) => ({
       group,
       items: WIDGET_REGISTRY.filter(
-        (spec) => spec.category === group && matches(spec)
-      ),
+        (spec) => spec.category === group && hasWidgetRule(spec.id)
+      )
+        .map((spec) => widgetSpec(spec.id))
+        .filter(matches),
     }))
     .filter(({ items }) => items.length > 0);
 

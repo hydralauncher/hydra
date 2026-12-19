@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CheckIcon, PlusIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { Button } from "@renderer/components";
-import { MAX_ROWS } from "../layout/layout-document";
+import { maxRows } from "../layout/layout-rules";
 import { ClearAllButton } from "./clear-all-button";
 import { HighlightPopover } from "./highlight-popover";
 import { useDismiss } from "./use-dismiss";
@@ -110,11 +110,11 @@ export function EditBar({
               <div
                 className="edit-bar__meter-fill"
                 style={{
-                  width: `${Math.round((rowsShown / MAX_ROWS) * 100)}%`,
+                  width: `${Math.round((rowsShown / maxRows()) * 100)}%`,
                 }}
               />
             </div>
-            {t("widgets_rows_meter", { used: rowsShown, max: MAX_ROWS })}
+            {t("widgets_rows_meter", { used: rowsShown, max: maxRows() })}
           </div>
           <span className="edit-bar__sep" />
           {overlapCount > 0 ? (

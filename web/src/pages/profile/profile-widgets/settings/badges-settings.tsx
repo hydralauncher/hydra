@@ -7,7 +7,7 @@ import {
   VerifiedIcon,
 } from "@primer/octicons-react";
 import type { Badge } from "@types";
-import { BADGES_SHOWN_MAX } from "../widgets/badges-settings-model";
+import { badgesShownMax } from "../widgets/badges-settings-model";
 import { useEarnedBadges } from "../widgets/use-earned-badges";
 import { ListEmpty, SearchEmpty } from "./list-empty";
 import { SettingField } from "./setting-controls";
@@ -27,7 +27,7 @@ export function BadgesSettings({
   const { shown, hidden } = useEarnedBadges(settings);
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const isFull = shown.length >= BADGES_SHOWN_MAX;
+  const isFull = shown.length >= badgesShownMax();
 
   const save = (next: Badge[]) => {
     const visible = new Set(next);
@@ -45,7 +45,7 @@ export function BadgesSettings({
       return save(shown.filter((item) => item !== badge));
     }
     if (isFull) {
-      return say(t("widget_badges_full", { max: BADGES_SHOWN_MAX }));
+      return say(t("widget_badges_full", { max: badgesShownMax() }));
     }
     save([...shown, badge]);
   };
@@ -70,7 +70,7 @@ export function BadgesSettings({
       label={t("widget_badges_name")}
       count={t("widget_badges_count", {
         count: shown.length,
-        max: BADGES_SHOWN_MAX,
+        max: badgesShownMax(),
       })}
       hint={t("widget_badges_hint")}
     >

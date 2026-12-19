@@ -1,15 +1,15 @@
+import { allowedOptions, enumValues } from "../layout/layout-rules";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDownIcon, ImageIcon, SearchIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import type { ProfileScreenshot } from "@types";
 import {
-  DEFAULT_CROP,
-  MAX_SHOTS,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  SHOT_FX,
   cropOf,
+  defaultCrop,
+  maxShots,
+  maxZoom,
+  minZoom,
   hasBigSide,
   readShotsSettings,
   shotBox,
@@ -60,11 +60,11 @@ export function ShotsSettings({
   }, [items, t]);
 
   const fxPreview = (selected[0] ?? items[0])?.thumbnailUrl ?? null;
-  const isFull = ids.length >= MAX_SHOTS;
+  const isFull = ids.length >= maxShots();
   const box = shotBox(size);
   const isWide = box.width >= box.height;
   const activeCrop = cropId && ids.includes(cropId) ? cropId : null;
-  const crop = activeCrop ? cropOf(crops, activeCrop) : DEFAULT_CROP;
+  const crop = activeCrop ? cropOf(crops, activeCrop) : defaultCrop();
 
   const setIds = (next: string[]) => {
     const kept = Object.fromEntries(
@@ -103,7 +103,7 @@ export function ShotsSettings({
         label={t("widget_shots_selected")}
         count={t("widget_shots_selected_count", {
           count: ids.length,
-          max: MAX_SHOTS,
+          max: maxShots(),
         })}
         hint={t("widget_shots_selected_hint")}
       >
@@ -138,8 +138,8 @@ export function ShotsSettings({
               <SearchIcon size={16} />
               <input
                 type="range"
-                min={MIN_ZOOM}
-                max={MAX_ZOOM}
+                min={minZoom()}
+                max={maxZoom()}
                 step={ZOOM_STEP}
                 value={crop.z}
                 aria-label={t("widget_shots_crop_zoom")}
@@ -155,7 +155,7 @@ export function ShotsSettings({
               <button
                 type="button"
                 className="shots-crop__button"
-                onClick={() => setCrop(activeCrop, DEFAULT_CROP)}
+                onClick={() => setCrop(activeCrop, defaultCrop())}
               >
                 {t("widget_shots_crop_reset")}
               </button>
@@ -175,7 +175,7 @@ export function ShotsSettings({
             label={t("widget_shots_big")}
             value={config.big}
             onChange={(big) => onChange({ big })}
-            options={[
+            options={allowedOptions("shots", "big", [
               {
                 value: "start",
                 label: t(
@@ -190,7 +190,7 @@ export function ShotsSettings({
                 ),
                 glyph: `setting-glyph--shots-${isWide ? "h" : "v"}-end`,
               },
-            ]}
+            ])}
           />
         )}
       </SettingField>
@@ -285,7 +285,7 @@ export function ShotsSettings({
           role="radiogroup"
           aria-label={t("widget_shots_fx")}
         >
-          {SHOT_FX.map((fx) => (
+          {enumValues("shots", "fx").map((fx) => (
             <button
               key={fx}
               type="button"

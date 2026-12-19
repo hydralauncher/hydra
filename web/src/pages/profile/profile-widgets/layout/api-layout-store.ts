@@ -1,12 +1,7 @@
 import { bridge } from "@renderer/platform";
 import { HydraApiError } from "@renderer/platform/hydra-api";
 import { logger } from "@renderer/logger";
-import {
-  MAX_WIDGETS,
-  isWidgetType,
-  type LayoutDocument,
-  type LayoutWidget,
-} from "./layout-document";
+import { type LayoutDocument, type LayoutWidget } from "./layout-document";
 import {
   LayoutForbiddenError,
   LayoutInvalidError,
@@ -14,7 +9,13 @@ import {
   type LayoutSaveInput,
   type LayoutStore,
 } from "./layout-store";
-import { widgetSpec } from "../registry/widget-registry";
+import { isWidgetType, widgetSpec } from "../registry/widget-registry";
+import {
+  columns,
+  maxWidgets,
+  schemaVersion,
+  settingsVersionOf,
+} from "./layout-rules";
 import {
   patchOverviewLayout,
   type WireLayout,
@@ -32,14 +33,14 @@ const toWireWidget = (widget: LayoutWidget): WireWidget => ({
   type: widget.type,
   pos: { col: widget.pos.col - 1, row: widget.pos.row - 1 },
   size: { w: widget.size.w, h: widget.size.h },
-  settingsVersion: 1,
+  settingsVersion: settingsVersionOf(widget.type),
   settings: widgetSpec(widget.type).normalizeSettings(widget.settings),
 });
 
 const toWireLayout = (layout: LayoutDocument): WireLayout => ({
-  schemaVersion: 1,
-  columns: 4,
-  widgets: layout.widgets.slice(0, MAX_WIDGETS).map(toWireWidget),
+  schemaVersion: schemaVersion(),
+  columns: columns(),
+  widgets: layout.widgets.slice(0, maxWidgets()).map(toWireWidget),
 });
 
 export const fromWireLayout = (layout: WireLayout): LayoutDocument => {

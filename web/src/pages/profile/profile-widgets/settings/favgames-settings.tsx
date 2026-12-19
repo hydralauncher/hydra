@@ -1,3 +1,4 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useTranslation } from "react-i18next";
 import { gameKey, gameLogo } from "../widgets/game-art";
 import { readFavgamesSettings } from "../widgets/favgames-settings-model";
@@ -46,7 +47,7 @@ export function FavgamesSettings({
           label={t("widget_setting_style")}
           value={config.style}
           onChange={(style) => onChange({ style })}
-          options={[
+          options={allowedOptions("favgames", "style", [
             {
               value: "art",
               label: t("widget_style_art"),
@@ -57,7 +58,7 @@ export function FavgamesSettings({
               label: t("widget_style_card"),
               glyph: "setting-glyph--fav-card",
             },
-          ]}
+          ])}
         />
       </SettingField>
 
@@ -66,7 +67,7 @@ export function FavgamesSettings({
           label={t("widget_setting_title")}
           value={hasLogo ? config.title : "name"}
           onChange={(title) => onChange({ title })}
-          options={[
+          options={allowedOptions("favgames", "title", [
             { value: "name", label: t("widget_title_name") },
             {
               value: "logo",
@@ -76,7 +77,7 @@ export function FavgamesSettings({
               onBlocked: () =>
                 say(t("widget_no_logo_toast", { game: current?.title ?? "" })),
             },
-          ]}
+          ])}
         />
         <CheckRow
           label={t("widget_setting_stats")}

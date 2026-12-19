@@ -1,16 +1,15 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { readEnum } from "../layout/layout-rules";
 
-export const GENRES_LOOKS = ["strip", "radial", "bars"] as const;
-export type GenresLook = (typeof GENRES_LOOKS)[number];
+export type GenresLook = "strip" | "radial" | "bars";
 
 export const readGenresLook = (settings: WidgetSettings): GenresLook =>
-  GENRES_LOOKS.find((look) => look === settings.look) ?? "strip";
+  readEnum<GenresLook>("genres", "look", settings.look);
 
-export const GENRES_SHOWS = ["playtime", "games"] as const;
-export type GenresShow = (typeof GENRES_SHOWS)[number];
+export type GenresShow = "playtime" | "games";
 
 export const readGenresShow = (settings: WidgetSettings): GenresShow =>
-  GENRES_SHOWS.find((show) => show === settings.show) ?? "games";
+  readEnum<GenresShow>("genres", "show", settings.show);
 
 export const normalizeGenresSettings = (
   settings: WidgetSettings

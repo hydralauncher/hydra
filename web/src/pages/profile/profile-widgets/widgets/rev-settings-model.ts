@@ -1,4 +1,5 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { readEnum, readId } from "../layout/layout-rules";
 
 export type ReviewLook = "art" | "plain";
 
@@ -8,11 +9,8 @@ export interface RevSettings {
 }
 
 export const readRevSettings = (settings: WidgetSettings): RevSettings => ({
-  reviewId:
-    typeof settings.reviewId === "string" && settings.reviewId
-      ? settings.reviewId
-      : null,
-  look: settings.look === "plain" ? "plain" : "art",
+  reviewId: readId("rev", "reviewId", settings.reviewId),
+  look: readEnum<ReviewLook>("rev", "look", settings.look),
 });
 
 export const normalizeRevSettings = (

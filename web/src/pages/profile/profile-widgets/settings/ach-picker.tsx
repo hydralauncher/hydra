@@ -9,7 +9,7 @@ import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import type { UserAchievement, UserGame } from "@types";
 import {
-  ACH_MAX,
+  achMax,
   ACH_TIER_KEYS,
   achKey,
   achTier,
@@ -87,7 +87,7 @@ function AchGroup({
   const inGame = picked.filter(
     (ref) => ref.shop === game.shop && ref.objectId === game.objectId
   ).length;
-  const isFull = picked.length >= ACH_MAX;
+  const isFull = picked.length >= achMax();
   const isMiss = Boolean(query && list && rows.length === 0 && !titleHit);
   const key = gameKey(game);
 
@@ -146,7 +146,7 @@ function AchGroup({
                 aria-disabled={isDisabled}
                 title={
                   isDisabled
-                    ? t("widget_ach_full", { max: ACH_MAX })
+                    ? t("widget_ach_full", { max: achMax() })
                     : achievement.description
                 }
                 className={cn("ach-groups__row", {
