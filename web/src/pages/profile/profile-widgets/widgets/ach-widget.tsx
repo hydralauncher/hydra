@@ -17,11 +17,15 @@ import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./ach-widget.scss";
 
-export function AchWidget({ settings, size }: Readonly<WidgetProps>) {
+export function AchWidget({ widgetId, settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
   const config = readAchSettings(settings);
-  const items = useShowcaseAchievements(config.achievements);
+  const items = useShowcaseAchievements(
+    config.achievements,
+    widgetId,
+    settings
+  );
   const label = t("widget_ach_name");
   const highlight = useHighlight();
   const tip = useTip();

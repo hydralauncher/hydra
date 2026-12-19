@@ -4,9 +4,11 @@ import { userProfileContext } from "@renderer/context";
 import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
+import type { WidgetSettings } from "../layout/layout-document";
 import { achKey, type AchRef } from "./ach-settings-model";
 import { gameHero } from "./game-art";
 import { loadGameAchievements } from "./game-achievements";
+import { useWidgetSeed } from "./overview-seed";
 import { useProfileGames } from "./use-profile-games";
 
 export interface ShowcaseAchievement {
@@ -31,15 +33,39 @@ interface LayoutAchievement extends AchRef {
   souvenirImageUrl: string | null;
 }
 
-export function useShowcaseAchievements(refs: AchRef[]) {
+const fromLayoutItems = (items: LayoutAchievement[]): ShowcaseAchievement[] =>
+  items.map((item) => ({
+    key: achKey(item),
+    displayName: item.displayName,
+    description: item.description,
+    iconUrl: item.iconUrl,
+    percentage: item.globalUnlockPercentage,
+    gameTitle: item.gameTitle,
+    gameIconUrl: item.gameIconUrl,
+    backgroundUrl: item.souvenirImageUrl ?? item.gameHeroImageUrl,
+  }));
+
+export function useShowcaseAchievements(
+  refs: AchRef[],
+  widgetId?: string,
+  settings?: WidgetSettings
+) {
   const { i18n } = useTranslation();
   const { userProfile, isMe } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
-  const games = useProfileGames();
+  const seed = useWidgetSeed(widgetId, settings, "ach");
+  const games = useProfileGames(seed === null);
   const userId = userProfile?.id;
   const language = i18n.language;
   const refsKey = refs.map(achKey).join("|");
   const [items, setItems] = useState<ShowcaseAchievement[] | null>(null);
+  const seeded = useMemo(
+    () =>
+      seed && Array.isArray(seed.items)
+        ? fromLayoutItems(seed.items as LayoutAchievement[])
+        : null,
+    [seed]
+  );
 
   const gameByKey = useMemo(
     () => new Map(games.map((game) => [`${game.shop}:${game.objectId}`, game])),
@@ -47,7 +73,7 @@ export function useShowcaseAchievements(refs: AchRef[]) {
   );
 
   useEffect(() => {
-    if (!userId) return undefined;
+    if (!userId || seeded) return undefined;
     let cancelled = false;
 
     const fromOwner = async () => {
@@ -83,16 +109,7 @@ export function useShowcaseAchievements(refs: AchRef[]) {
       }>(`/users/${userId}/layout/achievements?language=${language}`, {
         needsAuth: Boolean(userDetails?.id),
       });
-      return (response?.items ?? []).map((item) => ({
-        key: achKey(item),
-        displayName: item.displayName,
-        description: item.description,
-        iconUrl: item.iconUrl,
-        percentage: item.globalUnlockPercentage,
-        gameTitle: item.gameTitle,
-        gameIconUrl: item.gameIconUrl,
-        backgroundUrl: item.souvenirImageUrl ?? item.gameHeroImageUrl,
-      }));
+      return fromLayoutItems(response?.items ?? []);
     };
 
     (isMe ? fromOwner() : fromLayout())
@@ -106,7 +123,7 @@ export function useShowcaseAchievements(refs: AchRef[]) {
     return () => {
       cancelled = true;
     };
-  }, [userId, isMe, language, refsKey, gameByKey, userDetails?.id]);
+  }, [userId, isMe, language, refsKey, gameByKey, userDetails?.id, seeded]);
 
-  return items;
+  return seeded ?? items;
 }

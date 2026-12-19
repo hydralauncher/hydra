@@ -10,6 +10,7 @@ import { GameLink } from "./game-link";
 import { gameCover, gameHero, gameKey } from "./game-art";
 import { readRevSettings } from "./rev-settings-model";
 import { ReviewStars } from "./review-stars";
+import { useSeedGames, useWidgetSeed } from "./overview-seed";
 import { useProfileGames } from "./use-profile-games";
 import { useElementSize } from "./use-element-size";
 import { useTicker } from "./use-ticker";
@@ -24,20 +25,26 @@ const FOOT = 18;
 const GAPS = 20;
 const LINE = 22;
 
-export function RevWidget({ settings, isEditing }: Readonly<WidgetProps>) {
+export function RevWidget({
+  widgetId,
+  settings,
+  isEditing,
+}: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
-  const reviews = useUserReviews();
-  const games = useProfileGames();
+  const reviews = useUserReviews(widgetId, settings);
+  const seed = useWidgetSeed(widgetId, settings, "rev");
+  const seedGames = useSeedGames();
   const [viewport, run] = useTicker<HTMLDivElement>();
   const [innerRef, box] = useElementSize<HTMLDivElement>();
   const config = readRevSettings(settings);
   const label = t("widget_rev_name");
+  const review =
+    reviews?.find((item) => item.id === config.reviewId) ?? reviews?.[0];
+  const seededGame = review ? seedGames?.[gameKey(review.game)] : undefined;
+  const games = useProfileGames(!seed || (Boolean(review) && !seededGame));
 
   if (reviews === null) return null;
-
-  const review =
-    reviews.find((item) => item.id === config.reviewId) ?? reviews[0];
 
   if (!review) {
     return (
@@ -47,7 +54,8 @@ export function RevWidget({ settings, isEditing }: Readonly<WidgetProps>) {
     );
   }
 
-  const owned = games.find((game) => gameKey(game) === gameKey(review.game));
+  const owned =
+    seededGame ?? games.find((game) => gameKey(game) === gameKey(review.game));
   const background = config.look === "art" && owned ? gameHero(owned) : null;
   const cover = (owned && gameCover(owned)) || review.game.iconUrl;
   const textHeight = Math.max(

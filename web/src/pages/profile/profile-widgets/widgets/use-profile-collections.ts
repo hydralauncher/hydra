@@ -4,7 +4,9 @@ import { useAppSelector, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { GameCollection } from "@types";
+import type { WidgetSettings } from "../layout/layout-document";
 import { gameCover } from "./game-art";
+import { useWidgetSeed } from "./overview-seed";
 import { useProfileGeneration } from "./use-profile-generation";
 import { useWidgetLibrary, type WidgetLibraryGame } from "./use-widget-library";
 
@@ -23,18 +25,22 @@ const coversOf = (games: WidgetLibraryGame[], id: string) =>
     .map(gameCover)
     .filter((cover): cover is string => Boolean(cover));
 
-export function useProfileCollections() {
+export function useProfileCollections(
+  widgetId?: string,
+  settings?: WidgetSettings
+) {
   const { userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
   const needsAuth = Boolean(userDetails?.id);
-  const library = useWidgetLibrary();
+  const seed = useWidgetSeed(widgetId, settings, "coll");
+  const library = useWidgetLibrary(seed === null);
   const ownCount = useAppSelector((state) => state.collections.items.length);
   const generation = useProfileGeneration();
   const [list, setList] = useState<GameCollection[] | null>(null);
 
   useEffect(() => {
-    if (!userId) return undefined;
+    if (!userId || seed) return undefined;
     let cancelled = false;
     bridge.hydraApi
       .get<GameCollection[]>(`/users/${userId}/collections`, { needsAuth })
@@ -48,13 +54,20 @@ export function useProfileCollections() {
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth, ownCount, generation]);
+  }, [userId, needsAuth, ownCount, generation, seed]);
 
   return useMemo(() => {
+    if (seed) {
+      const collection = seed.collection as
+        ProfileCollection | null | undefined;
+      return collection
+        ? [{ ...collection, covers: collection.covers ?? [] }]
+        : [];
+    }
     if (!list || !library) return null;
     return list.map((collection) => ({
       ...collection,
       covers: coversOf(library, collection.id),
     }));
-  }, [list, library]);
+  }, [list, library, seed]);
 }

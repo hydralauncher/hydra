@@ -108,6 +108,7 @@ export function WidgetFrame({
     >
       {Component ? (
         <Component
+          widgetId={widget.id}
           settings={widget.settings}
           size={widget.size}
           isEditing={isEditing}

@@ -268,6 +268,7 @@ export function useProfileLayout(
     isLoaded,
     hasLoadFailed,
     overview: loaded?.overview ?? null,
+    seedWidgets: loaded?.snapshot.widgets ?? null,
     isDefault: loaded?.overview.isDefault ?? false,
     isSaving,
     retry,

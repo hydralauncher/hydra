@@ -1,7 +1,9 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { userProfileContext } from "@renderer/context";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
+import type { WidgetSettings } from "../layout/layout-document";
+import { useWidgetSeed } from "./overview-seed";
 
 const SUMMARY_TAKE = 5;
 
@@ -15,13 +17,36 @@ interface FriendsPage {
   onlineFriends?: number;
 }
 
-export function useFriendsSummary(): FriendsSummary | null {
+const seededSummary = (
+  seed: Record<string, unknown> | null
+): FriendsSummary | null =>
+  seed && typeof seed.total === "number"
+    ? {
+        total: seed.total,
+        online: typeof seed.online === "number" ? seed.online : 0,
+      }
+    : null;
+
+export function useFriendsSummary(
+  widgetId?: string,
+  settings?: WidgetSettings
+): FriendsSummary | null {
   const { userProfile, isMe } = useContext(userProfileContext);
   const userId = userProfile?.id;
-  const [summary, setSummary] = useState<FriendsSummary | null>(null);
+  const seed = useWidgetSeed(widgetId, settings, "friends");
+  const [summary, setSummary] = useState<FriendsSummary | null>(() =>
+    seededSummary(seed)
+  );
   const [revision, setRevision] = useState(0);
+  const seededRef = useRef(
+    seededSummary(seed) ? { userId, isMe, userProfile } : null
+  );
 
+  const lastUserRef = useRef(userId);
   useEffect(() => {
+    if (lastUserRef.current === userId) return;
+    lastUserRef.current = userId;
+    seededRef.current = null;
     setSummary(null);
   }, [userId]);
 
@@ -37,6 +62,16 @@ export function useFriendsSummary(): FriendsSummary | null {
 
   useEffect(() => {
     if (!userId) return;
+    const seeded = seededRef.current;
+    if (
+      seeded &&
+      seeded.userId === userId &&
+      seeded.isMe === isMe &&
+      seeded.userProfile === userProfile &&
+      revision === 0
+    ) {
+      return;
+    }
     let cancelled = false;
     const path = isMe ? "/profile/friends" : `/users/${userId}/friends`;
     bridge.hydraApi

@@ -17,13 +17,14 @@ const FAN_COVERS = 3;
 const GRID_COVERS = 4;
 
 export function CollWidget({
+  widgetId,
   settings,
   size,
   isEditing,
 }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
-  const collections = useProfileCollections();
+  const collections = useProfileCollections(widgetId, settings);
   const config = readCollSettings(settings);
   const label = t("widget_coll_name");
 

@@ -1,9 +1,11 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { userProfileContext } from "@renderer/context";
 import { useUserDetails } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
+import type { WidgetSettings } from "../layout/layout-document";
+import { activityWeeks } from "../layout/layout-rules";
+import { useWidgetSeed } from "./overview-seed";
 import {
-  PLAY_ACTIVITY_WEEKS,
   buildHeatmap,
   normalizePlayActivity,
   type HeatmapCell,
@@ -11,25 +13,41 @@ import {
 
 export type PlayActivityState = HeatmapCell[] | "none" | null;
 
-export function usePlayActivity(): PlayActivityState {
+const toCells = (response: unknown): PlayActivityState => {
+  const activity = normalizePlayActivity(response);
+  return buildHeatmap(activity.days, Date.now(), activity.weeks);
+};
+
+export function usePlayActivity(
+  widgetId?: string,
+  settings?: WidgetSettings
+): PlayActivityState {
   const { userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
   const needsAuth = Boolean(userDetails?.id);
   const [cells, setCells] = useState<PlayActivityState>(null);
+  const seed = useWidgetSeed(widgetId, settings, "activity");
+  const seeded = useMemo<PlayActivityState>(() => {
+    if (!seed) return null;
+    try {
+      return toCells(seed);
+    } catch {
+      return null;
+    }
+  }, [seed]);
 
   useEffect(() => {
-    if (!userId) return undefined;
+    if (!userId || seeded) return undefined;
     let isActive = true;
     bridge.hydraApi
       .get<unknown>(`/users/${userId}/play-activity`, {
-        params: { weeks: PLAY_ACTIVITY_WEEKS },
+        params: { weeks: activityWeeks() },
         needsAuth,
       })
       .then((response) => {
         if (!isActive) return;
-        const activity = normalizePlayActivity(response);
-        setCells(buildHeatmap(activity.days, Date.now(), activity.weeks));
+        setCells(toCells(response));
       })
       .catch(() => {
         if (isActive) setCells("none");
@@ -37,7 +55,7 @@ export function usePlayActivity(): PlayActivityState {
     return () => {
       isActive = false;
     };
-  }, [userId, needsAuth]);
+  }, [userId, needsAuth, seeded]);
 
-  return cells;
+  return seeded ?? cells;
 }

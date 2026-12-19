@@ -35,13 +35,14 @@ function GameStats({ game }: Readonly<{ game: UserGame }>) {
 }
 
 export function FavgamesWidget({
+  widgetId,
   settings,
   size,
   isEditing,
 }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const config = readFavgamesSettings(settings);
-  const game = useFavoriteGame(config.game);
+  const game = useFavoriteGame(config.game, widgetId, settings);
 
   if (!game) {
     return (

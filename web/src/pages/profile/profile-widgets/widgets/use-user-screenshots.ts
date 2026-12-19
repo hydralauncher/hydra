@@ -1,10 +1,12 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { userProfileContext } from "@renderer/context";
 import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import { buildUserScreenshotsPath } from "@shared";
 import type { ProfileScreenshot, ScreenshotsResponse } from "@types";
+import type { WidgetSettings } from "../layout/layout-document";
+import { useWidgetSeed } from "./overview-seed";
 
 const MAX_PAGES = 6;
 
@@ -15,13 +17,23 @@ export interface UserScreenshots {
 
 export function useUserScreenshots(
   requiredIds: readonly string[] = [],
-  loadAll = false
+  loadAll = false,
+  widgetId?: string,
+  settings?: WidgetSettings
 ): UserScreenshots {
   const { userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
   const viewerId = userDetails?.id;
   const requiredKey = requiredIds.join(",");
+  const seed = useWidgetSeed(widgetId, settings, "shots");
+  const seededItems = useMemo(
+    () =>
+      seed && Array.isArray(seed.items)
+        ? (seed.items as ProfileScreenshot[]).filter((i) => i.thumbnailUrl)
+        : null,
+    [seed]
+  );
   const [state, setState] = useState<UserScreenshots>({
     items: [],
     isLoading: true,
@@ -33,7 +45,7 @@ export function useUserScreenshots(
   }>({ key: "", items: [], isComplete: false });
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || seededItems) return;
     let cancelled = false;
     const required = requiredKey ? requiredKey.split(",") : [];
     const ownerKey = `${userId}:${viewerId ?? ""}`;
@@ -79,7 +91,7 @@ export function useUserScreenshots(
     return () => {
       cancelled = true;
     };
-  }, [userId, viewerId, requiredKey, loadAll]);
+  }, [userId, viewerId, requiredKey, loadAll, seededItems]);
 
-  return state;
+  return seededItems ? { items: seededItems, isLoading: false } : state;
 }
