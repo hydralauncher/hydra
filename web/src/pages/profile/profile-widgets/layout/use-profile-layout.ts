@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { logger } from "@renderer/logger";
 import { useToast } from "@renderer/hooks/use-toast";
-import { defaultLayout, parseLayout } from "../registry/widget-registry";
+import { parseLayout } from "../registry/widget-registry";
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   isHexColor,
@@ -10,7 +10,14 @@ import {
   type LayoutDocument,
   type LayoutWidget,
 } from "./layout-document";
-import { layoutStore } from "./api-layout-store";
+import { fromWireLayout, layoutStore } from "./api-layout-store";
+import { setLayoutRules } from "./layout-rules";
+import {
+  isOverviewFresh,
+  loadOverview,
+  peekOverview,
+  type OverviewResponse,
+} from "./overview-api";
 import {
   LayoutForbiddenError,
   LayoutInvalidError,
@@ -27,10 +34,25 @@ const emptySnapshot = (): LayoutSnapshot => ({
   highlightColor: DEFAULT_HIGHLIGHT_COLOR,
 });
 
-const defaultSnapshot = (): LayoutSnapshot => ({
-  widgets: defaultLayout().widgets,
-  highlightColor: DEFAULT_HIGHLIGHT_COLOR,
-});
+interface LoadedOverview {
+  overview: OverviewResponse;
+  snapshot: LayoutSnapshot;
+}
+
+const loadedFrom = (overview: OverviewResponse): LoadedOverview | null => {
+  setLayoutRules(overview.rules);
+  const layout = parseLayout(fromWireLayout(overview.layout));
+  if (!layout) return null;
+  return {
+    overview,
+    snapshot: {
+      widgets: layout.widgets,
+      highlightColor: isHexColor(overview.highlightColor)
+        ? overview.highlightColor
+        : DEFAULT_HIGHLIGHT_COLOR,
+    },
+  };
+};
 
 interface ProfileLayoutOptions {
   onForbidden: () => void;
@@ -43,16 +65,22 @@ export function useProfileLayout(
 ) {
   const { t } = useTranslation("user_profile");
   const { showErrorToast, showConflictToast } = useToast();
+  const [initial] = useState(() => {
+    const peeked = peekOverview(userId);
+    return peeked ? loadedFrom(peeked) : null;
+  });
   const [state, dispatch] = useReducer(layoutReducer, undefined, () =>
-    createLayoutState(emptySnapshot())
+    createLayoutState(initial?.snapshot ?? emptySnapshot())
   );
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [loaded, setLoaded] = useState<LoadedOverview | null>(initial);
+  const [isLoaded, setIsLoaded] = useState(initial !== null);
   const [hasLoadFailed, setHasLoadFailed] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const inFlightRef = useRef<Promise<boolean> | null>(null);
-  const versionRef = useRef(0);
-  const savedRef = useRef<LayoutSnapshot>(state);
+  const versionRef = useRef(initial?.overview.version ?? 0);
+  const savedRef = useRef<LayoutSnapshot>(initial?.snapshot ?? state);
+  const appliedRef = useRef<OverviewResponse | null>(initial?.overview ?? null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const isLoadedRef = useRef(false);
@@ -60,29 +88,50 @@ export function useProfileLayout(
 
   useEffect(() => {
     let cancelled = false;
-    setIsLoaded(false);
     setHasLoadFailed(false);
-    layoutStore
-      .load(userId)
-      .then((stored) => {
-        if (cancelled) return;
-        const layout = stored ? parseLayout(stored.layout) : null;
-        const snapshot: LayoutSnapshot = layout
-          ? {
-              widgets: layout.widgets,
-              highlightColor: isHexColor(stored?.highlightColor)
-                ? stored.highlightColor
-                : DEFAULT_HIGHLIGHT_COLOR,
-            }
-          : defaultSnapshot();
-        versionRef.current = stored?.version ?? 0;
-        savedRef.current = snapshot;
-        dispatch({ type: "reset", snapshot });
-        setIsLoaded(true);
+
+    const apply = (overview: OverviewResponse) => {
+      const next = loadedFrom(overview);
+      if (!next) throw new Error("profile layout could not be parsed");
+      appliedRef.current = overview;
+      versionRef.current = overview.version;
+      savedRef.current = next.snapshot;
+      dispatch({ type: "reset", snapshot: next.snapshot });
+      setLoaded(next);
+      setIsLoaded(true);
+    };
+
+    const peeked = peekOverview(userId);
+    if (peeked && peeked !== appliedRef.current) {
+      try {
+        apply(peeked);
+      } catch (error) {
+        logger.error(error);
+      }
+    } else if (!peeked) {
+      appliedRef.current = null;
+      setIsLoaded(false);
+    }
+
+    if (peeked && isOverviewFresh(userId)) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    loadOverview(userId)
+      .then((overview) => {
+        if (cancelled || overview === appliedRef.current) return;
+        const isPristine =
+          !inFlightRef.current &&
+          stateRef.current.widgets === savedRef.current.widgets &&
+          stateRef.current.highlightColor === savedRef.current.highlightColor;
+        if (appliedRef.current && !isPristine) return;
+        apply(overview);
       })
       .catch((error) => {
         logger.error(error);
-        if (cancelled) return;
+        if (cancelled || appliedRef.current) return;
         setHasLoadFailed(true);
         setIsLoaded(true);
       });
@@ -218,6 +267,7 @@ export function useProfileLayout(
     highlightColor: state.highlightColor,
     isLoaded,
     hasLoadFailed,
+    overview: loaded?.overview ?? null,
     isSaving,
     retry,
     save,

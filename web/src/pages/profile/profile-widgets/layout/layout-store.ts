@@ -7,7 +7,6 @@ export interface LayoutSaveInput {
 }
 
 export interface LayoutStore {
-  load(userId: string): Promise<StoredLayout | null>;
   save(userId: string, input: LayoutSaveInput): Promise<StoredLayout>;
 }
 

@@ -2,13 +2,10 @@ import { bridge } from "@renderer/platform";
 import { HydraApiError } from "@renderer/platform/hydra-api";
 import { logger } from "@renderer/logger";
 import {
-  DEFAULT_HIGHLIGHT_COLOR,
   MAX_WIDGETS,
-  isHexColor,
   isWidgetType,
   type LayoutDocument,
   type LayoutWidget,
-  type StoredLayout,
 } from "./layout-document";
 import {
   LayoutForbiddenError,
@@ -18,21 +15,11 @@ import {
   type LayoutStore,
 } from "./layout-store";
 import { widgetSpec } from "../registry/widget-registry";
-
-interface WireWidget {
-  id: string;
-  type: string;
-  pos: { col: number; row: number };
-  size: { w: number; h: number };
-  settingsVersion: number;
-  settings: Record<string, unknown>;
-}
-
-interface WireLayout {
-  schemaVersion: number;
-  columns: number;
-  widgets: WireWidget[];
-}
+import {
+  patchOverviewLayout,
+  type WireLayout,
+  type WireWidget,
+} from "./overview-api";
 
 interface WireResponse {
   version: number;
@@ -55,7 +42,7 @@ const toWireLayout = (layout: LayoutDocument): WireLayout => ({
   widgets: layout.widgets.slice(0, MAX_WIDGETS).map(toWireWidget),
 });
 
-const fromWireLayout = (layout: WireLayout): LayoutDocument => {
+export const fromWireLayout = (layout: WireLayout): LayoutDocument => {
   const widgets: LayoutWidget[] = [];
   for (const widget of layout.widgets ?? []) {
     if (!isWidgetType(widget?.type)) {
@@ -75,17 +62,6 @@ const fromWireLayout = (layout: WireLayout): LayoutDocument => {
     });
   }
   return { schemaVersion: 1, columns: 4, widgets };
-};
-
-const fromWireResponse = (response: WireResponse): StoredLayout | null => {
-  if (!response.layout) return null;
-  return {
-    version: response.version,
-    highlightColor: isHexColor(response.highlightColor)
-      ? response.highlightColor
-      : DEFAULT_HIGHLIGHT_COLOR,
-    layout: fromWireLayout(response.layout),
-  };
 };
 
 const toStoreError = (error: unknown): unknown => {
@@ -108,25 +84,24 @@ const toStoreError = (error: unknown): unknown => {
 
 export function createApiLayoutStore(): LayoutStore {
   return {
-    async load(userId) {
-      const response = await bridge.hydraApi.get<WireResponse>(
-        `/users/${userId}/layout`,
-        { needsAuth: false }
-      );
-      return fromWireResponse(response);
-    },
-    async save(_userId, input: LayoutSaveInput) {
+    async save(userId, input: LayoutSaveInput) {
       try {
+        const wireLayout = toWireLayout(input.layout);
         const response = await bridge.hydraApi.put<WireResponse>(
           "/profile/layout",
           {
             data: {
               baseVersion: input.baseVersion,
               highlightColor: input.highlightColor,
-              layout: toWireLayout(input.layout),
+              layout: wireLayout,
             },
           }
         );
+        patchOverviewLayout(userId, {
+          version: response.version,
+          highlightColor: input.highlightColor,
+          layout: wireLayout,
+        });
         return {
           version: response.version,
           highlightColor: input.highlightColor,
