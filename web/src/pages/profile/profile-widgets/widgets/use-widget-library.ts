@@ -1,6 +1,5 @@
 import { useContext, useEffect, useState } from "react";
 import { userProfileContext } from "@renderer/context";
-import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { UserGame } from "@types";
@@ -24,12 +23,12 @@ const cache = new Map<
   { at: number; games: Promise<WidgetLibraryGame[]> }
 >();
 
-async function fetchLibrary(userId: string, needsAuth: boolean) {
+async function fetchLibrary(userId: string) {
   const games: WidgetLibraryGame[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const response = await bridge.hydraApi.get<LibraryPage>(
       `/users/${userId}/library?take=${PAGE_SIZE}&skip=${page * PAGE_SIZE}`,
-      { needsAuth }
+      { needsAuth: false }
     );
     const batch = response?.library ?? [];
     games.push(...batch);
@@ -38,11 +37,11 @@ async function fetchLibrary(userId: string, needsAuth: boolean) {
   return games;
 }
 
-function loadLibrary(userId: string, needsAuth: boolean, generation: number) {
-  const key = `${userId}:${needsAuth}:${generation}`;
+function loadLibrary(userId: string, generation: number) {
+  const key = `${userId}:${generation}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.games;
-  const games = fetchLibrary(userId, needsAuth);
+  const games = fetchLibrary(userId);
   cache.set(key, { at: Date.now(), games });
   games.catch(() => cache.delete(key));
   return games;
@@ -50,16 +49,14 @@ function loadLibrary(userId: string, needsAuth: boolean, generation: number) {
 
 export function useWidgetLibrary(): WidgetLibraryGame[] | null {
   const { userProfile } = useContext(userProfileContext);
-  const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
-  const needsAuth = Boolean(userDetails?.id);
   const generation = useProfileGeneration();
   const [games, setGames] = useState<WidgetLibraryGame[] | null>(null);
 
   useEffect(() => {
     if (!userId) return undefined;
     let cancelled = false;
-    loadLibrary(userId, needsAuth, generation)
+    loadLibrary(userId, generation)
       .then((result) => {
         if (!cancelled) setGames(result);
       })
@@ -70,7 +67,7 @@ export function useWidgetLibrary(): WidgetLibraryGame[] | null {
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth, generation]);
+  }, [userId, generation]);
 
   return games;
 }

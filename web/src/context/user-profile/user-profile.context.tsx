@@ -32,6 +32,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
 import { bridge } from "@renderer/platform";
+import { sharedRequest } from "@renderer/helpers/shared-request";
 export interface UserProfileContext {
   userProfile: UserProfile | null;
   heroBackground: string;
@@ -39,11 +40,15 @@ export interface UserProfileContext {
   isMe: boolean;
   userStats: UserStats | null;
   getUserProfile: () => Promise<void>;
-  getUserStats: (filter?: ProfileLibraryFilter) => Promise<void>;
+  getUserStats: (
+    filter?: ProfileLibraryFilter,
+    onlyIfStale?: boolean
+  ) => Promise<void>;
   getUserLibraryGames: (
     sortBy?: string,
     reset?: boolean,
-    filter?: ProfileLibraryFilter
+    filter?: ProfileLibraryFilter,
+    onlyIfStale?: boolean
   ) => Promise<void>;
   loadMoreLibraryGames: (
     sortBy?: string,
@@ -79,10 +84,12 @@ const LIBRARY_REQUEST_TIMEOUT_MS = 15_000;
 const PROFILE_LIBRARY_PAGE_SIZE = 48;
 
 const requestLibraryPage = (url: string) =>
-  bridge.hydraApi.get<{
-    library: UserGame[];
-    pinnedGames: UserGame[];
-  }>(url, { needsAuth: false, timeout: LIBRARY_REQUEST_TIMEOUT_MS });
+  sharedRequest(`library:${url}`, () =>
+    bridge.hydraApi.get<{
+      library: UserGame[];
+      pinnedGames: UserGame[];
+    }>(url, { needsAuth: false, timeout: LIBRARY_REQUEST_TIMEOUT_MS })
+  );
 
 const fetchLibraryPage = (url: string) =>
   requestLibraryPage(url).catch(() => requestLibraryPage(url));
@@ -93,11 +100,15 @@ export const userProfileContext = createContext<UserProfileContext>({
   isMe: false,
   userStats: null,
   getUserProfile: async () => {},
-  getUserStats: async (_filter?: ProfileLibraryFilter) => {},
+  getUserStats: async (
+    _filter?: ProfileLibraryFilter,
+    _onlyIfStale?: boolean
+  ) => {},
   getUserLibraryGames: async (
     _sortBy?: string,
     _reset?: boolean,
-    _filter?: ProfileLibraryFilter
+    _filter?: ProfileLibraryFilter,
+    _onlyIfStale?: boolean
   ) => {},
   loadMoreLibraryGames: async (
     _sortBy?: string,
@@ -168,6 +179,8 @@ export function UserProfileContextProvider({
   const previousUserIdRef = useRef(userId);
   const userStatsRequestIdRef = useRef(0);
   const libraryRequestIdRef = useRef(0);
+  const requestedStatsUrlRef = useRef<string | null>(null);
+  const requestedLibraryUrlRef = useRef<string | null>(null);
 
   const isMe = userDetails?.id === userProfile?.id;
 
@@ -190,20 +203,28 @@ export function UserProfileContextProvider({
   const navigate = useNavigate();
 
   const getUserStats = useCallback(
-    async (filter = DEFAULT_PROFILE_LIBRARY_FILTER) => {
+    async (filter = DEFAULT_PROFILE_LIBRARY_FILTER, onlyIfStale = false) => {
       const params = new URLSearchParams();
       appendProfileLibraryFilterParams(params, filter);
+      const url = `/users/${userId}/stats?${params.toString()}`;
+
+      if (onlyIfStale && requestedStatsUrlRef.current === url) return;
+      requestedStatsUrlRef.current = url;
 
       const requestId = ++userStatsRequestIdRef.current;
 
-      bridge.hydraApi
-        .get<UserStats>(`/users/${userId}/stats?${params.toString()}`, {
-          needsAuth: false,
-        })
+      sharedRequest(`stats:${url}`, () =>
+        bridge.hydraApi.get<UserStats>(url, { needsAuth: false })
+      )
         .then((stats) => {
           if (requestId !== userStatsRequestIdRef.current) return;
 
           setUserStats(stats);
+        })
+        .catch(() => {
+          if (requestedStatsUrlRef.current === url) {
+            requestedStatsUrlRef.current = null;
+          }
         });
     },
     [userId]
@@ -213,8 +234,20 @@ export function UserProfileContextProvider({
     async (
       sortBy?: string,
       reset = true,
-      filter = DEFAULT_PROFILE_LIBRARY_FILTER
+      filter = DEFAULT_PROFILE_LIBRARY_FILTER,
+      onlyIfStale = false
     ) => {
+      if (reset) {
+        const resetParams = new URLSearchParams();
+        resetParams.append("take", String(PROFILE_LIBRARY_PAGE_SIZE));
+        resetParams.append("skip", "0");
+        appendProfileLibraryFilterParams(resetParams, filter);
+        if (sortBy) resetParams.append("sortBy", sortBy);
+        const resetUrl = `/users/${userId}/library?${resetParams.toString()}`;
+        if (onlyIfStale && requestedLibraryUrlRef.current === resetUrl) return;
+        requestedLibraryUrlRef.current = resetUrl;
+      }
+
       const requestId = reset
         ? ++libraryRequestIdRef.current
         : libraryRequestIdRef.current;
@@ -258,6 +291,7 @@ export function UserProfileContextProvider({
         }
       } catch (error) {
         if (!isCurrentRequest()) return;
+        if (reset) requestedLibraryUrlRef.current = null;
         setLibraryGames([]);
         setPinnedGames([]);
         setHasMoreLibraryGames(false);
@@ -337,9 +371,11 @@ export function UserProfileContextProvider({
         language,
       });
 
-      return bridge.hydraApi.get<SouvenirsResponse | null>(path, {
-        needsAuth: Boolean(authUserId),
-      });
+      const needsAuth = Boolean(authUserId);
+
+      return sharedRequest(`souvenirs:${needsAuth}:${path}`, () =>
+        bridge.hydraApi.get<SouvenirsResponse | null>(path, { needsAuth })
+      );
     },
     [authUserId, i18n.language, userId]
   );
@@ -468,10 +504,11 @@ export function UserProfileContextProvider({
     profileParams.append("shop", "steam");
     profileParams.append("shop", "launchbox");
 
-    return bridge.hydraApi
-      .get<UserProfile>(`/users/${userId}?${profileParams.toString()}`, {
-        needsAuth: false,
-      })
+    const profileUrl = `/users/${userId}?${profileParams.toString()}`;
+
+    return sharedRequest(`profile:${profileUrl}`, () =>
+      bridge.hydraApi.get<UserProfile>(profileUrl, { needsAuth: false })
+    )
       .then(async (userProfile) => {
         if (previousUserIdRef.current !== userId) return;
         setUserProfile(userProfile);
@@ -505,9 +542,9 @@ export function UserProfileContextProvider({
     const language = i18n.language.split("-")[0];
     const params = new URLSearchParams({ locale: language });
 
-    const badges = await bridge.hydraApi.get<Badge[]>(
-      `/badges?${params.toString()}`,
-      { needsAuth: false }
+    const badgesUrl = `/badges?${params.toString()}`;
+    const badges = await sharedRequest(`badges:${badgesUrl}`, () =>
+      bridge.hydraApi.get<Badge[]>(badgesUrl, { needsAuth: false })
     );
     setBadges(ensureArray<Badge>(badges, "/badges"));
   }, [i18n]);
@@ -517,6 +554,8 @@ export function UserProfileContextProvider({
       previousUserIdRef.current = userId;
       libraryRequestIdRef.current++;
       userStatsRequestIdRef.current++;
+      requestedLibraryUrlRef.current = null;
+      requestedStatsUrlRef.current = null;
       setIsLoadingLibraryGames(false);
       setUserProfile(null);
       setLibraryGames([]);
@@ -533,7 +572,7 @@ export function UserProfileContextProvider({
 
     getUserProfile();
     getBadges();
-  }, [getUserProfile, getBadges, authUserId, userId]);
+  }, [getUserProfile, getBadges, userId]);
 
   return (
     <Provider

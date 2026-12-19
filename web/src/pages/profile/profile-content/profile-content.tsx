@@ -394,17 +394,19 @@ export function ProfileContent() {
 
   useDocumentTitle(userProfile?.displayName ?? null);
 
-  useEffect(() => {
-    if (userProfile) {
-      getUserLibraryGames(effectiveSortBy, true, libraryFilter);
-    }
-  }, [effectiveSortBy, libraryFilter, getUserLibraryGames, userProfile]);
+  const hasUserProfile = Boolean(userProfile);
 
   useEffect(() => {
-    if (userProfile) {
-      getUserStats(libraryFilter);
+    if (hasUserProfile) {
+      getUserLibraryGames(effectiveSortBy, true, libraryFilter, true);
     }
-  }, [libraryFilter, getUserStats, userProfile]);
+  }, [effectiveSortBy, libraryFilter, getUserLibraryGames, hasUserProfile]);
+
+  useEffect(() => {
+    if (hasUserProfile) {
+      getUserStats(libraryFilter, true);
+    }
+  }, [libraryFilter, getUserStats, hasUserProfile]);
 
   const handleLoadMore = useCallback(() => {
     if (

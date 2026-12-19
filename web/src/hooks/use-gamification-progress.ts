@@ -3,12 +3,12 @@ import {
   setGamificationFeatures,
   setGamificationProgress,
 } from "@renderer/features";
-import { ensureArray } from "@renderer/helpers";
 import { logger } from "@renderer/logger";
 import type { GamificationProgress } from "@types";
 import { useAppDispatch, useAppSelector } from "./redux";
 import {
   Feature,
+  loadFeatures,
   readCachedFeatures,
   readDevForcedFeatures,
 } from "./use-feature";
@@ -62,12 +62,9 @@ export function useGamificationFeatureSync() {
 
   useEffect(() => {
     let cancelled = false;
-    bridge.hydraApi
-      .get<string[]>("/features", { needsAuth: false })
-      .then((response) => {
+    loadFeatures(userId ?? null)
+      .then((features) => {
         if (cancelled) return;
-        const features = ensureArray<string>(response, "/features");
-        localStorage.setItem("features", JSON.stringify(features));
         dispatch(
           setGamificationFeatures(toGamificationFeatures(features, true))
         );
