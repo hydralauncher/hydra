@@ -3,7 +3,8 @@
 //! sublevels, so an existing install's cache is read) and the hero's
 //! cover/platform data.
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use hydra_core::api::{HydraApi, Options};
 use hydra_db::{Db, keys};
@@ -13,6 +14,9 @@ use serde_json::{Value, json};
 /// middle. The API's shop details always carry it, so assets cached without
 /// the key are older than the field.
 const HERO_POSITION_Y: &str = "libraryHeroImagePositionY";
+
+/// The games whose older artwork was refreshed in this run, one try each.
+static REFRESHED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
 /// What the classics hero needs besides the shop details.
 #[derive(Clone, Debug, Default)]
@@ -207,7 +211,10 @@ pub fn fetch(
             .as_ref()
             .is_some_and(|a| a.get(HERO_POSITION_Y).is_some());
         // older artwork shows now; the next visit gets the refreshed one
-        if !assets_have_new_fields && let (Some(db), Some(api)) = (db, api) {
+        if !assets_have_new_fields
+            && let (Some(db), Some(api)) = (db, api)
+            && REFRESHED.lock().unwrap().insert(object_id.to_string())
+        {
             let (db, api) = (db.clone(), api.clone());
             let (object_id, language) = (object_id.to_string(), language.to_string());
             let cached = (cached.clone(), cached_assets.clone());
@@ -280,16 +287,19 @@ fn refresh(
         log::error!("Could not cache launchbox game details: {error}");
     }
 
+    // the cached artwork stands in for a basic info request that failed
+    let basic_asset = |key: &str| {
+        basic
+            .as_ref()
+            .or(cached_assets.as_ref())
+            .and_then(|b| b.get(key))
+            .filter(|v| !v.is_null())
+    };
     let asset = |key: &str| {
         data.and_then(|d| d.get("assets"))
             .and_then(|a| a.get(key))
             .filter(|v| !v.is_null())
-            .or_else(|| {
-                basic
-                    .as_ref()
-                    .and_then(|b| b.get(key))
-                    .filter(|v| !v.is_null())
-            })
+            .or_else(|| basic_asset(key))
             .cloned()
             .unwrap_or(Value::Null)
     };
@@ -318,8 +328,8 @@ fn refresh(
             "libraryHeroImageUrl": asset("libraryHeroImageUrl"),
             "libraryImageUrl": asset("libraryImageUrl"),
             "logoImageUrl": asset("logoImageUrl"),
-            "logoPosition": basic.as_ref().and_then(|b| b.get("logoPosition")).cloned().unwrap_or(Value::Null),
-            "coverImageUrl": basic.as_ref().and_then(|b| b.get("coverImageUrl")).cloned().unwrap_or(Value::Null),
+            "logoPosition": basic_asset("logoPosition").cloned().unwrap_or(Value::Null),
+            "coverImageUrl": basic_asset("coverImageUrl").cloned().unwrap_or(Value::Null),
             "downloadSources": [],
         });
         if let Some(position) = data
