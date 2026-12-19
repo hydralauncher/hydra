@@ -1,8 +1,9 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useTranslation } from "react-i18next";
 import { XIcon } from "@primer/octicons-react";
 import { useUserDetails } from "@renderer/hooks";
 import {
-  ACH_MAX,
+  achMax,
   achKey,
   formatAchPercent,
   achSlots,
@@ -38,8 +39,8 @@ export function AchSettings({
     const key = achKey(ref);
     if (picked.some((item) => achKey(item) === key)) {
       setPicked(picked.filter((item) => achKey(item) !== key));
-    } else if (picked.length >= ACH_MAX) {
-      say(t("widget_ach_full", { max: ACH_MAX }));
+    } else if (picked.length >= achMax()) {
+      say(t("widget_ach_full", { max: achMax() }));
     } else {
       setPicked([...picked, ref]);
     }
@@ -60,14 +61,18 @@ export function AchSettings({
           label={t("widget_setting_look")}
           value={config.look}
           onChange={setLook}
-          options={[
+          options={allowedOptions<{
+            value: AchLook;
+            label: string;
+            tag?: string;
+          }>("ach", "look", [
             { value: "list", label: t("widget_ach_look_list") },
             {
               value: "shot",
               label: t("widget_ach_look_shot"),
               tag: t("widget_cloud_tag"),
             },
-          ]}
+          ])}
         />
         <p className="widget-settings__hint">
           {t(`widget_ach_look_${config.look}_hint`)}
@@ -76,13 +81,13 @@ export function AchSettings({
 
       <SettingField
         label={t("widget_ach_showcase")}
-        count={t("widget_ach_count", { count: picked.length, max: ACH_MAX })}
+        count={t("widget_ach_count", { count: picked.length, max: achMax() })}
         hint={
-          slots >= ACH_MAX
-            ? t("widget_ach_fit_all", { max: ACH_MAX })
+          slots >= achMax()
+            ? t("widget_ach_fit_all", { max: achMax() })
             : t("widget_ach_fit_some", {
                 count: slots,
-                max: ACH_MAX,
+                max: achMax(),
                 size: `${size.w}×${size.h}`,
               })
         }

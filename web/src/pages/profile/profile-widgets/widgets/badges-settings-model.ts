@@ -1,20 +1,24 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { maxOf } from "../layout/layout-rules";
 
-export const BADGES_SHOWN_MAX = 12;
-const BADGES_HIDDEN_MAX = 100;
+export const badgesShownMax = () => maxOf("badges", "order", "maxItems");
+const badgesHiddenMax = () => maxOf("badges", "hidden", "maxItems");
+const badgeNameMax = (key: string) => maxOf("badges", key, "maxLength");
 
 export interface BadgesSettings {
   order: string[] | null;
   hidden: string[];
 }
 
-const readNames = (value: unknown, max: number) =>
+const readNames = (value: unknown, key: string, max: number) =>
   Array.isArray(value)
     ? [
         ...new Set(
           value.filter(
             (name): name is string =>
-              typeof name === "string" && name.length > 0
+              typeof name === "string" &&
+              name.length > 0 &&
+              name.length <= badgeNameMax(key)
           )
         ),
       ].slice(0, max)
@@ -22,8 +26,8 @@ const readNames = (value: unknown, max: number) =>
 
 export function readBadgesSettings(settings: WidgetSettings): BadgesSettings {
   return {
-    order: readNames(settings.order, BADGES_SHOWN_MAX),
-    hidden: readNames(settings.hidden, BADGES_HIDDEN_MAX) ?? [],
+    order: readNames(settings.order, "order", badgesShownMax()),
+    hidden: readNames(settings.hidden, "hidden", badgesHiddenMax()) ?? [],
   };
 }
 
@@ -50,7 +54,7 @@ export function splitBadges<Item extends { name: string }>(
   const shown = [
     ...ordered,
     ...earned.filter((item) => !listed.has(item.name)),
-  ].slice(0, BADGES_SHOWN_MAX);
+  ].slice(0, badgesShownMax());
   const visible = new Set(shown);
   return { shown, hidden: earned.filter((item) => !visible.has(item)) };
 }

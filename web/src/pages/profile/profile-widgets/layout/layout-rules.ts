@@ -64,17 +64,22 @@ export const hasLayoutRules = () => current !== null;
 
 export const schemaVersion = () => current?.schemaVersion ?? 0;
 
+export const columns = () => current?.columns ?? 0;
+
+export const settingsVersionOf = (type: string) =>
+  widgetRule(type)?.settingsVersion ?? 0;
+
 export const maxRows = () => current?.maxRows ?? 0;
 
 export const maxWidgets = () => current?.maxWidgets ?? 0;
 
 export const activityWeeks = () => current?.activityWeeks ?? 0;
 
-export const isValidWidgetId = (id: string) =>
-  widgetIdRegExp ? widgetIdRegExp.test(id) : false;
-
 export const widgetRule = (type: string): WidgetRule | null =>
   current?.widgets[type] ?? null;
+
+export const isValidWidgetId = (id: string) =>
+  widgetIdRegExp ? widgetIdRegExp.test(id) : false;
 
 export const hasWidgetRule = (type: string) => widgetRule(type) !== null;
 
@@ -112,13 +117,29 @@ export function readEnum<T extends string>(
   return (enumDefault(type, key) ?? "") as T;
 }
 
-export function limitOf(
+export const maxOf = (
   type: string,
   key: string,
-  field:
-    "maxLength" | "maxItems" | "length" | "minZoom" | "maxZoom" | "maxPercent"
-): number {
-  return settingRule(type, key)?.[field] ?? 0;
+  field: "maxLength" | "maxItems" | "length" | "maxZoom" | "maxPercent"
+): number => settingRule(type, key)?.[field] ?? Number.POSITIVE_INFINITY;
+
+export const minOf = (type: string, key: string, field: "minZoom"): number =>
+  settingRule(type, key)?.[field] ?? Number.NEGATIVE_INFINITY;
+
+export function readBool(type: string, key: string, value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  return widgetRule(type)?.defaults[key] === true;
+}
+
+export function readId(type: string, key: string, value: unknown) {
+  if (typeof value !== "string" || !value) return null;
+  return value.length <= maxOf(type, key, "maxLength") ? value : null;
+}
+
+export function readText(type: string, key: string, value: unknown) {
+  return typeof value === "string"
+    ? value.slice(0, maxOf(type, key, "maxLength"))
+    : "";
 }
 
 export function allowedOptions<Option extends { value: string }>(

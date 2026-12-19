@@ -1,3 +1,4 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, CommentIcon, SearchIcon } from "@primer/octicons-react";
@@ -115,10 +116,10 @@ export function RevSettings({
           label={t("widget_rev_background")}
           value={config.look}
           onChange={(look) => onChange({ look })}
-          options={[
+          options={allowedOptions("rev", "look", [
             { value: "art", label: t("widget_rev_look_art") },
             { value: "plain", label: t("widget_rev_look_plain") },
-          ]}
+          ])}
         />
       </SettingField>
     </>

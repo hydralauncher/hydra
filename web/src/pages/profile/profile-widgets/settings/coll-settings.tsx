@@ -1,3 +1,4 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, StackIcon } from "@primer/octicons-react";
@@ -85,10 +86,10 @@ export function CollSettings({
           label={t("widget_setting_look")}
           value={config.look}
           onChange={(look) => onChange({ look })}
-          options={[
+          options={allowedOptions("coll", "look", [
             { value: "fan", label: t("widget_coll_look_fan") },
             { value: "grid", label: t("widget_coll_look_grid") },
-          ]}
+          ])}
         />
         <CheckRow
           label={t("widget_coll_show_name")}

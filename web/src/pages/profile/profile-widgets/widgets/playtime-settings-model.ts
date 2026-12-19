@@ -1,9 +1,10 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { readEnum } from "../layout/layout-rules";
 
 export type PlaytimeLook = "plain" | "dial";
 
 export const readPlaytimeLook = (settings: WidgetSettings): PlaytimeLook =>
-  settings.look === "dial" ? "dial" : "plain";
+  readEnum<PlaytimeLook>("playtime", "look", settings.look);
 
 export const normalizePlaytimeSettings = (
   settings: WidgetSettings

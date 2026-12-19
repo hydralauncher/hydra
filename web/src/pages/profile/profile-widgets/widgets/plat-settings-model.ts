@@ -1,9 +1,10 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { maxOf } from "../layout/layout-rules";
 import { gameKey } from "./game-art";
 import { readGameRef, type GameRef } from "./favgames-settings-model";
 
-export const PLAT_SHOWN_MAX = 12;
-const PLAT_HIDDEN_MAX = 100;
+export const platShownMax = () => maxOf("plat", "order", "maxItems");
+const platHiddenMax = () => maxOf("plat", "hidden", "maxItems");
 
 export interface PlatSettings {
   order: GameRef[] | null;
@@ -25,8 +26,8 @@ const readRefs = (value: unknown, max: number): GameRef[] | null => {
 
 export function readPlatSettings(settings: WidgetSettings): PlatSettings {
   return {
-    order: readRefs(settings.order, PLAT_SHOWN_MAX),
-    hidden: readRefs(settings.hidden, PLAT_HIDDEN_MAX) ?? [],
+    order: readRefs(settings.order, platShownMax()),
+    hidden: readRefs(settings.hidden, platHiddenMax()) ?? [],
   };
 }
 
@@ -53,7 +54,7 @@ export function splitPlatGames<Item extends GameRef>(
   const shown = [
     ...ordered,
     ...completed.filter((item) => !listed.has(gameKey(item))),
-  ].slice(0, PLAT_SHOWN_MAX);
+  ].slice(0, platShownMax());
   const visible = new Set(shown);
   return { shown, hidden: completed.filter((item) => !visible.has(item)) };
 }

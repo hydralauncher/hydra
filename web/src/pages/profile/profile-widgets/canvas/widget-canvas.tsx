@@ -20,10 +20,10 @@ import {
   usedRows,
 } from "../layout/grid-model";
 import {
-  MAX_ROWS,
   deriveMobileLayout,
   type LayoutWidget,
 } from "../layout/layout-document";
+import { maxRows } from "../layout/layout-rules";
 import { useProfileLayout } from "../layout/use-profile-layout";
 import { WidgetMini } from "../registry/widget-mini";
 import { HighlightContext } from "../widgets/highlight-context";
@@ -256,14 +256,14 @@ export function WidgetCanvas({
         1,
         shown.reduce((sum, w) => sum + w.size.h, 0)
       )
-    : Math.max(1, canEdit ? Math.min(MAX_ROWS, Math.max(used + 2, 4)) : used);
+    : Math.max(1, canEdit ? Math.min(maxRows(), Math.max(used + 2, 4)) : used);
   const bad = canEdit ? overlaps(placed) : {};
   const dragWidget =
     drag && drag.kind !== "new"
       ? placed.find((p) => p.id === drag.id)
       : undefined;
   const ghostValid = ghost
-    ? ghost.row + ghost.h - 1 <= MAX_ROWS &&
+    ? ghost.row + ghost.h - 1 <= maxRows() &&
       fits(placed, ghost, drag?.kind === "new" ? undefined : drag?.id)
     : true;
   const isTrayOpen =

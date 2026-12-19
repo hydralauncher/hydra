@@ -1,7 +1,7 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { readBool, readEnum, readId } from "../layout/layout-rules";
 
-export const COLL_LOOKS = ["fan", "grid"] as const;
-export type CollLook = (typeof COLL_LOOKS)[number];
+export type CollLook = "fan" | "grid";
 
 export interface CollSettings {
   collectionId: string | null;
@@ -10,12 +10,9 @@ export interface CollSettings {
 }
 
 export const readCollSettings = (settings: WidgetSettings): CollSettings => ({
-  collectionId:
-    typeof settings.collectionId === "string" && settings.collectionId
-      ? settings.collectionId
-      : null,
-  look: COLL_LOOKS.find((look) => look === settings.look) ?? "fan",
-  showName: settings.showName !== false,
+  collectionId: readId("coll", "collectionId", settings.collectionId),
+  look: readEnum<CollLook>("coll", "look", settings.look),
+  showName: readBool("coll", "showName", settings.showName),
 });
 
 export function normalizeCollSettings(

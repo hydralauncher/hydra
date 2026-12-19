@@ -12,8 +12,6 @@ import {
   type WidgetSize,
 } from "../layout/grid-model";
 import {
-  MAX_ROWS,
-  MAX_WIDGETS,
   createWidgetId,
   repairLayout,
   toPlaced,
@@ -22,6 +20,7 @@ import {
   type WidgetSettings,
   type WidgetType,
 } from "../layout/layout-document";
+import { maxRows, maxWidgets } from "../layout/layout-rules";
 import { widgetSpec } from "../registry/widget-registry";
 
 export type CellTarget = Pick<GridRect, "col" | "row">;
@@ -40,13 +39,13 @@ const fitRect = (
 ): GridRect | null => {
   if (spot) {
     const size = sizes.find(([w, h]) => fits(placed, { ...spot, w, h }));
-    if (size && spot.row + size[1] - 1 <= MAX_ROWS) {
+    if (size && spot.row + size[1] - 1 <= maxRows()) {
       return { ...spot, w: size[0], h: size[1] };
     }
   }
   for (const [w, h] of sizes) {
     const free = firstFit(placed, w, h);
-    if (free.row + h - 1 <= MAX_ROWS) return { ...free, w, h };
+    if (free.row + h - 1 <= maxRows()) return { ...free, w, h };
   }
   return null;
 };
@@ -69,7 +68,7 @@ export function useWidgetActions({
       const spec = widgetSpec(type);
       if (spec.singleton && widgets.some((w) => w.type === type)) return null;
       const rect =
-        widgets.length >= MAX_WIDGETS
+        widgets.length >= maxWidgets()
           ? null
           : at && "w" in at
             ? at
@@ -144,7 +143,7 @@ export function useWidgetActions({
       );
       const row = Math.min(
         Math.max(widget.pos.row + dy, 1),
-        MAX_ROWS - widget.size.h + 1
+        maxRows() - widget.size.h + 1
       );
       if (col === widget.pos.col && row === widget.pos.row) return false;
       updateRect(id, { col, row, w: widget.size.w, h: widget.size.h });
@@ -177,7 +176,7 @@ export function useWidgetActions({
       if (!widget) return;
       updateRect(id, {
         col: Math.min(widget.pos.col, GRID_COLUMNS - w + 1),
-        row: Math.min(widget.pos.row, MAX_ROWS - h + 1),
+        row: Math.min(widget.pos.row, maxRows() - h + 1),
         w,
         h,
       });
@@ -190,7 +189,7 @@ export function useWidgetActions({
       const widget = placed.find((p) => p.id === id);
       if (!widget) return;
       const others = placed.filter((p) => p.id !== id);
-      const spot = nearestFree(others, widget, MAX_ROWS);
+      const spot = nearestFree(others, widget, maxRows());
       if (!spot) {
         say(t("widgets_no_free_spot", { size: sizeLabel(widget.w, widget.h) }));
         return;
