@@ -4,10 +4,10 @@ import type { UserGame } from "@types";
 import { gameKey } from "./game-art";
 import { useWidgetLibrary } from "./use-widget-library";
 
-export function useProfileGames(): UserGame[] {
+export function useProfileGames(withLibrary = true): UserGame[] {
   const { userProfile, libraryGames, pinnedGames } =
     useContext(userProfileContext);
-  const fullLibrary = useWidgetLibrary();
+  const fullLibrary = useWidgetLibrary(withLibrary);
 
   return useMemo(() => {
     const seen = new Set<string>();

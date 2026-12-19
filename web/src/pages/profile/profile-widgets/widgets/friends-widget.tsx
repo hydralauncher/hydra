@@ -4,16 +4,17 @@ import { userProfileContext } from "@renderer/context";
 import { useFormat } from "@renderer/hooks";
 import { useFriendsSummary } from "./use-friends-summary";
 import { WidgetEmpty } from "./widget-empty";
+import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./friends-widget.scss";
 
 const MAX_AVATARS = 5;
 
-export function FriendsWidget() {
+export function FriendsWidget({ widgetId, settings }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const { userProfile } = useContext(userProfileContext);
-  const summary = useFriendsSummary();
+  const summary = useFriendsSummary(widgetId, settings);
   const friends = [...(userProfile?.friends ?? [])].sort(
     (a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline))
   );

@@ -2,7 +2,9 @@ import { useContext, useMemo } from "react";
 import { userProfileContext } from "@renderer/context";
 import { useAppSelector } from "@renderer/hooks";
 import type { GameRunning, GameShop, UserProfile } from "@types";
+import type { WidgetSettings } from "../layout/layout-document";
 import { gameHero, gameIcon, gameKey } from "./game-art";
+import { seedGameOf, useSeedGames, useWidgetSeed } from "./overview-seed";
 import { useProfileGames } from "./use-profile-games";
 
 export interface NowGame {
@@ -27,13 +29,22 @@ const liveMillis = (
   return current ? current.sessionDurationInSeconds * 1000 : null;
 };
 
-export function useNowGame(): NowGame | null {
+export function useNowGame(
+  widgetId?: string,
+  settings?: WidgetSettings
+): NowGame | null {
   const { userProfile, isMe } = useContext(userProfileContext);
   const gameRunning = useAppSelector((state) => state.gameRunning.gameRunning);
-  const games = useProfileGames();
+  const seed = useWidgetSeed(widgetId, settings, "now");
+  const seedGames = useSeedGames();
+  const seeded = seed ? seedGameOf(seedGames, seed.game) : null;
+  const live = (isMe && gameRunning) || userProfile?.currentGame || null;
+  const shown = live ?? userProfile?.recentGames[0] ?? null;
+  const isCovered =
+    seed !== null && (!shown || (seeded && gameKey(seeded) === gameKey(shown)));
+  const games = useProfileGames(!isCovered);
 
   return useMemo(() => {
-    const live = (isMe && gameRunning) || userProfile?.currentGame || null;
     const recent = userProfile?.recentGames[0] ?? null;
     const game = live ?? recent;
     if (!game) return null;
@@ -41,7 +52,9 @@ export function useNowGame(): NowGame | null {
     const sessionMillis = liveMillis(isMe ? gameRunning : null, userProfile);
 
     const owned =
-      games.find((candidate) => gameKey(candidate) === gameKey(game)) ?? null;
+      (seeded && gameKey(seeded) === gameKey(game) ? seeded : null) ??
+      games.find((candidate) => gameKey(candidate) === gameKey(game)) ??
+      null;
 
     return {
       game,
@@ -59,5 +72,5 @@ export function useNowGame(): NowGame | null {
       playSeconds: owned?.playTimeInSeconds ?? null,
       lastPlayed: owned?.lastTimePlayed ? new Date(owned.lastTimePlayed) : null,
     };
-  }, [games, gameRunning, isMe, userProfile]);
+  }, [games, gameRunning, isMe, live, seeded, userProfile]);
 }

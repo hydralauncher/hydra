@@ -17,10 +17,14 @@ import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./genres-widget.scss";
 
-export function GenresWidget({ settings, size }: Readonly<WidgetProps>) {
+export function GenresWidget({
+  widgetId,
+  settings,
+  size,
+}: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const show = readGenresShow(settings);
-  const genres = useTopGenres(show);
+  const genres = useTopGenres(show, widgetId, settings);
   const [hovered, setHovered] = useState(-1);
   const tip = useTip();
   const [ref, box] = useElementSize<HTMLDivElement>();

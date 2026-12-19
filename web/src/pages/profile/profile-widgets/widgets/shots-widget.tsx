@@ -17,6 +17,7 @@ import "./shots-widget.scss";
 import "./shot-fx.scss";
 
 export function ShotsWidget({
+  widgetId,
   settings,
   size,
   isEditing,
@@ -24,7 +25,12 @@ export function ShotsWidget({
   const { t } = useTranslation("user_profile");
   const config = readShotsSettings(settings);
   const { ids } = config;
-  const { items, isLoading } = useUserScreenshots(ids);
+  const { items, isLoading } = useUserScreenshots(
+    ids,
+    false,
+    widgetId,
+    settings
+  );
 
   const shots = useMemo(() => {
     return ids

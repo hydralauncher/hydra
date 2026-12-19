@@ -1,9 +1,11 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { userProfileContext } from "@renderer/context";
 import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
+import type { WidgetSettings } from "../layout/layout-document";
 import type { GenresShow } from "./genres-settings-model";
+import { useWidgetSeed } from "./overview-seed";
 
 export interface TopGenre {
   genre: string;
@@ -24,15 +26,31 @@ const EMPTY: TopGenres = {
   totalPlayTimeInSeconds: 0,
 };
 
-export function useTopGenres(by: GenresShow) {
+const toGenres = (response: Partial<TopGenres> | null | undefined) => ({
+  items: response?.items ?? [],
+  totalGames: response?.totalGames ?? 0,
+  totalPlayTimeInSeconds: response?.totalPlayTimeInSeconds ?? 0,
+});
+
+export function useTopGenres(
+  by: GenresShow,
+  widgetId?: string,
+  settings?: WidgetSettings
+) {
   const { userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
   const needsAuth = Boolean(userDetails?.id);
   const [genres, setGenres] = useState<TopGenres | null>(null);
+  const seed = useWidgetSeed(widgetId, settings, "genres");
+  const seeded = useMemo(
+    () =>
+      seed && seed.by === by ? toGenres(seed as Partial<TopGenres>) : null,
+    [seed, by]
+  );
 
   useEffect(() => {
-    if (!userId) return undefined;
+    if (!userId || seeded) return undefined;
     let cancelled = false;
     bridge.hydraApi
       .get<TopGenres>(`/users/${userId}/genres`, {
@@ -41,11 +59,7 @@ export function useTopGenres(by: GenresShow) {
       })
       .then((response) => {
         if (!cancelled) {
-          setGenres({
-            items: response?.items ?? [],
-            totalGames: response?.totalGames ?? 0,
-            totalPlayTimeInSeconds: response?.totalPlayTimeInSeconds ?? 0,
-          });
+          setGenres(toGenres(response));
         }
       })
       .catch((error) => {
@@ -55,7 +69,7 @@ export function useTopGenres(by: GenresShow) {
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth, by]);
+  }, [userId, needsAuth, by, seeded]);
 
-  return genres;
+  return seeded ?? genres;
 }
