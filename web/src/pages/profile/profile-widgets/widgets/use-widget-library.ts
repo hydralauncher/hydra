@@ -47,14 +47,14 @@ function loadLibrary(userId: string, generation: number) {
   return games;
 }
 
-export function useWidgetLibrary(): WidgetLibraryGame[] | null {
+export function useWidgetLibrary(enabled = true): WidgetLibraryGame[] | null {
   const { userProfile } = useContext(userProfileContext);
   const userId = userProfile?.id;
   const generation = useProfileGeneration();
   const [games, setGames] = useState<WidgetLibraryGame[] | null>(null);
 
   useEffect(() => {
-    if (!userId) return undefined;
+    if (!userId || !enabled) return undefined;
     let cancelled = false;
     loadLibrary(userId, generation)
       .then((result) => {
@@ -67,7 +67,7 @@ export function useWidgetLibrary(): WidgetLibraryGame[] | null {
     return () => {
       cancelled = true;
     };
-  }, [userId, generation]);
+  }, [userId, generation, enabled]);
 
   return games;
 }

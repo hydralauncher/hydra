@@ -27,6 +27,10 @@ import { maxRows } from "../layout/layout-rules";
 import { useProfileLayout } from "../layout/use-profile-layout";
 import { WidgetMini } from "../registry/widget-mini";
 import { HighlightContext } from "../widgets/highlight-context";
+import {
+  OverviewSeedContext,
+  createOverviewSeed,
+} from "../widgets/overview-seed";
 import type { EditBarPopover } from "../edit/edit-bar";
 import {
   NARROW_ROW_GAP,
@@ -82,7 +86,12 @@ export function WidgetCanvas({
   const layout = useProfileLayout(userId, editing, { onForbidden });
   const canEdit = owner && editing && layout.isLoaded && !layout.hasLoadFailed;
   const canArrange = canEdit && !narrow;
-  const { widgets, commitWidgets, save, isSaving } = layout;
+  const { widgets, commitWidgets, save, isSaving, overview, seedWidgets } =
+    layout;
+  const seed = useMemo(
+    () => createOverviewSeed(overview, seedWidgets ?? []),
+    [overview, seedWidgets]
+  );
   const selection = useSelection();
 
   useEffect(() => {
@@ -324,81 +333,83 @@ export function WidgetCanvas({
       {canArrange && <DotGrid />}
       <TipEnabledContext.Provider value={!editing}>
         <HighlightContext.Provider value={layout.highlightColor}>
-          <div
-            className="widget-canvas__grid"
-            ref={gridRef}
-            style={gridStyle}
-            onPointerDown={marquee.start}
-          >
-            {canArrange && (
-              <CanvasCells
-                placed={placed}
-                rows={rows}
-                target={selection.panel === "library" ? target : null}
-                onPick={(cell) => {
-                  setTarget(cell);
-                  setPopover(null);
-                  selection.setIds([]);
-                  selection.setPanel("library");
-                }}
-              />
-            )}
+          <OverviewSeedContext.Provider value={seed}>
+            <div
+              className="widget-canvas__grid"
+              ref={gridRef}
+              style={gridStyle}
+              onPointerDown={marquee.start}
+            >
+              {canArrange && (
+                <CanvasCells
+                  placed={placed}
+                  rows={rows}
+                  target={selection.panel === "library" ? target : null}
+                  onPick={(cell) => {
+                    setTarget(cell);
+                    setPopover(null);
+                    selection.setIds([]);
+                    selection.setPanel("library");
+                  }}
+                />
+              )}
 
-            {ghost && (
-              <div
-                className={cn("widget-canvas__footprint", {
-                  "widget-canvas__footprint--move": Boolean(dragWidget),
-                  "widget-canvas__footprint--bad": !ghostValid,
-                })}
-                style={{
-                  gridColumn: `${ghost.col} / span ${ghost.w}`,
-                  gridRow: `${ghost.row} / span ${ghost.h}`,
-                }}
-              >
-                {footprintLabel}
-              </div>
-            )}
+              {ghost && (
+                <div
+                  className={cn("widget-canvas__footprint", {
+                    "widget-canvas__footprint--move": Boolean(dragWidget),
+                    "widget-canvas__footprint--bad": !ghostValid,
+                  })}
+                  style={{
+                    gridColumn: `${ghost.col} / span ${ghost.w}`,
+                    gridRow: `${ghost.row} / span ${ghost.h}`,
+                  }}
+                >
+                  {footprintLabel}
+                </div>
+              )}
 
-            {shown.map((widget) => (
-              <WidgetFrame
-                key={widget.id}
-                widget={widget}
-                isEditing={canEdit}
-                isSelected={canEdit && selection.ids.includes(widget.id)}
-                isDragging={drag?.kind === "move" && drag.id === widget.id}
-                isResizing={drag?.kind === "resize" && drag.id === widget.id}
-                isBad={Boolean(bad[widget.id])}
-                isNew={widget.id === newId}
-                ghost={drag?.id === widget.id ? ghost : null}
-                onPointerDown={startMove}
-                onResizePointerDown={(event, w) =>
-                  startDrag(event, { kind: "resize", id: w.id })
-                }
-                onSelect={handleSelect}
-                onEdit={(w) => {
-                  setTarget(null);
-                  selection.select(w.id);
-                }}
-                onRemove={(w) => {
-                  actions.removeMany([w.id]);
-                  if (selection.ids.includes(w.id)) selection.deselect();
-                }}
-              />
-            ))}
+              {shown.map((widget) => (
+                <WidgetFrame
+                  key={widget.id}
+                  widget={widget}
+                  isEditing={canEdit}
+                  isSelected={canEdit && selection.ids.includes(widget.id)}
+                  isDragging={drag?.kind === "move" && drag.id === widget.id}
+                  isResizing={drag?.kind === "resize" && drag.id === widget.id}
+                  isBad={Boolean(bad[widget.id])}
+                  isNew={widget.id === newId}
+                  ghost={drag?.id === widget.id ? ghost : null}
+                  onPointerDown={startMove}
+                  onResizePointerDown={(event, w) =>
+                    startDrag(event, { kind: "resize", id: w.id })
+                  }
+                  onSelect={handleSelect}
+                  onEdit={(w) => {
+                    setTarget(null);
+                    selection.select(w.id);
+                  }}
+                  onRemove={(w) => {
+                    actions.removeMany([w.id]);
+                    if (selection.ids.includes(w.id)) selection.deselect();
+                  }}
+                />
+              ))}
 
-            {marquee.box && (
-              <div
-                className="widget-canvas__marquee"
-                style={{
-                  left: marquee.box.x,
-                  top: marquee.box.y,
-                  width: marquee.box.w,
-                  height: marquee.box.h,
-                }}
-                aria-hidden="true"
-              />
-            )}
-          </div>
+              {marquee.box && (
+                <div
+                  className="widget-canvas__marquee"
+                  style={{
+                    left: marquee.box.x,
+                    top: marquee.box.y,
+                    width: marquee.box.w,
+                    height: marquee.box.h,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
+            </div>
+          </OverviewSeedContext.Provider>
         </HighlightContext.Provider>
       </TipEnabledContext.Provider>
 

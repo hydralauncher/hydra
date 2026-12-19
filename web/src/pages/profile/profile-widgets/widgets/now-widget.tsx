@@ -15,11 +15,16 @@ import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./now-widget.scss";
 
-export function NowWidget({ size, isEditing }: Readonly<WidgetProps>) {
+export function NowWidget({
+  widgetId,
+  settings,
+  size,
+  isEditing,
+}: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const { relative, duration } = useNowTime();
-  const now = useNowGame();
+  const now = useNowGame(widgetId, settings);
   const { isMe } = useContext(userProfileContext);
 
   if (!now) {

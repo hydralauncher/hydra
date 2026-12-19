@@ -8,6 +8,7 @@ import { activityLevel, activityTones } from "./activity-tones";
 import { useHighlight } from "./highlight-context";
 import { usePlayActivity } from "./use-play-activity";
 import { WidgetEmpty } from "./widget-empty";
+import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./activity-widget.scss";
 
@@ -29,9 +30,9 @@ function useDayTip() {
         });
 }
 
-export function ActivityWidget() {
+export function ActivityWidget({ widgetId, settings }: Readonly<WidgetProps>) {
   const { t, i18n } = useTranslation("user_profile");
-  const cells = usePlayActivity();
+  const cells = usePlayActivity(widgetId, settings);
   const [ref, box] = useElementSize<HTMLDivElement>();
   const dayTip = useDayTip();
   const highlight = useHighlight();
