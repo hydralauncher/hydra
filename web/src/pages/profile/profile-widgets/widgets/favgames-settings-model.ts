@@ -1,14 +1,10 @@
 import type { WidgetSettings } from "../layout/layout-document";
-
-export const MAX_GAME_ID_LENGTH = 255;
+import { maxOf, readBool, readEnum, settingRule } from "../layout/layout-rules";
 
 export interface GameRef {
   shop: string;
   objectId: string;
 }
-
-const ART_URL_MAX_LENGTH = 512;
-const ART_HOST_PATTERN = /^cdn\d*\.steamgriddb\.com$/;
 
 export interface FavgamesSettings {
   game: GameRef | null;
@@ -19,8 +15,13 @@ export interface FavgamesSettings {
   cover: string | null;
 }
 
-export function readArtUrl(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > ART_URL_MAX_LENGTH) {
+export function readArtUrl(value: unknown, key = "hero"): string | null {
+  const rule = settingRule("favgames", key);
+  if (!rule?.hostPattern) return null;
+  if (
+    typeof value !== "string" ||
+    value.length > maxOf("favgames", key, "maxLength")
+  ) {
     return null;
   }
   try {
@@ -28,7 +29,7 @@ export function readArtUrl(value: unknown): string | null {
     const isPlain = !url.username && !url.password && !url.port;
     return url.protocol === "https:" &&
       isPlain &&
-      ART_HOST_PATTERN.test(url.hostname)
+      new RegExp(rule.hostPattern).test(url.hostname)
       ? value
       : null;
   } catch {
@@ -37,9 +38,7 @@ export function readArtUrl(value: unknown): string | null {
 }
 
 const isGameId = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= MAX_GAME_ID_LENGTH;
+  typeof value === "string" && value.length > 0;
 
 export function readGameRef(value: unknown): GameRef | null {
   if (!value || typeof value !== "object") return null;
@@ -52,11 +51,19 @@ export function readFavgamesSettings(
 ): FavgamesSettings {
   return {
     game: readGameRef(settings.game),
-    style: settings.style === "card" ? "card" : "art",
-    title: settings.title === "logo" ? "logo" : "name",
-    stats: settings.stats !== false,
-    hero: readArtUrl(settings.hero),
-    cover: readArtUrl(settings.cover),
+    style: readEnum<FavgamesSettings["style"]>(
+      "favgames",
+      "style",
+      settings.style
+    ),
+    title: readEnum<FavgamesSettings["title"]>(
+      "favgames",
+      "title",
+      settings.title
+    ),
+    stats: readBool("favgames", "stats", settings.stats),
+    hero: readArtUrl(settings.hero, "hero"),
+    cover: readArtUrl(settings.cover, "cover"),
   };
 }
 

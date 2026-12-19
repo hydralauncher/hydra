@@ -3,7 +3,7 @@ import { EyeClosedIcon, EyeIcon, TrophyIcon } from "@primer/octicons-react";
 import { useFormat } from "@renderer/hooks";
 import type { UserGame } from "@types";
 import { gameCover, gameKey } from "../widgets/game-art";
-import { PLAT_SHOWN_MAX } from "../widgets/plat-settings-model";
+import { platShownMax } from "../widgets/plat-settings-model";
 import { useCompletedGames } from "../widgets/use-completed-games";
 import { ListEmpty } from "./list-empty";
 import { SettingField } from "./setting-controls";
@@ -21,7 +21,7 @@ export function PlatSettings({
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const { shown, hidden } = useCompletedGames(settings);
-  const isFull = shown.length >= PLAT_SHOWN_MAX;
+  const isFull = shown.length >= platShownMax();
 
   const save = (next: UserGame[]) => {
     const visible = new Set(next);
@@ -38,7 +38,7 @@ export function PlatSettings({
       if (shown.length === 1) return say(t("widget_plat_keep_one"));
       return save(shown.filter((item) => item !== game));
     }
-    if (isFull) return say(t("widget_plat_full", { max: PLAT_SHOWN_MAX }));
+    if (isFull) return say(t("widget_plat_full", { max: platShownMax() }));
     save([...shown, game]);
   };
 
@@ -57,7 +57,7 @@ export function PlatSettings({
       label={t("widget_plat_games")}
       count={t("widget_plat_count", {
         count: shown.length,
-        max: PLAT_SHOWN_MAX,
+        max: platShownMax(),
       })}
       hint={t("widget_plat_hint")}
     >

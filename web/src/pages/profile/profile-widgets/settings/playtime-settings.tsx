@@ -1,3 +1,4 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useTranslation } from "react-i18next";
 import { readPlaytimeLook } from "../widgets/playtime-settings-model";
 import { Segmented, SettingField } from "./setting-controls";
@@ -16,7 +17,7 @@ export function PlaytimeSettings({
         label={t("widget_setting_look")}
         value={readPlaytimeLook(settings)}
         onChange={(look) => onChange({ look })}
-        options={[
+        options={allowedOptions("playtime", "look", [
           {
             value: "plain",
             label: t("widget_look_number"),
@@ -27,7 +28,7 @@ export function PlaytimeSettings({
             label: t("widget_look_dial"),
             glyph: "setting-glyph--pt-dial",
           },
-        ]}
+        ])}
       />
     </SettingField>
   );

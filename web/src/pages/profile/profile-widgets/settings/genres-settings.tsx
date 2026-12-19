@@ -1,3 +1,4 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useTranslation } from "react-i18next";
 import {
   readGenresLook,
@@ -20,7 +21,7 @@ export function GenresSettings({
           label={t("widget_setting_look")}
           value={readGenresLook(settings)}
           onChange={(look) => onChange({ look })}
-          options={[
+          options={allowedOptions("genres", "look", [
             {
               value: "strip",
               label: t("widget_genres_look_strip"),
@@ -36,7 +37,7 @@ export function GenresSettings({
               label: t("widget_genres_look_bars"),
               glyph: "setting-glyph--gn-bars",
             },
-          ]}
+          ])}
         />
       </SettingField>
 
@@ -48,10 +49,10 @@ export function GenresSettings({
           label={t("widget_genres_show")}
           value={readGenresShow(settings)}
           onChange={(show) => onChange({ show })}
-          options={[
+          options={allowedOptions("genres", "show", [
             { value: "playtime", label: t("widget_genres_show_playtime") },
             { value: "games", label: t("widget_genres_show_games") },
-          ]}
+          ])}
         />
       </SettingField>
     </>

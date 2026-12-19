@@ -1,8 +1,9 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { maxOf, readEnum } from "../layout/layout-rules";
 
-export const ACH_MAX = 4;
-export const ACH_LOOKS = ["list", "shot"] as const;
-export type AchLook = (typeof ACH_LOOKS)[number];
+export type AchLook = "list" | "shot";
+
+export const achMax = () => maxOf("ach", "achievements", "maxItems");
 
 export interface AchRef {
   shop: string;
@@ -39,10 +40,10 @@ export function readAchSettings(settings: WidgetSettings): AchSettings {
       seen.add(key);
       return true;
     })
-    .slice(0, ACH_MAX);
+    .slice(0, achMax());
   return {
     achievements,
-    look: ACH_LOOKS.find((look) => look === settings.look) ?? "list",
+    look: readEnum<AchLook>("ach", "look", settings.look),
   };
 }
 
@@ -52,7 +53,7 @@ export function normalizeAchSettings(settings: WidgetSettings): WidgetSettings {
 }
 
 export const achSlots = (size: { w: number; h: number }) =>
-  Math.min(ACH_MAX, size.w * size.h);
+  Math.min(achMax(), size.w * size.h);
 
 const ACH_TIER_MAX_PERCENT = [50, 20, 10, 5] as const;
 

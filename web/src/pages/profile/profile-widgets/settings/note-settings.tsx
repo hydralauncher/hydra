@@ -1,9 +1,10 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import {
-  NOTE_MAX_LENGTH,
-  NOTE_PAPERS,
-  NOTE_TITLE_MAX_LENGTH,
+  availablePapers,
+  noteMaxLength,
+  noteTitleMaxLength,
   readNoteSettings,
 } from "../widgets/note-settings-model";
 import { Segmented, SettingField } from "./setting-controls";
@@ -21,13 +22,13 @@ export function NoteSettings({
     <>
       <SettingField
         label={t("widget_note_text")}
-        count={`${note.text.length}/${NOTE_MAX_LENGTH}`}
+        count={`${note.text.length}/${noteMaxLength()}`}
         hint={t("widget_note_text_hint")}
       >
         <textarea
           className="note-field note-field--area"
           rows={5}
-          maxLength={NOTE_MAX_LENGTH}
+          maxLength={noteMaxLength()}
           value={note.text}
           placeholder={t("widget_note_placeholder")}
           aria-label={t("widget_note_text")}
@@ -42,7 +43,7 @@ export function NoteSettings({
         <input
           type="text"
           className="note-field"
-          maxLength={NOTE_TITLE_MAX_LENGTH}
+          maxLength={noteTitleMaxLength()}
           value={note.title}
           placeholder={t("widget_note_title_placeholder")}
           aria-label={t("widget_setting_title")}
@@ -55,11 +56,11 @@ export function NoteSettings({
           label={t("widget_setting_style")}
           value={note.style}
           onChange={(style) => onChange({ style })}
-          options={[
+          options={allowedOptions("note", "style", [
             { value: "plain", label: t("widget_note_plain") },
             { value: "paper", label: t("widget_note_paper") },
             { value: "highlight", label: t("widget_note_highlight") },
-          ]}
+          ])}
         />
         <p className="widget-settings__hint">
           {t(`widget_note_${note.style}_hint`)}
@@ -73,7 +74,7 @@ export function NoteSettings({
             role="radiogroup"
             aria-label={t("widget_note_paper")}
           >
-            {NOTE_PAPERS.map((paper) => {
+            {availablePapers().map((paper) => {
               const label = t(`widget_note_paper_${paper.id}`);
               return (
                 <button
@@ -101,11 +102,11 @@ export function NoteSettings({
           label={t("widget_note_size")}
           value={note.size}
           onChange={(size) => onChange({ size })}
-          options={[
+          options={allowedOptions("note", "size", [
             { value: "s", label: t("widget_note_size_s") },
             { value: "m", label: t("widget_note_size_m") },
             { value: "l", label: t("widget_note_size_l") },
-          ]}
+          ])}
         />
       </SettingField>
 
@@ -114,10 +115,10 @@ export function NoteSettings({
           label={t("widget_note_align")}
           value={note.align}
           onChange={(align) => onChange({ align })}
-          options={[
+          options={allowedOptions("note", "align", [
             { value: "left", label: t("widget_note_align_left") },
             { value: "center", label: t("widget_note_align_center") },
-          ]}
+          ])}
         />
       </SettingField>
 
@@ -126,10 +127,10 @@ export function NoteSettings({
           label={t("widget_note_font")}
           value={note.font}
           onChange={(font) => onChange({ font })}
-          options={[
+          options={allowedOptions("note", "font", [
             { value: "sans", label: "Noto Sans" },
             { value: "mono", label: "JetBrains Mono" },
-          ]}
+          ])}
         />
       </SettingField>
     </>

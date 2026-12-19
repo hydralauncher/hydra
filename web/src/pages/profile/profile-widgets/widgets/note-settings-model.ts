@@ -1,11 +1,8 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { enumValues, maxOf, readEnum, readText } from "../layout/layout-rules";
 
-export const NOTE_MAX_LENGTH = 280;
-export const NOTE_TITLE_MAX_LENGTH = 32;
-export const NOTE_STYLES = ["plain", "paper", "highlight"] as const;
-export const NOTE_SIZES = ["s", "m", "l"] as const;
-export const NOTE_ALIGNS = ["left", "center"] as const;
-export const NOTE_FONTS = ["sans", "mono"] as const;
+export const noteMaxLength = () => maxOf("note", "text", "maxLength");
+export const noteTitleMaxLength = () => maxOf("note", "title", "maxLength");
 
 export const NOTE_PAPERS = [
   { id: "cream", background: "#f1ead2", ink: "#2a2619" },
@@ -16,10 +13,10 @@ export const NOTE_PAPERS = [
   { id: "ink", background: "#26262a", ink: "#f0f1f7" },
 ] as const;
 
-export type NoteStyle = (typeof NOTE_STYLES)[number];
-export type NoteSize = (typeof NOTE_SIZES)[number];
-export type NoteAlign = (typeof NOTE_ALIGNS)[number];
-export type NoteFont = (typeof NOTE_FONTS)[number];
+export type NoteStyle = "plain" | "paper" | "highlight";
+export type NoteSize = "s" | "m" | "l";
+export type NoteAlign = "left" | "center";
+export type NoteFont = "sans" | "mono";
 export type NotePaper = (typeof NOTE_PAPERS)[number]["id"];
 
 export interface NoteSettings {
@@ -32,27 +29,19 @@ export interface NoteSettings {
   font: NoteFont;
 }
 
-const pick = <T extends string>(
-  options: readonly T[],
-  value: unknown,
-  fallback: T
-): T => options.find((option) => option === value) ?? fallback;
-
-const text = (value: unknown, max: number) =>
-  typeof value === "string" ? value.slice(0, max) : "";
+export const availablePapers = () => {
+  const allowed = enumValues("note", "paper");
+  return NOTE_PAPERS.filter((paper) => allowed.includes(paper.id));
+};
 
 export const readNoteSettings = (settings: WidgetSettings): NoteSettings => ({
-  text: text(settings.text, NOTE_MAX_LENGTH),
-  title: text(settings.title, NOTE_TITLE_MAX_LENGTH),
-  style: pick(NOTE_STYLES, settings.style, "plain"),
-  paper: pick(
-    NOTE_PAPERS.map((paper) => paper.id),
-    settings.paper,
-    "cream"
-  ),
-  size: pick(NOTE_SIZES, settings.size, "m"),
-  align: pick(NOTE_ALIGNS, settings.align, "left"),
-  font: pick(NOTE_FONTS, settings.font, "sans"),
+  text: readText("note", "text", settings.text),
+  title: readText("note", "title", settings.title),
+  style: readEnum<NoteStyle>("note", "style", settings.style),
+  paper: readEnum<NotePaper>("note", "paper", settings.paper),
+  size: readEnum<NoteSize>("note", "size", settings.size),
+  align: readEnum<NoteAlign>("note", "align", settings.align),
+  font: readEnum<NoteFont>("note", "font", settings.font),
 });
 
 export function normalizeNoteSettings(

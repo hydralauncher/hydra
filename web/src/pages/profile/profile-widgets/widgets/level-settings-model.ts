@@ -1,11 +1,10 @@
 import type { WidgetSettings } from "../layout/layout-document";
+import { readEnum } from "../layout/layout-rules";
 
-export const LEVEL_STYLES = ["plain", "color", "gradient"] as const;
-
-export type LevelStyle = (typeof LEVEL_STYLES)[number];
+export type LevelStyle = "plain" | "color" | "gradient";
 
 export const readLevelStyle = (settings: WidgetSettings): LevelStyle =>
-  LEVEL_STYLES.find((style) => style === settings.style) ?? "plain";
+  readEnum<LevelStyle>("level", "style", settings.style);
 
 export const normalizeLevelSettings = (
   settings: WidgetSettings

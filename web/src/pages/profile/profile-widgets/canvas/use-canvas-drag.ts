@@ -10,7 +10,8 @@ import {
   type GridRect,
   type PlacedWidget,
 } from "../layout/grid-model";
-import { MAX_ROWS, type WidgetType } from "../layout/layout-document";
+import type { WidgetType } from "../layout/layout-document";
+import { maxRows } from "../layout/layout-rules";
 import { widgetSpec } from "../registry/widget-registry";
 import {
   DRAG_THRESHOLD,
@@ -149,7 +150,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
             1,
             GRID_COLUMNS - w + 1
           ),
-          row: clamp(Math.floor(fy) + 1, 1, MAX_ROWS - h + 1),
+          row: clamp(Math.floor(fy) + 1, 1, maxRows() - h + 1),
           w,
           h,
         };
@@ -174,7 +175,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           row: clamp(
             Math.round((d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP)) + 1,
             1,
-            MAX_ROWS - widget.h + 1
+            maxRows() - widget.h + 1
           ),
         };
       } else {
@@ -194,7 +195,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         for (const size of widgetSpec(widget.type as WidgetType).sizes) {
           if (
             widget.col + size[0] - 1 > GRID_COLUMNS ||
-            widget.row + size[1] - 1 > MAX_ROWS
+            widget.row + size[1] - 1 > maxRows()
           ) {
             continue;
           }

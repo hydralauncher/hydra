@@ -1,3 +1,4 @@
+import { allowedOptions } from "../layout/layout-rules";
 import { useTranslation } from "react-i18next";
 import { readLevelStyle } from "../widgets/level-settings-model";
 import { Segmented, SettingField } from "./setting-controls";
@@ -19,11 +20,11 @@ export function LevelSettings({
         label={t("widget_setting_style")}
         value={style}
         onChange={(style) => onChange({ style })}
-        options={[
+        options={allowedOptions("level", "style", [
           { value: "plain", label: t("widget_level_plain") },
           { value: "color", label: t("widget_level_color") },
           { value: "gradient", label: t("widget_level_gradient") },
-        ]}
+        ])}
       />
       <p className="widget-settings__hint">{t(`widget_level_${style}_hint`)}</p>
     </SettingField>

@@ -268,6 +268,7 @@ export function useProfileLayout(
     isLoaded,
     hasLoadFailed,
     overview: loaded?.overview ?? null,
+    isDefault: loaded?.overview.isDefault ?? false,
     isSaving,
     retry,
     save,

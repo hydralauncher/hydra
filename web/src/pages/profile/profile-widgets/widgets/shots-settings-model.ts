@@ -1,11 +1,11 @@
 import type { CSSProperties } from "react";
 import type { WidgetSettings } from "../layout/layout-document";
+import { enumDefault, maxOf, minOf, readEnum } from "../layout/layout-rules";
 
-export const MAX_SHOTS = 8;
-export const SCREENSHOT_ID_LENGTH = 8;
+export const maxShots = () => maxOf("shots", "screenshotIds", "maxItems");
+const screenshotIdLength = () => maxOf("shots", "screenshotIds", "length");
 
-export const SHOT_FX = ["none", "snow", "rays", "crt"] as const;
-export type ShotFx = (typeof SHOT_FX)[number];
+export type ShotFx = "none" | "snow" | "rays" | "crt";
 export type ShotBig = "start" | "end";
 
 export interface ShotCrop {
@@ -14,9 +14,15 @@ export interface ShotCrop {
   z: number;
 }
 
-export const DEFAULT_CROP: ShotCrop = { x: 50, y: 50, z: 1 };
-export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 3;
+export const minZoom = () => minOf("shots", "crops", "minZoom");
+export const maxZoom = () => maxOf("shots", "crops", "maxZoom");
+const maxPercent = () => maxOf("shots", "crops", "maxPercent");
+
+export const defaultCrop = (): ShotCrop => ({
+  x: maxPercent() / 2,
+  y: maxPercent() / 2,
+  z: minZoom(),
+});
 
 export interface ShotsSettings {
   ids: string[];
@@ -35,16 +41,18 @@ const readCrop = (value: unknown): ShotCrop | null => {
     return null;
   }
   return {
-    x: clamp(x as number, 0, 100),
-    y: clamp(y as number, 0, 100),
-    z: clamp(z as number, MIN_ZOOM, MAX_ZOOM),
+    x: clamp(x as number, 0, maxPercent()),
+    y: clamp(y as number, 0, maxPercent()),
+    z: clamp(z as number, minZoom(), maxZoom()),
   };
 };
 
-const isDefaultCrop = (crop: ShotCrop) =>
-  crop.x === DEFAULT_CROP.x &&
-  crop.y === DEFAULT_CROP.y &&
-  crop.z === DEFAULT_CROP.z;
+const isDefaultCrop = (crop: ShotCrop) => {
+  const fallback = defaultCrop();
+  return (
+    crop.x === fallback.x && crop.y === fallback.y && crop.z === fallback.z
+  );
+};
 
 export function readShotsSettings(settings: WidgetSettings): ShotsSettings {
   const ids = Array.isArray(settings.screenshotIds)
@@ -52,10 +60,10 @@ export function readShotsSettings(settings: WidgetSettings): ShotsSettings {
         ...new Set(
           settings.screenshotIds.filter(
             (id): id is string =>
-              typeof id === "string" && id.length === SCREENSHOT_ID_LENGTH
+              typeof id === "string" && id.length === screenshotIdLength()
           )
         ),
-      ].slice(0, MAX_SHOTS)
+      ].slice(0, maxShots())
     : [];
   const rawCrops =
     settings.crops && typeof settings.crops === "object"
@@ -68,10 +76,8 @@ export function readShotsSettings(settings: WidgetSettings): ShotsSettings {
   }
   return {
     ids,
-    fx: SHOT_FX.includes(settings.fx as ShotFx)
-      ? (settings.fx as ShotFx)
-      : "none",
-    big: settings.big === "end" ? "end" : "start",
+    fx: readEnum<ShotFx>("shots", "fx", settings.fx),
+    big: readEnum<ShotBig>("shots", "big", settings.big),
     crops,
   };
 }
@@ -82,14 +88,14 @@ export function normalizeShotsSettings(
   const { ids, fx, big, crops } = readShotsSettings(settings);
   return {
     ...(ids.length > 0 ? { screenshotIds: ids } : {}),
-    ...(fx !== "none" ? { fx } : {}),
-    ...(big === "end" ? { big } : {}),
+    ...(fx !== enumDefault("shots", "fx") ? { fx } : {}),
+    ...(big !== enumDefault("shots", "big") ? { big } : {}),
     ...(Object.keys(crops).length > 0 ? { crops } : {}),
   };
 }
 
 export const cropOf = (crops: Record<string, ShotCrop>, id: string) =>
-  crops[id] ?? DEFAULT_CROP;
+  crops[id] ?? defaultCrop();
 
 export const cropStyle = (crop: ShotCrop): CSSProperties => ({
   objectPosition: `${crop.x}% ${crop.y}%`,
