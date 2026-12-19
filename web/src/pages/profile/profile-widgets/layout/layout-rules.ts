@@ -5,6 +5,7 @@ export interface SettingRule {
   values?: readonly string[];
   maxLength?: number;
   maxItems?: number;
+  nameMaxLength?: number;
   length?: number;
   minZoom?: number;
   maxZoom?: number;
@@ -120,7 +121,13 @@ export function readEnum<T extends string>(
 export const maxOf = (
   type: string,
   key: string,
-  field: "maxLength" | "maxItems" | "length" | "maxZoom" | "maxPercent"
+  field:
+    | "maxLength"
+    | "maxItems"
+    | "nameMaxLength"
+    | "length"
+    | "maxZoom"
+    | "maxPercent"
 ): number => settingRule(type, key)?.[field] ?? Number.POSITIVE_INFINITY;
 
 export const minOf = (type: string, key: string, field: "minZoom"): number =>

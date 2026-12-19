@@ -19,11 +19,17 @@ export interface AchSettings {
 export const achKey = (ref: AchRef) =>
   `${ref.shop}:${ref.objectId}:${ref.name}`;
 
+const isText = (value: unknown, maxLength: number) =>
+  typeof value === "string" && value.length > 0 && value.length <= maxLength;
+
 const isRef = (value: unknown): value is AchRef => {
   if (!value || typeof value !== "object") return false;
   const { shop, objectId, name } = value as Record<string, unknown>;
-  return [shop, objectId, name].every(
-    (field) => typeof field === "string" && field.length > 0
+  const maxLength = maxOf("ach", "achievements", "maxLength");
+  return (
+    isText(shop, maxLength) &&
+    isText(objectId, maxLength) &&
+    isText(name, maxOf("ach", "achievements", "nameMaxLength"))
   );
 };
 

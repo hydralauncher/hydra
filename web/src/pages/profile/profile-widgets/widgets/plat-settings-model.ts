@@ -4,30 +4,30 @@ import { gameKey } from "./game-art";
 import { readGameRef, type GameRef } from "./favgames-settings-model";
 
 export const platShownMax = () => maxOf("plat", "order", "maxItems");
-const platHiddenMax = () => maxOf("plat", "hidden", "maxItems");
 
 export interface PlatSettings {
   order: GameRef[] | null;
   hidden: GameRef[];
 }
 
-const readRefs = (value: unknown, max: number): GameRef[] | null => {
+const readRefs = (value: unknown, key: string): GameRef[] | null => {
   if (!Array.isArray(value)) return null;
+  const maxLength = maxOf("plat", key, "maxLength");
   const seen = new Set<string>();
   const refs: GameRef[] = [];
   for (const entry of value) {
-    const ref = readGameRef(entry);
+    const ref = readGameRef(entry, maxLength);
     if (!ref || seen.has(gameKey(ref))) continue;
     seen.add(gameKey(ref));
     refs.push(ref);
   }
-  return refs.slice(0, max);
+  return refs.slice(0, maxOf("plat", key, "maxItems"));
 };
 
 export function readPlatSettings(settings: WidgetSettings): PlatSettings {
   return {
-    order: readRefs(settings.order, platShownMax()),
-    hidden: readRefs(settings.hidden, platHiddenMax()) ?? [],
+    order: readRefs(settings.order, "order"),
+    hidden: readRefs(settings.hidden, "hidden") ?? [],
   };
 }
 
