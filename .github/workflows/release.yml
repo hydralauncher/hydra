@@ -65,7 +65,7 @@ permissions:
 jobs:
   check:
     name: Check the version
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -154,7 +154,7 @@ jobs:
   sign-windows:
     name: Sign the Windows zip
     needs: [check, build]
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 30
     environment: release
     permissions:
@@ -265,7 +265,7 @@ jobs:
   publish:
     name: Upload, sign and release
     needs: [check, build, sign-windows]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # the packages (~355 MB in 5.0.1) go up twice: bucket and GitHub release
     timeout-minutes: 30
     environment: release

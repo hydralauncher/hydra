@@ -75,7 +75,7 @@ jobs:
   # Every other run (a release, a run by hand) builds everything.
   changes:
     name: Changes
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -138,7 +138,7 @@ jobs:
     name: Lint
     needs: changes
     if: needs.changes.outputs.code == 'true' && github.workflow != 'Release (Hydra)'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 90
     permissions:
@@ -189,7 +189,7 @@ jobs:
     name: Windows zip
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 180
     permissions:
       contents: read
@@ -349,7 +349,7 @@ jobs:
     name: Linux AppImage and deb
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 150
     permissions:
@@ -593,7 +593,7 @@ jobs:
       github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -631,7 +631,7 @@ jobs:
     name: Keep only the newest packages
     needs: [changes, windows, linux]
     if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && github.workflow != 'Release (Hydra)' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: write
@@ -667,7 +667,7 @@ jobs:
     name: Web app
     needs: changes
     if: needs.changes.outputs.web == 'true' && github.workflow != 'Release (Hydra)'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -706,7 +706,7 @@ jobs:
     name: CI done
     needs: [changes, lint, windows, linux, web]
     if: ${{ !cancelled() }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
