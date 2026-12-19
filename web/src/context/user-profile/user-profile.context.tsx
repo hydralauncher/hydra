@@ -34,6 +34,10 @@ import { useNavigate } from "react-router";
 import { bridge } from "@renderer/platform";
 import { sharedRequest } from "@renderer/helpers/shared-request";
 import { prefetchOverview } from "@renderer/pages/profile/profile-widgets/layout/overview-api";
+import {
+  requestUserProfile,
+  takePrefetchedUserProfile,
+} from "./profile-prefetch";
 export interface UserProfileContext {
   userProfile: UserProfile | null;
   heroBackground: string;
@@ -501,14 +505,9 @@ export function UserProfileContextProvider({
     getUserLibraryGames(readStoredProfileSort(), true, storedFilter);
     void getUserSouvenirs(readStoredSouvenirSort());
 
-    const profileParams = new URLSearchParams();
-    profileParams.append("shop", "steam");
-    profileParams.append("shop", "launchbox");
-
-    const profileUrl = `/users/${userId}?${profileParams.toString()}`;
-
-    return sharedRequest(`profile:${profileUrl}`, () =>
-      bridge.hydraApi.get<UserProfile>(profileUrl, { needsAuth: false })
+    return sharedRequest(
+      `profile:${userId}`,
+      () => takePrefetchedUserProfile(userId) ?? requestUserProfile(userId)
     )
       .then(async (userProfile) => {
         if (previousUserIdRef.current !== userId) return;
