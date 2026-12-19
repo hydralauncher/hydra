@@ -45,18 +45,44 @@ export const readCachedFeatures = (): string[] => {
   }
 };
 
+const FEATURES_TTL_MS = 30_000;
+
+let pendingFeatures: Promise<string[]> | null = null;
+let featuresOwner: string | null | undefined;
+
+export const loadFeatures = (ownerId?: string | null): Promise<string[]> => {
+  if (
+    ownerId !== undefined &&
+    featuresOwner !== undefined &&
+    featuresOwner !== ownerId
+  ) {
+    pendingFeatures = null;
+  }
+  if (ownerId !== undefined) featuresOwner = ownerId;
+  if (!pendingFeatures) {
+    const request = bridge.hydraApi
+      .get<string[]>("/features", { needsAuth: false })
+      .then((response) => {
+        const features = ensureArray<string>(response, "/features");
+        localStorage.setItem("features", JSON.stringify(features));
+        return features;
+      });
+    pendingFeatures = request;
+    const expire = () => {
+      if (pendingFeatures === request) pendingFeatures = null;
+    };
+    request.then(() => setTimeout(expire, FEATURES_TTL_MS), expire);
+  }
+  return pendingFeatures;
+};
+
 export function useFeature() {
   const [features, setFeatures] = useState<string[] | null>(null);
   const [hasFeaturesFailed, setHasFeaturesFailed] = useState(false);
 
   useEffect(() => {
-    bridge.hydraApi
-      .get<string[]>("/features", { needsAuth: false })
-      .then((response) => {
-        const safeFeatures = ensureArray<string>(response, "/features");
-        localStorage.setItem("features", JSON.stringify(safeFeatures));
-        setFeatures(safeFeatures);
-      })
+    loadFeatures()
+      .then(setFeatures)
       .catch((error) => {
         logger.error(error);
         setHasFeaturesFailed(true);
