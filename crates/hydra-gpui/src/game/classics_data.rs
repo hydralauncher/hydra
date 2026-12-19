@@ -9,6 +9,11 @@ use hydra_core::api::{HydraApi, Options};
 use hydra_db::{Db, keys};
 use serde_json::{Value, json};
 
+/// Where the hero's visible strip sits, in percent from the top; null is the
+/// middle. The API's shop details always carry it, so assets cached without
+/// the key are older than the field.
+const HERO_POSITION_Y: &str = "libraryHeroImagePositionY";
+
 /// What the classics hero needs besides the shop details.
 #[derive(Clone, Debug, Default)]
 pub struct Classics {
@@ -173,6 +178,15 @@ fn map_details(
     details
 }
 
+/// Whether cached shop details have the newer fields, in `language`.
+fn has_new_fields(cached: &Value, language: &str) -> bool {
+    (truthy(cached.get("platform")) || truthy(cached.get("skus")))
+        && cached
+            .get("retroAchievementsGameId")
+            .is_some_and(Value::is_number)
+        && cached.get("descriptionLanguage").and_then(Value::as_str) == Some(language)
+}
+
 /// The shop details and assets of a classics game, from the cache when it has
 /// the newer fields, else from the API (and written back to the cache).
 pub fn fetch(
@@ -188,19 +202,37 @@ pub fn fetch(
     let cached_assets: Option<Value> =
         db.and_then(|db| db.get_in(keys::GAME_SHOP_ASSETS, &game_key));
 
-    let cache_has_new_fields = cached.as_ref().is_some_and(|c| {
-        (truthy(c.get("platform")) || truthy(c.get("skus")))
-            && c.get("retroAchievementsGameId")
-                .is_some_and(Value::is_number)
-            && c.get("descriptionLanguage").and_then(Value::as_str) == Some(language)
-    });
-    if cache_has_new_fields {
+    if cached.as_ref().is_some_and(|c| has_new_fields(c, language)) {
+        let assets_have_new_fields = cached_assets
+            .as_ref()
+            .is_some_and(|a| a.get(HERO_POSITION_Y).is_some());
+        // older artwork shows now; the next visit gets the refreshed one
+        if !assets_have_new_fields && let (Some(db), Some(api)) = (db, api) {
+            let (db, api) = (db.clone(), api.clone());
+            let (object_id, language) = (object_id.to_string(), language.to_string());
+            let cached = (cached.clone(), cached_assets.clone());
+            std::thread::spawn(move || refresh(Some(&db), &api, &object_id, &language, cached));
+        }
         return (cached, cached_assets);
     }
 
-    let Some(api) = api else {
-        return (cached, cached_assets);
-    };
+    match api {
+        Some(api) => refresh(db, api, object_id, language, (cached, cached_assets)),
+        None => (cached, cached_assets),
+    }
+}
+
+/// The shop details and assets from the API, written to the cache.
+fn refresh(
+    db: Option<&Arc<Db>>,
+    api: &Arc<HydraApi>,
+    object_id: &str,
+    language: &str,
+    (cached, cached_assets): (Option<Value>, Option<Value>),
+) -> (Option<Value>, Option<Value>) {
+    let shop = "launchbox";
+    let cache_key = keys::game_shop_cache_item(shop, object_id, language);
+    let game_key = keys::game(shop, object_id);
     let basic_path = format!("/games/{shop}/{object_id}");
     let (basic, entries) = std::thread::scope(|scope| {
         let basic = scope.spawn(|| match api.get(&basic_path, &[], Options::public()) {
@@ -234,6 +266,10 @@ pub fn fetch(
         .iter()
         .find(|e| e.get("objectId").and_then(Value::as_str) == Some(object_id));
     let data = entry.and_then(|e| e.get("data")).filter(|d| !d.is_null());
+    // complete cached details win over the basic info alone
+    if data.is_none() && cached.as_ref().is_some_and(|c| has_new_fields(c, language)) {
+        return (cached, cached_assets);
+    }
     if data.is_none() && basic.is_none() {
         return (None, None);
     }
@@ -274,7 +310,7 @@ pub fn fetch(
             })
             .or_else(|| mapped.get("name").and_then(Value::as_str))
             .unwrap_or_default();
-        let assets = json!({
+        let mut assets = json!({
             "objectId": object_id,
             "shop": shop,
             "title": title,
@@ -286,6 +322,12 @@ pub fn fetch(
             "coverImageUrl": basic.as_ref().and_then(|b| b.get("coverImageUrl")).cloned().unwrap_or(Value::Null),
             "downloadSources": [],
         });
+        if let Some(position) = data
+            .and_then(|d| d.get("assets"))
+            .and_then(|a| a.get(HERO_POSITION_Y))
+        {
+            assets[HERO_POSITION_Y] = position.clone();
+        }
         if let Some(db) = db {
             let mut stored = assets.clone();
             stored["updatedAt"] = json!(
@@ -303,6 +345,16 @@ pub fn fetch(
         cached_assets
     };
     (Some(mapped), assets)
+}
+
+/// The store's hero and where its visible strip sits (0 to 1).
+pub fn store_hero(assets: Option<&Value>) -> (Option<String>, Option<f32>) {
+    let hero = non_empty(assets.and_then(|a| a.get("libraryHeroImageUrl")));
+    let position = assets
+        .and_then(|a| a.get(HERO_POSITION_Y))
+        .and_then(Value::as_f64)
+        .map(|percent| (percent / 100.0).clamp(0.0, 1.0) as f32);
+    (hero, position)
 }
 
 /// The classics hero's cover, platform and title.
