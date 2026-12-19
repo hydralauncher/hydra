@@ -10,7 +10,7 @@ import { GameLink } from "./game-link";
 import { gameCover, gameHero, gameKey } from "./game-art";
 import { readRevSettings } from "./rev-settings-model";
 import { ReviewStars } from "./review-stars";
-import { useSeedGames, useWidgetSeed } from "./overview-seed";
+import { seedGameOf, useSeedGames, useWidgetSeed } from "./overview-seed";
 import { useProfileGames } from "./use-profile-games";
 import { useElementSize } from "./use-element-size";
 import { useTicker } from "./use-ticker";
@@ -41,8 +41,14 @@ export function RevWidget({
   const label = t("widget_rev_name");
   const review =
     reviews?.find((item) => item.id === config.reviewId) ?? reviews?.[0];
-  const seededGame = review ? seedGames?.[gameKey(review.game)] : undefined;
-  const games = useProfileGames(!seed || (Boolean(review) && !seededGame));
+  const seededGame = review
+    ? (seedGameOf(seedGames, seed?.game) ??
+      seedGames?.[gameKey(review.game)] ??
+      undefined)
+    : undefined;
+  const games = useProfileGames(
+    !seed || (Boolean(review) && !seededGame && seed.game !== null)
+  );
 
   if (reviews === null) return null;
 
