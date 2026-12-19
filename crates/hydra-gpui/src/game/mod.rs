@@ -146,6 +146,8 @@ pub const HERO_HEIGHT: f32 = 350.0;
 /// The blur of the hero copy the panel and the glass buttons paint in place
 /// of a live backdrop blur, in the copy's own pixels.
 pub(crate) const HERO_BLUR_SIGMA: f32 = 2.5;
+/// The visible strip's place in taller hero art, from 0 (top) to 1 (bottom).
+const HERO_MIDDLE: f32 = 0.5;
 
 pub enum DescBlock {
     Heading(SharedString),
@@ -1008,7 +1010,7 @@ impl GamePage {
             .as_ref()
             .filter(|a| a.hero == self.store_art.0)
             .and_then(|a| a.hero_position_y)
-            .unwrap_or(0.5)
+            .unwrap_or(HERO_MIDDLE)
     }
 
     /// The viewer's fullscreen also makes the window fullscreen (over the
