@@ -33,6 +33,7 @@ import { useNavigate } from "react-router";
 
 import { bridge } from "@renderer/platform";
 import { sharedRequest } from "@renderer/helpers/shared-request";
+import { prefetchOverview } from "@renderer/pages/profile/profile-widgets/layout/overview-api";
 export interface UserProfileContext {
   userProfile: UserProfile | null;
   heroBackground: string;
@@ -570,6 +571,7 @@ export function UserProfileContextProvider({
       setSouvenirsHiddenReason(null);
     }
 
+    prefetchOverview(userId);
     getUserProfile();
     getBadges();
   }, [getUserProfile, getBadges, userId]);
