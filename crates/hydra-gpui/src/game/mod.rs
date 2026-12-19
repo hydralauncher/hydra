@@ -146,6 +146,8 @@ pub const HERO_HEIGHT: f32 = 350.0;
 /// The blur of the hero copy the panel and the glass buttons paint in place
 /// of a live backdrop blur, in the copy's own pixels.
 pub(crate) const HERO_BLUR_SIGMA: f32 = 2.5;
+/// The visible strip's place in taller hero art, from 0 (top) to 1 (bottom).
+const HERO_MIDDLE: f32 = 0.5;
 
 pub enum DescBlock {
     Heading(SharedString),
@@ -1001,6 +1003,16 @@ impl GamePage {
         }
     }
 
+    /// Where the hero's visible strip sits in taller art: the store hero's
+    /// own position, the middle for a custom hero.
+    fn hero_position_y(&self) -> f32 {
+        self.assets
+            .as_ref()
+            .filter(|a| a.hero == self.store_art.0)
+            .and_then(|a| a.hero_position_y)
+            .unwrap_or(HERO_MIDDLE)
+    }
+
     /// The viewer's fullscreen also makes the window fullscreen (over the
     /// task bar), and leaving it restores the window unless it was
     /// fullscreen before.
@@ -1148,6 +1160,8 @@ impl GamePage {
                 let started = Instant::now();
                 let (details, assets) =
                     classics_data::fetch(Some(&db), Some(&api), &object_id, &language);
+                // the position is the store hero's, not a selected one's
+                let (store_hero, hero_position_y) = classics_data::store_hero(assets.as_ref());
                 // the artwork selection applied over the assets (the hero,
                 // logo and the classics cover's grid)
                 let selection: Option<serde_json::Map<String, serde_json::Value>> = db.get_in(
@@ -1173,8 +1187,10 @@ impl GamePage {
                         .filter(|s| !s.is_empty())
                         .map(str::to_string)
                 };
+                let hero = field("libraryHeroImageUrl");
                 let artwork = hydra_store::steam::Assets {
-                    hero: field("libraryHeroImageUrl"),
+                    hero_position_y: hero_position_y.filter(|_| hero == store_hero),
+                    hero,
                     logo: field("logoImageUrl"),
                     cover: field("coverImageUrl"),
                     library: field("libraryImageUrl"),
