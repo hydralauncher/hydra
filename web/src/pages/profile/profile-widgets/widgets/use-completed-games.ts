@@ -1,5 +1,7 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import type { UserGame } from "@types";
+import { userProfileContext } from "@renderer/context";
+import { useUserDetails } from "@renderer/hooks";
 import type { WidgetSettings } from "../layout/layout-document";
 import { seedGameOf, useSeedGames, useWidgetSeed } from "./overview-seed";
 import { readPlatSettings, splitPlatGames } from "./plat-settings-model";
@@ -11,7 +13,10 @@ const lastPlayed = (game: UserGame) =>
 export function useCompletedGames(settings: WidgetSettings, widgetId?: string) {
   const seed = useWidgetSeed(widgetId, settings, "plat");
   const seedGames = useSeedGames();
-  const games = useProfileGames(seed === null);
+  const { isMe } = useContext(userProfileContext);
+  const { hasActiveSubscription } = useUserDetails();
+  const withoutCloud = isMe && !hasActiveSubscription;
+  const games = useProfileGames(seed === null && !withoutCloud);
   return useMemo(() => {
     if (seed) {
       const keys = Array.isArray(seed.games) ? seed.games : [];
@@ -21,6 +26,8 @@ export function useCompletedGames(settings: WidgetSettings, widgetId?: string) {
       });
       return { shown, hidden: [] as UserGame[] };
     }
+    if (withoutCloud)
+      return { shown: [] as UserGame[], hidden: [] as UserGame[] };
     return splitPlatGames(
       games
         .filter(
@@ -31,5 +38,5 @@ export function useCompletedGames(settings: WidgetSettings, widgetId?: string) {
         .sort((a, b) => lastPlayed(b) - lastPlayed(a)),
       readPlatSettings(settings)
     );
-  }, [games, seed, seedGames, settings]);
+  }, [games, seed, seedGames, settings, withoutCloud]);
 }
