@@ -20,6 +20,7 @@ pub enum Block {
         poster: Option<String>,
     },
     Spacer,
+    Centered(Box<Block>),
 }
 
 pub(crate) fn normalize(html: &str) -> String {
@@ -36,88 +37,184 @@ pub fn about_to_blocks(html: &str) -> Vec<Block> {
         Err(_) => return vec![Block::Paragraph(escape(&normalized))],
     };
     let parser = dom.parser();
-    let mut blocks = Vec::new();
+    let mut flow = Flow::default();
     for handle in dom.children() {
-        collect_blocks(*handle, parser, &mut blocks);
+        flow.collect(*handle, parser);
     }
-    blocks
+    let trailing = flow.flush();
+    flow.blocks.truncate(flow.blocks.len() - trailing);
+    flow.blocks
 }
 
-fn collect_blocks(handle: NodeHandle, parser: &Parser, out: &mut Vec<Block>) {
-    let Some(node) = handle.get(parser) else {
-        return;
-    };
-    match node {
-        Node::Tag(tag) => {
-            let name = tag.name().as_utf8_str().to_ascii_lowercase();
-            match name.as_str() {
-                "h1" | "h2" | "h3" | "h4" => {
-                    let mut media = Vec::new();
-                    let mut text_first = false;
-                    find_media(handle, parser, &mut media, &mut text_first);
-                    if !text_first {
-                        out.append(&mut media);
-                    }
-                    let text = plain_text(handle, parser);
-                    if !text.trim().is_empty() {
-                        out.push(Block::Heading(text.trim().to_string()));
-                    }
-                    out.extend(media);
+/// The blocks so far, plus the loose inline content not yet in one: its
+/// lines, split at `<br>`.
+#[derive(Default)]
+struct Flow {
+    blocks: Vec<Block>,
+    lines: Vec<String>,
+    after_inline_media: bool,
+}
+
+impl Flow {
+    fn inline(&mut self, md: &str) {
+        match self.lines.last_mut() {
+            Some(line) => line.push_str(md),
+            None => self.lines.push(md.to_string()),
+        }
+    }
+
+    fn line_break(&mut self) {
+        if self.lines.is_empty() {
+            self.lines.push(String::new());
+        }
+        self.lines.push(String::new());
+    }
+
+    /// Ends the loose content before a block or media. As in a browser, a
+    /// `<br>` right after text or inline media only ends that line; every
+    /// further one leaves an empty line.
+    fn flush(&mut self) -> usize {
+        let lines: Vec<String> = std::mem::take(&mut self.lines)
+            .iter()
+            .map(|line| line.trim().to_string())
+            .collect();
+        let breaks = lines.len().saturating_sub(1);
+        let ends_media_line = usize::from(self.after_inline_media);
+        let Some(first) = lines.iter().position(|line| !line.is_empty()) else {
+            let empty = breaks.saturating_sub(ends_media_line);
+            self.spacers(empty);
+            if breaks > 0 {
+                self.after_inline_media = false;
+            }
+            return empty;
+        };
+        let last = lines
+            .iter()
+            .rposition(|line| !line.is_empty())
+            .unwrap_or(first);
+        self.spacers(first.saturating_sub(ends_media_line));
+        self.blocks
+            .push(Block::Paragraph(lines[first..=last].join("\n")));
+        let trailing = (lines.len() - 1 - last).saturating_sub(1);
+        self.spacers(trailing);
+        self.after_inline_media = false;
+        trailing
+    }
+
+    fn spacers(&mut self, count: usize) {
+        self.blocks
+            .extend(std::iter::repeat_n(Block::Spacer, count));
+    }
+
+    fn collect(&mut self, handle: NodeHandle, parser: &Parser) {
+        let Some(node) = handle.get(parser) else {
+            return;
+        };
+        match node {
+            Node::Tag(tag) => {
+                let name = tag.name().as_utf8_str().to_ascii_lowercase();
+                if name == "br" {
+                    self.line_break();
+                    return;
                 }
-                "ul" | "ol" => {
-                    for child in tag.children().top().iter() {
-                        if let Some(Node::Tag(li)) = child.get(parser)
-                            && li.name().as_utf8_str().eq_ignore_ascii_case("li")
-                        {
-                            let md = inline_markdown(*child, parser);
-                            if !md.trim().is_empty() {
-                                out.push(Block::Bullet(md.trim().to_string()));
+                let mut media = Vec::new();
+                let mut text_first = false;
+                find_media(handle, parser, &mut media, &mut text_first);
+                let inline = matches!(
+                    name.as_str(),
+                    "strong" | "b" | "em" | "i" | "u" | "s" | "strike" | "del" | "a" | "span"
+                );
+                if inline && media.is_empty() {
+                    let md = inline_markdown(handle, parser);
+                    if !md.trim().is_empty() {
+                        self.inline(&md);
+                        return;
+                    }
+                }
+                self.flush();
+                let start = self.blocks.len();
+                let mut inline_media = false;
+                match name.as_str() {
+                    "h1" | "h2" | "h3" | "h4" => {
+                        if !text_first {
+                            self.blocks.append(&mut media);
+                        }
+                        let text = plain_text(handle, parser);
+                        if !text.trim().is_empty() {
+                            self.blocks.push(Block::Heading(text.trim().to_string()));
+                        }
+                        self.blocks.extend(media);
+                    }
+                    "ul" | "ol" => {
+                        for child in tag.children().top().iter() {
+                            if let Some(Node::Tag(li)) = child.get(parser)
+                                && li.name().as_utf8_str().eq_ignore_ascii_case("li")
+                            {
+                                let md = inline_markdown(*child, parser);
+                                if !md.trim().is_empty() {
+                                    self.blocks.push(Block::Bullet(md.trim().to_string()));
+                                }
                             }
                         }
                     }
-                }
-                "img" => {
-                    if let Some(src) = attr(tag, "src") {
-                        out.push(Block::Image(src));
+                    "img" | "video" => {
+                        inline_media = !media.is_empty();
+                        self.blocks.extend(media);
+                    }
+                    "p" | "div" | "span" => {
+                        // Paragraphs that only wrap an image become image
+                        // blocks; media before any text (Steam's `<span
+                        // class=bb_img_ctn>` then the text) comes first.
+                        let md = inline_markdown(handle, parser);
+                        if !media.is_empty() && md.trim().is_empty() {
+                            inline_media = name == "span";
+                            self.blocks.extend(media);
+                        } else if md.trim().is_empty() {
+                            self.blocks.push(Block::Spacer);
+                        } else if !text_first {
+                            self.blocks.extend(media);
+                            self.blocks.push(Block::Paragraph(md.trim().to_string()));
+                        } else {
+                            self.blocks.push(Block::Paragraph(md.trim().to_string()));
+                            self.blocks.extend(media);
+                        }
+                    }
+                    _ => {
+                        for child in tag.children().top().iter() {
+                            self.collect(*child, parser);
+                        }
+                        self.flush();
+                        inline_media = self.after_inline_media;
                     }
                 }
-                "video" => out.extend(video_block(tag, parser)),
-                "p" | "div" | "span" => {
-                    // Paragraphs that only wrap an image become image blocks;
-                    // media before any text (Steam's `<span class=bb_img_ctn>`
-                    // then the text) comes first.
-                    let mut media = Vec::new();
-                    let mut text_first = false;
-                    find_media(handle, parser, &mut media, &mut text_first);
-                    let md = inline_markdown(handle, parser);
-                    if !media.is_empty() && md.trim().is_empty() {
-                        out.extend(media);
-                    } else if md.trim().is_empty() {
-                        out.push(Block::Spacer);
-                    } else if !text_first {
-                        out.extend(media);
-                        out.push(Block::Paragraph(md.trim().to_string()));
-                    } else {
-                        out.push(Block::Paragraph(md.trim().to_string()));
-                        out.extend(media);
-                    }
-                }
-                "br" => {}
-                _ => {
-                    for child in tag.children().top().iter() {
-                        collect_blocks(*child, parser, out);
+                self.after_inline_media = inline_media;
+                if is_centered(tag) {
+                    for block in &mut self.blocks[start..] {
+                        if !matches!(block, Block::Spacer | Block::Centered(_)) {
+                            let inner = std::mem::replace(block, Block::Spacer);
+                            *block = Block::Centered(Box::new(inner));
+                        }
                     }
                 }
             }
-        }
-        Node::Raw(text) => {
-            let text = decode_entities(&text.as_utf8_str());
-            if !text.trim().is_empty() {
-                out.push(Block::Paragraph(escape(text.trim())));
+            Node::Raw(text) => {
+                let text = decode_entities(&text.as_utf8_str());
+                self.inline(&escape(&text));
             }
+            Node::Comment(_) => {}
         }
-        Node::Comment(_) => {}
     }
+}
+
+fn is_centered(tag: &tl::HTMLTag) -> bool {
+    tag.name().as_utf8_str().eq_ignore_ascii_case("center")
+        || attr(tag, "align").is_some_and(|align| align.eq_ignore_ascii_case("center"))
+        || attr(tag, "style").is_some_and(|style| {
+            style
+                .replace(' ', "")
+                .to_ascii_lowercase()
+                .contains("text-align:center")
+        })
 }
 
 /// The images and videos under `handle`, in order; `text_first` is set when

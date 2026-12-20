@@ -849,7 +849,7 @@ impl GamePage {
         // more on long Steam descriptions at 100% scale.
         let device_w = ((800.0 * scale).ceil() as u32).max(1);
         for block in &self.desc {
-            match block {
+            match block.uncentered() {
                 DescBlock::Image(key, src)
                 | DescBlock::Video {
                     key,
@@ -863,7 +863,10 @@ impl GamePage {
         }
         let mut blocks = Vec::new();
         for (i, block) in self.desc.iter().enumerate() {
-            blocks.push(match block {
+            let centered = matches!(block, DescBlock::Centered(_));
+            let follows_paragraph =
+                i > 0 && matches!(self.desc[i - 1].uncentered(), DescBlock::Paragraph(_));
+            let element = match block.uncentered() {
                 DescBlock::Heading(text) => div()
                     .py(px(16.))
                     .text_size(px(21.))
@@ -872,6 +875,7 @@ impl GamePage {
                     .child(text.clone())
                     .into_any_element(),
                 DescBlock::Paragraph(rich) => div()
+                    .when(follows_paragraph, |d| d.pt(px(8.)))
                     .child(rich.interactive(("desc-text", i)))
                     .into_any_element(),
                 DescBlock::Bullet(rich) => div()
@@ -921,6 +925,17 @@ impl GamePage {
                         .element(key, src, poster.as_ref(), width, page)
                 }
                 DescBlock::Spacer => div().h(px(22.)).into_any_element(),
+                DescBlock::Centered(_) => div().into_any_element(),
+            };
+            blocks.push(match (centered, block.uncentered()) {
+                (false, _) => element,
+                (true, DescBlock::Image(..) | DescBlock::Video { .. }) => div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .child(element)
+                    .into_any_element(),
+                (true, _) => div().text_center().child(element).into_any_element(),
             });
         }
         let measured = self.desc_height.clone();
