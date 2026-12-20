@@ -880,6 +880,10 @@ impl Run<'_> {
             Err(error) => {
                 let message = steam::sync_failure_message(&error);
                 self.log(&format!("Steam sync failed {message}"));
+                let linked = (self.hooks.link_executables)(&|_, _| {});
+                self.log(&format!(
+                    "Installed Steam games linked after the failed sync {{ linkedExecutableCount: {linked} }}"
+                ));
                 (self.hooks.set_state)(
                     SteamSync::Idle {
                         requires_reconnect: is_steam_reconnect_required(Some(message.as_str())),
