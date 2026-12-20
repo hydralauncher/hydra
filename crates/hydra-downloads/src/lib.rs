@@ -11,6 +11,7 @@
 //! - [`user_agent`]: the browser User-Agent sent to hosters.
 
 pub mod batch;
+pub mod connections;
 pub mod debrid;
 pub mod errors;
 pub mod eta;
@@ -25,6 +26,7 @@ pub mod manager;
 pub mod ps4_pkg;
 pub mod range_state;
 pub mod removal;
+pub mod segments;
 pub mod throttle;
 pub mod torbox_batch;
 pub mod transfer;
