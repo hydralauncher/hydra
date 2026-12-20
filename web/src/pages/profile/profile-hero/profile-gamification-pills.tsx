@@ -23,8 +23,14 @@ import "./profile-gamification-pills.scss";
 
 const LEVEL_PILL_HALO_ALPHA = 0.07;
 
+interface ProfileGamificationPillsProps {
+  showCoins?: boolean;
+}
+
 /** The profile hero pills, fed by the viewed profile. */
-export function ProfileGamificationPills() {
+export function ProfileGamificationPills({
+  showCoins = true,
+}: Readonly<ProfileGamificationPillsProps>) {
   const { level, loginStreak, coins, isMe } = useProfileGamification();
   const { userProfile } = useContext(userProfileContext);
   const { userId: routeUserId } = useParams();
@@ -40,7 +46,7 @@ export function ProfileGamificationPills() {
     <GamificationPills
       level={level}
       loginStreak={loginStreak}
-      coins={coins}
+      coins={showCoins ? coins : null}
       levelTo={
         isMe && profileUserId
           ? buildProfilePath(profileUserId, "missions")
