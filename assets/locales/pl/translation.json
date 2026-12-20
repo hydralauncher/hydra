@@ -880,6 +880,8 @@
     "loading": "Ładowanie…"
   },
   "downloads": {
+    "eta_very_long": "za bardzo długi czas",
+    "waiting_for_seeds": "Oczekiwanie na seedy…",
     "reconnecting": "Ponowne łączenie…",
     "recovering": "Ponowne pobieranie zapisanej części… {{percentage}}",
     "resume": "Wznów",

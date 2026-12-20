@@ -681,6 +681,8 @@
     "loading": "読み込み中…"
   },
   "downloads": {
+    "eta_very_long": "かなり先",
+    "waiting_for_seeds": "シードを待機中…",
     "resume": "再開",
     "pause": "一時停止",
     "eta": "完了予定 {{eta}}",
