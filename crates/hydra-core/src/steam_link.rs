@@ -41,6 +41,22 @@ fn is_link_candidate(game: &Obj) -> bool {
     is_imported(game) && text(game, "executablePath").is_none()
 }
 
+fn is_steam_game(game: &Obj) -> bool {
+    text(game, "shop") == Some("steam") && !flag(game, "isDeleted")
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    let normalize = |p: &Path| {
+        let text = p.to_string_lossy().replace('\\', "/");
+        if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text
+        }
+    };
+    normalize(a) == normalize(b)
+}
+
 /// The Steam folder and its libraries.
 #[derive(Clone, Debug, Default)]
 pub struct SteamPaths {
@@ -62,12 +78,11 @@ impl SteamPaths {
         let Some(steam) = &self.steam else {
             return HashMap::new();
         };
-        let path = steam.join("appcache").join("appinfo.vdf");
-        steam_apps::read_app_info(&path, &app_ids).unwrap_or_else(|error| {
+        steam_apps::read_steam_app_info(steam, &app_ids).unwrap_or_else(|error| {
             log::error!(
                 target: "steam-sync",
                 "Failed to read Steam app info from {} {error}",
-                path.display()
+                steam.display()
             );
             HashMap::new()
         })
@@ -105,13 +120,10 @@ fn find_executable(
 }
 
 /// Sets the path unless the game changed meanwhile.
-fn link_executable(db: &Db, key: &str, executable: &str) -> bool {
+fn link_executable(db: &Db, key: &str, previous: Option<&str>, executable: &str) -> bool {
     let mut linked = false;
     let _ = library_actions::update_game_record(db, key, |game| {
-        if flag(game, "isDeleted")
-            || !flag(game, "hasActiveSteamImport")
-            || text(game, "executablePath").is_some()
-        {
+        if flag(game, "isDeleted") || text(game, "executablePath") != previous {
             return;
         }
         linked = true;
@@ -135,7 +147,7 @@ fn link_candidate(
         return false;
     };
     let executable = executable.to_string_lossy().into_owned();
-    if !link_executable(db, &keys::game("steam", object_id), &executable) {
+    if !link_executable(db, &keys::game("steam", object_id), None, &executable) {
         return false;
     }
     log::info!(
@@ -214,8 +226,6 @@ pub fn refresh_game(db: &Db, api: &HydraApi, paths: &SteamPaths, steam_app_id: &
     Refresh { cleared, linked }
 }
 
-/// The imported games whose path is gone lose it (and come back as
-/// candidates).
 fn clear_missing(db: &Db, paths: &SteamPaths, games: &[(String, Obj)]) -> Vec<String> {
     let mut cleared = Vec::new();
     for (key, game) in games {
@@ -245,47 +255,125 @@ fn clear_missing(db: &Db, paths: &SteamPaths, games: &[(String, Obj)]) -> Vec<St
     cleared
 }
 
-/// Links every imported Steam game without an executable (after dropping
-/// missing ones) that Steam has installed. Returns the object ids it linked.
-pub fn link_imported(
+fn is_guessed_executable(object_id: &str, executable: &Path) -> bool {
+    let Some(name) = executable
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+    else {
+        return false;
+    };
+    executables::for_game("steam", object_id)
+        .is_some_and(|known| known.iter().any(|k| k.exe == name))
+}
+
+fn steam_executable_for(
+    object_id: &str,
+    current: &Path,
+    install_directory: &Path,
+    app_infos: &HashMap<String, steam_apps::AppInfo>,
+) -> Option<PathBuf> {
+    if !steam_apps::is_inside(current, install_directory) {
+        return None;
+    }
+    let info = app_infos.get(object_id)?;
+    let launch = steam_apps::launch_executables(info, install_directory);
+    let best = launch.first()?;
+    if launch.iter().any(|path| same_file(path, current)) {
+        return None;
+    }
+    Some(best.clone())
+}
+
+fn correct_executable(db: &Db, object_id: &str, current: &str, steam_executable: &Path) -> bool {
+    if !is_guessed_executable(object_id, Path::new(current)) {
+        return false;
+    }
+    let executable = steam_executable.to_string_lossy().into_owned();
+    if !link_executable(
+        db,
+        &keys::game("steam", object_id),
+        Some(current),
+        &executable,
+    ) {
+        return false;
+    }
+    log::info!(
+        target: "steam-sync",
+        "Replaced executable of Steam game {object_id} with Steam's launch executable: {current} -> {executable}"
+    );
+    true
+}
+
+enum Pending {
+    Link(PathBuf),
+    Correct { current: String, steam: PathBuf },
+}
+
+pub fn link_installed(
     db: &Db,
     api: &HydraApi,
     paths: &SteamPaths,
     progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Vec<String> {
-    let imported: Vec<(String, Obj)> = db
+    let games: Vec<(String, Obj)> = db
         .entries::<Obj>(keys::GAMES)
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, g)| is_imported(g))
+        .filter(|(_, g)| is_steam_game(g))
         .collect();
-    clear_missing(db, paths, &imported);
-    // the records again: the cleared ones are candidates now
-    let candidates: Vec<String> = imported
+    clear_missing(db, paths, &games);
+    let current: Vec<(String, Option<String>)> = games
         .iter()
         .filter_map(|(key, _)| db.get_in::<Obj>(keys::GAMES, key))
-        .filter(is_link_candidate)
-        .filter_map(|g| text(&g, "objectId").map(str::to_string))
+        .filter(is_steam_game)
+        .filter_map(|g| {
+            let object_id = text(&g, "objectId")?.to_string();
+            Some((object_id, text(&g, "executablePath").map(str::to_string)))
+        })
         .collect();
-    let wanted: HashSet<String> = candidates.iter().cloned().collect();
+    let wanted: HashSet<String> = current.iter().map(|(id, _)| id.clone()).collect();
     let installs = steam_apps::app_install_directories(&wanted, &paths.libraries);
-    let installed: Vec<(&String, &PathBuf)> = candidates
-        .iter()
-        .filter_map(|id| installs.get(id).map(|dir| (id, dir)))
+    let installed: Vec<(String, Option<String>, PathBuf)> = current
+        .into_iter()
+        .filter_map(|(id, executable)| {
+            let install = installs.get(&id)?.clone();
+            Some((id, executable, install))
+        })
         .collect();
     let total = installed.len();
     progress(0, total);
     if total == 0 {
         return Vec::new();
     }
-    let infos = paths.app_infos(installed.iter().map(|(id, _)| (*id).clone()).collect());
-    executables::ensure_games(api, installed.iter().map(|(id, _)| id.as_str()), true);
+    let infos = paths.app_infos(installed.iter().map(|(id, _, _)| id.clone()).collect());
+    let work: Vec<(String, Pending)> = installed
+        .into_iter()
+        .filter_map(|(id, executable, install)| {
+            let pending = match executable {
+                None => Pending::Link(install),
+                Some(current) => {
+                    let steam = steam_executable_for(&id, Path::new(&current), &install, &infos)?;
+                    Pending::Correct { current, steam }
+                }
+            };
+            Some((id, pending))
+        })
+        .collect();
+    executables::ensure_games(api, work.iter().map(|(id, _)| id.as_str()), true);
     let mut linked = Vec::new();
-    for (processed, (object_id, install)) in installed.into_iter().enumerate() {
-        if link_candidate(db, object_id, install, &infos) {
-            linked.push(object_id.clone());
+    let skipped = total - work.len();
+    progress(skipped, total);
+    for (index, (object_id, pending)) in work.into_iter().enumerate() {
+        let changed = match &pending {
+            Pending::Link(install) => link_candidate(db, &object_id, install, &infos),
+            Pending::Correct { current, steam } => {
+                correct_executable(db, &object_id, current, steam)
+            }
+        };
+        if changed {
+            linked.push(object_id);
         }
-        progress(processed + 1, total);
+        progress(skipped + index + 1, total);
     }
     linked
 }
