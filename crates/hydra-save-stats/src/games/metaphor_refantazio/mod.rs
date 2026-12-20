@@ -2,7 +2,7 @@ mod document;
 mod save;
 mod tables;
 
-use crate::games::atlus::{
+use crate::games::shared::{
     Budget, Groups, add_slot, digits, fingerprint, finish, folder_key, is_new_set, mask_ids,
     newest_first, strip_prefix_ci, strip_suffix_ci,
 };
@@ -100,7 +100,7 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::atlus::test_bytes::{assert_cuts_never_parse, put, put_u16, put_u32};
+    use crate::games::shared::test_bytes::{assert_cuts_never_parse, put, put_u16, put_u32};
 
     const RAW_PATH: &str = "<winAppData>/SEGA/METAPHOR/Steam/<storeUserId>";
     const BLOCKS_START: usize = 0x228;

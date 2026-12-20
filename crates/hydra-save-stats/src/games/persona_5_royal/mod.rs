@@ -1,12 +1,14 @@
 mod container;
 mod document;
+mod records;
 mod save;
 mod tables;
 
 use crate::bytes::{u16_le, u32_le};
-use crate::games::atlus::{
-    Budget, FolderKey, Groups, add_slot, clean_text, digits, fingerprint, finish, folder_key,
-    is_new_set, mask_ids, newest_first, parent, strip_prefix_ci,
+use crate::games::atlus::clean_text;
+use crate::games::shared::{
+    Budget, FolderKey, Groups, add_slot, digits, fingerprint, finish, folder_key, is_new_set,
+    mask_ids, newest_first, parent, strip_prefix_ci,
 };
 use crate::{Game, SaveFile};
 #[cfg(feature = "schemas")]
@@ -151,7 +153,7 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
 mod tests {
     use super::container::fixtures::{blocks, container};
     use super::*;
-    use crate::games::atlus::test_bytes::{assert_cuts_never_parse, put, put_u16, put_u32};
+    use crate::games::shared::test_bytes::{assert_cuts_never_parse, put, put_u16, put_u32};
 
     const RAW_PATH: &str = "<winDocuments>/SEGA/P5R/Steam/<storeUserId>";
     const UNIT_BLOCK: u32 = 0x10001;

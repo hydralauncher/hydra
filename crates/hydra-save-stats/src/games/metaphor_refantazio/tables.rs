@@ -1,4 +1,4 @@
-use crate::games::atlus::Table;
+use crate::games::shared::table::Table;
 
 pub static ENEMIES: Table<(u16, &str)> = Table::new(include_str!("data/enemies.tsv"));
 

@@ -143,7 +143,7 @@ impl<'a> Blocks<'a> {
 #[cfg(test)]
 pub mod fixtures {
     use super::{BLOCK_END, BLOCK_START, META, OUTER, align16, crc32};
-    use crate::games::atlus::test_bytes::{put, put_u16, put_u32};
+    use crate::games::shared::test_bytes::{put, put_u16, put_u32};
 
     pub fn blocks(version: u32, list: &[(u32, Vec<u8>)]) -> Vec<u8> {
         let mut data = vec![0; BLOCK_START];

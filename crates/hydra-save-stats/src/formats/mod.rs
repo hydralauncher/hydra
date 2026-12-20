@@ -36,7 +36,9 @@ pub mod easy_save_3;
     feature = "silent-hill-f",
     feature = "silent-hill-townfall",
     feature = "silent-hill-2",
-    feature = "persona-3-reload"
+    feature = "persona-3-reload",
+    feature = "life-is-strange-remastered",
+    feature = "life-is-strange-2"
 ))]
 #[allow(dead_code)]
 pub mod gvas;
@@ -74,7 +76,8 @@ pub mod lz4;
     feature = "baldurs-gate-3",
     feature = "dark-souls-3",
     feature = "dark-souls-remastered",
-    feature = "grand-theft-auto-san-andreas-definitive"
+    feature = "grand-theft-auto-san-andreas-definitive",
+    feature = "life-is-strange-before-the-storm-remastered"
 ))]
 #[allow(dead_code)]
 pub mod md5;

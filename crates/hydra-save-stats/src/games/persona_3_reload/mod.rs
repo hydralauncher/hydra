@@ -1,9 +1,10 @@
 mod document;
+mod records;
 mod save;
 mod tables;
 
 use crate::formats::gvas;
-use crate::games::atlus::{
+use crate::games::shared::{
     Budget, Groups, add_slot, digits, fingerprint, finish, folder_key, is_new_set, mask_ids,
     newest_first, strip_prefix_ci, strip_suffix_ci,
 };
@@ -112,7 +113,10 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::atlus::test_bytes::assert_cuts_never_parse;
+    use crate::games::shared::test_bytes::assert_cuts_never_parse;
+    use crate::games::shared::test_gvas::{header, int, structure, text};
+
+    const END_MARK: i32 = 0xf0f0_f0f0_u32 as i32;
 
     const RAW_PATH: &str = "<winAppData>/../Local/Persona3Reload/Saved/SaveGames/<storeUserId>";
 
@@ -130,39 +134,11 @@ mod tests {
         assert_eq!(number("SystemData.sav"), None);
     }
 
-    fn text(out: &mut Vec<u8>, value: &str) {
-        out.extend((value.len() as u32 + 1).to_le_bytes());
-        out.extend(value.as_bytes());
-        out.push(0);
-    }
-
-    fn int(out: &mut Vec<u8>, name: &str, index: u32, value: u32) {
-        text(out, name);
-        text(out, "IntProperty");
-        out.extend(4u32.to_le_bytes());
-        out.extend(index.to_le_bytes());
-        out.push(0);
-        out.extend(value.to_le_bytes());
-    }
-
-    fn save_file(level: u32, money: u32) -> Vec<u8> {
-        let mut out = b"GVAS".to_vec();
-        out.extend(2u32.to_le_bytes());
-        out.extend(522u32.to_le_bytes());
-        out.extend([0; 10]);
-        text(&mut out, "++UE4");
-        out.extend([0; 8]);
-        text(&mut out, "/Script/xrd777.UMyMainSaveGame");
+    fn save_file(level: i32, money: i32) -> Vec<u8> {
+        let mut out = header("/Script/xrd777.UMyMainSaveGame");
         let mut fields = Vec::new();
         int(&mut fields, "PlayerLevel", 0, level);
-        text(&mut fields, "None");
-        text(&mut out, "SaveDataHeadder");
-        text(&mut out, "StructProperty");
-        out.extend((fields.len() as u32).to_le_bytes());
-        out.extend(0u32.to_le_bytes());
-        text(&mut out, "SaveDataHeadder");
-        out.extend([0; 17]);
-        out.extend(fields);
+        structure(&mut out, "SaveDataHeadder", &fields);
         let mut words = vec![0, 0x10052, 0, 4, money, 0x10100, 0, 0x2c0];
         let unit = words.len();
         words.resize(unit + 0x2c0 / 4, 0);
@@ -170,7 +146,7 @@ mod tests {
         for (index, &word) in words.iter().enumerate().filter(|(_, word)| **word != 0) {
             int(&mut out, "SaveDataArea", index as u32, word);
         }
-        int(&mut out, "SaveDataArea", words.len() as u32, 0xf0f0_f0f0);
+        int(&mut out, "SaveDataArea", words.len() as u32, END_MARK);
         text(&mut out, "None");
         out
     }

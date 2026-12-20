@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
+pub use crate::games::atlus::counters::MAX_TALLY;
 pub use crate::games::atlus::document::*;
 pub use crate::games::atlus::persona::*;
 
@@ -29,6 +31,10 @@ pub const MAX_VISITS: u32 = 99_999;
 #[cfg(feature = "schemas")]
 pub const MAX_DIARY_DAYS: usize = 366;
 pub const MAX_DAY_ACTIVITIES: usize = 2;
+#[cfg(feature = "schemas")]
+pub const MAX_ACTIVITY_KINDS: usize = 255;
+#[cfg(feature = "schemas")]
+pub const MAX_DIARY_ENTRIES: usize = MAX_DAY_ACTIVITIES * MAX_DIARY_DAYS;
 pub const MAX_ENEMIES: u32 = 783;
 pub const MAX_CHALLENGES: usize = 16;
 #[cfg(feature = "schemas")]
@@ -197,6 +203,10 @@ pub struct Current {
     pub places_visited: Vec<PlaceVisit>,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_DIARY_DAYS)))]
     pub diary: Vec<DiaryDay>,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ACTIVITY_KINDS)))]
+    pub activity_counts: Vec<ActivityCount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub records: Option<Records>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ENEMIES)))]
     pub shadows_analyzed: Option<u32>,
@@ -318,6 +328,79 @@ pub struct PlaceVisit {
     pub place: Option<String>,
     #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_VISITS)))]
     pub visits: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityCount {
+    #[serde(flatten)]
+    pub activity: Named,
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_DIARY_ENTRIES)))]
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Records {
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub enemies_defeated: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub enemies_ambushed: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub weaknesses_exploited: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub surrounded_battles_won: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub savage_shadows_met: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub small_treasures_stolen: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub chests_opened: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub unlocked_chests_opened: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub technical_rank: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub room_workouts: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub gym_workouts: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub coffees_brewed: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub coffee_facts_learned: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub curries_cooked: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub curry_secrets_learned: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub crosswords_solved: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub batting_hits: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub home_runs: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub fish_caught: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub fishing_points: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub crane_game_attempts: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub temple_visits: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub shady_commodities_spending: u32,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_PARTY)))]
+    pub baton_passes: Vec<BatonPass>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct BatonPass {
+    pub member: PartyMember,
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_TALLY)))]
+    pub rank: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -46,38 +46,22 @@ impl<A: Field> Row for A {
     }
 }
 
-impl<A: Field, B: Field> Row for (A, B) {
-    fn parse(line: &'static str) -> Option<Self> {
-        let mut fields = line.split('\t');
-        let row = (single(&mut fields)?, single(&mut fields)?);
-        fields.next().is_none().then_some(row)
-    }
+macro_rules! tuple_row {
+    ($($field:ident),+) => {
+        impl<$($field: Field),+> Row for ($($field,)+) {
+            fn parse(line: &'static str) -> Option<Self> {
+                let mut fields = line.split('\t');
+                let row = ($(single::<$field>(&mut fields)?,)+);
+                fields.next().is_none().then_some(row)
+            }
+        }
+    };
 }
 
-impl<A: Field, B: Field, C: Field> Row for (A, B, C) {
-    fn parse(line: &'static str) -> Option<Self> {
-        let mut fields = line.split('\t');
-        let row = (
-            single(&mut fields)?,
-            single(&mut fields)?,
-            single(&mut fields)?,
-        );
-        fields.next().is_none().then_some(row)
-    }
-}
-
-impl<A: Field, B: Field, C: Field, D: Field> Row for (A, B, C, D) {
-    fn parse(line: &'static str) -> Option<Self> {
-        let mut fields = line.split('\t');
-        let row = (
-            single(&mut fields)?,
-            single(&mut fields)?,
-            single(&mut fields)?,
-            single(&mut fields)?,
-        );
-        fields.next().is_none().then_some(row)
-    }
-}
+tuple_row!(A, B);
+tuple_row!(A, B, C);
+tuple_row!(A, B, C, D);
+tuple_row!(A, B, C, D, E, F, G);
 
 pub struct Table<T: 'static> {
     raw: &'static str,

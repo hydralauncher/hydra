@@ -1,4 +1,4 @@
-use crate::games::atlus::Table;
+use crate::games::shared::table::Table;
 
 pub static ARCANA_NAMES: Table<&str> = Table::new(include_str!("data/arcana_names.tsv"));
 

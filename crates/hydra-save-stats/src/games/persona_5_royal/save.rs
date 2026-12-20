@@ -1,13 +1,15 @@
 use super::container::Blocks;
 use super::document::{
-    Award, AwardCategory, ChallengeBattle, Confidant, Current, Date, DiaryDay, Difficulty,
-    Equipment, Item, ItemCategory, MAX_ABILITIES, MAX_AWARD_PROGRESS, MAX_AWARDS, MAX_BOOKS,
-    MAX_CHALLENGES, MAX_CONFIDANT_RANK, MAX_CONFIDANTS, MAX_DAY, MAX_DAY_ACTIVITIES, MAX_ENEMIES,
-    MAX_EXPERIENCE, MAX_LEVEL, MAX_MEDALS, MAX_MONEY, MAX_PARTY, MAX_PLACES, MAX_PLAY_TIME_SECONDS,
-    MAX_REQUESTS, MAX_SCORE, MAX_TEXT, MAX_VISITS, Member, Named, PERSONA_SIZE, PartyMember,
-    Persona, PlaceVisit, Requests, Roster, SocialStat, SocialStatKind, ThievesDen, TimeOfDay,
-    Vitals, Weekday, category_item, compendium, inventory, persona_entry, social_stat, stock,
+    ActivityCount, Award, AwardCategory, ChallengeBattle, Confidant, Current, Date, DiaryDay,
+    Difficulty, Equipment, Item, ItemCategory, MAX_ABILITIES, MAX_AWARD_PROGRESS, MAX_AWARDS,
+    MAX_BOOKS, MAX_CHALLENGES, MAX_CONFIDANT_RANK, MAX_CONFIDANTS, MAX_DAY, MAX_DAY_ACTIVITIES,
+    MAX_ENEMIES, MAX_EXPERIENCE, MAX_LEVEL, MAX_MEDALS, MAX_MONEY, MAX_PARTY, MAX_PLACES,
+    MAX_PLAY_TIME_SECONDS, MAX_REQUESTS, MAX_SCORE, MAX_TEXT, MAX_VISITS, Member, Named,
+    PERSONA_SIZE, PartyMember, Persona, PlaceVisit, Requests, Roster, SocialStat, SocialStatKind,
+    ThievesDen, TimeOfDay, Vitals, Weekday, category_item, compendium, inventory, persona_entry,
+    social_stat, stock,
 };
+use super::records;
 use super::tables;
 use crate::bytes::{u16_le, u32_le};
 use crate::games::atlus::{clean_text, lookup, lookup_u8};
@@ -23,6 +25,7 @@ const NAME_BLOCK: u32 = 0x1001c;
 const SOCIAL_BLOCK: u32 = 0x1001d;
 const PLAY_TIME_BLOCK: u32 = 0x10021;
 const ANALYSIS_BLOCK: u32 = 0x10017;
+const COUNTER_BLOCK: u32 = 0x10015;
 const REQUEST_BLOCK: u32 = 0x1001b;
 const MEMENTOS_BLOCK: u32 = 0x10023;
 const BOOK_BLOCK: u32 = 0x10024;
@@ -416,6 +419,21 @@ fn diary(blocks: &Blocks) -> Vec<DiaryDay> {
         .collect()
 }
 
+fn activity_counts(diary: &[DiaryDay]) -> Vec<ActivityCount> {
+    let mut counts: Vec<ActivityCount> = Vec::new();
+    for activity in diary.iter().flat_map(|day| &day.activities) {
+        match counts.iter_mut().find(|c| c.activity.id == activity.id) {
+            Some(known) => known.count += 1,
+            None => counts.push(ActivityCount {
+                activity: activity.clone(),
+                count: 1,
+            }),
+        }
+    }
+    counts.sort_by_key(|c| std::cmp::Reverse(c.count));
+    counts
+}
+
 fn shadows_analyzed(blocks: &Blocks) -> Option<u32> {
     let block = blocks.get(ANALYSIS_BLOCK)?;
     let bit = |i: usize| block.get(i / 8).is_some_and(|b| b >> (i % 8) & 1 != 0);
@@ -612,6 +630,7 @@ pub fn current(blocks: &Blocks, slot: u32) -> Option<Current> {
         .unwrap_or_default();
     let (inventory, recent_items) =
         inventory(blocks.get(INVENTORY_BLOCK), &CATEGORIES, RECENT_ITEMS, item);
+    let diary = diary(blocks);
     Some(Current {
         slot,
         team_name: team_name(blocks),
@@ -643,7 +662,9 @@ pub fn current(blocks: &Blocks, slot: u32) -> Option<Current> {
         mementos_paths_unlocked: mementos_paths(blocks),
         books_finished: books_finished(blocks),
         places_visited: places_visited(blocks),
-        diary: diary(blocks),
+        activity_counts: activity_counts(&diary),
+        diary,
+        records: blocks.get(COUNTER_BLOCK).map(records::read),
         shadows_analyzed: shadows_analyzed(blocks),
         challenge_battles: challenge_battles(blocks),
     })
@@ -652,8 +673,8 @@ pub fn current(blocks: &Blocks, slot: u32) -> Option<Current> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::atlus::test_bytes::put_u16;
     use crate::games::persona_5_royal::container::{PAYLOAD_VERSION, fixtures::blocks};
+    use crate::games::shared::test_bytes::put_u16;
 
     const ENTRY: usize = 16;
 

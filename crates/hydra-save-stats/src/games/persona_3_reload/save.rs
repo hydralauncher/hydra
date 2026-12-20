@@ -6,7 +6,7 @@ use super::document::{
     RequestStatus, Requests, Roster, SocialLink, SocialStat, SocialStatKind, Story, TimeOfDay,
     Vitals, Weekday, category_item, compendium, inventory, persona_entry, social_stat,
 };
-use super::tables;
+use super::{records, tables};
 use crate::bytes::{u16_le, u32_le};
 use crate::formats::gvas::{self, Property, Value};
 use crate::games::atlus::{lookup, lookup_u8, persona};
@@ -663,6 +663,9 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
             .flatten()
             .and_then(|block| u32_le(block, 4 * JOB_EARNINGS_COUNTER))
             .map(|yen| yen.min(MAX_MONEY)),
+        records: blocks
+            .get(COUNTER_BLOCK)
+            .map(|block| records::read(block, story)),
     })
 }
 
@@ -670,7 +673,7 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
 mod tests {
     use super::*;
     use crate::formats::gvas::{EngineVersion, SaveGame, TypeName};
-    use crate::games::atlus::test_bytes::{put_u16, put_u32};
+    use crate::games::shared::test_bytes::{put_u16, put_u32};
 
     const MAIN_CLASS: &str = "/Script/xrd777.UMyMainSaveGame";
     const EPISODE_CLASS: &str = "/Script/xrd777.AstreaSaveGame";

@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+#[cfg(feature = "schemas")]
+pub use crate::games::atlus::counters::MAX_TALLY;
 pub use crate::games::atlus::document::*;
 pub use crate::games::atlus::persona::*;
 
@@ -28,6 +30,10 @@ pub const MAX_REQUEST_TITLE: usize = 128;
 #[cfg(feature = "schemas")]
 pub const MAX_REQUESTS: usize = 128;
 pub const MAX_MOON_AGE: u32 = 30;
+#[cfg(feature = "schemas")]
+pub const MAX_SHIFTS: u32 = 3 * MAX_TALLY;
+#[cfg(feature = "schemas")]
+pub const MAX_PLACES: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
@@ -136,6 +142,68 @@ pub struct Current {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_MONEY)))]
     pub job_earnings: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub records: Option<Records>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Records {
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub enemies_defeated: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub all_out_attacks: Option<u32>,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub advantage_battles: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub shuffle_arcana_cards: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub shuffle_personas: Option<u32>,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub personas_fused: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub chests_opened: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub highest_floor: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub messages_answered: Option<u32>,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub crane_game_attempts: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_TALLY)))]
+    pub fortunes_told: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SHIFTS)))]
+    pub part_time_shifts: u32,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_PLACES)))]
+    pub places_used: Vec<PlaceUse>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceUse {
+    pub place: Place,
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_TALLY)))]
+    pub times: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    SchoolStore,
+    FlowerShop,
+    Octopia,
+    AntiqueShop,
+    Drugstore,
+    WilduckBurger,
+    Hagakure,
+    Arcade,
+    Computer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
