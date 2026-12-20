@@ -1006,8 +1006,14 @@ fn apply_executable_path(shop: &str, object_id: &str, path: Option<String>, cx: 
                 },
             );
         }
-        if path.is_none() {
-            game.insert("installedSizeInBytes".into(), Value::Null);
+        match &path {
+            Some(p) => {
+                game.insert(library_actions::MANUAL_EXECUTABLE_PATH.into(), json!(p));
+            }
+            None => {
+                game.remove(library_actions::MANUAL_EXECUTABLE_PATH);
+                game.insert("installedSizeInBytes".into(), Value::Null);
+            }
         }
     });
     if environment_changed {
