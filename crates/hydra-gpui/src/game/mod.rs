@@ -165,6 +165,39 @@ pub enum DescBlock {
         poster: Option<String>,
     },
     Spacer,
+    Centered(Box<DescBlock>),
+}
+
+impl DescBlock {
+    fn uncentered(&self) -> &Self {
+        match self {
+            DescBlock::Centered(inner) => inner,
+            block => block,
+        }
+    }
+}
+
+fn desc_block(block: html::Block, image_index: &mut usize) -> DescBlock {
+    let mut next_key = || {
+        let key = format!("desc:{image_index}");
+        *image_index += 1;
+        key
+    };
+    match block {
+        html::Block::Heading(text) => DescBlock::Heading(text.into()),
+        html::Block::Paragraph(md) => DescBlock::Paragraph(rich::inline(&md)),
+        html::Block::Bullet(md) => DescBlock::Bullet(rich::inline(&md)),
+        html::Block::Image(src) => DescBlock::Image(next_key(), src),
+        html::Block::Video { src, poster } => DescBlock::Video {
+            key: next_key(),
+            src,
+            poster,
+        },
+        html::Block::Spacer => DescBlock::Spacer,
+        html::Block::Centered(inner) => {
+            DescBlock::Centered(Box::new(desc_block(*inner, image_index)))
+        }
+    }
 }
 
 pub struct MediaItem {
@@ -1510,22 +1543,7 @@ impl GamePage {
         let mut image_index = 0;
         self.desc = html::about_to_blocks(&details.about_the_game)
             .into_iter()
-            .map(|block| match block {
-                html::Block::Heading(text) => DescBlock::Heading(text.into()),
-                html::Block::Paragraph(md) => DescBlock::Paragraph(rich::inline(&md)),
-                html::Block::Bullet(md) => DescBlock::Bullet(rich::inline(&md)),
-                html::Block::Image(src) => {
-                    let key = format!("desc:{image_index}");
-                    image_index += 1;
-                    DescBlock::Image(key, src)
-                }
-                html::Block::Video { src, poster } => {
-                    let key = format!("desc:{image_index}");
-                    image_index += 1;
-                    DescBlock::Video { key, src, poster }
-                }
-                html::Block::Spacer => DescBlock::Spacer,
-            })
+            .map(|block| desc_block(block, &mut image_index))
             .collect();
         if details.about_the_game.is_empty() {
             self.desc = vec![self.no_shop_details()];
@@ -1924,7 +1942,7 @@ impl GamePage {
                     && self.similar.is_some()
                     && self.stats.is_some()
                     && self.hltb.is_some()))
-            && self.desc.iter().all(|b| match b {
+            && self.desc.iter().all(|b| match b.uncentered() {
                 DescBlock::Image(key, _) => self.images.settled(key),
                 DescBlock::Video { key, poster, .. } => {
                     poster.is_none() || self.images.settled(key)
