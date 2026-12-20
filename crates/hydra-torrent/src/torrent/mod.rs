@@ -326,9 +326,14 @@ impl Engine {
     /// then) and something changed.
     #[allow(clippy::type_complexity)]
     fn resume_to_save(
+        store: &Store,
         download: &mut Download,
     ) -> Option<(String, Vec<u8>, Vec<PathBuf>, Option<SystemTime>)> {
         let hash = download.hash.clone()?;
+        if store.take_failure(&hash) {
+            download.saved.bytes = -1;
+            download.saved.at = None;
+        }
         let status = download.handle.status().ok()?;
         if status.metadata == 0 || is_checking(status.state) || status.done == download.saved.bytes
         {
@@ -351,7 +356,7 @@ impl Engine {
         let (Some(store), Some(download)) = (&self.store, self.downloads.get_mut(game)) else {
             return;
         };
-        if let Some((hash, data, files, since)) = Self::resume_to_save(download) {
+        if let Some((hash, data, files, since)) = Self::resume_to_save(store, download) {
             store.save_resume(&hash, data, files, since);
         }
     }
@@ -698,7 +703,7 @@ impl Engine {
             return;
         };
         if is_complete(&download.handle) {
-            if let Some((hash, data, files, since)) = Self::resume_to_save(&mut download) {
+            if let Some((hash, data, files, since)) = Self::resume_to_save(store, &mut download) {
                 store.save_resume(&hash, data, files, since);
             }
         } else if let Some(hash) = &download.hash {
