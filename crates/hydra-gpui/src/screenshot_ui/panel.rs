@@ -606,7 +606,7 @@ fn copy_image(s: &Screenshot, cx: &mut App) {
             match (bytes, format) {
                 (Some(bytes), Some(format)) => {
                     let image = gpui::Image::from_bytes(format, bytes);
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+                    crate::clipboard_image::write(&image, cx);
                     toast::success(t("image_copied"), cx);
                 }
                 _ => {
