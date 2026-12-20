@@ -1442,7 +1442,33 @@ impl Sidebar {
                     .map(|input| {
                         crate::components::input_viewport::input_viewport(input, &self.filter)
                     }),
-            );
+            )
+            .when(!self.filter_text.is_empty(), |d| {
+                d.child(
+                    div()
+                        .id("sidebar-filter-clear")
+                        .map(crate::components::focus::keyboard_button)
+                        .map(crate::components::focus::keep_focus)
+                        .cursor_pointer()
+                        .group("sidebar-filter-clear")
+                        .flex_none()
+                        .ml(px(8.))
+                        .child(
+                            svg()
+                                .path(icon("x-small"))
+                                .size(px(12.))
+                                .text_color(hex(theme::SUBTLE))
+                                .group_hover("sidebar-filter-clear", |s| {
+                                    s.text_color(hex(theme::MUTED))
+                                }),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.filter.update(cx, |s, cx| s.emplace("", cx));
+                            gpui::Focusable::focus_handle(this.filter.read(cx), cx)
+                                .focus(window, cx);
+                        })),
+                )
+            });
 
         let playable = self.filters.playable_only;
         let playable_button = div()
