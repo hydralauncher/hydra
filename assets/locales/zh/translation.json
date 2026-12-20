@@ -659,6 +659,8 @@
     "loading": "加载中…"
   },
   "downloads": {
+    "eta_very_long": "很久以后",
+    "waiting_for_seeds": "正在等待做种者…",
     "resume": "继续",
     "pause": "暂停",
     "eta": "预计完成时间{{eta}}",
