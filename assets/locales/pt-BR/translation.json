@@ -2709,6 +2709,7 @@
     "playing_label": "Jogando",
     "widgets_panel_title": "Widgets",
     "widgets_tile_title": "Arraste para o perfil ou clique para adicionar",
+    "widgets_tile_cloud_title": "{{name}} vem com o Hydra Cloud",
     "widgets_tile_tap_title": "Adicionar {{name}}",
     "widgets_category": "Categoria",
     "widget_group_profile": "Perfil",
