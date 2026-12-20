@@ -125,11 +125,13 @@ impl Flow {
                     "strong" | "b" | "em" | "i" | "u" | "s" | "strike" | "del" | "a" | "span"
                 );
                 if inline && media.is_empty() {
-                    let md = inline_markdown(handle, parser);
-                    if !md.trim().is_empty() {
-                        self.inline(&md);
-                        return;
+                    for (index, line) in inline_markdown(handle, parser).split('\n').enumerate() {
+                        if index > 0 {
+                            self.line_break();
+                        }
+                        self.inline(line);
                     }
+                    return;
                 }
                 self.flush();
                 let start = self.blocks.len();
@@ -161,7 +163,7 @@ impl Flow {
                         inline_media = !media.is_empty();
                         self.blocks.extend(media);
                     }
-                    "p" | "div" | "span" => {
+                    "p" | "div" | "span" if !has_block_child(tag, parser) => {
                         // Paragraphs that only wrap an image become image
                         // blocks; media before any text (Steam's `<span
                         // class=bb_img_ctn>` then the text) comes first.
@@ -204,6 +206,15 @@ impl Flow {
             Node::Comment(_) => {}
         }
     }
+}
+
+fn has_block_child(tag: &tl::HTMLTag, parser: &Parser) -> bool {
+    tag.children().top().iter().any(|child| {
+        matches!(child.get(parser), Some(Node::Tag(child)) if matches!(
+            child.name().as_utf8_str().to_ascii_lowercase().as_str(),
+            "p" | "div" | "center" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4"
+        ))
+    })
 }
 
 fn is_centered(tag: &tl::HTMLTag) -> bool {
@@ -529,4 +540,88 @@ pub fn languages(html: &str) -> Vec<(String, bool)> {
         })
         .filter(|(name, _)| !name.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, about_to_blocks, requirements_markdown};
+
+    fn text(md: &str) -> Block {
+        Block::Paragraph(md.to_string())
+    }
+
+    fn image(src: &str) -> Block {
+        Block::Image(src.to_string())
+    }
+
+    fn centered(block: Block) -> Block {
+        Block::Centered(Box::new(block))
+    }
+
+    #[test]
+    fn layout() {
+        let clip = Block::Video {
+            src: "a.webm".to_string(),
+            poster: Some("a.avif".to_string()),
+        };
+        let cases = [
+            (
+                concat!(
+                    r#"<p class="bb_paragraph" style="text-align: center"><span class="bb_img_ctn">"#,
+                    r#"<video class="bb_img" autoplay muted loop playsinline poster="a.avif">"#,
+                    r#"<source src="a.webm" type="video/webm"></video></span></p>"#,
+                    r#"<p class="bb_paragraph" >Step into the shoes</p>"#,
+                ),
+                vec![centered(clip), text("Step into the shoes")],
+            ),
+            (
+                r#"<span><img src="a"></span><br>Experience<br><br>Play as Max<br><br><span><img src="b"></span>"#,
+                vec![
+                    image("a"),
+                    text("Experience\n\nPlay as Max"),
+                    Block::Spacer,
+                    image("b"),
+                ],
+            ),
+            (
+                "\u{2022}\t98/100<br>\u{2022}&#9;9/10",
+                vec![text("\u{2022} 98/100\n\u{2022} 9/10")],
+            ),
+            (r#"<img src="a"><br>after"#, vec![image("a"), text("after")]),
+            (
+                r#"<img src="a"><br><br>after"#,
+                vec![image("a"), Block::Spacer, text("after")],
+            ),
+            ("after<br><br>", vec![text("after")]),
+            (
+                "a <b>bold</b> <a href=\"u\">link</a> z",
+                vec![text("a **bold** [link](u) z")],
+            ),
+            ("Play as <b> </b>Joker", vec![text("Play as  Joker")]),
+            ("text<span></span>more", vec![text("textmore")]),
+            ("a<span><br></span>b", vec![text("a\nb")]),
+            (
+                r#"<div><p style="text-align: center">Caption</p><p>Body</p></div>"#,
+                vec![centered(text("Caption")), text("Body")],
+            ),
+            (
+                r#"<div style="text-align:center"><p>One</p><ul><li>Two</li></ul></div>"#,
+                vec![
+                    centered(text("One")),
+                    centered(Block::Bullet("Two".to_string())),
+                ],
+            ),
+        ];
+        for (html, expected) in cases {
+            assert_eq!(about_to_blocks(html), expected, "{html}");
+        }
+    }
+
+    #[test]
+    fn requirements_tabs() {
+        assert_eq!(
+            requirements_markdown("<ul><li>OS:\tWindows</li></ul>"),
+            "- OS: Windows\n"
+        );
+    }
 }
