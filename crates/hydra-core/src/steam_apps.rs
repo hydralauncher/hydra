@@ -834,10 +834,13 @@ pub fn parse_app_info_shard(
         if !wanted.contains(&app_id) {
             continue;
         }
-        let blob = offset
+        let Some(blob) = offset
             .checked_add(size)
             .and_then(|end| data.get(offset..end))
-            .ok_or_else(truncated)?;
+        else {
+            log::warn!("Steam app info entry {app_id} points outside its shard's data");
+            continue;
+        };
         if blob.len() <= SHARD_BLOB_HASH_SIZE {
             continue;
         }
@@ -1155,6 +1158,17 @@ mod tests {
         let mut buf = shard(10, 0, "hl.exe");
         buf.truncate(buf.len() - 4);
         assert!(parse_app_info_shard(&buf, &HashSet::from([10])).is_err());
+    }
+
+    #[test]
+    fn skips_entry_outside_shard_data() {
+        let mut buf = shard(10, 0, "hl.exe");
+        buf[SHARD_HEADER_SIZE + 4..SHARD_HEADER_SIZE + 8].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(
+            parse_app_info_shard(&buf, &HashSet::from([10]))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
