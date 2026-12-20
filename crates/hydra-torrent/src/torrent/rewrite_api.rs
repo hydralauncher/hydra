@@ -11,16 +11,17 @@ pub struct Torrent {
 }
 
 impl Torrent {
-    /// torrent_initialize: start the session on `port` (0 picks one).
-    pub fn start(port: u16) -> std::result::Result<Torrent, String> {
+    /// torrent_initialize: start the session.
+    pub fn start(options: Options) -> std::result::Result<Torrent, String> {
         let (sender, receiver) = mpsc::channel();
         let (ready, initialized) = mpsc::channel();
         let thread = thread::Builder::new()
             .name("hydra-torrent".into())
-            .spawn(move || match Engine::new(port) {
+            .spawn(move || match Engine::new(options) {
                 Ok(mut engine) => {
                     let _ = ready.send(Ok(()));
                     engine.run(receiver);
+                    engine.close();
                 }
                 Err(error) => {
                     let _ = ready.send(Err(error));

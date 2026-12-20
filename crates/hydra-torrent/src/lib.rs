@@ -4,4 +4,4 @@
 #[allow(dead_code, unused_imports)]
 mod torrent;
 
-pub use torrent::rewrite_api::Torrent;
+pub use torrent::{rewrite_api::Torrent, Options};
