@@ -81,7 +81,12 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
             .iter()
             .filter_map(|&(number, file)| read_slot(file, number, &mut budget))
             .collect();
-        let prints: Vec<u64> = read.iter().map(|s| s.print).collect();
+        let analytics_bytes = analytics
+            .iter()
+            .find(|(folder, _)| *folder == key)
+            .and_then(|(_, file)| budget.read(file, MAX_ANALYTICS_BYTES));
+        let mut prints: Vec<u64> = read.iter().map(|s| s.print).collect();
+        prints.extend(analytics_bytes.as_deref().map(fingerprint));
         if read.is_empty() || !is_new_set(&mut seen, &prints) {
             continue;
         }
@@ -89,10 +94,7 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
             let slot = &read[i].slot;
             (slot.saved_at_ms, &slot.saved_on, slot.play_time_seconds)
         })[0];
-        let sessions = analytics
-            .iter()
-            .find(|(folder, _)| *folder == key)
-            .and_then(|(_, file)| save::sessions(&budget.read(file, MAX_ANALYTICS_BYTES)?));
+        let sessions = analytics_bytes.as_deref().and_then(save::sessions);
         let newest = &read[newest];
         let current = save::current(&newest.save, newest.slot.slot, sessions);
         let newest = newest.slot.saved_at_ms.unwrap_or(0);

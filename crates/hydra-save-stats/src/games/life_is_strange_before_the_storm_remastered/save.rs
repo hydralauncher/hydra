@@ -3,8 +3,8 @@ use serde_json::Value;
 use super::document::{
     Activity, Backtalk, Checkpoint, Choice, ChoiceKind, Counters, Current, DocumentFound, EPISODES,
     Episode, MAX_BIOS, MAX_CHECKPOINTS, MAX_CHOICES, MAX_COUNT, MAX_DOCUMENTS, MAX_ID_LEN,
-    MAX_MARKS, MAX_PLAY_TIME_SECONDS, MAX_TEXTS, Mark, Slot, TextMessage, count, count_len, date,
-    episode_of, is_id,
+    MAX_MARKS, MAX_PLAY_TIME_SECONDS, MAX_TEXTS, Mark, Slot, TextMessage, add_capped, count,
+    count_len, date, episode_of, is_id,
 };
 use super::tables::{BACKTALK_OPPONENTS, CHOICE_TOPICS, EPISODE_TITLES};
 use crate::games::shared::strip_prefix_ci;
@@ -244,10 +244,14 @@ fn total(episodes: &[Episode]) -> Activity {
         total
             .counters
             .merge(&activity.counters, u32::saturating_add);
-        total.texts_received += activity.texts_received;
-        total.texts_read += activity.texts_read;
-        total.journal_pages += activity.journal_pages;
-        total.documents_found += activity.documents_found;
+        for (sum, value) in [
+            (&mut total.texts_received, activity.texts_received),
+            (&mut total.texts_read, activity.texts_read),
+            (&mut total.journal_pages, activity.journal_pages),
+            (&mut total.documents_found, activity.documents_found),
+        ] {
+            add_capped(sum, value, MAX_COUNT);
+        }
     }
     total
 }

@@ -19,6 +19,10 @@ pub fn count(value: i64) -> u32 {
     value.clamp(0, i64::from(MAX_COUNT)) as u32
 }
 
+pub fn add_capped(total: &mut u32, value: u32, max: u32) {
+    *total = total.saturating_add(value).min(max);
+}
+
 pub fn count_len(len: usize) -> u32 {
     u32::try_from(len).unwrap_or(MAX_COUNT).min(MAX_COUNT)
 }

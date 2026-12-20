@@ -89,9 +89,8 @@ fn read_slot(file: &SaveFile, number: u32, budget: &mut Budget) -> Option<ReadSl
     })
 }
 
-fn read_system(file: &SaveFile, budget: &mut Budget) -> Option<ThievesDen> {
-    let raw = budget.read(file, MAX_SYSTEM_FILE_BYTES)?;
-    let opened = container::open(&raw, 0)?;
+fn read_system(raw: &[u8]) -> Option<ThievesDen> {
+    let opened = container::open(raw, 0)?;
     let blocks = container::Blocks::read(&opened.data, container::SYSTEM_VERSION)?;
     save::thieves_den(&blocks)
 }
@@ -124,7 +123,12 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
             .iter()
             .filter_map(|(n, file)| read_slot(file, *n, &mut budget))
             .collect();
-        let prints: Vec<u64> = read.iter().map(|s| fingerprint(&s.data)).collect();
+        let system = systems
+            .iter()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, file)| budget.read(file, MAX_SYSTEM_FILE_BYTES));
+        let mut prints: Vec<u64> = read.iter().map(|s| fingerprint(&s.data)).collect();
+        prints.extend(system.as_deref().map(fingerprint));
         if read.is_empty() || !is_new_set(&mut seen, &prints) {
             continue;
         }
@@ -134,10 +138,7 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
             let blocks = container::Blocks::read(&read[i].data, container::PAYLOAD_VERSION)?;
             save::current(&blocks, read[i].slot.slot)
         });
-        let thieves_den = systems
-            .iter()
-            .find(|(k, _)| *k == key)
-            .and_then(|(_, file)| read_system(file, &mut budget));
+        let thieves_den = system.as_deref().and_then(read_system);
         let set = SaveSet {
             current,
             slots: read.into_iter().map(|s| s.slot).collect(),
@@ -247,6 +248,18 @@ mod tests {
         assert!(sets[0]["thievesDen"].is_object());
         assert_eq!(sets[1]["slots"][0]["level"], 12);
         assert!(sets[1]["thievesDen"].is_null());
+    }
+
+    #[test]
+    fn a_copied_slot_keeps_the_thieves_den_of_its_folder() {
+        let parsed = parse(&[
+            file("A/DATA01/DATA.DAT", &slot(42)),
+            file("B/DATA01/DATA.DAT", &slot(42)),
+            file("B/SYSTEM/SYSTEM.DAT", &system()),
+        ])
+        .expect("saves parse");
+        let sets = parsed["saveSets"].as_array().expect("save sets");
+        assert!(sets.iter().any(|set| set["thievesDen"].is_object()));
     }
 
     #[test]

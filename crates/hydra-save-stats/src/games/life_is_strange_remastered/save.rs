@@ -1,6 +1,6 @@
 use super::document::{
-    Activity, Current, Day, DocumentRead, EPISODES, Episode, MAX_DOCUMENTS, MAX_PAGES, MAX_PERCENT,
-    MAX_PHOTOS, MAX_PLAY_TIME_SECONDS, Photo, Scene, count, date, is_id,
+    Activity, Current, Day, DocumentRead, EPISODES, Episode, MAX_COUNT, MAX_DOCUMENTS, MAX_PAGES,
+    MAX_PERCENT, MAX_PHOTOS, MAX_PLAY_TIME_SECONDS, Photo, Scene, add_capped, count, date, is_id,
 };
 use super::facts::{Facts, Tally, choices, episode_of, moments};
 use super::tables::{EPISODE_TITLES, SCENES};
@@ -213,20 +213,35 @@ fn list_number(save: &SaveGame, name: &str, index: usize) -> f64 {
 fn total(episodes: &[Activity]) -> Activity {
     let mut total = Activity::default();
     for episode in episodes {
-        total.rewinds += episode.rewinds;
-        total.hints += episode.hints;
-        total.photos_found += episode.photos_found;
-        total.interactions.looked += episode.interactions.looked;
-        total.interactions.used += episode.interactions.used;
-        total.interactions.talked += episode.interactions.talked;
-        total.interactions.taken += episode.interactions.taken;
-        total.interactions.photographed += episode.interactions.photographed;
-        total.conversation_lines += episode.conversation_lines;
-        total.texts_received += episode.texts_received;
-        total.texts_read += episode.texts_read;
-        total.journal_entries += episode.journal_entries;
-        total.documents_read += episode.documents_read;
-        total.pages_read += episode.pages_read;
+        for (sum, value) in [
+            (&mut total.rewinds, episode.rewinds),
+            (&mut total.hints, episode.hints),
+            (&mut total.interactions.looked, episode.interactions.looked),
+            (&mut total.interactions.used, episode.interactions.used),
+            (&mut total.interactions.talked, episode.interactions.talked),
+            (&mut total.interactions.taken, episode.interactions.taken),
+            (
+                &mut total.interactions.photographed,
+                episode.interactions.photographed,
+            ),
+            (&mut total.conversation_lines, episode.conversation_lines),
+            (&mut total.texts_received, episode.texts_received),
+            (&mut total.texts_read, episode.texts_read),
+            (&mut total.journal_entries, episode.journal_entries),
+            (&mut total.pages_read, episode.pages_read),
+        ] {
+            add_capped(sum, value, MAX_COUNT);
+        }
+        add_capped(
+            &mut total.photos_found,
+            episode.photos_found,
+            MAX_PHOTOS as u32,
+        );
+        add_capped(
+            &mut total.documents_read,
+            episode.documents_read,
+            MAX_DOCUMENTS as u32,
+        );
     }
     total
 }
@@ -290,5 +305,22 @@ pub fn current(save: &SaveGame, slot: u32, play_sessions: Option<u32>) -> Curren
         characters: tally.characters(),
         places: tally.places(),
         documents,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn totals_stay_within_their_limits() {
+        let episode = Activity {
+            rewinds: 600_000,
+            photos_found: MAX_PHOTOS as u32,
+            ..Activity::default()
+        };
+        let totals = total(&[episode.clone(), episode]);
+        assert_eq!(totals.rewinds, MAX_COUNT);
+        assert_eq!(totals.photos_found, MAX_PHOTOS as u32);
     }
 }
