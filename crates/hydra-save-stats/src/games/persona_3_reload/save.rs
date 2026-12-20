@@ -1,10 +1,10 @@
 use super::document::{
     Current, Date, Difficulty, Equipment, Hangout, HangoutTime, Item, ItemCategory,
     MAX_ACTIVE_PARTY, MAX_DAY, MAX_DIARY_DAYS, MAX_EXPERIENCE, MAX_HP, MAX_LEVEL, MAX_MONEY,
-    MAX_MOON_AGE, MAX_PLAY_TIME_SECONDS, MAX_SOCIAL_LINK_RANK, MAX_SOCIAL_LINKS, MAX_TEXT, Member,
-    Named, PERSONA_SIZE, PartyMember, Persona, Request, RequestStatus, Requests, Roster,
-    SocialLink, SocialStat, SocialStatKind, Story, TimeOfDay, Vitals, Weekday, category_item,
-    compendium, inventory, persona_entry, social_stat,
+    MAX_MONTH, MAX_MONTH_DAY, MAX_MOON_AGE, MAX_PLAY_TIME_SECONDS, MAX_SOCIAL_LINK_RANK,
+    MAX_SOCIAL_LINKS, MAX_TEXT, Member, Named, PERSONA_SIZE, PartyMember, Persona, Request,
+    RequestStatus, Requests, Roster, SocialLink, SocialStat, SocialStatKind, Story, TimeOfDay,
+    Vitals, Weekday, category_item, compendium, inventory, persona_entry, social_stat,
 };
 use super::tables;
 use crate::bytes::{u16_le, u32_le};
@@ -254,7 +254,7 @@ pub fn header(save: &gvas::SaveGame) -> Option<Header> {
     let month = int("Month").and_then(|m| u32::try_from(m).ok());
     let day = int("Day").and_then(|d| u32::try_from(d).ok());
     let date = match (month, day) {
-        (Some(month @ 1..=12), Some(day @ 1..=31)) => Some(Date {
+        (Some(month @ 1..=MAX_MONTH), Some(day @ 1..=MAX_MONTH_DAY)) => Some(Date {
             month,
             day,
             weekday: match get("Week") {

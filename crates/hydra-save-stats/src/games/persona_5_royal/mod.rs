@@ -26,6 +26,7 @@ pub const GAME: Game = Game {
 };
 
 const MAX_FILES: usize = 1024;
+const SLOT_DIGITS: usize = 2;
 const MAX_SLOT_FILE_BYTES: u64 = 1 << 20;
 const MAX_SNAPSHOT_BYTES: u64 = 64 << 20;
 const MAX_CURRENT_TRIES: usize = 3;
@@ -39,7 +40,7 @@ fn slot_number(file: &SaveFile) -> Option<u32> {
         return None;
     }
     let dir = file.parent_dir().rsplit('/').next()?;
-    digits(strip_prefix_ci(dir, "DATA")?, 2).filter(|&n| n <= MAX_SLOT_NUMBER)
+    digits(strip_prefix_ci(dir, "DATA")?, SLOT_DIGITS).filter(|&n| n <= MAX_SLOT_NUMBER)
 }
 
 struct ReadSlot {

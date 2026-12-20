@@ -2,9 +2,9 @@ use super::document::{
     Archetype, CategoryTotal, Current, Date, Difficulty, Element, EnemyKills, Equipment, Follower,
     Inventory, ItemCategory, MAX_ACTIVE_PARTY, MAX_ARCHETYPE_RANK, MAX_ARCHETYPES, MAX_COUNT,
     MAX_DAY, MAX_ELECTION_RANK, MAX_ENEMY_KINDS, MAX_EXPERIENCE, MAX_FOLLOWER_RANK, MAX_HP,
-    MAX_ITEMS, MAX_LEVEL, MAX_MONEY, MAX_NEW_GAME_PLUS_CYCLE, MAX_QUEST_STEP, MAX_QUESTS, MAX_TEXT,
-    Member, Milestones, Named, OwnedItem, PartyMember, Progress, Quest, QuestKind, QuestStatus,
-    Records, Stats, Virtue, VirtueKind, Weekday,
+    MAX_ITEMS, MAX_LEVEL, MAX_MONEY, MAX_MONTH, MAX_MONTH_DAY, MAX_NEW_GAME_PLUS_CYCLE,
+    MAX_QUEST_STEP, MAX_QUESTS, MAX_TEXT, Member, Milestones, Named, OwnedItem, PartyMember,
+    Progress, Quest, QuestKind, QuestStatus, Records, Stats, Virtue, VirtueKind, Weekday,
 };
 use super::tables;
 use crate::bytes::{u16_le, u32_le};
@@ -182,7 +182,9 @@ fn month_day(day_index: u32) -> (Option<u32>, Option<u32>) {
     usize::try_from(day_index)
         .ok()
         .and_then(|i| tables::DAYS.get(i))
-        .filter(|(m, d)| (1..=12).contains(m) && (1..=31).contains(d))
+        .filter(|(m, d)| {
+            (1..=MAX_MONTH).contains(&u32::from(*m)) && (1..=MAX_MONTH_DAY).contains(&u32::from(*d))
+        })
         .map_or((None, None), |&(m, d)| {
             (Some(u32::from(m)), Some(u32::from(d)))
         })

@@ -10,6 +10,8 @@ pub type Item = crate::games::atlus::persona::Item<ItemCategory>;
 pub type Roster = crate::games::atlus::persona::Roster<Member, PartyMember, ItemCategory>;
 
 pub const MAX_SLOT_NUMBER: u32 = 99;
+#[cfg(feature = "schemas")]
+pub const MAX_BYTE: u32 = 255;
 pub const MAX_CONFIDANT_RANK: u32 = 10;
 #[cfg(feature = "schemas")]
 pub const MAX_CONFIDANT_POINTS: u32 = 65_535;
@@ -121,9 +123,9 @@ pub enum Difficulty {
 pub struct Date {
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_DAY)))]
     pub day_index: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 12)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_MONTH)))]
     pub month: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 31)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_MONTH_DAY)))]
     pub day: u32,
     pub weekday: Weekday,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -255,7 +257,7 @@ pub enum PartyMember {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Confidant {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BYTE)))]
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
@@ -304,9 +306,9 @@ pub struct Equipment {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PlaceVisit {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BYTE)))]
     pub field_major: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BYTE)))]
     pub field_minor: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]

@@ -59,9 +59,9 @@ pub enum TimeOfDay {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Date {
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 12)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_MONTH)))]
     pub month: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 31)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_MONTH_DAY)))]
     pub day: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weekday: Option<Weekday>,

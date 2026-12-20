@@ -1,8 +1,8 @@
 use serde::Serialize;
 
-#[cfg(feature = "schemas")]
-use super::document::MAX_TEXT;
 use super::document::{CategoryTotal, Inventory, MAX_ITEMS, Named, Stats};
+#[cfg(feature = "schemas")]
+use super::document::{MAX_ID, MAX_TEXT};
 use super::{lookup_u8, threshold_rank};
 use crate::bytes::u16_le;
 
@@ -81,7 +81,7 @@ impl Vitals {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Persona {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 65535)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ID)))]
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
@@ -117,7 +117,7 @@ pub struct Compendium {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Item<C> {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 65535)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ID)))]
     pub id: u32,
     pub category: C,
     #[serde(skip_serializing_if = "Option::is_none")]

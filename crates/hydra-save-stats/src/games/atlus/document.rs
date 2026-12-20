@@ -7,6 +7,20 @@ pub const MAX_PATH_LEN: usize = 260;
 pub const MAX_TEXT: usize = 64;
 pub const MAX_PLAY_TIME_SECONDS: u64 = 36_000_000;
 pub const MAX_STAT: u32 = 255;
+#[cfg(feature = "schemas")]
+pub const MAX_ID: u32 = 65_535;
+#[cfg(any(
+    feature = "schemas",
+    feature = "persona-3-reload",
+    feature = "metaphor-refantazio"
+))]
+pub const MAX_MONTH: u32 = 12;
+#[cfg(any(
+    feature = "schemas",
+    feature = "persona-3-reload",
+    feature = "metaphor-refantazio"
+))]
+pub const MAX_MONTH_DAY: u32 = 31;
 pub const MAX_ITEMS: usize = 8192;
 #[cfg(feature = "schemas")]
 pub const MAX_ITEM_TOTAL: u32 = 2_000_000;
@@ -42,7 +56,7 @@ impl<C, S> SaveSet<C, S> {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Named {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 65535)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ID)))]
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]

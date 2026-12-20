@@ -9,6 +9,8 @@ pub type CategoryTotal = crate::games::atlus::document::CategoryTotal<ItemCatego
 pub type Inventory = crate::games::atlus::document::Inventory<ItemCategory, OwnedItem>;
 
 pub const MAX_SLOT_NUMBER: u32 = 9999;
+#[cfg(feature = "schemas")]
+pub const MAX_BYTE: u32 = 255;
 pub const MAX_DAY: u32 = 4096;
 pub const MAX_LEVEL: u32 = 99;
 pub const MAX_MONEY: u32 = 99_999_999;
@@ -63,10 +65,10 @@ pub struct Date {
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_DAY)))]
     pub day_index: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 12)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_MONTH)))]
     pub month: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 31)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_MONTH_DAY)))]
     pub day: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weekday: Option<Weekday>,
@@ -189,7 +191,7 @@ pub enum QuestStatus {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Quest {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BYTE)))]
     pub id: u32,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub name: String,
@@ -338,7 +340,7 @@ pub enum PartyMember {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Archetype {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 255)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_BYTE)))]
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
@@ -407,7 +409,7 @@ pub enum ItemCategory {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct OwnedItem {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 65535)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ID)))]
     pub id: u32,
     pub category: ItemCategory,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]

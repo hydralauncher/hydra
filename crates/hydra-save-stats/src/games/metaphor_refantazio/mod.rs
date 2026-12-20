@@ -21,6 +21,7 @@ pub const GAME: Game = Game {
 };
 
 const MAX_FILES: usize = 1024;
+const SLOT_DIGITS: usize = 4;
 const MAX_HEAD_BYTES: u64 = 1 << 20;
 const MAX_SNAPSHOT_BYTES: u64 = 128 << 20;
 const MAX_CURRENT_TRIES: usize = 3;
@@ -32,7 +33,7 @@ fn slot_number(file: &SaveFile) -> Option<(u32, bool)> {
         Some(number) => (number, true),
         None => (stem, false),
     };
-    digits(number, 4)
+    digits(number, SLOT_DIGITS)
         .filter(|&n| n <= MAX_SLOT_NUMBER)
         .map(|n| (n, demo))
 }
