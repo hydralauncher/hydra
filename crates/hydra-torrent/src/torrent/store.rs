@@ -8,8 +8,9 @@
 //! before it is written: after a power cut it never claims a piece the disk
 //! lost. The writes happen on a thread of their own, in order.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -33,8 +34,12 @@ enum Work {
     },
 }
 
+/// The hashes whose last save failed.
+type Failed = Arc<Mutex<HashSet<String>>>;
+
 pub struct Store {
     dir: PathBuf,
+    failed: Failed,
     sender: Option<mpsc::Sender<Work>>,
     thread: Option<thread::JoinHandle<()>>,
 }
@@ -44,16 +49,19 @@ impl Store {
         std::fs::create_dir_all(&dir)?;
         let (sender, receiver) = mpsc::channel();
         let folder = dir.clone();
+        let failed = Failed::default();
+        let failures = failed.clone();
         let thread = thread::Builder::new()
             .name("hydra-torrent-store".into())
             .spawn(move || {
                 prune(&folder);
                 for work in receiver {
-                    run(&folder, work);
+                    run(&folder, work, &failures);
                 }
             })?;
         Ok(Store {
             dir,
+            failed,
             sender: Some(sender),
             thread: Some(thread),
         })
@@ -88,6 +96,12 @@ impl Store {
         });
     }
 
+    /// True once after a save of `hash` failed: it has to be saved again, its
+    /// files flushed as if never before.
+    pub fn take_failure(&self, hash: &str) -> bool {
+        lock(&self.failed).remove(hash)
+    }
+
     pub fn forget(&self, hash: &str) {
         self.send(Work::Forget {
             hash: hash.to_string(),
@@ -115,7 +129,11 @@ fn resume_path(dir: &Path, hash: &str) -> PathBuf {
     dir.join(format!("{hash}.{RESUME_EXTENSION}"))
 }
 
-fn run(dir: &Path, work: Work) {
+fn lock(failed: &Failed) -> std::sync::MutexGuard<'_, HashSet<String>> {
+    failed.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn run(dir: &Path, work: Work, failed: &Failed) {
     match work {
         Work::Save {
             hash,
@@ -129,10 +147,14 @@ fn run(dir: &Path, work: Work) {
                 .and_then(|_| write(&resume_path(dir, &hash), &data));
             if let Err(error) = result {
                 log::warn!("Torrent resume data: {error}");
+                lock(failed).insert(hash);
+            } else {
+                lock(failed).remove(&hash);
             }
         }
         Work::Forget { hash } => {
             let _ = std::fs::remove_file(resume_path(dir, &hash));
+            lock(failed).remove(&hash);
         }
     }
 }
@@ -215,6 +237,26 @@ mod tests {
         let store = Store::open(dir.join("state")).unwrap();
         assert!(store.resume("aa").is_none());
         assert!(store.resume("bb").is_some());
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_failed_save_is_reported_once() {
+        let dir = folder("failed");
+        let store = Store::open(dir.clone()).unwrap();
+        // a folder where the file belongs: the save can't replace it
+        let blocked = resume_path(&dir, "aa");
+        std::fs::create_dir_all(blocked.join("inside")).unwrap();
+        store.save_resume("aa", b"data".to_vec(), vec![], None);
+        store.save_resume("bb", b"data".to_vec(), vec![], None);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while store.resume("bb").is_none() && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(store.take_failure("aa"));
+        assert!(!store.take_failure("aa"));
+        assert!(!store.take_failure("bb"));
         drop(store);
         let _ = std::fs::remove_dir_all(dir);
     }
