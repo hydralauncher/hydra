@@ -862,6 +862,8 @@
     "loading": "Caricamento…"
   },
   "downloads": {
+    "eta_very_long": "tra moltissimo tempo",
+    "waiting_for_seeds": "In attesa di seed…",
     "resume": "Riprendi",
     "pause": "Metti in pausa",
     "eta": "Fine tra {{eta}}",

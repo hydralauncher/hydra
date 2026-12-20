@@ -1529,15 +1529,24 @@ fn add_to_library_handler(
                     &title,
                     platform.as_deref(),
                 )
-                .is_ok()
             },
-            move |ok, cx| {
+            move |result, cx| {
                 use hydra_bp_data::helpers::library_toast::{ToastMutation, library_toast};
                 ADDING_TO_LIBRARY.with(|a| a.set(false));
                 crate::big_picture::library::reload(cx);
                 crate::shell::reload_library(cx);
-                if ok {
-                    show_game_toast(library_toast(&source, ToastMutation::Added, None), cx);
+                match result {
+                    Ok(_) => {
+                        show_game_toast(library_toast(&source, ToastMutation::Added, None), cx)
+                    }
+                    Err(error) => {
+                        log::error!("Failed to add game to library: {error}");
+                        crate::big_picture::components::toast::show_error(
+                            crate::app::tr("game_details.failed_add_to_library"),
+                            Default::default(),
+                            cx,
+                        );
+                    }
                 }
             },
         );

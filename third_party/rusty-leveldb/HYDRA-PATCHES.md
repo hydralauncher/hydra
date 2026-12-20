@@ -44,6 +44,48 @@ In Hydra this hid `localStorage/userDetails` behind a deleted
 its placeholders forever. An entry now ends the search only when its user key
 is the one asked for, as in LevelDB's `Version::Get`.
 
+## Files reach the disk before they are relied on
+
+Nothing called `fsync`: `flush()` only empties Rust's buffer. A compaction
+wrote new tables, pointed the manifest at them and deleted the old ones, so a
+power cut shortly after could leave zero-filled tables and no older copy.
+`Env::sync` now runs on every new table, on the manifest after each edit, and
+on the temporary `CURRENT` file before its rename; on Unix the folder is synced
+after a rename. Ordinary writes to the log are still not synced, so a power cut
+can lose the most recent ones.
+
+## Damaged files are reported, and can be repaired
+
+`Footer::decode` asserted the magic number. A zero-filled table panicked while
+Hydra held the database lock, and every later call failed as "poisoned". Bad
+footers and tables that are too short are now `Corruption` errors. Filter
+blocks have their checksum verified, and a table with a bad one is read without
+a filter. A `CURRENT` file that is garbled, or missing next to existing tables
+or logs, is also `Corruption`, and so is any damage in the manifest.
+
+`DB::open` reads every block of every live table before it deletes or compacts
+anything, and returns `Corruption` if one is damaged. If one cannot be read for
+another reason, the open goes on but deletes and compacts nothing. A compaction
+counts the entries of its input tables and fails unless it reads them all; it
+used to skip unreadable blocks and tables and delete the files. A failed
+compaction is logged and no longer fails the write that started it.
+
+When the manifest cannot be written, the next edit starts a new one, and the
+memtable being flushed is kept for the next attempt instead of being dropped.
+Its table is reused for that attempt: the failed edit may have reached the disk
+and list it.
+
+A log with a damaged tail was read up to the damage and then appended to, so
+everything written after it was lost at the next start. `LogReader` now reports
+cut-off records, and recovery skips to the next 32 KiB block and no longer
+reuses such a log. Read errors other than damage are returned by `DB::open`.
+
+`DB::repair` collects the newest version of each key from the readable blocks
+and logs, writes them as one table with a new manifest, and switches `CURRENT`
+to it last. It reads tables the manifest no longer lists too, because they can
+hold the only intact copy of a damaged one. An entry whose deletion was lost
+comes back.
+
 ## Tests and benchmarks
 
 Hydra keeps no tests. Every `#[cfg(test)]` module, `src/test_util.rs`,

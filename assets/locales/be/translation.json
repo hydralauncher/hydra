@@ -658,6 +658,8 @@
     "loading": "Загрузка…"
   },
   "downloads": {
+    "eta_very_long": "вельмі няскора",
+    "waiting_for_seeds": "Чаканне сідаў…",
     "resume": "Працягнуць",
     "pause": "Спыніць",
     "eta": "Канчатак {{eta}}",
