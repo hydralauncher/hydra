@@ -7,8 +7,8 @@ mod tables;
 use crate::bytes::{u16_le, u32_le};
 use crate::games::atlus::clean_text;
 use crate::games::shared::{
-    Budget, FolderKey, Groups, add_slot, digits, fingerprint, finish, folder_key, is_new_set,
-    mask_ids, newest_first, parent, strip_prefix_ci,
+    Budget, FolderKey, Groups, add_slot, dedupe, digits, fingerprint, finish, folder_key, mask_ids,
+    newest_first, newest_in, parent, strip_prefix_ci,
 };
 use crate::{Game, SaveFile};
 #[cfg(feature = "schemas")]
@@ -115,30 +115,29 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
     }
 
     let mut budget = Budget(MAX_SNAPSHOT_BYTES);
-    let mut seen: Vec<u64> = Vec::new();
-    let mut sets = Vec::new();
+    let mut found = Vec::new();
     for (key, mut slots) in groups {
         slots.sort_by_key(|(n, _)| *n);
         let read: Vec<ReadSlot> = slots
             .iter()
             .filter_map(|(n, file)| read_slot(file, *n, &mut budget))
             .collect();
-        let system = systems
-            .iter()
-            .find(|(k, _)| *k == key)
-            .and_then(|(_, file)| budget.read(file, MAX_SYSTEM_FILE_BYTES));
-        let mut prints: Vec<u64> = read.iter().map(|s| fingerprint(&s.data)).collect();
-        prints.extend(system.as_deref().map(fingerprint));
-        if read.is_empty() || !is_new_set(&mut seen, &prints) {
-            continue;
+        if !read.is_empty() {
+            let prints = read.iter().map(|s| fingerprint(&s.data)).collect();
+            found.push((key, prints, read));
         }
+    }
+    let mut sets = Vec::new();
+    for kept in dedupe(found) {
+        let read = kept.value;
         let order = newest_first(read.len(), |i| (read[i].timestamp, read[i].play_ticks));
         let newest = i64::from(read[order[0]].timestamp);
         let current = order.iter().take(MAX_CURRENT_TRIES).find_map(|&i| {
             let blocks = container::Blocks::read(&read[i].data, container::PAYLOAD_VERSION)?;
             save::current(&blocks, read[i].slot.slot)
         });
-        let thieves_den = system.as_deref().and_then(read_system);
+        let thieves_den = newest_in(&systems, &kept.folders)
+            .and_then(|file| read_system(&budget.read(file, MAX_SYSTEM_FILE_BYTES)?));
         let set = SaveSet {
             current,
             slots: read.into_iter().map(|s| s.slot).collect(),
@@ -259,7 +258,8 @@ mod tests {
         ])
         .expect("saves parse");
         let sets = parsed["saveSets"].as_array().expect("save sets");
-        assert!(sets.iter().any(|set| set["thievesDen"].is_object()));
+        assert_eq!(sets.len(), 1);
+        assert!(sets[0]["thievesDen"].is_object());
     }
 
     #[test]

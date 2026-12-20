@@ -123,6 +123,45 @@ pub fn is_new_set(seen: &mut Vec<u64>, prints: &[u64]) -> bool {
     true
 }
 
+pub struct Kept<T> {
+    pub value: T,
+    pub folders: Vec<FolderKey>,
+}
+
+pub fn dedupe<T>(sets: Vec<(FolderKey, Vec<u64>, T)>) -> Vec<Kept<T>> {
+    let mut seen: Vec<(u64, usize)> = Vec::new();
+    let mut kept: Vec<Kept<T>> = Vec::new();
+    for (key, prints, value) in sets {
+        if prints
+            .iter()
+            .all(|print| seen.iter().any(|(s, _)| s == print))
+        {
+            if let Some(&(_, owner)) = seen.iter().find(|(s, _)| prints.contains(s)) {
+                kept[owner].folders.push(key);
+            }
+            continue;
+        }
+        let at = kept.len();
+        seen.extend(prints.iter().map(|&print| (print, at)));
+        kept.push(Kept {
+            value,
+            folders: vec![key],
+        });
+    }
+    kept
+}
+
+pub fn newest_in<'a>(
+    files: &[(FolderKey, &'a SaveFile)],
+    folders: &[FolderKey],
+) -> Option<&'a SaveFile> {
+    files
+        .iter()
+        .filter(|(key, _)| folders.contains(key))
+        .max_by_key(|(_, file)| file.modified_at_ms)
+        .map(|(_, file)| *file)
+}
+
 pub fn newest_first<K: Ord>(count: usize, key: impl Fn(usize) -> K) -> Vec<usize> {
     let mut order: Vec<usize> = (0..count).collect();
     order.sort_by_key(|&i| Reverse(key(i)));
@@ -279,5 +318,41 @@ pub mod test_gvas {
         let mut items = Vec::new();
         struct_body(&mut items, name, &body);
         list(out, name, "StructProperty", values.len(), &items);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(dir: &str) -> FolderKey {
+        (String::new(), None, dir.to_owned())
+    }
+
+    #[test]
+    fn copied_folders_join_the_set_they_copy() {
+        let kept = dedupe(vec![
+            (key("a"), vec![1, 2], "a"),
+            (key("b"), vec![2], "b"),
+            (key("c"), vec![2, 3], "c"),
+        ]);
+        let view: Vec<(&str, Vec<FolderKey>)> =
+            kept.iter().map(|k| (k.value, k.folders.clone())).collect();
+        assert_eq!(
+            view,
+            [("a", vec![key("a"), key("b")]), ("c", vec![key("c")])]
+        );
+    }
+
+    #[test]
+    fn newest_companion_wins() {
+        let mut old = SaveFile::from_bytes("", "a/x", Vec::new());
+        old.modified_at_ms = Some(1);
+        let mut new = SaveFile::from_bytes("", "b/x", Vec::new());
+        new.modified_at_ms = Some(2);
+        let files = [(key("a"), &old), (key("b"), &new), (key("c"), &new)];
+        let found = newest_in(&files, &[key("a"), key("b")]).expect("a companion");
+        assert_eq!(found.relative_path, "b/x");
+        assert!(newest_in(&files, &[key("d")]).is_none());
     }
 }

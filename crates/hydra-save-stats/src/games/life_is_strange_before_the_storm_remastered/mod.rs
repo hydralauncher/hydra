@@ -47,13 +47,15 @@ fn read_slot(file: &SaveFile, files: &[SaveFile], budget: &mut Budget) -> Option
             other.file_name().eq_ignore_ascii_case(HEADER_FILE)
                 && folder_key(other, other.parent_dir()) == folder_key(file, file.parent_dir())
         })
-        .and_then(|header| container::open(&budget.read(header, MAX_HEADER_BYTES)?));
+        .and_then(|header| budget.read(header, MAX_HEADER_BYTES));
+    let print = fingerprint(&[bytes.as_slice(), header.as_deref().unwrap_or_default()].concat());
+    let header = header.and_then(|header| container::open(&header));
     let path = mask_ids(&file.relative_path);
     Some(ReadSlot {
         slot: save::slot(&state, header.as_ref(), path, file.modified_at_ms),
         state,
         header,
-        print: fingerprint(&bytes),
+        print,
     })
 }
 

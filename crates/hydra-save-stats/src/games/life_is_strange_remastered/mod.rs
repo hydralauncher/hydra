@@ -5,8 +5,8 @@ mod tables;
 
 use crate::formats::gvas::SaveGame;
 use crate::games::shared::{
-    Budget, FolderKey, Groups, add_slot, digits, fingerprint, finish, folder_key, is_new_set,
-    mask_ids, newest_first, strip_prefix_ci, strip_suffix_ci,
+    Budget, FolderKey, Groups, add_slot, dedupe, digits, fingerprint, finish, folder_key, mask_ids,
+    newest_first, newest_in, strip_prefix_ci, strip_suffix_ci,
 };
 use crate::{Game, SaveFile};
 #[cfg(feature = "schemas")]
@@ -73,28 +73,27 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
     }
 
     let mut budget = Budget(MAX_SNAPSHOT_BYTES);
-    let mut seen: Vec<u64> = Vec::new();
-    let mut sets = Vec::new();
+    let mut found = Vec::new();
     for (key, mut slots) in groups {
         slots.sort_by_key(|(number, _)| *number);
         let read: Vec<ReadSlot> = slots
             .iter()
             .filter_map(|&(number, file)| read_slot(file, number, &mut budget))
             .collect();
-        let analytics_bytes = analytics
-            .iter()
-            .find(|(folder, _)| *folder == key)
-            .and_then(|(_, file)| budget.read(file, MAX_ANALYTICS_BYTES));
-        let mut prints: Vec<u64> = read.iter().map(|s| s.print).collect();
-        prints.extend(analytics_bytes.as_deref().map(fingerprint));
-        if read.is_empty() || !is_new_set(&mut seen, &prints) {
-            continue;
+        if !read.is_empty() {
+            let prints = read.iter().map(|s| s.print).collect();
+            found.push((key, prints, read));
         }
+    }
+    let mut sets = Vec::new();
+    for kept in dedupe(found) {
+        let read = kept.value;
         let newest = newest_first(read.len(), |i| {
             let slot = &read[i].slot;
             (slot.saved_at_ms, &slot.saved_on, slot.play_time_seconds)
         })[0];
-        let sessions = analytics_bytes.as_deref().and_then(save::sessions);
+        let sessions = newest_in(&analytics, &kept.folders)
+            .and_then(|file| save::sessions(&budget.read(file, MAX_ANALYTICS_BYTES)?));
         let newest = &read[newest];
         let current = save::current(&newest.save, newest.slot.slot, sessions);
         let newest = newest.slot.saved_at_ms.unwrap_or(0);
