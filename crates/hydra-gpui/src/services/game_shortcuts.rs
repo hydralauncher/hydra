@@ -1,9 +1,8 @@
 //! Desktop and Start Menu shortcuts that open
 //! `hydralauncher://run?shop=…&objectId=…` with this executable, with the
 //! game's icon converted to `.ico` under `<userData>/Assets`. Windows gets an
-//! `.url` internet shortcut with the link alone (a `.lnk` in development
-//! builds, which don't register the protocol); Linux gets a `.desktop`
-//! launcher.
+//! `.url` internet shortcut with the link alone (a `.lnk` when the protocol
+//! isn't registered to this executable); Linux gets a `.desktop` launcher.
 //!
 //! Also the shortcuts made when a download's executable is found: the
 //! desktop and (Windows) Start Menu shortcuts, unless "create shortcuts" is
@@ -164,8 +163,9 @@ pub fn create(
 }
 
 /// One shortcut in `output` that opens the deep link: an `.url` internet
-/// shortcut on Windows (a `.lnk` running `executable <deep link>` in
-/// development builds), a `.desktop` launcher running it on Linux.
+/// shortcut on Windows (a `.lnk` running `executable <deep link>` when the
+/// protocol isn't registered to this executable), a `.desktop` launcher
+/// running it on Linux.
 fn write_shortcut(
     output: &Path,
     name: &str,
@@ -179,7 +179,7 @@ fn write_shortcut(
         let _ = std::fs::remove_file(&link);
         let _ = std::fs::remove_file(&url);
         let icon_location = icon.unwrap_or(executable).to_string_lossy().to_string();
-        if !crate::services::deeplink::installed()
+        if !crate::services::deeplink::registered_to_this_exe()
             && windows_lnk(&link, executable, deep_link, &icon_location).is_ok()
             && link.exists()
         {
