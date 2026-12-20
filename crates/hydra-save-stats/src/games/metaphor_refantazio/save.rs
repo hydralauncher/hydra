@@ -1,4 +1,11 @@
-use super::document::*;
+use super::document::{
+    Archetype, CategoryTotal, Current, Date, Difficulty, Element, EnemyKills, Equipment, Follower,
+    Inventory, ItemCategory, MAX_ACTIVE_PARTY, MAX_ARCHETYPE_RANK, MAX_ARCHETYPES, MAX_COUNT,
+    MAX_DAY, MAX_ELECTION_RANK, MAX_ENEMY_KINDS, MAX_EXPERIENCE, MAX_FOLLOWER_RANK, MAX_HP,
+    MAX_ITEMS, MAX_LEVEL, MAX_MONEY, MAX_NEW_GAME_PLUS_CYCLE, MAX_QUEST_STEP, MAX_QUESTS, MAX_TEXT,
+    Member, Milestones, Named, OwnedItem, PartyMember, Progress, Quest, QuestKind, QuestStatus,
+    Records, Stats, Virtue, VirtueKind, Weekday,
+};
 use super::tables;
 use crate::bytes::{u16_le, u32_le};
 use crate::games::atlus::{lookup, threshold_rank};
@@ -23,6 +30,7 @@ const FOLLOWER_TAG: u16 = 10;
 const FLAG_TAG: u16 = 0;
 const COUNTER_TAG: u16 = 1;
 const QUEST_TAG: u16 = 13;
+const ENEMY_KILLS_TAG: u16 = 8;
 
 const QUEST_SIZE: usize = 24;
 const QUEST_STATUS: usize = 0;
@@ -66,6 +74,13 @@ const FLAGS_GAUNTLET: [usize; 11] = [
 ];
 const FLAGS_DEBATES: [usize; 8] = [8071, 8072, 8073, 8074, 8075, 8076, 8077, 8078];
 const FLAGS_RELICS: [usize; 7] = [7460, 7461, 7462, 7463, 7464, 7465, 7466];
+
+const FLAGS_SCENIC_VIEWS: std::ops::RangeInclusive<usize> = 7029..=7043;
+const FLAGS_OPENING_ELEMENT: [(usize, Element); 3] = [
+    (2365, Element::Fire),
+    (2366, Element::Ice),
+    (2367, Element::Electric),
+];
 
 const DIFFICULTIES: [Difficulty; 5] = [
     Difficulty::Storyteller,
@@ -552,7 +567,34 @@ fn milestones(flags: &[u8]) -> Milestones {
         gauntlet_duels_won: progress(flags, &FLAGS_GAUNTLET),
         debates_won: progress(flags, &FLAGS_DEBATES),
         relics_found: progress(flags, &FLAGS_RELICS),
+        scenic_views_seen: FLAGS_SCENIC_VIEWS.filter(|&i| flag(flags, i)).count() as u32,
     }
+}
+
+fn opening_element(flags: &[u8]) -> Option<Element> {
+    FLAGS_OPENING_ELEMENT
+        .iter()
+        .find(|(index, _)| flag(flags, *index))
+        .map(|(_, element)| *element)
+}
+
+fn enemy_kills(block: Option<&[u8]>) -> Vec<EnemyKills> {
+    let mut kills: Vec<EnemyKills> = block
+        .unwrap_or_default()
+        .iter()
+        .take(MAX_ENEMY_KINDS)
+        .zip(0u16..)
+        .filter(|&(&count, _)| count > 0)
+        .filter_map(|(&count, id)| {
+            Some(EnemyKills {
+                id: u32::from(id),
+                name: lookup(tables::ENEMIES.rows(), id)?.to_owned(),
+                count: u32::from(count),
+            })
+        })
+        .collect();
+    kills.sort_by_key(|enemy| std::cmp::Reverse(enemy.count));
+    kills
 }
 
 pub fn current(blocks: &Blocks, slot: u32, demo: bool) -> Option<Current> {
@@ -609,6 +651,8 @@ pub fn current(blocks: &Blocks, slot: u32, demo: bool) -> Option<Current> {
         new_game_plus_cycle: counter(counter_block, COUNTER_ROUND).min(MAX_NEW_GAME_PLUS_CYCLE),
         records: counter_block.map(|b| records(b, &quests)),
         milestones: blocks.get(FLAG_TAG).map(milestones),
+        opening_element: blocks.get(FLAG_TAG).and_then(opening_element),
+        enemy_kills: enemy_kills(blocks.get(ENEMY_KILLS_TAG)),
         quests,
     })
 }

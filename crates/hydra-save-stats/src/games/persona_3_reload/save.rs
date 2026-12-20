@@ -1,4 +1,11 @@
-use super::document::*;
+use super::document::{
+    Current, Date, Difficulty, Equipment, Hangout, HangoutTime, Item, ItemCategory,
+    MAX_ACTIVE_PARTY, MAX_DAY, MAX_DIARY_DAYS, MAX_EXPERIENCE, MAX_HP, MAX_LEVEL, MAX_MONEY,
+    MAX_MOON_AGE, MAX_PLAY_TIME_SECONDS, MAX_SOCIAL_LINK_RANK, MAX_SOCIAL_LINKS, MAX_TEXT, Member,
+    Named, PERSONA_SIZE, PartyMember, Persona, Request, RequestStatus, Requests, Roster,
+    SocialLink, SocialStat, SocialStatKind, Story, TimeOfDay, Vitals, Weekday, category_item,
+    compendium, inventory, persona_entry, social_stat,
+};
 use super::tables;
 use crate::bytes::{u16_le, u32_le};
 use crate::formats::gvas::{self, Property, Value};
@@ -25,6 +32,7 @@ const MONEY_BLOCK: u32 = 0x10052;
 const COMPENDIUM_BLOCK: u32 = 0x10053;
 const SOCIAL_STAT_BLOCK: u32 = 0x10060;
 const PLAY_TIME_BLOCK: u32 = 0x10071;
+const DIARY_BLOCK: u32 = 0x10085;
 const UNIT_BLOCK: u32 = 0x10100;
 
 const UNIT_ID: usize = 0x08;
@@ -44,6 +52,9 @@ const AIGIS_UNIT_OFFSET: u32 = 11;
 const PERSONA_EXPERIENCE: usize = 8;
 const RECENT_ITEMS: usize = 0x1d00;
 const SOCIAL_LINK_FIRST_WORD: usize = 2;
+const HANGOUT_BASE: u16 = 300;
+const DEATH: usize = 13;
+const JUDGEMENT: usize = 20;
 const REQUEST_SLOTS: usize = 128;
 const TICKS_PER_SECOND: u32 = 30;
 const EMPTY_EQUIPMENT: &str = "No equipment";
@@ -492,7 +503,36 @@ fn social_stats(blocks: &Blocks) -> Vec<SocialStat> {
         .collect()
 }
 
-fn social_links(blocks: &Blocks) -> Vec<SocialLink> {
+fn hangout_arcana(activity: u16) -> Option<&'static str> {
+    let code = usize::from(activity.checked_sub(HANGOUT_BASE)?);
+    SOCIAL_LINKS
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !matches!(*i, DEATH | JUDGEMENT))
+        .nth(code)
+        .filter(|_| code > 0)
+        .map(|(_, (arcana, _))| *arcana)
+}
+
+fn hangouts(blocks: &Blocks) -> Vec<Hangout> {
+    let Some(block) = blocks.get(DIARY_BLOCK) else {
+        return Vec::new();
+    };
+    let slots = [(0, HangoutTime::Daytime), (2, HangoutTime::Evening)];
+    (0..MAX_DIARY_DAYS)
+        .flat_map(|day| slots.map(|(offset, time)| (day, offset, time)))
+        .filter_map(|(day, offset, time)| {
+            let arcana = hangout_arcana(u16_le(block, 4 * day + offset)?)?;
+            Some(Hangout {
+                day_index: day as u32,
+                time,
+                arcana: arcana.to_owned(),
+            })
+        })
+        .collect()
+}
+
+fn social_links(blocks: &Blocks, hangouts: &[Hangout]) -> Vec<SocialLink> {
     let Some(block) = blocks.get(SOCIAL_LINK_BLOCK) else {
         return Vec::new();
     };
@@ -501,11 +541,14 @@ fn social_links(blocks: &Blocks) -> Vec<SocialLink> {
         .enumerate()
         .filter_map(|(i, (arcana, name))| {
             let rank = u32_le(block, 4 * (SOCIAL_LINK_FIRST_WORD + 2 * i))? & 0xff;
-            (1..=10).contains(&rank).then(|| SocialLink {
-                arcana: (*arcana).to_owned(),
-                name: (*name).to_owned(),
-                rank,
-            })
+            (1..=MAX_SOCIAL_LINK_RANK)
+                .contains(&rank)
+                .then(|| SocialLink {
+                    arcana: (*arcana).to_owned(),
+                    name: (*name).to_owned(),
+                    rank,
+                    days_spent: hangouts.iter().filter(|h| h.arcana == *arcana).count() as u32,
+                })
         })
         .collect()
 }
@@ -567,7 +610,7 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
     let active_party = blocks
         .get(FORMATION_BLOCK)
         .map(|block| {
-            (0..10)
+            (0..MAX_ACTIVE_PARTY)
                 .map_while(|i| u16_le(block, 2 * i).filter(|&id| id != 0))
                 .filter_map(|id| MEMBERS.iter().find(|(m, _, _)| *m == id).map(|m| m.2))
                 .filter(|who| party.iter().any(|m| m.member == *who))
@@ -578,6 +621,7 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
         inventory(blocks.get(ITEM_BLOCK), &CATEGORIES, RECENT_ITEMS, |id| {
             item(&t, id)
         });
+    let hangouts = if main { hangouts(blocks) } else { Vec::new() };
     Some(Current {
         slot,
         story,
@@ -596,10 +640,11 @@ pub fn current(blocks: &Blocks, slot: u32, story: Story) -> Option<Current> {
             Vec::new()
         },
         social_links: if main {
-            social_links(blocks)
+            social_links(blocks, &hangouts)
         } else {
             Vec::new()
         },
+        hangouts,
         roster: Roster {
             party,
             active_party,
@@ -743,6 +788,49 @@ mod tests {
         assert_eq!(protagonist.member, PartyMember::Protagonist);
         assert_eq!(protagonist.vitals.level, 33);
         assert_eq!(protagonist.vitals.hp, 250);
+    }
+
+    #[test]
+    fn hangouts_count_the_days_spent_per_social_link() {
+        assert_eq!(hangout_arcana(HANGOUT_BASE), None);
+        assert_eq!(hangout_arcana(HANGOUT_BASE + 1), Some("Magician"));
+        assert_eq!(hangout_arcana(HANGOUT_BASE + 13), Some("Temperance"));
+        assert_eq!(hangout_arcana(HANGOUT_BASE + 18), Some("Sun"));
+        assert_eq!(hangout_arcana(HANGOUT_BASE + 19), Some("Aeon"));
+        assert_eq!(hangout_arcana(HANGOUT_BASE + 20), None);
+        let mut diary = vec![0; 4 * MAX_DIARY_DAYS];
+        put_u16(&mut diary, 4 * 22, HANGOUT_BASE + 1);
+        put_u16(&mut diary, 4 * 23, HANGOUT_BASE + 1);
+        put_u16(&mut diary, 4 * 23 + 2, HANGOUT_BASE + 15);
+        let mut links = vec![0; 200];
+        put_u32(&mut links, 4 * (SOCIAL_LINK_FIRST_WORD + 2), 4);
+        let words = area(&[(DIARY_BLOCK, diary), (SOCIAL_LINK_BLOCK, links)]);
+        let blocks = Blocks::read(&words).expect("blocks read");
+        let hangouts = hangouts(&blocks);
+        let evening = hangouts.last().expect("evening hangout");
+        assert_eq!(hangouts.len(), 3);
+        assert_eq!(evening.day_index, 23);
+        assert_eq!(evening.time, HangoutTime::Evening);
+        assert_eq!(evening.arcana, "Tower");
+        let links = social_links(&blocks, &hangouts);
+        assert_eq!(links.len(), 1);
+        assert_eq!((links[0].rank, links[0].days_spent), (4, 2));
+    }
+
+    #[test]
+    fn truncated_blocks_never_give_a_current_save() {
+        let mut unit = vec![0; UNIT_BYTES];
+        put_u16(&mut unit, UNIT_ID, 1);
+        let words = area(&[(MONEY_BLOCK, vec![1, 0, 0, 0]), (UNIT_BLOCK, unit)]);
+        let reads = |words: &[u32]| {
+            Blocks::read(words)
+                .and_then(|blocks| current(&blocks, 1, Story::Main))
+                .is_some()
+        };
+        assert!(reads(&words));
+        for cut in 0..words.len() - 1 {
+            assert!(!reads(&words[..cut]), "cut at {cut} parsed");
+        }
     }
 
     #[test]

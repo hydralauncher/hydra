@@ -33,6 +33,17 @@ pub const MAX_COUNT: u32 = 99_999_999;
 pub const MAX_ELECTION_RANK: u32 = 99_998;
 #[cfg(feature = "schemas")]
 pub const MAX_MILESTONES: u32 = 64;
+#[cfg(feature = "schemas")]
+pub const MAX_VIRTUES: usize = 5;
+#[cfg(feature = "schemas")]
+pub const MAX_VIRTUE_RANK: u8 = 5;
+#[cfg(feature = "schemas")]
+pub const MAX_ARCHETYPE_COUNT: u32 = 256;
+pub const MAX_ENEMY_KINDS: usize = 800;
+#[cfg(feature = "schemas")]
+pub const MAX_ENEMY_KILLS: u32 = 255;
+#[cfg(feature = "schemas")]
+pub const MAX_SCENIC_VIEWS: u32 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
@@ -94,7 +105,7 @@ pub struct Current {
     pub money: u32,
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_MONEY)))]
     pub mag: u32,
-    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_VIRTUES)))]
     pub virtues: Vec<Virtue>,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_FOLLOWERS)))]
     pub followers: Vec<Follower>,
@@ -102,9 +113,9 @@ pub struct Current {
     pub party: Vec<Member>,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ACTIVE_PARTY)))]
     pub active_party: Vec<PartyMember>,
-    #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ARCHETYPE_COUNT)))]
     pub archetypes_unlocked: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = 256)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ARCHETYPE_COUNT)))]
     pub archetypes_mastered: u32,
     pub inventory: Inventory,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -117,6 +128,31 @@ pub struct Current {
     pub records: Option<Records>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub milestones: Option<Milestones>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opening_element: Option<Element>,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ENEMY_KINDS)))]
+    pub enemy_kills: Vec<EnemyKills>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Element {
+    Fire,
+    Ice,
+    Electric,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct EnemyKills {
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_ENEMY_KINDS)))]
+    pub id: u32,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
+    pub name: String,
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_ENEMY_KILLS)))]
+    pub count: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -241,6 +277,8 @@ pub struct Milestones {
     pub gauntlet_duels_won: Progress,
     pub debates_won: Progress,
     pub relics_found: Progress,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SCENIC_VIEWS)))]
+    pub scenic_views_seen: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -261,7 +299,7 @@ pub struct Virtue {
     pub virtue: VirtueKind,
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_VIRTUE_POINTS)))]
     pub points: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 5)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_VIRTUE_RANK)))]
     pub rank: u8,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub title: String,

@@ -14,6 +14,17 @@ pub const MAX_SLOT_NUMBER: u32 = 9999;
 #[cfg(feature = "schemas")]
 pub const MAX_SPECIAL_SKILLS: usize = 10;
 pub const MAX_SOCIAL_LINKS: usize = 22;
+pub const MAX_SOCIAL_LINK_RANK: u32 = 10;
+pub const MAX_ACTIVE_PARTY: usize = 10;
+#[cfg(feature = "schemas")]
+pub const MAX_SOCIAL_STATS: usize = 3;
+pub const MAX_DIARY_DAYS: usize = 365;
+#[cfg(feature = "schemas")]
+pub const MAX_HANGOUTS: usize = 2 * MAX_DIARY_DAYS;
+#[cfg(feature = "schemas")]
+pub const MAX_REQUEST_NUMBER: u32 = 999;
+#[cfg(feature = "schemas")]
+pub const MAX_REQUEST_TITLE: usize = 128;
 #[cfg(feature = "schemas")]
 pub const MAX_REQUESTS: usize = 128;
 pub const MAX_MOON_AGE: u32 = 30;
@@ -112,10 +123,12 @@ pub struct Current {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_DAY)))]
     pub day_index: Option<u32>,
-    #[cfg_attr(feature = "schemas", schemars(length(max = 3)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_SOCIAL_STATS)))]
     pub social_stats: Vec<SocialStat>,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_SOCIAL_LINKS)))]
     pub social_links: Vec<SocialLink>,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_HANGOUTS)))]
+    pub hangouts: Vec<Hangout>,
     #[serde(flatten)]
     pub roster: Roster,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -142,8 +155,29 @@ pub struct SocialLink {
     pub arcana: String,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
     pub name: String,
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 10)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_SOCIAL_LINK_RANK)))]
     pub rank: u32,
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_HANGOUTS)))]
+    pub days_spent: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum HangoutTime {
+    Daytime,
+    Evening,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Hangout {
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_DAY)))]
+    pub day_index: u32,
+    pub time: HangoutTime,
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_TEXT)))]
+    pub arcana: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -227,9 +261,9 @@ pub enum RequestStatus {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
-    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = 999)))]
+    #[cfg_attr(feature = "schemas", schemars(range(min = 1, max = MAX_REQUEST_NUMBER)))]
     pub number: u32,
-    #[cfg_attr(feature = "schemas", schemars(length(max = 128)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_REQUEST_TITLE)))]
     pub title: String,
     pub status: RequestStatus,
 }

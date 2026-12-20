@@ -8,10 +8,8 @@ use document::{Document, MAX_SAVE_SETS, MAX_SLOTS};
 pub mod document;
 #[cfg(any(feature = "persona-5-royal", feature = "persona-3-reload"))]
 pub mod persona;
-#[cfg(any(feature = "persona-5-royal", feature = "persona-3-reload"))]
 pub mod table;
 
-#[cfg(any(feature = "persona-5-royal", feature = "persona-3-reload"))]
 pub use table::Table;
 
 pub const MAX_PATH_CHARS: usize = 256;

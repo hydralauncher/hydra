@@ -29,6 +29,10 @@ pub const MAX_DIARY_DAYS: usize = 366;
 pub const MAX_DAY_ACTIVITIES: usize = 2;
 pub const MAX_ENEMIES: u32 = 783;
 pub const MAX_CHALLENGES: usize = 16;
+#[cfg(feature = "schemas")]
+pub const MAX_CHALLENGE_REWARDS: u32 = 3;
+#[cfg(feature = "schemas")]
+pub const MAX_SOCIAL_STATS: usize = 5;
 pub const MAX_SCORE: u32 = 99_999_999;
 pub const MAX_AWARDS: usize = 80;
 pub const MAX_AWARD_PROGRESS: u32 = 99_999_999;
@@ -174,7 +178,7 @@ pub struct Current {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_DAY)))]
     pub day_index: Option<u32>,
-    #[cfg_attr(feature = "schemas", schemars(length(max = 5)))]
+    #[cfg_attr(feature = "schemas", schemars(length(max = MAX_SOCIAL_STATS)))]
     pub social_stats: Vec<SocialStat>,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_CONFIDANTS)))]
     pub confidants: Vec<Confidant>,
@@ -212,11 +216,11 @@ pub struct Requests {
 #[cfg_attr(feature = "schemas", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ChallengeBattle {
-    #[cfg_attr(feature = "schemas", schemars(range(max = 15)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_CHALLENGES - 1)))]
     pub slot: u32,
     #[cfg_attr(feature = "schemas", schemars(range(max = MAX_SCORE)))]
     pub high_score: u32,
-    #[cfg_attr(feature = "schemas", schemars(range(max = 3)))]
+    #[cfg_attr(feature = "schemas", schemars(range(max = MAX_CHALLENGE_REWARDS)))]
     pub rewards_claimed: u32,
 }
 

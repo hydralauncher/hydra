@@ -7,7 +7,9 @@ use crate::games::atlus::{
     newest_first, strip_prefix_ci, strip_suffix_ci,
 };
 use crate::{Game, SaveFile};
-use document::*;
+#[cfg(feature = "schemas")]
+use document::Document;
+use document::{MAX_PLAY_TIME_SECONDS, MAX_SLOT_NUMBER, SaveSet, Slot};
 
 pub const GAME: Game = Game {
     slug: "metaphor-refantazio",
@@ -108,6 +110,11 @@ mod tests {
     const BOUNTY_QUEST: usize = 10;
     const QUEST_COMPLETED: u16 = 4;
     const DIFFICULTY_NORMAL: u32 = 2;
+    const FLAG_BYTES: usize = 0x798;
+    const ENEMIES: usize = 800;
+    const GOBORN: usize = 16;
+    const GELATINOS: usize = 188;
+    const UNKNOWN_ENEMY: usize = 799;
 
     fn block(out: &mut Vec<u8>, tag: u16, data: &[u8]) {
         let at = out.len();
@@ -141,6 +148,16 @@ mod tests {
         let mut quests = vec![0; QUEST_SIZE * QUESTS];
         put_u16(&mut quests, QUEST_SIZE * BOUNTY_QUEST, QUEST_COMPLETED);
         block(&mut out, 13, &quests);
+        let mut flags = vec![0; FLAG_BYTES];
+        for index in [2366, 7030, 7043] {
+            flags[index / 8] |= 1 << (index % 8);
+        }
+        block(&mut out, 0, &flags);
+        let mut kills = vec![0; ENEMIES];
+        kills[GOBORN] = 3;
+        kills[GELATINOS] = 70;
+        kills[UNKNOWN_ENEMY] = 9;
+        block(&mut out, 8, &kills);
         out
     }
 
@@ -165,6 +182,15 @@ mod tests {
         assert_eq!(bounty["kind"], "bounty");
         assert_eq!(bounty["status"], "completed");
         assert!(bounty["bountyTarget"].is_string());
+        assert_eq!(current["openingElement"], "ice");
+        assert_eq!(current["milestones"]["scenicViewsSeen"], 2);
+        assert_eq!(
+            current["enemyKills"],
+            serde_json::json!([
+                { "id": GELATINOS, "name": "Gelatinos", "count": 70 },
+                { "id": GOBORN, "name": "Goborn", "count": 3 },
+            ])
+        );
     }
 
     #[test]

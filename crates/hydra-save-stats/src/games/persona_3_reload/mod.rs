@@ -8,7 +8,9 @@ use crate::games::atlus::{
     newest_first, strip_prefix_ci, strip_suffix_ci,
 };
 use crate::{Game, SaveFile};
-use document::*;
+#[cfg(feature = "schemas")]
+use document::Document;
+use document::{Current, MAX_PLAY_TIME_SECONDS, MAX_SLOT_NUMBER, SaveSet, Slot};
 
 pub const GAME: Game = Game {
     slug: "persona-3-reload",
@@ -32,20 +34,15 @@ fn slot_number(file: &SaveFile) -> Option<u32> {
 
 struct ReadSlot {
     slot: Slot,
-    file: usize,
+    words: Option<Vec<u32>>,
     play_ticks: u32,
     print: u64,
 }
 
-fn open(file: &SaveFile, budget: &mut Budget) -> Option<(gvas::SaveGame, u64)> {
+fn read_slot(file: &SaveFile, number: u32, budget: &mut Budget) -> Option<ReadSlot> {
     let mut raw = budget.read(file, MAX_SLOT_FILE_BYTES)?;
     save::decrypt(&mut raw);
-    let print = fingerprint(&raw);
-    Some((gvas::parse(&raw)?, print))
-}
-
-fn read_slot(file: &SaveFile, index: usize, number: u32, budget: &mut Budget) -> Option<ReadSlot> {
-    let (game, print) = open(file, budget)?;
+    let game = gvas::parse(&raw).filter(|game| game.complete)?;
     let header = save::header(&game)?;
     let slot = Slot {
         file: mask_ids(&file.relative_path),
@@ -64,25 +61,23 @@ fn read_slot(file: &SaveFile, index: usize, number: u32, budget: &mut Budget) ->
     };
     Some(ReadSlot {
         slot,
-        file: index,
+        words: save::words(&game),
         play_ticks: header.play_ticks,
-        print,
+        print: fingerprint(&raw),
     })
 }
 
-fn current(file: &SaveFile, slot: &Slot, budget: &mut Budget) -> Option<Current> {
-    let (game, _) = open(file, budget)?;
-    let words = save::words(&game)?;
-    let blocks = save::Blocks::read(&words)?;
-    save::current(&blocks, slot.slot, slot.story)
+fn current(read: &ReadSlot) -> Option<Current> {
+    let blocks = save::Blocks::read(read.words.as_deref()?)?;
+    save::current(&blocks, read.slot.slot, read.slot.story)
 }
 
 fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
-    let mut groups: Groups<u32, usize> = Vec::new();
-    for (index, file) in files.iter().enumerate().take(MAX_FILES) {
+    let mut groups: Groups<u32, &SaveFile> = Vec::new();
+    for file in files.iter().take(MAX_FILES) {
         if let Some(number) = slot_number(file) {
             let key = folder_key(file, file.parent_dir());
-            add_slot(&mut groups, key, number, index);
+            add_slot(&mut groups, key, number, file);
         }
     }
 
@@ -93,7 +88,7 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
         slots.sort_by_key(|(n, _)| *n);
         let read: Vec<ReadSlot> = slots
             .iter()
-            .filter_map(|&(n, i)| read_slot(&files[i], i, n, &mut budget))
+            .filter_map(|&(n, file)| read_slot(file, n, &mut budget))
             .collect();
         let prints: Vec<u64> = read.iter().map(|s| s.print).collect();
         if read.is_empty() || !is_new_set(&mut seen, &prints) {
@@ -106,7 +101,7 @@ fn parse(files: &[SaveFile]) -> Option<serde_json::Value> {
         let current = order
             .iter()
             .take(MAX_CURRENT_TRIES)
-            .find_map(|&i| current(&files[read[i].file], &read[i].slot, &mut budget));
+            .find_map(|&i| current(&read[i]));
         let slots = read.into_iter().map(|s| s.slot).collect();
         sets.push(SaveSet::ranked(current, slots, newest));
     }
@@ -134,11 +129,67 @@ mod tests {
         assert_eq!(number("SystemData.sav"), None);
     }
 
+    fn text(out: &mut Vec<u8>, value: &str) {
+        out.extend((value.len() as u32 + 1).to_le_bytes());
+        out.extend(value.as_bytes());
+        out.push(0);
+    }
+
+    fn int(out: &mut Vec<u8>, name: &str, index: u32, value: u32) {
+        text(out, name);
+        text(out, "IntProperty");
+        out.extend(4u32.to_le_bytes());
+        out.extend(index.to_le_bytes());
+        out.push(0);
+        out.extend(value.to_le_bytes());
+    }
+
+    fn save_file(level: u32, money: u32) -> Vec<u8> {
+        let mut out = b"GVAS".to_vec();
+        out.extend(2u32.to_le_bytes());
+        out.extend(522u32.to_le_bytes());
+        out.extend([0; 10]);
+        text(&mut out, "++UE4");
+        out.extend([0; 8]);
+        text(&mut out, "/Script/xrd777.UMyMainSaveGame");
+        let mut fields = Vec::new();
+        int(&mut fields, "PlayerLevel", 0, level);
+        text(&mut fields, "None");
+        text(&mut out, "SaveDataHeadder");
+        text(&mut out, "StructProperty");
+        out.extend((fields.len() as u32).to_le_bytes());
+        out.extend(0u32.to_le_bytes());
+        text(&mut out, "SaveDataHeadder");
+        out.extend([0; 17]);
+        out.extend(fields);
+        let mut words = vec![0, 0x10052, 0, 4, money, 0x10100, 0, 0x2c0];
+        let unit = words.len();
+        words.resize(unit + 0x2c0 / 4, 0);
+        words[unit + 2] = 1;
+        for (index, &word) in words.iter().enumerate().filter(|(_, word)| **word != 0) {
+            int(&mut out, "SaveDataArea", index as u32, word);
+        }
+        int(&mut out, "SaveDataArea", words.len() as u32, 0xf0f0_f0f0);
+        text(&mut out, "None");
+        out
+    }
+
+    #[test]
+    fn reads_a_slot_and_its_current_save() {
+        let full = save_file(45, 98_765);
+        let parsed = parse(&[file("SaveData0001.sav", &full)]).expect("save parses");
+        let set = &parsed["saveSets"][0];
+        assert_eq!(set["slots"][0]["level"], 45);
+        assert_eq!(set["current"]["money"], 98_765);
+        assert_eq!(set["current"]["party"][0]["member"], "protagonist");
+    }
+
     #[test]
     fn broken_or_truncated_saves_are_rejected() {
-        let mut full = b"GVAS".to_vec();
-        full.resize(256, 0);
-        assert!(parse(&[file("SaveData0001.sav", &full)]).is_none());
+        let mut broken = b"GVAS".to_vec();
+        broken.resize(256, 0);
+        assert!(parse(&[file("SaveData0001.sav", &broken)]).is_none());
+        let full = save_file(45, 98_765);
         assert_cuts_never_parse(&full, full.len(), |bytes| {
             parse(&[file("SaveData0001.sav", bytes)]).is_some()
         });

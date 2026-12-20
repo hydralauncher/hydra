@@ -9,7 +9,12 @@ use crate::games::atlus::{
     is_new_set, mask_ids, newest_first, parent, strip_prefix_ci,
 };
 use crate::{Game, SaveFile};
-use document::*;
+#[cfg(feature = "schemas")]
+use document::Document;
+use document::{
+    MAX_LEVEL, MAX_PLAY_TIME_SECONDS, MAX_SAVE_SETS, MAX_SLOT_NUMBER, MAX_TEXT, SaveSet, Slot,
+    ThievesDen,
+};
 
 pub const GAME: Game = Game {
     slug: "persona-5-royal",

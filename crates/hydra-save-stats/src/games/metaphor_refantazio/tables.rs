@@ -1,3 +1,7 @@
+use crate::games::atlus::Table;
+
+pub static ENEMIES: Table<(u16, &str)> = Table::new(include_str!("data/enemies.tsv"));
+
 pub const ARCHETYPES: &[(u16, &str, u8)] = &[
     (1, "Seeker", 1),
     (2, "Magic Seeker", 1),
@@ -1686,5 +1690,7 @@ mod tests {
         assert_sorted_by_key(ITEMS, |(id, _, _)| *id);
         assert_sorted_by_key(QUESTS, |(id, _, _)| *id);
         assert_sorted_by_key(BOUNTIES, |(id, _)| *id);
+        assert_sorted_by_key(ENEMIES.rows(), |(id, _)| *id);
+        assert!(ENEMIES.is_complete());
     }
 }

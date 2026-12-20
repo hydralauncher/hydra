@@ -1,5 +1,13 @@
 use super::container::Blocks;
-use super::document::*;
+use super::document::{
+    Award, AwardCategory, ChallengeBattle, Confidant, Current, Date, DiaryDay, Difficulty,
+    Equipment, Item, ItemCategory, MAX_ABILITIES, MAX_AWARD_PROGRESS, MAX_AWARDS, MAX_BOOKS,
+    MAX_CHALLENGES, MAX_CONFIDANT_RANK, MAX_CONFIDANTS, MAX_DAY, MAX_DAY_ACTIVITIES, MAX_ENEMIES,
+    MAX_EXPERIENCE, MAX_LEVEL, MAX_MEDALS, MAX_MONEY, MAX_PARTY, MAX_PLACES, MAX_PLAY_TIME_SECONDS,
+    MAX_REQUESTS, MAX_SCORE, MAX_TEXT, MAX_VISITS, Member, Named, PERSONA_SIZE, PartyMember,
+    Persona, PlaceVisit, Requests, Roster, SocialStat, SocialStatKind, ThievesDen, TimeOfDay,
+    Vitals, Weekday, category_item, compendium, inventory, persona_entry, social_stat, stock,
+};
 use super::tables;
 use crate::bytes::{u16_le, u32_le};
 use crate::games::atlus::{clean_text, lookup, lookup_u8};
