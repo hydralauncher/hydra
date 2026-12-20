@@ -112,7 +112,7 @@ pub struct StartPayload {
 #[derive(Clone, Debug)]
 pub struct Progress {
     pub download_speed: f64,
-    /// Milliseconds, -1 when unknown.
+    /// Milliseconds; read it through [`crate::eta::Eta`].
     pub time_remaining: f64,
     pub num_peers: u64,
     pub num_seeds: u64,
@@ -213,6 +213,8 @@ pub struct Manager {
     network_binding: Mutex<String>,
     /// The online flag, grace window and debounce of network changes.
     network: Mutex<network::NetworkState>,
+    /// The active download's recent progress.
+    eta: Mutex<crate::eta::Meter>,
 }
 
 fn now_ms() -> f64 {
@@ -220,15 +222,6 @@ fn now_ms() -> f64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as f64)
         .unwrap_or(0.0)
-}
-
-fn eta(total: f64, completed: f64, speed: f64) -> f64 {
-    let remaining = total - completed;
-    if remaining >= 0.0 && speed > 0.0 {
-        remaining / speed * 1000.0
-    } else {
-        -1.0
-    }
 }
 
 fn downloader_of(d: &Download) -> Option<Downloader> {
@@ -277,7 +270,16 @@ impl Manager {
             disk: Mutex::new(disk::DiskState::default()),
             network_binding: Mutex::new(String::new()),
             network: Mutex::new(network::NetworkState::default()),
+            eta: Mutex::default(),
         })
+    }
+
+    /// The active download's [`Progress::time_remaining`].
+    fn time_remaining(&self, id: &str, total: f64, completed: f64, speed: f64) -> f64 {
+        self.eta
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .update(id, total, completed, speed)
     }
 
     fn emit(&self, event: Event) {
@@ -1221,7 +1223,7 @@ impl Manager {
         if preparing {
             self.emit(Event::Progress(Some(Progress {
                 download_speed: 0.0,
-                time_remaining: -1.0,
+                time_remaining: crate::eta::UNKNOWN,
                 num_peers: 0,
                 num_seeds: 0,
                 is_downloading_metadata: true,
@@ -1255,7 +1257,12 @@ impl Manager {
         }
         let packet = Progress {
             download_speed: js.speed,
-            time_remaining: eta(js.file_size.unwrap_or(0.0), js.bytes as f64, js.speed),
+            time_remaining: self.time_remaining(
+                &id,
+                js.file_size.unwrap_or(0.0),
+                js.bytes as f64,
+                js.speed,
+            ),
             num_peers: 0,
             num_seeds: 0,
             is_downloading_metadata: false,
