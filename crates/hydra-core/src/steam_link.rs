@@ -115,7 +115,10 @@ fn find_executable(
 fn link_executable(db: &Db, key: &str, previous: Option<&str>, executable: &str) -> bool {
     let mut linked = false;
     let _ = library_actions::update_game_record(db, key, |game| {
-        if flag(game, "isDeleted") || text(game, "executablePath") != previous {
+        if flag(game, "isDeleted")
+            || text(game, "executablePath") != previous
+            || previous.is_some_and(|p| library_actions::is_manual_executable(game, p))
+        {
             return;
         }
         linked = true;
@@ -336,7 +339,14 @@ pub fn link_installed(
         .filter(is_steam_game)
         .filter_map(|g| {
             let object_id = text(&g, "objectId")?.to_string();
-            Some((object_id, text(&g, "executablePath").map(str::to_string)))
+            let executable = text(&g, "executablePath").map(str::to_string);
+            if executable
+                .as_deref()
+                .is_some_and(|e| library_actions::is_manual_executable(&g, e))
+            {
+                return None;
+            }
+            Some((object_id, executable))
         })
         .collect();
     let wanted: HashSet<String> = current.iter().map(|(id, _)| id.clone()).collect();

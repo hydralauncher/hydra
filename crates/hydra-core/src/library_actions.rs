@@ -631,6 +631,12 @@ fn create_game_claimed(
 }
 
 /// Now as an ISO-8601 UTC string with milliseconds.
+pub const MANUAL_EXECUTABLE_PATH: &str = "manualExecutablePath";
+
+pub fn is_manual_executable(game: &Map<String, Value>, executable: &str) -> bool {
+    game.get(MANUAL_EXECUTABLE_PATH).and_then(Value::as_str) == Some(executable)
+}
+
 pub fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
