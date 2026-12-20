@@ -1,4 +1,4 @@
-//! Imported Steam games and their installed executables: a game Steam
+//! Steam games and their installed executables: a game Steam
 //! installed gets its launch executable from `appinfo.vdf` (else from
 //! Hydra's executable catalogue), and a game Steam uninstalled loses its
 //! stale path.
@@ -29,20 +29,12 @@ fn flag(game: &Obj, key: &str) -> bool {
     game.get(key).and_then(Value::as_bool) == Some(true)
 }
 
-/// A Steam game, not deleted, with an active Steam import.
-fn is_imported(game: &Obj) -> bool {
-    text(game, "shop") == Some("steam")
-        && !flag(game, "isDeleted")
-        && flag(game, "hasActiveSteamImport")
-}
-
-/// Imported and without an executable.
-fn is_link_candidate(game: &Obj) -> bool {
-    is_imported(game) && text(game, "executablePath").is_none()
-}
-
 fn is_steam_game(game: &Obj) -> bool {
     text(game, "shop") == Some("steam") && !flag(game, "isDeleted")
+}
+
+fn is_link_candidate(game: &Obj) -> bool {
+    is_steam_game(game) && text(game, "executablePath").is_none()
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -152,7 +144,7 @@ fn link_candidate(
     }
     log::info!(
         target: "steam-sync",
-        "Linked {source} executable for imported Steam game {object_id}: {executable}"
+        "Linked {source} executable for Steam game {object_id}: {executable}"
     );
     true
 }
@@ -161,7 +153,7 @@ fn game(db: &Db, steam_app_id: &str) -> Option<Obj> {
     db.get_in(keys::GAMES, &keys::game("steam", steam_app_id))
 }
 
-/// Links one imported game, when Steam has it fully installed.
+/// Links one game, when Steam has it fully installed.
 pub fn link_game(db: &Db, api: &HydraApi, paths: &SteamPaths, steam_app_id: &str) -> bool {
     if !game(db, steam_app_id).is_some_and(|g| is_link_candidate(&g)) {
         return false;
@@ -176,7 +168,7 @@ pub fn link_game(db: &Db, api: &HydraApi, paths: &SteamPaths, steam_app_id: &str
     link_candidate(db, steam_app_id, &install, &infos)
 }
 
-/// Drops the path of an imported game Steam uninstalled.
+/// Drops the path of a game Steam uninstalled.
 fn clear_stale(db: &Db, paths: &SteamPaths, steam_app_id: &str) -> bool {
     let Some(current) = game(db, steam_app_id) else {
         return false;
@@ -184,7 +176,7 @@ fn clear_stale(db: &Db, paths: &SteamPaths, steam_app_id: &str) -> bool {
     let Some(executable) = text(&current, "executablePath").map(str::to_string) else {
         return false;
     };
-    if !is_imported(&current) || !is_stale_library_executable(&executable, &paths.libraries) {
+    if !is_steam_game(&current) || !is_stale_library_executable(&executable, &paths.libraries) {
         return false;
     }
     let mut cleared = false;
@@ -396,8 +388,7 @@ pub fn link_installed(
     outcome
 }
 
-/// Whether the Steam game is imported and not deleted.
-pub fn is_imported_game(db: &Db, steam_app_id: &str) -> bool {
-    game(db, steam_app_id)
-        .is_some_and(|g| !flag(&g, "isDeleted") && flag(&g, "hasActiveSteamImport"))
+/// Whether the Steam game is in the library and not deleted.
+pub fn is_library_game(db: &Db, steam_app_id: &str) -> bool {
+    game(db, steam_app_id).is_some_and(|g| is_steam_game(&g))
 }
