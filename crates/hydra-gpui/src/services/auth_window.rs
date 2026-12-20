@@ -52,6 +52,11 @@ impl Page {
 #[cfg(not(target_os = "linux"))]
 const REVEAL_TIMEOUT: Duration = Duration::from_secs(3);
 
+#[cfg(not(target_os = "linux"))]
+const HIDE_NATIVE_PASSWORD_REVEAL: &str = "const sheet = new CSSStyleSheet();
+sheet.replaceSync('input::-ms-reveal { display: none; }');
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];";
+
 struct Open {
     window: AnyWindowHandle,
     #[cfg(not(target_os = "linux"))]
@@ -239,6 +244,7 @@ fn open_window(url: String, cx: &mut App) {
             .with_url(url.as_str())
             .with_background_color((0x1c, 0x1c, 0x1c, 0xff))
             .with_general_autofill_enabled(false)
+            .with_initialization_script(HIDE_NATIVE_PASSWORD_REVEAL)
             .with_bounds(wry::Rect {
                 position: wry::dpi::LogicalPosition::new(0.0, 0.0).into(),
                 size: wry::dpi::LogicalSize::new(600.0, 640.0).into(),
