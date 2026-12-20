@@ -16,6 +16,7 @@ export interface SettingRule {
 export interface WidgetRule {
   sizes: readonly WidgetSize[];
   singleton: boolean;
+  cloudOnly: boolean;
   settingsVersion: number;
   defaults: Record<string, unknown>;
   settings: Record<string, SettingRule>;
@@ -89,6 +90,9 @@ export const widgetSizes = (type: string): readonly WidgetSize[] =>
 
 export const isSingleton = (type: string) =>
   widgetRule(type)?.singleton ?? false;
+
+export const isCloudOnly = (type: string) =>
+  widgetRule(type)?.cloudOnly ?? false;
 
 export const widgetDefaults = (type: string): Record<string, unknown> => ({
   ...(widgetRule(type)?.defaults ?? {}),

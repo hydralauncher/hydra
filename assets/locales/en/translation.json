@@ -2747,6 +2747,7 @@
     "playing_label": "Playing",
     "widgets_panel_title": "Widgets",
     "widgets_tile_title": "Drag onto your profile, or click to add",
+    "widgets_tile_cloud_title": "{{name}} comes with Hydra Cloud",
     "widgets_tile_tap_title": "Add {{name}}",
     "widgets_category": "Category",
     "widget_group_profile": "Profile",
