@@ -829,7 +829,9 @@ pub fn run(
         api,
         &crate::steam_link::SteamPaths::detect(),
         &|_, _| {},
+        &|| cancel.load(Ordering::Relaxed),
     )
+    .linked
     .into_iter()
     .filter_map(|object_id| {
         let game: Obj = db.get_in(keys::GAMES, &keys::game(SHOP, &object_id))?;
