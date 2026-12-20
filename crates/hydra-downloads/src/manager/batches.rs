@@ -6,7 +6,7 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use hydra_core::repacks::Downloader;
 use serde_json::{Value, json};
@@ -18,6 +18,7 @@ use super::resolve::{
 };
 use super::{Manager, Transfer};
 use crate::batch::{self, DownloadFile, SpeedSample};
+use crate::connections;
 use crate::debrid::{
     self, all_debrid::AllDebrid, real_debrid::PreparedLink, real_debrid::RealDebrid, torbox::TorBox,
 };
@@ -29,6 +30,8 @@ use crate::range_state::{self, IdentityState};
 use crate::torbox_batch::TorBoxBatch;
 
 const TORBOX_MAX_PARALLEL_RANGES: u64 = 256;
+/// The next part's link is resolved this long before the current part ends.
+const NEXT_LINK_AHEAD: Duration = Duration::from_secs(10);
 const MIN_BATCH_COMPLETION_RATIO: f64 = 0.95;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +140,24 @@ impl BatchState {
         )
     }
 
+    /// The part after `index` when its link takes a request to its service.
+    fn next_link_to_resolve(&self, index: usize) -> Option<usize> {
+        let files = self
+            .hoster_download
+            .as_ref()
+            .map(batch::files_of)
+            .unwrap_or_default();
+        let next = (index + 1..self.entries.len())
+            .find(|next| files.get(*next).is_none_or(|file| !file.completed))?;
+        let entry = &self.entries[next];
+        let takes_request = match self.provider {
+            Provider::Hoster => true,
+            Provider::RealDebrid | Provider::AllDebrid => entry.is_locked && entry.size != Some(0),
+            Provider::TorBox => false,
+        };
+        (takes_request && entry.prepared_link.is_none()).then_some(next)
+    }
+
     /// Finished parts are skipped before their links resolve (the last part
     /// still runs, so the batch completes).
     fn skip_completed_hoster_parts(&mut self) {
@@ -151,6 +172,23 @@ impl BatchState {
             };
             self.completed_bytes += file.size;
             self.current_index += 1;
+        }
+    }
+}
+
+/// Returns when the running transfer has little left.
+async fn near_the_end(downloader: &HttpDownloader) {
+    loop {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if let Some(status) = downloader.status()
+            && status.phase == Phase::Active
+            && status.download_speed > 0.0
+            && status.file_size > 0
+        {
+            let left = status.file_size.saturating_sub(status.bytes_downloaded);
+            if left as f64 / status.download_speed <= NEXT_LINK_AHEAD.as_secs_f64() {
+                return;
+            }
         }
     }
 }
@@ -202,9 +240,16 @@ fn entry_options(state: &BatchState, entry: &Entry, url: &str) -> http::Options 
         options.max_parallel_ranges = Some(TORBOX_MAX_PARALLEL_RANGES as usize);
     }
     options.probe_unbounded_range = provider == Provider::RealDebrid;
-    if provider == Provider::RealDebrid {
-        options.parallel_range_connections = Some(real_debrid_connections(entry.chunks));
-    }
+    options.parallel_range_connections = match provider {
+        Provider::RealDebrid => Some(real_debrid_connections(entry.chunks)),
+        Provider::AllDebrid => Some(connections::most_for(Downloader::AllDebrid)),
+        Provider::TorBox => Some(connections::most_for(Downloader::TorBox)),
+        Provider::Hoster => state
+            .hoster_download
+            .as_ref()
+            .and_then(downloader_of)
+            .map(connections::most_for),
+    };
     options.preserve_filename = true;
     // New hoster parts record their source before writing; legacy partials
     // stay unidentified.
@@ -877,7 +922,16 @@ impl Manager {
                 options
             };
             log_url(&options.url);
-            downloader.start(options).await.map_err(DlError::msg)?;
+            let mut transfer = Box::pin(downloader.start(options));
+            let next = lock(batch).next_link_to_resolve(index);
+            let transferred = tokio::select! {
+                transferred = &mut transfer => transferred,
+                _ = near_the_end(downloader), if next.is_some() => {
+                    let next = next.unwrap_or_default();
+                    tokio::join!(transfer, self.prepare_link(batch, next)).0
+                }
+            };
+            transferred.map_err(DlError::msg)?;
             if !self.is_current_batch(batch, downloader, generation) {
                 return Ok(false);
             }
@@ -904,6 +958,24 @@ impl Manager {
                     .await;
                 false
             }
+        }
+    }
+
+    /// Resolves a part's link ahead of its transfer. When that fails, the
+    /// transfer resolves it again and reports the error.
+    async fn prepare_link(&self, batch: &Batch, index: usize) {
+        match self.resolve_batch_entry_url(batch, index, true).await {
+            Ok(url) if !url.is_empty() => {
+                lock(batch).entries[index].prepared_link = Some(PreparedLink {
+                    url,
+                    resolved_at: Instant::now(),
+                });
+            }
+            Ok(_) => {}
+            Err(error) => log::info!(
+                "[DownloadManager] Could not prepare the next part's link: {}",
+                error.message()
+            ),
         }
     }
 
@@ -979,9 +1051,18 @@ impl Manager {
         let (entry, prepared) = {
             let mut state = lock(batch);
             let prepared = state.entries[index].prepared_link.take();
+            let prepared = prepared
+                .filter(|p| p.resolved_at.elapsed() < PREPARED_TTL)
+                .map(|p| p.url);
             (state.entries[index].clone(), prepared)
         };
         assert_safe_batch_path(&save_path, &entry.filename)?;
+        if reuse_prepared
+            && entry.is_locked
+            && let Some(prepared) = prepared
+        {
+            return Ok(prepared);
+        }
         let url = entry.url.clone().unwrap_or_default();
         match provider {
             Provider::TorBox => {
@@ -995,12 +1076,6 @@ impl Manager {
                 TorBox::new(&token).request_link(torrent, file, None).await
             }
             Provider::RealDebrid if entry.is_locked && !url.is_empty() => {
-                if reuse_prepared
-                    && let Some(prepared) =
-                        prepared.filter(|p| p.resolved_at.elapsed() < PREPARED_TTL)
-                {
-                    return Ok(prepared.url);
-                }
                 let token = self
                     .tokens()
                     .real_debrid
