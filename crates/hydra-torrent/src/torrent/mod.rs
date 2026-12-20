@@ -1,13 +1,17 @@
 mod ffi;
+mod store;
+mod tuning;
 mod validation;
 
-use ffi::{Handle, Params, Result, Session};
+use ffi::{Handle, Params, Result, Resume, Session};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+use store::Store;
 use tokio::sync::oneshot;
 
 const CONTROL_POLL_INTERVAL: Duration = Duration::from_millis(25);
@@ -17,8 +21,22 @@ const PRIORITY_APPLY_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_METADATA_JOBS: usize = 2;
 const MAX_METADATA_CACHE_ENTRIES: usize = 128;
 const MAX_TORRENT_FILES: i32 = 100_000;
+const MAX_KNOWN_TORRENTS: usize = 16;
 const DEFAULT_FILE_PRIORITY: u8 = 4;
+const SAVE_INTERVAL: Duration = Duration::from_secs(60);
+/// A paused torrent's last writes finish before it is saved.
+const PAUSE_SAVE_DELAY: Duration = Duration::from_secs(5);
+const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(600);
+const NETWORK_CHECK_INTERVAL: Duration = Duration::from_secs(10);
+const SWARM_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+/// A torrent with fewer connected and known peers gets the built-in trackers.
+const THIN_SWARM: i32 = 50;
+/// So does one whose metadata takes longer.
+const METADATA_PATIENCE: Duration = Duration::from_secs(9);
+const CHECKING_FILES_STATE: i32 = 1;
+const FINISHED_STATE: i32 = 4;
 const SEEDING_STATE: i32 = 5;
+const CHECKING_RESUME_DATA_STATE: i32 = 7;
 
 type Reply = oneshot::Sender<Result<Value>>;
 struct Request {
@@ -61,6 +79,34 @@ struct Download {
     handle: Rc<Handle>,
     selected_size: Option<i64>,
     save_path: String,
+    /// Names its resume data (None for a magnet without a v1 hash)
+    hash: Option<String>,
+    saved: Saved,
+}
+/// The resume data last written for a download.
+struct Saved {
+    bytes: i64,
+    at: Option<SystemTime>,
+    next: Instant,
+    files: Vec<PathBuf>,
+}
+impl Saved {
+    fn never() -> Self {
+        Saved {
+            bytes: -1,
+            at: None,
+            next: Instant::now(),
+            files: vec![],
+        }
+    }
+}
+fn is_checking(state: i32) -> bool {
+    state == CHECKING_FILES_STATE || state == CHECKING_RESUME_DATA_STATE
+}
+fn is_complete(handle: &Handle) -> bool {
+    handle
+        .status()
+        .is_ok_and(|s| s.state == FINISHED_STATE || s.state == SEEDING_STATE)
 }
 enum JobKind {
     Files {
@@ -87,13 +133,40 @@ struct Cached {
     value: Value,
     created: Instant,
 }
+/// A torrent to add.
+struct Source<'a> {
+    magnet: &'a str,
+    path: &'a str,
+    /// Only upload, or only look the metadata up
+    seed: bool,
+    selective: bool,
+    trackers: &'a [String],
+}
 struct Pooled {
     handle: Rc<Handle>,
     delete_partfile: bool,
     save_path: String,
+    added: Instant,
+    /// None once it has the built-in trackers
+    next_swarm_check: Option<Instant>,
+}
+/// Where the engine listens and what it keeps between runs.
+#[derive(Default)]
+pub struct Options {
+    /// The port to listen on; the session takes another one when this one is refused.
+    pub port: u16,
+    /// The folder of the DHT's nodes and the torrents' resume data (None:
+    /// nothing is kept)
+    pub state_dir: Option<PathBuf>,
+    /// More `name=value` lines of libtorrent settings (the speed benchmark)
+    pub settings: String,
 }
 struct Engine {
     downloads: BTreeMap<String, Download>,
+    /// The metadata and peers of torrents looked up lately, by info hash
+    known: HashMap<String, (Instant, Vec<u8>)>,
+    store: Option<Store>,
+    next_session_save: Instant,
     jobs: Vec<Job>,
     waiting: VecDeque<Waiting>,
     cache: HashMap<String, Cached>,
@@ -101,15 +174,42 @@ struct Engine {
     active: Option<String>,
     fallback_trackers: Vec<String>,
     port: u16,
+    /// The network interface the user chose (null: none)
+    interface: Value,
+    /// The addresses it listens on
+    listening: (String, String),
+    next_network_check: Instant,
+    dht_started: bool,
     limit: i32,
     // Drop last, after every handle. Its destructor can wait for disk/network IO.
     session: Session,
 }
 impl Engine {
-    fn new(port: u16) -> Result<Self> {
+    fn new(options: Options) -> Result<Self> {
+        let port = validation::usable_port(options.port);
+        let store = options.state_dir.and_then(|dir| {
+            Store::open(dir)
+                .inspect_err(|e| log::warn!("Torrent state folder: {e}"))
+                .ok()
+        });
+        let listening = validation::binding(&Value::Null, port, &validation::internet_addresses());
+        let settings = format!(
+            "{}listen_interfaces={}\n{}",
+            tuning::SETTINGS,
+            listening.0,
+            options.settings
+        );
+        let state = store.as_ref().and_then(Store::session);
         Ok(Self {
-            session: Session::new(port)?,
+            session: Session::new(&settings, state.as_deref())?,
+            store,
+            known: HashMap::new(),
+            next_session_save: Instant::now() + SESSION_SAVE_INTERVAL,
             port,
+            interface: Value::Null,
+            listening,
+            next_network_check: Instant::now() + NETWORK_CHECK_INTERVAL,
+            dht_started: false,
             limit: 0,
             active: None,
             downloads: BTreeMap::new(),
@@ -141,27 +241,210 @@ impl Engine {
                 let _ = r.reply.send(Err("torrent_shutdown".into()));
             }
         }
-        self.downloads.clear();
-        self.pool.clear();
     }
-    fn add(
-        &mut self,
-        magnet: &str,
-        path: &str,
-        seed: bool,
-        selective: bool,
-        trackers: &[String],
-        game: Option<&str>,
-    ) -> Result<Rc<Handle>> {
-        let params = Params::new(magnet, path, seed, selective)?;
+    /// Writes what the next run needs, then stops the session. Stopping can
+    /// take seconds, and the system may not wait that long.
+    fn close(mut self) {
+        let games: Vec<String> = self.downloads.keys().cloned().collect();
+        for game in games {
+            self.save(&game);
+        }
+        if let (Some(store), Ok(state)) = (&self.store, self.session.state()) {
+            store.save_session(&state);
+        }
+        drop(self.store.take());
+    }
+    /// Listens where the user chose or, without a choice, on the network that
+    /// reaches the internet now: it changes with a VPN, Wi-Fi or a new address.
+    fn listen(&mut self) {
+        self.next_network_check = Instant::now() + NETWORK_CHECK_INTERVAL;
+        let own = validation::internet_addresses();
+        let listening = validation::binding(&self.interface, self.port, &own);
+        // between two networks: wait for the next one
+        let offline = own.is_empty() && self.listening.1 == listening.1;
+        if listening == self.listening || offline {
+            return;
+        }
+        let (listen, outgoing) = &listening;
+        let settings = format!("listen_interfaces={listen}\noutgoing_interfaces={outgoing}");
+        // Best effort: an interface that is gone must not stop the downloads.
+        match self.session.apply(&settings) {
+            Ok(()) => self.listening = listening,
+            Err(e) => log::warn!("Torrent interface: {e}"),
+        }
+    }
+    /// The DHT starts once the names of its first nodes are looked up.
+    /// libtorrent doesn't announce the torrents added before that for up to 15
+    /// minutes, and the session starts with the first torrent: announce them.
+    fn announce_to_started_dht(&mut self) {
+        if self.dht_started || !self.session.dht_running().unwrap_or(false) {
+            return;
+        }
+        self.dht_started = true;
+        for entry in &self.pool {
+            if let Err(error) = entry.handle.dht_announce() {
+                log::warn!("DHT: {error}");
+            }
+        }
+    }
+    /// Adds the built-in trackers to the torrents whose own trackers and the
+    /// DHT find few peers. A healthy swarm does better without them: they
+    /// mostly add dead addresses to try.
+    fn help_thin_swarms(&mut self) {
+        let now = Instant::now();
+        for entry in &mut self.pool {
+            let Some(check) = entry.next_swarm_check.filter(|check| *check <= now) else {
+                continue;
+            };
+            entry.next_swarm_check = Some(check + SWARM_CHECK_INTERVAL);
+            let Ok(status) = entry.handle.status() else {
+                continue;
+            };
+            // it looks for peers once its files are checked
+            if is_checking(status.state) {
+                continue;
+            }
+            let thin = status.peers + status.candidates < THIN_SWARM;
+            let unanswered = status.metadata == 0 && entry.added.elapsed() > METADATA_PATIENCE;
+            if !thin && !unanswered {
+                continue;
+            }
+            for tracker in &self.fallback_trackers {
+                if let Err(error) = entry.handle.add_tracker(tracker) {
+                    log::warn!("Tracker: {error}");
+                }
+            }
+            entry.next_swarm_check = None;
+        }
+    }
+    fn limit(&self) -> Result<()> {
+        self.session
+            .apply(&format!("download_rate_limit={}", self.limit))
+    }
+    /// The resume data of `download` when it is worth saving: the metadata is
+    /// known, the files are not being checked (their pieces are incomplete
+    /// then) and something changed.
+    #[allow(clippy::type_complexity)]
+    fn resume_to_save(
+        store: &Store,
+        download: &mut Download,
+    ) -> Option<(String, Vec<u8>, Vec<PathBuf>, Option<SystemTime>)> {
+        let hash = download.hash.clone()?;
+        if store.take_failure(&hash) {
+            download.saved.bytes = -1;
+            download.saved.at = None;
+        }
+        let status = download.handle.status().ok()?;
+        if status.metadata == 0 || is_checking(status.state) || status.done == download.saved.bytes
+        {
+            return None;
+        }
+        if download.saved.files.is_empty() {
+            let (_, _, count) = download.handle.info().ok()?;
+            download.saved.files = (0..count)
+                .filter_map(|index| download.handle.file(index).ok())
+                .map(|(path, _)| Path::new(&download.save_path).join(path))
+                .collect();
+        }
+        let now = SystemTime::now();
+        let data = download.handle.resume_data().ok()?;
+        download.saved.bytes = status.done;
+        let since = download.saved.at.replace(now);
+        Some((hash, data, download.saved.files.clone(), since))
+    }
+    fn save(&mut self, game: &str) {
+        let (Some(store), Some(download)) = (&self.store, self.downloads.get_mut(game)) else {
+            return;
+        };
+        if let Some((hash, data, files, since)) = Self::resume_to_save(store, download) {
+            store.save_resume(&hash, data, files, since);
+        }
+    }
+    fn save_due(&mut self) {
+        let now = Instant::now();
+        let due: Vec<String> = self
+            .downloads
+            .iter()
+            .filter(|(_, d)| d.saved.next <= now)
+            .map(|(game, _)| game.clone())
+            .collect();
+        for game in due {
+            self.save(&game);
+            if let Some(download) = self.downloads.get_mut(&game) {
+                download.saved.next = now + SAVE_INTERVAL;
+            }
+        }
+        if self.next_session_save <= now {
+            self.next_session_save = now + SESSION_SAVE_INTERVAL;
+            if let (Some(store), Ok(state)) = (&self.store, self.session.state()) {
+                store.save_session(&state);
+            }
+        }
+    }
+    /// Keeps a looked-up torrent's metadata and peers, so that its download
+    /// starts without asking the swarm again.
+    fn remember(&mut self, hash: &str, handle: &Handle) {
+        let Ok(data) = handle.resume_data() else {
+            return;
+        };
+        if self.known.len() >= MAX_KNOWN_TORRENTS {
+            let oldest = self.known.iter().min_by_key(|(_, (at, _))| *at);
+            if let Some(oldest) = oldest.map(|(hash, _)| hash.clone()) {
+                self.known.remove(&oldest);
+            }
+        }
+        self.known.insert(hash.to_string(), (Instant::now(), data));
+    }
+    /// What an earlier run or a metadata lookup knew about a torrent.
+    fn resume_for(&self, hash: Option<&str>) -> Option<Resume> {
+        let hash = hash?;
+        let saved = self.store.as_ref().and_then(|store| store.resume(hash));
+        if let Some(data) = saved {
+            return Some(Resume { data, pieces: true });
+        }
+        self.known.get(hash).map(|(_, data)| Resume {
+            data: data.clone(),
+            pieces: false,
+        })
+    }
+    fn params(&self, source: &Source, resume: Option<&Resume>) -> Result<Params> {
+        let params = Params::new(
+            source.magnet,
+            source.path,
+            source.seed,
+            source.selective,
+            resume,
+        )?;
         let existing = params.trackers()?;
-        for (tracker, tier) in
-            validation::additional_trackers(&existing, trackers, &self.fallback_trackers)
+        // help_thin_swarms adds them to the others
+        let fallback: &[String] = if existing.is_empty() && source.trackers.is_empty() {
+            &self.fallback_trackers
+        } else {
+            &[]
+        };
+        for (tracker, tier) in validation::additional_trackers(&existing, source.trackers, fallback)
         {
             params.append_tracker(&tracker, tier)?;
         }
+        Ok(params)
+    }
+    fn add(
+        &mut self,
+        source: Source,
+        game: Option<&str>,
+        resume: Option<Resume>,
+    ) -> Result<Rc<Handle>> {
+        let params = self.params(&source, resume.as_ref())?;
         let handle = self.session.add(&params)?;
-        let (handle, replaced) = self.replace_unowned_handle(handle, &params, path, game)?;
+        let (handle, replaced) =
+            self.replace_unowned_handle(handle, params, &source, game, resume)?;
+        let Source {
+            path,
+            seed,
+            selective,
+            trackers,
+            ..
+        } = source;
         // libtorrent may return an existing handle for the same info hash.
         // Metadata lookup must not remove or change the active download.
         for entry in &self.pool {
@@ -208,6 +491,8 @@ impl Engine {
             handle: handle.clone(),
             delete_partfile: true,
             save_path: path.to_string(),
+            added: Instant::now(),
+            next_swarm_check: Some(Instant::now() + SWARM_CHECK_INTERVAL),
         });
         self.move_jobs(replaced, &handle);
         handle.resume()?;
@@ -215,25 +500,36 @@ impl Engine {
     }
     /// A game download whose torrent a metadata lookup still holds in
     /// another folder (the temp folder): remove that torrent and add it
-    /// again, so the download is saved where the user asked.
+    /// again, so the download is saved where the user asked. It starts with
+    /// the metadata and peers the lookup found.
     fn replace_unowned_handle(
         &mut self,
         handle: Handle,
-        params: &Params,
-        path: &str,
+        mut params: Params,
+        source: &Source,
         game: Option<&str>,
+        resume: Option<Resume>,
     ) -> Result<(Handle, Option<Rc<Handle>>)> {
         if game.is_none() {
             return Ok((handle, None));
         }
-        let Some(index) = self.unowned_entry_elsewhere(&handle, path)? else {
+        let Some(index) = self.unowned_entry_elsewhere(&handle, source.path)? else {
             return Ok((handle, None));
         };
+        if resume.is_none() {
+            if let Ok(data) = self.pool[index].handle.resume_data() {
+                let looked_up = Resume {
+                    data,
+                    pieces: false,
+                };
+                params = self.params(source, Some(&looked_up))?;
+            }
+        }
         // Keep the pool entry when removing its torrent fails.
         self.session
             .remove(&self.pool[index].handle, self.pool[index].delete_partfile)?;
         let stale = self.pool.remove(index);
-        Ok((self.session.add(params)?, Some(stale.handle)))
+        Ok((self.session.add(&params)?, Some(stale.handle)))
     }
     /// Hands the metadata jobs that held the replaced torrent the new one.
     fn move_jobs(&mut self, stale: Option<Rc<Handle>>, handle: &Rc<Handle>) {
@@ -373,7 +669,19 @@ impl Engine {
         }
         let timeout = validation::timeout(&request.params["timeout_ms"]);
         let temp = std::env::temp_dir().to_string_lossy().into_owned();
-        match self.add(&magnet, &temp, true, false, &trackers, None) {
+        let source = Source {
+            magnet: &magnet,
+            path: &temp,
+            seed: true,
+            selective: false,
+            trackers: &trackers,
+        };
+        // the temp folder holds none of its pieces
+        let resume = self.resume_for(Some(&hash)).map(|known| Resume {
+            pieces: false,
+            ..known
+        });
+        match self.add(source, None, resume) {
             Ok(handle) => self.jobs.push(Job {
                 handle,
                 kind: JobKind::Files { hash },
@@ -383,6 +691,23 @@ impl Engine {
             Err(e) => {
                 let _ = request.reply.send(Err(e));
             }
+        }
+    }
+    /// Lets go of a game's torrent. A finished one keeps its resume data (it
+    /// may seed later); a cancelled download starts over.
+    fn release(&mut self, game: &str) {
+        let Some(mut download) = self.downloads.remove(game) else {
+            return;
+        };
+        let Some(store) = &self.store else {
+            return;
+        };
+        if is_complete(&download.handle) {
+            if let Some((hash, data, files, since)) = Self::resume_to_save(store, &mut download) {
+                store.save_resume(&hash, data, files, since);
+            }
+        } else if let Some(hash) = &download.hash {
+            store.forget(hash);
         }
     }
     fn cancel_jobs(&mut self, game: &str) {
@@ -423,11 +748,12 @@ impl Engine {
             match action {
                 "pause" | "cancel" | "pause_seeding" => {
                     self.cancel_jobs(&game);
-                    if let Some(d) = self.downloads.get(&game) {
+                    if let Some(d) = self.downloads.get_mut(&game) {
                         d.handle.pause()?;
+                        d.saved.next = Instant::now() + PAUSE_SAVE_DELAY;
                     }
                     if action != "pause" {
-                        self.downloads.remove(&game);
+                        self.release(&game);
                     }
                     if action != "pause_seeding" && self.active.as_deref() == Some(&game) {
                         self.active = None;
@@ -438,15 +764,11 @@ impl Engine {
                         validation::integer(&request.params["max_download_speed_bytes_per_second"])
                             .unwrap_or(0)
                             .clamp(0, i32::MAX as i64) as i32;
-                    self.session.limit(self.limit)?;
+                    self.limit()?;
                 }
                 "set_network_interface" => {
-                    let (listen, outgoing) =
-                        validation::binding(&request.params["interface"], self.port);
-                    // Preserve the Python endpoint's best-effort behavior.
-                    if let Err(e) = self.session.bind(&listen, &outgoing) {
-                        log::warn!("Torrent interface: {e}");
-                    }
+                    self.interface = request.params["interface"].clone();
+                    self.listen();
                 }
                 _ => return Err("invalid_action".into()),
             }
@@ -469,6 +791,9 @@ impl Engine {
                 validation::indices(&request.params["file_indices"])?
             };
             let trackers = validation::trackers(&request.params["trackers"])?;
+            let hash = validation::magnet(&request.params["url"])
+                .ok()
+                .map(|(_, hash)| hash);
             self.cancel_jobs(&game);
             // Resume in place (keeping peers and state) unless the folder or
             // the file selection changed; then add the torrent again.
@@ -488,8 +813,17 @@ impl Engine {
                     return Ok(None);
                 }
             }
+            let mut resume = self.resume_for(hash.as_deref());
             if let Some(old) = self.downloads.remove(&game) {
                 old.handle.pause()?;
+                // Its last writes may still be on their way to the disk: keep
+                // what it knew but check the files.
+                if old.hash == hash {
+                    resume = old.handle.resume_data().ok().map(|data| Resume {
+                        data,
+                        pieces: false,
+                    });
+                }
                 for entry in &mut self.pool {
                     if Rc::ptr_eq(&old.handle, &entry.handle) {
                         entry.delete_partfile = false;
@@ -498,21 +832,23 @@ impl Engine {
                 drop(old);
                 self.collect_handles();
             }
-            self.session.limit(self.limit)?;
-            let handle = self.add(
+            self.limit()?;
+            let source = Source {
                 magnet,
                 path,
                 seed,
-                indices.is_some(),
-                &trackers,
-                Some(&game),
-            )?;
+                selective: indices.is_some(),
+                trackers: &trackers,
+            };
+            let handle = self.add(source, Some(&game), resume)?;
             self.downloads.insert(
                 game.clone(),
                 Download {
                     handle: handle.clone(),
                     selected_size: None,
                     save_path: path.to_string(),
+                    hash,
+                    saved: Saved::never(),
                 },
             );
             if let Some(indices) = indices {
@@ -582,6 +918,7 @@ impl Engine {
                         self.cache.remove(&oldest);
                     }
                 }
+                self.remember(&hash.clone(), &job.handle);
                 self.cache.insert(
                     hash.clone(),
                     Cached {
@@ -604,7 +941,8 @@ impl Engine {
                     for index in indices.iter() {
                         selected_size += job.handle.file(*index as i32)?.1;
                     }
-                    job.handle.pause()?;
+                    // Not paused meanwhile: that would drop the peers the
+                    // metadata came from, and no file is wanted yet.
                     job.handle.prioritize(&values)?;
                     if let Some(d) = self.downloads.get_mut(game) {
                         d.selected_size = Some(selected_size);
@@ -657,6 +995,12 @@ impl Engine {
                 self.waiting.push_back(w);
             }
         }
+        if self.next_network_check <= Instant::now() {
+            self.listen();
+        }
+        self.announce_to_started_dht();
+        self.help_thin_swarms();
+        self.save_due();
         self.collect_handles();
     }
 }

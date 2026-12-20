@@ -683,6 +683,8 @@
     "loading": "Töltés…"
   },
   "downloads": {
+    "eta_very_long": "nagyon hosszú idő múlva",
+    "waiting_for_seeds": "Várakozás seedekre…",
     "resume": "Folytatás",
     "pause": "Szüneteltetés",
     "eta": "Befejezés {{eta}}",
