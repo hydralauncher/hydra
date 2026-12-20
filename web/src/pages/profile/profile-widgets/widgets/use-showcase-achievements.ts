@@ -52,7 +52,7 @@ export function useShowcaseAchievements(
 ) {
   const { i18n } = useTranslation();
   const { userProfile, isMe } = useContext(userProfileContext);
-  const { userDetails } = useUserDetails();
+  const { userDetails, hasActiveSubscription } = useUserDetails();
   const seed = useWidgetSeed(widgetId, settings, "ach");
   const games = useProfileGames(seed === null);
   const userId = userProfile?.id;
@@ -77,6 +77,7 @@ export function useShowcaseAchievements(
     let cancelled = false;
 
     const fromOwner = async () => {
+      if (!hasActiveSubscription) return [];
       const resolved = await Promise.all(
         refs.map(async (ref) => {
           const list = await loadGameAchievements(userId, ref, language);
@@ -123,7 +124,16 @@ export function useShowcaseAchievements(
     return () => {
       cancelled = true;
     };
-  }, [userId, isMe, language, refsKey, gameByKey, userDetails?.id, seeded]);
+  }, [
+    userId,
+    isMe,
+    language,
+    refsKey,
+    gameByKey,
+    userDetails?.id,
+    seeded,
+    hasActiveSubscription,
+  ]);
 
   return seeded ?? items;
 }
