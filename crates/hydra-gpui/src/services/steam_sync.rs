@@ -623,9 +623,12 @@ pub fn start(origin: Origin) -> SteamSync {
         // the imported games' executables get linked (in the achievement batch)
         let link = |progress: &(dyn Fn(usize, usize) + Sync)| {
             let paths = hydra_core::steam_link::SteamPaths::detect();
-            let linked = hydra_core::steam_link::link_imported(&db, &api, &paths, progress);
+            let linked = hydra_core::steam_link::link_installed(&db, &api, &paths, progress);
             for app_id in &linked {
                 super::steam_install_watch::after_executable_linked(app_id, true);
+            }
+            if !linked.is_empty() {
+                crate::ui_thread::invoke(crate::shell::reload_library);
             }
             linked.len()
         };
