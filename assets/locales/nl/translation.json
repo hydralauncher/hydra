@@ -657,6 +657,8 @@
     "loading": "Bezig met laden…"
   },
   "downloads": {
+    "eta_very_long": "over heel lange tijd",
+    "waiting_for_seeds": "Wachten op seeds…",
     "resume": "Hervatten",
     "pause": "Pauze",
     "eta": "Conclusie{{eta}}",
