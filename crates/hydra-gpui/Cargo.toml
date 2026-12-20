@@ -124,6 +124,7 @@ inotify = { version = "0.11", default-features = false }
 # The auth window on Linux: WebKitGTK in its own GTK window (the gtk wry uses)
 wry = "0.57"
 gtk = "0.18"
+webkit2gtk = "2.0"
 # the Hydra Cloud page as a child of the main X window (an Xlib handle for wry)
 raw-window-handle = "0.6"
 # analytics' screen size on X11: the monitor under the window (gpui's display
