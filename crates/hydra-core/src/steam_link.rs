@@ -309,19 +309,35 @@ enum Pending {
     Correct { current: String, steam: PathBuf },
 }
 
+#[derive(Debug, Default)]
+pub struct LinkOutcome {
+    pub linked: Vec<String>,
+    pub cleared: usize,
+}
+
+impl LinkOutcome {
+    pub fn changed(&self) -> bool {
+        self.cleared > 0 || !self.linked.is_empty()
+    }
+}
+
 pub fn link_installed(
     db: &Db,
     api: &HydraApi,
     paths: &SteamPaths,
     progress: &(dyn Fn(usize, usize) + Sync),
-) -> Vec<String> {
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> LinkOutcome {
     let games: Vec<(String, Obj)> = db
         .entries::<Obj>(keys::GAMES)
         .unwrap_or_default()
         .into_iter()
         .filter(|(_, g)| is_steam_game(g))
         .collect();
-    clear_missing(db, paths, &games);
+    let mut outcome = LinkOutcome {
+        linked: Vec::new(),
+        cleared: clear_missing(db, paths, &games).len(),
+    };
     let current: Vec<(String, Option<String>)> = games
         .iter()
         .filter_map(|(key, _)| db.get_in::<Obj>(keys::GAMES, key))
@@ -342,8 +358,8 @@ pub fn link_installed(
         .collect();
     let total = installed.len();
     progress(0, total);
-    if total == 0 {
-        return Vec::new();
+    if total == 0 || cancelled() {
+        return outcome;
     }
     let infos = paths.app_infos(installed.iter().map(|(id, _, _)| id.clone()).collect());
     let work: Vec<(String, Pending)> = installed
@@ -360,10 +376,12 @@ pub fn link_installed(
         })
         .collect();
     executables::ensure_games(api, work.iter().map(|(id, _)| id.as_str()), true);
-    let mut linked = Vec::new();
     let skipped = total - work.len();
     progress(skipped, total);
     for (index, (object_id, pending)) in work.into_iter().enumerate() {
+        if cancelled() {
+            break;
+        }
         let changed = match &pending {
             Pending::Link(install) => link_candidate(db, &object_id, install, &infos),
             Pending::Correct { current, steam } => {
@@ -371,11 +389,11 @@ pub fn link_installed(
             }
         };
         if changed {
-            linked.push(object_id);
+            outcome.linked.push(object_id);
         }
         progress(skipped + index + 1, total);
     }
-    linked
+    outcome
 }
 
 /// Whether the Steam game is imported and not deleted.
