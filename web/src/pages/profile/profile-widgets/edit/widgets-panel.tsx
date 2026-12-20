@@ -6,8 +6,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { CheckIcon, PlusIcon, SearchIcon } from "@primer/octicons-react";
 import cn from "classnames";
+import { useUserDetails } from "@renderer/hooks";
 import type { WidgetType } from "../layout/layout-document";
-import { hasWidgetRule } from "../layout/layout-rules";
+import { hasWidgetRule, isCloudOnly } from "../layout/layout-rules";
 import {
   WIDGET_REGISTRY,
   widgetSpec,
@@ -18,6 +19,7 @@ import { WidgetMini } from "../registry/widget-mini";
 import { TrayPanel } from "./tray-panel";
 import "./widgets-panel.scss";
 import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
+import { CloudTag } from "../settings/setting-controls";
 
 type Filter = "all" | WidgetCategory;
 
@@ -46,6 +48,7 @@ export function WidgetsPanel({
   onClose,
 }: Readonly<WidgetsPanelProps>) {
   const { t } = useTranslation("user_profile");
+  const { hasActiveSubscription } = useUserDetails();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -75,30 +78,43 @@ export function WidgetsPanel({
 
   const renderTile = (spec: WidgetSpec) => {
     const added = spec.singleton && placedTypes.has(spec.id);
+    const cloudOnly = isCloudOnly(spec.id);
+    const locked = cloudOnly && !hasActiveSubscription;
+    const disabled = added || locked;
+    let tileTitle: string | undefined;
+    if (locked && !added) {
+      tileTitle = t("widgets_tile_cloud_title", {
+        name: t(`widget_${spec.id}_name`),
+      });
+    } else if (!disabled) {
+      tileTitle = t(
+        isTapToAdd ? "widgets_tile_tap_title" : "widgets_tile_title",
+        {
+          name: t(`widget_${spec.id}_name`),
+        }
+      );
+    }
     return (
       <button
         key={spec.id}
         type="button"
-        className={cn("widget-tile", { "widget-tile--added": added })}
-        aria-disabled={added}
-        title={
-          added
-            ? undefined
-            : t(isTapToAdd ? "widgets_tile_tap_title" : "widgets_tile_title", {
-                name: t(`widget_${spec.id}_name`),
-              })
-        }
+        className={cn("widget-tile", { "widget-tile--added": disabled })}
+        aria-disabled={disabled}
+        title={tileTitle}
         onPointerDown={(event) => {
-          if (!added) onDragStart(event, spec.id);
+          if (!disabled) onDragStart(event, spec.id);
         }}
         onClick={() => {
-          if (added || wasDragged()) return;
+          if (disabled || wasDragged()) return;
           onAdd(spec.id);
         }}
       >
         <WidgetMini type={spec.id} />
         <span className="widget-tile__text">
-          <b>{t(`widget_${spec.id}_name`)}</b>
+          <b>
+            {t(`widget_${spec.id}_name`)}
+            {cloudOnly && <CloudTag label={t("widget_cloud_tag")} />}
+          </b>
           <span>{t(`widget_${spec.id}_desc`)}</span>
         </span>
         {added && (
