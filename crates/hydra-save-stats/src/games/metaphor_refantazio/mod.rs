@@ -105,6 +105,10 @@ mod tests {
     const RAW_PATH: &str = "<winAppData>/SEGA/METAPHOR/Steam/<storeUserId>";
     const BLOCKS_START: usize = 0x228;
     const CHARACTER_SIZE: usize = 5800;
+    const ARCHETYPE_LIST: usize = 0x94;
+    const ARCHETYPE_SIZE: usize = 0x5c;
+    const SEEKER: u32 = 1;
+    const MAGIC_SEEKER: u32 = 2;
     const QUEST_SIZE: usize = 24;
     const QUESTS: usize = 135;
     const COUNTERS: usize = 256;
@@ -140,6 +144,12 @@ mod tests {
             CHARACTER_SIZE + 0x2a,
             &[10, 11, 12, 13, 14],
         );
+        let list = CHARACTER_SIZE + ARCHETYPE_LIST;
+        for (i, (id, rank)) in [(SEEKER, 20), (MAGIC_SEEKER, 1)].into_iter().enumerate() {
+            put_u32(&mut characters, list + ARCHETYPE_SIZE * i + 8, id);
+            put_u32(&mut characters, list + ARCHETYPE_SIZE * i + 12, rank);
+        }
+        put_u32(&mut characters, list, 1);
         block(&mut out, 2, &characters);
         block(&mut out, 5, &12_345u32.to_le_bytes());
         let mut counters = vec![0; 4 * COUNTERS];
@@ -178,6 +188,10 @@ mod tests {
         assert_eq!(current["mag"], 500);
         assert_eq!(current["difficulty"], "normal");
         assert_eq!(current["party"][0]["stats"]["luck"], 14);
+        assert_eq!(
+            current["party"][0]["equippedArchetype"],
+            serde_json::json!({ "id": MAGIC_SEEKER, "name": "Magic Seeker", "rank": 1 })
+        );
         let bounty = &current["quests"][0];
         assert_eq!(bounty["id"], BOUNTY_QUEST);
         assert_eq!(bounty["kind"], "bounty");

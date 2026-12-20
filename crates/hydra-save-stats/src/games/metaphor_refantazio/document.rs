@@ -382,7 +382,7 @@ pub struct Member {
     pub max_mp: u32,
     pub stats: Stats,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub weapon_archetype: Option<Archetype>,
+    pub equipped_archetype: Option<Archetype>,
     #[cfg_attr(feature = "schemas", schemars(length(max = MAX_ARCHETYPES)))]
     pub archetypes: Vec<Archetype>,
     pub equipment: Equipment,

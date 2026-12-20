@@ -99,6 +99,7 @@ const CHARACTER_MP: usize = 0x18;
 const CHARACTER_LEVEL: usize = 0x20;
 const CHARACTER_EXPERIENCE: usize = 0x24;
 const CHARACTER_STATS: usize = 0x2a;
+const CHARACTER_EQUIPPED_ARCHETYPE: usize = 0x94;
 const CHARACTER_ARCHETYPES: usize = 0x94;
 const ARCHETYPE_SIZE: usize = 0x5c;
 const ARCHETYPE_ID: usize = 0x08;
@@ -108,9 +109,7 @@ const MASTERED_RANK: u32 = 20;
 const CHARACTER_EQUIPMENT: usize = 0x1628;
 const ITEMS_OFFSET: usize = 0xe00;
 const EQUIPMENT_STRIDE: usize = 0x400;
-const WEAPONS_PER_GROUP: u16 = 30;
 const EMPTY_EQUIPMENT: &str = "Innocent ";
-const WEAPON_GROUPS: [u8; 15] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15, 16, 17];
 
 const WEEKDAYS: [Weekday; 5] = [
     Weekday::Flamesday,
@@ -255,12 +254,8 @@ impl<'a> Blocks<'a> {
     }
 }
 
-fn archetype_name(id: u32) -> Option<(&'static str, u8)> {
-    let id = u16::try_from(id).ok()?;
-    tables::ARCHETYPES
-        .binary_search_by_key(&id, |(key, _, _)| *key)
-        .ok()
-        .map(|i| (tables::ARCHETYPES[i].1, tables::ARCHETYPES[i].2))
+fn archetype_name(id: u32) -> Option<String> {
+    lookup(tables::ARCHETYPES, u16::try_from(id).ok()?).map(str::to_owned)
 }
 
 fn archetypes(record: &[u8]) -> Vec<Archetype> {
@@ -275,7 +270,7 @@ fn archetypes(record: &[u8]) -> Vec<Archetype> {
         }
         out.push(Archetype {
             id,
-            name: archetype_name(id).map(|(name, _)| name.to_owned()),
+            name: archetype_name(id),
             rank: u32_le(record, at + ARCHETYPE_RANK)
                 .unwrap_or(0)
                 .min(MAX_ARCHETYPE_RANK),
@@ -304,14 +299,9 @@ fn equipment_piece(value: u32, slot: usize) -> Option<Named> {
     })
 }
 
-fn weapon_archetype(weapon: Option<&Named>, owned: &[Archetype]) -> Option<Archetype> {
-    let index = u16::try_from(weapon?.id).ok()?;
-    let group = *WEAPON_GROUPS.get(usize::from(index.checked_sub(1)? / WEAPONS_PER_GROUP))?;
-    owned
-        .iter()
-        .filter(|a| archetype_name(a.id).is_some_and(|(_, g)| g == group))
-        .max_by_key(|a| (a.rank, a.id))
-        .cloned()
+fn equipped_archetype(record: &[u8], owned: &[Archetype]) -> Option<Archetype> {
+    let index = u32_le(record, CHARACTER_EQUIPPED_ARCHETYPE)?;
+    owned.get(usize::try_from(index).ok()?).cloned()
 }
 
 fn member(characters: &[u8], id: u32, who: PartyMember) -> Option<Member> {
@@ -346,7 +336,7 @@ fn member(characters: &[u8], id: u32, who: PartyMember) -> Option<Member> {
             agility: stat(3)?,
             luck: stat(4)?,
         },
-        weapon_archetype: weapon_archetype(equipment.weapon.as_ref(), &owned),
+        equipped_archetype: equipped_archetype(record, &owned),
         archetypes: owned,
         equipment,
     })
@@ -371,7 +361,7 @@ fn followers(block: Option<&[u8]>) -> Vec<Follower> {
             (1..=MAX_FOLLOWER_RANK).contains(&rank).then(|| Follower {
                 name: name.to_owned(),
                 rank,
-                archetype: archetype_name(u32::from(archetype)).map(|(n, _)| n.to_owned()),
+                archetype: archetype_name(u32::from(archetype)),
             })
         })
         .collect()
