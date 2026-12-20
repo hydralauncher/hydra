@@ -27,7 +27,7 @@ pub use torrent::{SeedStatus, TorrentBridge};
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use hydra_core::api::{HydraApi, Options as ApiOptions};
@@ -274,12 +274,13 @@ impl Manager {
         })
     }
 
+    fn eta(&self) -> MutexGuard<'_, crate::eta::Meter> {
+        self.eta.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The active download's [`Progress::time_remaining`].
     fn time_remaining(&self, id: &str, total: f64, completed: f64, speed: f64) -> f64 {
-        self.eta
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .update(id, total, completed, speed)
+        self.eta().update(id, total, completed, speed)
     }
 
     fn emit(&self, event: Event) {
@@ -647,6 +648,7 @@ impl Manager {
 
     /// Resolves the link(s), then the transfer runs on the downloads runtime.
     fn start_download(self: &Arc<Self>, download: &Download) -> Result<(), DlError> {
+        self.eta().reset();
         let id = layout::id(download);
         let downloader =
             downloader_of(download).ok_or_else(|| DlError::msg("Unknown downloader"))?;

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 const WINDOW: Duration = Duration::from_secs(30);
 /// Less history than this says little: the instant speed stands in.
 const MIN_HISTORY: Duration = Duration::from_secs(5);
-/// Samples this far apart are two runs of the download (paused between).
+/// Samples this far apart say nothing about the speed now (the PC slept).
 const MAX_GAP: Duration = Duration::from_secs(15);
 /// Past this an estimate means nothing.
 const LONGEST_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
@@ -55,6 +55,11 @@ pub struct Meter {
 }
 
 impl Meter {
+    /// Forgets the past: a download starts or resumes.
+    pub fn reset(&mut self) {
+        self.samples.clear();
+    }
+
     /// Milliseconds left for download `id`, [`UNKNOWN`] or [`STALLED`].
     /// `speed` is its instant speed in bytes per second.
     pub fn update(&mut self, id: &str, total: f64, completed: f64, speed: f64) -> f64 {
@@ -139,6 +144,17 @@ mod tests {
             let left = meter.update_at(later, id, 2.0 * GB, bytes, GB);
             assert_eq!(left, (2.0 * GB - bytes) / GB * 1000.0);
         }
+    }
+
+    #[test]
+    fn a_short_pause_does_not_count() {
+        let mut meter = Meter::default();
+        let start = Instant::now();
+        run(&mut meter, start, (0..20).map(|i| f64::from(i) * 20e6));
+        meter.reset();
+        let resumed = start + Duration::from_secs(48);
+        let left = run(&mut meter, resumed, (20..30).map(|i| f64::from(i) * 20e6));
+        assert_eq!(left, (60.0 * GB - 29.0 * 20e6) / 10e6 * 1000.0);
     }
 
     #[test]
