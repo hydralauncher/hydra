@@ -547,7 +547,11 @@ pub fn open(shop: &str, object_id: &str, cx: &mut App) {
             &object_id,
             api.auth_context().as_ref(),
             hydra_core::achievement_store::memory(),
-        );
+        )
+        .or_else(|| {
+            game.clone()
+                .map(|g| hydra_core::library::LibraryGame(g.into()))
+        });
         let title = game
             .as_ref()
             .and_then(|g| g.get("title"))
