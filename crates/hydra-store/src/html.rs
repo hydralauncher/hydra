@@ -31,7 +31,7 @@ pub(crate) fn normalize(html: &str) -> String {
 }
 
 pub fn about_to_blocks(html: &str) -> Vec<Block> {
-    let normalized = normalize(html);
+    let normalized = normalize(html).replace('\t', " ");
     let dom = match tl::parse(&normalized, tl::ParserOptions::default()) {
         Ok(dom) => dom,
         Err(_) => return vec![Block::Paragraph(escape(&normalized))],
@@ -363,6 +363,7 @@ fn decode_entities(text: &str) -> String {
 
 /// `pc_requirements.minimum` -> markdown with a bold title and a bullet list.
 pub fn requirements_markdown(html: &str) -> String {
+    let html = &html.replace('\t', " ");
     let dom = match tl::parse(html, tl::ParserOptions::default()) {
         Ok(dom) => dom,
         Err(_) => return escape(html),
