@@ -570,9 +570,24 @@ mod tests {
 
     #[test]
     fn internet_shortcut_keeps_non_ascii_icon_paths() {
-        let ascii = internet_shortcut("hydralauncher://run", "C:\\icon.ico");
-        assert!(ascii.starts_with(b"[InternetShortcut]\r\n"));
-        let wide = internet_shortcut("hydralauncher://run", "C:\\Jo\u{e3}o\\icon.ico");
-        assert_eq!(&wide[..4], &[0xFF, 0xFE, b'[', 0]);
+        let link = "hydralauncher://run?shop=steam&objectId=1";
+        let expected = |icon: &str| {
+            format!("[InternetShortcut]\r\nURL={link}\r\nIconFile={icon}\r\nIconIndex=0\r\n")
+        };
+
+        let ascii = internet_shortcut(link, "C:\\icon.ico");
+        assert_eq!(ascii, expected("C:\\icon.ico").into_bytes());
+
+        let wide = internet_shortcut(link, "C:\\Jo\u{e3}o\\icon.ico");
+        let units: Vec<u16> = wide
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        assert_eq!(wide.len(), units.len() * 2);
+        assert_eq!(units[0], 0xFEFF);
+        assert_eq!(
+            String::from_utf16(&units[1..]).unwrap(),
+            expected("C:\\Jo\u{e3}o\\icon.ico")
+        );
     }
 }
