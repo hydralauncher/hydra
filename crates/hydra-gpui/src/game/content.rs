@@ -15,6 +15,8 @@ use crate::assets::icon;
 use crate::nav::{GameRoute, NavEvent};
 use crate::theme::{self, Tween, black, ease, hex, white};
 
+const DESCRIPTION_PARAGRAPH_GAP: f32 = 8.;
+
 pub(super) fn cover_rect(b: Bounds<gpui::Pixels>, aspect: f32) -> Bounds<gpui::Pixels> {
     let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
     let (w, h) = if aspect > bw / bh {
@@ -875,13 +877,14 @@ impl GamePage {
                     .child(text.clone())
                     .into_any_element(),
                 DescBlock::Paragraph(rich) => div()
-                    .when(follows_paragraph, |d| d.pt(px(8.)))
+                    .when(follows_paragraph, |d| d.pt(px(DESCRIPTION_PARAGRAPH_GAP)))
                     .child(rich.interactive(("desc-text", i)))
                     .into_any_element(),
                 DescBlock::Bullet(rich) => div()
                     .flex()
                     .pl(px(22.))
                     .gap(px(10.))
+                    .when(centered, |d| d.justify_center())
                     .child(
                         div()
                             .pt(px(8.))
@@ -889,7 +892,7 @@ impl GamePage {
                     )
                     .child(
                         div()
-                            .flex_1()
+                            .when(!centered, |d| d.flex_1())
                             .min_w_0()
                             .child(rich.interactive(("desc-bullet", i))),
                     )
