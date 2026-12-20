@@ -661,6 +661,8 @@
     "loading": "Ladataan…"
   },
   "downloads": {
+    "eta_very_long": "hyvin pitkän ajan kuluttua",
+    "waiting_for_seeds": "Odotetaan siemeniä…",
     "resume": "Jatka",
     "pause": "Keskeytä",
     "eta": "Lopetus {{eta}}",

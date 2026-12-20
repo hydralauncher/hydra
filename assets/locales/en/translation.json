@@ -1310,6 +1310,8 @@
     "loading": "Loading…"
   },
   "downloads": {
+    "eta_very_long": "in a really long time",
+    "waiting_for_seeds": "Waiting for seeds…",
     "reconnecting": "Reconnecting…",
     "recovering": "Re-downloading the saved portion… {{percentage}}",
     "resume": "Resume",

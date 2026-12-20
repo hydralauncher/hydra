@@ -16,7 +16,7 @@ use hydra_core::repacks::Downloader;
 use hydra_db::keys;
 use serde_json::{Value, json};
 
-use super::{Event, Manager, Progress, downloader_of, eta};
+use super::{Event, Manager, Progress, downloader_of};
 use crate::errors::DlError;
 use crate::layout::{self, Download};
 
@@ -136,7 +136,8 @@ pub struct TorrentProgress {
     pub updated: Option<Download>,
     pub progress: f64,
     pub download_speed: f64,
-    pub time_remaining: f64,
+    pub size: f64,
+    pub bytes: f64,
     pub num_peers: u64,
     pub num_seeds: u64,
     pub is_downloading_metadata: bool,
@@ -177,7 +178,8 @@ pub fn torrent_progress(payload: &Value, download: &Download) -> TorrentProgress
         updated,
         progress,
         download_speed,
-        time_remaining: eta(effective_size, bytes, download_speed),
+        size: effective_size,
+        bytes,
         num_peers: number(payload, "numPeers") as u64,
         num_seeds: number(payload, "numSeeds") as u64,
         is_downloading_metadata,
@@ -421,9 +423,14 @@ impl Manager {
                 return;
             }
         }
+        let time_remaining = if status.is_checking_files || status.is_downloading_metadata {
+            crate::eta::UNKNOWN
+        } else {
+            self.time_remaining(id, status.size, status.bytes, status.download_speed)
+        };
         self.emit(Event::Progress(Some(Progress {
             download_speed: status.download_speed,
-            time_remaining: status.time_remaining,
+            time_remaining,
             num_peers: status.num_peers,
             num_seeds: status.num_seeds,
             is_downloading_metadata: status.is_downloading_metadata,

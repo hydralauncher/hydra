@@ -1254,6 +1254,8 @@
     "loading": "Carregando…"
   },
   "downloads": {
+    "eta_very_long": "em muito, muito tempo",
+    "waiting_for_seeds": "Aguardando seeds…",
     "reconnecting": "Reconectando…",
     "recovering": "Baixando novamente a parte já salva… {{percentage}}",
     "resume": "Retomar",
