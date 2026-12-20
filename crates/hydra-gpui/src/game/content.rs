@@ -15,6 +15,8 @@ use crate::assets::icon;
 use crate::nav::{GameRoute, NavEvent};
 use crate::theme::{self, Tween, black, ease, hex, white};
 
+const DESCRIPTION_PARAGRAPH_GAP: f32 = 8.;
+
 pub(super) fn cover_rect(b: Bounds<gpui::Pixels>, aspect: f32) -> Bounds<gpui::Pixels> {
     let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
     let (w, h) = if aspect > bw / bh {
@@ -849,7 +851,7 @@ impl GamePage {
         // more on long Steam descriptions at 100% scale.
         let device_w = ((800.0 * scale).ceil() as u32).max(1);
         for block in &self.desc {
-            match block {
+            match block.uncentered() {
                 DescBlock::Image(key, src)
                 | DescBlock::Video {
                     key,
@@ -863,7 +865,10 @@ impl GamePage {
         }
         let mut blocks = Vec::new();
         for (i, block) in self.desc.iter().enumerate() {
-            blocks.push(match block {
+            let centered = matches!(block, DescBlock::Centered(_));
+            let follows_paragraph =
+                i > 0 && matches!(self.desc[i - 1].uncentered(), DescBlock::Paragraph(_));
+            let element = match block.uncentered() {
                 DescBlock::Heading(text) => div()
                     .py(px(16.))
                     .text_size(px(21.))
@@ -872,12 +877,14 @@ impl GamePage {
                     .child(text.clone())
                     .into_any_element(),
                 DescBlock::Paragraph(rich) => div()
+                    .when(follows_paragraph, |d| d.pt(px(DESCRIPTION_PARAGRAPH_GAP)))
                     .child(rich.interactive(("desc-text", i)))
                     .into_any_element(),
                 DescBlock::Bullet(rich) => div()
                     .flex()
                     .pl(px(22.))
                     .gap(px(10.))
+                    .when(centered, |d| d.justify_center())
                     .child(
                         div()
                             .pt(px(8.))
@@ -885,7 +892,7 @@ impl GamePage {
                     )
                     .child(
                         div()
-                            .flex_1()
+                            .when(!centered, |d| d.flex_1())
                             .min_w_0()
                             .child(rich.interactive(("desc-bullet", i))),
                     )
@@ -921,6 +928,17 @@ impl GamePage {
                         .element(key, src, poster.as_ref(), width, page)
                 }
                 DescBlock::Spacer => div().h(px(22.)).into_any_element(),
+                DescBlock::Centered(_) => div().into_any_element(),
+            };
+            blocks.push(match (centered, block.uncentered()) {
+                (false, _) => element,
+                (true, DescBlock::Image(..) | DescBlock::Video { .. }) => div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .child(element)
+                    .into_any_element(),
+                (true, _) => div().text_center().child(element).into_any_element(),
             });
         }
         let measured = self.desc_height.clone();

@@ -20,6 +20,7 @@ pub enum Block {
         poster: Option<String>,
     },
     Spacer,
+    Centered(Box<Block>),
 }
 
 pub(crate) fn normalize(html: &str) -> String {
@@ -30,94 +31,219 @@ pub(crate) fn normalize(html: &str) -> String {
 }
 
 pub fn about_to_blocks(html: &str) -> Vec<Block> {
-    let normalized = normalize(html);
+    let normalized = normalize(html).replace('\t', " ");
     let dom = match tl::parse(&normalized, tl::ParserOptions::default()) {
         Ok(dom) => dom,
         Err(_) => return vec![Block::Paragraph(escape(&normalized))],
     };
     let parser = dom.parser();
-    let mut blocks = Vec::new();
+    let mut flow = Flow::default();
     for handle in dom.children() {
-        collect_blocks(*handle, parser, &mut blocks);
+        flow.collect(*handle, parser);
     }
-    blocks
+    let trailing = flow.flush();
+    flow.blocks.truncate(flow.blocks.len() - trailing);
+    flow.blocks
 }
 
-fn collect_blocks(handle: NodeHandle, parser: &Parser, out: &mut Vec<Block>) {
-    let Some(node) = handle.get(parser) else {
-        return;
-    };
-    match node {
-        Node::Tag(tag) => {
-            let name = tag.name().as_utf8_str().to_ascii_lowercase();
-            match name.as_str() {
-                "h1" | "h2" | "h3" | "h4" => {
-                    let mut media = Vec::new();
-                    let mut text_first = false;
-                    find_media(handle, parser, &mut media, &mut text_first);
-                    if !text_first {
-                        out.append(&mut media);
-                    }
-                    let text = plain_text(handle, parser);
-                    if !text.trim().is_empty() {
-                        out.push(Block::Heading(text.trim().to_string()));
-                    }
-                    out.extend(media);
-                }
-                "ul" | "ol" => {
-                    for child in tag.children().top().iter() {
-                        if let Some(Node::Tag(li)) = child.get(parser)
-                            && li.name().as_utf8_str().eq_ignore_ascii_case("li")
-                        {
-                            let md = inline_markdown(*child, parser);
-                            if !md.trim().is_empty() {
-                                out.push(Block::Bullet(md.trim().to_string()));
-                            }
-                        }
-                    }
-                }
-                "img" => {
-                    if let Some(src) = attr(tag, "src") {
-                        out.push(Block::Image(src));
-                    }
-                }
-                "video" => out.extend(video_block(tag, parser)),
-                "p" | "div" | "span" => {
-                    // Paragraphs that only wrap an image become image blocks;
-                    // media before any text (Steam's `<span class=bb_img_ctn>`
-                    // then the text) comes first.
-                    let mut media = Vec::new();
-                    let mut text_first = false;
-                    find_media(handle, parser, &mut media, &mut text_first);
-                    let md = inline_markdown(handle, parser);
-                    if !media.is_empty() && md.trim().is_empty() {
-                        out.extend(media);
-                    } else if md.trim().is_empty() {
-                        out.push(Block::Spacer);
-                    } else if !text_first {
-                        out.extend(media);
-                        out.push(Block::Paragraph(md.trim().to_string()));
-                    } else {
-                        out.push(Block::Paragraph(md.trim().to_string()));
-                        out.extend(media);
-                    }
-                }
-                "br" => {}
-                _ => {
-                    for child in tag.children().top().iter() {
-                        collect_blocks(*child, parser, out);
-                    }
-                }
-            }
+#[derive(Default)]
+struct Flow {
+    blocks: Vec<Block>,
+    lines: Vec<String>,
+    after_inline_media: bool,
+}
+
+impl Flow {
+    fn inline(&mut self, md: &str) {
+        match self.lines.last_mut() {
+            Some(line) => line.push_str(md),
+            None => self.lines.push(md.to_string()),
         }
-        Node::Raw(text) => {
-            let text = decode_entities(&text.as_utf8_str());
-            if !text.trim().is_empty() {
-                out.push(Block::Paragraph(escape(text.trim())));
-            }
-        }
-        Node::Comment(_) => {}
     }
+
+    fn line_break(&mut self) {
+        if self.lines.is_empty() {
+            self.lines.push(String::new());
+        }
+        self.lines.push(String::new());
+    }
+
+    fn flush(&mut self) -> usize {
+        let lines: Vec<String> = std::mem::take(&mut self.lines)
+            .iter()
+            .map(|line| line.trim().to_string())
+            .collect();
+        let breaks = lines.len().saturating_sub(1);
+        let ends_media_line = usize::from(self.after_inline_media);
+        let Some(first) = lines.iter().position(|line| !line.is_empty()) else {
+            let empty = breaks.saturating_sub(ends_media_line);
+            self.spacers(empty);
+            if breaks > 0 {
+                self.after_inline_media = false;
+            }
+            return empty;
+        };
+        let last = lines
+            .iter()
+            .rposition(|line| !line.is_empty())
+            .unwrap_or(first);
+        self.spacers(first.saturating_sub(ends_media_line));
+        self.blocks
+            .push(Block::Paragraph(lines[first..=last].join("\n")));
+        let trailing = (lines.len() - 1 - last).saturating_sub(1);
+        self.spacers(trailing);
+        self.after_inline_media = false;
+        trailing
+    }
+
+    fn spacers(&mut self, count: usize) {
+        self.blocks
+            .extend(std::iter::repeat_n(Block::Spacer, count));
+    }
+
+    fn collect(&mut self, handle: NodeHandle, parser: &Parser) {
+        match handle.get(parser) {
+            Some(Node::Tag(tag)) => self.collect_tag(handle, tag, parser),
+            Some(Node::Raw(text)) => {
+                let text = decode_entities(&text.as_utf8_str());
+                self.inline(&escape(&text));
+            }
+            Some(Node::Comment(_)) | None => {}
+        }
+    }
+
+    fn collect_tag(&mut self, handle: NodeHandle, tag: &tl::HTMLTag, parser: &Parser) {
+        let name = tag.name().as_utf8_str().to_ascii_lowercase();
+        if name == "br" {
+            self.line_break();
+            return;
+        }
+        let mut media = Vec::new();
+        let mut text_first = false;
+        find_media(handle, parser, &mut media, &mut text_first);
+        let inline = matches!(
+            name.as_str(),
+            "strong" | "b" | "em" | "i" | "u" | "s" | "strike" | "del" | "a" | "span"
+        );
+        if inline && media.is_empty() {
+            self.inline_tag(handle, parser);
+            return;
+        }
+        self.flush();
+        let start = self.blocks.len();
+        let mut inline_media = false;
+        match name.as_str() {
+            "h1" | "h2" | "h3" | "h4" => self.heading(handle, parser, media, text_first),
+            "ul" | "ol" => self.list(tag, parser),
+            "img" | "video" => {
+                inline_media = !media.is_empty();
+                self.blocks.extend(media);
+            }
+            "p" | "div" | "span" if !has_block_child(tag, parser) => {
+                let md = inline_markdown(handle, parser);
+                inline_media = name == "span" && !media.is_empty() && md.trim().is_empty();
+                self.wrapper(md.trim(), media, text_first);
+            }
+            _ => inline_media = self.nested(tag, parser),
+        }
+        self.after_inline_media = inline_media;
+        if is_centered(tag) {
+            self.center_from(start);
+        }
+    }
+
+    fn inline_tag(&mut self, handle: NodeHandle, parser: &Parser) {
+        for (index, line) in inline_markdown(handle, parser).split('\n').enumerate() {
+            if index > 0 {
+                self.line_break();
+            }
+            self.inline(line);
+        }
+    }
+
+    fn heading(
+        &mut self,
+        handle: NodeHandle,
+        parser: &Parser,
+        media: Vec<Block>,
+        text_first: bool,
+    ) {
+        let text = plain_text(handle, parser);
+        let text = text.trim();
+        let heading = (!text.is_empty()).then(|| Block::Heading(text.to_string()));
+        self.ordered(heading, media, text_first);
+    }
+
+    fn list(&mut self, tag: &tl::HTMLTag, parser: &Parser) {
+        for child in tag.children().top().iter() {
+            if let Some(Node::Tag(li)) = child.get(parser)
+                && li.name().as_utf8_str().eq_ignore_ascii_case("li")
+            {
+                let md = inline_markdown(*child, parser);
+                if !md.trim().is_empty() {
+                    self.blocks.push(Block::Bullet(md.trim().to_string()));
+                }
+            }
+        }
+    }
+
+    /// Paragraphs that only wrap an image become image blocks; media before
+    /// any text (Steam's `<span class=bb_img_ctn>` then the text) comes first.
+    fn wrapper(&mut self, md: &str, media: Vec<Block>, text_first: bool) {
+        if md.is_empty() && media.is_empty() {
+            self.blocks.push(Block::Spacer);
+            return;
+        }
+        let paragraph = (!md.is_empty()).then(|| Block::Paragraph(md.to_string()));
+        self.ordered(paragraph, media, text_first);
+    }
+
+    fn ordered(&mut self, text: Option<Block>, media: Vec<Block>, text_first: bool) {
+        if text_first {
+            self.blocks.extend(text);
+            self.blocks.extend(media);
+        } else {
+            self.blocks.extend(media);
+            self.blocks.extend(text);
+        }
+    }
+
+    fn nested(&mut self, tag: &tl::HTMLTag, parser: &Parser) -> bool {
+        for child in tag.children().top().iter() {
+            self.collect(*child, parser);
+        }
+        self.flush();
+        self.after_inline_media
+    }
+
+    fn center_from(&mut self, start: usize) {
+        for block in &mut self.blocks[start..] {
+            if !matches!(block, Block::Spacer | Block::Centered(_)) {
+                let inner = std::mem::replace(block, Block::Spacer);
+                *block = Block::Centered(Box::new(inner));
+            }
+        }
+    }
+}
+
+fn has_block_child(tag: &tl::HTMLTag, parser: &Parser) -> bool {
+    tag.children().top().iter().any(|child| {
+        matches!(child.get(parser), Some(Node::Tag(child)) if matches!(
+            child.name().as_utf8_str().to_ascii_lowercase().as_str(),
+            "p" | "div" | "center" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4"
+        ))
+    })
+}
+
+fn is_centered(tag: &tl::HTMLTag) -> bool {
+    tag.name().as_utf8_str().eq_ignore_ascii_case("center")
+        || attr(tag, "align").is_some_and(|align| align.eq_ignore_ascii_case("center"))
+        || attr(tag, "style").is_some_and(|style| {
+            style
+                .replace(' ', "")
+                .to_ascii_lowercase()
+                .contains("text-align:center")
+        })
 }
 
 /// The images and videos under `handle`, in order; `text_first` is set when
@@ -266,6 +392,7 @@ fn decode_entities(text: &str) -> String {
 
 /// `pc_requirements.minimum` -> markdown with a bold title and a bullet list.
 pub fn requirements_markdown(html: &str) -> String {
+    let html = &html.replace('\t', " ");
     let dom = match tl::parse(html, tl::ParserOptions::default()) {
         Ok(dom) => dom,
         Err(_) => return escape(html),
@@ -431,4 +558,88 @@ pub fn languages(html: &str) -> Vec<(String, bool)> {
         })
         .filter(|(name, _)| !name.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, about_to_blocks, requirements_markdown};
+
+    fn text(md: &str) -> Block {
+        Block::Paragraph(md.to_string())
+    }
+
+    fn image(src: &str) -> Block {
+        Block::Image(src.to_string())
+    }
+
+    fn centered(block: Block) -> Block {
+        Block::Centered(Box::new(block))
+    }
+
+    #[test]
+    fn layout() {
+        let clip = Block::Video {
+            src: "a.webm".to_string(),
+            poster: Some("a.avif".to_string()),
+        };
+        let cases = [
+            (
+                concat!(
+                    r#"<p class="bb_paragraph" style="text-align: center"><span class="bb_img_ctn">"#,
+                    r#"<video class="bb_img" autoplay muted loop playsinline poster="a.avif">"#,
+                    r#"<source src="a.webm" type="video/webm"></video></span></p>"#,
+                    r#"<p class="bb_paragraph" >Step into the shoes</p>"#,
+                ),
+                vec![centered(clip), text("Step into the shoes")],
+            ),
+            (
+                r#"<span><img src="a"></span><br>Experience<br><br>Play as Max<br><br><span><img src="b"></span>"#,
+                vec![
+                    image("a"),
+                    text("Experience\n\nPlay as Max"),
+                    Block::Spacer,
+                    image("b"),
+                ],
+            ),
+            (
+                "\u{2022}\t98/100<br>\u{2022}&#9;9/10",
+                vec![text("\u{2022} 98/100\n\u{2022} 9/10")],
+            ),
+            (r#"<img src="a"><br>after"#, vec![image("a"), text("after")]),
+            (
+                r#"<img src="a"><br><br>after"#,
+                vec![image("a"), Block::Spacer, text("after")],
+            ),
+            ("after<br><br>", vec![text("after")]),
+            (
+                "a <b>bold</b> <a href=\"u\">link</a> z",
+                vec![text("a **bold** [link](u) z")],
+            ),
+            ("Play as <b> </b>Joker", vec![text("Play as  Joker")]),
+            ("text<span></span>more", vec![text("textmore")]),
+            ("a<span><br></span>b", vec![text("a\nb")]),
+            (
+                r#"<div><p style="text-align: center">Caption</p><p>Body</p></div>"#,
+                vec![centered(text("Caption")), text("Body")],
+            ),
+            (
+                r#"<div style="text-align:center"><p>One</p><ul><li>Two</li></ul></div>"#,
+                vec![
+                    centered(text("One")),
+                    centered(Block::Bullet("Two".to_string())),
+                ],
+            ),
+        ];
+        for (html, expected) in cases {
+            assert_eq!(about_to_blocks(html), expected, "{html}");
+        }
+    }
+
+    #[test]
+    fn requirements_tabs() {
+        assert_eq!(
+            requirements_markdown("<ul><li>OS:\tWindows</li></ul>"),
+            "- OS: Windows\n"
+        );
+    }
 }
