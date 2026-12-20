@@ -663,6 +663,8 @@
     "loading": "Načítání…"
   },
   "downloads": {
+    "eta_very_long": "za hodně dlouhou dobu",
+    "waiting_for_seeds": "Čekání na seedy…",
     "resume": "Pokračovat",
     "pause": "Pozastavit",
     "eta": "Odhadovaný čas: {{eta}}",
