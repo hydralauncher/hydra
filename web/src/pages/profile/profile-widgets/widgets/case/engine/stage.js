@@ -276,11 +276,13 @@ export class CaseStage {
     if (!platform) throw new Error("No case for " + game.platform);
     const art = game.art,
       get = (u) => (u ? (typeof u === "string" ? loadImage(u) : u) : null),
-      [front, back, spine, media, logo, booklet] = await Promise.all(
-        [art.front, art.back, art.spine, art.media, art.logo, art.booklet].map(
-          get
-        )
-      );
+      // A case can do without these, so a broken one counts as missing.
+      optional = (u) => Promise.resolve(get(u)).catch(() => null),
+      [front, back, spine, media, logo, booklet] = await Promise.all([
+        get(art.front),
+        get(art.back),
+        ...[art.spine, art.media, art.logo, art.booklet].map(optional),
+      ]);
 
     const shell = this.#caseFor(platform, game, front, spine),
       pak =
