@@ -411,24 +411,27 @@ type QueuedPrompt = Box<dyn FnOnce(&mut App)>;
 
 thread_local! {
     static QUEUED_PROMPTS: RefCell<VecDeque<QueuedPrompt>> = RefCell::new(VecDeque::new());
-    static PROMPT_SHOWING: Cell<bool> = const { Cell::new(false) };
+    static PROMPTS_WAITING: Cell<bool> = const { Cell::new(false) };
 }
 
 fn enqueue_prompt(show: QueuedPrompt, cx: &mut App) {
     QUEUED_PROMPTS.with_borrow_mut(|queue| queue.push_back(show));
-    if !PROMPT_SHOWING.get() || !crate::components::modal::is_open(cx) {
-        show_next_prompt(cx);
+    if !PROMPTS_WAITING.replace(true) {
+        crate::components::modal::when_idle(show_next_prompt, cx);
     }
 }
 
 fn show_next_prompt(cx: &mut App) {
+    if crate::components::modal::is_open(cx) {
+        crate::components::modal::when_idle(show_next_prompt, cx);
+        return;
+    }
     let Some(show) = QUEUED_PROMPTS.with_borrow_mut(VecDeque::pop_front) else {
-        PROMPT_SHOWING.set(false);
+        PROMPTS_WAITING.set(false);
         return;
     };
-    PROMPT_SHOWING.set(true);
     show(cx);
-    crate::components::modal::on_closed(|_, cx| show_next_prompt(cx), cx);
+    crate::components::modal::when_idle(show_next_prompt, cx);
 }
 
 fn short_file_name(paths: &[String]) -> String {
