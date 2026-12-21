@@ -465,7 +465,97 @@ fn separator(format: Format) -> &'static str {
     }
 }
 
-fn set_text_value(contents: &str, format: Format, key: &[String], value: &Value) -> String {
+fn lua_table_end(text: &str) -> Option<usize> {
+    let mut depth = 0;
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '{' if !quoted => depth += 1,
+            '}' if !quoted => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn lua_entries(inner: &str) -> Vec<String> {
+    let mut entries = Vec::new();
+    let mut current = String::new();
+    let mut depth = 0;
+    let mut quoted = false;
+    let mut escaped = false;
+    for c in inner.chars() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '{' if !quoted => depth += 1,
+            '}' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => {
+                entries.push(std::mem::take(&mut current));
+                continue;
+            }
+            _ => {}
+        }
+        current.push(c);
+    }
+    entries.push(current);
+    entries
+        .into_iter()
+        .map(|entry| entry.trim().to_string())
+        .filter(|entry| !entry.is_empty())
+        .collect()
+}
+
+fn open_lua_table(lines: Vec<String>) -> Result<Vec<String>, String> {
+    if lines.iter().all(|l| l.trim().is_empty()) {
+        return Ok(vec!["return {".to_string(), "}".to_string()]);
+    }
+    let unsupported = || "the Lua config isn't a returned table".to_string();
+    let at = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with("return"))
+        .ok_or_else(unsupported)?;
+    let line = &lines[at];
+    let after = line.trim_start()["return".len()..].trim_start();
+    if !after.starts_with('{') {
+        return Err(unsupported());
+    }
+    let open = line.len() - after.len();
+    let Some(end) = lua_table_end(&line[open..]) else {
+        return Ok(lines);
+    };
+    let tail = line[open + end + 1..].trim();
+    if !tail.is_empty() && tail != ";" {
+        return Err(unsupported());
+    }
+    let mut expanded: Vec<String> = lines[..at].to_vec();
+    expanded.push("return {".to_string());
+    expanded.extend(
+        lua_entries(&line[open + 1..open + end])
+            .into_iter()
+            .map(|entry| format!("  {entry},")),
+    );
+    expanded.push("}".to_string());
+    expanded.extend(lines[at + 1..].iter().cloned());
+    Ok(expanded)
+}
+
+fn set_text_value(
+    contents: &str,
+    format: Format,
+    key: &[String],
+    value: &Value,
+) -> Result<String, String> {
     let newline = if contents.contains("\r\n") {
         "\r\n"
     } else {
@@ -477,24 +567,24 @@ fn set_text_value(contents: &str, format: Format, key: &[String], value: &Value)
         .collect();
     let text = text_for(value, format);
     let lua = format == Format::LuaTable;
-    if lua && !lines.iter().any(|l| l.trim_start().starts_with("return")) {
-        lines = vec!["return {".to_string(), "}".to_string()];
+    if lua {
+        lines = open_lua_table(lines)?;
     }
     let borrowed: Vec<&str> = lines.iter().map(String::as_str).collect();
     if let Some((index, value_start)) = find_line(&borrowed, format, key) {
         let prefix = &lines[index][..value_start];
         let suffix = if lua { "," } else { "" };
         lines[index] = format!("{prefix}{text}{suffix}");
-        return lines.join(newline) + newline;
+        return Ok(lines.join(newline) + newline);
     }
     let (section, name) = split_key(key, format);
     if lua {
         let close = lines
             .iter()
             .rposition(|l| l.trim() == "}")
-            .unwrap_or(lines.len());
+            .ok_or_else(|| "the Lua config's table doesn't end on its own line".to_string())?;
         lines.insert(close, format!("  {name} = {text},"));
-        return lines.join(newline) + newline;
+        return Ok(lines.join(newline) + newline);
     }
     let new_line = format!("{name}{}{text}", separator(format));
     match section {
@@ -542,7 +632,7 @@ fn set_text_value(contents: &str, format: Format, key: &[String], value: &Value)
             }
         }
     }
-    lines.join(newline) + newline
+    Ok(lines.join(newline) + newline)
 }
 
 fn json_set(root: &mut Value, key: &[String], value: Value) {
@@ -757,15 +847,20 @@ fn write_file(
     } else {
         let contents = strip_bom(existing.clone().unwrap_or_default());
         let contents = if contents.trim().is_empty() {
-            seed.iter().fold(contents, |contents, (key, value)| {
-                set_text_value(&contents, format, std::slice::from_ref(key), value)
-            })
+            seed.iter()
+                .try_fold(contents, |contents, (key, value)| {
+                    set_text_value(&contents, format, std::slice::from_ref(key), value)
+                })
+                .map_err(std::io::Error::other)?
         } else {
             contents
         };
-        values.iter().fold(contents, |contents, (key, value)| {
-            set_text_value(&contents, format, key, value)
-        })
+        values
+            .iter()
+            .try_fold(contents, |contents, (key, value)| {
+                set_text_value(&contents, format, key, value)
+            })
+            .map_err(std::io::Error::other)?
     };
     if existing.as_deref() == Some(updated.as_str()) {
         return Ok(());
