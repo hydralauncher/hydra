@@ -1748,6 +1748,18 @@ fn thunderstore_dependency(full: &str) -> Option<CatalogMod> {
     })
 }
 
+fn check_size(file: &Path, item: &CatalogMod) -> Result<(), String> {
+    let Some(expected) = item.size.filter(|_| item.source == "crash") else {
+        return Ok(());
+    };
+    let actual = fs::metadata(file).map_err(|e| e.to_string())?.len();
+    if actual == expected {
+        Ok(())
+    } else {
+        Err("size mismatch".into())
+    }
+}
+
 fn check_sha256(file: &Path, expected: Option<&str>) -> Result<(), String> {
     use sha2::Digest;
     let Some(expected) = expected else {
@@ -1892,7 +1904,8 @@ fn install_one(
     let name = safe_name(&file_name.unwrap_or_else(|| format!("{}.zip", item.name)));
     let file = work.join(&name);
     let downloaded = download(client, &url, &file, progress)
-        .and_then(|_| check_sha256(&file, item.sha256.as_deref()));
+        .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
+        .and_then(|_| check_size(&file, item));
     let _guard = lock_mods();
     let mut store = installed(install);
     let disabled: Vec<String> = store
