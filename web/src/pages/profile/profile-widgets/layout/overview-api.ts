@@ -4,6 +4,7 @@ import {
   HydraApiError,
   onHydraApiMutation,
 } from "@renderer/platform/hydra-api";
+import { Feature, isFeatureCached } from "@renderer/hooks/use-feature";
 import type { UserGame } from "@types";
 import { PROFILE_CHANGED_EVENT } from "../widgets/use-profile-generation";
 import { isLayoutRules, type LayoutRules } from "./layout-rules";
@@ -165,7 +166,7 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
 }
 
 export function prefetchOverview(userId: string) {
-  if (!userId) return;
+  if (!userId || !isFeatureCached(Feature.ProfileLayout)) return;
   loadOverview(userId).catch(() => undefined);
 }
 
