@@ -154,16 +154,12 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
     let checking = live && packet.as_ref().is_some_and(|p| p.is_checking_files);
     let record_progress = number("progress").unwrap_or(0.);
     let progress = match &packet {
-        Some(p) if checking => p.progress,
-        Some(p) if live => p.progress.max(record_progress),
+        Some(p) if live && !p.is_downloading_metadata => p.progress,
         _ => record_progress,
     };
     let record_bytes = number("bytesDownloaded");
     let (bytes, size) = match &packet {
-        Some(p) if live => (
-            p.bytes_downloaded.max(record_bytes.unwrap_or(0.)).into(),
-            p.file_size.or(number("fileSize")),
-        ),
+        Some(p) if live => (Some(p.bytes_downloaded), p.file_size.or(number("fileSize"))),
         _ => (record_bytes, number("fileSize")),
     };
     // the ETA: from now to now + the time remaining, with a suffix
