@@ -417,6 +417,7 @@ impl RecompilationPage {
             self.rom_download = Default::default();
             self.cloud.unmount();
             self.cloud.reset();
+            self.settings = None;
         }
         if open_cloud_conflict {
             self.cloud.open_conflict();
@@ -622,6 +623,7 @@ impl RecompilationPage {
 
     pub fn close(&mut self) {
         self.generation += 1;
+        self.settings = None;
         self.cloud.unmount();
     }
 
