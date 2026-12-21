@@ -118,6 +118,7 @@ function hookCard(el: HTMLElement) {
   el.style.animationDelay = `${-(Math.random() * SWAY_PERIOD_SECONDS).toFixed(2)}s`;
   const host = el.closest<HTMLElement>(".bal-tw") ?? el;
   host.addEventListener("pointerenter", () => {
+    if (prefersReducedMotion()) return;
     juice(el, CARD_JUICE.amount, CARD_JUICE.rotation);
     motionOf(el).th = 1;
   });
