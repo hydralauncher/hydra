@@ -146,6 +146,8 @@ pub const HERO_HEIGHT: f32 = 350.0;
 /// The blur of the hero copy the panel and the glass buttons paint in place
 /// of a live backdrop blur, in the copy's own pixels.
 pub(crate) const HERO_BLUR_SIGMA: f32 = 2.5;
+/// The visible strip's place in taller hero art, from 0 (top) to 1 (bottom).
+const HERO_MIDDLE: f32 = 0.5;
 
 pub enum DescBlock {
     Heading(SharedString),
@@ -163,6 +165,39 @@ pub enum DescBlock {
         poster: Option<String>,
     },
     Spacer,
+    Centered(Box<DescBlock>),
+}
+
+impl DescBlock {
+    fn uncentered(&self) -> &Self {
+        match self {
+            DescBlock::Centered(inner) => inner,
+            block => block,
+        }
+    }
+}
+
+fn desc_block(block: html::Block, image_index: &mut usize) -> DescBlock {
+    let mut next_key = || {
+        let key = format!("desc:{image_index}");
+        *image_index += 1;
+        key
+    };
+    match block {
+        html::Block::Heading(text) => DescBlock::Heading(text.into()),
+        html::Block::Paragraph(md) => DescBlock::Paragraph(rich::inline(&md)),
+        html::Block::Bullet(md) => DescBlock::Bullet(rich::inline(&md)),
+        html::Block::Image(src) => DescBlock::Image(next_key(), src),
+        html::Block::Video { src, poster } => DescBlock::Video {
+            key: next_key(),
+            src,
+            poster,
+        },
+        html::Block::Spacer => DescBlock::Spacer,
+        html::Block::Centered(inner) => {
+            DescBlock::Centered(Box::new(desc_block(*inner, image_index)))
+        }
+    }
 }
 
 pub struct MediaItem {
@@ -1001,6 +1036,16 @@ impl GamePage {
         }
     }
 
+    /// Where the hero's visible strip sits in taller art: the store hero's
+    /// own position, the middle for a custom hero.
+    fn hero_position_y(&self) -> f32 {
+        self.assets
+            .as_ref()
+            .filter(|a| a.hero == self.store_art.0)
+            .and_then(|a| a.hero_position_y)
+            .unwrap_or(HERO_MIDDLE)
+    }
+
     /// The viewer's fullscreen also makes the window fullscreen (over the
     /// task bar), and leaving it restores the window unless it was
     /// fullscreen before.
@@ -1148,6 +1193,8 @@ impl GamePage {
                 let started = Instant::now();
                 let (details, assets) =
                     classics_data::fetch(Some(&db), Some(&api), &object_id, &language);
+                // the position is the store hero's, not a selected one's
+                let (store_hero, hero_position_y) = classics_data::store_hero(assets.as_ref());
                 // the artwork selection applied over the assets (the hero,
                 // logo and the classics cover's grid)
                 let selection: Option<serde_json::Map<String, serde_json::Value>> = db.get_in(
@@ -1173,8 +1220,10 @@ impl GamePage {
                         .filter(|s| !s.is_empty())
                         .map(str::to_string)
                 };
+                let hero = field("libraryHeroImageUrl");
                 let artwork = hydra_store::steam::Assets {
-                    hero: field("libraryHeroImageUrl"),
+                    hero_position_y: hero_position_y.filter(|_| hero == store_hero),
+                    hero,
                     logo: field("logoImageUrl"),
                     cover: field("coverImageUrl"),
                     library: field("libraryImageUrl"),
@@ -1494,22 +1543,7 @@ impl GamePage {
         let mut image_index = 0;
         self.desc = html::about_to_blocks(&details.about_the_game)
             .into_iter()
-            .map(|block| match block {
-                html::Block::Heading(text) => DescBlock::Heading(text.into()),
-                html::Block::Paragraph(md) => DescBlock::Paragraph(rich::inline(&md)),
-                html::Block::Bullet(md) => DescBlock::Bullet(rich::inline(&md)),
-                html::Block::Image(src) => {
-                    let key = format!("desc:{image_index}");
-                    image_index += 1;
-                    DescBlock::Image(key, src)
-                }
-                html::Block::Video { src, poster } => {
-                    let key = format!("desc:{image_index}");
-                    image_index += 1;
-                    DescBlock::Video { key, src, poster }
-                }
-                html::Block::Spacer => DescBlock::Spacer,
-            })
+            .map(|block| desc_block(block, &mut image_index))
             .collect();
         if details.about_the_game.is_empty() {
             self.desc = vec![self.no_shop_details()];
@@ -1908,7 +1942,7 @@ impl GamePage {
                     && self.similar.is_some()
                     && self.stats.is_some()
                     && self.hltb.is_some()))
-            && self.desc.iter().all(|b| match b {
+            && self.desc.iter().all(|b| match b.uncentered() {
                 DescBlock::Image(key, _) => self.images.settled(key),
                 DescBlock::Video { key, poster, .. } => {
                     poster.is_none() || self.images.settled(key)

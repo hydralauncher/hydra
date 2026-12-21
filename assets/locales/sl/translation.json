@@ -665,6 +665,8 @@
     "loading": "Nalaganje…"
   },
   "downloads": {
+    "eta_very_long": "čez zelo dolgo časa",
+    "waiting_for_seeds": "Čakanje na seede…",
     "resume": "Nadaljuj",
     "pause": "Premor",
     "eta": "Zaključek {{eta}}",

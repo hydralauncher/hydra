@@ -45,7 +45,10 @@ fn read_unlocked(dir: &Path, origin: &str) -> Result<BTreeMap<String, String>> {
         create_if_missing: false,
         ..Options::default()
     };
-    let mut db = DB::open(dir, options)?;
+    let mut db = DB::open(dir, options.clone()).or_else(|_| {
+        DB::repair(dir, options.clone())?;
+        DB::open(dir, options)
+    })?;
     let mut iter = db.new_iter()?;
     let prefix = format!("_{origin}\0").into_bytes();
     iter.seek(&prefix);
@@ -70,13 +73,18 @@ fn read_unlocked(dir: &Path, origin: &str) -> Result<BTreeMap<String, String>> {
 pub(crate) fn copy_dir_without_lock(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to).map_err(|e| Error(format!("{}: {e}", to.display())))?;
     let entries = std::fs::read_dir(from).map_err(|e| Error(format!("{}: {e}", from.display())))?;
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry.map_err(|e| Error(format!("{}: {e}", from.display())))?;
         let name = entry.file_name();
         if name == "LOCK" {
             continue;
         }
         let path = entry.path();
-        if path.is_file() {
+        let metadata = match std::fs::metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            result => result.map_err(|e| Error(format!("{}: {e}", path.display())))?,
+        };
+        if metadata.is_file() {
             std::fs::copy(&path, to.join(&name))
                 .map_err(|e| Error(format!("{}: {e}", path.display())))?;
         }

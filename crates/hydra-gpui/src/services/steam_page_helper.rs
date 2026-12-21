@@ -450,6 +450,7 @@ fn helper() -> i32 {
             return 2;
         }
     };
+    super::steam_browser::accept_cross_site_cookies(&webview);
     content.show_all();
 
     let result: Arc<Mutex<Option<String>>> = Arc::default();

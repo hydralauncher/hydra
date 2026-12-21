@@ -1,8 +1,8 @@
 //! Desktop and Start Menu shortcuts that open
 //! `hydralauncher://run?shop=…&objectId=…` with this executable, with the
-//! game's icon converted to `.ico` under `<userData>/Assets`. Windows gets a
-//! `.lnk` (WScript.Shell) and falls back to an `.url` internet shortcut;
-//! Linux gets a `.desktop` launcher.
+//! game's icon converted to `.ico` under `<userData>/Assets`. Windows gets an
+//! `.url` internet shortcut with the link alone (a `.lnk` when the protocol
+//! isn't registered to this executable); Linux gets a `.desktop` launcher.
 //!
 //! Also the shortcuts made when a download's executable is found: the
 //! desktop and (Windows) Start Menu shortcuts, unless "create shortcuts" is
@@ -162,9 +162,10 @@ pub fn create(
     })
 }
 
-/// One shortcut in `output` that runs `executable <deep link>`: a `.lnk`
-/// (else an `.url` internet shortcut) on Windows, a `.desktop` launcher on
-/// Linux.
+/// One shortcut in `output` that opens the deep link: an `.url` internet
+/// shortcut on Windows (a `.lnk` running `executable <deep link>` when the
+/// protocol isn't registered to this executable), a `.desktop` launcher
+/// running it on Linux.
 fn write_shortcut(
     output: &Path,
     name: &str,
@@ -178,13 +179,13 @@ fn write_shortcut(
         let _ = std::fs::remove_file(&link);
         let _ = std::fs::remove_file(&url);
         let icon_location = icon.unwrap_or(executable).to_string_lossy().to_string();
-        if windows_lnk(&link, executable, deep_link, &icon_location).is_ok() && link.exists() {
+        if !crate::services::deeplink::registered_to_this_exe()
+            && windows_lnk(&link, executable, deep_link, &icon_location).is_ok()
+            && link.exists()
+        {
             return Ok(link);
         }
-        // else an `.url` internet shortcut
-        let mut content = format!("[InternetShortcut]\nURL={deep_link}\n");
-        content.push_str(&format!("IconFile={icon_location}\nIconIndex=0\n"));
-        std::fs::write(&url, content).map_err(|_| ())?;
+        std::fs::write(&url, internet_shortcut(deep_link, &icon_location)).map_err(|_| ())?;
         return Ok(url);
     }
 
@@ -210,6 +211,18 @@ fn write_shortcut(
 
     // TODO(shortcuts): macOS.
     Err(())
+}
+
+fn internet_shortcut(deep_link: &str, icon: &str) -> Vec<u8> {
+    let content =
+        format!("[InternetShortcut]\r\nURL={deep_link}\r\nIconFile={icon}\r\nIconIndex=0\r\n");
+    if content.is_ascii() {
+        return content.into_bytes();
+    }
+    std::iter::once(0xFEFF)
+        .chain(content.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 /// The shortcuts of a game whose executable was just found: the desktop,
@@ -549,4 +562,32 @@ pub fn create_all_with_toast(
             on_done(cx);
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::internet_shortcut;
+
+    #[test]
+    fn internet_shortcut_keeps_non_ascii_icon_paths() {
+        let link = "hydralauncher://run?shop=steam&objectId=1";
+        let expected = |icon: &str| {
+            format!("[InternetShortcut]\r\nURL={link}\r\nIconFile={icon}\r\nIconIndex=0\r\n")
+        };
+
+        let ascii = internet_shortcut(link, "C:\\icon.ico");
+        assert_eq!(ascii, expected("C:\\icon.ico").into_bytes());
+
+        let wide = internet_shortcut(link, "C:\\Jo\u{e3}o\\icon.ico");
+        let units: Vec<u16> = wide
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        assert_eq!(wide.len(), units.len() * 2);
+        assert_eq!(units[0], 0xFEFF);
+        assert_eq!(
+            String::from_utf16(&units[1..]).unwrap(),
+            expected("C:\\Jo\u{e3}o\\icon.ico")
+        );
+    }
 }

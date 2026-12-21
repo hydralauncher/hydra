@@ -13,6 +13,7 @@
 pub mod batch;
 pub mod debrid;
 pub mod errors;
+pub mod eta;
 pub mod extraction;
 pub mod filename;
 pub mod global_trackers;

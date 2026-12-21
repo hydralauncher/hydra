@@ -262,6 +262,7 @@ fn run_job(job: Job) {
         };
         steam::Assets {
             hero: field("libraryHeroImageUrl"),
+            hero_position_y: None,
             logo: field("logoImageUrl"),
             cover: field("coverImageUrl"),
             library: field("libraryImageUrl"),

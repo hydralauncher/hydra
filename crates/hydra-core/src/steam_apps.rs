@@ -503,12 +503,16 @@ pub fn parse_binary_kv(buf: &[u8], offset: usize, strings: Option<&[String]>) ->
 
 /// The key string table of newer `appinfo.vdf` files.
 pub fn parse_string_table(buf: &[u8]) -> Option<Vec<String>> {
+    let count = u32::from_le_bytes(buf.get(..4)?.try_into().ok()?) as usize;
+    read_strings(&buf[4..], count)
+}
+
+fn read_strings(buf: &[u8], count: usize) -> Option<Vec<String>> {
     let mut cursor = Cursor {
         buf,
         pos: 0,
         strings: None,
     };
-    let count = cursor.u32()? as usize;
     let mut out = Vec::with_capacity(count.min(1 << 20));
     for _ in 0..count {
         out.push(cursor.cstring()?);
@@ -596,13 +600,7 @@ pub fn vac_enabled(app_id: &str) -> bool {
         return true;
     }
     steam_location()
-        .and_then(|steam| {
-            read_app_info(
-                &steam.join("appcache").join("appinfo.vdf"),
-                &HashSet::from([app_id.to_string()]),
-            )
-            .ok()
-        })
+        .and_then(|steam| read_steam_app_info(&steam, &HashSet::from([app_id.to_string()])).ok())
         .and_then(|infos| infos.get(app_id).map(|info| info.vac_enabled))
         .unwrap_or(false)
 }
@@ -695,6 +693,161 @@ pub fn read_app_info(
             reader.seek_relative(length as i64)?;
         }
         position = start + length;
+    }
+    Ok(infos)
+}
+
+pub fn read_steam_app_info(
+    steam: &Path,
+    app_ids: &HashSet<String>,
+) -> std::io::Result<HashMap<String, AppInfo>> {
+    let appcache = steam.join("appcache");
+    let legacy = appcache.join("appinfo.vdf");
+    let shards = appcache.join("appinfo");
+    if !shards.is_dir() {
+        return read_app_info(&legacy, app_ids);
+    }
+    let mut infos = read_app_info_shards(&shards, app_ids);
+    let missing: HashSet<String> = app_ids
+        .iter()
+        .filter(|id| !infos.contains_key(*id))
+        .cloned()
+        .collect();
+    if !missing.is_empty() && legacy.is_file() {
+        match read_app_info(&legacy, &missing) {
+            Ok(more) => infos.extend(more),
+            Err(error) => log::warn!(
+                "Failed to read Steam app info from {} {error}",
+                legacy.display()
+            ),
+        }
+    }
+    Ok(infos)
+}
+
+const MAGIC_V42: u32 = 0x0756_442A;
+const SHARD_HEADER_SIZE: usize = 44;
+const SHARD_BLOB_HASH_SIZE: usize = 20;
+
+pub fn app_info_shard(app_id: u32) -> u8 {
+    let mut h = app_id;
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x85EB_CA6B);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0xC2B2_AE35);
+    h ^= h >> 16;
+    (h & 0xFF) as u8
+}
+
+pub fn read_app_info_shards(
+    directory: &Path,
+    app_ids: &HashSet<String>,
+) -> HashMap<String, AppInfo> {
+    let mut by_shard: HashMap<u8, HashSet<u32>> = HashMap::new();
+    for id in app_ids {
+        if let Ok(number) = id.parse::<u32>()
+            && is_valid_app_id(id)
+        {
+            by_shard
+                .entry(app_info_shard(number))
+                .or_default()
+                .insert(number);
+        }
+    }
+    let mut infos = HashMap::new();
+    for (shard, wanted) in by_shard {
+        let path = directory.join(format!("appinfo_{shard:02x}.vdf"));
+        let buf = match std::fs::read(&path) {
+            Ok(buf) => buf,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                log::warn!(
+                    "Failed to read Steam app info shard {} {error}",
+                    path.display()
+                );
+                continue;
+            }
+        };
+        match parse_app_info_shard(&buf, &wanted) {
+            Ok(found) => infos.extend(found),
+            Err(error) => log::warn!(
+                "Failed to parse Steam app info shard {} {error}",
+                path.display()
+            ),
+        }
+    }
+    infos
+}
+
+pub fn parse_app_info_shard(
+    buf: &[u8],
+    wanted: &HashSet<u32>,
+) -> Result<HashMap<String, AppInfo>, String> {
+    let field = |index: usize| -> Option<usize> {
+        let start = index * 4;
+        let bytes = buf.get(start..start + 4)?;
+        Some(u32::from_le_bytes(bytes.try_into().ok()?) as usize)
+    };
+    let truncated = || "steam-appinfo-shard-truncated".to_string();
+    let magic = field(0).ok_or_else(truncated)? as u32;
+    if magic != MAGIC_V42 {
+        return Err(format!("unsupported-steam-appinfo-shard-version:{magic:x}"));
+    }
+    let header = |index| field(index).ok_or_else(truncated);
+    let (apps, index_size, string_count, strings_size, data_size) =
+        (header(4)?, header(5)?, header(6)?, header(7)?, header(8)?);
+    let index_end = SHARD_HEADER_SIZE
+        .checked_add(index_size)
+        .ok_or_else(truncated)?;
+    let strings_end = index_end.checked_add(strings_size).ok_or_else(truncated)?;
+    let data_end = strings_end.checked_add(data_size).ok_or_else(truncated)?;
+    if data_end > buf.len() {
+        return Err(truncated());
+    }
+    let mut infos = HashMap::new();
+    if apps == 0 || wanted.is_empty() {
+        return Ok(infos);
+    }
+    let strings = read_strings(&buf[index_end..strings_end], string_count)
+        .ok_or_else(|| "steam-appinfo-shard-string-table".to_string())?;
+    let data = &buf[strings_end..data_end];
+    let index = &buf[SHARD_HEADER_SIZE..index_end];
+    let word = |at: usize| -> Option<usize> {
+        let bytes = index.get(at..at + 4)?;
+        Some(u32::from_le_bytes(bytes.try_into().ok()?) as usize)
+    };
+    let mut position = 0;
+    for _ in 0..apps {
+        let (Some(app_id), Some(offset), Some(size), Some(summary)) = (
+            word(position),
+            word(position + 4),
+            word(position + 8),
+            word(position + 12),
+        ) else {
+            return Err(truncated());
+        };
+        position = position
+            .checked_add(16 + summary)
+            .filter(|end| *end <= index.len())
+            .ok_or_else(truncated)?;
+        let app_id = app_id as u32;
+        if !wanted.contains(&app_id) {
+            continue;
+        }
+        let Some(blob) = offset
+            .checked_add(size)
+            .and_then(|end| data.get(offset..end))
+        else {
+            log::warn!("Steam app info entry {app_id} points outside its shard's data");
+            continue;
+        };
+        if blob.len() <= SHARD_BLOB_HASH_SIZE {
+            continue;
+        }
+        if let Some(kv) = parse_binary_kv(blob, SHARD_BLOB_HASH_SIZE, Some(&strings)) {
+            let id = app_id.to_string();
+            infos.insert(id.clone(), to_app_info(&id, &kv));
+        }
     }
     Ok(infos)
 }
@@ -808,13 +961,24 @@ fn resolve_ignoring_case(root: &Path, segments: &[String]) -> Option<PathBuf> {
 
 /// The first launch candidate that exists in the install folder.
 pub fn resolve_executable(info: &AppInfo, install_directory: &Path) -> Option<PathBuf> {
-    launch_candidates(info).into_iter().find_map(|candidate| {
-        let segments = executable_segments(&candidate.executable);
-        if segments.is_empty() || segments.iter().any(|s| s == "..") {
-            return None;
-        }
-        resolve_ignoring_case(install_directory, &segments)
-    })
+    launch_candidates(info)
+        .into_iter()
+        .find_map(|candidate| resolve_launch_entry(candidate, install_directory))
+}
+
+pub fn launch_executables(info: &AppInfo, install_directory: &Path) -> Vec<PathBuf> {
+    launch_candidates(info)
+        .into_iter()
+        .filter_map(|candidate| resolve_launch_entry(candidate, install_directory))
+        .collect()
+}
+
+fn resolve_launch_entry(entry: &LaunchEntry, install_directory: &Path) -> Option<PathBuf> {
+    let segments = executable_segments(&entry.executable);
+    if segments.is_empty() || segments.iter().any(|s| s == "..") {
+        return None;
+    }
+    resolve_ignoring_case(install_directory, &segments)
 }
 
 /// Installed game apps with their launch executable, and the folders of
@@ -837,11 +1001,10 @@ pub fn installed_games() -> InstalledGames {
         return empty;
     }
     let ids: HashSet<String> = apps.iter().map(|a| a.app_id.clone()).collect();
-    let infos =
-        read_app_info(&steam.join("appcache").join("appinfo.vdf"), &ids).unwrap_or_else(|e| {
-            log::error!("[ScanInstalledGames] Failed to read Steam app info: {e}");
-            HashMap::new()
-        });
+    let infos = read_steam_app_info(&steam, &ids).unwrap_or_else(|e| {
+        log::error!("[ScanInstalledGames] Failed to read Steam app info: {e}");
+        HashMap::new()
+    });
     let games: Vec<&InstalledApp> = apps
         .iter()
         .filter(|a| {
@@ -891,4 +1054,137 @@ pub fn is_inside(file: &Path, directory: &Path) -> bool {
     file.len() > directory.len() + 1
         && file.starts_with(&directory)
         && file.as_bytes()[directory.len()] == b'/'
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shard(app_id: u32, shard_index: u32, executable: &str) -> Vec<u8> {
+        let strings = [
+            "appinfo",
+            "appid",
+            "common",
+            "type",
+            "config",
+            "launch",
+            "0",
+            "executable",
+            "oslist",
+        ];
+        let mut kv = Vec::new();
+        let key = |kv: &mut Vec<u8>, kind: u8, name: &str| {
+            kv.push(kind);
+            let index = strings.iter().position(|s| *s == name).unwrap() as u32;
+            kv.extend(index.to_le_bytes());
+        };
+        let text = |kv: &mut Vec<u8>, value: &str| {
+            kv.extend(value.as_bytes());
+            kv.push(0);
+        };
+        key(&mut kv, 0x00, "appinfo");
+        key(&mut kv, 0x02, "appid");
+        kv.extend(app_id.to_le_bytes());
+        key(&mut kv, 0x00, "common");
+        key(&mut kv, 0x01, "type");
+        text(&mut kv, "Game");
+        kv.push(0x08);
+        key(&mut kv, 0x00, "config");
+        key(&mut kv, 0x00, "launch");
+        key(&mut kv, 0x00, "0");
+        key(&mut kv, 0x01, "executable");
+        text(&mut kv, executable);
+        key(&mut kv, 0x00, "config");
+        key(&mut kv, 0x01, "oslist");
+        text(&mut kv, "windows,linux,macos");
+        kv.extend([0x08, 0x08, 0x08, 0x08, 0x08, 0x08]);
+        let mut data = vec![0xAB; SHARD_BLOB_HASH_SIZE];
+        data.extend(kv);
+        let mut index = Vec::new();
+        index.extend(app_id.to_le_bytes());
+        index.extend(0u32.to_le_bytes());
+        index.extend((data.len() as u32).to_le_bytes());
+        index.extend(68u32.to_le_bytes());
+        index.extend([0u8; 68]);
+        let mut table = Vec::new();
+        for s in strings {
+            table.extend(s.as_bytes());
+            table.push(0);
+        }
+        let mut buf = Vec::new();
+        for value in [
+            MAGIC_V42,
+            1,
+            shard_index,
+            256,
+            1,
+            index.len() as u32,
+            strings.len() as u32,
+            table.len() as u32,
+            data.len() as u32,
+            0,
+            0,
+        ] {
+            buf.extend(value.to_le_bytes());
+        }
+        buf.extend(index);
+        buf.extend(table);
+        buf.extend(data);
+        buf
+    }
+
+    #[test]
+    fn shard_index_matches_steam() {
+        assert_eq!(app_info_shard(2_028_850), 0x02);
+    }
+
+    #[test]
+    fn parses_launch_entry_from_shard() {
+        let buf = shard(1_245_620, 0, "game\\Binaries\\Game.exe");
+        let infos = parse_app_info_shard(&buf, &HashSet::from([1_245_620])).unwrap();
+        let info = &infos["1245620"];
+        assert_eq!(info.kind.as_deref(), Some("game"));
+        assert_eq!(info.launch.len(), 1);
+        assert_eq!(info.launch[0].executable, "game\\Binaries\\Game.exe");
+        assert!(
+            parse_app_info_shard(&buf, &HashSet::from([10]))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn rejects_truncated_shard() {
+        let mut buf = shard(10, 0, "hl.exe");
+        buf.truncate(buf.len() - 4);
+        assert!(parse_app_info_shard(&buf, &HashSet::from([10])).is_err());
+    }
+
+    #[test]
+    fn skips_entry_outside_shard_data() {
+        let mut buf = shard(10, 0, "hl.exe");
+        buf[SHARD_HEADER_SIZE + 4..SHARD_HEADER_SIZE + 8].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(
+            parse_app_info_shard(&buf, &HashSet::from([10]))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn reads_shards_from_steam_folder() {
+        let steam = std::env::temp_dir().join(format!("hydra-appinfo-{}", std::process::id()));
+        let folder = steam.join("appcache").join("appinfo");
+        std::fs::create_dir_all(&folder).unwrap();
+        let app_id = 1_245_620u32;
+        let index = app_info_shard(app_id);
+        std::fs::write(
+            folder.join(format!("appinfo_{index:02x}.vdf")),
+            shard(app_id, index as u32, "Game.exe"),
+        )
+        .unwrap();
+        let infos = read_steam_app_info(&steam, &HashSet::from(["1245620".to_string()])).unwrap();
+        let _ = std::fs::remove_dir_all(&steam);
+        assert_eq!(infos["1245620"].launch[0].executable, "Game.exe");
+    }
 }
