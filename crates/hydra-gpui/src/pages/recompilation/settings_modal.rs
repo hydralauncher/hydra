@@ -409,6 +409,9 @@ impl RecompilationPage {
     }
 
     fn save_settings(&mut self, cx: &mut Context<Self>) {
+        if self.removal_waits_for_update() {
+            return;
+        }
         let Some(modal) = self.settings.as_mut() else {
             return;
         };
@@ -650,6 +653,7 @@ impl RecompilationPage {
             window.request_animation_frame();
         }
         let running = self.running;
+        let removal_waits = self.removal_waits_for_update();
         let modal = self.settings.as_ref()?;
         let saving = modal.saving;
         let changed =
@@ -847,7 +851,7 @@ impl RecompilationPage {
                     .child(
                         button("recomp-settings-save", ButtonTheme::Primary)
                             .label(t("settings_save"))
-                            .disabled(!changed || running || saving)
+                            .disabled(!changed || running || saving || removal_waits)
                             .on_click(cx.listener(|page, _, _, cx| page.save_settings(cx))),
                     ),
             );

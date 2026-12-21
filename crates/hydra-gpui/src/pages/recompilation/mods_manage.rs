@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
 use gpui::{
@@ -73,6 +73,16 @@ impl ManageMods {
         self.original = local.mods;
         self.order = order;
         self.enabled = enabled;
+    }
+
+    pub(super) fn removal_busy(&self, busy: &HashSet<String>) -> bool {
+        self.removed.iter().any(|key| {
+            self.original
+                .iter()
+                .find(|m| &m.key == key)
+                .and_then(|m| m.catalog.as_ref())
+                .is_some_and(|catalog| busy.contains(catalog))
+        })
     }
 
     pub(super) fn changed(&self) -> bool {
@@ -153,6 +163,14 @@ impl RecompilationPage {
         crate::game::reveal(&dir);
     }
 
+    pub(super) fn removal_waits_for_update(&self) -> bool {
+        let busy: HashSet<String> = self.mods.progress.keys().cloned().collect();
+        self.settings
+            .as_ref()
+            .and_then(|s| s.mods.as_ref())
+            .is_some_and(|m| m.removal_busy(&busy))
+    }
+
     fn move_mod(&mut self, key: &str, up: bool, cx: &mut Context<Self>) {
         if let Some(m) = manage(self)
             && let Some(i) = m.order.iter().position(|k| k == key)
@@ -174,7 +192,15 @@ impl RecompilationPage {
     }
 
     fn remove_mod(&mut self, key: &str, cx: &mut Context<Self>) {
-        if let Some(m) = manage(self) {
+        let busy: HashSet<String> = self.mods.progress.keys().cloned().collect();
+        if let Some(m) = manage(self)
+            && !m
+                .original
+                .iter()
+                .find(|o| o.key == key)
+                .and_then(|o| o.catalog.as_ref())
+                .is_some_and(|catalog| busy.contains(catalog))
+        {
             m.order.retain(|k| k != key);
             m.removed.push(key.to_string());
         }
@@ -289,6 +315,10 @@ impl RecompilationPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let saving = self.settings.as_ref().is_some_and(|s| s.saving);
+        let updating = item
+            .catalog
+            .as_ref()
+            .is_some_and(|catalog| self.mods.progress.contains_key(catalog));
         let key = item.key.clone();
         let square = self.mods.square;
         let id = |part: &str| SharedString::from(format!("recomp-manage-{part}-{key}"));
@@ -414,7 +444,7 @@ impl RecompilationPage {
                     .h(px(32.))
                     .px_0()
                     .glyph("trash", 16.)
-                    .disabled(saving || self.running)
+                    .disabled(saving || self.running || updating)
                     .on_click(cx.listener(move |page, _, _, cx| page.remove_mod(&remove_key, cx))),
             )
             .when(toggles, |d| {
