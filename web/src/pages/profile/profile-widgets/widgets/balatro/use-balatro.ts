@@ -88,9 +88,7 @@ function useMatchesSaved(
       )
     : undefined;
   const saved = cached ?? seedWidget;
-  return Boolean(
-    saved && saved.type === type && sameSettings(saved.settings, settings)
-  );
+  return saved?.type === type && sameSettings(saved.settings, settings);
 }
 
 export function useBalatroSection(
