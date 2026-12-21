@@ -122,7 +122,7 @@ export function WidgetsPanel({
         <WidgetMini type={spec.id} />
         <span className="widget-tile__text">
           <b>
-            {t(`widget_${spec.id}_name`)}
+            <span>{t(`widget_${spec.id}_name`)}</span>
             {cloudOnly && <CloudTag label={t("widget_cloud_tag")} />}
             {statsLocked && !added && (
               <NoSaveTag label={t("widget_no_save_tag")} />
