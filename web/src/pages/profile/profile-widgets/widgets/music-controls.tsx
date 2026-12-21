@@ -9,6 +9,8 @@ import { setVolume, toggleMute, usePreviewVolume } from "./preview-volume";
 const clock = (seconds: number) =>
   `0:${String(Math.floor(seconds)).padStart(2, "0")}`;
 
+const PERCENT = 100;
+
 const keepFromFrame = (event: SyntheticEvent) => event.stopPropagation();
 
 export function MusicControls({ track }: Readonly<{ track: MusicTrack }>) {
@@ -77,13 +79,15 @@ export function MusicControls({ track }: Readonly<{ track: MusicTrack }>) {
         <input
           type="range"
           min={0}
-          max={100}
-          value={Math.round(shownLevel * 100)}
+          max={PERCENT}
+          value={Math.round(shownLevel * PERCENT)}
           aria-label={t("widget_music_volume")}
-          style={{ "--music-level": `${shownLevel * 100}%` } as CSSProperties}
+          style={
+            { "--music-level": `${shownLevel * PERCENT}%` } as CSSProperties
+          }
           onClick={keepFromFrame}
           onKeyDown={keepFromFrame}
-          onChange={(event) => setVolume(Number(event.target.value) / 100)}
+          onChange={(event) => setVolume(Number(event.target.value) / PERCENT)}
         />
       </div>
     </div>

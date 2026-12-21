@@ -74,6 +74,8 @@ function TrackRow({ track, isOn, onPick }: Readonly<TrackRowProps>) {
   );
 }
 
+const MAX_QUERY_LENGTH = 100;
+
 export function MusicSettings({
   settings,
   onChange,
@@ -134,7 +136,7 @@ export function MusicSettings({
           ref={inputRef}
           type="search"
           value={query}
-          maxLength={100}
+          maxLength={MAX_QUERY_LENGTH}
           placeholder={t("widget_music_search")}
           aria-label={t("widget_music_search")}
           onChange={(event) => setQuery(event.target.value)}
