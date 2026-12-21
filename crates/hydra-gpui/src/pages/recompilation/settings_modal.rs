@@ -295,14 +295,31 @@ impl RecompilationPage {
     }
 
     fn set_setting(&mut self, id: &str, value: String, cx: &mut Context<Self>) {
-        if let Some(modal) = self.settings.as_mut() {
+        if let Some(modal) = self.settings.as_mut().filter(|m| !m.saving) {
             modal.values.insert(id.to_string(), value);
         }
         cx.notify();
     }
 
-    fn slide_setting(&mut self, id: &str, x: f32, cx: &mut Context<Self>) {
+    fn set_saving(&mut self, saving: bool, cx: &mut Context<Self>) {
         let Some(modal) = self.settings.as_mut() else {
+            return;
+        };
+        modal.saving = saving;
+        if saving {
+            modal.slider_drag = None;
+        }
+        for select in modal.selects.values() {
+            select.update(cx, |s, cx| {
+                s.disabled = saving;
+                cx.notify();
+            });
+        }
+        cx.notify();
+    }
+
+    fn slide_setting(&mut self, id: &str, x: f32, cx: &mut Context<Self>) {
+        let Some(modal) = self.settings.as_mut().filter(|m| !m.saving) else {
             return;
         };
         let Some(bounds) = modal.slider_bounds.borrow().get(id).copied() else {
@@ -333,7 +350,7 @@ impl RecompilationPage {
     }
 
     fn toggle_setting(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(modal) = self.settings.as_mut() else {
+        let Some(modal) = self.settings.as_mut().filter(|m| !m.saving) else {
             return;
         };
         let next = if modal.values.get(id).map(String::as_str) == Some(settings::TOGGLE_ON) {
@@ -346,7 +363,7 @@ impl RecompilationPage {
     }
 
     fn reset_settings(&mut self, cx: &mut Context<Self>) {
-        let Some(modal) = self.settings.as_mut() else {
+        let Some(modal) = self.settings.as_mut().filter(|m| !m.saving) else {
             return;
         };
         for entry in &modal.entries {
@@ -383,9 +400,9 @@ impl RecompilationPage {
             self.close_settings(cx);
             return;
         }
-        modal.saving = true;
         let slug = modal.slug.clone();
         let install = modal.install.clone();
+        self.set_saving(true, cx);
         let generation = self.generation;
         let weak = cx.entity().downgrade();
         let worker_slug = slug.clone();
@@ -402,10 +419,13 @@ impl RecompilationPage {
                     if page.generation != generation {
                         return;
                     }
-                    let Some(modal) = page.settings.as_mut().filter(|m| m.slug == slug) else {
+                    if page.settings.as_ref().is_none_or(|m| m.slug != slug) {
+                        return;
+                    }
+                    page.set_saving(false, cx);
+                    let Some(modal) = page.settings.as_mut() else {
                         return;
                     };
-                    modal.saving = false;
                     if saved {
                         modal.original = modal.values.clone();
                         page.close_settings(cx);
@@ -535,7 +555,7 @@ impl RecompilationPage {
                     .flex_none()
                     .cursor_pointer()
                     .on_click(cx.listener(move |page, _, _, cx| page.toggle_setting(&id, cx)))
-                    .child(check_box(checked, false, group))
+                    .child(check_box(checked, modal.saving, group))
                     .into_any_element()
             }
         };
