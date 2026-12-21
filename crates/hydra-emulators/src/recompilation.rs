@@ -2665,15 +2665,6 @@ fn emulator_rom_folders(db: &Db, is_folder: bool, extensions: &[String]) -> Vec<
     folders
 }
 
-pub fn rom_download_folder(db: &Db, rom: &RomState) -> Option<PathBuf> {
-    if !rom.handles_rom {
-        return None;
-    }
-    emulator_rom_folders(db, rom.is_folder, &rom.extensions)
-        .into_iter()
-        .find(|folder| folder.is_dir())
-}
-
 fn rom_search_roots(db: &Db, kind: &RomMeta, downloads: &Path) -> Vec<PathBuf> {
     let configs = crate::config::get_all_emulator_configs(db);
     let mut roots = emulator_rom_folders(db, is_folder_rom(kind), &kind.extensions);

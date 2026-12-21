@@ -55,7 +55,7 @@ pub(super) struct RomSources {
     fingerprints: Vec<String>,
     /// The source filter is open.
     filter_open: bool,
-    /// The folder the ROM downloads to (the downloads folder, or a pick).
+    /// The folder the ROM downloads to (the game page's default, or a pick).
     download_path: String,
     /// The row being started.
     starting: Option<String>,
@@ -184,6 +184,7 @@ impl RecompilationPage {
     /// starts at the downloads folder.
     pub(super) fn fetch_rom_sources(&mut self, cx: &mut Context<Self>) {
         let object_id = self.object_id();
+        let platform = self.detail("/game/platform");
         if self.rom_sources.is_none() {
             self.rom_sources = Some(RomSources::new(cx));
         }
@@ -194,30 +195,17 @@ impl RecompilationPage {
         r.loaded = false;
         r.list.clear();
         r.starting = None;
-        let default_path = super::downloads_path().to_string_lossy().into_owned();
-        r.download_path = default_path.clone();
+        r.download_path = crate::game::download_directory(
+            &app::db(),
+            &Value::Object(crate::services::prefs::get()),
+            Some(&platform),
+        );
         let generation = r.generation;
-        let rom = self.rom.clone();
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
         let path = format!("/games/launchbox/{object_id}/download-sources");
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
-            if let Some(folder) = hydra_emulators::recompilation::rom_download_folder(&db, &rom) {
-                let folder = folder.to_string_lossy().into_owned();
-                let weak = weak.clone();
-                ui_thread::invoke(move |cx| {
-                    let _ = weak.update(cx, |page, cx| {
-                        if let Some(r) = page.rom_sources.as_mut()
-                            && r.generation == generation
-                            && r.download_path == default_path
-                        {
-                            r.download_path = folder;
-                            cx.notify();
-                        }
-                    });
-                });
-            }
             let sources = sorted_sources(&db);
             let mut query: Vec<(&str, String)> = vec![("take", "100".into()), ("skip", "0".into())];
             for source in &sources {
