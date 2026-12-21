@@ -1681,13 +1681,14 @@ pub fn install(
         if dependency_met(&dep, &installed(install)) {
             continue;
         }
-        install_one(client, spec, install, &dir, &dep, &|_, _| {})?;
+        install_one(client, slug, spec, install, &dir, &dep, &|_, _| {})?;
     }
-    install_one(client, spec, install, &dir, item, progress)
+    install_one(client, slug, spec, install, &dir, item, progress)
 }
 
 fn install_one(
     client: &Client,
+    slug: &str,
     spec: &Spec,
     install: &Path,
     dir: &Path,
@@ -1711,6 +1712,18 @@ fn install_one(
         .and_then(|_| check_sha256(&file, item.sha256.as_deref()));
     let _guard = lock_mods();
     let mut store = installed(install);
+    let disabled: Vec<String> = store
+        .get(&item.key)
+        .zip(list(slug, install))
+        .map(|(old, local)| {
+            local
+                .mods
+                .into_iter()
+                .filter(|m| !m.enabled && old.keys.contains(&m.key))
+                .map(|m| m.key)
+                .collect()
+        })
+        .unwrap_or_default();
     let result = downloaded.and_then(|_| {
         place(
             spec,
@@ -1733,6 +1746,18 @@ fn install_one(
         remove_path(&dir.join(format!("{key}{DISABLED}")))?;
     }
     enable_new(spec, install, dir, &keys)?;
+    let keep_disabled: BTreeMap<String, bool> = keys
+        .iter()
+        .filter(|k| disabled.contains(k))
+        .map(|k| (k.clone(), false))
+        .collect();
+    if !keep_disabled.is_empty() {
+        let changes = Changes {
+            enabled: keep_disabled,
+            ..Default::default()
+        };
+        apply_locked(slug, install, &changes)?;
+    }
     store.insert(
         item.key.clone(),
         Installed {
