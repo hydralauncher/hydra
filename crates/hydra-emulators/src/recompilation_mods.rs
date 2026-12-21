@@ -1694,11 +1694,17 @@ pub fn install(
                 .then(|| thunderstore_dependency(dependency))
                 .flatten()
         };
-        listed.or_else(fallback).map(Some).ok_or_else(|| {
-            fetched
-                .err()
-                .unwrap_or_else(|| format!("missing dependency {dependency}"))
-        })
+        if let Some(dep) = listed.or_else(fallback) {
+            return Ok(Some(dep));
+        }
+        match fetched {
+            Err(e) => Err(e),
+            Ok(_) if !thunderstore => {
+                log::warn!("recompilation mods: dependency {dependency} is not in the catalog");
+                Ok(None)
+            }
+            Ok(_) => Err(format!("missing dependency {dependency}")),
+        }
     };
     let needs = |dep: &CatalogMod, dependency: &str| {
         !dependency_met(dep, range_minimum(dependency), &installed(install))
