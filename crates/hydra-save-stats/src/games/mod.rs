@@ -154,6 +154,51 @@ pub mod silent_hill_2;
 #[cfg(feature = "the-blood-of-dawnwalker")]
 pub mod the_blood_of_dawnwalker;
 
+#[cfg(any(
+    feature = "persona-5-royal",
+    feature = "persona-3-reload",
+    feature = "metaphor-refantazio",
+    feature = "life-is-strange-remastered",
+    feature = "life-is-strange-2",
+    feature = "life-is-strange-before-the-storm-remastered"
+))]
+#[allow(dead_code)]
+pub mod shared;
+
+#[cfg(any(
+    feature = "persona-5-royal",
+    feature = "persona-3-reload",
+    feature = "metaphor-refantazio"
+))]
+#[allow(dead_code)]
+pub mod atlus;
+
+#[cfg(feature = "persona-5-royal")]
+pub mod persona_5_royal;
+
+#[cfg(feature = "persona-3-reload")]
+pub mod persona_3_reload;
+
+#[cfg(feature = "metaphor-refantazio")]
+pub mod metaphor_refantazio;
+
+#[cfg(any(
+    feature = "life-is-strange-remastered",
+    feature = "life-is-strange-2",
+    feature = "life-is-strange-before-the-storm-remastered"
+))]
+#[allow(dead_code)]
+pub mod life_is_strange;
+
+#[cfg(feature = "life-is-strange-remastered")]
+pub mod life_is_strange_remastered;
+
+#[cfg(feature = "life-is-strange-2")]
+pub mod life_is_strange_2;
+
+#[cfg(feature = "life-is-strange-before-the-storm-remastered")]
+pub mod life_is_strange_before_the_storm_remastered;
+
 pub const GAMES: &[Game] = &[
     #[cfg(feature = "clair-obscur-expedition-33")]
     clair_obscur_expedition_33::GAME,
@@ -257,4 +302,16 @@ pub const GAMES: &[Game] = &[
     silent_hill_2::GAME,
     #[cfg(feature = "the-blood-of-dawnwalker")]
     the_blood_of_dawnwalker::GAME,
+    #[cfg(feature = "persona-5-royal")]
+    persona_5_royal::GAME,
+    #[cfg(feature = "persona-3-reload")]
+    persona_3_reload::GAME,
+    #[cfg(feature = "metaphor-refantazio")]
+    metaphor_refantazio::GAME,
+    #[cfg(feature = "life-is-strange-remastered")]
+    life_is_strange_remastered::GAME,
+    #[cfg(feature = "life-is-strange-2")]
+    life_is_strange_2::GAME,
+    #[cfg(feature = "life-is-strange-before-the-storm-remastered")]
+    life_is_strange_before_the_storm_remastered::GAME,
 ];
