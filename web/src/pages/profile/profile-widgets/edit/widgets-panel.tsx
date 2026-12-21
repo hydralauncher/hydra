@@ -52,6 +52,7 @@ export function WidgetsPanel({
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
   const balatroSlots = useBalatroSlots();
+  const balatroKnown = balatroSlots !== null;
   const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -92,7 +93,7 @@ export function WidgetsPanel({
       tileTitle = t("widgets_tile_cloud_title", {
         name: t(`widget_${spec.id}_name`),
       });
-    } else if (statsLocked && !added) {
+    } else if (statsLocked && balatroKnown && !added) {
       tileTitle = t("widgets_tile_stats_title", {
         name: t(`widget_${spec.id}_name`),
       });
@@ -124,7 +125,7 @@ export function WidgetsPanel({
           <b>
             <span>{t(`widget_${spec.id}_name`)}</span>
             {cloudOnly && <CloudTag label={t("widget_cloud_tag")} />}
-            {statsLocked && !added && (
+            {statsLocked && balatroKnown && !added && (
               <NoSaveTag label={t("widget_no_save_tag")} />
             )}
           </b>

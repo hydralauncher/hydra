@@ -4,6 +4,7 @@ import type { WidgetSettings } from "../../layout/layout-document";
 import { useGameStatsSource } from "../../layout/game-stats";
 import {
   deepEqual,
+  loadOverview,
   onOverviewPatched,
   peekOverview,
   reloadOverview,
@@ -170,7 +171,12 @@ export interface BalatroSlotsInfo {
 
 export function useBalatroSlots(): BalatroSlotsInfo | null {
   const { userProfile, isMe } = useContext(userProfileContext);
-  const source = useGameStatsSource(isMe ? userProfile?.id : undefined);
+  const ownerId = isMe ? userProfile?.id : undefined;
+  const source = useGameStatsSource(ownerId);
+  const missing = Boolean(ownerId) && !source;
+  useEffect(() => {
+    if (missing && ownerId) loadOverview(ownerId).catch(() => undefined);
+  }, [missing, ownerId]);
   return useMemo(() => {
     if (!source) return null;
     const balatro = source.gameStats?.balatro;
@@ -185,6 +191,6 @@ export function useBalatroSlots(): BalatroSlotsInfo | null {
       const slots = readSlots(value);
       if (slots) return { slots, active: null };
     }
-    return null;
+    return { slots: [], active: null };
   }, [source]);
 }
