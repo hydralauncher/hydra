@@ -446,9 +446,12 @@ impl RecompilationPage {
                         return;
                     };
                     modal.saving = false;
+                    page.refresh_installed_mods(cx);
+                    let Some(modal) = page.settings.as_mut() else {
+                        return;
+                    };
                     if saved {
                         modal.original = modal.values.clone();
-                        page.refresh_installed_mods(cx);
                         page.close_settings(cx);
                     } else {
                         cx.notify();
