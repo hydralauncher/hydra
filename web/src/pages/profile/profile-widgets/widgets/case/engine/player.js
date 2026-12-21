@@ -16,6 +16,27 @@ const INTENT = 110; // ms the pointer must rest before a case opens
 const WHIRL = 13; // radians a second, the top speed while a case is swapped
 const PULL = 9.5; // the spring that takes a case to its angle
 const GIVE = 0.72; // under 1, so it swings past a little
+const OPENING = 850; // ms for the lid to open
+const CLOSING = 700; // ms for the lid to close
+const HOLD = 1300; // ms a turntable stays at a new resting angle
+const PEEK = 1500; // ms a case stays open to show what opening looks like
+const LONGEST_FRAME = 50; // ms, so a slow frame does not make a case jump
+const SPIN_UP = 420; // ms to ease into the speed of the turntable
+const PITCH_EASE = 200; // ms to ease the tilt
+const DRAG_EASE = 30; // ms behind the pointer
+const STILL = 0.004; // radians off the goal that no one can see
+const STILL_SPEED = 0.02; // radians a second
+const MAX_FLICK = 8; // radians a second, the most a drag can leave behind
+const DRAG_START = 4; // px before a press counts as a drag
+const DRAG_YAW = 0.012; // radians for each px
+const DRAG_PITCH = 0.006;
+const DRAG_LIMIT = { up: -0.6, down: 0.75 };
+const LEAN = { yaw: 0.4, pitch: 0.2 }; // how far a case leans to the pointer
+const KEY_TURN = 0.4; // radians for each arrow key press
+const FLICK_SPEED = 7; // times the turntable speed, when it is switched on
+const NUDGE_SPIN = -6;
+const NUDGE_TURN = 5;
+const DETAIL = { least: 2.2, most: 7, height: 165 }; // px for each mm of print
 const calmly = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const near = (from, to) => to + Math.round((from - to) / FULL) * FULL;
 
@@ -75,7 +96,7 @@ export class CasePlayer {
       v.was = v.scale;
     }
     // Switched on by hand: a flick that settles into the slow turn.
-    if (v.at && v.turntable && !turntable) v.speed = 7;
+    if (v.at && v.turntable && !turntable) v.speed = FLICK_SPEED;
     this.kick(v);
     return v;
   }
@@ -121,7 +142,10 @@ export class CasePlayer {
     const v = this.views.get(id),
       mine = (v.ticket = {});
     // Print only as fine as this view can show.
-    const detail = Math.min(7, Math.max(2.2, (v.height * this.ratio) / 165)),
+    const detail = Math.min(
+        DETAIL.most,
+        Math.max(DETAIL.least, (v.height * this.ratio) / DETAIL.height)
+      ),
       ready = { detail, ...game };
     await this.stage.prepare(ready);
     if (v.ticket !== mine) return;
@@ -160,7 +184,7 @@ export class CasePlayer {
   /** Holds a turntable at its resting angle for a moment. */
   present(id) {
     const v = this.views.get(id);
-    v.hold = 1300;
+    v.hold = HOLD;
     this.kick(v);
   }
 
@@ -173,15 +197,15 @@ export class CasePlayer {
     v.intent = setTimeout(() => {
       if (!v.inside) v.open = 0;
       this.kick(v);
-    }, 1500);
+    }, PEEK);
     this.kick(v);
   }
 
   /** A small push, as if a finger touched it. */
   nudge(id) {
     const v = this.views.get(id);
-    if (v.turntable) v.speed = -6;
-    else v.turnBy += 5;
+    if (v.turntable) v.speed = NUDGE_SPIN;
+    else v.turnBy += NUDGE_TURN;
     this.kick(v);
   }
 
@@ -202,7 +226,7 @@ export class CasePlayer {
     this.running = true;
     let last = performance.now();
     const step = (now) => {
-      const dt = Math.min(50, Math.max(1, now - last));
+      const dt = Math.min(LONGEST_FRAME, Math.max(1, now - last));
       last = now;
       let busy = false;
       for (const v of this.views.values()) if (this.#step(v, dt)) busy = true;
@@ -226,17 +250,17 @@ export class CasePlayer {
     if (calm) a.open = v.open;
     else if (!v.whirl)
       a.open = v.open
-        ? Math.min(1, a.open + dt / 850)
-        : Math.max(0, a.open - dt / 700);
-    v.speed += ((spins && a.open === 0 ? 1 : 0) - v.speed) * ease(420);
+        ? Math.min(1, a.open + dt / OPENING)
+        : Math.max(0, a.open - dt / CLOSING);
+    v.speed += ((spins && a.open === 0 ? 1 : 0) - v.speed) * ease(SPIN_UP);
     let done = a.open === v.open && !v.hold;
     if (v.whirl) {
       this.#whirl(v, t);
-      a.pitch += (v.rest.pitch - a.pitch) * ease(200);
+      a.pitch += (v.rest.pitch - a.pitch) * ease(PITCH_EASE);
       done = false;
     } else if (spins) {
       a.yaw += ((FULL * dt) / TURN) * v.speed;
-      a.pitch += (v.rest.pitch - a.pitch) * ease(200);
+      a.pitch += (v.rest.pitch - a.pitch) * ease(PITCH_EASE);
       v.turnBy = v.tipBy = 0;
     } else {
       const goal = v.turned || (v.open ? OPEN : v.rest),
@@ -247,14 +271,17 @@ export class CasePlayer {
       const holds = v.turntable && !calm && v.inside && !v.open && !v.turned;
       if (holds) v.turnBy = v.tipBy = 0;
       else if (calm || v.dragging) {
-        const by = [(yaw - a.yaw) * ease(30), (pitch - a.pitch) * ease(30)];
+        const by = [
+          (yaw - a.yaw) * ease(DRAG_EASE),
+          (pitch - a.pitch) * ease(DRAG_EASE),
+        ];
         a.yaw += by[0];
         a.pitch += by[1];
         // Kept, so the case swings on when it is let go.
         [v.turnBy, v.tipBy] = calm
           ? [0, 0]
-          : by.map((d) => Math.max(-8, Math.min(8, d / t)));
-        done &&= Math.abs(yaw - a.yaw) + Math.abs(pitch - a.pitch) < 0.004;
+          : by.map((d) => Math.max(-MAX_FLICK, Math.min(MAX_FLICK, d / t)));
+        done &&= Math.abs(yaw - a.yaw) + Math.abs(pitch - a.pitch) < STILL;
       } else {
         v.turnBy +=
           ((yaw - a.yaw) * PULL * PULL - v.turnBy * 2 * GIVE * PULL) * t;
@@ -263,8 +290,8 @@ export class CasePlayer {
         a.yaw += v.turnBy * t;
         a.pitch += v.tipBy * t;
         done &&=
-          Math.abs(yaw - a.yaw) + Math.abs(pitch - a.pitch) < 0.004 &&
-          Math.abs(v.turnBy) + Math.abs(v.tipBy) < 0.02;
+          Math.abs(yaw - a.yaw) + Math.abs(pitch - a.pitch) < STILL &&
+          Math.abs(v.turnBy) + Math.abs(v.tipBy) < STILL_SPEED;
       }
     }
     if (!this.stage.use(v.game)) {
@@ -386,7 +413,7 @@ export class CasePlayer {
         if (v.from) {
           const dx = (e.clientX - v.from.x) * v.from.scale,
             dy = (e.clientY - v.from.y) * v.from.scale;
-          if (!v.moved && Math.hypot(dx, dy) > 4) {
+          if (!v.moved && Math.hypot(dx, dy) > DRAG_START) {
             // Turning a case shuts it, so its back and spine can be seen.
             v.moved = v.dragging = true;
             clearTimeout(v.intent);
@@ -395,8 +422,11 @@ export class CasePlayer {
           }
           if (v.moved) {
             v.turned = {
-              yaw: v.from.yaw + dx * 0.012,
-              pitch: Math.max(-0.6, Math.min(0.75, v.from.pitch + dy * 0.006)),
+              yaw: v.from.yaw + dx * DRAG_YAW,
+              pitch: Math.max(
+                DRAG_LIMIT.up,
+                Math.min(DRAG_LIMIT.down, v.from.pitch + dy * DRAG_PITCH)
+              ),
             };
             this.kick(v);
           }
@@ -408,8 +438,8 @@ export class CasePlayer {
         ) {
           const r = e.currentTarget.getBoundingClientRect();
           v.lean = {
-            yaw: ((e.clientX - r.left) / r.width - 0.5) * 0.4,
-            pitch: ((e.clientY - r.top) / r.height - 0.5) * 0.2,
+            yaw: ((e.clientX - r.left) / r.width - 0.5) * LEAN.yaw,
+            pitch: ((e.clientY - r.top) / r.height - 0.5) * LEAN.pitch,
           };
           this.kick(v);
         }
@@ -428,7 +458,7 @@ export class CasePlayer {
       },
       key: (e) => {
         const v = get(),
-          by = { ArrowLeft: -0.4, ArrowRight: 0.4 }[e.key];
+          by = { ArrowLeft: -KEY_TURN, ArrowRight: KEY_TURN }[e.key];
         if (!by || !v.at || !v.drag) return;
         e.preventDefault();
         if (v.hover) v.open = 0;
