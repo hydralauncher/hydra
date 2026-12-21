@@ -1,7 +1,7 @@
 {
   "name": "hydra-torrent-bridge",
   "version-string": "0.1.0",
-  "builtin-baseline": "a1cae005c39be7b18ba319fced856b68d7276271",
+  "builtin-baseline": "0b63cec55daf4655e4881399c48bb644ee6c39ff",
   "dependencies": [
     {
       "name": "libtorrent",
@@ -9,5 +9,5 @@
       "features": ["deprfun", "webtorrent"]
     }
   ],
-  "overrides": [{ "name": "libtorrent", "version": "2.1.1" }]
+  "overrides": [{ "name": "libtorrent", "version": "2.1.3" }]
 }

@@ -13,7 +13,7 @@ use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PVCHF_DEFAULT, PropVariantChangeType,
 };
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READWRITE,
+    CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM, STGM_READ, STGM_READWRITE,
 };
 use windows::Win32::System::Variant::VT_LPWSTR;
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
@@ -62,12 +62,23 @@ pub(crate) fn initialize(cx: &App) {
     }
 }
 
+fn load_shortcut(path: &HSTRING, mode: STGM) -> windows::core::Result<IShellLinkW> {
+    unsafe {
+        let shortcut: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        shortcut.cast::<IPersistFile>()?.Load(path, mode)?;
+        Ok(shortcut)
+    }
+}
+
+/// Gives the pinned shortcut to `exe` Hydra's AppUserModel ID. Every pin is
+/// read with `STGM_READ`; only Hydra's own pin, when it lacks the ID, is
+/// opened again to write it. With every pin opened read-write, Kaspersky's
+/// rollback listed the Chrome and Explorer pins as changed by Hydra
+/// (LBX-1723).
 fn update_pin(path: &Path, exe: &[u16]) -> windows::core::Result<()> {
     let path = HSTRING::from(path.as_os_str());
     unsafe {
-        let shortcut: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-        let file: IPersistFile = shortcut.cast()?;
-        file.Load(&path, STGM_READWRITE)?;
+        let shortcut = load_shortcut(&path, STGM_READ)?;
 
         let mut arguments = [0u16; 2];
         shortcut.GetArguments(&mut arguments)?;
@@ -83,16 +94,18 @@ fn update_pin(path: &Path, exe: &[u16]) -> windows::core::Result<()> {
         }
 
         let store: IPropertyStore = shortcut.cast()?;
-        if store.GetValue(&PKEY_AppUserModel_ID)?.is_empty() {
-            write_string(&store, &PKEY_AppUserModel_ID, APP_ID)?;
-            file.Save(&path, true)?;
-            SHChangeNotify(
-                SHCNE_UPDATEITEM,
-                SHCNF_PATHW,
-                Some(path.as_ptr().cast()),
-                None,
-            );
+        if !store.GetValue(&PKEY_AppUserModel_ID)?.is_empty() {
+            return Ok(());
         }
+        let shortcut = load_shortcut(&path, STGM_READWRITE)?;
+        write_string(&shortcut.cast()?, &PKEY_AppUserModel_ID, APP_ID)?;
+        shortcut.cast::<IPersistFile>()?.Save(&path, true)?;
+        SHChangeNotify(
+            SHCNE_UPDATEITEM,
+            SHCNF_PATHW,
+            Some(path.as_ptr().cast()),
+            None,
+        );
     }
     Ok(())
 }
@@ -188,5 +201,63 @@ unsafe extern "system" fn cleanup_window(
             let _ = RemoveWindowSubclass(hwnd, Some(cleanup_window), subclass);
         }
         DefSubclassProc(hwnd, message, wparam, lparam)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+
+    fn shortcut(path: &Path, target: &Path) {
+        unsafe {
+            let shortcut: IShellLinkW =
+                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            shortcut
+                .SetPath(&HSTRING::from(target.as_os_str()))
+                .unwrap();
+            let file: IPersistFile = shortcut.cast().unwrap();
+            file.Save(&HSTRING::from(path.as_os_str()), true).unwrap();
+        }
+    }
+
+    fn app_id(path: &Path) -> String {
+        let shortcut = load_shortcut(&HSTRING::from(path.as_os_str()), STGM_READ).unwrap();
+        let store: IPropertyStore = shortcut.cast().unwrap();
+        unsafe { store.GetValue(&PKEY_AppUserModel_ID).unwrap().to_string() }
+    }
+
+    #[test]
+    fn only_the_pin_to_the_exe_is_written() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+        let dir = std::env::temp_dir().join(format!("hydra-pins-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let other = Path::new(r"C:\Windows\explorer.exe");
+        let (own, foreign) = (dir.join("Hydra.lnk"), dir.join("Explorer.lnk"));
+        shortcut(&own, &exe);
+        shortcut(&foreign, other);
+        let foreign_before = std::fs::read(&foreign).unwrap();
+        let target: Vec<u16> = exe.as_os_str().encode_wide().collect();
+
+        update_pin(&own, &target).unwrap();
+        {
+            // Another app's pin, held open with read sharing only: opening it
+            // for writing fails, so `update_pin` succeeds only if it reads.
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_SHARE_READ: u32 = 1;
+            let _held = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(&foreign)
+                .unwrap();
+            update_pin(&foreign, &target).unwrap();
+        }
+
+        assert_eq!(app_id(&own), APP_ID);
+        assert_eq!(std::fs::read(&foreign).unwrap(), foreign_before);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

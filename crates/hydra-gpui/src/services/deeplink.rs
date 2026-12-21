@@ -238,6 +238,31 @@ pub(crate) fn installed() -> bool {
     !cfg!(debug_assertions) && !text.contains(&format!("{sep}target{sep}"))
 }
 
+#[cfg(windows)]
+fn open_command(exe: &std::path::Path) -> String {
+    format!("\"{}\" \"%1\"", exe.to_string_lossy())
+}
+
+#[cfg(windows)]
+pub(crate) fn registered_to_this_exe() -> bool {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(format!(
+            "Software\\Classes\\{PROTOCOL}\\shell\\open\\command"
+        ))
+        .and_then(|key| key.get_value::<String, _>(""))
+        .is_ok_and(|command| command.eq_ignore_ascii_case(&open_command(&exe)))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn registered_to_this_exe() -> bool {
+    false
+}
+
 /// Registers the `hydralauncher://` handler. Only installed builds register:
 /// a dev build would take the links away from the installed app.
 pub fn register_protocol() {
@@ -251,14 +276,13 @@ pub fn register_protocol() {
         let Ok(exe) = std::env::current_exe() else {
             return;
         };
-        let exe_text = exe.to_string_lossy().to_string();
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let result = (|| -> std::io::Result<()> {
             let (key, _) = hkcu.create_subkey(format!("Software\\Classes\\{PROTOCOL}"))?;
             key.set_value("", &format!("URL:{PROTOCOL}"))?;
             key.set_value("URL Protocol", &"")?;
             let (command, _) = key.create_subkey("shell\\open\\command")?;
-            command.set_value("", &format!("\"{exe_text}\" \"%1\""))?;
+            command.set_value("", &open_command(&exe))?;
             Ok(())
         })();
         if let Err(error) = result {

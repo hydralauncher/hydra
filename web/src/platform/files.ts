@@ -33,6 +33,41 @@ export const releasePickedFile = (path: string) => {
   URL.revokeObjectURL(path);
 };
 
+export const pickImageFromUrl = async (url: string) => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("image-not-found");
+  const blob = await response.blob();
+  const extension = blob.type.split("/")[1] ?? "png";
+  return register(
+    new File([blob], `artwork.${extension}`, { type: blob.type })
+  );
+};
+
+export const pickRasterizedImage = async (url: string, size: number) => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("image-not-found");
+  const source = URL.createObjectURL(await response.blob());
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas-unavailable");
+    context.imageSmoothingEnabled = false;
+    context.drawImage(image, 0, 0, size, size);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/png")
+    );
+    if (!blob) throw new Error("image-process-failure");
+    return register(new File([blob], "pixel.png", { type: "image/png" }));
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+};
+
 /** Opens the browser file picker. Folders cannot be picked. */
 export const showOpenDialog = (
   options: OpenDialogOptions = {}

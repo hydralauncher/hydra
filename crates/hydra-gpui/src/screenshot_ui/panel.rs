@@ -589,6 +589,7 @@ fn copy_image(s: &Screenshot, cx: &mut App) {
                 hydra_media::images::fetch(http, &source)
             })
             .filter(|b| b.len() <= 32 * 1024 * 1024);
+        let dib = bytes.as_deref().and_then(crate::clipboard_image::prepare);
         crate::ui_thread::invoke(move |cx| {
             with_actions(
                 |a| {
@@ -606,8 +607,11 @@ fn copy_image(s: &Screenshot, cx: &mut App) {
             match (bytes, format) {
                 (Some(bytes), Some(format)) => {
                     let image = gpui::Image::from_bytes(format, bytes);
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
-                    toast::success(t("image_copied"), cx);
+                    if crate::clipboard_image::write(&image, dib, cx) {
+                        toast::success(t("image_copied"), cx);
+                    } else {
+                        toast::error(t("copy_image_failed"), cx);
+                    }
                 }
                 _ => {
                     log::error!(target: "renderer", "Failed to copy the screenshot image");

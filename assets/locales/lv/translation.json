@@ -662,6 +662,8 @@
     "loading": "Ielādēšana…"
   },
   "downloads": {
+    "eta_very_long": "pēc ļoti ilga laika",
+    "waiting_for_seeds": "Gaida sēdētājus…",
     "resume": "Atsākt",
     "pause": "Apturēt",
     "eta": "Beigsies {{eta}}",

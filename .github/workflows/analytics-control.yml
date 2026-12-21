@@ -57,10 +57,10 @@ permissions: {}
 jobs:
   control:
     name: Change the settings (${{ inputs.app }})
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Waits for a reviewer's approval, like a release: the settings change who
-    # is tracked in every install.
+    # Main only, like a release: the settings change who is tracked in every
+    # install.
     environment: release
     env:
       APP: ${{ inputs.app }}

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use hydra_core::api::{HydraApi, Options};
@@ -19,6 +19,7 @@ const CATALOG_TTL: Duration = Duration::from_secs(600);
 const CATALOG_CACHE_LIMIT: usize = 128;
 const KEYS_PAGE: usize = 100;
 const KEYS_MAX_LENGTH: usize = 4096;
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 30);
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -363,6 +364,12 @@ pub struct Installed {
     pub keys: Vec<String>,
 }
 
+static MODS_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_mods() -> MutexGuard<'static, ()> {
+    MODS_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn store_path(install: &Path) -> PathBuf {
     install.join(STORE_FILE)
 }
@@ -507,6 +514,11 @@ fn remove_path(path: &Path) -> Result<(), String> {
 }
 
 pub fn apply(slug: &str, install: &Path, changes: &Changes) -> Result<(), String> {
+    let _guard = lock_mods();
+    apply_locked(slug, install, changes)
+}
+
+fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), String> {
     let spec = spec(slug).ok_or("no mods")?;
     let local = list(slug, install).ok_or("no mods")?;
     let state_path = spec.state.as_ref().and_then(|s| resolve(s, install));
@@ -1123,7 +1135,7 @@ fn download(
 ) -> Result<(), String> {
     let mut response = client
         .get(url)
-        .timeout(Duration::from_secs(60 * 30))
+        .timeout(DOWNLOAD_TIMEOUT)
         .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
@@ -1189,12 +1201,29 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+fn claim(name: &str, taken: &BTreeSet<String>) -> Result<(), String> {
+    if taken.contains(name) {
+        Err(format!("{name} belongs to another installed mod"))
+    } else {
+        Ok(())
+    }
+}
+
+fn taken_keys(store: &BTreeMap<String, Installed>, key: &str) -> BTreeSet<String> {
+    store
+        .iter()
+        .filter(|(k, _)| k.as_str() != key)
+        .flat_map(|(_, v)| v.keys.iter().cloned())
+        .collect()
+}
+
 fn place(
     spec: &Spec,
     file: &Path,
     work: &Path,
     dir: &Path,
     fallback: &str,
+    taken: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let file_name = file
@@ -1202,6 +1231,7 @@ fn place(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if spec.files.iter().any(|e| *e == extension(&file_name)) && extension(&file_name) != "zip" {
+        claim(&file_name, taken)?;
         fs::copy(file, dir.join(&file_name)).map_err(|e| e.to_string())?;
         return Ok(vec![file_name]);
     }
@@ -1227,6 +1257,7 @@ fn place(
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            claim(&name, taken)?;
             fs::copy(path, dir.join(&name)).map_err(|e| e.to_string())?;
             keys.push(name);
         }
@@ -1253,6 +1284,7 @@ fn place(
                 } else {
                     name
                 };
+                claim(&name, taken)?;
                 remove_path(&dir.join(&name))?;
                 copy_tree(root, &dir.join(&name))?;
                 keys.push(name);
@@ -1261,6 +1293,7 @@ fn place(
         }
         if out.join(manifest).is_file() {
             let name = safe_name(fallback);
+            claim(&name, taken)?;
             remove_path(&dir.join(&name))?;
             copy_tree(&out, &dir.join(&name))?;
             return Ok(vec![name]);
@@ -1283,6 +1316,7 @@ fn place(
         ),
         _ => (out.clone(), safe_name(fallback)),
     };
+    claim(&name, taken)?;
     remove_path(&dir.join(&name))?;
     copy_tree(&source, &dir.join(&name))?;
     Ok(vec![name])
@@ -1403,6 +1437,39 @@ fn dependency_key(item: &CatalogMod, dependency: &str) -> String {
     }
 }
 
+fn version_key(version: &str) -> Vec<u64> {
+    version
+        .split(['-', '+'])
+        .next()
+        .unwrap_or_default()
+        .split('.')
+        .map(|p| p.parse().unwrap_or(0))
+        .collect()
+}
+
+fn at_least(have: &str, need: &str) -> bool {
+    let (mut have, mut need) = (version_key(have), version_key(need));
+    let len = have.len().max(need.len());
+    have.resize(len, 0);
+    need.resize(len, 0);
+    have >= need
+}
+
+fn dependency_met(dep: &CatalogMod, store: &BTreeMap<String, Installed>) -> bool {
+    let Some(entry) = store.get(&dep.key) else {
+        return false;
+    };
+    match (
+        dep.source.as_str(),
+        entry.version.as_deref(),
+        dep.version.as_deref(),
+    ) {
+        ("thunderstore", Some(have), Some(need)) => at_least(have, need),
+        ("thunderstore", None, Some(_)) => false,
+        _ => true,
+    }
+}
+
 fn thunderstore_dependency(full: &str) -> Option<CatalogMod> {
     let (package, version) = full.rsplit_once('-')?;
     let (owner, name) = package.split_once('-')?;
@@ -1462,21 +1529,16 @@ pub fn install(
 ) -> Result<(), String> {
     let spec = spec(&port.slug).ok_or("no mods")?;
     let dir = resolve(&spec.dir, install).ok_or("no mods folder")?;
-    let mut store = installed(install);
     let dependencies: Vec<(String, &String)> = item
         .dependencies
         .iter()
         .filter(|d| !d.starts_with("BepInEx"))
         .map(|d| (dependency_key(item, d), d))
-        .filter(|(key, _)| !store.contains_key(key))
         .collect();
     if !dependencies.is_empty() {
         let keys: Vec<String> = dependencies.iter().map(|(key, _)| key.clone()).collect();
         let list = catalog_mods(api, port, &keys).unwrap_or_default();
         for (key, dependency) in dependencies {
-            if store.contains_key(&key) {
-                continue;
-            }
             let pinned = (item.source == "thunderstore")
                 .then(|| dependency.rsplit_once('-').map(|(_, v)| v))
                 .flatten();
@@ -1493,21 +1555,24 @@ pub fn install(
             let Some(dep) = listed.or_else(fallback) else {
                 continue;
             };
+            if dependency_met(&dep, &installed(install)) {
+                continue;
+            }
             let dep = with_download(api, port, &dep)?;
-            install_one(client, spec, install, &dir, &dep, &mut store, &|_, _| {})?;
+            install_one(client, &port.slug, spec, install, &dir, &dep, &|_, _| {})?;
         }
     }
     let item = with_download(api, port, item)?;
-    install_one(client, spec, install, &dir, &item, &mut store, progress)
+    install_one(client, &port.slug, spec, install, &dir, &item, progress)
 }
 
 fn install_one(
     client: &Client,
+    slug: &str,
     spec: &Spec,
     install: &Path,
     dir: &Path,
     item: &CatalogMod,
-    store: &mut BTreeMap<String, Installed>,
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<(), String> {
     let url = item.download_url.clone().ok_or("no download")?;
@@ -1518,17 +1583,32 @@ fn install_one(
     fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let name = safe_name(&file_name.unwrap_or_else(|| format!("{}.zip", item.name)));
     let file = work.join(&name);
-    let result = download(client, &url, &file, progress)
-        .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
-        .and_then(|_| {
-            place(
-                spec,
-                &file,
-                &work,
-                dir,
-                item.folder.as_deref().unwrap_or(&item.name),
-            )
-        });
+    let downloaded = download(client, &url, &file, progress)
+        .and_then(|_| check_sha256(&file, item.sha256.as_deref()));
+    let _guard = lock_mods();
+    let mut store = installed(install);
+    let disabled: Vec<String> = store
+        .get(&item.key)
+        .zip(list(slug, install))
+        .map(|(old, local)| {
+            local
+                .mods
+                .into_iter()
+                .filter(|m| !m.enabled && old.keys.contains(&m.key))
+                .map(|m| m.key)
+                .collect()
+        })
+        .unwrap_or_default();
+    let result = downloaded.and_then(|_| {
+        place(
+            spec,
+            &file,
+            &work,
+            dir,
+            item.folder.as_deref().unwrap_or(&item.name),
+            &taken_keys(&store, &item.key),
+        )
+    });
     let _ = fs::remove_dir_all(&work);
     let keys = result?;
     if let Some(old) = store.get(&item.key) {
@@ -1541,6 +1621,18 @@ fn install_one(
         remove_path(&dir.join(format!("{key}{DISABLED}")))?;
     }
     enable_new(spec, install, dir, &keys)?;
+    let keep_disabled: BTreeMap<String, bool> = keys
+        .iter()
+        .filter(|k| disabled.contains(k))
+        .map(|k| (k.clone(), false))
+        .collect();
+    if !keep_disabled.is_empty() {
+        let changes = Changes {
+            enabled: keep_disabled,
+            ..Default::default()
+        };
+        apply_locked(slug, install, &changes)?;
+    }
     store.insert(
         item.key.clone(),
         Installed {
@@ -1549,10 +1641,11 @@ fn install_one(
             keys,
         },
     );
-    save_installed(install, store)
+    save_installed(install, &store)
 }
 
 pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
+    let _guard = lock_mods();
     let Some(entry) = installed(install).get(key).cloned() else {
         return Ok(());
     };
@@ -1560,8 +1653,78 @@ pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
         removed: entry.keys.clone(),
         ..Default::default()
     };
-    apply(slug, install, &changes)?;
+    apply_locked(slug, install, &changes)?;
     let mut store = installed(install);
     store.remove(key);
     save_installed(install, &store)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(keys: &[&str]) -> Installed {
+        Installed {
+            version: None,
+            name: String::new(),
+            keys: keys.iter().map(|k| k.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn dependency_needs_the_required_version() {
+        let mut store = BTreeMap::new();
+        let mut old = entry(&["lib"]);
+        old.version = Some("1.2.0".into());
+        store.insert("thunderstore:Owner-Lib".to_string(), old);
+        let dep = |version: &str| CatalogMod {
+            key: "thunderstore:Owner-Lib".into(),
+            source: "thunderstore".into(),
+            version: Some(version.into()),
+            ..Default::default()
+        };
+        assert!(dependency_met(&dep("1.2.0"), &store));
+        assert!(dependency_met(&dep("1.1.9"), &store));
+        assert!(dependency_met(&dep("1.2"), &store));
+        assert!(!dependency_met(&dep("1.10.0"), &store));
+        assert!(!dependency_met(&dep("2.0.0"), &store));
+        let missing = CatalogMod {
+            key: "thunderstore:Owner-Other".into(),
+            ..dep("1.0.0")
+        };
+        assert!(!dependency_met(&missing, &store));
+    }
+
+    #[test]
+    fn taken_keys_skip_the_mod_being_installed() {
+        let mut store = BTreeMap::new();
+        store.insert("a".to_string(), entry(&["one", "two"]));
+        store.insert("b".to_string(), entry(&["three"]));
+        let taken = taken_keys(&store, "a");
+        assert!(taken.contains("three"));
+        assert!(!taken.contains("one"));
+        assert!(claim("one", &taken).is_ok());
+        assert!(claim("three", &taken).is_err());
+    }
+
+    #[test]
+    fn place_refuses_a_file_owned_by_another_mod() {
+        let spec: Spec = serde_json::from_value(json!({
+            "dir": "mods",
+            "kind": "manual",
+            "files": ["dll"],
+        }))
+        .unwrap();
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("mods");
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("same.dll");
+        fs::write(&file, b"new").unwrap();
+        let taken: BTreeSet<String> = ["same.dll".to_string()].into();
+        assert!(place(&spec, &file, &root, &dir, "same", &taken).is_err());
+        assert!(!dir.join("same.dll").exists());
+        let kept = place(&spec, &file, &root, &dir, "same", &BTreeSet::new()).unwrap();
+        assert_eq!(kept, vec!["same.dll".to_string()]);
+        let _ = fs::remove_dir_all(&root);
+    }
 }

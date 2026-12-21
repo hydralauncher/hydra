@@ -32,6 +32,7 @@ const PAGE: usize = 30;
 const UNKNOWN: u32 = u32::MAX;
 const RETRY_GAP: f32 = 16.;
 const SEARCH_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
+const MODAL_OPEN_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 
 pub(super) fn mt(key: &str) -> SharedString {
     tr(&format!("recompilation_mods.{key}"))
@@ -324,7 +325,11 @@ impl RecompilationPage {
     }
 
     pub(super) fn reset_mods(&mut self) {
-        self.mods = ModsTab::default();
+        let progress = std::mem::take(&mut self.mods.progress);
+        self.mods = ModsTab {
+            progress,
+            ..Default::default()
+        };
     }
 
     pub(super) fn ensure_mods(&mut self, cx: &mut Context<Self>) {
@@ -678,7 +683,7 @@ impl RecompilationPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "recompilation-mod-open",
-            || std::thread::sleep(std::time::Duration::from_millis(400)),
+            || std::thread::sleep(MODAL_OPEN_DELAY),
             move |_, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.mods.opening.as_deref() == Some(key.as_str()) {
@@ -740,6 +745,7 @@ impl RecompilationPage {
         }
         let progress = Arc::new(AtomicU32::new(UNKNOWN));
         self.mods.progress.insert(key.clone(), progress.clone());
+        let job = progress.clone();
         let name = item.name.clone();
         let weak = cx.entity().downgrade();
         let api = crate::app::api();
@@ -773,7 +779,14 @@ impl RecompilationPage {
                     }
                 }
                 let _ = weak.update(cx, |page, cx| {
-                    page.mods.progress.remove(&key);
+                    if page
+                        .mods
+                        .progress
+                        .get(&key)
+                        .is_some_and(|current| Arc::ptr_eq(current, &job))
+                    {
+                        page.mods.progress.remove(&key);
+                    }
                     page.refresh_installed_mods(cx);
                     cx.notify();
                 });
@@ -790,9 +803,8 @@ impl RecompilationPage {
         let name = self.find_mod(&key).map(|m| m.name).unwrap_or_default();
         let weak = cx.entity().downgrade();
         let worker_key = key.clone();
-        self.mods
-            .progress
-            .insert(key.clone(), Arc::new(AtomicU32::new(UNKNOWN)));
+        let job = Arc::new(AtomicU32::new(UNKNOWN));
+        self.mods.progress.insert(key.clone(), job.clone());
         ui_thread::spawn(
             "recompilation-mod-uninstall",
             move || mods::uninstall(&slug, &install, &worker_key),
@@ -805,7 +817,14 @@ impl RecompilationPage {
                     Err(_) => toast::error(mt("uninstall_failed"), cx),
                 }
                 let _ = weak.update(cx, |page, cx| {
-                    page.mods.progress.remove(&key);
+                    if page
+                        .mods
+                        .progress
+                        .get(&key)
+                        .is_some_and(|current| Arc::ptr_eq(current, &job))
+                    {
+                        page.mods.progress.remove(&key);
+                    }
                     page.refresh_installed_mods(cx);
                     cx.notify();
                 });

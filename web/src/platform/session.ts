@@ -64,8 +64,9 @@ bindSession({
   },
 });
 
-/** Reads `/profile/me` with the session cookie; null when signed out. */
-export const fetchMe = async (): Promise<UserDetails | null> => {
+let pendingMe: Promise<UserDetails | null> | null = null;
+
+const requestMe = async (): Promise<UserDetails | null> => {
   try {
     const { data } = await http.get<UserDetails>("/profile/me");
     await persistUser(data);
@@ -80,6 +81,17 @@ export const fetchMe = async (): Promise<UserDetails | null> => {
     }
     throw error;
   }
+};
+
+/** Reads `/profile/me` with the session cookie; null when signed out. */
+export const fetchMe = (): Promise<UserDetails | null> => {
+  if (!pendingMe) {
+    const request = requestMe().finally(() => {
+      if (pendingMe === request) pendingMe = null;
+    });
+    pendingMe = request;
+  }
+  return pendingMe;
 };
 
 /** Restores the cached user right away, then confirms it with the API. */
