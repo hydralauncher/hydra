@@ -14,6 +14,9 @@ use crate::recompilation::{PortPath, base_directory, resolve_path};
 const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
 const MANIFEST_MAX_BYTES: u64 = 1024 * 1024;
+const DOWNLOAD_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const EXTRACT_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const EXTRACT_MAX_ENTRIES: usize = 20_000;
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 30);
@@ -1422,6 +1425,9 @@ fn download(
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
     let total = response.content_length();
+    if total.is_some_and(|t| t > DOWNLOAD_MAX_BYTES) {
+        return Err("the download is too large".into());
+    }
     let mut file = fs::File::create(to).map_err(|e| e.to_string())?;
     let mut buffer = vec![0u8; 64 * 1024];
     let mut done = 0u64;
@@ -1432,6 +1438,9 @@ fn download(
         }
         file.write_all(&buffer[..read]).map_err(|e| e.to_string())?;
         done += read as u64;
+        if done > DOWNLOAD_MAX_BYTES {
+            return Err("the download is too large".into());
+        }
         progress(done, total);
     }
     Ok(())
@@ -1539,6 +1548,10 @@ fn plan(spec: &Spec, file: &Path, work: &Path, fallback: &str) -> Result<Vec<Pla
         }]);
     }
     let out = work.join("out");
+    let (entries, size) = hydra_archive::seven_zip::list_stats(file)?;
+    if entries > EXTRACT_MAX_ENTRIES || size > EXTRACT_MAX_BYTES {
+        return Err("the archive is too large to unpack".into());
+    }
     hydra_archive::seven_zip::extract(file, &out, &[], &|_| {})?;
     let mut all = Vec::new();
     walk(&out, &mut all);
