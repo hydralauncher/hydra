@@ -862,6 +862,14 @@ fn write_file(
             })
             .map_err(std::io::Error::other)?
     };
+    let updated = if existing
+        .as_deref()
+        .is_some_and(|text| text.starts_with('\u{feff}'))
+    {
+        format!("\u{feff}{updated}")
+    } else {
+        updated
+    };
     if existing.as_deref() == Some(updated.as_str()) {
         return Ok(());
     }
