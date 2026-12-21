@@ -1,0 +1,20 @@
+@use "../../../../scss/globals.scss";
+
+.balatro-settings__warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(254, 95, 85, 0.35);
+  background: rgba(254, 95, 85, 0.08);
+  color: #ffb3ad;
+  font-size: globals.$hint-font-size;
+  line-height: 18px;
+
+  svg {
+    flex: none;
+    margin-top: 2px;
+  }
+}

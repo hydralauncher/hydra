@@ -8,6 +8,7 @@ import { Feature, isFeatureCached } from "@renderer/hooks/use-feature";
 import type { UserGame } from "@types";
 import { PROFILE_CHANGED_EVENT } from "../widgets/use-profile-generation";
 import { isLayoutRules, type LayoutRules } from "./layout-rules";
+import { rememberGameStats } from "./game-stats";
 
 export interface WireWidget {
   id: string;
@@ -34,6 +35,7 @@ export interface OverviewResponse {
   rules: LayoutRules;
   games: Record<string, UserGame>;
   widgets: Record<string, OverviewSection>;
+  gameStats: Record<string, unknown> | null;
   errors: string[];
 }
 
@@ -45,6 +47,7 @@ interface RawOverview {
   rules?: unknown;
   games?: Record<string, UserGame>;
   widgets?: Record<string, OverviewSection>;
+  gameStats?: Record<string, unknown> | null;
   errors?: string[];
 }
 
@@ -77,6 +80,7 @@ const normalize = (raw: RawOverview): OverviewResponse => {
     rules: raw.rules,
     games: raw.games ?? {},
     widgets: raw.widgets ?? {},
+    gameStats: raw.gameStats ?? null,
     errors: raw.errors ?? [],
   };
 };
@@ -142,6 +146,7 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
       cache.delete(key);
       cache.set(key, { at: Date.now(), data, promise: null });
       trim();
+      rememberGameStats(userId, data);
       return data;
     },
     (error) => {
