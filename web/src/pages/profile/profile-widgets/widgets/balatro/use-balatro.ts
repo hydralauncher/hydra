@@ -111,7 +111,16 @@ export function useBalatroSection(
   if (seeded) return { section: seeded, pending: false };
   if (!needsRefresh) return { section: null, pending: false };
   if (fetched?.saves !== saves) return { section: null, pending: true };
-  return { section: pickSection(fetched.section, type, slot), pending: false };
+  const section = fetched.section;
+  if (
+    section &&
+    slot !== null &&
+    section.slot !== null &&
+    section.slot !== slot
+  ) {
+    return { section: null, pending: false };
+  }
+  return { section, pending: false };
 }
 
 export interface BalatroSlotsInfo {
