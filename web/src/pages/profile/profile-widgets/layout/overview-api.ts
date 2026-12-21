@@ -171,6 +171,13 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
   return promise;
 }
 
+export function reloadOverview(userId: string): Promise<OverviewResponse> {
+  const key = cacheKey(userId, languageOf());
+  const entry = cache.get(key);
+  if (entry && !entry.promise) cache.set(key, { ...entry, at: 0 });
+  return loadOverview(userId);
+}
+
 export function prefetchOverview(userId: string) {
   if (!userId || !isFeatureCached(Feature.ProfileLayout)) return;
   loadOverview(userId).catch(() => undefined);

@@ -3171,7 +3171,7 @@
     "widget_bal_ui_career": "Career",
     "widget_bal_ui_career_summary": "{{wins}} wins · {{losses}} losses · {{rounds}} rounds",
     "widget_bal_ui_consumables_used": "{{total}} consumables used",
-    "widget_bal_ui_decks_played": "{{played}} of 15 played · pick one",
+    "widget_bal_ui_decks_played": "{{played}} of {{total}} played · pick one",
     "widget_bal_ui_earned": "Earned",
     "widget_bal_ui_favorite_joker": "Favorite Joker",
     "widget_bal_ui_favorite_jokers": "Favorite Jokers",

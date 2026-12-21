@@ -43,6 +43,9 @@ const withColor = (color: string) => ({ "--sc": color }) as CSSProperties;
 const winsLosses = (text: BalatroText, wins: number, losses: number) =>
   `${text.t("widget_bal_ui_wins_count", { count: wins })} · ${text.t("widget_bal_ui_losses_count", { count: losses })}`;
 
+const stakeLabel = (text: BalatroText, row: StakeRow) =>
+  `${text.name(row.id)}: ${winsLosses(text, row.wins, row.losses)}`;
+
 type StakesMode = "full" | "track" | "split";
 
 function StakesPanel({
@@ -153,6 +156,7 @@ function StakesPanel({
               "bal-st--sel": row.index === selected,
             })}
             aria-pressed={row.index === selected}
+            aria-label={stakeLabel(text, row)}
             style={withColor(row.color)}
             onClick={() => pick(row.index)}
           >
@@ -298,6 +302,7 @@ function renderStakesStrip({ data, art, text, size }: BalatroView) {
             type="button"
             key={row.id}
             className={cn("bal-sc bal-tw", { "bal-sc--won": row.wins > 0 })}
+            aria-label={stakeLabel(text, row)}
           >
             <img src={art.src(row.id)} alt="" draggable={false} />
             <span>

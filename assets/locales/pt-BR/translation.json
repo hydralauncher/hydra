@@ -3133,7 +3133,7 @@
     "widget_bal_ui_career": "Carreira",
     "widget_bal_ui_career_summary": "{{wins}} vitórias · {{losses}} derrotas · {{rounds}} rodadas",
     "widget_bal_ui_consumables_used": "{{total}} consumíveis usados",
-    "widget_bal_ui_decks_played": "{{played}} de 15 jogados · escolha um",
+    "widget_bal_ui_decks_played": "{{played}} de {{total}} jogados · escolha um",
     "widget_bal_ui_earned": "Ganho",
     "widget_bal_ui_favorite_joker": "Curinga Favorito",
     "widget_bal_ui_favorite_jokers": "Curingas Favoritos",

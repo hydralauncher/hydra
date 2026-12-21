@@ -570,7 +570,12 @@ function ShopShelf({
   return (
     <div className={cn("bal-shelf", className)}>
       {shelf.map(([id, count, label, full, color]) => (
-        <button type="button" key={id} className="bal-it bal-tw">
+        <button
+          type="button"
+          key={id}
+          className="bal-it bal-tw"
+          aria-label={`${full}: ${text.num(count)}`}
+        >
           <span className="bal-cw">
             <span className="bal-tag">{text.num(count)}</span>
             <CardImg art={art} id={id} />
@@ -690,7 +695,11 @@ function ConsumableCard({
   const { art, text } = view;
   return (
     <div className="bal-cn">
-      <button type="button" className="bal-cn-hit bal-tw">
+      <button
+        type="button"
+        className="bal-cn-hit bal-tw"
+        aria-label={`${text.name(id)} ×${text.num(count)}`}
+      >
         <span className="bal-tp">
           <b>{text.name(id)}</b>
           <span className="bal-pill" style={{ background: SET_COLORS[set] }}>

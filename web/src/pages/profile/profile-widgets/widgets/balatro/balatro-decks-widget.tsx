@@ -134,6 +134,7 @@ function DecksPanel({
   const withSubtitle = h >= 4 || (w >= 3 && h >= 3);
   const subtitle = text.t("widget_bal_ui_decks_played", {
     played: played.size,
+    total: DECK_IDS.length,
   });
 
   const grid = (
