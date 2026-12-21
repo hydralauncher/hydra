@@ -133,11 +133,18 @@ pub(super) struct SettingsModal {
 }
 
 const FILTER_ALL: &str = "all";
+const MODAL_WIDTH: f32 = 800.0;
+const MODAL_MIN_HEIGHT: f32 = 360.0;
+const MODAL_MAX_HEIGHT: f32 = 640.0;
+const MODAL_VIEWPORT_GAP: f32 = 80.0;
+const SLIDER_WIDTH: f32 = 200.0;
+const SLIDER_THUMB: f32 = 18.0;
+const SLIDER_PRECISION: f64 = 1000.0;
 const FILTER_CHANGED: &str = "changed";
 const FILTER_CUSTOM: &str = "custom";
 
 fn slider_key(value: f64) -> String {
-    let value = (value * 1000.0).round() / 1000.0;
+    let value = (value * SLIDER_PRECISION).round() / SLIDER_PRECISION;
     if value.fract() == 0.0 {
         format!("{}", value as i64)
     } else {
@@ -185,6 +192,7 @@ impl RecompilationPage {
         let weak = cx.entity().downgrade();
         let worker_install = install.clone();
         let worker_slug = slug.clone();
+        let generation = self.generation;
         ui_thread::spawn(
             "recompilation-settings-load",
             move || {
@@ -195,7 +203,9 @@ impl RecompilationPage {
             },
             move |(entries, mods), cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if page.current.as_ref().map(|c| c.slug.as_str()) != Some(slug.as_str()) {
+                    if page.generation != generation
+                        || page.current.as_ref().map(|c| c.slug.as_str()) != Some(slug.as_str())
+                    {
                         return;
                     }
                     page.show_settings(title, slug, install, entries, mods, group, cx);
@@ -329,7 +339,8 @@ impl RecompilationPage {
             return;
         };
         let (left, width) = (f32::from(bounds.origin.x), f32::from(bounds.size.width));
-        let fraction = ((x - left - 9.0) / (width - 18.0).max(1.0)).clamp(0.0, 1.0) as f64;
+        let fraction = ((x - left - SLIDER_THUMB / 2.0) / (width - SLIDER_THUMB).max(1.0))
+            .clamp(0.0, 1.0) as f64;
         let raw = min + fraction * (max - min);
         let snapped = if step > 0.0 {
             (min + ((raw - min) / step).round() * step).clamp(min, max)
@@ -402,17 +413,23 @@ impl RecompilationPage {
         modal.saving = true;
         let slug = modal.slug.clone();
         let install = modal.install.clone();
+        let generation = self.generation;
         let weak = cx.entity().downgrade();
+        let worker_slug = slug.clone();
         ui_thread::spawn(
             "recompilation-settings-save",
             move || {
                 if let Some(mod_changes) = &mod_changes {
-                    hydra_emulators::recompilation_mods::apply(&slug, &install, mod_changes)?;
+                    hydra_emulators::recompilation_mods::apply(
+                        &worker_slug,
+                        &install,
+                        mod_changes,
+                    )?;
                 }
                 if changes.is_empty() {
                     Ok(())
                 } else {
-                    settings::save(&slug, &install, &changes).map_err(|e| e.to_string())
+                    settings::save(&worker_slug, &install, &changes)
                 }
             },
             move |result, cx| {
@@ -422,14 +439,20 @@ impl RecompilationPage {
                     Err(_) => toast::error(t("settings_save_failed"), cx),
                 }
                 let _ = weak.update(cx, |page, cx| {
-                    if let Some(modal) = page.settings.as_mut() {
-                        modal.saving = false;
-                        if saved {
-                            modal.original = modal.values.clone();
-                        }
+                    if page.generation != generation {
+                        return;
                     }
-                    page.refresh_installed_mods(cx);
-                    page.close_settings(cx);
+                    let Some(modal) = page.settings.as_mut().filter(|m| m.slug == slug) else {
+                        return;
+                    };
+                    modal.saving = false;
+                    if saved {
+                        modal.original = modal.values.clone();
+                        page.refresh_installed_mods(cx);
+                        page.close_settings(cx);
+                    } else {
+                        cx.notify();
+                    }
                 });
             },
         );
@@ -464,8 +487,8 @@ impl RecompilationPage {
                 div()
                     .id(SharedString::from(format!("recomp-slider-{}", entry.id)))
                     .relative()
-                    .w(px(200.))
-                    .h(px(18.))
+                    .w(px(SLIDER_WIDTH))
+                    .h(px(SLIDER_THUMB))
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
@@ -508,8 +531,8 @@ impl RecompilationPage {
                             .absolute()
                             .top_0()
                             .left(gpui::relative(fraction))
-                            .ml(px(-18. * fraction))
-                            .size(px(18.))
+                            .ml(px(-SLIDER_THUMB * fraction))
+                            .size(px(SLIDER_THUMB))
                             .rounded_full()
                             .bg(hex(theme::MUTED))
                             .border_2()
@@ -841,7 +864,8 @@ impl RecompilationPage {
                 }),
             );
         let viewport = window.viewport_size();
-        let height = (f32::from(viewport.height) - 80.0).clamp(360.0, 640.0);
+        let height = (f32::from(viewport.height) - MODAL_VIEWPORT_GAP)
+            .clamp(MODAL_MIN_HEIGHT, MODAL_MAX_HEIGHT);
         let modal = self.settings.as_ref()?;
         let weak = cx.entity().downgrade();
         let frame = modal_frame_box(
@@ -853,7 +877,7 @@ impl RecompilationPage {
                 no_padding: true,
                 count: None,
             },
-            800.0,
+            MODAL_WIDTH,
             height,
             &modal.anim,
             now,
