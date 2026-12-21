@@ -3,6 +3,7 @@ import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { ArtworkItem } from "@types";
+import { hasLayoutRules } from "../layout/layout-rules";
 import { readArtUrl, type GameRef } from "./favgames-settings-model";
 
 export type FavArtKind = "heroes" | "grids" | "icons";
@@ -20,9 +21,23 @@ interface ArtworkResponse {
   data?: ArtworkItem[];
 }
 
+const isPlainHttpsUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" && !url.username && !url.password && !url.port
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isArtOption = (value: string) =>
+  hasLayoutRules() ? readArtUrl(value) !== null : isPlainHttpsUrl(value);
+
 const toOptions = (items: readonly ArtworkItem[]): FavArtOption[] =>
   items
-    .filter((item) => readArtUrl(item.url) !== null)
+    .filter((item) => typeof item.url === "string" && isArtOption(item.url))
     .slice(0, ART_OPTIONS_MAX)
     .map((item) => ({
       id: item.id,
