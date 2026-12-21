@@ -46193,7 +46193,7 @@
       {
         "id": "tap_jump_off_p1",
         "group": "input",
-        "label": "disable_tap_jump",
+        "label": "disable_tap_jump_p1",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46211,7 +46211,7 @@
       {
         "id": "analog_remap_p1",
         "group": "input",
-        "label": "nrage_stick_remap",
+        "label": "nrage_stick_remap_p1",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46230,7 +46230,7 @@
       {
         "id": "remap_deadzone_p1",
         "group": "input",
-        "label": "remap_deadzone",
+        "label": "remap_deadzone_p1",
         "type": "slider",
         "target": {
           "file": "config",
@@ -46255,7 +46255,7 @@
       {
         "id": "remap_range_p1",
         "group": "input",
-        "label": "remap_range",
+        "label": "remap_range_p1",
         "type": "slider",
         "target": {
           "file": "config",
@@ -46280,7 +46280,7 @@
       {
         "id": "tap_jump_off_p2",
         "group": "input",
-        "label": "disable_tap_jump",
+        "label": "disable_tap_jump_p2",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46298,7 +46298,7 @@
       {
         "id": "analog_remap_p2",
         "group": "input",
-        "label": "nrage_stick_remap",
+        "label": "nrage_stick_remap_p2",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46317,7 +46317,7 @@
       {
         "id": "remap_deadzone_p2",
         "group": "input",
-        "label": "remap_deadzone",
+        "label": "remap_deadzone_p2",
         "type": "slider",
         "target": {
           "file": "config",
@@ -46342,7 +46342,7 @@
       {
         "id": "remap_range_p2",
         "group": "input",
-        "label": "remap_range",
+        "label": "remap_range_p2",
         "type": "slider",
         "target": {
           "file": "config",
@@ -46367,7 +46367,7 @@
       {
         "id": "tap_jump_off_p3",
         "group": "input",
-        "label": "disable_tap_jump",
+        "label": "disable_tap_jump_p3",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46385,7 +46385,7 @@
       {
         "id": "analog_remap_p3",
         "group": "input",
-        "label": "nrage_stick_remap",
+        "label": "nrage_stick_remap_p3",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46404,7 +46404,7 @@
       {
         "id": "remap_deadzone_p3",
         "group": "input",
-        "label": "remap_deadzone",
+        "label": "remap_deadzone_p3",
         "type": "slider",
         "target": {
           "file": "config",
@@ -46429,7 +46429,7 @@
       {
         "id": "remap_range_p3",
         "group": "input",
-        "label": "remap_range",
+        "label": "remap_range_p3",
         "type": "slider",
         "target": {
           "file": "config",
@@ -46454,7 +46454,7 @@
       {
         "id": "tap_jump_off_p4",
         "group": "input",
-        "label": "disable_tap_jump",
+        "label": "disable_tap_jump_p4",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46472,7 +46472,7 @@
       {
         "id": "analog_remap_p4",
         "group": "input",
-        "label": "nrage_stick_remap",
+        "label": "nrage_stick_remap_p4",
         "type": "toggle",
         "target": {
           "file": "config",
@@ -46491,7 +46491,7 @@
       {
         "id": "remap_deadzone_p4",
         "group": "input",
-        "label": "remap_deadzone",
+        "label": "remap_deadzone_p4",
         "type": "slider",
         "target": {
           "file": "config",
@@ -46516,7 +46516,7 @@
       {
         "id": "remap_range_p4",
         "group": "input",
-        "label": "remap_range",
+        "label": "remap_range_p4",
         "type": "slider",
         "target": {
           "file": "config",
