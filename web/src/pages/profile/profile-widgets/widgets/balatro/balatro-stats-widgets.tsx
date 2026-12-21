@@ -13,7 +13,7 @@ import {
   CardImg,
   DetailTip,
   formatScore,
-  MoreChip,
+  MoreBadge,
   Stat,
   type DetailRow,
 } from "./balatro-parts";
@@ -673,12 +673,16 @@ function ConsumableCard({
   count,
   set,
   named,
+  note,
+  more,
 }: Readonly<{
   view: BalatroView;
   id: string;
   count: number;
   set: string;
   named?: boolean;
+  note?: string;
+  more?: ReactNode;
 }>) {
   const { art, text } = view;
   return (
@@ -686,6 +690,7 @@ function ConsumableCard({
       <span className="bal-cw">
         <CardImg art={art} id={id} />
         <span className="bal-x">×{count}</span>
+        {more}
       </span>
       {named && <span className="bal-cname">{text.name(id)}</span>}
       <span className="bal-tp">
@@ -693,6 +698,7 @@ function ConsumableCard({
         <span className="bal-pill" style={{ background: SET_COLORS[set] }}>
           {text.set(set)}
         </span>
+        {note && <span className="bal-pl">{note}</span>}
       </span>
     </div>
   );
@@ -711,8 +717,8 @@ function renderConsumables(view: BalatroView) {
   const { data, text, size } = view;
   const limit = CONSUMABLE_LIMITS[`${size.w}x${size.h}`] ?? 6;
   const all = readConsumables(data);
-  const rest = all.length > limit ? all.slice(limit - 1) : [];
-  const top = all.slice(0, rest.length ? limit - 1 : limit);
+  const top = all.slice(0, limit);
+  const rest = all.slice(limit);
   const total = readNumber(data, "totalUsed");
   const title = text.T("Tarots & Planets", "Tarôs e Planetas");
   const subtitle = text.T(
@@ -744,7 +750,7 @@ function renderConsumables(view: BalatroView) {
           })}
           style={strip ? undefined : ({ "--cols": columns } as CSSProperties)}
         >
-          {top.map((item) => (
+          {top.map((item, index) => (
             <ConsumableCard
               key={item.id}
               view={view}
@@ -752,22 +758,25 @@ function renderConsumables(view: BalatroView) {
               count={item.count}
               set={item.set}
               named={named}
-            />
-          ))}
-          {(rest.length > 0 || strip) && (
-            <MoreChip
-              label={rest.length ? `+${rest.length}` : `Σ ${text.num(total)}`}
-              tip={
-                <DetailTip
-                  title={subtitle}
-                  rows={rest.map((item) => [
-                    text.name(item.id),
-                    `×${text.num(item.count)}`,
-                  ])}
-                />
+              note={strip ? subtitle : undefined}
+              more={
+                rest.length > 0 && index === top.length - 1 ? (
+                  <MoreBadge
+                    label={`+${rest.length}`}
+                    tip={
+                      <DetailTip
+                        title={subtitle}
+                        rows={rest.map((other) => [
+                          text.name(other.id),
+                          `×${text.num(other.count)}`,
+                        ])}
+                      />
+                    }
+                  />
+                ) : undefined
               }
             />
-          )}
+          ))}
         </div>
       ) : (
         empty

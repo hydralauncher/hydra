@@ -84,6 +84,18 @@ export function MoreChip({
   );
 }
 
+export function MoreBadge({
+  label,
+  tip,
+}: Readonly<{ label: ReactNode; tip: ReactNode }>) {
+  return (
+    <span className="bal-more-badge bal-tw" tabIndex={0}>
+      {label}
+      {tip}
+    </span>
+  );
+}
+
 export function Stat({
   label,
   value,
