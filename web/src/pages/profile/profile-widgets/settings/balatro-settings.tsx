@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { isUsableSlot } from "../widgets/balatro/balatro-data";
+import { useWidgetSeed } from "../widgets/overview-seed";
+import { isUsableSlot, readSection } from "../widgets/balatro/balatro-data";
 import {
   BALATRO_SLOTS,
   defaultBalatroSlot,
@@ -10,6 +11,8 @@ import { Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 
 export function BalatroSettings({
+  widgetId,
+  type,
   settings,
   onChange,
   say,
@@ -17,8 +20,10 @@ export function BalatroSettings({
   const { t } = useTranslation("user_profile");
   const info = useBalatroSlots();
   const slots = info?.slots ?? null;
+  const rendered = readSection(useWidgetSeed(widgetId, settings, type));
   const value =
     readBalatroSlot(settings) ??
+    rendered?.slot ??
     defaultBalatroSlot(slots, info?.active ?? null);
   const slotOf = (slot: number) =>
     slots?.find((item) => item.slot === slot) ?? null;

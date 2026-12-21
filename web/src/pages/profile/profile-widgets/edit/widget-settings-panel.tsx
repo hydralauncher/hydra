@@ -90,6 +90,8 @@ export function WidgetSettingsPanel({
 
         {Settings && (
           <Settings
+            widgetId={widget.id}
+            type={widget.type}
             settings={widget.settings}
             size={widget.size}
             onChange={onChange}
