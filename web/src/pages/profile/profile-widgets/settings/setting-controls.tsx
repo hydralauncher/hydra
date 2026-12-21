@@ -39,6 +39,14 @@ export function CloudTag({ label }: Readonly<{ label: string }>) {
   );
 }
 
+export function NoSaveTag({ label }: Readonly<{ label: string }>) {
+  return (
+    <em className="setting-segmented__tag setting-segmented__tag--plain">
+      {label}
+    </em>
+  );
+}
+
 interface SegmentOption<T extends string> {
   value: T;
   label: string;
