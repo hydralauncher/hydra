@@ -1620,7 +1620,9 @@ fn apply_placements(
             return Err(format!("the download has more than one {}", item.name));
         }
         claim(&item.name, taken)?;
-        if dir.join(&item.name).exists() && !owned.contains(&item.name) {
+        let present = dir.join(&item.name).exists()
+            || dir.join(format!("{}{DISABLED}", item.name)).exists();
+        if present && !owned.contains(&item.name) {
             return Err(format!(
                 "{} already exists and was not installed by Hydra",
                 item.name
