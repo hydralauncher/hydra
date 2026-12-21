@@ -119,12 +119,15 @@ export function useBalatroTip(
       if (!(next instanceof Node) || !tip.host.contains(next)) setTip(null);
     },
     onFocus: (event: FocusEvent) => {
-      if (pointerRef.current === "mouse") open(event.target);
+      const keyboard =
+        event.target instanceof Element &&
+        event.target.matches(":focus-visible");
+      if (keyboard || pointerRef.current === "mouse") open(event.target);
     },
     onBlur: (event: FocusEvent) => {
       const next = event.relatedTarget;
-      if (!tip || !(next instanceof Node) || !tip.host.contains(next)) {
-        if (pointerRef.current === "mouse") setTip(null);
+      if (tip && (!(next instanceof Node) || !tip.host.contains(next))) {
+        setTip(null);
       }
     },
   };
