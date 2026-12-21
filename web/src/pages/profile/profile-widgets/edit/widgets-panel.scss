@@ -177,16 +177,28 @@
     min-width: 0;
 
     b {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
       font-size: 15px;
       line-height: 20px;
       font-weight: 500;
       color: globals.$muted-color;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+
+      > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      > em {
+        flex: none;
+      }
     }
 
-    span {
+    > span {
       font-size: globals.$body-font-size;
       line-height: 20px;
       color: $soft-text;
