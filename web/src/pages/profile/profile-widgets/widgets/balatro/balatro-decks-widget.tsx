@@ -161,7 +161,8 @@ function DecksPanel({
             <span className="bal-r">
               {deck ? (
                 <>
-                  <span className="bal-gr">{deck.wins}</span>·
+                  <span className="bal-gr">{deck.wins}</span>
+                  {"·"}
                   <span className="bal-rd">{deck.losses}</span>
                 </>
               ) : (

@@ -64,14 +64,17 @@ export interface BalatroView {
 
 export function Float({ text }: Readonly<{ text: string }>) {
   let index = 0;
+  const seen = new Map<string, number>();
   return (
     <>
-      {Array.from(text).map((char, position) => {
+      {Array.from(text).map((char) => {
         if (char === " ") return " ";
         const delay = -(((FLOAT_STEP * index++) % (2 * Math.PI)) / FLOAT_SPEED);
+        const copy = (seen.get(char) ?? 0) + 1;
+        seen.set(char, copy);
         return (
           <span
-            key={position}
+            key={`${char}:${copy}`}
             className="bal-fl"
             style={{ animationDelay: `${delay.toFixed(3)}s` }}
           >

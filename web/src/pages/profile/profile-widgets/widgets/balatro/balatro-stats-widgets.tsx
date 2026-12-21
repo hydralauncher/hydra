@@ -94,14 +94,15 @@ function CollectionScore({
   const discovered = readNumber(data, "discovered");
   const total = readNumber(data, "total");
   const percent = total ? Math.round((discovered / total) * 100) : 0;
+  const Host = withTip ? "button" : "div";
   return (
-    <div
+    <Host
+      type={withTip ? "button" : undefined}
       className={cn(
         "bal-box bal-ctr bal-stat",
         { "bal-tw": withTip },
         className
       )}
-      tabIndex={withTip ? 0 : undefined}
     >
       {withTip && (
         <DetailTip
@@ -115,7 +116,7 @@ function CollectionScore({
       <div className="bal-lbl">
         {text.num(discovered)} / {text.num(total)}
       </div>
-    </div>
+    </Host>
   );
 }
 
@@ -344,7 +345,7 @@ function renderCareer(view: BalatroView) {
   if (size.h === 1) {
     return (
       <Panel variant="strip" title={title} color="var(--bal-red)">
-        <div className="bal-line bal-tw" tabIndex={0}>
+        <button type="button" className="bal-line bal-tw">
           <DetailTip title={title} rows={careerDetails(view)} />
           {stats.wins}
           {stats.losses}
@@ -359,7 +360,7 @@ function renderCareer(view: BalatroView) {
             />
           )}
           {size.w >= 4 && stats.ante}
-        </div>
+        </button>
       </Panel>
     );
   }
@@ -428,11 +429,12 @@ function ShopSign({
   const sign = art.item("ShopSignAnimation");
   const frames = sign?.frames ?? SIGN_FRAMES;
   const frameWidth = sign?.frameW ?? SIGN_FRAME_WIDTH;
+  const Host = withTip ? "button" : "div";
   return (
-    <div
+    <Host
+      type={withTip ? "button" : undefined}
       className={cn("bal-sign", { "bal-tw": withTip })}
-      tabIndex={withTip ? 0 : undefined}
-      role="img"
+      role={withTip ? undefined : "img"}
       aria-label={text.t("widget_bal_ui_shop")}
       style={
         sign
@@ -457,7 +459,7 @@ function ShopSign({
           ])}
         />
       )}
-    </div>
+    </Host>
   );
 }
 
@@ -565,7 +567,7 @@ function ShopShelf({
   return (
     <div className={cn("bal-shelf", className)}>
       {shelf.map(([id, count, label, full, color]) => (
-        <div key={id} className="bal-it bal-tw" tabIndex={0}>
+        <button type="button" key={id} className="bal-it bal-tw">
           <span className="bal-cw">
             <span className="bal-tag">{text.num(count)}</span>
             <CardImg art={art} id={id} />
@@ -577,7 +579,7 @@ function ShopShelf({
             <b>{full}</b>
             <i>{text.num(count)}</i>
           </span>
-        </div>
+        </button>
       ))}
     </div>
   );
@@ -684,20 +686,22 @@ function ConsumableCard({
 }>) {
   const { art, text } = view;
   return (
-    <div className="bal-cn bal-tw" tabIndex={0}>
+    <div className="bal-cn">
+      <button type="button" className="bal-cn-hit bal-tw">
+        <span className="bal-tp">
+          <b>{text.name(id)}</b>
+          <span className="bal-pill" style={{ background: SET_COLORS[set] }}>
+            {text.set(set)}
+          </span>
+          {note && <span className="bal-pl">{note}</span>}
+        </span>
+      </button>
       <span className="bal-cw">
         <CardImg art={art} id={id} />
         <span className="bal-x">×{count}</span>
         {more}
       </span>
       {named && <span className="bal-cname">{text.name(id)}</span>}
-      <span className="bal-tp">
-        <b>{text.name(id)}</b>
-        <span className="bal-pill" style={{ background: SET_COLORS[set] }}>
-          {text.set(set)}
-        </span>
-        {note && <span className="bal-pl">{note}</span>}
-      </span>
     </div>
   );
 }
@@ -730,9 +734,12 @@ function renderConsumables(view: BalatroView) {
       {text.t("widget_bal_ui_none_used_yet")}
     </div>
   );
+  let variant: "strip" | "mini" | undefined;
+  if (strip) variant = "strip";
+  else if (size.w === 1) variant = "mini";
   return (
     <Panel
-      variant={strip ? "strip" : size.w === 1 ? "mini" : undefined}
+      variant={variant}
       title={title}
       subtitle={strip ? undefined : subtitle}
     >

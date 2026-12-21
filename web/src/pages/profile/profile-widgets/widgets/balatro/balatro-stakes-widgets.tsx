@@ -294,10 +294,10 @@ function renderStakesStrip({ data, art, text, size }: BalatroView) {
     >
       <div className={cn("bal-srow", { "bal-srow--wide": wide })}>
         {rows.map((row) => (
-          <div
+          <button
+            type="button"
             key={row.id}
             className={cn("bal-sc bal-tw", { "bal-sc--won": row.wins > 0 })}
-            tabIndex={0}
           >
             <img src={art.src(row.id)} alt="" draggable={false} />
             <span>
@@ -321,7 +321,7 @@ function renderStakesStrip({ data, art, text, size }: BalatroView) {
                 {winsLosses(text, row.wins, row.losses)}
               </span>
             </span>
-          </div>
+          </button>
         ))}
       </div>
     </Panel>
