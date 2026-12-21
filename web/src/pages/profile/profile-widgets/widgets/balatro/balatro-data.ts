@@ -151,5 +151,10 @@ export const readSection = (value: unknown): BalatroSection | null => {
   };
 };
 
+export const readActiveSlot = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1
+    ? value
+    : null;
+
 export const isUsableSlot = (slot: BalatroSlot) =>
   slot.hasStats && !slot.unlockAll;

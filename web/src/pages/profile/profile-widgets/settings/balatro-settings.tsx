@@ -15,8 +15,11 @@ export function BalatroSettings({
   say,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
-  const slots = useBalatroSlots();
-  const value = readBalatroSlot(settings) ?? defaultBalatroSlot(slots) ?? 1;
+  const info = useBalatroSlots();
+  const slots = info?.slots ?? null;
+  const value =
+    readBalatroSlot(settings) ??
+    defaultBalatroSlot(slots, info?.active ?? null);
   const slotOf = (slot: number) =>
     slots?.find((item) => item.slot === slot) ?? null;
   const current = slotOf(value);

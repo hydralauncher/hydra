@@ -52,7 +52,7 @@ export function WidgetsPanel({
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
   const balatroSlots = useBalatroSlots();
-  const hasBalatroStats = hasUsableBalatroSlot(balatroSlots);
+  const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 

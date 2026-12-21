@@ -8,10 +8,14 @@ import {
   onOverviewPatched,
   type OverviewResponse,
 } from "../../layout/overview-api";
-import { OverviewSeedContext } from "../overview-seed";
-import { readSection, readSlots } from "./balatro-data";
+import { useWidgetSeed } from "../overview-seed";
+import { readActiveSlot, readSection, readSlots } from "./balatro-data";
 import { readBalatroSlot } from "./balatro-settings-model";
-import { isBalatroType, type BalatroSection } from "./balatro-types";
+import {
+  isBalatroType,
+  type BalatroSection,
+  type BalatroSlot,
+} from "./balatro-types";
 
 const REFRESH_DELAY_MS = 300;
 
@@ -47,74 +51,90 @@ const pickSection = (
   return section;
 };
 
-function useOverviewPatches(userId: string | undefined) {
-  const [tick, setTick] = useState(0);
+function useOwnLayoutSaves(userId: string | undefined) {
+  const [saves, setSaves] = useState(0);
   useEffect(() => {
     if (!userId) return;
     return onOverviewPatched((patched) => {
-      if (patched === userId) setTick((count) => count + 1);
+      if (patched === userId) setSaves((count) => count + 1);
     });
   }, [userId]);
-  return tick;
+  return saves;
+}
+
+export interface BalatroSectionState {
+  section: BalatroSection | null;
+  pending: boolean;
 }
 
 export function useBalatroSection(
   widgetId: string,
   settings: WidgetSettings,
   type: string
-): BalatroSection | null {
-  const seed = useContext(OverviewSeedContext);
+): BalatroSectionState {
   const userId = useContext(userProfileContext).userProfile?.id;
   const slot = readBalatroSlot(settings);
-  const tick = useOverviewPatches(userId);
-  const fromSeed = useMemo(() => {
-    if (!seed || seed.overview.errors.includes(widgetId)) return null;
-    return pickSection(seed.overview.widgets[widgetId], type, slot);
-  }, [seed, widgetId, type, slot]);
-  const [fetched, setFetched] = useState<BalatroSection | null>(null);
-  const hasSeed = fromSeed !== null;
+  const seeded = pickSection(
+    useWidgetSeed(widgetId, settings, type),
+    type,
+    slot
+  );
+  const saves = useOwnLayoutSaves(userId);
+  const [fetched, setFetched] = useState<{
+    saves: number;
+    section: BalatroSection | null;
+  } | null>(null);
+  const needsRefresh = seeded === null && saves > 0 && Boolean(userId);
 
   useEffect(() => {
-    if (hasSeed || !userId) return;
+    if (!needsRefresh || !userId) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       refreshOverview(userId)
         .then((overview) => {
-          if (cancelled || overview.errors.includes(widgetId)) return;
-          const section = pickSection(overview.widgets[widgetId], type, slot);
-          if (section) setFetched(section);
+          if (cancelled) return;
+          const section = overview.errors.includes(widgetId)
+            ? null
+            : pickSection(overview.widgets[widgetId], type, slot);
+          setFetched({ saves, section });
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!cancelled) setFetched({ saves, section: null });
+        });
     }, REFRESH_DELAY_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [hasSeed, userId, widgetId, type, slot, tick]);
+  }, [needsRefresh, userId, widgetId, type, slot, saves]);
 
-  if (fromSeed) return fromSeed;
-  if (!fetched) return null;
-  if (slot !== null && fetched.slot !== null && fetched.slot !== slot) {
-    return null;
-  }
-  return fetched;
+  if (seeded) return { section: seeded, pending: false };
+  if (!needsRefresh) return { section: null, pending: false };
+  if (fetched?.saves !== saves) return { section: null, pending: true };
+  return { section: pickSection(fetched.section, type, slot), pending: false };
 }
 
-export function useBalatroSlots() {
+export interface BalatroSlotsInfo {
+  slots: BalatroSlot[];
+  active: number | null;
+}
+
+export function useBalatroSlots(): BalatroSlotsInfo | null {
   const { userProfile, isMe } = useContext(userProfileContext);
   const source = useGameStatsSource(isMe ? userProfile?.id : undefined);
   return useMemo(() => {
     if (!source) return null;
     const balatro = source.gameStats?.balatro;
-    const own =
+    const record =
       balatro && typeof balatro === "object"
-        ? readSlots((balatro as { slots?: unknown }).slots)
+        ? (balatro as { slots?: unknown; active?: unknown })
         : null;
-    if (own) return own;
+    const own = record ? readSlots(record.slots) : null;
+    if (own) return { slots: own, active: readActiveSlot(record?.active) };
     for (const [type, value] of Object.entries(source.sectionSlots)) {
       if (!isBalatroType(type)) continue;
       const slots = readSlots(value);
-      if (slots) return slots;
+      if (slots) return { slots, active: null };
     }
     return null;
   }, [source]);
