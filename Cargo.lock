@@ -1791,7 +1791,7 @@ version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab8ecd87370524b461f8557c119c405552c396ed91fc0a8eec68679eab26f94a"
 dependencies = [
- "libloading 0.8.9",
+ "libloading 0.7.4",
 ]
 
 [[package]]
@@ -1992,7 +1992,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2627,7 +2627,7 @@ dependencies = [
  "vec_map",
  "wasm-bindgen",
  "web-sys",
- "windows 0.62.2",
+ "windows 0.57.0",
 ]
 
 [[package]]
@@ -2800,7 +2800,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.62.2",
+ "windows 0.57.0",
 ]
 
 [[package]]
@@ -2826,7 +2826,7 @@ dependencies = [
 [[package]]
 name = "gpui-ce"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2962,7 +2962,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_elements"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "derive_setters",
  "gpui-ce",
@@ -3137,7 +3137,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_parley"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "anyhow",
  "fontique",
@@ -3179,7 +3179,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_render"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "gpui-ce",
  "naga 24.0.0",
@@ -3269,7 +3269,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "anyhow",
  "etagere",
@@ -3303,7 +3303,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_windows"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -4231,7 +4231,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.57.0",
 ]
 
 [[package]]
@@ -6668,7 +6668,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.14.0",
+ "itertools 0.13.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -7166,7 +7166,7 @@ dependencies = [
  "errno 0.3.14",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7179,7 +7179,7 @@ dependencies = [
  "errno 0.3.14",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7236,7 +7236,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7645,7 +7645,7 @@ version = "1.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
 dependencies = [
- "errno 0.3.14",
+ "errno 0.2.8",
  "libc",
 ]
 
@@ -7758,7 +7758,7 @@ version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1c97747dbf44bb1ca44a561ece23508e99cb592e862f22222dcf42f51d1e451"
 dependencies = [
- "heck 0.5.0",
+ "heck 0.4.1",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -8269,7 +8269,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9583,7 +9583,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
