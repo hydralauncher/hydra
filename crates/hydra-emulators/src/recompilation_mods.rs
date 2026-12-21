@@ -1995,7 +1995,7 @@ fn install_one(
     enable_new(spec, install, dir, &keys)?;
     let keep_disabled: BTreeMap<String, bool> = keys
         .iter()
-        .filter(|k| disabled.contains(k))
+        .filter(|_| !disabled.is_empty())
         .map(|k| (k.clone(), false))
         .collect();
     if !keep_disabled.is_empty() {
