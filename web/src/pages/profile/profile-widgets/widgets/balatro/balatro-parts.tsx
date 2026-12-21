@@ -77,10 +77,10 @@ export function MoreChip({
   tip,
 }: Readonly<{ label: ReactNode; tip: ReactNode }>) {
   return (
-    <span className="bal-more bal-tw" tabIndex={0}>
+    <button type="button" className="bal-more bal-tw">
       {label}
       {tip}
-    </span>
+    </button>
   );
 }
 
@@ -89,10 +89,10 @@ export function MoreBadge({
   tip,
 }: Readonly<{ label: ReactNode; tip: ReactNode }>) {
   return (
-    <span className="bal-more-badge bal-tw" tabIndex={0}>
+    <button type="button" className="bal-more-badge bal-tw">
       {label}
       {tip}
-    </span>
+    </button>
   );
 }
 
@@ -111,19 +111,20 @@ export function Stat({
   className?: string;
   tip?: ReactNode;
 }>) {
+  const Host = tip ? "button" : "div";
   return (
-    <div
+    <Host
+      type={tip ? "button" : undefined}
       className={cn(
         hero ? "bal-box" : "bal-box2",
         "bal-stat",
         { "bal-stat--hero": hero, "bal-tw": tip },
         className
       )}
-      tabIndex={tip ? 0 : undefined}
     >
       <div className="bal-lbl">{label}</div>
       <div className={cn("bal-big", tone)}>{value}</div>
       {tip}
-    </div>
+    </Host>
   );
 }

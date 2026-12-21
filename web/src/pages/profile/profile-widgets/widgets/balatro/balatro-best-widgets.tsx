@@ -137,16 +137,17 @@ function renderMini(view: BalatroView) {
       color="var(--bal-blue)"
       className="bal-spread"
     >
-      <div
+      <button
+        type="button"
         className="bal-box bal-ctr bal-tw"
-        tabIndex={0}
+
         style={{ padding: "6px 8px" }}
       >
         <div className="bal-big" style={{ fontSize: 40 }}>
           <BestScore view={view} />
         </div>
         <BestTip view={view} />
-      </div>
+      </button>
       <div className="bal-m1">
         {text.label("k_ante")}{" "}
         <span className="bal-o">{readNumber(data, "highestAnte")}</span> ·{" "}
