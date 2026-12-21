@@ -14,6 +14,7 @@ import {
   DetailTip,
   formatScore,
   MoreBadge,
+  ScoreFit,
   Stat,
   type DetailRow,
 } from "./balatro-parts";
@@ -184,7 +185,9 @@ function BestHandValue({ view }: Readonly<{ view: BalatroView }>) {
   return readFlag(data, "naneinf") ? (
     <>{formatScore(text, best, true)}</>
   ) : (
-    <CountUp value={best} format={text.num} />
+    <ScoreFit>
+      <CountUp value={best} format={text.score} />
+    </ScoreFit>
   );
 }
 
