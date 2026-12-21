@@ -44,6 +44,32 @@ impl ManageMods {
         }
     }
 
+    pub(super) fn reconcile(&mut self, local: Local) {
+        let keys: Vec<String> = local.mods.iter().map(|m| m.key.clone()).collect();
+        let mut order: Vec<String> = self
+            .order
+            .iter()
+            .filter(|k| keys.contains(k))
+            .cloned()
+            .collect();
+        order.extend(keys.iter().filter(|k| !order.contains(k)).cloned());
+        let enabled = local
+            .mods
+            .iter()
+            .map(|m| {
+                let on = self.enabled.get(&m.key).copied().unwrap_or(m.enabled);
+                (m.key.clone(), on)
+            })
+            .collect();
+        self.removed.retain(|k| keys.contains(k));
+        self.dir = local.dir;
+        self.ordered = local.ordered;
+        self.toggles = local.toggles;
+        self.original = local.mods;
+        self.order = order;
+        self.enabled = enabled;
+    }
+
     pub(super) fn changed(&self) -> bool {
         let original_order: Vec<&String> = self.original.iter().map(|m| &m.key).collect();
         let order: Vec<&String> = self.order.iter().collect();

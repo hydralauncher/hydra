@@ -444,13 +444,26 @@ impl RecompilationPage {
             return;
         };
         let weak = cx.entity().downgrade();
+        let manage = self.settings.is_some();
         ui_thread::spawn(
             "recompilation-mods-installed",
-            move || (read_installed(&slug, &install), slug),
-            move |(installed, slug), cx| {
+            move || {
+                let local = manage.then(|| mods::list(&slug, &install)).flatten();
+                (read_installed(&slug, &install), local, slug)
+            },
+            move |(installed, local, slug), cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.mods.slug == slug {
                         page.mods.installed = installed;
+                        if let Some(local) = local
+                            && let Some(manage) = page
+                                .settings
+                                .as_mut()
+                                .filter(|s| s.slug == slug)
+                                .and_then(|s| s.mods.as_mut())
+                        {
+                            manage.reconcile(local);
+                        }
                         cx.notify();
                     }
                 });
