@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 export const BALATRO_FONT = "m6x11plus";
 const FALLBACK_ID = "c_base";
+const INDEX_RETRIES = 3;
+const INDEX_RETRY_DELAY_MS = 5000;
 
 interface AssetItem {
   path: string;
@@ -18,7 +20,7 @@ interface AssetIndex {
 }
 
 export interface BalatroArt {
-  src: (id: string) => string;
+  src: (id: string) => string | undefined;
   item: (id: string) => AssetItem | null;
 }
 
@@ -26,7 +28,11 @@ const indexes = new Map<string, Promise<AssetIndex | null>>();
 const loaded = new Map<string, AssetIndex>();
 const fonts = new Set<string>();
 
-const trimBase = (base: string) => base.replace(/\/+$/, "");
+const trimBase = (base: string) => {
+  let end = base.length;
+  while (end > 0 && base[end - 1] === "/") end -= 1;
+  return base.slice(0, end);
+};
 
 const isSafeBase = (base: string) => {
   try {
@@ -83,9 +89,14 @@ const artOf = (base: string, index: AssetIndex): BalatroArt => {
     item,
     src: (id) => {
       const found = item(id) ?? item(FALLBACK_ID);
-      return found ? `${base}/${found.path}` : "";
+      return found ? `${base}/${found.path}` : undefined;
     },
   };
+};
+
+const NO_ART: BalatroArt = {
+  item: () => null,
+  src: () => undefined,
 };
 
 export function useBalatroArt(assetsBaseUrl: string): BalatroArt | null {
@@ -107,13 +118,33 @@ export function useBalatroArt(assetsBaseUrl: string): BalatroArt | null {
       return;
     }
     let cancelled = false;
-    loadIndex(base).then((next) => {
-      if (!cancelled && next) setArt({ base, art: artOf(base, next) });
-    });
+    let timer: number | undefined;
+    const attempt = (tries: number) => {
+      loadIndex(base)
+        .then((next) => {
+          if (cancelled) return;
+          if (next) {
+            setArt({ base, art: artOf(base, next) });
+            return;
+          }
+          setArt((current) =>
+            current?.base === base ? current : { base, art: NO_ART }
+          );
+          if (tries >= INDEX_RETRIES) return;
+          timer = window.setTimeout(
+            () => attempt(tries + 1),
+            INDEX_RETRY_DELAY_MS * (tries + 1)
+          );
+        })
+        .catch(() => undefined);
+    };
+    attempt(0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [base]);
 
+  if (!base) return NO_ART;
   return art?.base === base ? art.art : null;
 }
