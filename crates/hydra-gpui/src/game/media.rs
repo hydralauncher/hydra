@@ -513,6 +513,20 @@ impl Player {
         self.waiting = true;
     }
 
+    /// Reopens a broken stream at `at`, in the same play state (a failed one
+    /// plays). False when it isn't broken.
+    fn reopen_broken(&mut self, at: f64) -> bool {
+        if !self.session.as_ref().is_some_and(video::Session::broken) {
+            return false;
+        }
+        let playing = self.failed || self.playing;
+        self.start(at);
+        if !playing {
+            self.pause();
+        }
+        true
+    }
+
     pub fn toggle(&mut self) {
         if self.playing {
             self.pause();
@@ -592,9 +606,7 @@ impl Player {
             return;
         }
         self.quality = quality;
-        self.advance();
-        if self.failed {
-            self.start(self.time);
+        if self.reopen_broken(self.time) {
             return;
         }
         let height = if quality == 0 {
@@ -641,9 +653,7 @@ impl Player {
 
     pub fn seek(&mut self, seconds: f64) {
         let target = seconds.clamp(0.0, self.duration.max(0.0));
-        self.advance();
-        if self.failed {
-            self.start(target);
+        if self.reopen_broken(target) {
             return;
         }
         if let Some(session) = self.session.as_mut() {

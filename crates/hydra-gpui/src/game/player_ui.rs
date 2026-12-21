@@ -242,6 +242,7 @@ pub fn failed_label(text_size: f32) -> gpui::Div {
         .py(px(text_size / 2.))
         .rounded(px(text_size / 2.))
         .bg(black(0.7))
+        .text_center()
         .text_size(px(text_size))
         .text_color(white(1.0))
         .child(crate::app::tr("game_details.video_failed"))
@@ -791,11 +792,7 @@ pub fn render_parts<H: Host>(
                 .mb(px(m.big_play / 2. + 12.))
                 .flex()
                 .justify_center()
-                .child(
-                    failed_label(theme::HINT_SIZE)
-                        .max_w(gpui::relative(0.9))
-                        .text_center(),
-                )
+                .child(failed_label(theme::HINT_SIZE).max_w(gpui::relative(0.9)))
                 .into_any_element(),
         );
     }

@@ -376,6 +376,12 @@ impl Session {
         let _ = self.tx.send(Command::Quality(height));
     }
 
+    /// The stream broke: what was read still plays, but a seek or another
+    /// quality needs a new session.
+    pub fn broken(&self) -> bool {
+        self.shared.error.load(Ordering::SeqCst) != u64::MAX
+    }
+
     /// The video decoder in use ("D3D11VA", "software", ...; empty until the
     /// streams are open).
     pub fn decoder(&self) -> String {
