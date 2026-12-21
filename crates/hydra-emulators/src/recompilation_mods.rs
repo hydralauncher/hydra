@@ -1522,7 +1522,10 @@ fn range_minimum(dependency: &str) -> Option<&str> {
     if range.starts_with('<') {
         return None;
     }
-    let minimum = range.trim_start_matches(['>', '=', '^', '~', ' ']);
+    let minimum = range
+        .trim_start_matches(['>', '=', '^', '~', ' '])
+        .split_whitespace()
+        .next()?;
     (!minimum.is_empty()).then_some(minimum)
 }
 
@@ -1965,6 +1968,7 @@ mod tests {
     fn dependency_range_minimum_is_checked_for_other_sources() {
         assert_eq!(range_minimum("national_dex@>=2.0"), Some("2.0"));
         assert_eq!(range_minimum("national_dex@2.1"), Some("2.1"));
+        assert_eq!(range_minimum("shape@>=1.7.2 <1.8.0"), Some("1.7.2"));
         assert_eq!(range_minimum("national_dex"), None);
         assert_eq!(range_minimum("national_dex@<3"), None);
         let mut store = BTreeMap::new();
