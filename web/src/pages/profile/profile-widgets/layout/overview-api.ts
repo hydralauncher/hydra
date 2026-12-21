@@ -182,10 +182,13 @@ if (typeof window !== "undefined") {
 
 const KEEPS_OVERVIEW = [/^\/?profile\/layout(?:[?#]|$)/, /^\/?auth\//];
 
-onHydraApiMutation((url) => {
-  if (KEEPS_OVERVIEW.some((pattern) => pattern.test(url))) return;
-  invalidateOverview();
-});
+export const onProfileDataMutation = (listener: () => void) =>
+  onHydraApiMutation((url) => {
+    if (KEEPS_OVERVIEW.some((pattern) => pattern.test(url))) return;
+    listener();
+  });
+
+onProfileDataMutation(() => invalidateOverview());
 
 type OverviewPatchListener = (userId: string) => void;
 
