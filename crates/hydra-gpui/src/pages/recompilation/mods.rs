@@ -27,6 +27,7 @@ use crate::ui_thread;
 
 const PAGE: usize = 30;
 const UNKNOWN: u32 = u32::MAX;
+const MODAL_OPEN_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 
 pub(super) fn mt(key: &str) -> SharedString {
     tr(&format!("recompilation_mods.{key}"))
@@ -521,7 +522,7 @@ impl RecompilationPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "recompilation-mod-open",
-            || std::thread::sleep(std::time::Duration::from_millis(400)),
+            || std::thread::sleep(MODAL_OPEN_DELAY),
             move |_, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.mods.opening.as_deref() == Some(key.as_str()) {

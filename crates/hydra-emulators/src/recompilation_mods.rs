@@ -14,6 +14,8 @@ use crate::recompilation::{PortPath, base_directory, resolve_path};
 const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
 const CATALOG_TTL: Duration = Duration::from_secs(600);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 30);
 const GAMEBANANA_PAGES: usize = 20;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -728,7 +730,7 @@ fn get_json(client: &Client, url: &str) -> Result<Value, String> {
     client
         .get(url)
         .header("Accept", "application/json")
-        .timeout(Duration::from_secs(30))
+        .timeout(REQUEST_TIMEOUT)
         .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?
@@ -739,7 +741,7 @@ fn get_json(client: &Client, url: &str) -> Result<Value, String> {
 fn get_text(client: &Client, url: &str) -> Result<String, String> {
     client
         .get(url)
-        .timeout(Duration::from_secs(30))
+        .timeout(REQUEST_TIMEOUT)
         .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?
@@ -1301,7 +1303,7 @@ fn download(
 ) -> Result<(), String> {
     let mut response = client
         .get(url)
-        .timeout(Duration::from_secs(60 * 30))
+        .timeout(DOWNLOAD_TIMEOUT)
         .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
