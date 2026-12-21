@@ -259,11 +259,8 @@ pub fn resolve_files(
     r: &Ref,
     title_id_override: Option<&str>,
 ) -> Option<TrophyFiles> {
-    let base = recompilation::base_directory(&recompilation::install_directory(
-        &ctx.db,
-        &r.slug,
-        &ctx.downloads,
-    ));
+    let install = recompilation::load_port_runtime(&ctx.db, &r.slug, &ctx.downloads);
+    let base = recompilation::base_directory(&install);
     let source = trophies::source(&r.slug)?;
     let template = source.path_template_for(&r.slug)?.to_string();
     let title_id = if template.contains(TITLE_ID_TOKEN) {
@@ -297,7 +294,7 @@ pub fn resolve_files(
 
 /// A `{titleId}` port's files for each of its games (every region).
 pub fn resolve_all_files(ctx: &Context, r: &Ref) -> Vec<TrophyFiles> {
-    let _ = recompilation::install_directory(&ctx.db, &r.slug, &ctx.downloads);
+    recompilation::load_port_runtime(&ctx.db, &r.slug, &ctx.downloads);
     let per_title = trophies::source(&r.slug)
         .and_then(|s| {
             s.path_template_for(&r.slug)

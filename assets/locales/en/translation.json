@@ -4363,7 +4363,7 @@
     "link_folder_update_first": "Update this folder once through Hydra to confirm it's this recomp. Then you can play.",
     "link_folder_other_port": "This folder has another port installed",
     "link_folder_invalid": "This folder can't be used",
-    "link_folder_shared": "Pick the recomp's own folder, not your downloads folder.",
+    "link_folder_shared": "Pick the recomp's own folder, not your downloads or home folder.",
     "link_folder_unsure_title": "This doesn't look like the right recomp folder",
     "link_folder_unsure_description": "Hydra couldn't find this project's program in this folder. Use it anyway? You'll need to update it once through Hydra before playing.",
     "link_folder_use_anyway": "Use it anyway",

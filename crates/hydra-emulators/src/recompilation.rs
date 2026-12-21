@@ -367,6 +367,16 @@ fn last_install_parent(db: &Db) -> Option<PathBuf> {
         .filter(|p| p.is_absolute())
 }
 
+/// The port's install folder, after reading its marker so
+/// [`proton::port_platform`] knows whether it runs through Proton.
+pub fn load_port_runtime(db: &Db, slug: &str, downloads: &Path) -> PathBuf {
+    let install = install_directory(db, slug, downloads);
+    if let Some(marker) = read_marker(&install).filter(|m| m.slug == slug) {
+        proton::remember_port_runtime(slug, marker.executable_path.as_deref());
+    }
+    install
+}
+
 pub fn install_directory(db: &Db, slug: &str, downloads: &Path) -> PathBuf {
     if let Some(saved) = saved_install_directory(db, slug)
         && has_marker_of(&saved, slug)
@@ -1621,6 +1631,14 @@ fn is_same_or_inside(parent: &Path, child: &Path) -> bool {
     parent == child || is_inside(&child, &parent)
 }
 
+fn home_folder() -> Option<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .into_iter()
+        .find_map(std::env::var_os)
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute())
+}
+
 fn folder_conflict(
     db: &Db,
     slug: &str,
@@ -1633,6 +1651,7 @@ fn folder_conflict(
     if default_parents(downloads)
         .iter()
         .any(|parent| comparable(parent) == comparable(directory))
+        || home_folder().is_some_and(|home| is_same_or_inside(directory, &home))
     {
         return Some("shared_folder");
     }
@@ -1871,10 +1890,19 @@ pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResu
             else {
                 return ActionResult::fail("no_executable");
             };
+            let installed_files = if existing.is_linked() {
+                existing.installed_files.clone()
+            } else {
+                list_release_files(&directory)
+                    .into_iter()
+                    .filter(|file| !HYDRA_TRACKING_FILES.contains(&file.as_str()))
+                    .collect()
+            };
             Marker {
                 object_id: r.object_id.clone(),
                 executable_path: Some(executable.to_string_lossy().into_owned()),
                 linked: true,
+                installed_files,
                 ..existing
             }
         }
