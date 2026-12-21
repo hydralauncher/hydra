@@ -372,23 +372,31 @@ impl RecompilationPage {
                     }
                     page.mods.installed = installed;
                     page.rebuild_categories(cx);
-                    if let Ok(name) = std::env::var("HYDRA_DEV_RECOMP_MOD")
-                        && !name.is_empty()
-                        && page.mods.modal.is_none()
-                        && let Some(item) = page
-                            .mods
-                            .catalog
-                            .iter()
-                            .find(|m| m.name.eq_ignore_ascii_case(&name))
-                    {
-                        let key = item.key.clone();
-                        page.open_mod(key, cx);
-                    }
+                    page.open_dev_mod(cx);
                     cx.notify();
                 });
             },
         );
     }
+
+    #[cfg(debug_assertions)]
+    fn open_dev_mod(&mut self, cx: &mut Context<Self>) {
+        if let Ok(name) = std::env::var("HYDRA_DEV_RECOMP_MOD")
+            && !name.is_empty()
+            && self.mods.modal.is_none()
+            && let Some(item) = self
+                .mods
+                .catalog
+                .iter()
+                .find(|m| m.name.eq_ignore_ascii_case(&name))
+        {
+            let key = item.key.clone();
+            self.open_mod(key, cx);
+        }
+    }
+
+    #[cfg(not(debug_assertions))]
+    fn open_dev_mod(&mut self, _cx: &mut Context<Self>) {}
 
     fn build_mod_toolbar(&mut self, cx: &mut Context<Self>) {
         let search = text_state(cx);
