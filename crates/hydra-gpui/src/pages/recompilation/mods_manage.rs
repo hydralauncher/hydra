@@ -54,7 +54,7 @@ impl ManageMods {
             .collect();
         let added: Vec<String> = keys
             .iter()
-            .filter(|k| !order.contains(k))
+            .filter(|k| !order.contains(k) && !self.removed.contains(k))
             .cloned()
             .collect();
         order.extend(added);
