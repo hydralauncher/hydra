@@ -46,6 +46,24 @@ impl hydra_cloud_save::recompilation::Provider for Saves {
     fn resolve_path(&self, template: &str, base_directory: &Path) -> String {
         resolve_save_path(template, base_directory)
     }
+
+    fn runs_through_proton(&self, executable_path: &str) -> bool {
+        crate::recompilation_proton::runs_through_proton(Some(executable_path))
+    }
+
+    fn resolve_proton_path(&self, slug: &str, template: &str, base_directory: &Path) -> String {
+        let prefix = crate::recompilation_proton::wine_prefix(&self.db, slug);
+        let mut out =
+            recompilation::resolve_path_in(template, base_directory, "", prefix.as_deref())
+                .to_string_lossy()
+                .into_owned();
+        if (template.ends_with('/') || template.ends_with('\\'))
+            && !out.ends_with(std::path::MAIN_SEPARATOR)
+        {
+            out.push(std::path::MAIN_SEPARATOR);
+        }
+        out
+    }
 }
 
 /// A save location's path template, resolved. A trailing separator is

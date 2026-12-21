@@ -259,13 +259,13 @@ pub fn resolve_files(
     r: &Ref,
     title_id_override: Option<&str>,
 ) -> Option<TrophyFiles> {
-    let source = trophies::source(&r.slug)?;
-    let template = source.path_template()?.to_string();
     let base = recompilation::base_directory(&recompilation::install_directory(
         &ctx.db,
         &r.slug,
         &ctx.downloads,
     ));
+    let source = trophies::source(&r.slug)?;
+    let template = source.path_template_for(&r.slug)?.to_string();
     let title_id = if template.contains(TITLE_ID_TOKEN) {
         Some(match title_id_override {
             Some(id) => id.to_string(),
@@ -286,7 +286,7 @@ pub fn resolve_files(
         history: source.history.iter().map(|h| resolve(h)).collect(),
         reset_files: source
             .reset_files
-            .get(recompilation::platform_key())
+            .get(crate::recompilation_proton::port_platform(&r.slug).key())
             .into_iter()
             .flatten()
             .map(|f| resolve(f))
@@ -297,8 +297,12 @@ pub fn resolve_files(
 
 /// A `{titleId}` port's files for each of its games (every region).
 pub fn resolve_all_files(ctx: &Context, r: &Ref) -> Vec<TrophyFiles> {
+    let _ = recompilation::install_directory(&ctx.db, &r.slug, &ctx.downloads);
     let per_title = trophies::source(&r.slug)
-        .and_then(|s| s.path_template().map(|t| t.contains(TITLE_ID_TOKEN)))
+        .and_then(|s| {
+            s.path_template_for(&r.slug)
+                .map(|t| t.contains(TITLE_ID_TOKEN))
+        })
         .unwrap_or(false);
     let title_ids = if per_title {
         recompilation::rom_meta(&r.slug)
@@ -499,7 +503,7 @@ pub struct Watcher {
 /// None for a port without a trophy source on this system.
 pub fn start(ctx: Context, api: Arc<HydraApi>, r: &Ref, game_key: &str) -> Option<Arc<Watcher>> {
     let source = trophies::source(&r.slug)?;
-    source.path_template()?;
+    source.path_template_for(&r.slug)?;
     let watcher = TrophyFileWatcher::start(
         trophy_file_watcher::Options {
             db: ctx.db.clone(),

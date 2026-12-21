@@ -2,12 +2,13 @@
 //! counts as extracted.
 //!
 //! The download's file (a PKG) or the PKGs in its folder (three levels
-//! deep): games first, then updates by version; delta updates, add-ons and
-//! unreadable PKGs are kept as they are. Each game goes next to its PKG,
+//! deep): games first, then updates by version, then add-ons (into
+//! shadPS4's add-on folder); delta updates and unreadable PKGs are kept as
+//! they are. Each game goes next to its PKG,
 //! each update over the game it came with (or one extracted next to it on
 //! an earlier run). An update that doesn't fit is kept and skipped; one
 //! that can't run (no keys, cancelled) stops the extraction. The PKGs go
-//! unless the download keeps its archives or still seeds. When the download
+//! unless the download still seeds. When the download
 //! was the PKG itself, it now points at the extracted folder; when the PKGs
 //! stay, the folders are linked as the game's discs here (the disc scan
 //! can't use a PKG).
@@ -51,6 +52,32 @@ pub enum Outcome {
 /// download stops the workers instead of writing the game in the
 /// background.
 static EXTRACTIONS: Mutex<Option<HashMap<String, Cancel>>> = Mutex::new(None);
+static STAGES: Mutex<Option<HashMap<String, &'static str>>> = Mutex::new(None);
+
+pub fn stage(game_id: &str) -> Option<&'static str> {
+    STAGES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|m| m.get(game_id).copied())
+}
+
+fn set_stage(game_id: &str, stage: Option<&'static str>) {
+    let mut stages = STAGES.lock().unwrap_or_else(|e| e.into_inner());
+    let stages = stages.get_or_insert_with(HashMap::new);
+    match stage {
+        Some(stage) => stages.insert(game_id.to_string(), stage),
+        None => stages.remove(game_id),
+    };
+}
+
+fn stage_of(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Game => "install",
+        Kind::Patch => "update",
+        _ => "dlc",
+    }
+}
 
 pub fn cancel(game_id: &str) {
     if let Some(cancel) = EXTRACTIONS
@@ -93,6 +120,18 @@ pub fn is_ps4_game(db: &Db, game_id: &str) -> bool {
 /// The downloaded file is a PKG of a PS4 game.
 pub fn is_ps4_pkg_download(db: &Db, game_id: &str, file: &Path) -> bool {
     is_pkg_path(file) && is_ps4_game(db, game_id)
+}
+
+pub fn has_ps4_pkgs(db: &Db, game_id: &str, path: &Path) -> bool {
+    if !is_ps4_game(db, game_id) {
+        return false;
+    }
+    if path.is_file() {
+        return is_pkg_path(path);
+    }
+    let mut found = Vec::new();
+    let _ = find_pkgs(path, 0, &mut found);
+    !found.is_empty()
 }
 
 /// A folder an earlier run extracted the game to, next to its PKG.
@@ -150,9 +189,9 @@ fn collect_pkgs(source: &Path) -> std::io::Result<Vec<Pkg>> {
     let mut pkgs = Vec::new();
     for path in paths {
         let info = read_info(&path).ok();
-        let Some(info) =
-            info.filter(|i| !i.is_delta_patch && matches!(i.kind, Kind::Game | Kind::Patch))
-        else {
+        let Some(info) = info.filter(|i| {
+            !i.is_delta_patch && matches!(i.kind, Kind::Game | Kind::Patch | Kind::Addon)
+        }) else {
             log::info!(
                 "[GameFilesManager] Keeping PS4 PKG as is: {} {}",
                 path.display(),
@@ -168,7 +207,11 @@ fn collect_pkgs(source: &Path) -> std::io::Result<Vec<Pkg>> {
             path,
         });
     }
-    let order = |kind: Kind| if kind == Kind::Game { 0 } else { 1 };
+    let order = |kind: Kind| match kind {
+        Kind::Game => 0,
+        Kind::Patch => 1,
+        _ => 2,
+    };
     pkgs.sort_by(|a, b| {
         order(a.kind)
             .cmp(&order(b.kind))
@@ -234,10 +277,15 @@ pub fn extract_download(
         } else {
             source.parent().unwrap_or(Path::new("")).to_path_buf()
         };
+        let addon_directory = pkgs
+            .iter()
+            .any(|p| p.kind == Kind::Addon)
+            .then(|| super::actions::addon_directory(db));
         let mut done_size = 0u64;
         progress(0.0, true);
         for pkg in &pkgs {
             current_pkg = pkg.path.clone();
+            set_stage(game_id, Some(stage_of(pkg.kind)));
             // A running game has its files in use: an update waits (its PKG
             // is kept, so "Apply PS4 update" can install it later), as the
             // manual update refuses to start while the game runs.
@@ -266,6 +314,7 @@ pub fn extract_download(
                 on_progress: &|fraction| progress((base + fraction * size) / total_size, false),
                 cancel: &token,
                 delete_pkg,
+                addon_directory: addon_directory.as_deref(),
             });
             match result {
                 Ok(installed) if pkg.kind == Kind::Game => {
@@ -284,7 +333,8 @@ pub fn extract_download(
                     return Err(error);
                 }
                 Err(error) => log::warn!(
-                    "[GameFilesManager] Skipped PS4 update PKG {}: {error}",
+                    "[GameFilesManager] Skipped PS4 {} PKG {}: {error}",
+                    pkg.kind.as_str(),
                     pkg.path.display()
                 ),
             }
@@ -313,6 +363,7 @@ pub fn extract_download(
         }
         Ok(Outcome::Extracted { folder_name: None })
     })();
+    set_stage(game_id, None);
     {
         let mut guard = EXTRACTIONS.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(map) = guard.as_mut()

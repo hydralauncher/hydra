@@ -76,6 +76,13 @@ pub trait Provider: Send + Sync {
     /// Resolves a path template against `base_directory`, normalized (a
     /// trailing separator kept).
     fn resolve_path(&self, template: &str, base_directory: &Path) -> String;
+    fn runs_through_proton(&self, _executable_path: &str) -> bool {
+        false
+    }
+    fn resolve_proton_path(&self, slug: &str, template: &str, base_directory: &Path) -> String {
+        let _ = slug;
+        self.resolve_path(template, base_directory)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -164,6 +171,7 @@ pub fn save_rules(
             .flatten()
             .flat_map(|entry| {
                 rules_for_entry(
+                    &slug,
                     entry,
                     &path_context.platform,
                     executable_path,
@@ -175,6 +183,7 @@ pub fn save_rules(
 }
 
 fn rules_for_entry(
+    slug: &str,
     entry: &SaveMapEntry,
     platform: &str,
     executable_path: Option<&str>,
@@ -221,6 +230,8 @@ fn rules_for_entry(
             .collect(),
         preferred_path: None,
     };
+    let via_proton = executable_path.is_some_and(|p| provider.runs_through_proton(p));
+    let platform = if via_proton { "windows" } else { platform };
     let Some(template) = paths
         .get(platform)
         .and_then(|t| t.as_deref())
@@ -237,7 +248,11 @@ fn rules_for_entry(
     let base = executable_path
         .and_then(|p| Path::new(p).parent())
         .unwrap_or(Path::new("."));
-    rule.preferred_path = Some(provider.resolve_path(template, base));
+    rule.preferred_path = Some(if via_proton {
+        provider.resolve_proton_path(slug, template, base)
+    } else {
+        provider.resolve_path(template, base)
+    });
     vec![rule]
 }
 

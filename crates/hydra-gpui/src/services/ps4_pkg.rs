@@ -5,9 +5,9 @@
 //!   sidebar's download icon and the game page show it; an applied update
 //!   toasts its version, a failed job its reason.
 //! - `request_extraction`: Play on a PKG disc asks before extracting it.
-//! - `pick`: a PKG from the file dialog, checked, then
-//!   applied as an update over the game folder or (with `Accept::Any`)
-//!   extracted as a new disc.
+//! - `pick`: a PKG from the file dialog, checked, then applied as an
+//!   update over the game folder, installed as DLC, or (with `Accept::Any`,
+//!   after asking) extracted as a new disc.
 //! - `has_game_folder`: checked on a worker, asked again on each game menu
 //!   open and General tab mount (`ask_game_folder`).
 //! - The finished download's PKG step (`hydra_downloads::ps4_pkg`).
@@ -54,6 +54,10 @@ struct DownloadStep(std::sync::Arc<hydra_db::Db>);
 impl hydra_downloads::ps4_pkg::Step for DownloadStep {
     fn is_ps4_pkg_download(&self, game_id: &str, file: &Path) -> bool {
         hydra_emulators::ps4_pkg::download::is_ps4_pkg_download(&self.0, game_id, file)
+    }
+
+    fn has_pkgs(&self, game_id: &str, path: &Path) -> bool {
+        hydra_emulators::ps4_pkg::download::has_ps4_pkgs(&self.0, game_id, path)
     }
 
     fn extract(
@@ -104,7 +108,7 @@ pub fn init() {
         let event = event.clone();
         ui_thread::invoke(move |cx| on_job_event(event, cx));
     });
-    // HYDRA_DEV_PS4_PKG_JOB=<shop:objectId>|<extract|update>|<progress 0..1>
+    // HYDRA_DEV_PS4_PKG_JOB=<shop:objectId>|<extract|update|dlc>|<progress 0..1>
     // [|<version>|<current version>]: the job's start and progress events
     // 3 s after startup, with no job behind them, so Downloads, the sidebar
     // and the game page hold one state (test runs only)
@@ -119,13 +123,13 @@ pub fn init() {
 fn dev_job(spec: &str, db: &hydra_db::Db) {
     let parts: Vec<&str> = spec.split('|').collect();
     let Some((shop, object_id)) = parts.first().and_then(|id| id.split_once(':')) else {
-        log::warn!("HYDRA_DEV_PS4_PKG_JOB: <shop:objectId>|<extract|update>|<progress>");
+        log::warn!("HYDRA_DEV_PS4_PKG_JOB: <shop:objectId>|<extract|update|dlc>|<progress>");
         return;
     };
-    let mode = if parts.get(1) == Some(&"update") {
-        Mode::Update
-    } else {
-        Mode::Extract
+    let mode = match parts.get(1) {
+        Some(&"update") => Mode::Update,
+        Some(&"dlc") => Mode::Dlc,
+        _ => Mode::Extract,
     };
     let progress = parts
         .get(2)
@@ -183,14 +187,16 @@ fn on_job_event(event: JobEvent, cx: &mut App) {
     match event.phase {
         Phase::Done => {
             shell::reload_library(cx);
-            if event.mode == Mode::Update {
-                toast::success(
+            match event.mode {
+                Mode::Update => toast::success(
                     tr_with(
                         "game_details.ps4_update_done",
                         &[("version", event.version.clone().unwrap_or_default().into())],
                     ),
                     cx,
-                );
+                ),
+                Mode::Dlc => toast::success(tr("game_details.ps4_dlc_done"), cx),
+                Mode::Extract => {}
             }
         }
         Phase::Error => {
@@ -236,22 +242,70 @@ pub fn request_extraction(shop: &str, object_id: &str, cx: &mut App) {
     );
 }
 
-/// Extract the game's PKG; a refusal before the job starts toasts here (the
-/// job's own failures arrive as its events).
 fn extract(shop: String, object_id: String, pkg: Option<PathBuf>) {
+    run_job(Mode::Extract, shop, object_id, pkg, |_| {});
+}
+
+fn is_refused_before_job(reason: Failure) -> bool {
+    matches!(
+        reason,
+        Failure::Busy
+            | Failure::Unsupported
+            | Failure::GameRunning
+            | Failure::NotUpdate
+            | Failure::NotDlc
+            | Failure::DlcInstalled
+            | Failure::OtherGame
+            | Failure::NoGameFolder
+            | Failure::NotNewer
+    )
+}
+
+fn run_job(
+    mode: Mode,
+    shop: String,
+    object_id: String,
+    pkg: Option<PathBuf>,
+    on_finish: impl FnOnce(&mut App) + Send + 'static,
+) {
     let db = app::db();
     ui_thread::spawn(
-        "ps4-pkg-extract",
+        "ps4-pkg-job",
         move || {
-            let notify_id = hydra_db::keys::game(&shop, &object_id);
-            actions::extract_game_pkg(&db, &shop, &object_id, pkg.as_deref(), || {
-                ui_thread::invoke(move |_| super::notify::extraction_complete(&notify_id));
-            })
+            let source = match mode {
+                Mode::Extract => pkg
+                    .clone()
+                    .or_else(|| actions::selected_pkg_disc(&db, &shop, &object_id)),
+                _ => pkg.clone(),
+            };
+            let result = match (mode, pkg.as_deref()) {
+                (Mode::Update, Some(pkg)) => actions::apply_update(&db, &shop, &object_id, pkg),
+                (Mode::Dlc, Some(pkg)) => actions::apply_dlc(&db, &shop, &object_id, pkg),
+                (_, pkg) => {
+                    let notify_id = hydra_db::keys::game(&shop, &object_id);
+                    actions::extract_game_pkg(&db, &shop, &object_id, pkg, || {
+                        ui_thread::invoke(move |_| super::notify::extraction_complete(&notify_id))
+                    })
+                }
+            };
+            (result, source)
         },
-        |result, cx| {
-            if let Err(reason @ (Failure::Busy | Failure::Unsupported)) = result {
-                toast::error(tr(reason.message_key()), cx);
+        move |(result, source), cx| {
+            match result {
+                Err(reason) if is_refused_before_job(reason) => {
+                    toast::error(tr(reason.message_key()), cx)
+                }
+                Ok(_) => {
+                    if let Some(source) = source.filter(|p| p.exists()) {
+                        super::downloads::archive_deletion_prompt(
+                            vec![source.to_string_lossy().into_owned()],
+                            cx,
+                        );
+                    }
+                }
+                Err(_) => {}
             }
+            on_finish(cx);
         },
     );
 }
@@ -259,13 +313,64 @@ fn extract(shop: String, object_id: String, pkg: Option<PathBuf>) {
 fn busy_key(shop: &str, object_id: &str, accept: Accept) -> String {
     format!(
         "{shop}:{object_id}:{}",
-        if accept == Accept::Update {
-            "update"
-        } else {
-            "any"
+        match accept {
+            Accept::Update => "update",
+            Accept::Dlc => "dlc",
+            Accept::Any => "any",
         }
     )
 }
+
+fn ask_before(
+    mode: Mode,
+    version: Option<String>,
+    keep_pkg: bool,
+    on_confirm: impl FnOnce(&mut App) + 'static,
+    on_decline: impl FnOnce(&mut App) + 'static,
+    cx: &mut App,
+) {
+    let (title, description, confirm, cancel) = match mode {
+        Mode::Update => (
+            match version {
+                Some(version) => tr_with(
+                    "game_details.ps4_pkg_apply_update_title",
+                    &[("version", version.into())],
+                ),
+                None => tr("game_details.apply_ps4_update"),
+            },
+            tr("game_details.ps4_pkg_apply_update_description"),
+            tr("game_details.ps4_pkg_apply_confirm"),
+            tr("game_details.cancel"),
+        ),
+        Mode::Dlc => (
+            tr("game_details.apply_ps4_dlc"),
+            tr("game_details.ps4_pkg_apply_dlc_description"),
+            tr("game_details.ps4_pkg_apply_confirm"),
+            tr("game_details.cancel"),
+        ),
+        Mode::Extract => (
+            tr("game_details.ps4_pkg_extract_title"),
+            tr(if keep_pkg {
+                "game_details.ps4_pkg_add_extract_description"
+            } else {
+                "game_details.ps4_pkg_extract_description"
+            }),
+            tr("game_details.ps4_pkg_extract_confirm"),
+            tr(if keep_pkg {
+                "game_details.ps4_pkg_extract_later"
+            } else {
+                "game_details.cancel"
+            }),
+        ),
+    };
+    let mut dialog = Confirm::new(title, description, confirm, cancel, false, move |_, cx| {
+        on_confirm(cx)
+    });
+    dialog.on_cancel = Some(Box::new(move |_, cx| on_decline(cx)));
+    modal::confirm(dialog, cx);
+}
+
+pub type KeepPkg = Box<dyn FnOnce(PathBuf, &mut App) + Send>;
 
 /// A picked PKG is being checked or applied.
 pub fn is_picking(shop: &str, object_id: &str, accept: Accept) -> bool {
@@ -292,13 +397,15 @@ fn notify_views(cx: &mut App) {
     super::game_menu::refresh_open(cx);
 }
 
-/// The dialog (PKG files), the check, then the job.
+/// The dialog (PKG files), the check, then the job. With `Accept::Any` it
+/// asks first, and a game PKG the user keeps goes to `on_keep_pkg`.
 /// `on_finish` runs once it all settled (or the dialog was cancelled).
 pub fn pick(
     shop: &str,
     object_id: &str,
     accept: Accept,
     on_finish: impl FnOnce(&mut App) + Send + 'static,
+    on_keep_pkg: Option<KeepPkg>,
     _cx: &mut App,
 ) {
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
@@ -324,14 +431,11 @@ pub fn pick(
             ui_thread::spawn(
                 "ps4-pkg-check",
                 move || {
-                    let checked = actions::check(&db, &shop, &object_id, &pkg, accept);
-                    match checked {
-                        Err(reason) => Err(reason),
-                        Ok(checked) => Ok((checked.mode, shop, object_id, pkg)),
-                    }
+                    actions::check(&db, &shop, &object_id, &pkg, accept)
+                        .map(|checked| (checked, shop, object_id, pkg))
                 },
                 move |checked, cx| {
-                    let (mode, shop, object_id, pkg) = match checked {
+                    let (checked, shop, object_id, pkg) = match checked {
                         Err(reason) => {
                             toast::error(tr(reason.message_key()), cx);
                             set_picking(&key, false, cx);
@@ -340,33 +444,39 @@ pub fn pick(
                         }
                         Ok(checked) => checked,
                     };
-                    let db = app::db();
-                    ui_thread::spawn(
-                        "ps4-pkg-job",
-                        move || match mode {
-                            Mode::Update => actions::apply_update(&db, &shop, &object_id, &pkg),
-                            Mode::Extract => {
-                                let notify_id = hydra_db::keys::game(&shop, &object_id);
-                                actions::extract_game_pkg(
-                                    &db,
-                                    &shop,
-                                    &object_id,
-                                    Some(&pkg),
-                                    || {
-                                        ui_thread::invoke(move |_| {
-                                            super::notify::extraction_complete(&notify_id)
-                                        })
-                                    },
-                                )
+                    let mode = checked.mode;
+                    let finish_key = key.clone();
+                    let finish = move |cx: &mut App| {
+                        set_picking(&finish_key, false, cx);
+                        on_finish(cx);
+                    };
+                    if accept != Accept::Any {
+                        run_job(mode, shop, object_id, Some(pkg), finish);
+                        return;
+                    }
+                    let finish = std::rc::Rc::new(std::cell::RefCell::new(Some(finish)));
+                    let finish_declined = finish.clone();
+                    let kept = pkg.clone();
+                    let keep_pkg = on_keep_pkg.filter(|_| mode == Mode::Extract);
+                    let keeps = keep_pkg.is_some();
+                    ask_before(
+                        mode,
+                        checked.version,
+                        keeps,
+                        move |_| {
+                            if let Some(finish) = finish.borrow_mut().take() {
+                                run_job(mode, shop, object_id, Some(pkg), finish);
                             }
                         },
-                        move |result, cx| {
-                            if result == Err(Failure::Busy) {
-                                toast::error(tr(Failure::Busy.message_key()), cx);
+                        move |cx| {
+                            if let Some(keep_pkg) = keep_pkg {
+                                keep_pkg(kept, cx);
                             }
-                            set_picking(&key, false, cx);
-                            on_finish(cx);
+                            if let Some(finish) = finish_declined.borrow_mut().take() {
+                                finish(cx);
+                            }
                         },
+                        cx,
                     );
                 },
             );

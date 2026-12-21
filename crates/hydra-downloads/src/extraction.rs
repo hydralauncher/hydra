@@ -468,9 +468,8 @@ impl Extraction {
         ) else {
             return true;
         };
-        // A PKG the download keeps (setting, or a torrent still seeding) stays.
-        let delete_pkg = self.should_delete_archives(Some(&download))
-            && download.get("shouldSeed").and_then(Value::as_bool) != Some(true);
+        // Only a torrent still seeding keeps its PKGs.
+        let delete_pkg = download.get("shouldSeed").and_then(Value::as_bool) != Some(true);
         // progress from the PKG workers' threads
         let throttle = std::sync::Mutex::new((self.last_update.get(), self.last_value.get()));
         let (manager, id) = (&self.manager, &self.id);
@@ -528,6 +527,10 @@ impl Extraction {
                 false
             }
         }
+    }
+
+    pub(crate) fn install_ps4_pkgs(&self) {
+        self.set_extraction_complete(true);
     }
 
     /// Marks the download extracted; `notify` asks for the completion
@@ -762,11 +765,44 @@ pub fn delete_archive_file(db: &Db, file: &Path) {
         };
         if Path::new(&base).join(&folder) == file {
             let id = layout::id(&download);
+            let mut extracted = None;
             let _ = hydra_core::library_actions::update_game_record(db, &id, |game| {
                 game.insert("installerSizeInBytes".into(), Value::Null);
+                if is_pkg_file(file) {
+                    extracted = extracted_ps4_folder(game, Path::new(&base));
+                }
             });
+            if let Some(extracted) = extracted
+                && let Ok(relative) = extracted.strip_prefix(&base)
+            {
+                let mut download = download.clone();
+                download.insert(
+                    "folderName".into(),
+                    Value::from(relative.to_string_lossy().into_owned()),
+                );
+                layout::put(db, &download);
+            }
+            break;
         }
     }
+}
+
+fn is_pkg_file(file: &Path) -> bool {
+    file.extension()
+        .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("pkg"))
+}
+
+fn extracted_ps4_folder(game: &serde_json::Map<String, Value>, base: &Path) -> Option<PathBuf> {
+    game.get("discs")?
+        .as_array()?
+        .iter()
+        .filter(|disc| {
+            disc.get("recompilationSlug")
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+        })
+        .filter_map(|disc| disc.get("path").and_then(Value::as_str).map(PathBuf::from))
+        .find(|path| path != base && path.starts_with(base) && path.is_dir())
 }
 
 pub fn directory_size(path: &Path) -> u64 {

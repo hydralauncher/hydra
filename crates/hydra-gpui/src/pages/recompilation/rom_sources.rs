@@ -194,13 +194,30 @@ impl RecompilationPage {
         r.loaded = false;
         r.list.clear();
         r.starting = None;
-        r.download_path = super::downloads_path().to_string_lossy().into_owned();
+        let default_path = super::downloads_path().to_string_lossy().into_owned();
+        r.download_path = default_path.clone();
         let generation = r.generation;
+        let rom = self.rom.clone();
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
         let path = format!("/games/launchbox/{object_id}/download-sources");
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
+            if let Some(folder) = hydra_emulators::recompilation::rom_download_folder(&db, &rom) {
+                let folder = folder.to_string_lossy().into_owned();
+                let weak = weak.clone();
+                ui_thread::invoke(move |cx| {
+                    let _ = weak.update(cx, |page, cx| {
+                        if let Some(r) = page.rom_sources.as_mut()
+                            && r.generation == generation
+                            && r.download_path == default_path
+                        {
+                            r.download_path = folder;
+                            cx.notify();
+                        }
+                    });
+                });
+            }
             let sources = sorted_sources(&db);
             let mut query: Vec<(&str, String)> = vec![("take", "100".into()), ("skip", "0".into())];
             for source in &sources {
@@ -635,6 +652,7 @@ impl RecompilationPage {
                 .flex()
                 .flex_col()
                 .gap(px(16.))
+                .children(self.rom_needs_line())
                 .child(location)
                 .child(
                     div()
@@ -921,6 +939,7 @@ impl RecompilationPage {
             .flex()
             .flex_col()
             .gap(px(16.))
+            .children(self.rom_needs_line())
             .child(location)
             .child(list)
             .into_any_element()
