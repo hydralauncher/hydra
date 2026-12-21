@@ -13,6 +13,19 @@ import { DetailTip, MoreChip } from "./balatro-parts";
 import type { BalatroText } from "./balatro-text";
 import { BalatroWidget, Panel, type BalatroView } from "./balatro-widget";
 
+const exampleCards = (example: string) => {
+  const seen = new Map<string, number>();
+  return example
+    .split(" ")
+    .filter(Boolean)
+    .map((key) => {
+      const face = key.replace("+", "");
+      const copy = (seen.get(key) ?? 0) + 1;
+      seen.set(key, copy);
+      return { id: `${key}:${copy}`, face, lifted: key.endsWith("+") };
+    });
+};
+
 function HandTip({
   id,
   count,
@@ -33,19 +46,16 @@ function HandTip({
       <b>{text.hand(id)}</b>
       <i>{text.handDescription(id)}</i>
       <span className="bal-ex">
-        {example
-          .split(" ")
-          .filter(Boolean)
-          .map((key, index) => (
-            <img
-              key={index}
-              className={key.endsWith("+") ? "bal-on" : undefined}
-              style={{ animationDelay: `${index * 0.05}s` }}
-              src={art.src(`pc_${key.replace("+", "")}`)}
-              alt=""
-              draggable={false}
-            />
-          ))}
+        {exampleCards(example).map((card, position) => (
+          <img
+            key={card.id}
+            className={card.lifted ? "bal-on" : undefined}
+            style={{ animationDelay: `${position * 0.05}s` }}
+            src={art.src(`pc_${card.face}`)}
+            alt=""
+            draggable={false}
+          />
+        ))}
       </span>
       <span className="bal-cm">
         <span className="bal-chp">{chips}</span>
@@ -81,21 +91,21 @@ function HandRow({
   const { art, text } = view;
   const level = Math.min(6, Math.ceil((count / max) * 6));
   return (
-    <div
+    <button
+      type="button"
       className={cn("bal-hd bal-tw", {
         "bal-hd--top": id === most,
         "bal-hd--zero": count === 0,
         "bal-hd--bar": bar,
       })}
-      tabIndex={0}
     >
       <span>{text.hand(id)}</span>
       <span
         className="bal-c"
         style={
           count
-            ? { background: LEVEL_COLORS[level] }
-            : { background: "#2b3436", color: "#b9c6c8" }
+            ? { background: LEVEL_COLORS[level], color: "#374244" }
+            : undefined
         }
       >
         {count}
@@ -111,7 +121,7 @@ function HandRow({
         </span>
       )}
       <HandTip id={id} count={count} total={total} art={art} text={text} />
-    </div>
+    </button>
   );
 }
 

@@ -111,10 +111,10 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
     return (
       <Panel variant="mini" title={title}>
         <div className="bal-hero bal-fill" style={{ gap: 10 }}>
-          <div className="bal-tw bal-jk-tiny" tabIndex={0}>
+          <button type="button" className="bal-tw bal-jk-tiny">
             <JokerCard joker={top} art={art} small />
             <JokerTip joker={top} text={text} used={used} />
-          </div>
+          </button>
           <div className="bal-stack" style={{ gap: 6 }}>
             <div style={{ fontSize: 17, lineHeight: 1.05 }}>
               {text.name(top.id)}
@@ -136,10 +136,10 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
         className="bal-spread"
       >
         <div className="bal-ctr bal-fill bal-stack bal-jk-solo">
-          <div className="bal-tw" tabIndex={0}>
+          <button type="button" className="bal-tw">
             <JokerCard joker={top} art={art} small={mini} />
             <JokerTip joker={top} text={text} used={mini ? used : undefined} />
-          </div>
+          </button>
           <div
             style={mini ? { fontSize: 18, lineHeight: 1.05 } : JOKER_NAME_STYLE}
           >
@@ -166,10 +166,10 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
   return (
     <Panel title={title}>
       <div className="bal-hero">
-        <div className="bal-tw" tabIndex={0}>
+        <button type="button" className="bal-tw">
           <JokerCard joker={top} art={art} />
           <JokerTip joker={top} text={text} />
-        </div>
+        </button>
         <div>
           <div style={JOKER_NAME_STYLE}>{text.name(top.id)}</div>
           <div style={{ margin: "8px 0 12px" }}>
@@ -208,14 +208,14 @@ function JokerRow({
       })}
     >
       {jokers.map((joker) => (
-        <div key={joker.id} className="bal-jit bal-tw" tabIndex={0}>
+        <button type="button" key={joker.id} className="bal-jit bal-tw">
           <JokerCard joker={joker} art={art} small />
           <span className="bal-jtx">
             {named && <span className="bal-cname">{text.name(joker.id)}</span>}
             <span className="bal-n bal-o">{joker.rounds}</span>
           </span>
           <JokerTip joker={joker} text={text} />
-        </div>
+        </button>
       ))}
     </div>
   );
@@ -258,10 +258,11 @@ function renderTopFive(view: BalatroView) {
         {five.map((joker, index) => {
           const offset = index - (count - 1) / 2;
           return (
-            <div
+            <button
+              type="button"
               key={joker.id}
               className="bal-tw"
-              tabIndex={0}
+
               style={{
                 transform: `translateX(calc(-50% + ${offset * 66}px)) translateY(${Math.abs(offset) ** 2 * 5}px) rotate(${offset * 6}deg)`,
                 zIndex: index + 1,
@@ -270,7 +271,7 @@ function renderTopFive(view: BalatroView) {
               <JokerCard joker={joker} art={art} />
               <span className="bal-n bal-o">{joker.rounds}</span>
               <JokerTip joker={joker} text={text} />
-            </div>
+            </button>
           );
         })}
       </div>
