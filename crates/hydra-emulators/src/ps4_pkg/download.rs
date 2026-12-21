@@ -277,15 +277,15 @@ pub fn extract_download(
         for pkg in &pkgs {
             current_pkg = pkg.path.clone();
             set_stage(game_id, Some(stage_of(pkg.kind)));
-            // A running game has its files in use: an update waits (its PKG
-            // is kept, so "Apply PS4 update" can install it later), as the
-            // manual update refuses to start while the game runs.
+            // A running game has its files in use: an update or add-on waits
+            // (its PKG is kept, so "Apply PS4 update/DLC" can install it
+            // later), as the manual install refuses to start while it runs.
             let game_running = game_id
                 .split_once(':')
                 .is_some_and(|(shop, object_id)| super::actions::is_game_running(shop, object_id));
-            if pkg.kind == Kind::Patch && game_running {
+            if matches!(pkg.kind, Kind::Patch | Kind::Addon) && game_running {
                 log::warn!(
-                    "[GameFilesManager] Kept PS4 update PKG {} while the game runs",
+                    "[GameFilesManager] Kept PS4 PKG {} while the game runs",
                     pkg.path.display()
                 );
                 done_size += pkg.size;
