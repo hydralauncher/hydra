@@ -51,6 +51,9 @@ pub fn sign_out(cx: &mut App) {
     hydra_core::souvenir_worker::stop();
     let core = app::core();
     core.api.clear_session();
+    if let Err(error) = core.db.remove_backups() {
+        log::warn!("could not remove the damaged database's backup: {error}");
+    }
     for sublevel in [keys::GAMES, keys::DOWNLOADS, keys::DOWNLOAD_LAYOUT_STATE] {
         for (key, _) in core.db.entries::<Value>(sublevel).unwrap_or_default() {
             let _ = core.db.delete_in(sublevel, &key);

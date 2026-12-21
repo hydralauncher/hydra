@@ -1,5 +1,5 @@
 //! The torrent service for the download manager: hydra-torrent's libtorrent
-//! engine, started on the first request (port 5881), each request bounded
+//! engine, started on the first request (port 5881 if it is free), each request bounded
 //! by its timeout, stopped when the app quits. Also the network interface
 //! binding.
 //!
@@ -40,8 +40,12 @@ impl Engine {
         if let Some(engine) = slot.as_ref() {
             return Ok(engine.clone());
         }
-        let engine = Arc::new(hydra_torrent::Torrent::start(DEFAULT_TORRENT_PORT)?);
-        log::info!("[TorrentService] started on port {DEFAULT_TORRENT_PORT}");
+        let engine = Arc::new(hydra_torrent::Torrent::start(hydra_torrent::Options {
+            port: DEFAULT_TORRENT_PORT,
+            state_dir: hydra_db::paths::native_user_data().map(|dir| dir.join("torrents")),
+            ..Default::default()
+        })?);
+        log::info!("[TorrentService] started, preferred port {DEFAULT_TORRENT_PORT}");
         *slot = Some(engine.clone());
         Ok(engine)
     }

@@ -659,6 +659,8 @@
     "loading": "Жүктеу…"
   },
   "downloads": {
+    "eta_very_long": "өте ұзақ уақыттан кейін",
+    "waiting_for_seeds": "Сидтер күтілуде…",
     "resume": "Жандандыру",
     "pause": "Тоқтату",
     "eta": "Аяқтау {{eta}}",

@@ -44,7 +44,8 @@ runs:
         "ports=$ports" >> $env:GITHUB_OUTPUT
 
     # vcpkg checks each package's ABI (compiler, flags, port version), so a
-    # stale archive is rebuilt instead of reused. Restore and save are
+    # stale archive is rebuilt instead of reused, also one from another runner
+    # image (GitHub updates its image often). Restore and save are
     # separate steps so a cold FFmpeg build (tens of minutes) is saved as
     # soon as it finishes, even when a later step fails.
     - name: Restore vcpkg packages
@@ -55,6 +56,7 @@ runs:
         key: neo-vcpkg-${{ steps.image.outputs.image }}-${{ steps.image.outputs.ports }}-${{ hashFiles('tools/vcpkg-triplets/*') }}
         restore-keys: |
           neo-vcpkg-${{ steps.image.outputs.image }}-
+          neo-vcpkg-
 
     - name: Install FFmpeg (vcpkg)
       shell: pwsh

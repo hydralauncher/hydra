@@ -871,6 +871,8 @@
     "loading": "Φόρτωση…"
   },
   "downloads": {
+    "eta_very_long": "σε πάρα πολύ καιρό",
+    "waiting_for_seeds": "Αναμονή για seeds…",
     "reconnecting": "Επανασύνδεση…",
     "recovering": "Εκ νέου λήψη του αποθηκευμένου τμήματος… {{percentage}}",
     "resume": "Συνέχιση",

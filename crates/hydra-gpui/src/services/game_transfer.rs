@@ -200,6 +200,12 @@ fn run(
     let new_exe = target_root.join(relative).to_string_lossy().into_owned();
     // the record follows the move
     library_actions::update_game_record(db, game_key, |game| {
+        if library_actions::is_manual_executable(game, &executable) {
+            game.insert(
+                library_actions::MANUAL_EXECUTABLE_PATH.into(),
+                json!(new_exe),
+            );
+        }
         if game.get("executablePath").and_then(Value::as_str) != Some(new_exe.as_str()) {
             game.insert("executablePath".into(), json!(new_exe));
             game.insert(

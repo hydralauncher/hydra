@@ -4,15 +4,23 @@
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
 #include <libtorrent/announce_entry.hpp>
+#include <libtorrent/read_resume_data.hpp>
+#include <libtorrent/session_params.hpp>
+#include <libtorrent/write_resume_data.hpp>
+#include <charconv>
+#include <chrono>
 #include <cstring>
+#include <future>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace lt = libtorrent;
-constexpr int MIN_RECONNECT_SECONDS = 10;
-struct ht_session { lt::session value; explicit ht_session(lt::settings_pack const& s) : value(s) {} };
+struct ht_session { lt::session value; explicit ht_session(lt::session_params p) : value(std::move(p)) {} };
 struct ht_params { lt::add_torrent_params value; };
 struct ht_handle { lt::torrent_handle value; };
 static thread_local std::string last_error;
@@ -20,6 +28,57 @@ static char* copy_string(std::string const& s) {
   auto p = new char[s.size() + 1];
   std::memcpy(p, s.c_str(), s.size() + 1);
   return p;
+}
+static void copy_bytes(std::vector<char> const& bytes, char** data, int64_t* size) {
+  *data = new char[bytes.size() ? bytes.size() : 1];
+  if (!bytes.empty()) std::memcpy(*data, bytes.data(), bytes.size());
+  *size = int64_t(bytes.size());
+}
+// "name=value" lines; libtorrent's own names. Booleans are 0 or 1.
+static void read_settings(std::string_view text, lt::settings_pack& pack) {
+  while (!text.empty()) {
+    auto const line = text.substr(0, text.find('\n'));
+    text.remove_prefix(line.size() == text.size() ? line.size() : line.size() + 1);
+    if (line.empty()) continue;
+    auto const split = line.find('=');
+    if (split == line.npos) throw std::runtime_error("invalid_setting");
+    int const name = lt::setting_by_name(line.substr(0, split));
+    auto const value = line.substr(split + 1);
+    if (name < 0) throw std::runtime_error("unknown_setting: " + std::string(line));
+    if ((name & lt::settings_pack::type_mask) == lt::settings_pack::string_type_base) {
+      pack.set_str(name, std::string(value));
+      continue;
+    }
+    int number = 0;
+    auto const parsed = std::from_chars(value.data(), value.data() + value.size(), number);
+    if (parsed.ec != std::errc() || parsed.ptr != value.data() + value.size())
+      throw std::runtime_error("invalid_setting: " + std::string(line));
+    if ((name & lt::settings_pack::type_mask) == lt::settings_pack::int_type_base) pack.set_int(name, number);
+    else pack.set_bool(name, number != 0);
+  }
+}
+static bool same_torrent(lt::info_hash_t const& a, lt::info_hash_t const& b) {
+  return (a.has_v1() && b.has_v1() && a.v1 == b.v1) || (a.has_v2() && b.has_v2() && a.v2 == b.v2);
+}
+// Starts from what an earlier run knew: the metadata, its peers and, when the
+// pieces can be trusted, what was downloaded. The magnet decides the rest.
+static void merge_resume(lt::add_torrent_params& magnet, lt::span<char const> data, bool pieces) {
+  lt::error_code ec;
+  auto saved = lt::read_resume_data(data, ec);
+  if (ec || !same_torrent(saved.info_hashes, magnet.info_hashes)) return;
+  magnet.ti = saved.ti;
+  magnet.info_hashes = saved.info_hashes;
+  magnet.merkle_trees = std::move(saved.merkle_trees);
+  magnet.merkle_tree_mask = std::move(saved.merkle_tree_mask);
+  magnet.verified_leaf_hashes = std::move(saved.verified_leaf_hashes);
+  magnet.peers.insert(magnet.peers.end(), saved.peers.begin(), saved.peers.end());
+  for (auto& seed : saved.url_seeds) magnet.url_seeds.push_back(std::move(seed));
+  if (!pieces) return;
+  magnet.have_pieces = std::move(saved.have_pieces);
+  magnet.verified_pieces = std::move(saved.verified_pieces);
+  magnet.unfinished_pieces = std::move(saved.unfinished_pieces);
+  magnet.total_uploaded = saved.total_uploaded;
+  magnet.total_downloaded = saved.total_downloaded;
 }
 template<class F> static int protect(F f) noexcept {
   try { f(); return 0; }
@@ -35,25 +94,49 @@ static std::shared_ptr<lt::torrent_info const> info(ht_handle* h) {
 extern "C" {
 char* ht_error() { try { return copy_string(last_error); } catch (...) { return nullptr; } }
 void ht_string_free(char* p) { delete[] p; }
-int ht_session_new(uint16_t port, ht_session** out) { return protect([&] {
-  lt::settings_pack s;
-  s.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:" + std::to_string(port));
-  s.set_int(lt::settings_pack::min_reconnect_time, MIN_RECONNECT_SECONDS);
-  *out = new ht_session(s);
+void ht_data_free(char* p) { delete[] p; }
+int ht_session_new(const char* settings, const char* state, int64_t state_size, ht_session** out) { return protect([&] {
+  lt::session_params params;
+  if (state && state_size > 0) {
+    try { params = lt::read_session_params({state, std::ptrdiff_t(state_size)}, lt::session_handle::save_dht_state); }
+    catch (std::exception const&) { params = lt::session_params(); } // a damaged file: start fresh
+  }
+  read_settings(settings, params.settings);
+  *out = new ht_session(std::move(params));
 }); }
-void ht_session_free(ht_session* p) { protect([&] { delete p; }); }
-int ht_settings(ht_session* s, int32_t limit, const char* listen, const char* outgoing) { return protect([&] {
-  lt::settings_pack settings;
-  if (limit >= 0) settings.set_int(lt::settings_pack::download_rate_limit, limit);
-  if (listen) settings.set_str(lt::settings_pack::listen_interfaces, listen);
-  if (outgoing) settings.set_str(lt::settings_pack::outgoing_interfaces, outgoing);
-  s->value.apply_settings(settings);
+int ht_session_state(ht_session* s, char** data, int64_t* size) { return protect([&] {
+  auto const flags = lt::session_handle::save_dht_state;
+  copy_bytes(lt::write_session_params_buf(s->value.session_state(flags), flags), data, size);
 }); }
-int ht_prepare(const char* magnet, const char* path, int seed, int selective, ht_params** out) { return protect([&] {
+// Stopping waits for the trackers and the disk, at most this long: what is left
+// then goes on in the background until the process ends.
+constexpr auto SESSION_STOP_LIMIT = std::chrono::seconds(4);
+void ht_session_free(ht_session* p) { protect([&] {
+  if (!p) return;
+  auto proxy = p->value.abort();
+  delete p;
+  auto stopped = std::make_shared<std::promise<void>>();
+  auto done = stopped->get_future();
+  std::thread([proxy = std::move(proxy), stopped]() mutable {
+    { auto last = std::move(proxy); } // only its destructor joins the session's thread
+    stopped->set_value();
+  }).detach();
+  done.wait_for(SESSION_STOP_LIMIT);
+}); }
+int ht_settings(ht_session* s, const char* settings) { return protect([&] {
+  lt::settings_pack pack;
+  read_settings(settings, pack);
+  s->value.apply_settings(pack);
+}); }
+int ht_dht_running(ht_session* s, int32_t* running) { return protect([&] { *running = s->value.is_dht_running(); }); }
+int ht_prepare(const char* magnet, const char* path, int seed, int selective,
+  const char* resume, int64_t resume_size, int resume_pieces, ht_params** out) { return protect([&] {
   auto p = std::make_unique<ht_params>();
   lt::error_code ec;
   p->value = lt::parse_magnet_uri(magnet, ec);
   if (ec) throw std::runtime_error("invalid_magnet");
+  if (resume && resume_size > 0)
+    merge_resume(p->value, {resume, std::ptrdiff_t(resume_size)}, resume_pieces != 0);
   p->value.save_path = path;
   p->value.flags |= lt::torrent_flags::paused | lt::torrent_flags::auto_managed;
   if (seed) p->value.flags |= lt::torrent_flags::upload_mode;
@@ -97,10 +180,16 @@ int ht_add_tracker(ht_handle* h, const char* url) { return protect([&] {
   for (auto const& tracker : h->value.trackers()) if (tracker.url == url) return;
   h->value.add_tracker(lt::announce_entry(url));
 }); }
+int ht_dht_announce(ht_handle* h) { return protect([&] { h->value.force_dht_announce(); }); }
 int ht_get_status(ht_handle* h, ht_status* out) { return protect([&] {
   auto s = h->value.status();
+  // the payload's rates: peers always trade a few protocol bytes
   *out = {s.total_wanted, s.total_wanted_done, s.all_time_download, s.progress,
-    s.download_rate, s.upload_rate, s.num_peers, s.num_seeds, int32_t(s.state), int32_t(s.has_metadata)};
+    s.download_payload_rate, s.upload_payload_rate, s.num_peers, s.num_seeds, int32_t(s.state), int32_t(s.has_metadata),
+    s.connect_candidates};
+}); }
+int ht_resume_data(ht_handle* h, char** data, int64_t* size) { return protect([&] {
+  copy_bytes(lt::write_resume_data_buf(h->value.get_resume_data(lt::torrent_handle::save_info_dict)), data, size);
 }); }
 int ht_info(ht_handle* h, char** name, int64_t* size, int32_t* count) { return protect([&] {
   auto ti = info(h); *size = ti->total_size(); *count = ti->num_files(); *name = copy_string(ti->name());

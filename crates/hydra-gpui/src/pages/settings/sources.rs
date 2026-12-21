@@ -121,48 +121,17 @@ impl SettingsPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-sync",
-            move || {
-                let stored: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-                let ids: Vec<Value> = stored.iter().filter_map(|s| s.get("id").cloned()).collect();
-                let result = api.post(
-                    "/download-sources/sync",
-                    &json!({ "ids": ids }),
-                    Options::public(),
-                );
-                if let Ok(Value::Array(updated)) = &result {
-                    for source in updated {
-                        let Some(id) = source.get("id") else { continue };
-                        let key = id
-                            .as_str()
-                            .map(str::to_string)
-                            .unwrap_or_else(|| id.to_string());
-                        let mut merged = stored
-                            .iter()
-                            .find(|s| s.get("id") == Some(id))
-                            .cloned()
-                            .unwrap_or_else(|| json!({}));
-                        if let (Some(merged), Some(source)) =
-                            (merged.as_object_mut(), source.as_object())
-                        {
-                            for (k, v) in source {
-                                merged.insert(k.clone(), v.clone());
-                            }
-                        }
-                        let _ = db.put_in(keys::DOWNLOAD_SOURCES, &key, &merged);
-                    }
-                }
-                result.is_ok()
-            },
-            move |ok, cx| {
+            move || hydra_core::download_sources_changes::sync(&db, &api),
+            move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if manual {
                         page.sources_syncing = false;
-                        if ok {
+                        if result.is_ok() {
                             toast::success(tr("settings.download_sources_synced_successfully"), cx);
                         }
                     }
-                    if !ok {
-                        log::error!("Failed to sync download sources");
+                    if let Err(error) = result {
+                        log::error!("Failed to sync download sources: {error}");
                     }
                     page.refresh_sources(cx);
                 });

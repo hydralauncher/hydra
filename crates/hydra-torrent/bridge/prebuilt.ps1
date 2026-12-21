@@ -161,7 +161,9 @@ function Get-CmakeTools([string]$vcpkgExe) {
   return @{ Cmake = $cmake; Ctest = $ctest }
 }
 
-function Get-GeneratorArgs([string]$arch) {
+# CMake names its Visual Studio generators by version and year; only the version
+# comes from the installation (its productLineVersion is not always the year).
+function Get-GeneratorArgs([string]$arch, [string]$cmake) {
   if (-not $onWindows) { return @() }
   $generator = $env:CMAKE_GENERATOR
   if (-not $generator) {
@@ -171,10 +173,13 @@ function Get-GeneratorArgs([string]$arch) {
     if ($LASTEXITCODE -ne 0) { throw "Install Visual Studio C++ Build Tools with the Desktop development with C++ workload." }
     $installations = $json | Out-String | ConvertFrom-Json
     $installation = @($installations)[0]
-    if (-not $installation -or -not $installation.catalog.productLineVersion) {
+    if (-not $installation) {
       throw "No Visual Studio C++ toolchain found. Install the Desktop development with C++ workload."
     }
-    $generator = "Visual Studio $($installation.installationVersion.Split('.')[0]) $($installation.catalog.productLineVersion)"
+    $version = "Visual Studio $($installation.installationVersion.Split('.')[0])"
+    $capabilities = & $cmake -E capabilities | Out-String | ConvertFrom-Json
+    $generator = $capabilities.generators | ForEach-Object { $_.name } | Where-Object { $_ -like "$version *" } | Select-Object -First 1
+    if (-not $generator) { throw "CMake has no generator for $version. Set CMAKE_GENERATOR." }
   }
   $arguments = @("-G", $generator)
   if ($generator.StartsWith("Visual Studio ")) { $arguments += @("-A", $(if ($arch -eq "arm64") { "ARM64" } else { "x64" })) }
@@ -193,7 +198,7 @@ function Invoke-Compile {
   $stage = Join-Path $build "stage"
   $installed = Join-Path $cache "i-$short"
   $sanitize = if ($env:HYDRA_TORRENT_SANITIZE -eq "1") { "ON" } else { "OFF" }
-  $configure = @("--fresh", "-S", $source, "-B", $build) + @(Get-GeneratorArgs $triplet.Split("-")[0]) + @(
+  $configure = @("--fresh", "-S", $source, "-B", $build) + @(Get-GeneratorArgs $triplet.Split("-")[0] $tools.Cmake) + @(
     "-DCMAKE_TOOLCHAIN_FILE=$(Join-Path $vcpkg.Root 'scripts/buildsystems/vcpkg.cmake')",
     "-DVCPKG_INSTALLED_DIR=$installed",
     "-DVCPKG_TARGET_TRIPLET=$triplet",
