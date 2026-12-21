@@ -1039,6 +1039,13 @@ fn at_least(have: &str, need: &str) -> bool {
     have >= need
 }
 
+fn files_present(entry: &Installed, dir: &Path) -> bool {
+    entry
+        .keys
+        .iter()
+        .any(|k| dir.join(k).exists() || dir.join(format!("{k}{DISABLED}")).exists())
+}
+
 fn dependency_met(dep: &CatalogMod, store: &BTreeMap<String, Installed>) -> bool {
     let Some(entry) = store.get(&dep.key) else {
         return false;
@@ -1823,7 +1830,11 @@ pub fn install(
             .map(Some)
             .ok_or_else(|| format!("unknown dependency {dependency}"))
     };
-    let needs = |dep: &CatalogMod| !dependency_met(dep, &installed(install));
+    let needs = |dep: &CatalogMod| {
+        let store = installed(install);
+        let present = store.get(&dep.key).is_some_and(|entry| files_present(entry, &dir));
+        !(present && dependency_met(dep, &store))
+    };
     let expand = |mut dep: CatalogMod| {
         if dep.source == "thunderstore" && dep.dependencies.is_empty() {
             dep.dependencies = thunderstore_requirements(client, &dep)?;
@@ -2113,6 +2124,17 @@ mod tests {
         let items = vec![item("a.o2r"), item("a.o2r")];
         assert!(apply_placements(&items, &dir, &root, &BTreeSet::new(), &BTreeSet::new()).is_err());
         assert!(!dir.join("mod.o2r").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn deleted_dependency_files_are_not_present() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let entry = entry(&["lib.dll"]);
+        assert!(!files_present(&entry, &root));
+        fs::write(root.join("lib.dll"), b"x").unwrap();
+        assert!(files_present(&entry, &root));
         let _ = fs::remove_dir_all(&root);
     }
 
