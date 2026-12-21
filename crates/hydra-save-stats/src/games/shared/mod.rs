@@ -126,27 +126,23 @@ pub fn is_new_set(seen: &mut Vec<u64>, prints: &[u64]) -> bool {
 pub struct Kept<T> {
     pub value: T,
     pub folders: Vec<FolderKey>,
+    prints: Vec<u64>,
 }
 
 pub fn dedupe<T>(sets: Vec<(FolderKey, Vec<u64>, T)>) -> Vec<Kept<T>> {
-    let mut seen: Vec<(u64, usize)> = Vec::new();
     let mut kept: Vec<Kept<T>> = Vec::new();
     for (key, prints, value) in sets {
-        if prints
-            .iter()
-            .all(|print| seen.iter().any(|(s, _)| s == print))
-        {
-            if let Some(&(_, owner)) = seen.iter().find(|(s, _)| prints.contains(s)) {
-                kept[owner].folders.push(key);
-            }
-            continue;
+        let owner = kept
+            .iter_mut()
+            .find(|set| prints.iter().all(|print| set.prints.contains(print)));
+        match owner {
+            Some(owner) => owner.folders.push(key),
+            None => kept.push(Kept {
+                value,
+                folders: vec![key],
+                prints,
+            }),
         }
-        let at = kept.len();
-        seen.extend(prints.iter().map(|&print| (print, at)));
-        kept.push(Kept {
-            value,
-            folders: vec![key],
-        });
     }
     kept
 }
@@ -335,12 +331,18 @@ mod tests {
             (key("a"), vec![1, 2], "a"),
             (key("b"), vec![2], "b"),
             (key("c"), vec![2, 3], "c"),
+            (key("d"), vec![3], "d"),
+            (key("e"), vec![1, 3], "e"),
         ]);
         let view: Vec<(&str, Vec<FolderKey>)> =
             kept.iter().map(|k| (k.value, k.folders.clone())).collect();
         assert_eq!(
             view,
-            [("a", vec![key("a"), key("b")]), ("c", vec![key("c")])]
+            [
+                ("a", vec![key("a"), key("b")]),
+                ("c", vec![key("c"), key("d")]),
+                ("e", vec![key("e")]),
+            ]
         );
     }
 
