@@ -134,6 +134,7 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
   const entry = cache.get(key);
   if (entry?.promise) return entry.promise;
   if (entry?.data && Date.now() - entry.at < OVERVIEW_TTL_MS) {
+    rememberGameStats(userId, entry.data);
     return Promise.resolve(entry.data);
   }
   const requestedIn = generation;
