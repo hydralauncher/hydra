@@ -1087,7 +1087,7 @@ fn at_least(have: &str, need: &str) -> bool {
     have >= need
 }
 
-fn files_present(entry: &Installed, dir: &Path) -> bool {
+pub fn files_present(entry: &Installed, dir: &Path) -> bool {
     entry
         .keys
         .iter()

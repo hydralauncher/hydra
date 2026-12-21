@@ -212,12 +212,8 @@ fn read_installed(slug: &str, install: &Path) -> BTreeMap<String, Installed> {
     mods::installed(slug, install)
         .into_iter()
         .filter(|(_, record)| {
-            dir.as_ref().is_some_and(|dir| {
-                record
-                    .keys
-                    .iter()
-                    .any(|k| dir.join(k).exists() || dir.join(format!("{k}.disabled")).exists())
-            })
+            dir.as_ref()
+                .is_some_and(|dir| mods::files_present(record, dir))
         })
         .collect()
 }
