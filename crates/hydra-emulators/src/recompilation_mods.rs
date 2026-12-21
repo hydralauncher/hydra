@@ -1031,6 +1031,25 @@ fn version_key(version: &str) -> Vec<u64> {
         .collect()
 }
 
+fn at_least(have: &str, need: &str) -> bool {
+    let (mut have, mut need) = (version_key(have), version_key(need));
+    let len = have.len().max(need.len());
+    have.resize(len, 0);
+    need.resize(len, 0);
+    have >= need
+}
+
+fn dependency_met(dep: &CatalogMod, store: &BTreeMap<String, Installed>) -> bool {
+    let Some(entry) = store.get(&dep.key) else {
+        return false;
+    };
+    match (dep.source, entry.version.as_deref(), dep.version.as_deref()) {
+        ("thunderstore", Some(have), Some(need)) => at_least(have, need),
+        ("thunderstore", None, Some(_)) => false,
+        _ => true,
+    }
+}
+
 fn crash(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
     let value = get_json(client, url)?;
     if value["schemaVersion"].as_u64().unwrap_or(0) > 1 {
@@ -1659,7 +1678,7 @@ pub fn install(
         let Some(dep) = listed.or_else(|| thunderstore_dependency(dependency)) else {
             continue;
         };
-        if installed(install).contains_key(&dep.key) {
+        if dependency_met(&dep, &installed(install)) {
             continue;
         }
         install_one(client, spec, install, &dir, &dep, &|_, _| {})?;
@@ -1750,6 +1769,30 @@ mod tests {
             name: String::new(),
             keys: keys.iter().map(|k| k.to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn dependency_needs_the_required_version() {
+        let mut store = BTreeMap::new();
+        let mut old = entry(&["lib"]);
+        old.version = Some("1.2.0".into());
+        store.insert("thunderstore:Owner-Lib".to_string(), old);
+        let dep = |version: &str| CatalogMod {
+            key: "thunderstore:Owner-Lib".into(),
+            source: "thunderstore",
+            version: Some(version.into()),
+            ..Default::default()
+        };
+        assert!(dependency_met(&dep("1.2.0"), &store));
+        assert!(dependency_met(&dep("1.1.9"), &store));
+        assert!(dependency_met(&dep("1.2"), &store));
+        assert!(!dependency_met(&dep("1.10.0"), &store));
+        assert!(!dependency_met(&dep("2.0.0"), &store));
+        let missing = CatalogMod {
+            key: "thunderstore:Owner-Other".into(),
+            ..dep("1.0.0")
+        };
+        assert!(!dependency_met(&missing, &store));
     }
 
     #[test]
