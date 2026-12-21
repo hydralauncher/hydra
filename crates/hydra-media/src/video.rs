@@ -125,7 +125,8 @@ struct Shared {
     out_rate: u32,
     out_channels: u16,
     decoder: Mutex<String>,
-    error: Mutex<Option<String>>,
+    /// Generation whose stream broke (u64::MAX = none).
+    error: AtomicU64,
     /// Demuxed packets waiting to be decoded (the network read-ahead).
     packets: Mutex<VecDeque<Item>>,
     /// Set when a command is queued; aborts a blocked network read.
@@ -174,6 +175,17 @@ enum Item {
     End {
         generation: u64,
     },
+}
+
+impl Item {
+    fn generation(&self) -> u64 {
+        match self {
+            Item::Tracks { generation, .. }
+            | Item::Flush { generation, .. }
+            | Item::Packet { generation, .. }
+            | Item::End { generation } => *generation,
+        }
+    }
 }
 
 enum Command {
@@ -277,7 +289,7 @@ impl Session {
             out_rate,
             out_channels,
             decoder: Mutex::new(String::new()),
-            error: Mutex::new(None),
+            error: AtomicU64::new(u64::MAX),
             packets: Mutex::new(VecDeque::new()),
             command_pending: AtomicBool::new(false),
             reading: AtomicBool::new(false),
@@ -303,12 +315,12 @@ impl Session {
                     log::info!("video: {err}");
                     // the decoder plays out what it holds, then reports the end
                     let generation = demux_shared.generation.load(Ordering::SeqCst);
-                    *demux_shared.error.lock().unwrap() = Some(err);
-                    demux_shared
-                        .packets
-                        .lock()
-                        .unwrap()
-                        .push_back(Item::End { generation });
+                    demux_shared.error.store(generation, Ordering::SeqCst);
+                    let mut packets = demux_shared.packets.lock().unwrap();
+                    // from before a seek that failed: they could keep the
+                    // decoder from ever reaching the end
+                    packets.retain(|item| item.generation() == generation);
+                    packets.push_back(Item::End { generation });
                 }
             })
             .expect("spawn demux thread");
@@ -471,20 +483,11 @@ impl Session {
             self.shared.clock.lock().unwrap().stop();
         }
 
-        // the frames decoded before the error were all shown (the end the
-        // demuxer queued on its error), or nothing can come after a reposition
-        // (items queued before it are never shown, and may never be decoded)
-        let errored = self.shared.error.lock().unwrap().is_some();
-        let failed = errored
-            && (drained
-                || self.needs_first_frame
-                    && self.shared.frames.lock().unwrap().is_empty()
-                    && !self.shared.packets.lock().unwrap().iter().any(|item| {
-                        matches!(item,
-                            Item::Tracks { generation: g, .. }
-                            | Item::Flush { generation: g, .. }
-                            | Item::Packet { generation: g, .. } if *g == generation)
-                    }));
+        // everything read before the error was shown, or a reposition came
+        // after it: nothing reads for that one
+        let error = self.shared.error.load(Ordering::SeqCst);
+        let errored = error != u64::MAX;
+        let failed = errored && (drained || error != generation);
 
         Status {
             time: if duration > 0.0 {
@@ -1641,7 +1644,10 @@ fn decode_thread(shared: &Arc<Shared>) {
                 (generation, skip_until) = (g, s);
                 reset_outputs(shared, generation);
             }
-            Item::Packet { generation: g, .. } | Item::End { generation: g } if g != generation => {
+            Item::Packet { generation: g, .. } if g != generation => {}
+            // the open or seek failed: nothing of this generation to drain
+            Item::End { generation: g } if g != generation => {
+                shared.eof.store(g, Ordering::SeqCst);
             }
             Item::Packet {
                 video: true,
@@ -1935,7 +1941,7 @@ impl Storyboard {
             out_rate: 48_000,
             out_channels: 2,
             decoder: Mutex::new(String::new()),
-            error: Mutex::new(None),
+            error: AtomicU64::new(u64::MAX),
             packets: Mutex::new(VecDeque::new()),
             command_pending: AtomicBool::new(false),
             reading: AtomicBool::new(false),
