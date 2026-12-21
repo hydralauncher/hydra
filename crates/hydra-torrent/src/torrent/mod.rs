@@ -430,14 +430,12 @@ impl Engine {
         self.known.insert(hash.to_string(), (Instant::now(), data));
     }
     /// What an earlier run or a metadata lookup knew about a torrent.
-    /// Downloading a finished torrent again checks its files: the user may be
-    /// repairing them.
     fn resume_for(&self, hash: Option<&str>, folder: &str, seed: bool) -> Option<Resume> {
         let hash = hash?;
         let saved = self.store.as_ref().and_then(|store| store.resume(hash));
         if let Some(saved) = saved {
             return Some(Resume {
-                pieces: (seed || !saved.finished) && saved.is_untouched_in(folder),
+                pieces: saved.is_trusted_in(folder, seed),
                 data: saved.data,
             });
         }
@@ -624,7 +622,8 @@ impl Engine {
         } else {
             s.downloaded
         };
-        // `done` counts only the valid pieces, so it stalls on missing ones
+        // `done`, and so `bytesDownloaded`, counts only the valid pieces: it
+        // stalls on missing ones
         let progress = if s.state == CHECKING_FILES_STATE {
             s.progress
         } else if size > 0 {

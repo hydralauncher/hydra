@@ -151,8 +151,10 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
         .unwrap_or(false);
     let packet = packet.filter(|p| p.game_id == game.id());
     let live = !paused && packet.is_some();
+    let checking = live && packet.as_ref().is_some_and(|p| p.is_checking_files);
     let record_progress = number("progress").unwrap_or(0.);
     let progress = match &packet {
+        Some(p) if checking => p.progress,
         Some(p) if live => p.progress.max(record_progress),
         _ => record_progress,
     };
@@ -184,9 +186,13 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
         });
     // Resume: an error or a paused hero
     let resume = paused || status == Some("error");
-    let transfer = format_transfer(bytes, size, crate::data::format_bytes)
-        .or_else(|| bytes.map(crate::data::format_bytes))
-        .unwrap_or_else(|| "-- / --".into());
+    let transfer = if checking {
+        crate::app::tr("downloads.checking_files").to_string()
+    } else {
+        format_transfer(bytes, size, crate::data::format_bytes)
+            .or_else(|| bytes.map(crate::data::format_bytes))
+            .unwrap_or_else(|| "-- / --".into())
+    };
     let torrent = download.get("downloader").and_then(|v| v.as_i64())
         == Some(hydra_core::repacks::Downloader::Torrent as i64);
     let zero_speed = extracting

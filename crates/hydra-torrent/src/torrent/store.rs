@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 const SESSION_FILE: &str = "session.state";
 const RESUME_EXTENSION: &str = "resume";
@@ -23,6 +23,9 @@ const RESUME_EXTENSION: &str = "resume";
 const MAX_AGE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 /// File times are coarse on some disks.
 const CLOCK_SLACK: Duration = Duration::from_secs(5);
+/// Looking at the files holds up every torrent. Past this they are checked,
+/// which does not.
+const LOOK_LIMIT: Duration = Duration::from_secs(2);
 
 /// A torrent's resume data to save.
 #[derive(Clone)]
@@ -37,14 +40,14 @@ pub struct Record {
 }
 
 /// A torrent's saved resume data.
-pub struct Saved {
+pub struct StoredResume {
     pub data: Vec<u8>,
-    pub finished: bool,
+    finished: bool,
     folder: Value,
     files: Value,
 }
 
-impl Saved {
+impl StoredResume {
     fn read(mut bytes: Vec<u8>) -> Self {
         let line = bytes.iter().position(|b| *b == b'\n').unwrap_or(0);
         // without the line it is plain resume data
@@ -52,7 +55,7 @@ impl Saved {
         if header.is_object() {
             bytes.drain(..=line);
         }
-        Saved {
+        StoredResume {
             data: bytes,
             finished: header["finished"] == true,
             folder: header["folder"].clone(),
@@ -60,13 +63,21 @@ impl Saved {
         }
     }
 
-    pub fn is_untouched_in(&self, folder: &str) -> bool {
+    /// Whether the files in `folder` need no check. Downloading a finished
+    /// torrent again checks them: the user may be repairing them.
+    pub fn is_trusted_in(&self, folder: &str, seed: bool) -> bool {
+        (seed || !self.finished) && self.is_untouched_in(folder)
+    }
+
+    fn is_untouched_in(&self, folder: &str) -> bool {
+        let start = Instant::now();
         self.folder == folder
             && self.files.as_array().is_some_and(|files| {
                 files.iter().all(|file| {
-                    file[0]
-                        .as_str()
-                        .is_some_and(|p| *file == stamp(Path::new(p)))
+                    start.elapsed() < LOOK_LIMIT
+                        && file[0]
+                            .as_str()
+                            .is_some_and(|p| *file == stamp(Path::new(p)))
                 })
             })
     }
@@ -131,10 +142,10 @@ impl Store {
         }
     }
 
-    pub fn resume(&self, hash: &str) -> Option<Saved> {
+    pub fn resume(&self, hash: &str) -> Option<StoredResume> {
         std::fs::read(resume_path(&self.dir, hash))
             .ok()
-            .map(Saved::read)
+            .map(StoredResume::read)
     }
 
     pub fn save_resume(&self, record: Record) {
@@ -336,9 +347,35 @@ mod tests {
         std::fs::remove_file(&first).unwrap();
         assert!(!before.is_untouched_in("downloads"));
 
-        let plain = Saved::read(b"d4:infoe\n".to_vec());
+        let plain = StoredResume::read(b"d4:infoe\n".to_vec());
         assert_eq!(plain.data, b"d4:infoe\n");
         assert!(!plain.is_untouched_in("downloads"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_a_repeated_download_of_a_finished_torrent_is_checked() {
+        let dir = folder("trusted");
+        let store = Store::open(dir.join("state")).unwrap();
+        for finished in [false, true] {
+            store.save_resume(Record {
+                finished,
+                ..record(&finished.to_string(), b"data", vec![])
+            });
+        }
+        drop(store);
+        let store = Store::open(dir.join("state")).unwrap();
+        for (finished, seed, trusted) in [
+            (false, false, true),
+            (false, true, true),
+            (true, false, false),
+            (true, true, true),
+        ] {
+            let saved = store.resume(&finished.to_string()).unwrap();
+            assert_eq!(saved.is_trusted_in("downloads", seed), trusted);
+            assert!(!saved.is_trusted_in("elsewhere", seed));
+        }
+        drop(store);
         let _ = std::fs::remove_dir_all(dir);
     }
 
