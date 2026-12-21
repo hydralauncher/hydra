@@ -2606,6 +2606,7 @@
     "no_blocked_users": "You have no blocked users",
     "friend_code_copied": "Friend code copied",
     "undo_friendship_modal_text": "This will undo your friendship with {{displayName}}",
+    "privacy_hint": "To adjust who can see this, go to the <0>Settings</0>",
     "locked_profile": "This profile is private",
     "locked_souvenirs": "This user's souvenirs are private",
     "image_process_failure": "Failure while processing the image",
