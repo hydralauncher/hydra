@@ -11,6 +11,7 @@ import {
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { userProfileContext } from "@renderer/context";
+import { widgetSizes } from "../../layout/layout-rules";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
 import { useBalatroArt, type BalatroArt } from "./balatro-assets";
@@ -41,6 +42,17 @@ const FLOAT_SPEED = 2.666;
 const TITLE_JUICE = { amount: 0.12, rotation: 0.02 };
 
 const SeenContext = createContext(false);
+
+const layoutSizeFor = (type: string, size: BalatroSize): BalatroSize => {
+  const sizes = widgetSizes(type);
+  if (sizes.length === 0) return size;
+  if (sizes.some(([w, h]) => w === size.w && h === size.h)) return size;
+  const sameHeight = sizes
+    .filter(([, h]) => h === size.h)
+    .sort(([a], [b]) => a - b);
+  const [w, h] = sameHeight[0] ?? sizes[0];
+  return { w, h };
+};
 
 export interface BalatroSize {
   w: number;
@@ -294,9 +306,10 @@ export function BalatroWidget({
 
   if (!art) return <div className="bal-fit" />;
 
+  const layoutSize = layoutSizeFor(type, size);
   return (
-    <BalatroFit isEditing={isEditing} size={size}>
-      {render({ data: section.data, art, text, size })}
+    <BalatroFit isEditing={isEditing} size={layoutSize}>
+      {render({ data: section.data, art, text, size: layoutSize })}
     </BalatroFit>
   );
 }
