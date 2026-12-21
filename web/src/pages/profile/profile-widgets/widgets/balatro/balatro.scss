@@ -258,6 +258,10 @@
     margin-top: 7px;
   }
 
+  .bal-tw:not(:hover, :focus-visible) > & {
+    display: none;
+  }
+
   .bal-tw:hover > &,
   .bal-tw:focus-visible > & {
     opacity: 1;

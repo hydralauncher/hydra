@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { AlertIcon } from "@primer/octicons-react";
 import { isUsableSlot } from "../widgets/balatro/balatro-data";
 import {
   BALATRO_SLOTS,
@@ -9,7 +8,6 @@ import {
 import { useBalatroSlots } from "../widgets/balatro/use-balatro";
 import { Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
-import "./balatro-settings.scss";
 
 export function BalatroSettings({
   settings,
@@ -30,8 +28,6 @@ export function BalatroSettings({
     if (!info.hasStats) return t("widget_bal_save_no_stats", { slot });
     return null;
   };
-
-  const warnings = BALATRO_SLOTS.filter((slot) => slotOf(slot)?.unlockAll);
 
   return (
     <SettingField
@@ -61,12 +57,6 @@ export function BalatroSettings({
           })}
         </p>
       )}
-      {warnings.map((slot) => (
-        <p key={slot} className="balatro-settings__warn" role="note">
-          <AlertIcon size={14} />
-          <span>{t("widget_bal_save_unlock_all", { slot })}</span>
-        </p>
-      ))}
     </SettingField>
   );
 }
