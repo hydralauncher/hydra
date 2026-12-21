@@ -26,6 +26,7 @@ export type WidgetType =
   | "genres"
   | "note"
   | "music"
+  | "case"
   | "coll"
   | BalatroWidgetType;
 
