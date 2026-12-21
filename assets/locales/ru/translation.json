@@ -3417,6 +3417,7 @@
     "uninstall": "Удалить",
     "installing": "Установка…",
     "installing_percent": "Установка {{percent}}%",
+    "uninstalling": "Удаление…",
     "installed_toast": "{{name}} установлен",
     "install_failed": "Не удалось установить {{name}}",
     "uninstalled_toast": "{{name}} удалён",

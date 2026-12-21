@@ -163,6 +163,7 @@ pub(super) struct ModsTab {
     fetching: HashSet<String>,
     opening: Option<String>,
     pub(super) progress: HashMap<String, Arc<AtomicU32>>,
+    uninstalling: HashSet<String>,
     limit: usize,
     pub(super) modal: Option<ModModal>,
 }
@@ -314,8 +315,10 @@ impl RecompilationPage {
 
     pub(super) fn reset_mods(&mut self) {
         let progress = std::mem::take(&mut self.mods.progress);
+        let uninstalling = std::mem::take(&mut self.mods.uninstalling);
         self.mods = ModsTab {
             progress,
+            uninstalling,
             ..Default::default()
         };
     }
@@ -659,6 +662,7 @@ impl RecompilationPage {
         let worker_key = key.clone();
         let job = Arc::new(AtomicU32::new(UNKNOWN));
         self.mods.progress.insert(key.clone(), job.clone());
+        self.mods.uninstalling.insert(key.clone());
         ui_thread::spawn(
             "recompilation-mod-uninstall",
             move || mods::uninstall(&slug, &install, &worker_key),
@@ -678,6 +682,7 @@ impl RecompilationPage {
                         .is_some_and(|current| Arc::ptr_eq(current, &job))
                     {
                         page.mods.progress.remove(&key);
+                        page.mods.uninstalling.remove(&key);
                     }
                     page.refresh_installed_mods(cx);
                     cx.notify();
@@ -756,7 +761,9 @@ impl RecompilationPage {
         let busy = self.mods.progress.get(&key).cloned();
         if let Some(progress) = busy {
             let value = progress.load(Ordering::Relaxed);
-            let label = if value == UNKNOWN {
+            let label = if self.mods.uninstalling.contains(&key) {
+                mt("uninstalling")
+            } else if value == UNKNOWN {
                 mt("installing")
             } else {
                 mtw(
