@@ -209,7 +209,7 @@ fn mod_state(item: &CatalogMod, installed: &BTreeMap<String, Installed>) -> ModS
 
 fn read_installed(slug: &str, install: &Path) -> BTreeMap<String, Installed> {
     let dir = mods::mods_dir(slug, install);
-    mods::installed(install)
+    mods::installed(slug, install)
         .into_iter()
         .filter(|(_, record)| {
             dir.as_ref().is_some_and(|dir| {

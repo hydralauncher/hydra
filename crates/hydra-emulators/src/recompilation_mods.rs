@@ -413,27 +413,51 @@ fn lock_mods() -> MutexGuard<'static, ()> {
     MODS_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn store_path(install: &Path) -> PathBuf {
-    install.join(STORE_FILE)
+fn store_path(slug: &str, install: &Path) -> PathBuf {
+    mods_dir(slug, install)
+        .unwrap_or_else(|| install.to_path_buf())
+        .join(STORE_FILE)
 }
 
-pub fn installed(install: &Path) -> BTreeMap<String, Installed> {
-    fs::read_to_string(store_path(install))
+fn migrate_store(path: &Path, old: &Path) {
+    if path == old || path.exists() || !old.exists() {
+        return;
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if fs::rename(old, path).is_err() && fs::copy(old, path).is_ok() {
+        let _ = fs::remove_file(old);
+    }
+}
+
+pub fn installed(slug: &str, install: &Path) -> BTreeMap<String, Installed> {
+    let path = store_path(slug, install);
+    migrate_store(&path, &install.join(STORE_FILE));
+    fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
-fn save_installed(install: &Path, store: &BTreeMap<String, Installed>) -> Result<(), String> {
+fn save_installed(
+    slug: &str,
+    install: &Path,
+    store: &BTreeMap<String, Installed>,
+) -> Result<(), String> {
+    let path = store_path(slug, install);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-    fs::write(store_path(install), text).map_err(|e| e.to_string())
+    fs::write(path, text).map_err(|e| e.to_string())
 }
 
 pub fn list(slug: &str, install: &Path) -> Option<Local> {
     let spec = spec(slug)?;
     let dir = resolve(&spec.dir, install)?;
     let state_path = spec.state.as_ref().and_then(|s| resolve(s, install));
-    let store = installed(install);
+    let store = installed(slug, install);
     let owner = |key: &str| {
         store
             .iter()
@@ -704,12 +728,12 @@ fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), Str
         _ => {}
     }
     if !removed.is_empty() {
-        let mut store = installed(install);
+        let mut store = installed(slug, install);
         for entry in store.values_mut() {
             entry.keys.retain(|k| !removed.contains(k));
         }
         store.retain(|_, v| !v.keys.is_empty());
-        save_installed(install, &store)?;
+        save_installed(slug, install, &store)?;
     }
     Ok(())
 }
@@ -1875,7 +1899,7 @@ pub fn install(
             .ok_or_else(|| format!("unknown dependency {dependency}"))
     };
     let needs = |dep: &CatalogMod| {
-        let store = installed(install);
+        let store = installed(slug, install);
         let present = store
             .get(&dep.key)
             .is_some_and(|entry| files_present(entry, &dir));
@@ -1922,7 +1946,7 @@ fn install_one(
         .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
         .and_then(|_| check_size(&file, item));
     let _guard = lock_mods();
-    let mut store = installed(install);
+    let mut store = installed(slug, install);
     let disabled: Vec<String> = store
         .get(&item.key)
         .zip(list(slug, install))
@@ -1978,12 +2002,12 @@ fn install_one(
             keys,
         },
     );
-    save_installed(install, &store)
+    save_installed(slug, install, &store)
 }
 
 pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
     let _guard = lock_mods();
-    let Some(entry) = installed(install).get(key).cloned() else {
+    let Some(entry) = installed(slug, install).get(key).cloned() else {
         return Ok(());
     };
     let changes = Changes {
@@ -1991,9 +2015,9 @@ pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
         ..Default::default()
     };
     apply_locked(slug, install, &changes)?;
-    let mut store = installed(install);
+    let mut store = installed(slug, install);
     store.remove(key);
-    save_installed(install, &store)
+    save_installed(slug, install, &store)
 }
 
 #[cfg(test)]
@@ -2202,6 +2226,22 @@ mod tests {
         assert_eq!(pick_file(&files, &wanted).unwrap()["_sFile"], "mid.o2r");
         assert_eq!(pick_file(&files, &[]).unwrap()["_sFile"], "new.zip");
         assert!(pick_file(&[], &wanted).is_none());
+    }
+
+    #[test]
+    fn store_moves_into_the_mods_folder() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let old = root.join(STORE_FILE);
+        let new = root.join("mods").join(STORE_FILE);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(&old, b"{}").unwrap();
+        migrate_store(&new, &old);
+        assert!(new.is_file());
+        assert!(!old.exists());
+        fs::write(&old, b"stale").unwrap();
+        migrate_store(&new, &old);
+        assert_eq!(fs::read(&new).unwrap(), b"{}");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
