@@ -360,6 +360,13 @@ impl RecompilationPage {
         if self.mods.loading {
             return;
         }
+        if self.mods.owned_failed && !self.mods.status.is_empty() {
+            self.mods.failed = false;
+            self.mods.loading = true;
+            self.refresh_installed_mods(cx);
+            cx.notify();
+            return;
+        }
         if self.mods.owned_failed {
             self.refresh_installed_mods(cx);
         }
@@ -409,6 +416,13 @@ impl RecompilationPage {
         self.mods.loading = true;
         self.mods.loading_more = false;
         self.mods.failed = false;
+        if self.mods.status == "updates" && self.mods.owned_failed {
+            self.mods.loading = false;
+            self.mods.failed = true;
+            self.mods.shown = true;
+            cx.notify();
+            return;
+        }
         let query = self.mods_query(0, cx);
         self.fetch_mods(query, false, cx);
     }
