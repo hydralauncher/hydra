@@ -3,7 +3,7 @@
   const config = __HYDRA_CONFIG__;
   const post = (message) => {
     const payload = JSON.stringify(message);
-    if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(payload);
+    if (window.chrome?.webview) window.chrome.webview.postMessage(payload);
     else if (window.ipc) window.ipc.postMessage(payload);
   };
 
@@ -114,7 +114,7 @@
     "contextmenu",
     (event) => {
       const element = event.target instanceof Element ? event.target : null;
-      if (element && element.closest("input, textarea, [contenteditable='true']")) return;
+      if (element?.closest("input, textarea, [contenteditable='true']")) return;
       event.preventDefault();
       const game = element && gameOf(element);
       if (!game) return;
