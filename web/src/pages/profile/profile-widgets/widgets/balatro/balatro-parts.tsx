@@ -49,6 +49,8 @@ export const formatScore = (
   naneinf: boolean
 ) => (naneinf ? "naneinf" : text.score(value));
 
+const SCORE_SCALE_STEP = 0.01;
+
 export function ScoreFit({ children }: Readonly<{ children: ReactNode }>) {
   const ref = useRef<HTMLSpanElement>(null);
   const [scale, setScale] = useState(1);
@@ -66,9 +68,9 @@ export function ScoreFit({ children }: Readonly<{ children: ReactNode }>) {
       const natural = el.offsetWidth / scaleRef.current;
       const next =
         room > 0 && natural > room
-          ? Math.floor((room / natural) * 100) / 100
+          ? Math.floor(room / natural / SCORE_SCALE_STEP) * SCORE_SCALE_STEP
           : 1;
-      if (Math.abs(next - scaleRef.current) < 0.01) return;
+      if (Math.abs(next - scaleRef.current) < SCORE_SCALE_STEP) return;
       scaleRef.current = next;
       setScale(next);
     };
