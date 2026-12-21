@@ -161,7 +161,9 @@ export function EditProfileMedia({
                 sub={t(`edit_profile_tab_${tab}`)}
                 isOn
                 isWide={!isAvatar}
-                onClick={() => apply(shown)}
+                onClick={() => {
+                  if (value !== undefined) apply(shown);
+                }}
               >
                 <img src={shown} alt="" />
               </EditProfileTile>
