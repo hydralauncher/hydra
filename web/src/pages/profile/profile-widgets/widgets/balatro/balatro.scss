@@ -906,6 +906,24 @@
   }
 }
 
+.bal-more-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  z-index: 2;
+  min-width: 30px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #374244;
+  color: #fff;
+  font-size: 16px;
+  text-align: center;
+  cursor: default;
+  box-shadow:
+    0 0 0 2px #d8d8d8,
+    0 3px 0 rgba(0, 0, 0, 0.35);
+}
+
 .bal-schip {
   position: relative;
   display: block;
