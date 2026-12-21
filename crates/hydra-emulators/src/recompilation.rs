@@ -709,6 +709,7 @@ static INSTALLING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static LAUNCHING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static PREPARING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static UNINSTALLING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static UNLINKING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static ACTIONS: Mutex<()> = Mutex::new(());
 
 type SlugSet = Mutex<Option<HashSet<String>>>;
@@ -742,6 +743,7 @@ pub fn is_busy(slug: &str) -> bool {
         || set_has(&LAUNCHING, slug)
         || set_has(&PREPARING, slug)
         || set_has(&UNINSTALLING, slug)
+        || set_has(&UNLINKING, slug)
 }
 
 fn set_has(set: &Mutex<Option<HashSet<String>>>, slug: &str) -> bool {
@@ -1451,7 +1453,11 @@ fn install_release(
 
 /// Installs a port's release. Blocking: run it on a worker.
 pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
-    if !claim(&INSTALLING, &r.slug, &[&INSTALLING, &UNINSTALLING]) {
+    if !claim(
+        &INSTALLING,
+        &r.slug,
+        &[&INSTALLING, &UNINSTALLING, &UNLINKING],
+    ) {
         return ActionResult::fail("already_installing");
     }
     let current = install_state(ctx.db, r, ctx.downloads);
@@ -2019,7 +2025,13 @@ pub fn uninstall(db: &Db, r: &Ref, downloads: &Path) -> ActionResult {
     if !claim(
         &UNINSTALLING,
         &r.slug,
-        &[&INSTALLING, &UNINSTALLING, &LAUNCHING, &PREPARING],
+        &[
+            &INSTALLING,
+            &UNINSTALLING,
+            &UNLINKING,
+            &LAUNCHING,
+            &PREPARING,
+        ],
     ) {
         return ActionResult::fail("already_installing");
     }
@@ -2083,13 +2095,25 @@ pub fn unlink(db: &Db, r: &Ref, downloads: &Path) -> ActionResult {
         }
         return ActionResult::fail("not_linked");
     };
-    if is_busy(&r.slug) {
-        return ActionResult::fail("already_installing");
-    }
     if is_port_running(r, marker.executable_path.as_deref()) {
         return ActionResult::fail("running");
     }
-    if let Err(e) = remove_hydra_files(&dir, false) {
+    if !claim(
+        &UNLINKING,
+        &r.slug,
+        &[
+            &INSTALLING,
+            &UNINSTALLING,
+            &UNLINKING,
+            &LAUNCHING,
+            &PREPARING,
+        ],
+    ) {
+        return ActionResult::fail("already_installing");
+    }
+    let removed = remove_hydra_files(&dir, false);
+    set_remove(&UNLINKING, &r.slug);
+    if let Err(e) = removed {
         log::error!("Failed to unlink {}: {e}", r.slug);
         return ActionResult::fail("uninstall_failed");
     }
@@ -3858,7 +3882,10 @@ pub fn prepare(db: &Db, api: &HydraApi, r: &Ref, downloads: &Path) -> ActionResu
     if set_has(&LAUNCHING, &r.slug) {
         return ActionResult::fail("running");
     }
-    if set_has(&INSTALLING, &r.slug) || set_has(&UNINSTALLING, &r.slug) {
+    if set_has(&INSTALLING, &r.slug)
+        || set_has(&UNINSTALLING, &r.slug)
+        || set_has(&UNLINKING, &r.slug)
+    {
         return ActionResult::fail("already_installing");
     }
     let state = install_state(db, r, downloads);
@@ -4089,7 +4116,7 @@ pub fn play(ctx: &Ctx, r: &Ref) -> ActionResult {
     if !claim(
         &LAUNCHING,
         &r.slug,
-        &[&LAUNCHING, &INSTALLING, &UNINSTALLING],
+        &[&LAUNCHING, &INSTALLING, &UNINSTALLING, &UNLINKING],
     ) {
         return ActionResult::fail("already_installing");
     }
