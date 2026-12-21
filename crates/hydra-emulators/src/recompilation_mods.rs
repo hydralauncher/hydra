@@ -877,7 +877,7 @@ fn gamebanana_page(client: &Client, game: u64, page: usize) -> Result<Value, Str
     )
 }
 
-fn gamebanana(client: &Client, game: u64) -> Result<Vec<CatalogMod>, String> {
+fn gamebanana(client: &Client, game: u64) -> Result<(Vec<CatalogMod>, bool), String> {
     let first = gamebanana_page(client, game, 1)?;
     let total = first
         .pointer("/_aMetadata/_nRecordCount")
@@ -885,17 +885,26 @@ fn gamebanana(client: &Client, game: u64) -> Result<Vec<CatalogMod>, String> {
         .unwrap_or(0) as usize;
     let pages = total.div_ceil(50).clamp(1, GAMEBANANA_PAGES);
     let mut values = vec![first];
+    let mut complete = true;
     if pages > 1 {
-        let rest: Vec<Value> = std::thread::scope(|scope| {
+        let rest: Vec<Result<Value, String>> = std::thread::scope(|scope| {
             let handles: Vec<_> = (2..=pages)
                 .map(|page| scope.spawn(move || gamebanana_page(client, game, page)))
                 .collect();
             handles
                 .into_iter()
-                .filter_map(|h| h.join().ok().and_then(Result::ok))
+                .map(|h| h.join().unwrap_or_else(|_| Err("page worker panicked".into())))
                 .collect()
         });
-        values.extend(rest);
+        for (i, page) in rest.into_iter().enumerate() {
+            match page {
+                Ok(value) => values.push(value),
+                Err(e) => {
+                    log::warn!("recompilation mods: GameBanana page {} failed: {e}", i + 2);
+                    complete = false;
+                }
+            }
+        }
     }
     let mut out = Vec::new();
     for value in values {
@@ -947,7 +956,7 @@ fn gamebanana(client: &Client, game: u64) -> Result<Vec<CatalogMod>, String> {
             });
         }
     }
-    Ok(out)
+    Ok((out, complete))
 }
 
 fn dk64(client: &Client, url: &str) -> Result<Vec<CatalogMod>, String> {
@@ -1176,21 +1185,31 @@ pub fn catalog(client: &Client, slug: &str) -> Result<Vec<CatalogMod>, String> {
     }
     let mut all = Vec::new();
     let mut error = None;
+    let mut complete = true;
     for source in &spec.sources {
         let result = match source {
-            SourceSpec::Thunderstore { community } => thunderstore(client, community),
+            SourceSpec::Thunderstore { community } => {
+                thunderstore(client, community).map(|m| (m, true))
+            }
             SourceSpec::Gamebanana { game } => gamebanana(client, *game),
-            SourceSpec::Dk64 { url } => dk64(client, url),
+            SourceSpec::Dk64 { url } => dk64(client, url).map(|m| (m, true)),
             SourceSpec::Gen1 {
                 url,
                 games,
                 untagged,
-            } => gen1(client, url, games, *untagged),
-            SourceSpec::Crash { url } => crash(client, url),
+            } => gen1(client, url, games, *untagged).map(|m| (m, true)),
+            SourceSpec::Crash { url } => crash(client, url).map(|m| (m, true)),
         };
         match result {
-            Ok(mods) => all.extend(mods),
-            Err(e) => error = Some(e),
+            Ok((mods, whole)) => {
+                all.extend(mods);
+                complete &= whole;
+            }
+            Err(e) => {
+                log::warn!("recompilation mods: source failed: {e}");
+                complete = false;
+                error = Some(e);
+            }
         }
     }
     if all.is_empty()
@@ -1201,10 +1220,12 @@ pub fn catalog(client: &Client, slug: &str) -> Result<Vec<CatalogMod>, String> {
     for (i, m) in all.iter_mut().enumerate() {
         m.order = i;
     }
-    catalog_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(slug.to_string(), (Instant::now(), all.clone()));
+    if complete {
+        catalog_cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(slug.to_string(), (Instant::now(), all.clone()));
+    }
     Ok(all)
 }
 
