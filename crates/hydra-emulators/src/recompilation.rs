@@ -1261,10 +1261,6 @@ fn target_directory(
     if !writable {
         return Err(InstallError("install_folder_unwritable".into()));
     }
-    let _ = db.put(
-        keys::RECOMPILATION_LAST_PARENT,
-        &parent.to_string_lossy().into_owned(),
-    );
     Ok(parent.join(&r.slug))
 }
 
@@ -1453,6 +1449,15 @@ fn install_release(
         },
     )
     .map_err(|e| InstallError(format!("install_failed: {e}")))?;
+    if !installed
+        && parent.is_some_and(|p| Path::new(p).is_absolute())
+        && let Some(chosen) = dir.parent()
+    {
+        let _ = ctx.db.put(
+            keys::RECOMPILATION_LAST_PARENT,
+            &chosen.to_string_lossy().into_owned(),
+        );
+    }
     let _ = ctx.db.put_in(
         keys::RECOMPILATION_INSTALLS,
         &r.slug,

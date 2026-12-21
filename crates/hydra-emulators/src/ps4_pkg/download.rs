@@ -7,9 +7,10 @@
 //! they are. Each game goes next to its PKG,
 //! each update over the game it came with (or one extracted next to it on
 //! an earlier run). An update that doesn't fit is kept and skipped; one
-//! that can't run (no keys, cancelled) stops the extraction. The PKGs go
-//! unless the download still seeds. When the download
-//! was the PKG itself, it now points at the extracted folder; when the PKGs
+//! that can't run (no keys, cancelled) stops the extraction. The installed
+//! PKGs go when the download deletes its archives and doesn't seed; when
+//! they stay, hydra-downloads asks about them (not while seeding). When the
+//! download was the PKG itself, it now points at the extracted folder; when the PKGs
 //! stay, the folders are linked as the game's discs here (the disc scan
 //! can't use a PKG).
 //!
