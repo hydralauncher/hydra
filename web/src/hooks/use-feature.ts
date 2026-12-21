@@ -45,6 +45,10 @@ export const readCachedFeatures = (): string[] => {
   }
 };
 
+export const isFeatureCached = (feature: Feature) =>
+  readCachedFeatures().includes(feature) ||
+  readDevForcedFeatures().includes(feature);
+
 const FEATURES_TTL_MS = 30_000;
 
 let pendingFeatures: Promise<string[]> | null = null;

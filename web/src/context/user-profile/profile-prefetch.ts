@@ -3,6 +3,7 @@ import {
   onProfileDataMutation,
   prefetchOverview,
 } from "@renderer/pages/profile/profile-widgets/layout/overview-api";
+import { Feature, isFeatureCached } from "@renderer/hooks/use-feature";
 import type { UserProfile } from "@types";
 
 const PREFETCH_TTL_MS = 30_000;
@@ -32,6 +33,7 @@ export const requestUserProfile = (userId: string) =>
 
 export function prefetchProfile(userId: string) {
   if (!userId || userId === "me") return;
+  if (!isFeatureCached(Feature.ProfileLayout)) return;
   prefetchOverview(userId);
   const hit = prefetched.get(userId);
   if (hit && Date.now() - hit.at < PREFETCH_TTL_MS) return;
