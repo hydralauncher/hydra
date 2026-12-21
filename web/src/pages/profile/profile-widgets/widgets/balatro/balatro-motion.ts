@@ -23,8 +23,6 @@ const RADIANS_TO_DEGREES = 180 / Math.PI;
 const SWAY_PERIOD_SECONDS = 3.6;
 const CARD_JUICE = { amount: 0.07, rotation: 0.03 };
 const ROW_JUICE = { amount: 0.05, rotation: 0.015 };
-const TIP_MARGIN_PX = 4;
-const TIP_GAP_PX = 8;
 
 const live = new Map<HTMLElement, Motion>();
 let frameId = 0;
@@ -155,47 +153,4 @@ function hookRow(el: HTMLElement) {
 export function decorate(root: HTMLElement) {
   root.querySelectorAll<HTMLElement>(".bal-cw").forEach(hookCard);
   root.querySelectorAll<HTMLElement>(".bal-hd").forEach(hookRow);
-}
-
-export function clampTip(host: HTMLElement, bound: DOMRect) {
-  const tip = host.querySelector<HTMLElement>(":scope > .bal-tp");
-  if (!tip) return;
-  const { animation, transition } = tip.style;
-  tip.style.animation = "none";
-  tip.style.transition = "none";
-  tip.style.marginLeft = "0px";
-  tip.style.top = "";
-  tip.style.bottom = "";
-  const k = tip.getBoundingClientRect().width / (tip.offsetWidth || 1) || 1;
-  const margin = TIP_MARGIN_PX;
-  let rect = tip.getBoundingClientRect();
-  if (rect.top < bound.top + margin) {
-    const hostRect = host.getBoundingClientRect();
-    if (hostRect.bottom + rect.height + TIP_GAP_PX * k < bound.bottom) {
-      tip.style.bottom = "auto";
-      tip.style.top = `calc(100% + ${TIP_GAP_PX}px)`;
-      rect = tip.getBoundingClientRect();
-    }
-  }
-  if (rect.top < bound.top + margin || rect.bottom > bound.bottom - margin) {
-    const dy =
-      rect.top < bound.top + margin
-        ? bound.top + margin - rect.top
-        : bound.bottom - margin - rect.bottom;
-    tip.style.bottom = "auto";
-    tip.style.top = `${tip.offsetTop + dy / k}px`;
-    rect = tip.getBoundingClientRect();
-  }
-  let dx = 0;
-  if (rect.width > bound.width - 2 * margin)
-    dx = bound.left + margin - rect.left;
-  else if (rect.left < bound.left + margin)
-    dx = bound.left + margin - rect.left;
-  else if (rect.right > bound.right - margin) {
-    dx = bound.right - margin - rect.right;
-  }
-  tip.style.marginLeft = `${dx / k}px`;
-  tip.getBoundingClientRect();
-  tip.style.animation = animation;
-  tip.style.transition = transition;
 }

@@ -1,4 +1,4 @@
-.bal-fit {
+@mixin bal-theme {
   --bal-panel: #374244;
   --bal-lb: #4f6367;
   --bal-grey: #5f7377;
@@ -13,9 +13,6 @@
   --bal-planet: #13afce;
   --bal-spectral: #4584fa;
 
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
   color: #fff;
   font:
     18px/1.25 "m6x11plus",
@@ -34,6 +31,14 @@
   img {
     max-width: 100%;
   }
+}
+
+.bal-fit {
+  @include bal-theme;
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 
   &--editing &__box {
     pointer-events: none;
@@ -258,13 +263,27 @@
     margin-top: 7px;
   }
 
-  .bal-tw:not(:hover, :focus-visible) > & {
+  .bal-tw > & {
     display: none;
   }
+}
 
-  .bal-tw:hover > &,
-  .bal-tw:focus-visible > & {
+.bal-tip-layer {
+  @include bal-theme;
+
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+
+  > .bal-tp {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: auto;
+    transform: none;
     opacity: 1;
+    visibility: hidden;
     animation: bal-pop 0.32s;
   }
 }
@@ -451,8 +470,7 @@
     }
   }
 
-  .bal-hd:hover & .bal-ex img.bal-on,
-  .bal-hd:focus-visible & .bal-ex img.bal-on {
+  .bal-tip-layer > & .bal-ex img.bal-on {
     animation: bal-jp 0.45s backwards;
   }
 
@@ -1397,6 +1415,49 @@
 
 .bal-decks-panel .bal-split .bal-hset--decks {
   margin-bottom: 0;
+}
+
+.bal-ktp {
+  min-width: 230px;
+  white-space: nowrap;
+  text-align: left;
+
+  b,
+  .bal-ctr {
+    display: block;
+    text-align: center;
+  }
+}
+
+.bal-tkv {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #2b3436;
+  font-size: 16px;
+
+  em {
+    font-style: normal;
+  }
+
+  em:not([class]) {
+    color: var(--bal-orange);
+  }
+}
+
+.bal-more {
+  align-self: center;
+  justify-self: center;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: #2b3436;
+  color: #d6e2e4;
+  font-size: 16px;
+  cursor: default;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
 }
 
 .bal-cname {

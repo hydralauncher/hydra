@@ -15,14 +15,10 @@ import { widgetSizes } from "../../layout/layout-rules";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
 import { useBalatroArt, type BalatroArt } from "./balatro-assets";
-import {
-  clampTip,
-  decorate,
-  juice,
-  prefersReducedMotion,
-} from "./balatro-motion";
+import { decorate, juice, prefersReducedMotion } from "./balatro-motion";
 import { useBalatroText, type BalatroText } from "./balatro-text";
 import type { BalatroWidgetType } from "./balatro-types";
+import { useBalatroTip } from "./balatro-tip-layer";
 import { useBalatroSection } from "./use-balatro";
 import "../widget-text.scss";
 import "./balatro.scss";
@@ -235,22 +231,13 @@ function BalatroFit({
     if (boxRef.current) decorate(boxRef.current);
   });
 
-  const onTip = (target: EventTarget) => {
-    const outer = outerRef.current;
-    if (!outer || !(target instanceof Element)) return;
-    const host = target.closest<HTMLElement>(".bal-tw");
-    if (!host || !outer.contains(host)) return;
-    const bound = outer.getBoundingClientRect();
-    clampTip(host, bound);
-    requestAnimationFrame(() => clampTip(host, bound));
-  };
+  const { handlers, layer } = useBalatroTip(outerRef, isEditing);
 
   return (
     <div
       ref={outerRef}
       className={cn("bal-fit", { "bal-fit--editing": isEditing })}
-      onPointerOver={(event) => onTip(event.target)}
-      onFocus={(event) => onTip(event.target)}
+      {...handlers}
     >
       <div
         ref={boxRef}
@@ -267,6 +254,7 @@ function BalatroFit({
       >
         <SeenContext.Provider value={seen}>{children}</SeenContext.Provider>
       </div>
+      {layer}
     </div>
   );
 }

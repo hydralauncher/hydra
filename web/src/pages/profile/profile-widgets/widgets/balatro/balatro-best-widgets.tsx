@@ -1,6 +1,6 @@
 import type { WidgetProps } from "../widget-props";
 import { readFlag, readNumber, readString } from "./balatro-data";
-import { formatScore, Stat } from "./balatro-parts";
+import { DetailTip, formatScore, Stat, type DetailRow } from "./balatro-parts";
 import {
   BalatroWidget,
   CountUp,
@@ -38,6 +38,30 @@ function MostPlayed({ view }: Readonly<{ view: BalatroView }>) {
     >
       {most ? text.hand(most) : "–"}
     </span>
+  );
+}
+
+function bestDetails(view: BalatroView): DetailRow[] {
+  const { data, text } = view;
+  const most = readString(data, "mostPlayedHand");
+  return [
+    [text.label("k_ante"), `${readNumber(data, "highestAnte")}/8`],
+    [text.label("ph_score_furthest_round"), readNumber(data, "highestRound")],
+    [text.label("k_money"), `$${readNumber(data, "mostMoney")}`, "bal-g"],
+    [text.highScore("poker_hand"), most ? text.hand(most) : "–"],
+    [text.T("Wins", "Vitórias"), readNumber(data, "wins"), "bal-gr"],
+    [text.T("Losses", "Derrotas"), readNumber(data, "losses"), "bal-rd"],
+    [text.T("Boss streak", "Chefes seguidos"), readNumber(data, "bossStreak")],
+  ];
+}
+
+function BestTip({ view }: Readonly<{ view: BalatroView }>) {
+  const { data, text } = view;
+  return (
+    <DetailTip
+      title={`${text.label("k_best_hand")}: ${formatScore(text, readNumber(data, "bestHand"), readFlag(data, "naneinf"))}`}
+      rows={bestDetails(view)}
+    />
   );
 }
 
@@ -113,10 +137,15 @@ function renderMini(view: BalatroView) {
       color="var(--bal-blue)"
       className="bal-spread"
     >
-      <div className="bal-box bal-ctr" style={{ padding: "6px 8px" }}>
+      <div
+        className="bal-box bal-ctr bal-tw"
+        tabIndex={0}
+        style={{ padding: "6px 8px" }}
+      >
         <div className="bal-big" style={{ fontSize: 40 }}>
           <BestScore view={view} />
         </div>
+        <BestTip view={view} />
       </div>
       <div className="bal-m1">
         {text.label("k_ante")}{" "}
@@ -138,6 +167,7 @@ function renderStrip(view: BalatroView) {
           className="bal-line__wide"
           label={text.T("Score", "Pontuação")}
           value={<BestScore view={view} />}
+          tip={<BestTip view={view} />}
         />
         <Stat
           label={text.label("k_ante")}
