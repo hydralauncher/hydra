@@ -1,0 +1,83 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+.coll-create-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: $edit-layer-z-index + 1;
+}
+
+.coll-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  &__row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    background: #141414;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &--on {
+      border-color: rgba(240, 241, 247, 0.5);
+    }
+  }
+
+  &__stack {
+    flex: none;
+    width: 52px;
+    height: 44px;
+
+    .coll-stack__cover {
+      height: 100%;
+
+      &--0 {
+        transform: translate(-50%, -50%) translateX(-34%) rotate(-11deg)
+          scale(0.86);
+        filter: brightness(0.6);
+      }
+
+      &--1 {
+        transform: translate(-50%, -50%) translateX(34%) rotate(11deg)
+          scale(0.86);
+        filter: brightness(0.6);
+      }
+    }
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+
+    b {
+      overflow: hidden;
+      font-size: globals.$body-font-size;
+      line-height: 18px;
+      font-weight: 500;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: 12px;
+      line-height: 16px;
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__check {
+    flex: none;
+    color: globals.$muted-color;
+  }
+}

@@ -37,7 +37,7 @@ enum Slot {
 /// The `<img>`'s URL names an AVIF file (the path, before any query).
 pub fn is_avif_url(src: &str) -> bool {
     let path = src.split(['?', '#']).next().unwrap_or(src);
-    path.len() > 5 && path[path.len() - 5..].eq_ignore_ascii_case(".avif")
+    path.len() > 5 && path.as_bytes()[path.len() - 5..].eq_ignore_ascii_case(b".avif")
 }
 
 #[derive(Default)]
@@ -131,8 +131,10 @@ impl DescClips {
                     // collapsed description, the page's viewport): it plays
                     .children(clip.map(|clip| {
                         canvas(
-                            move |bounds: Bounds<Pixels>, window: &mut Window, _| {
-                                if window.content_mask().bounds.intersects(&bounds) {
+                            move |bounds: Bounds<Pixels>, window: &mut Window, cx| {
+                                if !crate::anim_image::paused(window, cx)
+                                    && window.content_mask().bounds.intersects(&bounds)
+                                {
                                     clip.seen();
                                 }
                             },
@@ -261,5 +263,19 @@ impl DescClips {
             }
         }
         self.drop_retired(window);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_avif_url;
+
+    #[test]
+    fn is_avif_url_handles_non_ascii_case_and_query() {
+        assert!(!is_avif_url(
+            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1340140/extras/ドラクリオットロゴ（統合2）.png"
+        ));
+        assert!(is_avif_url("https://example.com/統合.AVIF?t=1"));
+        assert!(!is_avif_url(".avif"));
     }
 }

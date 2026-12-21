@@ -8,7 +8,7 @@ name: AUR package
 # version: pkgrel goes up).
 #
 # The AUR key (AUR_SSH_PRIVATE_KEY) lives in the release environment, like
-# the release's other secrets: each run waits for its reviewers. Without the
+# the release's other secrets, so only runs from main get it. Without the
 # key the job pushes nothing, with a warning.
 
 on:
@@ -34,7 +34,7 @@ jobs:
   update:
     name: Update the AUR package
     if: github.ref == 'refs/heads/main'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     container: archlinux:base-devel@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062
     timeout-minutes: 15
     environment: release

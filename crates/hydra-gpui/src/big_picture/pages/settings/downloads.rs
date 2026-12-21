@@ -17,7 +17,7 @@ use hydra_bp_data::toast::{FallbackVisual, ToastOptions};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_db::keys;
 use hydra_i18n::Arg;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::section::{CheckItem, checkbox_list, header_return, settings_section, text};
 use crate::big_picture::components::button::{Button, Size, Variant};
@@ -213,44 +213,12 @@ fn sync(cx: &mut App) {
     let (db, api) = (crate::app::db(), crate::app::api());
     crate::ui_thread::spawn(
         "bp-settings-sources-sync",
-        move || {
-            let stored: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-            let ids: Vec<Value> = stored.iter().filter_map(|s| s.get("id").cloned()).collect();
-            let result = api.post(
-                "/download-sources/sync",
-                &json!({ "ids": ids }),
-                hydra_core::api::Options::public(),
-            );
-            let updated = match result {
-                Ok(Value::Array(updated)) => updated,
-                Ok(_) => {
-                    log::error!("Failed to sync download sources: the answer isn't a list");
-                    return false;
-                }
-                Err(error) => {
-                    log::error!("Failed to sync download sources: {error}");
-                    return false;
-                }
-            };
-            for source in updated {
-                let Some(id) = source.get("id") else { continue };
-                let key = id
-                    .as_str()
-                    .map(str::to_string)
-                    .unwrap_or_else(|| id.to_string());
-                let mut merged = stored
-                    .iter()
-                    .find(|s| s.get("id") == Some(id))
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                if let (Some(merged), Some(source)) = (merged.as_object_mut(), source.as_object()) {
-                    for (k, v) in source {
-                        merged.insert(k.clone(), v.clone());
-                    }
-                }
-                let _ = db.put_in(keys::DOWNLOAD_SOURCES, &key, &merged);
+        move || match hydra_core::download_sources_changes::sync(&db, &api) {
+            Ok(()) => true,
+            Err(error) => {
+                log::error!("Failed to sync download sources: {error}");
+                false
             }
-            true
         },
         |ok, cx| {
             with_state(cx, |state, _| state.syncing = false);

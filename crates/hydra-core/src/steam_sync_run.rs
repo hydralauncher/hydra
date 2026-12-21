@@ -891,6 +891,10 @@ impl Run<'_> {
                     self.cancel_pending_run(&sync_run_id);
                 }
                 (self.hooks.persist_run_id)(None);
+                let linked = (self.hooks.link_executables)(&|_, _| {});
+                self.log(&format!(
+                    "Installed Steam games linked after the failed sync {{ linkedExecutableCount: {linked} }}"
+                ));
             }
         }
     }

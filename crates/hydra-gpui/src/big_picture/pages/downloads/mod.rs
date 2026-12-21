@@ -30,6 +30,7 @@ use hydra_bp_data::downloads::{
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_core::library::LibraryGame;
+use hydra_downloads::eta::Eta;
 
 use super::super::app::BigPicture;
 use super::library::art::{self, Canvas, Made, Premul};
@@ -166,16 +167,20 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
     // the ETA: from now to now + the time remaining, with a suffix
     let eta = packet
         .as_ref()
-        .filter(|p| live && !extracting && p.time_remaining > 0. && p.time_remaining.is_finite())
-        .map(|p| {
-            let now = crate::app::now_ms();
-            let language = crate::app::i18n().language().to_string();
-            hydra_bp_data::format::format_distance(
-                &language,
-                now + p.time_remaining as i64,
-                now,
-                true,
-            )
+        .filter(|_| live && !extracting)
+        .and_then(|p| match Eta::from_ms(p.time_remaining) {
+            Eta::In(ms) => {
+                let now = crate::app::now_ms();
+                let language = crate::app::i18n().language().to_string();
+                Some(hydra_bp_data::format::format_distance(
+                    &language,
+                    now + ms,
+                    now,
+                    true,
+                ))
+            }
+            Eta::VeryLong => Some(crate::app::tr("downloads.eta_very_long").to_string()),
+            Eta::Stalled | Eta::Unknown => None,
         });
     // Resume: an error or a paused hero
     let resume = paused || status == Some("error");

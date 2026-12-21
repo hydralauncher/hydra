@@ -880,6 +880,8 @@
     "loading": "Ładowanie…"
   },
   "downloads": {
+    "eta_very_long": "za bardzo długi czas",
+    "waiting_for_seeds": "Oczekiwanie na seedy…",
     "reconnecting": "Ponowne łączenie…",
     "recovering": "Ponowne pobieranie zapisanej części… {{percentage}}",
     "resume": "Wznów",
@@ -1998,5 +2000,19 @@
     "comment_failed": "Nie udało się opublikować komentarza. Spróbuj ponownie.",
     "load_failed": "Nie udało się wczytać komentarzy.",
     "try_again": "Spróbuj ponownie"
+  },
+  "recap_takeover": {
+    "kicker_a": "Twój rok",
+    "kicker_b": "w grze.",
+    "body_lead": "Twój Recap jest gotowy.",
+    "body_rest": "Twoje godziny, najczęściej grane gry i ulubione gatunki w Hydrze w tym roku, wszystko w jednym miejscu.",
+    "card_title": "Twoja karta z tytułem",
+    "card_description": "Jeden z 16 typów graczy, zależnie od tego, jak grasz.",
+    "badge_title": "Odznaka 2026",
+    "badge_description": "Odznaka do Twojego profilu w Hydrze, na zawsze.",
+    "share_title": "Do udostępniania",
+    "share_description": "Wersje Story, Feed i Wide, gotowe do social mediów.",
+    "cta": "Zobacz mój Recap",
+    "later": "Może później"
   }
 }

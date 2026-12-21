@@ -541,9 +541,17 @@ pub fn open(shop: &str, object_id: &str, cx: &mut App) {
     app::loader().run(move |http| {
         let game: Option<Map<String, Value>> = db.get_in(keys::GAMES, &key);
         let assets = launcher_assets(&db, &api, &shop, &object_id);
-        let library = game
-            .clone()
-            .map(|g| hydra_core::library::LibraryGame(g.into()));
+        let stats = hydra_core::library::game_by_object_id(
+            &db,
+            &shop,
+            &object_id,
+            api.auth_context().as_ref(),
+            hydra_core::achievement_store::memory(),
+        )
+        .or_else(|| {
+            game.clone()
+                .map(|g| hydra_core::library::LibraryGame(g.into()))
+        });
         let title = game
             .as_ref()
             .and_then(|g| g.get("title"))
@@ -551,12 +559,7 @@ pub fn open(shop: &str, object_id: &str, cx: &mut App) {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        let count = |k: &str| {
-            game.as_ref()
-                .and_then(|g| g.get(k))
-                .and_then(Value::as_u64)
-                .unwrap_or(0)
-        };
+        let count = |k: &str| stats.as_ref().and_then(|g| g.number(k)).unwrap_or(0.0) as u64;
         let windows_exe = game
             .as_ref()
             .and_then(|g| g.get("executablePath"))
@@ -579,10 +582,11 @@ pub fn open(shop: &str, object_id: &str, cx: &mut App) {
             .and_then(|url| load_cover(http, &url));
         let accent = cover.as_ref().map(average);
         let background = compose(cover.as_ref(), accent);
+        let achievements = (count("unlockedAchievementCount"), count("achievementCount"));
         let data = Data {
             title: title.into(),
-            play_time: library.map_or(0.0, |g| g.displayed_play_time()),
-            achievements: (count("unlockedAchievementCount"), count("achievementCount")),
+            play_time: stats.map_or(0.0, |g| g.displayed_play_time()),
+            achievements,
             proton,
             cover: cover.map(crate::images::render_image),
             background: crate::images::render_image(background),

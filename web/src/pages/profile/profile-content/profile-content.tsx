@@ -14,6 +14,10 @@ import {
   useState,
 } from "react";
 import { ProfileHero } from "../profile-hero/profile-hero";
+import { ProfileShowcaseHero } from "../profile-showcase/profile-showcase-hero";
+import { useProfileAccent } from "../profile-showcase/use-profile-accent";
+import { ProfileShowcaseActions } from "../profile-showcase/profile-showcase-actions";
+import { ProfileOverview } from "../profile-showcase/profile-overview";
 import {
   useAppSelector,
   useFeature,
@@ -62,6 +66,7 @@ import { AnimatePresence } from "framer-motion";
 import { useNavigate, useParams } from "react-router";
 import { ConfirmationModal } from "@renderer/components";
 import "./profile-content.scss";
+import { PROFILE_CHANGED_EVENT } from "../profile-widgets/widgets/use-profile-generation";
 
 import { bridge } from "@renderer/platform";
 type SortOption = "playtime" | "achievementCount" | "playedRecently";
@@ -70,6 +75,7 @@ interface RequestedProfileTabOptions {
   hasRequestedScreenshot: boolean;
   isScreenshotsEnabled: boolean;
   canShowMissions: boolean;
+  hasOverview: boolean;
 }
 
 const getRequestedProfileTab = (
@@ -78,8 +84,10 @@ const getRequestedProfileTab = (
     hasRequestedScreenshot,
     isScreenshotsEnabled,
     canShowMissions,
+    hasOverview,
   }: RequestedProfileTabOptions
 ): ProfileTabType => {
+  if (requestedTab === "library") return "library";
   if (requestedTab === "reviews") return "reviews";
   if (requestedTab === "souvenirs") return "souvenirs";
   if (
@@ -89,7 +97,7 @@ const getRequestedProfileTab = (
     return "screenshots";
   }
   if (requestedTab === "missions" && canShowMissions) return "missions";
-  return "library";
+  return hasOverview ? "overview" : "library";
 };
 
 interface UserReview {
@@ -181,6 +189,7 @@ export function ProfileContent() {
     routeTab === "screenshots" ? (routeItemId ?? null) : null;
   const { isFeatureEnabled, Feature } = useFeature();
   const isScreenshotsEnabled = isFeatureEnabled(Feature.Screenshots);
+  const isProfileLayoutEnabled = isFeatureEnabled(Feature.ProfileLayout);
   const attemptedDeepLinkPagesRef = useRef(new Set<string>());
   const souvenirsEnabled = useAppSelector((state) =>
     isAchievementSouvenirsEnabled(
@@ -233,8 +242,20 @@ export function ProfileContent() {
       hasRequestedScreenshot: Boolean(requestedScreenshot),
       isScreenshotsEnabled,
       canShowMissions,
+      hasOverview: isProfileLayoutEnabled,
     })
   );
+  const [isEditingWidgets, setIsEditingWidgets] = useState(false);
+  const [accent, setAccent] = useProfileAccent(
+    isProfileLayoutEnabled ? userProfile?.id : undefined
+  );
+  const [isSavingWidgets, setIsSavingWidgets] = useState(false);
+  const [isLayoutForbidden, setIsLayoutForbidden] = useState(false);
+  const finishEditingRef = useRef<(() => Promise<boolean>) | null>(null);
+  const handleLayoutForbidden = useCallback(() => {
+    setIsLayoutForbidden(true);
+    setIsEditingWidgets(false);
+  }, []);
   const [screenshotsTotal, setScreenshotsTotal] = useState<number | null>(null);
   const screenshotsProfileRef = useRef(userProfile);
   screenshotsProfileRef.current = userProfile;
@@ -373,17 +394,19 @@ export function ProfileContent() {
 
   useDocumentTitle(userProfile?.displayName ?? null);
 
-  useEffect(() => {
-    if (userProfile) {
-      getUserLibraryGames(effectiveSortBy, true, libraryFilter);
-    }
-  }, [effectiveSortBy, libraryFilter, getUserLibraryGames, userProfile]);
+  const hasUserProfile = Boolean(userProfile);
 
   useEffect(() => {
-    if (userProfile) {
-      getUserStats(libraryFilter);
+    if (hasUserProfile) {
+      getUserLibraryGames(effectiveSortBy, true, libraryFilter, true);
     }
-  }, [libraryFilter, getUserStats, userProfile]);
+  }, [effectiveSortBy, libraryFilter, getUserLibraryGames, hasUserProfile]);
+
+  useEffect(() => {
+    if (hasUserProfile) {
+      getUserStats(libraryFilter, true);
+    }
+  }, [libraryFilter, getUserStats, hasUserProfile]);
 
   const handleLoadMore = useCallback(() => {
     if (
@@ -424,6 +447,14 @@ export function ProfileContent() {
       window.removeEventListener("hydra:game-visibility-updated", refresh);
   }, [getUserProfile, isMe]);
 
+  useEffect(() => {
+    const refresh = () => {
+      void getUserProfile();
+    };
+    window.addEventListener(PROFILE_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(PROFILE_CHANGED_EVENT, refresh);
+  }, [getUserProfile]);
+
   // Read through a ref so a late feature flag response does not re-run the reset below and wipe
   // reviews that already loaded.
   const canShowMissionsRef = useRef(canShowMissions);
@@ -445,9 +476,10 @@ export function ProfileContent() {
         hasRequestedScreenshot: false,
         isScreenshotsEnabled: false,
         canShowMissions: canShowMissionsRef.current,
+        hasOverview: isProfileLayoutEnabled,
       })
     );
-  }, [requestedTab, userProfile?.id]);
+  }, [requestedTab, userProfile?.id, isProfileLayoutEnabled]);
 
   // The Missions tab follows the flag on its own: open it once a requested missions tab becomes
   // available, leave it if the flag turns off.
@@ -461,10 +493,11 @@ export function ProfileContent() {
             hasRequestedScreenshot: false,
             isScreenshotsEnabled: false,
             canShowMissions: false,
+            hasOverview: isProfileLayoutEnabled,
           })
         : current;
     });
-  }, [canShowMissions, requestedTab]);
+  }, [canShowMissions, requestedTab, isProfileLayoutEnabled]);
 
   useEffect(() => {
     if (
@@ -475,6 +508,7 @@ export function ProfileContent() {
     }
   }, [
     isScreenshotsEnabled,
+    isProfileLayoutEnabled,
     requestedScreenshot,
     requestedTab,
     userProfile?.id,
@@ -482,9 +516,34 @@ export function ProfileContent() {
 
   useEffect(() => {
     if (!isScreenshotsEnabled && activeTab === "screenshots") {
-      setActiveTab("library");
+      setActiveTab(isProfileLayoutEnabled ? "overview" : "library");
     }
-  }, [activeTab, isScreenshotsEnabled]);
+  }, [activeTab, isScreenshotsEnabled, isProfileLayoutEnabled]);
+
+  useEffect(() => {
+    if (activeTab !== "overview" || !isMe) setIsEditingWidgets(false);
+  }, [activeTab, isMe, userProfile?.id]);
+
+  const handleToggleEditingWidgets = useCallback(() => {
+    if (isEditingWidgets && finishEditingRef.current) {
+      void finishEditingRef.current();
+      return;
+    }
+
+    if (activeTab === "overview") {
+      setIsEditingWidgets((current) => !current);
+      return;
+    }
+
+    if (routeUserId) {
+      navigate(buildProfilePath(routeUserId), {
+        replace: true,
+        state: KEEP_SCROLL_STATE,
+      });
+    }
+    setActiveTab("overview");
+    setIsEditingWidgets(true);
+  }, [activeTab, isEditingWidgets, navigate, routeUserId]);
 
   const fetchUserReviews = useCallback(async () => {
     if (!userProfile?.id) return;
@@ -658,7 +717,19 @@ export function ProfileContent() {
       (userProfile.profileVisibility === "FRIENDS" && !usersAreFriends);
 
     if (!isMe && shouldLockProfile) {
-      return <LockedProfile />;
+      if (!isProfileLayoutEnabled) return <LockedProfile />;
+
+      return (
+        <>
+          <div className="profile-content__tab-row profile-content__tab-row--actions-only">
+            <ProfileShowcaseActions
+              isEditing={false}
+              onToggleEditing={handleToggleEditingWidgets}
+            />
+          </div>
+          <LockedProfile />
+        </>
+      );
     }
 
     const hasGames = libraryGames.length > 0;
@@ -668,164 +739,204 @@ export function ProfileContent() {
     const shouldShowRightContent =
       hasAnyGames || userProfile.friends.length > 0 || isMe || level !== null;
 
+    const isOverviewActive = isProfileLayoutEnabled && activeTab === "overview";
+
+    const profileTabs = (
+      <ProfileTabs
+        userId={routeUserId ?? userProfile.id}
+        activeTab={activeTab}
+        reviewsTotalCount={reviewsTotalCount}
+        souvenirsCount={souvenirsTotal}
+        showMissions={canShowMissions}
+        screenshotsCount={screenshotsTotal ?? userProfile.screenshotCount ?? 0}
+        showScreenshots={isScreenshotsEnabled}
+        showOverview={isProfileLayoutEnabled}
+        actions={
+          isProfileLayoutEnabled ? (
+            <ProfileShowcaseActions
+              isEditing={isEditingWidgets}
+              isSaving={isSavingWidgets}
+              canCustomize={!isLayoutForbidden}
+              onToggleEditing={handleToggleEditingWidgets}
+            />
+          ) : undefined
+        }
+        onTabChange={handleTabChange}
+      />
+    );
+
     return (
-      <section className="profile-content__section">
-        <div className="profile-content__main">
-          <ProfileTabs
-            userId={routeUserId ?? userProfile.id}
-            activeTab={activeTab}
-            reviewsTotalCount={reviewsTotalCount}
-            souvenirsCount={souvenirsTotal}
-            showMissions={canShowMissions}
-            screenshotsCount={
-              screenshotsTotal ?? userProfile.screenshotCount ?? 0
-            }
-            showScreenshots={isScreenshotsEnabled}
-            onTabChange={handleTabChange}
+      <>
+        {isProfileLayoutEnabled && profileTabs}
+        <section className="profile-content__section">
+          <div className="profile-content__main">
+            {!isProfileLayoutEnabled && profileTabs}
+
+            <div className="profile-content__tab-panels">
+              <AnimatePresence mode="wait">
+                {isOverviewActive && (
+                  <ProfileOverview
+                    key="overview"
+                    isEditing={isEditingWidgets}
+                    onEditingChange={setIsEditingWidgets}
+                    onSavingChange={setIsSavingWidgets}
+                    onForbidden={handleLayoutForbidden}
+                    onHighlightChange={setAccent}
+                    finishRef={finishEditingRef}
+                  />
+                )}
+
+                {activeTab === "library" && (
+                  <LibraryTab
+                    sortBy={effectiveSortBy}
+                    onSortChange={handleSortChange}
+                    platform={platform}
+                    onPlatformChange={handlePlatformChange}
+                    pinnedGames={pinnedGames}
+                    libraryGames={libraryGames}
+                    hasMoreLibraryGames={hasMoreLibraryGames}
+                    isAwaitingInitialLibrary={
+                      isCorrectingPrefetchedSort ||
+                      !hasLoadedLibraryGames ||
+                      (isLoadingLibraryGames &&
+                        libraryGames.length === 0 &&
+                        pinnedGames.length === 0)
+                    }
+                    userStats={userStats}
+                    onLoadMore={handleLoadMore}
+                    isMe={isMe}
+                    hasActiveSubscription={Boolean(
+                      userProfile.hasActiveSubscription
+                    )}
+                  />
+                )}
+
+                {activeTab === "reviews" && (
+                  <ReviewsTab
+                    reviews={reviews}
+                    isLoadingReviews={isLoadingReviews}
+                    votingReviews={votingReviews}
+                    userDetailsId={userDetails?.id}
+                    formatPlayTime={formatPlayTime}
+                    getRatingText={getRatingText}
+                    onVote={handleVoteReview}
+                    onDelete={handleDeleteClick}
+                  />
+                )}
+
+                {activeTab === "souvenirs" && (
+                  <SouvenirsTab
+                    achievements={souvenirs}
+                    hasReachedLimit={hasReachedSouvenirLimit}
+                    hiddenReason={souvenirsHiddenReason}
+                    canLike={Boolean(userDetails)}
+                    hasMore={hasMoreSouvenirs}
+                    isLoading={isLoadingSouvenirs}
+                    isEnabled={souvenirsEnabled}
+                    isMe={isMe}
+                    userId={userProfile.id}
+                    visibility={userProfile.souvenirsVisibility}
+                    hasActiveSubscription={Boolean(
+                      userProfile.hasActiveSubscription
+                    )}
+                    disableNsfwAlert={disableNsfwAlert}
+                    likingKeys={likingKeys}
+                    onSouvenirClick={requestOpenSouvenir}
+                    onLikeClick={(item) => void likeSouvenir(item)}
+                    onReload={getUserSouvenirs}
+                    onLoadMore={loadMoreSouvenirs}
+                    settingsPath={buildSettingsPath("content_gameplay", {
+                      anchor: "achievement-souvenirs",
+                    })}
+                  />
+                )}
+
+                {activeTab === "missions" && canShowMissions && <MissionsTab />}
+                {activeTab === "screenshots" && isScreenshotsEnabled && (
+                  <ScreenshotsTab
+                    key={userProfile.id}
+                    userId={userProfile.id}
+                    isMe={isMe}
+                    requestedScreenshotId={
+                      userProfile.id === routeUserId
+                        ? requestedScreenshot
+                        : null
+                    }
+                    onRequestedScreenshotHandled={clearRequestedScreenshot}
+                    onTotalUpdate={handleScreenshotsTotalUpdate}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {activeTab === "missions" && canShowMissions && ownProgress && (
+            <div className="profile-content__right-content">
+              <MissionsSidebar progress={ownProgress} />
+            </div>
+          )}
+
+          {shouldShowRightContent &&
+            activeTab !== "missions" &&
+            !isOverviewActive && (
+              <div className="profile-content__right-content">
+                {level && (
+                  <ProfileSection title={t("level_title")} defaultOpen={true}>
+                    <LevelBox level={level} />
+                  </ProfileSection>
+                )}
+                {userStats && (
+                  <ProfileSection title={t("stats")} defaultOpen={true}>
+                    <UserStatsBox />
+                  </ProfileSection>
+                )}
+                {userProfile?.badges.length > 0 && (
+                  <ProfileSection
+                    title={t("badges")}
+                    count={userProfile.badges.length}
+                    defaultOpen={true}
+                  >
+                    <BadgesBox />
+                  </ProfileSection>
+                )}
+                {userProfile?.recentGames.length > 0 && (
+                  <ProfileSection title={t("activity")} defaultOpen={true}>
+                    <RecentGamesBox />
+                  </ProfileSection>
+                )}
+                {(userProfile?.friends.length > 0 || isMe) && (
+                  <ProfileSection
+                    title={t("friends")}
+                    count={
+                      userStats?.friendsCount || userProfile.friends.length
+                    }
+                    action={<FriendsBoxAddButton />}
+                    defaultOpen={true}
+                  >
+                    <FriendsBox />
+                  </ProfileSection>
+                )}
+                <ReportProfile />
+              </div>
+            )}
+
+          <DeleteReviewModal
+            visible={deleteModalVisible}
+            onClose={handleDeleteCancel}
+            onConfirm={handleDeleteConfirm}
           />
-
-          <div className="profile-content__tab-panels">
-            <AnimatePresence mode="wait">
-              {activeTab === "library" && (
-                <LibraryTab
-                  sortBy={effectiveSortBy}
-                  onSortChange={handleSortChange}
-                  platform={platform}
-                  onPlatformChange={handlePlatformChange}
-                  pinnedGames={pinnedGames}
-                  libraryGames={libraryGames}
-                  hasMoreLibraryGames={hasMoreLibraryGames}
-                  isAwaitingInitialLibrary={
-                    isCorrectingPrefetchedSort ||
-                    !hasLoadedLibraryGames ||
-                    (isLoadingLibraryGames &&
-                      libraryGames.length === 0 &&
-                      pinnedGames.length === 0)
-                  }
-                  userStats={userStats}
-                  onLoadMore={handleLoadMore}
-                  isMe={isMe}
-                  hasActiveSubscription={Boolean(
-                    userProfile.hasActiveSubscription
-                  )}
-                />
-              )}
-
-              {activeTab === "reviews" && (
-                <ReviewsTab
-                  reviews={reviews}
-                  isLoadingReviews={isLoadingReviews}
-                  votingReviews={votingReviews}
-                  userDetailsId={userDetails?.id}
-                  formatPlayTime={formatPlayTime}
-                  getRatingText={getRatingText}
-                  onVote={handleVoteReview}
-                  onDelete={handleDeleteClick}
-                />
-              )}
-
-              {activeTab === "souvenirs" && (
-                <SouvenirsTab
-                  achievements={souvenirs}
-                  hasReachedLimit={hasReachedSouvenirLimit}
-                  hiddenReason={souvenirsHiddenReason}
-                  canLike={Boolean(userDetails)}
-                  hasMore={hasMoreSouvenirs}
-                  isLoading={isLoadingSouvenirs}
-                  isEnabled={souvenirsEnabled}
-                  isMe={isMe}
-                  userId={userProfile.id}
-                  visibility={userProfile.souvenirsVisibility}
-                  hasActiveSubscription={Boolean(
-                    userProfile.hasActiveSubscription
-                  )}
-                  disableNsfwAlert={disableNsfwAlert}
-                  likingKeys={likingKeys}
-                  onSouvenirClick={requestOpenSouvenir}
-                  onLikeClick={(item) => void likeSouvenir(item)}
-                  onReload={getUserSouvenirs}
-                  onLoadMore={loadMoreSouvenirs}
-                  settingsPath={buildSettingsPath("content_gameplay", {
-                    anchor: "achievement-souvenirs",
-                  })}
-                />
-              )}
-
-              {activeTab === "missions" && canShowMissions && <MissionsTab />}
-              {activeTab === "screenshots" && isScreenshotsEnabled && (
-                <ScreenshotsTab
-                  key={userProfile.id}
-                  userId={userProfile.id}
-                  isMe={isMe}
-                  requestedScreenshotId={
-                    userProfile.id === routeUserId ? requestedScreenshot : null
-                  }
-                  onRequestedScreenshotHandled={clearRequestedScreenshot}
-                  onTotalUpdate={handleScreenshotsTotalUpdate}
-                />
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        {activeTab === "missions" && canShowMissions && ownProgress && (
-          <div className="profile-content__right-content">
-            <MissionsSidebar progress={ownProgress} />
-          </div>
-        )}
-
-        {shouldShowRightContent && activeTab !== "missions" && (
-          <div className="profile-content__right-content">
-            {level && (
-              <ProfileSection title={t("level_title")} defaultOpen={true}>
-                <LevelBox level={level} />
-              </ProfileSection>
-            )}
-            {userStats && (
-              <ProfileSection title={t("stats")} defaultOpen={true}>
-                <UserStatsBox />
-              </ProfileSection>
-            )}
-            {userProfile?.badges.length > 0 && (
-              <ProfileSection
-                title={t("badges")}
-                count={userProfile.badges.length}
-                defaultOpen={true}
-              >
-                <BadgesBox />
-              </ProfileSection>
-            )}
-            {userProfile?.recentGames.length > 0 && (
-              <ProfileSection title={t("activity")} defaultOpen={true}>
-                <RecentGamesBox />
-              </ProfileSection>
-            )}
-            {(userProfile?.friends.length > 0 || isMe) && (
-              <ProfileSection
-                title={t("friends")}
-                count={userStats?.friendsCount || userProfile.friends.length}
-                action={<FriendsBoxAddButton />}
-                defaultOpen={true}
-              >
-                <FriendsBox />
-              </ProfileSection>
-            )}
-            <ReportProfile />
-          </div>
-        )}
-
-        <DeleteReviewModal
-          visible={deleteModalVisible}
-          onClose={handleDeleteCancel}
-          onConfirm={handleDeleteConfirm}
-        />
-      </section>
+        </section>
+      </>
     );
   })();
 
   return (
     <div>
-      <ProfileHero />
+      {isProfileLayoutEnabled ? (
+        <ProfileShowcaseHero accent={accent} isEditing={isEditingWidgets} />
+      ) : (
+        <ProfileHero />
+      )}
 
       {content}
 

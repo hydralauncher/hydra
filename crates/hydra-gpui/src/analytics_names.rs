@@ -264,7 +264,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "update-indicator" => "update_install",
         "decky" => "decky_install",
         "search-field" | "header-search-trigger" | "header-search-input" => "search_open",
-        "search-clear" | "search-clear-history" => "search_clear",
+        "search-clear" | "search-clear-history" | "sidebar-filter-clear" => "search_clear",
         "search-shop-pc" | "search-shop-classics" => "search_mode",
 
         // ---- home ----
@@ -634,6 +634,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "settings-change-path" | "download-directories-add-button" => "settings_downloads_folder",
         "settings-language" | "language-section-button" => "settings_language",
         "settings-network" => "settings_network",
+        "settings-rendering" => "settings_rendering",
         "settings-position"
         | "settings-test-notification"
         | "volume-slider"

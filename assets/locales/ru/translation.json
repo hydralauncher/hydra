@@ -557,6 +557,7 @@
     "failed_update_game_visibility": "Не удалось обновить видимость игры",
     "failed_update_favorites": "Не удалось обновить избранное",
     "game_removed_from_library": "Игра удалена из библиотеки",
+    "failed_add_to_library": "Не удалось добавить в библиотеку",
     "failed_remove_from_library": "Не удалось удалить из библиотеки",
     "files_removed_success": "Файлы успешно удалены",
     "failed_remove_files": "Не удалось удалить файлы",
@@ -1210,6 +1211,8 @@
     "loading": "Загрузка…"
   },
   "downloads": {
+    "eta_very_long": "очень нескоро",
+    "waiting_for_seeds": "Ожидание сидов…",
     "reconnecting": "Переподключение…",
     "recovering": "Повторная загрузка сохранённой части… {{percentage}}",
     "resume": "Возобновить",
@@ -6089,5 +6092,19 @@
     "option_while_scaled_down": "При уменьшении",
     "option_window_size": "Размер окна",
     "option_windowed": "Оконный"
+  },
+  "recap_takeover": {
+    "kicker_a": "Твой год",
+    "kicker_b": "в играх.",
+    "body_lead": "Твой Recap готов.",
+    "body_rest": "Твои часы, любимые игры и жанры в Hydra за этот год — всё в одном месте.",
+    "card_title": "Карточка с титулом",
+    "card_description": "Один из 16 типов игроков — по твоему стилю игры.",
+    "badge_title": "Значок 2026",
+    "badge_description": "Значок для твоего профиля в Hydra — останется с тобой.",
+    "share_title": "Чтобы поделиться",
+    "share_description": "Версии Story, Feed и Wide, готовые для соцсетей.",
+    "cta": "Открыть мой Recap",
+    "later": "Не сейчас"
   }
 }

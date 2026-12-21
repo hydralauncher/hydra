@@ -19,6 +19,7 @@ mod big_picture;
 mod card;
 mod card_large;
 mod chat_window;
+mod clipboard_image;
 mod cloud_gift;
 mod cloud_mark;
 mod cloud_save;
@@ -48,6 +49,7 @@ mod nav;
 mod overlay;
 mod pace;
 mod pages;
+mod recap_takeover;
 mod retroachievements_window;
 mod screenshot_ui;
 mod screenshots;
@@ -307,6 +309,8 @@ fn main() {
     let prefs: serde_json::Value = db
         .get(hydra_db::keys::USER_PREFERENCES)
         .unwrap_or(serde_json::Value::Null);
+    // before the application creates the GPU devices
+    services::rendering::apply_at_startup(&prefs);
     let usage_on = services::analytics::starts_on(&db, &prefs);
     services::analytics::init(&user_data, usage_on, &language);
     let shared = Rc::new(data::Shared { db: db.clone() });
@@ -370,6 +374,7 @@ fn main() {
             emulation_saves::install(cx);
             components::content_report::install(cx);
             whats_new::install(cx);
+            recap_takeover::install(cx);
             components::feedback_modal::install(cx);
             pages::settings::integrations::install(cx);
             achievement_notification::install(cx);
@@ -438,6 +443,7 @@ fn main() {
             cx.bind_keys(emulation_saves::key_bindings());
             cx.bind_keys(components::content_report::key_bindings());
             cx.bind_keys(whats_new::key_bindings());
+            cx.bind_keys(recap_takeover::key_bindings());
             cx.bind_keys(components::feedback_modal::key_bindings());
             cx.bind_keys(retroachievements_window::key_bindings());
             cx.bind_keys(pages::settings::replacement::key_bindings());
@@ -595,6 +601,7 @@ fn main() {
                 game_overlay::start(cx);
                 // the newest release's notes, once per release
                 whats_new::schedule(cx);
+                recap_takeover::schedule(cx);
                 // the Electron app, uninstalled once this one runs (Windows)
                 services::electron_cleanup::start();
             };

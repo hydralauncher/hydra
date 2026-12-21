@@ -274,9 +274,9 @@ impl AnimatedImage {
     /// that shows it: advances the playback, and shows the next frame when it
     /// is due ([`tick`]).
     pub fn frame(&self, window: &mut Window, cx: &mut App) -> Arc<RenderImage> {
-        // software rendering: the animation holds its frame (each new one is
-        // drawn on the CPU)
-        if crate::theme::software_rendering() {
+        // software rendering or an inactive window: the animation holds its
+        // frame (on software rendering each new one is drawn on the CPU)
+        if crate::theme::software_rendering() || paused(window, cx) {
             return self.shown();
         }
         let shower = Shower {
@@ -360,12 +360,20 @@ impl AnimatedImage {
     }
 }
 
+pub(crate) fn paused(window: &Window, cx: &App) -> bool {
+    !window.is_window_active()
+        && crate::achievement_notification::host_window(cx) != Some(window.window_handle())
+}
+
 /// The animation's next frame is due where `shower` shows it: written over
 /// the shared tile, and the window's last frame shown again, with no view
 /// drawn. When the window didn't draw the tile last frame (scrolled away,
 /// covered, a view not drawn yet) or can't rewrite it, the view draws
 /// instead, as it would for any change ([`AnimatedImage::frame`]).
 fn tick(anim: &AnimatedImage, shower: Shower, window: &mut Window, cx: &mut App) {
+    if paused(window, cx) {
+        return;
+    }
     let step = anim.advance(Instant::now(), shower);
     if !window.show_shared_frame(&step.image) {
         cx.notify(shower.view);

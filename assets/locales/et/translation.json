@@ -660,6 +660,8 @@
     "loading": "Laadimine…"
   },
   "downloads": {
+    "eta_very_long": "väga pika aja pärast",
+    "waiting_for_seeds": "Seedide ootamine…",
     "resume": "Jätka",
     "pause": "Peata",
     "eta": "Lõpp {{eta}}",
