@@ -187,7 +187,7 @@ export function UserProfileContextProvider({
   const requestedStatsUrlRef = useRef<string | null>(null);
   const requestedLibraryUrlRef = useRef<string | null>(null);
 
-  const isMe = userDetails?.id === userProfile?.id;
+  const isMe = !!userDetails && userDetails.id === userProfile?.id;
 
   const getHeroBackgroundFromImageUrl = async (imageUrl: string) => {
     const output = await average(imageUrl, { amount: 1, format: "hex" });
