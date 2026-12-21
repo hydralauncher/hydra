@@ -1657,6 +1657,46 @@ fn check_sha256(file: &Path, expected: Option<&str>) -> Result<(), String> {
     }
 }
 
+fn thunderstore_requirements(client: &Client, dep: &CatalogMod) -> Result<Vec<String>, String> {
+    let (owner, name) = dep
+        .key
+        .trim_start_matches("thunderstore:")
+        .split_once('-')
+        .ok_or("bad dependency")?;
+    let version = dep.version.as_deref().ok_or("bad dependency")?;
+    let value = get_json(
+        client,
+        &format!("https://thunderstore.io/api/experimental/package/{owner}/{name}/{version}/"),
+    )?;
+    Ok(strings(value.get("dependencies")))
+}
+
+type Lookup<'a> = &'a dyn Fn(&str) -> Result<Option<CatalogMod>, String>;
+type Needs<'a> = &'a dyn Fn(&CatalogMod) -> bool;
+type Expand<'a> = &'a dyn Fn(CatalogMod) -> Result<CatalogMod, String>;
+
+fn resolve_dependencies(
+    item: &CatalogMod,
+    lookup: Lookup,
+    needs: Needs,
+    expand: Expand,
+    visited: &mut BTreeSet<String>,
+    out: &mut Vec<CatalogMod>,
+) -> Result<(), String> {
+    for dependency in &item.dependencies {
+        let Some(dep) = lookup(dependency)? else {
+            continue;
+        };
+        if !needs(&dep) || !visited.insert(dep.key.clone()) {
+            continue;
+        }
+        let dep = expand(dep)?;
+        resolve_dependencies(&dep, lookup, needs, expand, visited, out)?;
+        out.push(dep);
+    }
+    Ok(())
+}
+
 pub fn install(
     client: &Client,
     slug: &str,
@@ -1666,22 +1706,33 @@ pub fn install(
 ) -> Result<(), String> {
     let spec = spec(slug).ok_or("no mods")?;
     let dir = resolve(&spec.dir, install).ok_or("no mods folder")?;
-    for dependency in &item.dependencies {
+    let lookup = |dependency: &str| -> Result<Option<CatalogMod>, String> {
         if dependency.starts_with("BepInEx") {
-            continue;
+            return Ok(None);
         }
-        let listed = dependency
-            .starts_with("crash:")
-            .then(|| catalog(client, slug).ok())
-            .flatten()
-            .and_then(|list| list.into_iter().find(|m| &m.key == dependency));
-        let Some(dep) = listed.or_else(|| thunderstore_dependency(dependency)) else {
-            continue;
-        };
-        if dependency_met(&dep, &installed(install)) {
-            continue;
+        if dependency.starts_with("crash:") {
+            return catalog(client, slug)?
+                .into_iter()
+                .find(|m| m.key == dependency)
+                .map(Some)
+                .ok_or_else(|| format!("missing dependency {dependency}"));
         }
-        install_one(client, slug, spec, install, &dir, &dep, &|_, _| {})?;
+        thunderstore_dependency(dependency)
+            .map(Some)
+            .ok_or_else(|| format!("unknown dependency {dependency}"))
+    };
+    let needs = |dep: &CatalogMod| !dependency_met(dep, &installed(install));
+    let expand = |mut dep: CatalogMod| {
+        if dep.source == "thunderstore" && dep.dependencies.is_empty() {
+            dep.dependencies = thunderstore_requirements(client, &dep)?;
+        }
+        Ok(dep)
+    };
+    let mut visited = BTreeSet::from([item.key.clone()]);
+    let mut pending = Vec::new();
+    resolve_dependencies(item, &lookup, &needs, &expand, &mut visited, &mut pending)?;
+    for dep in &pending {
+        install_one(client, slug, spec, install, &dir, dep, &|_, _| {})?;
     }
     install_one(client, slug, spec, install, &dir, item, progress)
 }
@@ -1818,6 +1869,48 @@ mod tests {
             ..dep("1.0.0")
         };
         assert!(!dependency_met(&missing, &store));
+    }
+
+    #[test]
+    fn nested_dependencies_install_first_and_cycles_end() {
+        let make = |full: &str, deps: &[&str]| {
+            let mut dep = thunderstore_dependency(full).unwrap();
+            dep.dependencies = deps.iter().map(|d| d.to_string()).collect();
+            dep
+        };
+        let known: BTreeMap<String, CatalogMod> = [
+            make("A-Lib-1.0.0", &["B-Core-1.0.0"]),
+            make("B-Core-1.0.0", &["A-Lib-1.0.0", "C-Base-1.0.0"]),
+            make("C-Base-1.0.0", &[]),
+        ]
+        .into_iter()
+        .map(|m| {
+            (
+                format!(
+                    "{}-{}",
+                    m.key.trim_start_matches("thunderstore:"),
+                    m.version.clone().unwrap()
+                ),
+                m,
+            )
+        })
+        .collect();
+        let lookup = |d: &str| Ok(known.get(d).cloned());
+        let needs = |_: &CatalogMod| true;
+        let expand = |d: CatalogMod| Ok(d);
+        let root = make("Z-Mod-1.0.0", &["A-Lib-1.0.0"]);
+        let mut visited = BTreeSet::from([root.key.clone()]);
+        let mut out = Vec::new();
+        resolve_dependencies(&root, &lookup, &needs, &expand, &mut visited, &mut out).unwrap();
+        let keys: Vec<&str> = out.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "thunderstore:C-Base",
+                "thunderstore:B-Core",
+                "thunderstore:A-Lib"
+            ]
+        );
     }
 
     #[test]
