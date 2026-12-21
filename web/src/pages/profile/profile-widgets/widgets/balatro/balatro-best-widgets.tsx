@@ -1,6 +1,6 @@
 import type { WidgetProps } from "../widget-props";
 import { readFlag, readNumber, readString } from "./balatro-data";
-import { formatScore } from "./balatro-parts";
+import { formatScore, Stat } from "./balatro-parts";
 import {
   BalatroWidget,
   CountUp,
@@ -12,51 +12,65 @@ function BestScore({ view }: Readonly<{ view: BalatroView }>) {
   const { data, text } = view;
   const naneinf = readFlag(data, "naneinf");
   const best = readNumber(data, "bestHand");
-  return (
-    <div className="bal-big">
-      {naneinf ? (
-        formatScore(text, best, true)
-      ) : (
-        <CountUp value={best} format={text.num} />
-      )}
-    </div>
+  return naneinf ? (
+    <>{formatScore(text, best, true)}</>
+  ) : (
+    <CountUp value={best} format={text.num} />
   );
 }
 
-function renderBest(view: BalatroView) {
+function AnteValue({ view }: Readonly<{ view: BalatroView }>) {
+  return (
+    <>
+      {readNumber(view.data, "highestAnte")}
+      <span style={{ fontSize: "0.55em", color: "#fff" }}>/8</span>
+    </>
+  );
+}
+
+function MostPlayed({ view }: Readonly<{ view: BalatroView }>) {
   const { data, text } = view;
   const most = readString(data, "mostPlayedHand");
+  return (
+    <span
+      className="bal-pill"
+      style={{ background: "var(--bal-orange)", fontSize: 18 }}
+    >
+      {most ? text.hand(most) : "–"}
+    </span>
+  );
+}
+
+function renderFull(view: BalatroView) {
+  const { data, text } = view;
   const bossLabel = text.highScore("boss_streak");
   return (
-    <Panel title={text.label("k_best_hand")}>
+    <Panel title={text.label("k_best_hand")} className="bal-spread">
       <div className="bal-box bal-ctr">
-        <BestScore view={view} />
+        <div className="bal-big">
+          <BestScore view={view} />
+        </div>
       </div>
-      <div className="bal-row" style={{ marginTop: 10 }}>
-        <div className="bal-box2 bal-ctr">
-          <div className="bal-lbl">{text.label("k_ante")}</div>
-          <div className="bal-big bal-o" style={{ fontSize: 40 }}>
-            {readNumber(data, "highestAnte")}
-            <span style={{ fontSize: 22, color: "#fff" }}>/8</span>
-          </div>
-        </div>
-        <div className="bal-box2 bal-ctr">
-          <div className="bal-lbl">{text.label("ph_score_furthest_round")}</div>
-          <div className="bal-big bal-o" style={{ fontSize: 40 }}>
-            {readNumber(data, "highestRound")}
-          </div>
-        </div>
-        <div className="bal-box2 bal-ctr">
-          <div className="bal-lbl">{text.label("k_money")}</div>
-          <div className="bal-big bal-g" style={{ fontSize: 40 }}>
-            ${readNumber(data, "mostMoney")}
-          </div>
-        </div>
+      <div className="bal-row">
+        <Stat
+          label={text.label("k_ante")}
+          value={<AnteValue view={view} />}
+          tone="bal-o"
+        />
+        <Stat
+          label={text.label("ph_score_furthest_round")}
+          value={readNumber(data, "highestRound")}
+          tone="bal-o"
+        />
+        <Stat
+          label={text.label("k_money")}
+          value={`$${readNumber(data, "mostMoney")}`}
+          tone="bal-g"
+        />
       </div>
       <div
         className="bal-box"
         style={{
-          marginTop: 10,
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -64,17 +78,9 @@ function renderBest(view: BalatroView) {
         }}
       >
         <span className="bal-lbl">{text.highScore("poker_hand")}</span>
-        <span
-          className="bal-pill"
-          style={{ background: "var(--bal-orange)", fontSize: 18 }}
-        >
-          {most ? text.hand(most) : "–"}
-        </span>
+        <MostPlayed view={view} />
       </div>
-      <div
-        className="bal-row"
-        style={{ marginTop: 8, fontSize: 16, color: "#d6e2e4" }}
-      >
+      <div className="bal-row" style={{ fontSize: 16, color: "#d6e2e4" }}>
         <span>
           {text.T("Wins", "Vitórias")}{" "}
           <b className="bal-gr" style={{ fontWeight: "normal" }}>
@@ -98,21 +104,18 @@ function renderBest(view: BalatroView) {
   );
 }
 
-function renderBestMini(view: BalatroView) {
+function renderMini(view: BalatroView) {
   const { data, text } = view;
   return (
     <Panel
       variant="mini"
       title={text.label("k_best_hand")}
       color="var(--bal-blue)"
+      className="bal-spread"
     >
       <div className="bal-box bal-ctr" style={{ padding: "6px 8px" }}>
-        <div className="bal-big" style={{ fontSize: 44 }}>
-          {formatScore(
-            text,
-            readNumber(data, "bestHand"),
-            readFlag(data, "naneinf")
-          )}
+        <div className="bal-big" style={{ fontSize: 40 }}>
+          <BestScore view={view} />
         </div>
       </div>
       <div className="bal-m1">
@@ -125,12 +128,54 @@ function renderBestMini(view: BalatroView) {
   );
 }
 
-export function BalBestWidget(props: Readonly<WidgetProps>) {
-  return <BalatroWidget {...props} type="g_bal_best" render={renderBest} />;
+function renderStrip(view: BalatroView) {
+  const { data, text, size } = view;
+  return (
+    <Panel variant="strip" title={text.label("k_best_hand")}>
+      <div className="bal-line">
+        <Stat
+          hero
+          className="bal-line__wide"
+          label={text.T("Score", "Pontuação")}
+          value={<BestScore view={view} />}
+        />
+        <Stat
+          label={text.label("k_ante")}
+          value={<AnteValue view={view} />}
+          tone="bal-o"
+        />
+        <Stat
+          label={text.label("ph_score_furthest_round")}
+          value={readNumber(data, "highestRound")}
+          tone="bal-o"
+        />
+        {size.w >= 3 && (
+          <Stat
+            label={text.label("k_money")}
+            value={`$${readNumber(data, "mostMoney")}`}
+            tone="bal-g"
+          />
+        )}
+        {size.w >= 4 && (
+          <div className="bal-box2 bal-stat bal-line__wide">
+            <div className="bal-lbl">{text.highScore("poker_hand")}</div>
+            <div style={{ marginTop: 6 }}>
+              <MostPlayed view={view} />
+            </div>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
 }
 
-export function BalBestMiniWidget(props: Readonly<WidgetProps>) {
-  return (
-    <BalatroWidget {...props} type="g_bal_best_mini" render={renderBestMini} />
-  );
+function renderBest(view: BalatroView) {
+  const { w, h } = view.size;
+  if (h === 1 && w === 1) return renderMini(view);
+  if (h === 1) return renderStrip(view);
+  return renderFull(view);
+}
+
+export function BalBestWidget(props: Readonly<WidgetProps>) {
+  return <BalatroWidget {...props} type="g_bal_best" render={renderBest} />;
 }

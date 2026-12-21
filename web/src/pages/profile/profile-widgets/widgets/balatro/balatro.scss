@@ -48,8 +48,7 @@
     left: 0;
     top: 0;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    padding: 8px 8px 10px;
     overflow: hidden;
     transform-origin: 0 0;
   }
@@ -61,8 +60,10 @@
 
 .bal-wp {
   position: relative;
-  flex: none;
-  width: 400px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   padding: 14px;
   border-radius: 16px;
   background: var(--bal-panel);
@@ -71,12 +72,10 @@
     0 6px 0 rgba(0, 0, 0, 0.4);
 
   &--mini {
-    width: 260px;
     padding: 10px;
   }
 
   &--strip {
-    width: 480px;
     padding: 10px 12px 12px;
   }
 }
@@ -1094,8 +1093,381 @@
   }
 }
 
+.bal-srow--wide {
+  gap: 10px;
+
+  em {
+    font-style: normal;
+    color: var(--bal-red);
+  }
+}
+
+.bal-sline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bal-spread > .bal-kv {
+  margin-bottom: 0;
+}
+
+.bal-col--tight .bal-col {
+  grid-template-columns: 22px minmax(0, 1fr) 90px 52px;
+  margin-top: 0;
+  flex: 1;
+
+  img {
+    width: 22px;
+    height: 29px;
+  }
+}
+
+.bal-col-fit .bal-col {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 0;
+  grid-template-rows: 100%;
+
+  img {
+    height: 100%;
+    max-height: 40px;
+  }
+}
+
+.bal-col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+  align-content: space-between;
+
+  .bal-col {
+    grid-template-columns: 30px minmax(0, 1fr) 90px 56px;
+  }
+}
+
+.bal-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+
+  .bal-stat {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .bal-stat .bal-big {
+    font-size: 30px;
+  }
+}
+
+.bal-shop {
+  .bal-line .bal-sign,
+  .bal-split .bal-sign {
+    margin: 0 auto;
+  }
+
+  .bal-stack > .bal-sign {
+    margin: 0 auto;
+  }
+
+  .bal-reroll {
+    margin-top: 0;
+  }
+
+  .bal-stack > .bal-shelf {
+    margin-top: 16px;
+  }
+}
+
+.bal-shelf--grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: space-around;
+  row-gap: 28px;
+  margin-top: 0;
+}
+
+.bal-cons--strip {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+
+  .bal-card {
+    width: 53px;
+    height: 71px;
+  }
+}
+
+.bal-cons--grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  justify-items: center;
+  align-content: space-evenly;
+  row-gap: 18px;
+}
+
+.bal-cons--named {
+  .bal-cn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .bal-card {
+    width: 80px;
+    height: 107px;
+  }
+}
+
+.bal-cons--strip.bal-cons--named {
+  .bal-cn {
+    flex-direction: row;
+    flex: 1;
+  }
+
+  .bal-card {
+    width: 53px;
+    height: 71px;
+  }
+
+  .bal-cname {
+    text-align: left;
+  }
+}
+
+.bal-jk-solo {
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.bal-jrow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+}
+
+.bal-jit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+
+  .bal-card {
+    width: 71px;
+    height: 95px;
+  }
+
+  .bal-jtx {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .bal-n {
+    font-size: 18px;
+  }
+}
+
+.bal-jrow--small .bal-jit {
+  flex-direction: row;
+
+  .bal-card {
+    width: 53px;
+    height: 71px;
+  }
+
+  .bal-jtx {
+    align-items: flex-start;
+  }
+}
+
+.bal-jrow--named:not(.bal-jrow--small) .bal-jit .bal-card {
+  width: 106px;
+  height: 142px;
+}
+
+.bal-jrow--big.bal-jrow--named .bal-jit .bal-card {
+  width: 125px;
+  height: 167px;
+}
+
+.bal-jk-tiny .bal-card {
+  width: 56px;
+  height: 75px;
+}
+
+.bal-hlist {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+
+  > .bal-hd {
+    margin-top: 0;
+  }
+}
+
+.bal-hlist--cols {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-auto-flow: row;
+  align-content: space-between;
+  gap: 6px 8px;
+}
+
+.bal-hd--bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 4px;
+
+  .bal-hbar {
+    grid-column: 1 / -1;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+
+    i {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      transform-origin: left;
+      transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    }
+  }
+}
+
+.bal-wp:not(.bal-seen) .bal-hbar i {
+  transform: scaleX(0);
+}
+
+.bal-decks--compact {
+  gap: 6px 4px;
+
+  .bal-dk {
+    gap: 3px;
+  }
+
+  .bal-card,
+  .bal-stk {
+    width: 40px;
+    height: 54px;
+  }
+
+  .bal-r {
+    font-size: 13px;
+  }
+}
+
+.bal-hset--decks:has(+ .bal-decks--tight) {
+  margin-bottom: 4px;
+}
+
+.bal-decks--tight {
+  row-gap: 2px;
+
+  .bal-dk {
+    padding: 2px 2px 0;
+  }
+
+  .bal-card,
+  .bal-stk {
+    width: 36px;
+    height: 48px;
+  }
+}
+
+.bal-decks--roomy {
+  row-gap: 18px;
+
+  .bal-card,
+  .bal-stk {
+    width: 64px;
+    height: 86px;
+  }
+}
+
+.bal-decks-panel .bal-split .bal-hset--decks {
+  margin-bottom: 0;
+}
+
+.bal-cname {
+  font-size: 15px;
+  line-height: 1.1;
+  text-align: center;
+  color: #d6e2e4;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4);
+}
+
 .bal-none {
   padding: 24px 0;
+}
+
+.bal-fill {
+  flex: 1;
+  min-height: 0;
+}
+
+.bal-spread {
+  justify-content: space-between;
+  gap: 6px;
+
+  > .bal-wt {
+    margin-bottom: 0;
+  }
+}
+
+.bal-line {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  align-items: stretch;
+
+  > * {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  > .bal-line__wide {
+    flex: 1.8;
+  }
+}
+
+.bal-split {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.bal-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.bal-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+
+  .bal-big {
+    font-size: 40px;
+  }
+
+  &--hero .bal-big {
+    font-size: 48px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

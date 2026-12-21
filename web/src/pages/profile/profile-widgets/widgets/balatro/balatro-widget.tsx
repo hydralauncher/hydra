@@ -28,7 +28,12 @@ import "./balatro.scss";
 
 const MAX_SCALE = 1.6;
 const SCALE_EPSILON = 0.0005;
-const FRAME_ROOM = 16;
+const ROW_PX = 168;
+const MIN_COLUMN_PX = 212;
+const GAP_PX = 16;
+
+const designSpan = (cells: number, unit: number) =>
+  cells * unit + (cells - 1) * GAP_PX;
 const COUNT_UP_MS = 900;
 const SEEN_THRESHOLD = 0.35;
 const FLOAT_STEP = 200;
@@ -37,7 +42,13 @@ const TITLE_JUICE = { amount: 0.12, rotation: 0.02 };
 
 const SeenContext = createContext(false);
 
+export interface BalatroSize {
+  w: number;
+  h: number;
+}
+
 export interface BalatroView {
+  size: BalatroSize;
   data: Record<string, unknown>;
   art: BalatroArt;
   text: BalatroText;
@@ -108,6 +119,7 @@ interface PanelProps {
   subtitle?: string;
   color?: string;
   variant?: "mini" | "strip";
+  className?: string;
   children: ReactNode;
 }
 
@@ -116,12 +128,13 @@ export function Panel({
   subtitle,
   color,
   variant,
+  className,
   children,
 }: Readonly<PanelProps>) {
   const seen = useContext(SeenContext);
   return (
     <div
-      className={cn("bal-wp", variant && `bal-wp--${variant}`, {
+      className={cn("bal-wp", variant && `bal-wp--${variant}`, className, {
         "bal-seen": seen,
       })}
     >
@@ -141,8 +154,9 @@ export function Panel({
 
 function BalatroFit({
   isEditing,
+  size,
   children,
-}: Readonly<{ isEditing: boolean; children: ReactNode }>) {
+}: Readonly<{ isEditing: boolean; size: BalatroSize; children: ReactNode }>) {
   const outerRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ k: number; w: number; h: number } | null>(
@@ -150,18 +164,17 @@ function BalatroFit({
   );
   const [seen, setSeen] = useState(false);
 
+  const designHeight = designSpan(size.h, ROW_PX);
+  const designWidth = designSpan(size.w, MIN_COLUMN_PX);
+
   useLayoutEffect(() => {
     const outer = outerRef.current;
-    const box = boxRef.current;
-    const pane = box?.firstElementChild as HTMLElement | null;
-    if (!outer || !box || !pane) return;
+    if (!outer) return;
     const measure = () => {
       const width = outer.clientWidth;
       const height = outer.clientHeight;
-      const paneWidth = pane.offsetWidth + FRAME_ROOM;
-      const paneHeight = pane.offsetHeight + FRAME_ROOM;
-      if (!width || !height || !paneWidth || !paneHeight) return;
-      const k = Math.min(width / paneWidth, height / paneHeight, MAX_SCALE);
+      if (!width || !height) return;
+      const k = Math.min(width / designWidth, height / designHeight, MAX_SCALE);
       setFit((current) =>
         current &&
         Math.abs(current.k - k) < SCALE_EPSILON &&
@@ -174,10 +187,8 @@ function BalatroFit({
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(outer);
-    observer.observe(pane);
-    document.fonts?.ready.then(measure).catch(() => undefined);
     return () => observer.disconnect();
-  }, []);
+  }, [designWidth, designHeight]);
 
   useEffect(() => {
     const outer = outerRef.current;
@@ -256,6 +267,7 @@ interface BalatroWidgetProps extends WidgetProps {
 export function BalatroWidget({
   widgetId,
   settings,
+  size,
   isEditing,
   type,
   render,
@@ -283,8 +295,8 @@ export function BalatroWidget({
   if (!art) return <div className="bal-fit" />;
 
   return (
-    <BalatroFit isEditing={isEditing}>
-      {render({ data: section.data, art, text })}
+    <BalatroFit isEditing={isEditing} size={size}>
+      {render({ data: section.data, art, text, size })}
     </BalatroFit>
   );
 }

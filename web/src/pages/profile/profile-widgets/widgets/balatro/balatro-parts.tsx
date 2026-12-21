@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import cn from "classnames";
 import type { BalatroArt } from "./balatro-assets";
 import { RARITIES, stickerId } from "./balatro-constants";
@@ -47,3 +48,31 @@ export const formatScore = (
   value: number,
   naneinf: boolean
 ) => (naneinf ? "naneinf" : text.num(value));
+
+export function Stat({
+  label,
+  value,
+  tone,
+  hero,
+  className,
+}: Readonly<{
+  label: string;
+  value: ReactNode;
+  tone?: string;
+  hero?: boolean;
+  className?: string;
+}>) {
+  return (
+    <div
+      className={cn(
+        hero ? "bal-box" : "bal-box2",
+        "bal-stat",
+        { "bal-stat--hero": hero },
+        className
+      )}
+    >
+      <div className="bal-lbl">{label}</div>
+      <div className={cn("bal-big", tone)}>{value}</div>
+    </div>
+  );
+}

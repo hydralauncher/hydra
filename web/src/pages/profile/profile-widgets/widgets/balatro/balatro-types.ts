@@ -1,32 +1,26 @@
 export type BalatroWidgetType =
   | "g_bal_best"
-  | "g_bal_best_mini"
   | "g_bal_jk1"
   | "g_bal_jk5"
   | "g_bal_hands"
   | "g_bal_decks"
   | "g_bal_col"
   | "g_bal_sum"
-  | "g_bal_sum_strip"
   | "g_bal_shop"
   | "g_bal_cons"
-  | "g_bal_stakes"
-  | "g_bal_stakes_strip";
+  | "g_bal_stakes";
 
 export const BALATRO_WIDGET_TYPES: readonly BalatroWidgetType[] = [
   "g_bal_best",
-  "g_bal_best_mini",
   "g_bal_jk1",
   "g_bal_jk5",
   "g_bal_hands",
   "g_bal_decks",
   "g_bal_col",
   "g_bal_sum",
-  "g_bal_sum_strip",
   "g_bal_shop",
   "g_bal_cons",
   "g_bal_stakes",
-  "g_bal_stakes_strip",
 ];
 
 export const isBalatroType = (type: string): type is BalatroWidgetType =>
