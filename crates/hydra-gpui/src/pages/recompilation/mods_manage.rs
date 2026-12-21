@@ -400,7 +400,7 @@ impl RecompilationPage {
                     .small(true)
                     .h(px(32.))
                     .label(mt("update"))
-                    .disabled(saving || self.mods.progress.contains_key(&catalog_key))
+                    .disabled(saving || self.running || self.mods.progress.contains_key(&catalog_key))
                     .on_click(cx.listener(move |page, _, _, cx| {
                         page.install_mod(catalog_key.clone(), cx);
                     }))
@@ -412,7 +412,7 @@ impl RecompilationPage {
                     .h(px(32.))
                     .px_0()
                     .glyph("trash", 16.)
-                    .disabled(saving)
+                    .disabled(saving || self.running)
                     .on_click(cx.listener(move |page, _, _, cx| page.remove_mod(&remove_key, cx))),
             )
             .when(toggles, |d| {

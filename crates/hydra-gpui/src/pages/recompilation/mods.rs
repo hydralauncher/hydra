@@ -577,6 +577,9 @@ impl RecompilationPage {
     }
 
     pub(super) fn install_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.running {
+            return;
+        }
         let Some(install) = self.mods.install.clone() else {
             return;
         };
@@ -644,6 +647,9 @@ impl RecompilationPage {
     }
 
     fn uninstall_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.running {
+            return;
+        }
         let Some(install) = self.mods.install.clone() else {
             return;
         };
@@ -792,7 +798,7 @@ impl RecompilationPage {
                 )
                 .into_any_element();
         }
-        let can = self.mods.install.is_some();
+        let can = self.mods.install.is_some() && !self.running;
         let state = mod_state(item, &self.mods.installed);
         let primary = |theme: ButtonTheme, label: SharedString, suffix: &str| {
             button(SharedString::from(format!("{id}-{suffix}")), theme)
