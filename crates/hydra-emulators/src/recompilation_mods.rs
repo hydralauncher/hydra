@@ -1415,51 +1415,45 @@ fn taken_keys(store: &BTreeMap<String, Installed>, key: &str) -> BTreeSet<String
         .collect()
 }
 
-fn place(
-    spec: &Spec,
-    file: &Path,
-    work: &Path,
-    dir: &Path,
-    fallback: &str,
-    taken: &BTreeSet<String>,
-) -> Result<Vec<String>, String> {
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let file_name = file
-        .file_name()
+struct Placement {
+    source: PathBuf,
+    name: String,
+    tree: bool,
+}
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn plan(spec: &Spec, file: &Path, work: &Path, fallback: &str) -> Result<Vec<Placement>, String> {
+    let file_name = file_name_of(file);
     if spec.files.iter().any(|e| *e == extension(&file_name)) && extension(&file_name) != "zip" {
-        claim(&file_name, taken)?;
-        fs::copy(file, dir.join(&file_name)).map_err(|e| e.to_string())?;
-        return Ok(vec![file_name]);
+        return Ok(vec![Placement {
+            source: file.to_path_buf(),
+            name: file_name,
+            tree: false,
+        }]);
     }
     let out = work.join("out");
     hydra_archive::seven_zip::extract(file, &out, &[], &|_| {})?;
     let mut all = Vec::new();
     walk(&out, &mut all);
-    let wanted: Vec<&PathBuf> = all
+    let wanted: Vec<Placement> = all
         .iter()
         .filter(|p| p.is_file())
+        .map(|p| Placement {
+            source: p.clone(),
+            name: file_name_of(p),
+            tree: false,
+        })
         .filter(|p| {
-            let name = p
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            spec.files.iter().any(|e| *e == extension(&name)) && extension(&name) != "zip"
+            spec.files.iter().any(|e| *e == extension(&p.name)) && extension(&p.name) != "zip"
         })
         .collect();
-    let mut keys = Vec::new();
     if !wanted.is_empty() {
-        for path in wanted {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            claim(&name, taken)?;
-            fs::copy(path, dir.join(&name)).map_err(|e| e.to_string())?;
-            keys.push(name);
-        }
-        return Ok(keys);
+        return Ok(wanted);
     }
     if let Some(manifest) = spec.manifest.as_deref() {
         let roots: Vec<&PathBuf> = all
@@ -1472,29 +1466,25 @@ fn place(
             .filter(|p| !roots.iter().any(|q| q != p && p.starts_with(q)))
             .collect();
         if !roots.is_empty() {
-            for root in roots {
-                let name = root
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let name = if root == &out {
-                    safe_name(fallback)
-                } else {
-                    name
-                };
-                claim(&name, taken)?;
-                remove_path(&dir.join(&name))?;
-                copy_tree(root, &dir.join(&name))?;
-                keys.push(name);
-            }
-            return Ok(keys);
+            return Ok(roots
+                .into_iter()
+                .map(|root| Placement {
+                    source: root.clone(),
+                    name: if root == &out {
+                        safe_name(fallback)
+                    } else {
+                        file_name_of(root)
+                    },
+                    tree: true,
+                })
+                .collect());
         }
         if out.join(manifest).is_file() {
-            let name = safe_name(fallback);
-            claim(&name, taken)?;
-            remove_path(&dir.join(&name))?;
-            copy_tree(&out, &dir.join(&name))?;
-            return Ok(vec![name]);
+            return Ok(vec![Placement {
+                source: out,
+                name: safe_name(fallback),
+                tree: true,
+            }]);
         }
     }
     if !spec.folders {
@@ -1506,18 +1496,83 @@ fn place(
         .map(|e| e.path())
         .collect();
     let (source, name) = match top.as_slice() {
-        [only] if only.is_dir() => (
-            only.clone(),
-            only.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        ),
+        [only] if only.is_dir() => (only.clone(), file_name_of(only)),
         _ => (out.clone(), safe_name(fallback)),
     };
-    claim(&name, taken)?;
-    remove_path(&dir.join(&name))?;
-    copy_tree(&source, &dir.join(&name))?;
-    Ok(vec![name])
+    Ok(vec![Placement {
+        source,
+        name,
+        tree: true,
+    }])
+}
+
+fn write_placement(item: &Placement, dest: &Path) -> Result<(), String> {
+    if item.tree {
+        remove_path(dest)?;
+        copy_tree(&item.source, dest)
+    } else {
+        fs::copy(&item.source, dest)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+fn restore(dest: &Path, backup: &Path) {
+    let _ = remove_path(dest);
+    if backup.is_dir() {
+        let _ = copy_tree(backup, dest);
+    } else if backup.is_file() {
+        let _ = fs::copy(backup, dest);
+    }
+}
+
+fn apply_placements(
+    items: &[Placement],
+    dir: &Path,
+    work: &Path,
+    taken: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    for item in items {
+        claim(&item.name, taken)?;
+    }
+    let backups = work.join("backup");
+    let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let dest = dir.join(&item.name);
+        let backup = backups.join(i.to_string());
+        let result = (|| {
+            if dest.exists() {
+                fs::create_dir_all(&backups).map_err(|e| e.to_string())?;
+                if dest.is_dir() {
+                    copy_tree(&dest, &backup)?;
+                } else {
+                    fs::copy(&dest, &backup).map_err(|e| e.to_string())?;
+                }
+            }
+            done.push((dest.clone(), backup.clone()));
+            write_placement(item, &dest)
+        })();
+        if let Err(e) = result {
+            for (dest, backup) in done.iter().rev() {
+                restore(dest, backup);
+            }
+            return Err(e);
+        }
+    }
+    Ok(items.iter().map(|i| i.name.clone()).collect())
+}
+
+fn place(
+    spec: &Spec,
+    file: &Path,
+    work: &Path,
+    dir: &Path,
+    fallback: &str,
+    taken: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let items = plan(spec, file, work, fallback)?;
+    apply_placements(&items, dir, work, taken)
 }
 
 fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Result<(), String> {
@@ -1911,6 +1966,32 @@ mod tests {
                 "thunderstore:A-Lib"
             ]
         );
+    }
+
+    #[test]
+    fn failed_placement_restores_what_it_replaced() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("mods");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("one.dll"), b"old").unwrap();
+        fs::write(root.join("one.dll"), b"new").unwrap();
+        let items = vec![
+            Placement {
+                source: root.join("one.dll"),
+                name: "one.dll".into(),
+                tree: false,
+            },
+            Placement {
+                source: root.join("missing.dll"),
+                name: "two.dll".into(),
+                tree: false,
+            },
+        ];
+        let result = apply_placements(&items, &dir, &root, &BTreeSet::new());
+        assert!(result.is_err());
+        assert_eq!(fs::read(dir.join("one.dll")).unwrap(), b"old");
+        assert!(!dir.join("two.dll").exists());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
