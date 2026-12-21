@@ -1,5 +1,8 @@
 import { bridge } from "@renderer/platform";
-import { prefetchOverview } from "@renderer/pages/profile/profile-widgets/layout/overview-api";
+import {
+  onProfileDataMutation,
+  prefetchOverview,
+} from "@renderer/pages/profile/profile-widgets/layout/overview-api";
 import type { UserProfile } from "@types";
 
 const PREFETCH_TTL_MS = 30_000;
@@ -12,6 +15,8 @@ interface Prefetched {
 }
 
 const prefetched = new Map<string, Prefetched>();
+
+onProfileDataMutation(() => prefetched.clear());
 
 export const userProfileUrl = (userId: string) => {
   const params = new URLSearchParams();
