@@ -274,11 +274,19 @@ export function BalatroWidget({
 }: Readonly<BalatroWidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
-  const section = useBalatroSection(widgetId, settings, type);
+  const { section, pending } = useBalatroSection(widgetId, settings, type);
   const art = useBalatroArt(section?.assetsBaseUrl ?? "");
   const text = useBalatroText();
 
-  if (!section) return <div className="bal-fit" />;
+  if (!section) {
+    if (pending) return <div className="bal-fit" />;
+    return (
+      <WidgetEmpty
+        label={t(`widget_${type}_name`)}
+        text={t("widget_bal_empty_no_stats")}
+      />
+    );
+  }
 
   if (section.state !== "ok" || !section.data) {
     const slot = section.slot ?? 1;

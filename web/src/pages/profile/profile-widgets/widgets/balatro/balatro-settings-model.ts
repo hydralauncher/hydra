@@ -13,8 +13,21 @@ export const readBalatroSlot = (settings: WidgetSettings): number | null => {
 };
 
 export const defaultBalatroSlot = (
-  slots: readonly BalatroSlot[] | null
-): number | null => slots?.find(isUsableSlot)?.slot ?? null;
+  slots: readonly BalatroSlot[] | null,
+  active: number | null
+): number => {
+  const activeInfo = slots?.find((slot) => slot.slot === active);
+  if (active !== null && activeInfo && isUsableSlot(activeInfo)) return active;
+  const firstUsable = slots?.find(isUsableSlot);
+  if (firstUsable) return firstUsable.slot;
+  if (
+    active !== null &&
+    (BALATRO_SLOTS as readonly number[]).includes(active)
+  ) {
+    return active;
+  }
+  return BALATRO_SLOTS[0];
+};
 
 export const hasUsableBalatroSlot = (slots: readonly BalatroSlot[] | null) =>
   Boolean(slots?.some(isUsableSlot));
