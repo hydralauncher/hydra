@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use hydra_db::{Db, keys};
 use serde_json::Value;
@@ -54,7 +54,7 @@ pub fn runs_through_proton(executable: Option<&str>) -> bool {
 }
 
 pub fn remember_port_runtime(slug: &str, executable: Option<&str>) {
-    let mut ports = PROTON_PORTS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut ports = PROTON_PORTS.lock().unwrap_or_else(PoisonError::into_inner);
     let ports = ports.get_or_insert_with(HashSet::new);
     if runs_through_proton(executable) {
         ports.insert(slug.to_string());
@@ -66,7 +66,7 @@ pub fn remember_port_runtime(slug: &str, executable: Option<&str>) {
 pub fn is_proton_port(slug: &str) -> bool {
     PROTON_PORTS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .is_some_and(|p| p.contains(slug))
 }

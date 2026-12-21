@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use hydra_core::api::{HydraApi, Options};
@@ -81,7 +81,7 @@ type Cache<T> = Mutex<Option<HashMap<String, (Instant, T)>>>;
 fn cached<T: Clone>(cache: &Cache<T>, key: &str) -> Option<T> {
     cache
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(key))
         .filter(|(at, _)| at.elapsed() < CACHE_FOR)
@@ -91,7 +91,7 @@ fn cached<T: Clone>(cache: &Cache<T>, key: &str) -> Option<T> {
 fn store<T>(cache: &Cache<T>, key: &str, value: T) {
     cache
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
         .insert(key.to_string(), (Instant::now(), value));
 }
@@ -330,7 +330,7 @@ pub fn warm_release_indexes(
 fn crc32_file(path: &Path) -> Option<u32> {
     let mut file = fs::File::open(path).ok()?;
     let mut crc = flate2::Crc::new();
-    let mut buffer = vec![0u8; 1024 * 1024];
+    let mut buffer = vec![0u8; crate::recompilation::READ_BUFFER_BYTES];
     loop {
         let read = file.read(&mut buffer).ok()?;
         if read == 0 {
@@ -453,7 +453,7 @@ fn pick_release_program(
             .then(matches(b).cmp(&matches(a)))
             .then(a.cmp(b))
     });
-    programs.first().map(|p| p.to_string())
+    programs.first().copied().cloned()
 }
 
 fn release_program(
@@ -539,7 +539,7 @@ fn find_file(directory: &Path, matches: &dyn Fn(&str) -> bool, depth: usize) -> 
         return None;
     }
     let mut entries: Vec<_> = fs::read_dir(directory).ok()?.flatten().collect();
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in &entries {
         if entry.file_type().is_ok_and(|t| t.is_file())
             && matches(&entry.file_name().to_string_lossy())

@@ -16,7 +16,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use hydra_core::api::{HydraApi, Options};
@@ -42,6 +42,7 @@ const DETAILS_CACHE: Duration = Duration::from_secs(10 * 60);
 const EXECUTABLE_SCAN_DEPTH: usize = 3;
 const MAX_NESTED_ARCHIVES: usize = 3;
 const MAX_HASHED_ROM_BYTES: u64 = 128 * 1024 * 1024;
+pub(crate) const READ_BUFFER_BYTES: usize = 1024 * 1024;
 const PRESENCE_HEARTBEAT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -141,7 +142,7 @@ fn install_progress(
     reason: Option<String>,
 ) {
     {
-        let mut last = LAST_PROGRESS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last = LAST_PROGRESS.lock().unwrap_or_else(PoisonError::into_inner);
         let last = last.get_or_insert_with(HashMap::new);
         if matches!(
             phase,
@@ -579,7 +580,7 @@ fn collect_executables(dir: &Path, depth: usize, platform: PortPlatform, out: &m
         return;
     };
     let mut entries: Vec<_> = entries.flatten().collect();
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
         let path = entry.path();
         let Ok(kind) = entry.file_type() else {
@@ -708,6 +709,18 @@ static INSTALLING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static LAUNCHING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static PREPARING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static UNINSTALLING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static ACTIONS: Mutex<()> = Mutex::new(());
+
+type SlugSet = Mutex<Option<HashSet<String>>>;
+
+fn claim(set: &SlugSet, slug: &str, blockers: &[&SlugSet]) -> bool {
+    let _guard = ACTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    if blockers.iter().any(|blocker| set_has(blocker, slug)) {
+        return false;
+    }
+    set_insert(set, slug);
+    true
+}
 static IDENTIFYING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static VERSION_RECHECKS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static LINKING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -719,7 +732,7 @@ static LAST_PROGRESS: Mutex<Option<HashMap<String, Progress>>> = Mutex::new(None
 fn last_progress(slug: &str) -> Option<Progress> {
     LAST_PROGRESS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(slug).copied())
 }
@@ -733,20 +746,20 @@ pub fn is_busy(slug: &str) -> bool {
 
 fn set_has(set: &Mutex<Option<HashSet<String>>>, slug: &str) -> bool {
     set.lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .is_some_and(|s| s.contains(slug))
 }
 
 fn set_insert(set: &Mutex<Option<HashSet<String>>>, slug: &str) {
     set.lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_with(HashSet::new)
         .insert(slug.to_string());
 }
 
 fn set_remove(set: &Mutex<Option<HashSet<String>>>, slug: &str) {
-    if let Some(s) = set.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+    if let Some(s) = set.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         s.remove(slug);
     }
 }
@@ -1008,7 +1021,7 @@ pub(crate) fn sha256_file(path: &Path) -> std::io::Result<String> {
     use sha2::Digest;
     let mut hasher = sha2::Sha256::new();
     let mut file = fs::File::open(path)?;
-    let mut buf = vec![0u8; 1024 * 1024];
+    let mut buf = vec![0u8; READ_BUFFER_BYTES];
     loop {
         let read = file.read(&mut buf)?;
         if read == 0 {
@@ -1295,12 +1308,152 @@ pub struct Ctx<'a> {
     pub temp: &'a Path,
 }
 
+fn merge_installed_files(previous: Option<&Marker>, extracted: Vec<String>) -> Vec<String> {
+    let mut files = previous
+        .map(|m| m.installed_files.clone())
+        .unwrap_or_default();
+    for file in extracted {
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    files
+}
+
+fn install_release(
+    ctx: &Ctx,
+    r: &Ref,
+    parent: Option<&str>,
+    installed: bool,
+    archive: &mut Option<PathBuf>,
+    install_dir: &mut Option<PathBuf>,
+) -> Result<(), InstallError> {
+    let dir = target_directory(ctx.db, r, parent, installed, ctx.downloads)?;
+    *install_dir = Some(dir.clone());
+    let mut release = fetch_release(ctx.api, r)?;
+    let dev_asset = dev_release_file();
+    if let Some(local) = &dev_asset {
+        // the release as the API gives it, with this file's size and
+        // hash (the checks below run on it)
+        release.asset_size = fs::metadata(local).map(|m| m.len()).unwrap_or(0);
+        release.asset_sha256 = sha256_file(local).ok();
+    }
+    let file_name = Path::new(&release.asset_name)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let path = ctx
+        .temp
+        .join(format!("hydra-recompilation-{}-{file_name}", r.slug));
+    *archive = Some(path.clone());
+    install_progress(
+        &r.slug,
+        "downloading",
+        Some(0),
+        Some(release.asset_size),
+        None,
+    );
+    let on_progress = |loaded: u64, total: Option<u64>| {
+        install_progress(
+            &r.slug,
+            "downloading",
+            Some(loaded),
+            Some(total.unwrap_or(release.asset_size)),
+            None,
+        )
+    };
+    match &dev_asset {
+        Some(local) => copy_dev_release_file(local, &path, on_progress),
+        None => {
+            crate::retroarch::download_to_file(ctx.client, &release.asset_url, &path, on_progress)
+                .map(|_| ())
+        }
+    }
+    .map_err(|e| InstallError(format!("install_failed: {e}")))?;
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    if size != release.asset_size {
+        return Err(InstallError(format!(
+            "install_failed: unexpected size {size}"
+        )));
+    }
+    if let Some(expected) = &release.asset_sha256
+        && sha256_file(&path).ok().as_deref() != Some(expected.as_str())
+    {
+        return Err(InstallError("install_failed: checksum mismatch".into()));
+    }
+    install_progress(&r.slug, "extracting", Some(0), Some(100), None);
+    let build_platform = if release.asset_os == "windows" {
+        PortPlatform::Windows
+    } else {
+        PortPlatform::native()
+    };
+    let previous = read_marker(&dir).filter(|m| m.slug == r.slug);
+    let last_percent = std::sync::atomic::AtomicU64::new(0);
+    let on_extract = |percent: f64| {
+        let rounded = percent.floor().clamp(0.0, 100.0) as u64;
+        if rounded > last_percent.load(std::sync::atomic::Ordering::SeqCst) {
+            last_percent.store(rounded, std::sync::atomic::Ordering::SeqCst);
+            install_progress(&r.slug, "extracting", Some(rounded), Some(100), None);
+        }
+    };
+    let name = release
+        .details
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or(&r.slug)
+        .to_string();
+    let extracted = extract_release(
+        &path,
+        &release.asset_name,
+        &dir,
+        &name,
+        executable_override_for(&r.slug, build_platform).as_deref(),
+        build_platform,
+        &on_extract,
+    )?;
+    let linked = previous.as_ref().is_some_and(Marker::is_linked);
+    let installed_files = if linked {
+        merge_installed_files(previous.as_ref(), extracted.files)
+    } else {
+        Vec::new()
+    };
+    let icon = release
+        .details
+        .get("iconUrl")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    write_marker(
+        &dir,
+        &Marker {
+            slug: r.slug.clone(),
+            object_id: r.object_id.clone(),
+            version: release.version.clone(),
+            asset_name: release.asset_name.clone(),
+            executable_path: Some(extracted.executable.to_string_lossy().into_owned()),
+            installed_at: library_actions::now_iso(),
+            name: Some(name.clone()),
+            icon_url: Some(icon.clone()),
+            linked,
+            installed_files,
+            verified: false,
+        },
+    )
+    .map_err(|e| InstallError(format!("install_failed: {e}")))?;
+    let _ = ctx.db.put_in(
+        keys::RECOMPILATION_INSTALLS,
+        &r.slug,
+        &dir.to_string_lossy().into_owned(),
+    );
+    add_disc(ctx.db, r, &dir, &name, icon.as_deref());
+    Ok(())
+}
+
 /// Installs a port's release. Blocking: run it on a worker.
 pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
-    if set_has(&INSTALLING, &r.slug) {
+    if !claim(&INSTALLING, &r.slug, &[&INSTALLING, &UNINSTALLING]) {
         return ActionResult::fail("already_installing");
     }
-    set_insert(&INSTALLING, &r.slug);
     let current = install_state(ctx.db, r, ctx.downloads);
     let mut archive: Option<PathBuf> = None;
     let mut install_dir: Option<PathBuf> = None;
@@ -1309,139 +1462,14 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
         set_remove(&INSTALLING, &r.slug);
         return ActionResult::fail("running");
     } else {
-        (|| -> Result<(), InstallError> {
-            let dir = target_directory(ctx.db, r, parent, current.installed, ctx.downloads)?;
-            install_dir = Some(dir.clone());
-            let mut release = fetch_release(ctx.api, r)?;
-            let dev_asset = dev_release_file();
-            if let Some(local) = &dev_asset {
-                // the release as the API gives it, with this file's size and
-                // hash (the checks below run on it)
-                release.asset_size = fs::metadata(local).map(|m| m.len()).unwrap_or(0);
-                release.asset_sha256 = sha256_file(local).ok();
-            }
-            let file_name = Path::new(&release.asset_name)
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            let path = ctx
-                .temp
-                .join(format!("hydra-recompilation-{}-{file_name}", r.slug));
-            archive = Some(path.clone());
-            install_progress(
-                &r.slug,
-                "downloading",
-                Some(0),
-                Some(release.asset_size),
-                None,
-            );
-            let on_progress = |loaded: u64, total: Option<u64>| {
-                install_progress(
-                    &r.slug,
-                    "downloading",
-                    Some(loaded),
-                    Some(total.unwrap_or(release.asset_size)),
-                    None,
-                )
-            };
-            match &dev_asset {
-                Some(local) => copy_dev_release_file(local, &path, on_progress),
-                None => crate::retroarch::download_to_file(
-                    ctx.client,
-                    &release.asset_url,
-                    &path,
-                    on_progress,
-                )
-                .map(|_| ()),
-            }
-            .map_err(|e| InstallError(format!("install_failed: {e}")))?;
-            let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            if size != release.asset_size {
-                return Err(InstallError(format!(
-                    "install_failed: unexpected size {size}"
-                )));
-            }
-            if let Some(expected) = &release.asset_sha256
-                && sha256_file(&path).ok().as_deref() != Some(expected.as_str())
-            {
-                return Err(InstallError("install_failed: checksum mismatch".into()));
-            }
-            install_progress(&r.slug, "extracting", Some(0), Some(100), None);
-            let build_platform = if release.asset_os == "windows" {
-                PortPlatform::Windows
-            } else {
-                PortPlatform::native()
-            };
-            let previous = read_marker(&dir).filter(|m| m.slug == r.slug);
-            let last_percent = std::sync::atomic::AtomicU64::new(0);
-            let on_extract = |percent: f64| {
-                let rounded = percent.floor().clamp(0.0, 100.0) as u64;
-                if rounded > last_percent.load(std::sync::atomic::Ordering::SeqCst) {
-                    last_percent.store(rounded, std::sync::atomic::Ordering::SeqCst);
-                    install_progress(&r.slug, "extracting", Some(rounded), Some(100), None);
-                }
-            };
-            let name = release
-                .details
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or(&r.slug)
-                .to_string();
-            let extracted = extract_release(
-                &path,
-                &release.asset_name,
-                &dir,
-                &name,
-                executable_override_for(&r.slug, build_platform).as_deref(),
-                build_platform,
-                &on_extract,
-            )?;
-            let linked = previous.as_ref().is_some_and(Marker::is_linked);
-            let installed_files = if linked {
-                let mut files = previous
-                    .as_ref()
-                    .map(|m| m.installed_files.clone())
-                    .unwrap_or_default();
-                for file in extracted.files {
-                    if !files.contains(&file) {
-                        files.push(file);
-                    }
-                }
-                files
-            } else {
-                Vec::new()
-            };
-            let icon = release
-                .details
-                .get("iconUrl")
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            write_marker(
-                &dir,
-                &Marker {
-                    slug: r.slug.clone(),
-                    object_id: r.object_id.clone(),
-                    version: release.version.clone(),
-                    asset_name: release.asset_name.clone(),
-                    executable_path: Some(extracted.executable.to_string_lossy().into_owned()),
-                    installed_at: library_actions::now_iso(),
-                    name: Some(name.clone()),
-                    icon_url: Some(icon.clone()),
-                    linked,
-                    installed_files,
-                    verified: false,
-                },
-            )
-            .map_err(|e| InstallError(format!("install_failed: {e}")))?;
-            let _ = ctx.db.put_in(
-                keys::RECOMPILATION_INSTALLS,
-                &r.slug,
-                &dir.to_string_lossy().into_owned(),
-            );
-            add_disc(ctx.db, r, &dir, &name, icon.as_deref());
-            Ok(())
-        })()
+        install_release(
+            ctx,
+            r,
+            parent,
+            current.installed,
+            &mut archive,
+            &mut install_dir,
+        )
     };
     if let Some(path) = &archive {
         let _ = fs::remove_file(path);
@@ -1502,7 +1530,7 @@ fn details_quietly(api: &HydraApi, r: &Ref) -> Option<Value> {
     let key = format!("{}:{}", r.object_id, r.slug);
     if let Some((at, found)) = DETAILS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(&key).cloned())
         && at.elapsed() < DETAILS_CACHE
@@ -1512,7 +1540,7 @@ fn details_quietly(api: &HydraApi, r: &Ref) -> Option<Value> {
     let found = api.get(&r.api_path(), &[], Options::public()).ok();
     DETAILS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
         .insert(key, (Instant::now(), found.clone()));
     found
@@ -1747,7 +1775,9 @@ pub fn refresh_linked(ctx: &Ctx, r: &Ref) {
         && let Some(executable) = marker.executable_path.clone()
     {
         let first = {
-            let mut rechecks = VERSION_RECHECKS.lock().unwrap_or_else(|e| e.into_inner());
+            let mut rechecks = VERSION_RECHECKS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             rechecks
                 .get_or_insert_with(HashSet::new)
                 .insert(r.slug.clone())
@@ -1763,6 +1793,37 @@ pub fn refresh_linked(ctx: &Ctx, r: &Ref) {
     }
 }
 
+fn relocated_executable(
+    ctx: &Ctx,
+    r: &Ref,
+    directory: &Path,
+    current: Option<&str>,
+) -> Option<PathBuf> {
+    if let Some(current) = current.map(PathBuf::from)
+        && current.is_file()
+        && is_inside_directory(&current, directory)
+    {
+        return Some(current);
+    }
+    let details = details_quietly(ctx.api, r);
+    let port_name = details
+        .as_ref()
+        .and_then(|d| d.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or(&r.slug)
+        .to_string();
+    link_platforms(details.as_ref())
+        .iter()
+        .find_map(|&platform| {
+            find_executable_for(
+                directory,
+                &port_name,
+                executable_override_for(&r.slug, platform).as_deref(),
+                platform,
+            )
+        })
+}
+
 pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResult {
     if !picked.is_absolute() || !picked.is_dir() {
         return ActionResult::fail("invalid_folder");
@@ -1776,10 +1837,18 @@ pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResu
         return ActionResult::fail("other_port");
     }
     let marker = match existing {
-        Some(existing) => Marker {
-            object_id: r.object_id.clone(),
-            ..existing
-        },
+        Some(existing) => {
+            let Some(executable) =
+                relocated_executable(ctx, r, &directory, existing.executable_path.as_deref())
+            else {
+                return ActionResult::fail("no_executable");
+            };
+            Marker {
+                object_id: r.object_id.clone(),
+                executable_path: Some(executable.to_string_lossy().into_owned()),
+                ..existing
+            }
+        }
         None => match linked_marker(ctx, r, &directory, force) {
             Ok(marker) => marker,
             Err(reason) => return ActionResult::fail(reason),
@@ -1801,7 +1870,7 @@ pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResu
     {
         VERSION_RECHECKS
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .get_or_insert_with(HashSet::new)
             .insert(r.slug.clone());
         identify_linked_version(
@@ -1837,6 +1906,7 @@ fn remove_hydra_files(directory: &Path, with_rom: bool) -> std::io::Result<()> {
 }
 
 fn resolve_installed_files(directory: &Path, files: &[String]) -> Vec<PathBuf> {
+    let real_directory = fs::canonicalize(directory).ok();
     files
         .iter()
         .filter_map(|file| {
@@ -1849,9 +1919,19 @@ fn resolve_installed_files(directory: &Path, files: &[String]) -> Vec<PathBuf> {
                 return None;
             }
             let full = directory.join(relative);
-            is_inside(&full, directory).then_some(full)
+            (is_inside(&full, directory) && parent_is_inside(&full, real_directory.as_deref()))
+                .then_some(full)
         })
         .collect()
+}
+
+fn parent_is_inside(file: &Path, real_directory: Option<&Path>) -> bool {
+    let Some(real_directory) = real_directory else {
+        return false;
+    };
+    file.parent()
+        .and_then(|parent| fs::canonicalize(parent).ok())
+        .is_some_and(|parent| parent == real_directory || is_inside(&parent, real_directory))
 }
 
 fn remove_empty_folders(directory: &Path, files: &[PathBuf]) {
@@ -1874,12 +1954,17 @@ fn remove_empty_folders(directory: &Path, files: &[PathBuf]) {
     }
 }
 
-fn delete_with_progress(files: &[PathBuf], on_progress: &dyn Fn(u64, u64)) {
+fn delete_with_progress(files: &[PathBuf], on_progress: &dyn Fn(u64, u64)) -> Vec<PathBuf> {
     let total = files.len() as u64;
     on_progress(0, total.max(1));
     let mut last_percent = None;
+    let mut failed = Vec::new();
     for (index, file) in files.iter().enumerate() {
-        let _ = fs::remove_file(file);
+        if let Err(error) = fs::remove_file(file)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            failed.push(file.clone());
+        }
         let deleted = index as u64 + 1;
         let percent = deleted * 100 / total.max(1);
         if last_percent != Some(percent) {
@@ -1887,6 +1972,7 @@ fn delete_with_progress(files: &[PathBuf], on_progress: &dyn Fn(u64, u64)) {
             on_progress(deleted, total);
         }
     }
+    failed
 }
 
 fn list_all_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -1924,25 +2010,51 @@ pub fn uninstall(db: &Db, r: &Ref, downloads: &Path) -> ActionResult {
         remove_disc(db, r);
         return ActionResult::fail("not_installed");
     };
-    if set_has(&INSTALLING, &r.slug) || set_has(&UNINSTALLING, &r.slug) {
+    if is_busy(&r.slug) {
         return ActionResult::fail("already_installing");
     }
     if is_port_running(r, marker.executable_path.as_deref()) {
         return ActionResult::fail("running");
     }
-    set_insert(&UNINSTALLING, &r.slug);
+    if !claim(
+        &UNINSTALLING,
+        &r.slug,
+        &[&INSTALLING, &UNINSTALLING, &LAUNCHING, &PREPARING],
+    ) {
+        return ActionResult::fail("already_installing");
+    }
     let on_progress = |loaded: u64, total: u64| {
         install_progress(&r.slug, "uninstalling", Some(loaded), Some(total), None)
     };
     let result = if marker.is_linked() {
         let files = resolve_installed_files(&dir, &marker.installed_files);
-        delete_with_progress(&files, &on_progress);
+        let failed = delete_with_progress(&files, &on_progress);
         remove_empty_folders(&dir, &files);
-        remove_hydra_files(&dir, true)
+        if failed.is_empty() {
+            remove_hydra_files(&dir, true)
+        } else {
+            let remaining = marker
+                .installed_files
+                .iter()
+                .filter(|file| failed.iter().any(|f| *f == dir.join(file)))
+                .cloned()
+                .collect();
+            let _ = write_marker(
+                &dir,
+                &Marker {
+                    installed_files: remaining,
+                    ..marker.clone()
+                },
+            );
+            Err(std::io::Error::other(format!(
+                "{} files could not be deleted",
+                failed.len()
+            )))
+        }
     } else {
         let mut files = Vec::new();
         list_all_files(&dir, &mut files);
-        delete_with_progress(&files, &on_progress);
+        let _ = delete_with_progress(&files, &on_progress);
         fs::remove_dir_all(&dir).or_else(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Ok(())
@@ -2524,7 +2636,7 @@ fn hash_rom_file(path: &Path) -> Option<Vec<String>> {
     let mut swapped: Option<(sha1::Sha1, usize)> = None;
     let mut checked = false;
     let mut pending: Vec<u8> = Vec::new();
-    let mut buffer = vec![0u8; 1024 * 1024];
+    let mut buffer = vec![0u8; READ_BUFFER_BYTES];
     loop {
         let read = file.read(&mut buffer).ok()?;
         if read == 0 {
@@ -2579,7 +2691,7 @@ fn list_rom_files(root: &Path, extensions: &[String]) -> Vec<PathBuf> {
                 continue;
             };
             let mut entries: Vec<_> = entries.flatten().collect();
-            entries.sort_by_key(|e| e.file_name());
+            entries.sort_by_key(std::fs::DirEntry::file_name);
             for entry in entries {
                 match entry.file_type() {
                     Ok(t) if t.is_dir() => next.push(entry.path()),
@@ -2612,7 +2724,7 @@ fn find_game_folder_within(
         return None;
     }
     let mut entries: Vec<_> = fs::read_dir(directory).ok()?.flatten().collect();
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     entries
         .into_iter()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
@@ -2655,7 +2767,7 @@ fn search_rom_folders_cached(
     );
     if let Some((at, found)) = ROM_SEARCHES
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(&key).cloned())
         && at.elapsed() < ROM_SEARCH_CACHE
@@ -2665,7 +2777,7 @@ fn search_rom_folders_cached(
     let found = search_rom_folders(db, kind, downloads);
     ROM_SEARCHES
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
         .insert(key, (Instant::now(), found.clone()));
     found
@@ -3746,7 +3858,7 @@ pub fn prepare(db: &Db, api: &HydraApi, r: &Ref, downloads: &Path) -> ActionResu
     if set_has(&LAUNCHING, &r.slug) {
         return ActionResult::fail("running");
     }
-    if set_has(&INSTALLING, &r.slug) {
+    if set_has(&INSTALLING, &r.slug) || set_has(&UNINSTALLING, &r.slug) {
         return ActionResult::fail("already_installing");
     }
     let state = install_state(db, r, downloads);
@@ -3974,10 +4086,13 @@ pub fn play(ctx: &Ctx, r: &Ref) -> ActionResult {
     if set_has(&LAUNCHING, &r.slug) {
         return ActionResult::fail("running");
     }
-    if set_has(&INSTALLING, &r.slug) {
+    if !claim(
+        &LAUNCHING,
+        &r.slug,
+        &[&LAUNCHING, &INSTALLING, &UNINSTALLING],
+    ) {
         return ActionResult::fail("already_installing");
     }
-    set_insert(&LAUNCHING, &r.slug);
     let result = launch(ctx, r);
     set_remove(&LAUNCHING, &r.slug);
     result
@@ -4048,7 +4163,7 @@ impl PortChild {
         match self {
             PortChild::Spawned(child) => child
                 .lock()
-                .unwrap_or_else(|e| e.into_inner())
+                .unwrap_or_else(PoisonError::into_inner)
                 .try_wait()
                 .map_or(true, |s| s.is_some()),
             PortChild::Proton { exited, .. } => exited.load(std::sync::atomic::Ordering::SeqCst),
@@ -4058,7 +4173,9 @@ impl PortChild {
 
     fn pid(&self) -> Option<u32> {
         match self {
-            PortChild::Spawned(child) => Some(child.lock().unwrap_or_else(|e| e.into_inner()).id()),
+            PortChild::Spawned(child) => {
+                Some(child.lock().unwrap_or_else(PoisonError::into_inner).id())
+            }
             PortChild::Proton { pid, .. } => Some(*pid),
             PortChild::External => None,
         }
@@ -4146,7 +4263,7 @@ pub struct RunningPort {
 pub fn running_ports() -> Vec<RunningPort> {
     SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .map(|s| RunningPort {
             base_key: s.r.base_key(),
@@ -4176,7 +4293,7 @@ static NEXT_SESSION: Mutex<u64> = Mutex::new(0);
 pub fn is_running(r: &Ref) -> bool {
     SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .any(|s| s.r == *r)
 }
@@ -4185,7 +4302,7 @@ pub fn is_running(r: &Ref) -> bool {
 pub fn list_running_slugs(object_id: &str) -> Vec<String> {
     SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .filter(|s| s.r.object_id == object_id)
         .map(|s| s.r.slug.clone())
@@ -4197,7 +4314,7 @@ pub fn list_running_slugs(object_id: &str) -> Vec<String> {
 pub fn forget_running_trophies(object_id: &str) {
     let watchers: Vec<_> = SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .filter(|s| s.r.object_id == object_id)
         .filter_map(|s| s.trophy_watcher.clone())
@@ -4210,7 +4327,7 @@ pub fn forget_running_trophies(object_id: &str) {
 pub fn find_running(object_id: &str) -> Option<Ref> {
     SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .find(|s| s.r.object_id == object_id)
         .map(|s| s.r.clone())
@@ -4223,7 +4340,7 @@ pub fn find_running(object_id: &str) -> Option<Ref> {
 pub fn close(r: &Ref) -> bool {
     let Some((child, install)) = SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .find(|s| s.r == *r)
         .map(|s| (s.child.clone(), s.install.clone()))
@@ -4246,7 +4363,7 @@ pub fn close(r: &Ref) -> bool {
     };
     let exited = child
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .try_wait()
         .is_ok_and(|s| s.is_some());
     if exited {
@@ -4255,7 +4372,7 @@ pub fn close(r: &Ref) -> bool {
     }
     #[cfg(windows)]
     {
-        let pid = child.lock().unwrap_or_else(|e| e.into_inner()).id();
+        let pid = child.lock().unwrap_or_else(PoisonError::into_inner).id();
         crate::process_tree::kill_windows_process_tree(pid, "recompilation");
         true
     }
@@ -4278,7 +4395,7 @@ fn signal_group(_pid: u32) {}
 fn close_unix(child: &Arc<Mutex<Child>>) -> bool {
     #[cfg(unix)]
     {
-        let pid = child.lock().unwrap_or_else(|e| e.into_inner()).id();
+        let pid = child.lock().unwrap_or_else(PoisonError::into_inner).id();
         let group = format!("-{pid}");
         if hydra_core::process::command("kill")
             .args(["-TERM", &group])
@@ -4296,7 +4413,7 @@ fn close_unix(child: &Arc<Mutex<Child>>) -> bool {
     }
     let killed = child
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .kill()
         .is_ok();
     killed
@@ -4310,7 +4427,7 @@ type EndedSession = (
 
 /// The session, its time and its trophy watcher.
 fn end_session(id: u64) -> Option<EndedSession> {
-    let mut sessions = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     let index = sessions.iter().position(|s| s.id == id)?;
     let session = sessions.remove(index);
     watcher::clear_external_running(&session.r.port_key());
@@ -4324,7 +4441,7 @@ fn end_session(id: u64) -> Option<EndedSession> {
 fn current_session(id: u64) -> bool {
     SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .any(|s| s.id == id)
 }
@@ -4447,7 +4564,7 @@ fn start_session(
     trophies: crate::recompilation_trophy_watcher::Context,
 ) {
     let id = {
-        let mut next = NEXT_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = NEXT_SESSION.lock().unwrap_or_else(PoisonError::into_inner);
         *next += 1;
         *next
     };
@@ -4457,7 +4574,7 @@ fn start_session(
         crate::recompilation_trophy_watcher::start(trophies, api.clone(), r, &r.base_key());
     SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .push(Session {
             r: r.clone(),
             id,
@@ -4545,7 +4662,7 @@ fn start_session(
 pub fn save_playtime_on_quit(db: &Db) {
     let ids: Vec<u64> = SESSIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .map(|s| s.id)
         .collect();

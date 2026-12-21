@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use hydra_db::{Db, keys};
 use serde_json::{Map, Value};
@@ -52,18 +52,18 @@ pub enum Outcome {
 /// download stops the workers instead of writing the game in the
 /// background.
 static EXTRACTIONS: Mutex<Option<HashMap<String, Cancel>>> = Mutex::new(None);
-static STAGES: Mutex<Option<HashMap<String, &'static str>>> = Mutex::new(None);
+static STAGES: Mutex<Option<HashMap<String, &str>>> = Mutex::new(None);
 
 pub fn stage(game_id: &str) -> Option<&'static str> {
     STAGES
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(game_id).copied())
 }
 
 fn set_stage(game_id: &str, stage: Option<&'static str>) {
-    let mut stages = STAGES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut stages = STAGES.lock().unwrap_or_else(PoisonError::into_inner);
     let stages = stages.get_or_insert_with(HashMap::new);
     match stage {
         Some(stage) => stages.insert(game_id.to_string(), stage),
@@ -82,7 +82,7 @@ fn stage_of(kind: Kind) -> &'static str {
 pub fn cancel(game_id: &str) {
     if let Some(cancel) = EXTRACTIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(game_id))
     {
@@ -96,7 +96,7 @@ pub fn cancel(game_id: &str) {
 pub fn is_extracting_for(object_id: &str) -> bool {
     EXTRACTIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .is_some_and(|map| {
             map.keys().any(|game_id| {
@@ -261,7 +261,7 @@ pub fn extract_download(
     let token = Cancel::new();
     EXTRACTIONS
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
         .insert(game_id.to_string(), token.clone());
     let mut current_pkg = source.clone();
@@ -365,7 +365,7 @@ pub fn extract_download(
     })();
     set_stage(game_id, None);
     {
-        let mut guard = EXTRACTIONS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = EXTRACTIONS.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(map) = guard.as_mut()
             && map.get(game_id).is_some_and(|c| c.same_as(&token))
         {
