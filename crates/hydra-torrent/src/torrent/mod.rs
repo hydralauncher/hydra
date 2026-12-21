@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
-use store::Store;
+use store::{Record, Store};
 use tokio::sync::oneshot;
 
 const CONTROL_POLL_INTERVAL: Duration = Duration::from_millis(25);
@@ -24,6 +24,8 @@ const MAX_TORRENT_FILES: i32 = 100_000;
 const MAX_KNOWN_TORRENTS: usize = 16;
 const DEFAULT_FILE_PRIORITY: u8 = 4;
 const SAVE_INTERVAL: Duration = Duration::from_secs(60);
+/// A checked torrent is saved soon, before someone else changes its files.
+const CHECKING_SAVE_INTERVAL: Duration = Duration::from_secs(1);
 /// A paused torrent's last writes finish before it is saved.
 const PAUSE_SAVE_DELAY: Duration = Duration::from_secs(5);
 const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(600);
@@ -103,10 +105,11 @@ impl Saved {
 fn is_checking(state: i32) -> bool {
     state == CHECKING_FILES_STATE || state == CHECKING_RESUME_DATA_STATE
 }
+fn is_finished(state: i32) -> bool {
+    state == FINISHED_STATE || state == SEEDING_STATE
+}
 fn is_complete(handle: &Handle) -> bool {
-    handle
-        .status()
-        .is_ok_and(|s| s.state == FINISHED_STATE || s.state == SEEDING_STATE)
+    handle.status().is_ok_and(|s| is_finished(s.state))
 }
 enum JobKind {
     Files {
@@ -243,16 +246,31 @@ impl Engine {
         }
     }
     /// Writes what the next run needs, then stops the session. Stopping can
-    /// take seconds, and the system may not wait that long.
+    /// take seconds, and the system may not wait that long. The session's last
+    /// writes change the files, so the records are written again after it.
     fn close(mut self) {
-        let games: Vec<String> = self.downloads.keys().cloned().collect();
-        for game in games {
-            self.save(&game);
+        let Some(store) = self.store.take() else {
+            return;
+        };
+        let mut records = vec![];
+        for (game, download) in &mut self.downloads {
+            // only the running download: a new record would hide a change
+            // someone else made to the files of the others
+            if self.active.as_ref() == Some(game) && !is_complete(&download.handle) {
+                download.saved.bytes = -1;
+            }
+            records.extend(Self::resume_to_save(&store, download));
         }
-        if let (Some(store), Ok(state)) = (&self.store, self.session.state()) {
+        for record in &records {
+            store.save_resume(record.clone());
+        }
+        if let Ok(state) = self.session.state() {
             store.save_session(&state);
         }
-        drop(self.store.take());
+        drop(self);
+        for record in records {
+            store.save_resume(record);
+        }
     }
     /// Listens where the user chose or, without a choice, on the network that
     /// reaches the internet now: it changes with a VPN, Wi-Fi or a new address.
@@ -324,11 +342,7 @@ impl Engine {
     /// The resume data of `download` when it is worth saving: the metadata is
     /// known, the files are not being checked (their pieces are incomplete
     /// then) and something changed.
-    #[allow(clippy::type_complexity)]
-    fn resume_to_save(
-        store: &Store,
-        download: &mut Download,
-    ) -> Option<(String, Vec<u8>, Vec<PathBuf>, Option<SystemTime>)> {
+    fn resume_to_save(store: &Store, download: &mut Download) -> Option<Record> {
         let hash = download.hash.clone()?;
         if store.take_failure(&hash) {
             download.saved.bytes = -1;
@@ -343,21 +357,31 @@ impl Engine {
             let (_, _, count) = download.handle.info().ok()?;
             download.saved.files = (0..count)
                 .filter_map(|index| download.handle.file(index).ok())
-                .map(|(path, _)| Path::new(&download.save_path).join(path))
+                .map(|(path, _)| path)
+                // the pieces shared with files the user did not pick
+                .chain([format!(".{hash}.parts")])
+                .map(|path| Path::new(&download.save_path).join(path))
                 .collect();
         }
         let now = SystemTime::now();
         let data = download.handle.resume_data().ok()?;
         download.saved.bytes = status.done;
         let since = download.saved.at.replace(now);
-        Some((hash, data, download.saved.files.clone(), since))
+        Some(Record {
+            hash,
+            data,
+            folder: download.save_path.clone(),
+            finished: is_finished(status.state),
+            files: download.saved.files.clone(),
+            since,
+        })
     }
     fn save(&mut self, game: &str) {
         let (Some(store), Some(download)) = (&self.store, self.downloads.get_mut(game)) else {
             return;
         };
-        if let Some((hash, data, files, since)) = Self::resume_to_save(store, download) {
-            store.save_resume(&hash, data, files, since);
+        if let Some(record) = Self::resume_to_save(store, download) {
+            store.save_resume(record);
         }
     }
     fn save_due(&mut self) {
@@ -369,9 +393,18 @@ impl Engine {
             .map(|(game, _)| game.clone())
             .collect();
         for game in due {
+            let checking = self.downloads[&game]
+                .handle
+                .status()
+                .is_ok_and(|s| is_checking(s.state));
             self.save(&game);
             if let Some(download) = self.downloads.get_mut(&game) {
-                download.saved.next = now + SAVE_INTERVAL;
+                let interval = if checking {
+                    CHECKING_SAVE_INTERVAL
+                } else {
+                    SAVE_INTERVAL
+                };
+                download.saved.next = now + interval;
             }
         }
         if self.next_session_save <= now {
@@ -396,11 +429,16 @@ impl Engine {
         self.known.insert(hash.to_string(), (Instant::now(), data));
     }
     /// What an earlier run or a metadata lookup knew about a torrent.
-    fn resume_for(&self, hash: Option<&str>) -> Option<Resume> {
+    /// Downloading a finished torrent again checks its files: the user may be
+    /// repairing them.
+    fn resume_for(&self, hash: Option<&str>, folder: &str, seed: bool) -> Option<Resume> {
         let hash = hash?;
         let saved = self.store.as_ref().and_then(|store| store.resume(hash));
-        if let Some(data) = saved {
-            return Some(Resume { data, pieces: true });
+        if let Some(saved) = saved {
+            return Some(Resume {
+                pieces: (seed || !saved.finished) && saved.is_untouched_in(folder),
+                data: saved.data,
+            });
         }
         self.known.get(hash).map(|(_, data)| Resume {
             data: data.clone(),
@@ -585,7 +623,10 @@ impl Engine {
         } else {
             s.downloaded
         };
-        let progress = if size > 0 {
+        // `done` counts only the valid pieces, so it stalls on missing ones
+        let progress = if s.state == CHECKING_FILES_STATE {
+            s.progress
+        } else if size > 0 {
             (done as f64 / size as f64).clamp(0.0, 1.0)
         } else {
             s.progress
@@ -676,11 +717,7 @@ impl Engine {
             selective: false,
             trackers: &trackers,
         };
-        // the temp folder holds none of its pieces
-        let resume = self.resume_for(Some(&hash)).map(|known| Resume {
-            pieces: false,
-            ..known
-        });
+        let resume = self.resume_for(Some(&hash), &temp, true);
         match self.add(source, None, resume) {
             Ok(handle) => self.jobs.push(Job {
                 handle,
@@ -703,8 +740,8 @@ impl Engine {
             return;
         };
         if is_complete(&download.handle) {
-            if let Some((hash, data, files, since)) = Self::resume_to_save(store, &mut download) {
-                store.save_resume(&hash, data, files, since);
+            if let Some(record) = Self::resume_to_save(store, &mut download) {
+                store.save_resume(record);
             }
         } else if let Some(hash) = &download.hash {
             store.forget(hash);
@@ -751,6 +788,9 @@ impl Engine {
                     if let Some(d) = self.downloads.get_mut(&game) {
                         d.handle.pause()?;
                         d.saved.next = Instant::now() + PAUSE_SAVE_DELAY;
+                        if action == "pause" && !is_complete(&d.handle) {
+                            d.saved.bytes = -1;
+                        }
                     }
                     if action != "pause" {
                         self.release(&game);
@@ -813,7 +853,7 @@ impl Engine {
                     return Ok(None);
                 }
             }
-            let mut resume = self.resume_for(hash.as_deref());
+            let mut resume = self.resume_for(hash.as_deref(), path, seed);
             if let Some(old) = self.downloads.remove(&game) {
                 old.handle.pause()?;
                 // Its last writes may still be on their way to the disk: keep
