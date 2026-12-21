@@ -492,7 +492,6 @@ impl Manager {
             .get("automaticallyExtract")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let pkgs = !extract && self.has_ps4_pkgs(&download);
         let mut done = download.clone();
         done.insert(
             "status".into(),
@@ -501,7 +500,7 @@ impl Manager {
         done.insert("shouldSeed".into(), json!(seed));
         done.insert("queued".into(), json!(false));
         done.insert("pinnedToHero".into(), json!(false));
-        done.insert("extracting".into(), json!(extract || pkgs));
+        done.insert("extracting".into(), json!(extract));
         layout::put(&self.db, &done);
         self.emit(Event::Progress(None));
         self.emit(Event::Updated);
@@ -526,8 +525,6 @@ impl Manager {
             } else {
                 self.extract(&id);
             }
-        } else if pkgs {
-            self.install_ps4_pkgs(&id);
         } else {
             let this = self.clone();
             let id = id.clone();

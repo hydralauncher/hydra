@@ -160,6 +160,9 @@ pub fn launch(
     let launch_options = args
         .iter()
         .map(|a| {
+            if a.contains('"') && a.contains('\'') {
+                log::warn!("Proton launch argument has both quote kinds and may be split: {a}");
+            }
             if a.contains('"') {
                 format!("'{a}'")
             } else {

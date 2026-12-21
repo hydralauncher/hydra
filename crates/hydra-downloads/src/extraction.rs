@@ -468,8 +468,8 @@ impl Extraction {
         ) else {
             return true;
         };
-        // Only a torrent still seeding keeps its PKGs.
-        let delete_pkg = download.get("shouldSeed").and_then(Value::as_bool) != Some(true);
+        let seeding = download.get("shouldSeed").and_then(Value::as_bool) == Some(true);
+        let delete_pkg = !seeding && self.should_delete_archives(Some(&download));
         // progress from the PKG workers' threads
         let throttle = std::sync::Mutex::new((self.last_update.get(), self.last_value.get()));
         let (manager, id) = (&self.manager, &self.id);
@@ -496,13 +496,24 @@ impl Extraction {
         self.last_value.set(last_value);
         match outcome {
             crate::ps4_pkg::Outcome::Nothing => true,
-            crate::ps4_pkg::Outcome::Extracted { folder_name } => {
+            crate::ps4_pkg::Outcome::Extracted {
+                folder_name,
+                kept_pkgs,
+            } => {
                 // the download was the PKG: it now points at the game folder
                 if let Some(name) = folder_name
                     && let Some(mut current) = self.download()
                 {
                     current.insert("folderName".into(), json!(name));
                     layout::put(&self.db, &current);
+                }
+                if !seeding && !delete_pkg && !kept_pkgs.is_empty() {
+                    self.manager.emit_event(Event::ArchiveDeletionPrompt(
+                        kept_pkgs
+                            .iter()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .collect(),
+                    ));
                 }
                 true
             }
@@ -527,10 +538,6 @@ impl Extraction {
                 false
             }
         }
-    }
-
-    pub(crate) fn install_ps4_pkgs(&self) {
-        self.set_extraction_complete(true);
     }
 
     /// Marks the download extracted; `notify` asks for the completion

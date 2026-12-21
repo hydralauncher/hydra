@@ -18,6 +18,8 @@ const ZIP_ENTRY_SIGNATURE: u32 = 0x0201_4b50;
 const FOLDER_SCAN_DEPTH: usize = 3;
 const MIN_NAME_WORD_LENGTH: usize = 3;
 const INDEX_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_ZIP_INDEX_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_PARALLEL_INDEX_READS: usize = 4;
 const CACHE_FOR: Duration = Duration::from_secs(10 * 60);
 const GENERIC_WORDS: [&str; 10] = [
     "the",
@@ -154,7 +156,14 @@ fn read_zip_entries(
     if index_size == 0 {
         return Some(Vec::new());
     }
-    let index = fetch_range(client, url, index_start, index_start + index_size - 1)?;
+    if index_size > MAX_ZIP_INDEX_BYTES {
+        return None;
+    }
+    let index_end = index_start.checked_add(index_size - 1)?;
+    if index_end >= size {
+        return None;
+    }
+    let index = fetch_range(client, url, index_start, index_end)?;
     let mut entries = Vec::new();
     let mut offset = 0usize;
     while offset + 46 <= index.len() {
@@ -319,12 +328,19 @@ pub fn warm_release_indexes(
     let Some(releases) = releases_cached(api, r) else {
         return;
     };
-    let candidates = list_release_assets(&releases, platform);
-    std::thread::scope(|scope| {
-        for (_, asset) in candidates.iter().filter(|(_, a)| is_zip(a)) {
-            scope.spawn(|| read_zip_entries_cached(client, text(asset, "url"), asset_size(asset)));
-        }
-    });
+    let candidates: Vec<(Value, Value)> = list_release_assets(&releases, platform)
+        .into_iter()
+        .filter(|(_, asset)| is_zip(asset))
+        .collect();
+    for chunk in candidates.chunks(MAX_PARALLEL_INDEX_READS) {
+        std::thread::scope(|scope| {
+            for (_, asset) in chunk {
+                scope.spawn(|| {
+                    read_zip_entries_cached(client, text(asset, "url"), asset_size(asset))
+                });
+            }
+        });
+    }
 }
 
 fn crc32_file(path: &Path) -> Option<u32> {
@@ -345,26 +361,17 @@ fn base_name(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
 }
 
-pub fn identify_folder_version(
-    api: &HydraApi,
+fn read_indexes(
     client: &reqwest::blocking::Client,
-    r: &Ref,
-    program: &Path,
-    platform: PortPlatform,
+    candidates: &[(Value, Value)],
+    read: &std::sync::atomic::AtomicU64,
+    total: u64,
     on_progress: &(dyn Fn(u64, u64) + Sync),
-) -> Option<String> {
-    let size = fs::metadata(program).ok()?.len();
-    let program_name = program.file_name()?.to_string_lossy().to_lowercase();
-    let releases = releases_cached(api, r)?;
-    let candidates = list_release_assets(&releases, platform);
-    let total = candidates.len().max(1) as u64;
-    on_progress(0, total);
-    let read = std::sync::atomic::AtomicU64::new(0);
-    let indexes: Vec<Option<Arc<Vec<ZipEntry>>>> = std::thread::scope(|scope| {
+) -> Vec<Option<Arc<Vec<ZipEntry>>>> {
+    std::thread::scope(|scope| {
         let handles: Vec<_> = candidates
             .iter()
             .map(|(_, asset)| {
-                let read = &read;
                 scope.spawn(move || {
                     let index = is_zip(asset)
                         .then(|| {
@@ -381,29 +388,49 @@ pub fn identify_folder_version(
             .into_iter()
             .map(|h| h.join().ok().flatten())
             .collect()
-    });
+    })
+}
+
+pub fn identify_folder_version(
+    api: &HydraApi,
+    client: &reqwest::blocking::Client,
+    r: &Ref,
+    program: &Path,
+    platform: PortPlatform,
+    on_progress: &(dyn Fn(u64, u64) + Sync),
+) -> Option<String> {
+    let size = fs::metadata(program).ok()?.len();
+    let program_name = program.file_name()?.to_string_lossy().to_lowercase();
+    let releases = releases_cached(api, r)?;
+    let candidates = list_release_assets(&releases, platform);
+    let total = candidates.len().max(1) as u64;
+    on_progress(0, total);
+    let read = std::sync::atomic::AtomicU64::new(0);
     let mut local_crc: Option<Option<u32>> = None;
     let mut local_sha: Option<Option<String>> = None;
-    for ((release, asset), entries) in candidates.iter().zip(indexes) {
-        if let Some(entries) = entries {
-            let Some(entry) = entries
-                .iter()
-                .find(|e| e.size == size && base_name(&e.name).to_lowercase() == program_name)
-            else {
-                continue;
-            };
-            let crc = *local_crc.get_or_insert_with(|| crc32_file(program));
-            if crc == Some(entry.crc32) {
-                return Some(text(release, "version").to_string());
-            }
-        } else if let Some(expected) = asset.get("sha256").and_then(Value::as_str)
-            && asset_size(asset) == size
-        {
-            let sha = local_sha
-                .get_or_insert_with(|| crate::recompilation::sha256_file(program).ok())
-                .clone();
-            if sha.as_deref() == Some(expected) {
-                return Some(text(release, "version").to_string());
+    for chunk in candidates.chunks(MAX_PARALLEL_INDEX_READS) {
+        let indexes = read_indexes(client, chunk, &read, total, on_progress);
+        for ((release, asset), entries) in chunk.iter().zip(indexes) {
+            if let Some(entries) = entries {
+                let Some(entry) = entries
+                    .iter()
+                    .find(|e| e.size == size && base_name(&e.name).to_lowercase() == program_name)
+                else {
+                    continue;
+                };
+                let crc = *local_crc.get_or_insert_with(|| crc32_file(program));
+                if crc == Some(entry.crc32) {
+                    return Some(text(release, "version").to_string());
+                }
+            } else if let Some(expected) = asset.get("sha256").and_then(Value::as_str)
+                && asset_size(asset) == size
+            {
+                let sha = local_sha
+                    .get_or_insert_with(|| crate::recompilation::sha256_file(program).ok())
+                    .clone();
+                if sha.as_deref() == Some(expected) {
+                    return Some(text(release, "version").to_string());
+                }
             }
         }
     }

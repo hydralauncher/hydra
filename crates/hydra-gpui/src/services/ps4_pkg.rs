@@ -56,10 +56,6 @@ impl hydra_downloads::ps4_pkg::Step for DownloadStep {
         hydra_emulators::ps4_pkg::download::is_ps4_pkg_download(&self.0, game_id, file)
     }
 
-    fn has_pkgs(&self, game_id: &str, path: &Path) -> bool {
-        hydra_emulators::ps4_pkg::download::has_ps4_pkgs(&self.0, game_id, path)
-    }
-
     fn extract(
         &self,
         game_id: &str,
@@ -79,7 +75,13 @@ impl hydra_downloads::ps4_pkg::Step for DownloadStep {
             progress,
         ) {
             Done::Nothing => Outcome::Nothing,
-            Done::Extracted { folder_name } => Outcome::Extracted { folder_name },
+            Done::Extracted {
+                folder_name,
+                kept_pkgs,
+            } => Outcome::Extracted {
+                folder_name,
+                kept_pkgs,
+            },
             Done::Cancelled => Outcome::Cancelled,
             Done::Failed {
                 error,
@@ -272,12 +274,7 @@ fn run_job(
     ui_thread::spawn(
         "ps4-pkg-job",
         move || {
-            let source = match mode {
-                Mode::Extract => pkg
-                    .clone()
-                    .or_else(|| actions::selected_pkg_disc(&db, &shop, &object_id)),
-                _ => pkg.clone(),
-            };
+            let source = pkg.clone().filter(|pkg| !is_seeding_file(&db, pkg));
             let result = match (mode, pkg.as_deref()) {
                 (Mode::Update, Some(pkg)) => actions::apply_update(&db, &shop, &object_id, pkg),
                 (Mode::Dlc, Some(pkg)) => actions::apply_dlc(&db, &shop, &object_id, pkg),
@@ -308,6 +305,27 @@ fn run_job(
             on_finish(cx);
         },
     );
+}
+
+fn is_seeding_file(db: &hydra_db::Db, file: &std::path::Path) -> bool {
+    hydra_downloads::layout::all(db).iter().any(|download| {
+        download
+            .get("shouldSeed")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+            && download
+                .get("downloadPath")
+                .and_then(serde_json::Value::as_str)
+                .zip(
+                    download
+                        .get("folderName")
+                        .and_then(serde_json::Value::as_str),
+                )
+                .is_some_and(|(base, folder)| {
+                    let root = std::path::Path::new(base).join(folder);
+                    file == root || file.starts_with(&root)
+                })
+    })
 }
 
 fn busy_key(shop: &str, object_id: &str, accept: Accept) -> String {
