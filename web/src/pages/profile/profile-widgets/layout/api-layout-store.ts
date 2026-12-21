@@ -37,11 +37,17 @@ const toWireWidget = (widget: LayoutWidget): WireWidget => ({
   settings: widgetSpec(widget.type).normalizeSettings(widget.settings),
 });
 
-const toWireLayout = (layout: LayoutDocument): WireLayout => ({
-  schemaVersion: schemaVersion(),
-  columns: columns(),
-  widgets: layout.widgets.slice(0, maxWidgets()).map(toWireWidget),
-});
+const toWireLayout = (layout: LayoutDocument): WireLayout => {
+  const limit = maxWidgets();
+  if (limit > 0 && layout.widgets.length > limit) {
+    throw new LayoutInvalidError(["layout", "widgets"], "too_many_widgets");
+  }
+  return {
+    schemaVersion: schemaVersion(),
+    columns: columns(),
+    widgets: layout.widgets.map(toWireWidget),
+  };
+};
 
 export const fromWireLayout = (layout: WireLayout): LayoutDocument => {
   const widgets: LayoutWidget[] = [];
