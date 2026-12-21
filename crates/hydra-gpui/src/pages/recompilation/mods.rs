@@ -316,9 +316,11 @@ impl RecompilationPage {
     pub(super) fn reset_mods(&mut self) {
         let progress = std::mem::take(&mut self.mods.progress);
         let uninstalling = std::mem::take(&mut self.mods.uninstalling);
+        let generation = self.mods.generation + 1;
         self.mods = ModsTab {
             progress,
             uninstalling,
+            generation,
             ..Default::default()
         };
     }
@@ -333,7 +335,9 @@ impl RecompilationPage {
             }
             return;
         }
+        let generation = self.mods.generation + 1;
         self.mods = ModsTab {
+            generation,
             slug: slug.clone(),
             install: install.clone(),
             loading: true,
