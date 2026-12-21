@@ -19,7 +19,9 @@ import { decorate, juice, prefersReducedMotion } from "./balatro-motion";
 import { useBalatroText, type BalatroText } from "./balatro-text";
 import type { BalatroWidgetType } from "./balatro-types";
 import { useBalatroTip } from "./balatro-tip-layer";
-import { useBalatroSection } from "./use-balatro";
+import { isUsableSlot } from "./balatro-data";
+import { defaultBalatroSlot, readBalatroSlot } from "./balatro-settings-model";
+import { useBalatroSection, useBalatroSlots } from "./use-balatro";
 import "../widget-text.scss";
 import "./balatro.scss";
 
@@ -278,15 +280,27 @@ export function BalatroWidget({
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
   const { section, pending } = useBalatroSection(widgetId, settings, type);
+  const slotsInfo = useBalatroSlots();
   const art = useBalatroArt(section?.assetsBaseUrl ?? "");
   const text = useBalatroText();
 
   if (!section) {
     if (pending) return <div className="bal-fit" />;
+    const slots = slotsInfo?.slots ?? null;
+    const wanted =
+      readBalatroSlot(settings) ??
+      defaultBalatroSlot(slots, slotsInfo?.active ?? null);
+    const usable = Boolean(
+      slots?.some((info) => info.slot === wanted && isUsableSlot(info))
+    );
     return (
       <WidgetEmpty
         label={t(`widget_${type}_name`)}
-        text={t("widget_bal_empty_no_stats")}
+        text={t(
+          isEditing && usable
+            ? "widget_bal_empty_after_save"
+            : "widget_bal_empty_no_stats"
+        )}
       />
     );
   }
