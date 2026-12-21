@@ -107,7 +107,7 @@ export function createApiLayoutStore(): LayoutStore {
         patchOverviewLayout(userId, {
           version: response.version,
           highlightColor: input.highlightColor,
-          layout: wireLayout,
+          layout: response.layout ?? wireLayout,
         });
         return {
           version: response.version,
