@@ -83,7 +83,10 @@ export function WidgetCanvas({
 }: Readonly<WidgetCanvasProps>) {
   const { t } = useTranslation("user_profile");
   const narrow = useNarrow();
-  const layout = useProfileLayout(userId, editing, { onForbidden });
+  const layout = useProfileLayout(userId, editing, {
+    owner,
+    onForbidden,
+  });
   const canEdit = owner && editing && layout.isLoaded && !layout.hasLoadFailed;
   const canArrange = canEdit && !narrow;
   const { widgets, commitWidgets, save, isSaving, overview, seedWidgets } =
