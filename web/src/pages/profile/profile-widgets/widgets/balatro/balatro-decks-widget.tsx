@@ -39,8 +39,15 @@ function Description({ html }: Readonly<{ html: string }>) {
   return <span dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-function DecksPanel({ view }: Readonly<{ view: BalatroView }>) {
+type DecksMode = "grid" | "stack" | "split";
+
+function DecksPanel({
+  view,
+  mode,
+  compact,
+}: Readonly<{ view: BalatroView; mode: DecksMode; compact: boolean }>) {
   const { data, art, text } = view;
+  const { w, h } = view.size;
   const played = new Map(
     readDecks(data)
       .filter((deck) => deck.wins + deck.losses > 0)
@@ -66,117 +73,162 @@ function DecksPanel({ view }: Readonly<{ view: BalatroView }>) {
     });
   };
 
-  return (
-    <Panel
-      title={text.label("b_decks")}
-      subtitle={text.T(
-        `${played.size} of 15 played · pick one`,
-        `${played.size} de 15 jogados · escolha um`
-      )}
-    >
-      <div className="bal-hset bal-hset--decks" ref={heroRef}>
-        {DECK_IDS.map((id) => {
-          const deck = played.get(id);
-          const wins = deck?.wins ?? 0;
-          const losses = deck?.losses ?? 0;
-          const rate = winRate(wins, losses);
-          return (
-            <div
-              key={id}
-              className={cn("bal-dhero", { "bal-on": id === selected })}
-            >
-              <Pile id={id} deck={deck} art={art} big />
-              <div className="bal-dinfo">
-                <div className="bal-dn">{text.name(id)}</div>
-                <div className="bal-dd">
-                  <Description html={text.deckDescription(id)} />
-                </div>
-                {deck ? (
-                  <>
-                    <div className="bal-wl">
-                      <span
-                        className="bal-pill"
-                        style={{ background: "var(--bal-green)" }}
-                      >
-                        {text.plural(
-                          wins,
-                          ["win", "wins"],
-                          ["vitória", "vitórias"]
-                        )}
-                      </span>
-                      <span
-                        className="bal-pill"
-                        style={{ background: "var(--bal-red)" }}
-                      >
-                        {text.plural(
-                          losses,
-                          ["loss", "losses"],
-                          ["derrota", "derrotas"]
-                        )}
-                      </span>
-                    </div>
-                    <div className="bal-wr">
-                      <i style={{ width: `${rate}%` }} />
-                      <span>
-                        {rate}% {text.T("win rate", "de vitórias")}
-                      </span>
-                    </div>
-                  </>
-                ) : (
+  const hero = (
+    <div className="bal-hset bal-hset--decks" ref={heroRef}>
+      {DECK_IDS.map((id) => {
+        const deck = played.get(id);
+        const wins = deck?.wins ?? 0;
+        const losses = deck?.losses ?? 0;
+        const rate = winRate(wins, losses);
+        return (
+          <div
+            key={id}
+            className={cn("bal-dhero", { "bal-on": id === selected })}
+          >
+            <Pile id={id} deck={deck} art={art} big />
+            <div className="bal-dinfo">
+              <div className="bal-dn">{text.name(id)}</div>
+              <div className="bal-dd">
+                <Description html={text.deckDescription(id)} />
+              </div>
+              {deck ? (
+                <>
                   <div className="bal-wl">
                     <span
                       className="bal-pill"
-                      style={{ background: "var(--bal-grey)" }}
+                      style={{ background: "var(--bal-green)" }}
                     >
-                      {text.T("Never played", "Nunca jogado")}
+                      {text.plural(
+                        wins,
+                        ["win", "wins"],
+                        ["vitória", "vitórias"]
+                      )}
+                    </span>
+                    <span
+                      className="bal-pill"
+                      style={{ background: "var(--bal-red)" }}
+                    >
+                      {text.plural(
+                        losses,
+                        ["loss", "losses"],
+                        ["derrota", "derrotas"]
+                      )}
                     </span>
                   </div>
-                )}
-              </div>
+                  <div className="bal-wr">
+                    <i style={{ width: `${rate}%` }} />
+                    <span>
+                      {rate}% {text.T("win rate", "de vitórias")}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="bal-wl">
+                  <span
+                    className="bal-pill"
+                    style={{ background: "var(--bal-grey)" }}
+                  >
+                    {text.T("Never played", "Nunca jogado")}
+                  </span>
+                </div>
+              )}
             </div>
-          );
-        })}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const grid = (
+    <div
+      className={cn("bal-decks", {
+        "bal-decks--compact": compact,
+        "bal-decks--tight": mode === "stack" && compact,
+        "bal-decks--roomy": w >= 4 && h >= 3,
+      })}
+    >
+      {DECK_IDS.map((id) => {
+        const deck = played.get(id);
+        return (
+          <button
+            key={id}
+            type="button"
+            className={cn("bal-dk bal-tw", {
+              "bal-dk--off": !deck,
+              "bal-dk--sel": id === selected,
+            })}
+            aria-pressed={id === selected}
+            onClick={() => pick(id)}
+          >
+            <Pile id={id} deck={deck} art={art} />
+            <span className="bal-r">
+              {deck ? (
+                <>
+                  <span className="bal-gr">{deck.wins}</span>·
+                  <span className="bal-rd">{deck.losses}</span>
+                </>
+              ) : (
+                "\u00a0"
+              )}
+            </span>
+            <span className="bal-tp bal-dtp">
+              <b>{text.name(id)}</b>
+              <i>
+                <Description html={text.deckDescription(id)} />
+              </i>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const withSubtitle = h >= 4 || (w >= 3 && h >= 3);
+  const subtitle = text.T(
+    `${played.size} of 15 played · pick one`,
+    `${played.size} de 15 jogados · escolha um`
+  );
+
+  let body = (
+    <>
+      {hero}
+      {grid}
+    </>
+  );
+  if (mode === "grid") body = grid;
+  if (mode === "split") {
+    body = (
+      <div
+        className="bal-split bal-fill"
+        style={{ gridTemplateColumns: "1fr 1fr" }}
+      >
+        <div className="bal-stack" style={{ justifyContent: "center" }}>
+          {hero}
+        </div>
+        <div className="bal-stack" style={{ justifyContent: "center" }}>
+          {grid}
+        </div>
       </div>
-      <div className="bal-decks">
-        {DECK_IDS.map((id) => {
-          const deck = played.get(id);
-          return (
-            <button
-              key={id}
-              type="button"
-              className={cn("bal-dk bal-tw", {
-                "bal-dk--off": !deck,
-                "bal-dk--sel": id === selected,
-              })}
-              aria-pressed={id === selected}
-              onClick={() => pick(id)}
-            >
-              <Pile id={id} deck={deck} art={art} />
-              <span className="bal-r">
-                {deck ? (
-                  <>
-                    <span className="bal-gr">{deck.wins}</span>·
-                    <span className="bal-rd">{deck.losses}</span>
-                  </>
-                ) : (
-                  "\u00a0"
-                )}
-              </span>
-              <span className="bal-tp bal-dtp">
-                <b>{text.name(id)}</b>
-                <i>
-                  <Description html={text.deckDescription(id)} />
-                </i>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    );
+  }
+
+  return (
+    <Panel
+      title={text.label("b_decks")}
+      subtitle={withSubtitle ? subtitle : undefined}
+      className="bal-decks-panel"
+    >
+      {body}
     </Panel>
   );
 }
 
-const renderDecks = (view: BalatroView) => <DecksPanel view={view} />;
+function renderDecks(view: BalatroView) {
+  const { w, h } = view.size;
+  if (w === 2 && h === 2) return <DecksPanel view={view} mode="grid" compact />;
+  if (w === 2) return <DecksPanel view={view} mode="stack" compact={h === 3} />;
+  return <DecksPanel view={view} mode="split" compact={h === 2} />;
+}
 
 export function BalDecksWidget(props: Readonly<WidgetProps>) {
   return <BalatroWidget {...props} type="g_bal_decks" render={renderDecks} />;

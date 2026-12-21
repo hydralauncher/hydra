@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import cn from "classnames";
 import type { WidgetProps } from "../widget-props";
 import {
@@ -60,55 +61,129 @@ function HandTip({
   );
 }
 
-function renderHands({ data, art, text }: BalatroView) {
+const HAND_PREVIEW_ROWS = 5;
+
+function HandRow({
+  view,
+  id,
+  count,
+  max,
+  total,
+  most,
+  bar,
+}: Readonly<{
+  view: BalatroView;
+  id: string;
+  count: number;
+  max: number;
+  total: number;
+  most: string | null;
+  bar?: boolean;
+}>) {
+  const { art, text } = view;
+  const level = Math.min(6, Math.ceil((count / max) * 6));
+  return (
+    <div
+      className={cn("bal-hd bal-tw", {
+        "bal-hd--top": id === most,
+        "bal-hd--zero": count === 0,
+        "bal-hd--bar": bar,
+      })}
+      tabIndex={0}
+    >
+      <span>{text.hand(id)}</span>
+      <span
+        className="bal-c"
+        style={
+          count
+            ? { background: LEVEL_COLORS[level] }
+            : { background: "#2b3436", color: "#b9c6c8" }
+        }
+      >
+        {count}
+      </span>
+      {bar && (
+        <span className="bal-hbar">
+          <i
+            style={{
+              width: `${(count / max) * 100}%`,
+              background: count ? LEVEL_COLORS[level] : undefined,
+            }}
+          />
+        </span>
+      )}
+      <HandTip id={id} count={count} total={total} art={art} text={text} />
+    </div>
+  );
+}
+
+function renderHands(view: BalatroView) {
+  const { data, text, size } = view;
   const counts = new Map(readHands(data).map((hand) => [hand.id, hand.count]));
   const total = readNumber(data, "handsPlayed");
   const most = readString(data, "mostPlayed");
   const max = Math.max(1, ...counts.values());
-  const rows = HAND_IDS.filter(
+  const all = HAND_IDS.filter(
     (id) => !SECRET_HANDS.has(id) || (counts.get(id) ?? 0) > 0
   );
+  const mini = size.w === 1;
+  const rows = mini
+    ? [...all]
+        .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))
+        .slice(0, HAND_PREVIEW_ROWS)
+    : all;
+  const columns = size.w >= 2 && size.h === 2 ? 2 : 1;
+  const subtitle = text.T(
+    `${text.num(total)} hands played`,
+    `${text.num(total)} mãos jogadas`
+  );
+  const list = (
+    <div
+      className={cn("bal-hlist bal-fill", { "bal-hlist--cols": columns > 1 })}
+      style={{ "--cols": columns } as CSSProperties}
+    >
+      {rows.map((id) => (
+        <HandRow
+          key={id}
+          view={view}
+          id={id}
+          count={counts.get(id) ?? 0}
+          max={max}
+          total={total}
+          most={most}
+          bar={size.h >= 4}
+        />
+      ))}
+    </div>
+  );
+  if (size.w >= 4) {
+    return (
+      <Panel title={text.label("b_poker_hands")} subtitle={subtitle}>
+        <div
+          className="bal-split bal-fill"
+          style={{ gridTemplateColumns: "1fr 3.2fr" }}
+        >
+          <div className="bal-box bal-ctr bal-stat">
+            <div className="bal-lbl">{text.label("ph_score_poker_hand")}</div>
+            <div className="bal-o" style={{ fontSize: 26, margin: "6px 0" }}>
+              {most ? text.hand(most) : "–"}
+            </div>
+            <div className="bal-big" style={{ fontSize: 40 }}>
+              {text.num(most ? (counts.get(most) ?? 0) : 0)}
+            </div>
+          </div>
+          {list}
+        </div>
+      </Panel>
+    );
+  }
   return (
     <Panel
+      variant={mini ? "mini" : undefined}
       title={text.label("b_poker_hands")}
-      subtitle={text.T(
-        `${text.num(total)} hands played`,
-        `${text.num(total)} mãos jogadas`
-      )}
+      subtitle={mini ? undefined : subtitle}
     >
-      {rows.map((id) => {
-        const count = counts.get(id) ?? 0;
-        const level = Math.min(6, Math.ceil((count / max) * 6));
-        return (
-          <div
-            key={id}
-            className={cn("bal-hd bal-tw", {
-              "bal-hd--top": id === most,
-              "bal-hd--zero": count === 0,
-            })}
-            tabIndex={0}
-          >
-            <span>{text.hand(id)}</span>
-            <span
-              className="bal-c"
-              style={
-                count
-                  ? { background: LEVEL_COLORS[level] }
-                  : { background: "#2b3436", color: "#b9c6c8" }
-              }
-            >
-              {count}
-            </span>
-            <HandTip
-              id={id}
-              count={count}
-              total={total}
-              art={art}
-              text={text}
-            />
-          </div>
-        );
-      })}
+      {list}
     </Panel>
   );
 }
