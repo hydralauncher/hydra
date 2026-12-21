@@ -56,13 +56,14 @@ const loadedFrom = (overview: OverviewResponse): LoadedOverview | null => {
 };
 
 interface ProfileLayoutOptions {
+  owner: boolean;
   onForbidden: () => void;
 }
 
 export function useProfileLayout(
   userId: string,
   isEditing: boolean,
-  { onForbidden }: Readonly<ProfileLayoutOptions>
+  { owner, onForbidden }: Readonly<ProfileLayoutOptions>
 ) {
   const { t } = useTranslation("user_profile");
   const { showErrorToast, showConflictToast } = useToast();
@@ -192,7 +193,7 @@ export function useProfileLayout(
 
   const save = useCallback(
     (override?: readonly LayoutWidget[]): Promise<boolean> => {
-      if (!isLoadedRef.current) return Promise.resolve(false);
+      if (!owner || !isLoadedRef.current) return Promise.resolve(false);
       if (inFlightRef.current) {
         return inFlightRef.current.then((saved) =>
           saved ? saveRef.current(override) : false
@@ -246,7 +247,7 @@ export function useProfileLayout(
       inFlightRef.current = request;
       return request;
     },
-    [reportFailure, showErrorToast, t, userId]
+    [owner, reportFailure, showErrorToast, t, userId]
   );
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -258,12 +259,13 @@ export function useProfileLayout(
     if (finished) void saveRef.current();
   }, [isEditing]);
 
-  useEffect(
-    () => () => {
-      void saveRef.current();
-    },
-    [userId]
-  );
+  useEffect(() => {
+    if (!owner) return undefined;
+    const flush = saveRef.current;
+    return () => {
+      void flush();
+    };
+  }, [userId, owner]);
 
   const commitWidgets = useCallback(
     (widgets: readonly LayoutWidget[]) =>
