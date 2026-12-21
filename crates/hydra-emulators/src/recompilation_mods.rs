@@ -1380,12 +1380,29 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+fn claim(name: &str, taken: &BTreeSet<String>) -> Result<(), String> {
+    if taken.contains(name) {
+        Err(format!("{name} belongs to another installed mod"))
+    } else {
+        Ok(())
+    }
+}
+
+fn taken_keys(store: &BTreeMap<String, Installed>, key: &str) -> BTreeSet<String> {
+    store
+        .iter()
+        .filter(|(k, _)| k.as_str() != key)
+        .flat_map(|(_, v)| v.keys.iter().cloned())
+        .collect()
+}
+
 fn place(
     spec: &Spec,
     file: &Path,
     work: &Path,
     dir: &Path,
     fallback: &str,
+    taken: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let file_name = file
@@ -1393,6 +1410,7 @@ fn place(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if spec.files.iter().any(|e| *e == extension(&file_name)) && extension(&file_name) != "zip" {
+        claim(&file_name, taken)?;
         fs::copy(file, dir.join(&file_name)).map_err(|e| e.to_string())?;
         return Ok(vec![file_name]);
     }
@@ -1418,6 +1436,7 @@ fn place(
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            claim(&name, taken)?;
             fs::copy(path, dir.join(&name)).map_err(|e| e.to_string())?;
             keys.push(name);
         }
@@ -1444,6 +1463,7 @@ fn place(
                 } else {
                     name
                 };
+                claim(&name, taken)?;
                 remove_path(&dir.join(&name))?;
                 copy_tree(root, &dir.join(&name))?;
                 keys.push(name);
@@ -1452,6 +1472,7 @@ fn place(
         }
         if out.join(manifest).is_file() {
             let name = safe_name(fallback);
+            claim(&name, taken)?;
             remove_path(&dir.join(&name))?;
             copy_tree(&out, &dir.join(&name))?;
             return Ok(vec![name]);
@@ -1474,6 +1495,7 @@ fn place(
         ),
         _ => (out.clone(), safe_name(fallback)),
     };
+    claim(&name, taken)?;
     remove_path(&dir.join(&name))?;
     copy_tree(&source, &dir.join(&name))?;
     Ok(vec![name])
@@ -1677,6 +1699,7 @@ fn install_one(
             &work,
             dir,
             item.folder.as_deref().unwrap_or(&item.name),
+            &taken_keys(&store, &item.key),
         )
     });
     let _ = fs::remove_dir_all(&work);
@@ -1715,4 +1738,50 @@ pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
     let mut store = installed(install);
     store.remove(key);
     save_installed(install, &store)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(keys: &[&str]) -> Installed {
+        Installed {
+            version: None,
+            name: String::new(),
+            keys: keys.iter().map(|k| k.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn taken_keys_skip_the_mod_being_installed() {
+        let mut store = BTreeMap::new();
+        store.insert("a".to_string(), entry(&["one", "two"]));
+        store.insert("b".to_string(), entry(&["three"]));
+        let taken = taken_keys(&store, "a");
+        assert!(taken.contains("three"));
+        assert!(!taken.contains("one"));
+        assert!(claim("one", &taken).is_ok());
+        assert!(claim("three", &taken).is_err());
+    }
+
+    #[test]
+    fn place_refuses_a_file_owned_by_another_mod() {
+        let spec: Spec = serde_json::from_value(json!({
+            "dir": "mods",
+            "kind": "manual",
+            "files": ["dll"],
+        }))
+        .unwrap();
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("mods");
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("same.dll");
+        fs::write(&file, b"new").unwrap();
+        let taken: BTreeSet<String> = ["same.dll".to_string()].into();
+        assert!(place(&spec, &file, &root, &dir, "same", &taken).is_err());
+        assert!(!dir.join("same.dll").exists());
+        let kept = place(&spec, &file, &root, &dir, "same", &BTreeSet::new()).unwrap();
+        assert_eq!(kept, vec!["same.dll".to_string()]);
+        let _ = fs::remove_dir_all(&root);
+    }
 }
