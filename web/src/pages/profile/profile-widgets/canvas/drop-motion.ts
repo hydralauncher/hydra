@@ -31,6 +31,12 @@ const LOCK_EASE = "cubic-bezier(.55,0,.85,.45)";
 const SETTLE =
   "translate .3s cubic-bezier(.22,1,.36,1), box-shadow .3s cubic-bezier(.22,1,.36,1), border-color .15s ease";
 
+const FRAME_CONTROLS =
+  ".widget-frame__bar, .widget-frame__bad, .widget-frame__size, .widget-frame__resize";
+const RESIZE_ID = "widget-resize";
+const RESIZE_DURATION = 320;
+const RESIZE_EASE = "cubic-bezier(.22,1,.36,1)";
+
 export const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -160,4 +166,50 @@ export function playDrop(grid: HTMLElement, flip: PendingFlip) {
   }
   slam(el);
   thud(grid, flip.id, SLAM_THUD_DELAY);
+}
+
+export const rectOf = (grid: HTMLElement, id: string) =>
+  widgetEl(grid, id)?.getBoundingClientRect() ?? null;
+
+export function playResize(grid: HTMLElement, { id, from }: PendingFlip) {
+  const el = widgetEl(grid, id);
+  if (!el?.animate || !from || prefersReducedMotion()) return;
+  const parts = [el, ...el.children];
+  for (const part of parts) {
+    for (const animation of part.getAnimations()) {
+      if (animation.id === RESIZE_ID) animation.cancel();
+    }
+  }
+  const to = el.getBoundingClientRect();
+  if (
+    Math.abs(from.width - to.width) < 1 &&
+    Math.abs(from.height - to.height) < 1
+  ) {
+    return;
+  }
+  const timing = {
+    id: RESIZE_ID,
+    duration: RESIZE_DURATION,
+    easing: RESIZE_EASE,
+  };
+  el.animate(
+    [
+      {
+        width: `${from.width}px`,
+        height: `${from.height}px`,
+        transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
+      },
+      {
+        width: `${to.width}px`,
+        height: `${to.height}px`,
+        transform: "none",
+      },
+    ],
+    timing
+  );
+  // The content switches to its new layout at once, so it fades in.
+  for (const part of el.children) {
+    if (part.matches(FRAME_CONTROLS)) continue;
+    part.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+  }
 }

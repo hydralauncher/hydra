@@ -34,6 +34,9 @@ import { CollSettings } from "../settings/coll-settings";
 import { NoteWidget } from "../widgets/note-widget";
 import { normalizeNoteSettings } from "../widgets/note-settings-model";
 import { NoteSettings } from "../settings/note-settings";
+import { MusicWidget } from "../widgets/music-widget";
+import { normalizeMusicSettings } from "../widgets/music-settings-model";
+import { MusicSettings } from "../settings/music-settings";
 import { ShotsWidget } from "../widgets/shots-widget";
 import { normalizeShotsSettings } from "../widgets/shots-settings-model";
 import { ShotsSettings } from "../settings/shots-settings";
@@ -81,6 +84,7 @@ export interface WidgetSpec extends WidgetShape {
   singleton: boolean;
   flush: boolean;
   usesHighlight: boolean;
+  settingsScroll: "panel" | "inner";
   defaultSettings: WidgetSettings;
   Component?: ComponentType<WidgetProps>;
   Settings?: ComponentType<WidgetSettingsProps>;
@@ -105,6 +109,7 @@ const spec = (
   category,
   flush: false,
   usesHighlight: false,
+  settingsScroll: "panel",
   normalizeSettings: keepSettings,
   ...extra,
 });
@@ -163,6 +168,13 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     normalizeSettings: normalizeNoteSettings,
     Component: NoteWidget,
     Settings: NoteSettings,
+  }),
+  spec("music", "profile", {
+    flush: true,
+    settingsScroll: "inner",
+    normalizeSettings: normalizeMusicSettings,
+    Component: MusicWidget,
+    Settings: MusicSettings,
   }),
   spec("coll", "profile", {
     flush: true,

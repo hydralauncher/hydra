@@ -25,6 +25,7 @@ export type WidgetType =
   | "streak"
   | "genres"
   | "note"
+  | "music"
   | "coll"
   | BalatroWidgetType;
 
