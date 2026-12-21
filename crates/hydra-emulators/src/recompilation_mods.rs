@@ -1418,6 +1418,13 @@ fn claim(name: &str, taken: &BTreeSet<String>) -> Result<(), String> {
     }
 }
 
+fn owned_keys(store: &BTreeMap<String, Installed>, key: &str) -> BTreeSet<String> {
+    store
+        .get(key)
+        .map(|v| v.keys.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
 fn taken_keys(store: &BTreeMap<String, Installed>, key: &str) -> BTreeSet<String> {
     store
         .iter()
@@ -1542,6 +1549,7 @@ fn apply_placements(
     dir: &Path,
     work: &Path,
     taken: &BTreeSet<String>,
+    owned: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
     let mut seen = BTreeSet::new();
     for item in items {
@@ -1549,6 +1557,12 @@ fn apply_placements(
             return Err(format!("the download has more than one {}", item.name));
         }
         claim(&item.name, taken)?;
+        if dir.join(&item.name).exists() && !owned.contains(&item.name) {
+            return Err(format!(
+                "{} already exists and was not installed by Hydra",
+                item.name
+            ));
+        }
     }
     let backups = work.join("backup");
     let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -1584,10 +1598,11 @@ fn place(
     dir: &Path,
     fallback: &str,
     taken: &BTreeSet<String>,
+    owned: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let items = plan(spec, file, work, fallback)?;
-    apply_placements(&items, dir, work, taken)
+    apply_placements(&items, dir, work, taken, owned)
 }
 
 fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Result<(), String> {
@@ -1870,6 +1885,7 @@ fn install_one(
             dir,
             item.folder.as_deref().unwrap_or(&item.name),
             &taken_keys(&store, &item.key),
+            &owned_keys(&store, &item.key),
         )
     });
     let _ = fs::remove_dir_all(&work);
@@ -2057,7 +2073,8 @@ mod tests {
                 tree: false,
             },
         ];
-        let result = apply_placements(&items, &dir, &root, &BTreeSet::new());
+        let owned: BTreeSet<String> = ["one.dll".to_string()].into();
+        let result = apply_placements(&items, &dir, &root, &BTreeSet::new(), &owned);
         assert!(result.is_err());
         assert_eq!(fs::read(dir.join("one.dll")).unwrap(), b"old");
         assert!(!dir.join("two.dll").exists());
@@ -2094,7 +2111,7 @@ mod tests {
             tree: false,
         };
         let items = vec![item("a.o2r"), item("a.o2r")];
-        assert!(apply_placements(&items, &dir, &root, &BTreeSet::new()).is_err());
+        assert!(apply_placements(&items, &dir, &root, &BTreeSet::new(), &BTreeSet::new()).is_err());
         assert!(!dir.join("mod.o2r").exists());
         let _ = fs::remove_dir_all(&root);
     }
@@ -2125,9 +2142,32 @@ mod tests {
         let file = root.join("same.dll");
         fs::write(&file, b"new").unwrap();
         let taken: BTreeSet<String> = ["same.dll".to_string()].into();
-        assert!(place(&spec, &file, &root, &dir, "same", &taken).is_err());
+        assert!(place(&spec, &file, &root, &dir, "same", &taken, &BTreeSet::new()).is_err());
         assert!(!dir.join("same.dll").exists());
-        let kept = place(&spec, &file, &root, &dir, "same", &BTreeSet::new()).unwrap();
+        let kept = place(
+            &spec,
+            &file,
+            &root,
+            &dir,
+            "same",
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert!(
+            place(
+                &spec,
+                &file,
+                &root,
+                &dir,
+                "same",
+                &BTreeSet::new(),
+                &BTreeSet::new()
+            )
+            .is_err()
+        );
+        let owned: BTreeSet<String> = ["same.dll".to_string()].into();
+        assert!(place(&spec, &file, &root, &dir, "same", &BTreeSet::new(), &owned).is_ok());
         assert_eq!(kept, vec!["same.dll".to_string()]);
         let _ = fs::remove_dir_all(&root);
     }
