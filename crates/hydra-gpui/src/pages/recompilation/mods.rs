@@ -160,6 +160,7 @@ pub(super) struct ModsTab {
     total: usize,
     catalog_total: usize,
     result_query: String,
+    loaded_query: Option<CatalogQuery>,
     pub(super) owned: Vec<CatalogMod>,
     owned_failed: bool,
     installed_generation: u64,
@@ -406,8 +407,11 @@ impl RecompilationPage {
         if self.mods.loading || self.mods.loading_more {
             return;
         }
+        let Some(mut query) = self.mods.loaded_query.clone() else {
+            return;
+        };
+        query.skip = self.mods.list.len();
         self.mods.loading_more = true;
-        let query = self.mods_query(self.mods.list.len(), cx);
         self.fetch_mods(query, true, cx);
     }
 
@@ -485,6 +489,7 @@ impl RecompilationPage {
         } else {
             self.mods.list = found.mods;
             self.mods.result_query = query.search.clone();
+            self.mods.loaded_query = Some(query.clone());
             if unfiltered {
                 self.mods.square = mods::square_pictures(&self.mods.list);
             }
