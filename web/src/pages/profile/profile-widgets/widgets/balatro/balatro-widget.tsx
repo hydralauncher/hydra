@@ -1,0 +1,281 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import cn from "classnames";
+import { useTranslation } from "react-i18next";
+import { userProfileContext } from "@renderer/context";
+import { WidgetEmpty } from "../widget-empty";
+import type { WidgetProps } from "../widget-props";
+import { useBalatroArt, type BalatroArt } from "./balatro-assets";
+import {
+  clampTip,
+  decorate,
+  juice,
+  prefersReducedMotion,
+} from "./balatro-motion";
+import { useBalatroText, type BalatroText } from "./balatro-text";
+import type { BalatroWidgetType } from "./balatro-types";
+import { useBalatroSection } from "./use-balatro";
+import "../widget-text.scss";
+import "./balatro.scss";
+
+const MAX_SCALE = 1.6;
+
+const SeenContext = createContext(false);
+
+export interface BalatroView {
+  data: Record<string, unknown>;
+  art: BalatroArt;
+  text: BalatroText;
+}
+
+export function Float({ text }: Readonly<{ text: string }>) {
+  let index = 0;
+  return (
+    <>
+      {Array.from(text).map((char, position) => {
+        if (char === " ") return " ";
+        const delay = -(((200 * index++) % (2 * Math.PI)) / 2.666);
+        return (
+          <span
+            key={position}
+            className="bal-fl"
+            style={{ animationDelay: `${delay.toFixed(3)}s` }}
+          >
+            {char}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+export function CountUp({
+  value,
+  format,
+  suffix = "",
+}: Readonly<{
+  value: number;
+  format: (value: number) => string;
+  suffix?: string;
+}>) {
+  const seen = useContext(SeenContext);
+  const [shown, setShown] = useState(() =>
+    prefersReducedMotion() ? value : 0
+  );
+
+  useEffect(() => {
+    if (!seen || prefersReducedMotion()) {
+      setShown(seen || prefersReducedMotion() ? value : 0);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / 900);
+      const eased = 1 - (1 - progress) ** 3;
+      setShown(Math.round(value * eased));
+      if (progress < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [seen, value]);
+
+  return (
+    <>
+      {format(shown)}
+      {suffix}
+    </>
+  );
+}
+
+interface PanelProps {
+  title?: string;
+  subtitle?: string;
+  color?: string;
+  variant?: "mini" | "strip";
+  children: ReactNode;
+}
+
+export function Panel({
+  title,
+  subtitle,
+  color,
+  variant,
+  children,
+}: Readonly<PanelProps>) {
+  const seen = useContext(SeenContext);
+  return (
+    <div
+      className={cn("bal-wp", variant && `bal-wp--${variant}`, {
+        "bal-seen": seen,
+      })}
+    >
+      {title && (
+        <div
+          className="bal-wt"
+          style={color ? ({ "--c": color } as CSSProperties) : undefined}
+        >
+          <Float text={title} />
+        </div>
+      )}
+      {subtitle && <div className="bal-ws">{subtitle}</div>}
+      {children}
+    </div>
+  );
+}
+
+function BalatroFit({
+  isEditing,
+  children,
+}: Readonly<{ isEditing: boolean; children: ReactNode }>) {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ k: number; w: number; h: number } | null>(
+    null
+  );
+  const [seen, setSeen] = useState(false);
+
+  useLayoutEffect(() => {
+    const outer = outerRef.current;
+    const box = boxRef.current;
+    const pane = box?.firstElementChild as HTMLElement | null;
+    if (!outer || !box || !pane) return;
+    const measure = () => {
+      const width = outer.clientWidth;
+      const height = outer.clientHeight;
+      const paneWidth = pane.offsetWidth;
+      const paneHeight = pane.offsetHeight;
+      if (!width || !height || !paneWidth || !paneHeight) return;
+      const k = Math.min(width / paneWidth, height / paneHeight, MAX_SCALE);
+      setFit((current) =>
+        current &&
+        Math.abs(current.k - k) < 0.0005 &&
+        current.w === width &&
+        current.h === height
+          ? current
+          : { k, w: width, h: height }
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(outer);
+    observer.observe(pane);
+    document.fonts?.ready.then(measure).catch(() => undefined);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    if (!outer || seen) return;
+    if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
+      setSeen(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          requestAnimationFrame(() => setSeen(true));
+        }
+      },
+      { threshold: 0.35 }
+    );
+    observer.observe(outer);
+    return () => observer.disconnect();
+  }, [seen]);
+
+  useEffect(() => {
+    if (!seen || !outerRef.current) return;
+    outerRef.current
+      .querySelectorAll<HTMLElement>(".bal-wt")
+      .forEach((title) => juice(title, 0.12, 0.02));
+  }, [seen]);
+
+  useEffect(() => {
+    if (boxRef.current) decorate(boxRef.current);
+  });
+
+  const onTip = (target: EventTarget) => {
+    const outer = outerRef.current;
+    if (!outer || !(target instanceof Element)) return;
+    const host = target.closest<HTMLElement>(".bal-tw");
+    if (!host || !outer.contains(host)) return;
+    const bound = outer.getBoundingClientRect();
+    clampTip(host, bound);
+    requestAnimationFrame(() => clampTip(host, bound));
+  };
+
+  return (
+    <div
+      ref={outerRef}
+      className={cn("bal-fit", { "bal-fit--editing": isEditing })}
+      onPointerOver={(event) => onTip(event.target)}
+      onFocus={(event) => onTip(event.target)}
+    >
+      <div
+        ref={boxRef}
+        className={cn("bal-fit__box", { "bal-fit__box--measuring": !fit })}
+        style={
+          fit
+            ? {
+                width: fit.w / fit.k,
+                height: fit.h / fit.k,
+                transform: `scale(${fit.k})`,
+              }
+            : undefined
+        }
+      >
+        <SeenContext.Provider value={seen}>{children}</SeenContext.Provider>
+      </div>
+    </div>
+  );
+}
+
+interface BalatroWidgetProps extends WidgetProps {
+  type: BalatroWidgetType;
+  render: (view: BalatroView) => ReactNode;
+}
+
+export function BalatroWidget({
+  widgetId,
+  settings,
+  isEditing,
+  type,
+  render,
+}: Readonly<BalatroWidgetProps>) {
+  const { t } = useTranslation("user_profile");
+  const { isMe } = useContext(userProfileContext);
+  const section = useBalatroSection(widgetId, settings, type);
+  const art = useBalatroArt(section?.assetsBaseUrl ?? "");
+  const text = useBalatroText();
+
+  if (!section) return <div className="bal-fit" />;
+
+  if (section.state !== "ok" || !section.data) {
+    const slot = section.slot ?? 1;
+    let message = t("widget_bal_empty_no_stats");
+    if (section.state === "hidden") message = t("widget_bal_empty_hidden");
+    else if (isMe && section.state === "unlock-all") {
+      message = t("widget_bal_empty_unlock_all_owner", { slot });
+    } else if (isMe) {
+      message = t("widget_bal_empty_no_stats_owner", { slot });
+    }
+    return <WidgetEmpty label={t(`widget_${type}_name`)} text={message} />;
+  }
+
+  if (!art) return <div className="bal-fit" />;
+
+  return (
+    <BalatroFit isEditing={isEditing}>
+      {render({ data: section.data, art, text })}
+    </BalatroFit>
+  );
+}

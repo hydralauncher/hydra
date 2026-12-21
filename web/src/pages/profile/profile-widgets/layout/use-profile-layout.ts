@@ -60,6 +60,11 @@ interface ProfileLayoutOptions {
   onForbidden: () => void;
 }
 
+const REASON_MESSAGES: Readonly<Record<string, string>> = {
+  "stats-required": "profile_layout_stats_required",
+  "slot-unlock-all": "profile_layout_slot_unlock_all",
+};
+
 export function useProfileLayout(
   userId: string,
   isEditing: boolean,
@@ -177,6 +182,11 @@ export function useProfileLayout(
         return;
       }
       if (error instanceof LayoutInvalidError) {
+        const reasonKey = REASON_MESSAGES[error.reason];
+        if (reasonKey) {
+          showErrorToast(t(reasonKey));
+          return;
+        }
         if (import.meta.env.DEV) {
           logger.error("profile layout rejected", {
             path: error.path,
