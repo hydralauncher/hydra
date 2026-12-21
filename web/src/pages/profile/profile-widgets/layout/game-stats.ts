@@ -44,21 +44,18 @@ export function rememberGameStats(userId: string, overview: OverviewStats) {
     sectionSlots: collectSectionSlots(overview.widgets),
   };
   const previous = sources.get(userId);
-  if (
+  const unchanged =
     previous &&
     JSON.stringify(previous.gameStats) === JSON.stringify(next.gameStats) &&
-    sameSlots(previous.sectionSlots, next.sectionSlots)
-  ) {
-    return;
-  }
+    sameSlots(previous.sectionSlots, next.sectionSlots);
   sources.delete(userId);
-  sources.set(userId, next);
+  sources.set(userId, unchanged ? previous : next);
   while (sources.size > MAX_SOURCES) {
     const oldest = sources.keys().next().value;
     if (oldest === undefined) break;
     sources.delete(oldest);
   }
-  listeners.forEach((listener) => listener());
+  if (!unchanged) listeners.forEach((listener) => listener());
 }
 
 const subscribe = (listener: () => void) => {

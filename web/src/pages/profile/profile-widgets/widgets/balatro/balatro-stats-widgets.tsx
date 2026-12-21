@@ -238,8 +238,8 @@ function renderShop({ data, art, text }: BalatroView) {
       hasPackTotal
         ? text.T("Packs opened", "Pacotes abertos")
         : text.T(
-            "Arcana and Celestial packs opened",
-            "Pacotes Arcanos e Celestiais abertos"
+            "Arcana and Celestial packs used",
+            "Pacotes Arcanos e Celestiais usados"
           ),
       "var(--bal-blue)",
     ],
