@@ -3123,6 +3123,7 @@
     "widget_bal_save_summary": "Vitórias {{wins}} · Rodadas {{rounds}}",
     "widget_bal_save_no_stats": "O Save {{slot}} ainda não tem estatísticas do Balatro.",
     "widget_bal_save_unlock_all": "O Save {{slot}} usou Desbloquear Tudo, então as estatísticas dele não podem ser mostradas.",
+    "widget_bal_empty_after_save": "As estatísticas aparecem aqui depois que você salvar.",
     "widget_bal_empty_no_stats": "Ainda sem estatísticas do Balatro.",
     "widget_bal_empty_no_stats_owner": "O Save {{slot}} ainda não tem estatísticas do Balatro. Jogue com o Hydra aberto e elas aparecem aqui.",
     "widget_bal_empty_hidden": "Este jogo está oculto neste perfil.",

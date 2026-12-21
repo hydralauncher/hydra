@@ -9,6 +9,7 @@ import {
   type OverviewResponse,
 } from "../../layout/overview-api";
 import { useWidgetSeed } from "../overview-seed";
+import { useProfileGeneration } from "../use-profile-generation";
 import { readActiveSlot, readSection, readSlots } from "./balatro-data";
 import { readBalatroSlot } from "./balatro-settings-model";
 import {
@@ -26,8 +27,8 @@ onOverviewPatched((userId) => {
   layoutVersions.set(userId, (layoutVersions.get(userId) ?? 0) + 1);
 });
 
-function refreshOverview(userId: string) {
-  const key = `${userId}:${layoutVersions.get(userId) ?? 0}`;
+function refreshOverview(userId: string, generation: number) {
+  const key = `${userId}:${layoutVersions.get(userId) ?? 0}:${generation}`;
   const pending = refreshes.get(key);
   if (pending) return pending;
   invalidateOverview(userId);
@@ -80,37 +81,43 @@ export function useBalatroSection(
     slot
   );
   const saves = useOwnLayoutSaves(userId);
+  const generation = useProfileGeneration();
+  const [mountGeneration] = useState(generation);
+  const round = `${saves}:${generation}`;
   const [fetched, setFetched] = useState<{
-    saves: number;
+    round: string;
     section: BalatroSection | null;
   } | null>(null);
-  const needsRefresh = seeded === null && saves > 0 && Boolean(userId);
+  const needsRefresh =
+    seeded === null &&
+    (saves > 0 || generation !== mountGeneration) &&
+    Boolean(userId);
 
   useEffect(() => {
     if (!needsRefresh || !userId) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      refreshOverview(userId)
+      refreshOverview(userId, generation)
         .then((overview) => {
           if (cancelled) return;
           const section = overview.errors.includes(widgetId)
             ? null
             : pickSection(overview.widgets[widgetId], type, slot);
-          setFetched({ saves, section });
+          setFetched({ round, section });
         })
         .catch(() => {
-          if (!cancelled) setFetched({ saves, section: null });
+          if (!cancelled) setFetched({ round, section: null });
         });
     }, REFRESH_DELAY_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [needsRefresh, userId, widgetId, type, slot, saves]);
+  }, [needsRefresh, userId, widgetId, type, slot, round, generation]);
 
   if (seeded) return { section: seeded, pending: false };
   if (!needsRefresh) return { section: null, pending: false };
-  if (fetched?.saves !== saves) return { section: null, pending: true };
+  if (fetched?.round !== round) return { section: null, pending: true };
   const section = fetched.section;
   if (
     section &&

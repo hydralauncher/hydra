@@ -365,9 +365,18 @@
   background: #2b3436;
   margin-bottom: 6px;
 
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   b {
+    flex-shrink: 0;
     font-weight: normal;
     color: var(--bal-orange);
+    white-space: nowrap;
   }
 }
 
