@@ -187,6 +187,11 @@ function renderShop({ data, art, text }: BalatroView) {
   const frames = sign?.frames ?? SIGN_FRAMES;
   const frameWidth = sign?.frameW ?? SIGN_FRAME_WIDTH;
   const rerolls = readNumber(data, "rerolls");
+  const hasPackTotal = typeof data.packsOpened === "number";
+  const packs = hasPackTotal
+    ? readNumber(data, "packsOpened")
+    : readNumber(data, "arcanaPacksUsed") +
+      readNumber(data, "celestialPacksUsed");
   const top: [string, string, string][] = [
     [
       text.T("Earned", "Ganho"),
@@ -228,9 +233,14 @@ function renderShop({ data, art, text }: BalatroView) {
     ],
     [
       "p_arcana_normal_1",
-      readNumber(data, "packsOpened"),
+      packs,
       text.T("Packs", "Pacotes"),
-      text.T("Packs opened", "Pacotes abertos"),
+      hasPackTotal
+        ? text.T("Packs opened", "Pacotes abertos")
+        : text.T(
+            "Arcana and Celestial packs opened",
+            "Pacotes Arcanos e Celestiais abertos"
+          ),
       "var(--bal-blue)",
     ],
     [
