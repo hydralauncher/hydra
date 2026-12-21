@@ -39,7 +39,7 @@ export function EditProfileModal(
       .min(NAME_MIN, t("displayname_min_length"))
       .test(
         "displayname-max",
-        t("displayname_max_length", { max: NAME_MAX }),
+        t("edit_profile_name_max_length", { max: NAME_MAX }),
         (value) =>
           value === userDetails?.displayName || (value?.length ?? 0) <= NAME_MAX
       ),
