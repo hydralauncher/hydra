@@ -123,12 +123,6 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["l", 8, 80, 50, 5],
     ["p", 74, 79, 18, 7],
   ],
-  g_bal_best_mini: [
-    ["a", 18, 12, 64, 14],
-    ["b", 8, 34, 84, 30],
-    ["l", 8, 74, 40, 6],
-    ["l", 62, 74, 30, 6],
-  ],
   g_bal_jk1: [
     ["a", 20, 8, 60, 11],
     ["i", 8, 26, 26, 64],
@@ -169,10 +163,6 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["b", 8, 32, 34, 58],
     ...repeat(5, (index) => [["b", 46, 32 + index * 12, 46, 9]]),
   ],
-  g_bal_sum_strip: [
-    ["a", 6, 14, 88, 24],
-    ...repeat(4, (index) => [["b", 6 + index * 22.5, 46, 20, 40]]),
-  ],
   g_bal_shop: [
     ["i", 20, 6, 60, 22],
     ...repeat(2, (col) =>
@@ -190,12 +180,6 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["b", 8, 50, 84, 22],
     ["b", 8, 78, 84, 5],
     ["a", 8, 78, 30, 5],
-  ],
-  g_bal_stakes_strip: [
-    ["a", 12, 12, 76, 20],
-    ["l", 30, 38, 40, 5],
-    ...repeat(8, (index) => [["c", 7 + index * 11, 54, 9, 14]]),
-    ...repeat(8, (index) => [["l", 9.5 + index * 11, 76, 4, 5]]),
   ],
 };
 
