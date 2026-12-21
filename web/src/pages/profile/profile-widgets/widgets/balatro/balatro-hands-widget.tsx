@@ -9,6 +9,7 @@ import {
 } from "./balatro-constants";
 import { readHands, readNumber, readString } from "./balatro-data";
 import type { BalatroArt } from "./balatro-assets";
+import { DetailTip, MoreChip } from "./balatro-parts";
 import type { BalatroText } from "./balatro-text";
 import { BalatroWidget, Panel, type BalatroView } from "./balatro-widget";
 
@@ -127,11 +128,11 @@ function renderHands(view: BalatroView) {
     (id) => !SECRET_HANDS.has(id) || (counts.get(id) ?? 0) > 0
   );
   const mini = size.w === 1;
-  const rows = mini
-    ? [...all]
-        .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))
-        .slice(0, HAND_PREVIEW_ROWS)
-    : all;
+  const ranked = [...all].sort(
+    (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0)
+  );
+  const rows = mini ? ranked.slice(0, HAND_PREVIEW_ROWS - 1) : all;
+  const hidden = mini ? ranked.slice(HAND_PREVIEW_ROWS - 1) : [];
   const columns = size.w >= 2 && size.h === 2 ? 2 : 1;
   const subtitle = text.T(
     `${text.num(total)} hands played`,
@@ -154,6 +155,17 @@ function renderHands(view: BalatroView) {
           bar={size.h >= 4}
         />
       ))}
+      {mini && (
+        <MoreChip
+          label={`+${hidden.length}`}
+          tip={
+            <DetailTip
+              title={subtitle}
+              rows={hidden.map((id) => [text.hand(id), counts.get(id) ?? 0])}
+            />
+          }
+        />
+      )}
     </div>
   );
   if (size.w >= 4) {

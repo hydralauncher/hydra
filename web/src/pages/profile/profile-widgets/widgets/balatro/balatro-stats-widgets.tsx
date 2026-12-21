@@ -9,7 +9,14 @@ import {
   readNumber,
   readString,
 } from "./balatro-data";
-import { CardImg, formatScore, Stat } from "./balatro-parts";
+import {
+  CardImg,
+  DetailTip,
+  formatScore,
+  MoreChip,
+  Stat,
+  type DetailRow,
+} from "./balatro-parts";
 import {
   BalatroWidget,
   CountUp,
@@ -64,16 +71,44 @@ function CollectionRows({
   );
 }
 
+function collectionDetails({ data, text }: BalatroView): DetailRow[] {
+  return readCategories(data)
+    .filter((row) => COLLECTION_ROWS[row.id])
+    .map((row) => {
+      const label = text.label(COLLECTION_ROWS[row.id][0]);
+      return [
+        row.id === "consumables"
+          ? label.charAt(0) + label.slice(1).toLowerCase()
+          : label,
+        `${Math.min(row.discovered, row.total)}/${row.total}`,
+      ];
+    });
+}
+
 function CollectionScore({
   view,
   className,
-}: Readonly<{ view: BalatroView; className?: string }>) {
+  withTip,
+}: Readonly<{ view: BalatroView; className?: string; withTip?: boolean }>) {
   const { data, text } = view;
   const discovered = readNumber(data, "discovered");
   const total = readNumber(data, "total");
   const percent = total ? Math.round((discovered / total) * 100) : 0;
   return (
-    <div className={cn("bal-box bal-ctr bal-stat", className)}>
+    <div
+      className={cn(
+        "bal-box bal-ctr bal-stat",
+        { "bal-tw": withTip },
+        className
+      )}
+      tabIndex={withTip ? 0 : undefined}
+    >
+      {withTip && (
+        <DetailTip
+          title={`${text.label("b_collection")}: ${percent}%`}
+          rows={collectionDetails(view)}
+        />
+      )}
       <span className="bal-big bal-bl">
         <CountUp value={percent} format={text.num} suffix="%" />
       </span>
@@ -90,7 +125,7 @@ function renderCollection(view: BalatroView) {
   if (size.w === 1) {
     return (
       <Panel variant="mini" title={title} className="bal-spread">
-        <CollectionScore view={view} className="bal-fill" />
+        <CollectionScore view={view} className="bal-fill" withTip />
       </Panel>
     );
   }
@@ -98,7 +133,7 @@ function renderCollection(view: BalatroView) {
     return (
       <Panel variant="strip" title={title}>
         <div className="bal-split" style={{ gridTemplateColumns: "1fr 2fr" }}>
-          <CollectionScore view={view} />
+          <CollectionScore view={view} withTip />
           <div className="bal-stack bal-col--tight" style={{ gap: 0 }}>
             <CollectionRows view={view} limit={COLLECTION_STRIP_ROWS} />
           </div>
@@ -120,7 +155,7 @@ function renderCollection(view: BalatroView) {
   }
   return (
     <Panel title={title} className="bal-spread">
-      <CollectionScore view={view} />
+      <CollectionScore view={view} withTip={size.h === 2} />
       <div className="bal-stack bal-fill bal-col-fit" style={{ gap: 0 }}>
         <CollectionRows
           view={view}
@@ -259,6 +294,48 @@ function careerStats(view: BalatroView) {
   };
 }
 
+function careerDetails(view: BalatroView): DetailRow[] {
+  const { data, text } = view;
+  const most = readString(data, "mostPlayedHand");
+  return [
+    [
+      text.label("ph_score_hand"),
+      formatScore(
+        text,
+        readNumber(data, "bestHand"),
+        readFlag(data, "naneinf")
+      ),
+    ],
+    [
+      text.label("ph_score_poker_hand"),
+      most
+        ? `${text.hand(most)} (${readNumber(data, "mostPlayedCount")})`
+        : "–",
+    ],
+    [
+      text.T("Cards Played", "Cartas Jogadas"),
+      text.num(readNumber(data, "cardsPlayed")),
+      "bal-bl",
+    ],
+    [
+      text.label("ph_score_cards_discarded"),
+      text.num(readNumber(data, "cardsDiscarded")),
+      "bal-rd",
+    ],
+    [
+      text.label("ph_score_times_rerolled"),
+      text.num(readNumber(data, "rerolls")),
+      "bal-gr",
+    ],
+    [
+      text.label("ph_score_new_collection"),
+      text.num(readNumber(data, "discovered")),
+    ],
+    [text.label("ph_score_furthest_ante"), readNumber(data, "highestAnte")],
+    [text.label("ph_score_furthest_round"), readNumber(data, "highestRound")],
+  ];
+}
+
 function renderCareer(view: BalatroView) {
   const { text, size } = view;
   const title = text.T("Career", "Carreira");
@@ -266,7 +343,8 @@ function renderCareer(view: BalatroView) {
   if (size.h === 1) {
     return (
       <Panel variant="strip" title={title} color="var(--bal-red)">
-        <div className="bal-line">
+        <div className="bal-line bal-tw" tabIndex={0}>
+          <DetailTip title={title} rows={careerDetails(view)} />
           {stats.wins}
           {stats.losses}
           {stats.rounds}
@@ -341,14 +419,18 @@ const SIGN_FRAMES = 4;
 const SIGN_FRAME_WIDTH = 226;
 const SIGN_FPS = 4;
 
-function ShopSign({ view }: Readonly<{ view: BalatroView }>) {
+function ShopSign({
+  view,
+  withTip,
+}: Readonly<{ view: BalatroView; withTip?: boolean }>) {
   const { art, text } = view;
   const sign = art.item("ShopSignAnimation");
   const frames = sign?.frames ?? SIGN_FRAMES;
   const frameWidth = sign?.frameW ?? SIGN_FRAME_WIDTH;
   return (
     <div
-      className="bal-sign"
+      className={cn("bal-sign", { "bal-tw": withTip })}
+      tabIndex={withTip ? 0 : undefined}
       role="img"
       aria-label={text.T("Shop", "Loja")}
       style={
@@ -364,7 +446,17 @@ function ShopSign({ view }: Readonly<{ view: BalatroView }>) {
             } as CSSProperties)
           : undefined
       }
-    />
+    >
+      {withTip && (
+        <DetailTip
+          title={text.T("Shop", "Loja")}
+          rows={shopShelf(view).map(([, count, , full]) => [
+            full,
+            text.num(count),
+          ])}
+        />
+      )}
+    </div>
   );
 }
 
@@ -413,17 +505,16 @@ function ShopReroll({ view }: Readonly<{ view: BalatroView }>) {
   );
 }
 
-function ShopShelf({
-  view,
-  className,
-}: Readonly<{ view: BalatroView; className?: string }>) {
-  const { data, art, text } = view;
+function shopShelf(
+  view: BalatroView
+): [string, number, string, string, string][] {
+  const { data, text } = view;
   const hasPackTotal = typeof data.packsOpened === "number";
   const packs = hasPackTotal
     ? readNumber(data, "packsOpened")
     : readNumber(data, "arcanaPacksUsed") +
       readNumber(data, "celestialPacksUsed");
-  const shelf: [string, number, string, string, string][] = [
+  return [
     [
       "c_fool",
       readNumber(data, "tarotsBought"),
@@ -465,6 +556,14 @@ function ShopShelf({
       "var(--bal-orange)",
     ],
   ];
+}
+
+function ShopShelf({
+  view,
+  className,
+}: Readonly<{ view: BalatroView; className?: string }>) {
+  const { art, text } = view;
+  const shelf = shopShelf(view);
   return (
     <div className={cn("bal-shelf", className)}>
       {shelf.map(([id, count, label, full, color]) => (
@@ -511,7 +610,7 @@ function renderShop(view: BalatroView) {
     body = (
       <div className="bal-line" style={{ alignItems: "center" }}>
         <div style={{ flex: "none" }}>
-          <ShopSign view={view} />
+          <ShopSign view={view} withTip />
         </div>
         {shopMoney(view).map(([label, value, tone]) => (
           <Stat key={label} label={label} value={value} tone={tone} />
@@ -527,7 +626,7 @@ function renderShop(view: BalatroView) {
     body = (
       <div className="bal-line" style={{ alignItems: "center" }}>
         <div style={{ flex: "none" }}>
-          <ShopSign view={view} />
+          <ShopSign view={view} withTip />
         </div>
         <ShopMoneyList view={view} />
       </div>
@@ -546,7 +645,7 @@ function renderShop(view: BalatroView) {
   } else if (size.h === 2) {
     body = (
       <div className="bal-stack bal-fill bal-spread">
-        <ShopSign view={view} />
+        <ShopSign view={view} withTip />
         <ShopMoney view={view} />
         <ShopReroll view={view} />
       </div>
@@ -611,7 +710,9 @@ const CONSUMABLE_LIMITS: Record<string, number> = {
 function renderConsumables(view: BalatroView) {
   const { data, text, size } = view;
   const limit = CONSUMABLE_LIMITS[`${size.w}x${size.h}`] ?? 6;
-  const top = readConsumables(data).slice(0, limit);
+  const all = readConsumables(data);
+  const rest = all.length > limit ? all.slice(limit - 1) : [];
+  const top = all.slice(0, rest.length ? limit - 1 : limit);
   const total = readNumber(data, "totalUsed");
   const title = text.T("Tarots & Planets", "Tarôs e Planetas");
   const subtitle = text.T(
@@ -653,6 +754,20 @@ function renderConsumables(view: BalatroView) {
               named={named}
             />
           ))}
+          {(rest.length > 0 || strip) && (
+            <MoreChip
+              label={rest.length ? `+${rest.length}` : `Σ ${text.num(total)}`}
+              tip={
+                <DetailTip
+                  title={subtitle}
+                  rows={rest.map((item) => [
+                    text.name(item.id),
+                    `×${text.num(item.count)}`,
+                  ])}
+                />
+              }
+            />
+          )}
         </div>
       ) : (
         empty

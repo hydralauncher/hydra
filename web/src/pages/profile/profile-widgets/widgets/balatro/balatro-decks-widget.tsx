@@ -139,6 +139,12 @@ function DecksPanel({
     </div>
   );
 
+  const withSubtitle = h >= 4 || (w >= 3 && h >= 3);
+  const subtitle = text.T(
+    `${played.size} of 15 played · pick one`,
+    `${played.size} de 15 jogados · escolha um`
+  );
+
   const grid = (
     <div
       className={cn("bal-decks", {
@@ -176,17 +182,32 @@ function DecksPanel({
               <i>
                 <Description html={text.deckDescription(id)} />
               </i>
+              {deck ? (
+                <>
+                  <span className="bal-tkv">
+                    <span>{text.T("Wins", "Vitórias")}</span>
+                    <em className="bal-gr">{deck.wins}</em>
+                  </span>
+                  <span className="bal-tkv">
+                    <span>{text.T("Losses", "Derrotas")}</span>
+                    <em className="bal-rd">{deck.losses}</em>
+                  </span>
+                  <span className="bal-tkv">
+                    <span>{text.T("Win rate", "Taxa de vitórias")}</span>
+                    <em>{winRate(deck.wins, deck.losses)}%</em>
+                  </span>
+                </>
+              ) : (
+                <span className="bal-tkv">
+                  <span>{text.T("Never played", "Nunca jogado")}</span>
+                </span>
+              )}
+              {!withSubtitle && <span className="bal-pl">{subtitle}</span>}
             </span>
           </button>
         );
       })}
     </div>
-  );
-
-  const withSubtitle = h >= 4 || (w >= 3 && h >= 3);
-  const subtitle = text.T(
-    `${played.size} of 15 played · pick one`,
-    `${played.size} de 15 jogados · escolha um`
   );
 
   let body = (

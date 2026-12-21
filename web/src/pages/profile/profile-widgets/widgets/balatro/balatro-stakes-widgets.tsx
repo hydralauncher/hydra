@@ -178,9 +178,16 @@ function StakesPanel({
                 <span>–</span>
               )}
             </span>
-            <span className="bal-tp">
+            <span className="bal-tp bal-dtp">
               <b>{text.name(row.id)}</b>
-              <i>{winsLosses(text, row.wins, row.losses)}</i>
+              <i
+                dangerouslySetInnerHTML={{
+                  __html: text.stakeDescription(row.id),
+                }}
+              />
+              <span className="bal-pl">
+                {winsLosses(text, row.wins, row.losses)}
+              </span>
             </span>
           </button>
         );
@@ -305,6 +312,7 @@ function renderStakesStrip({ data, art, text, size }: BalatroView) {
           <div
             key={row.id}
             className={cn("bal-sc bal-tw", { "bal-sc--won": row.wins > 0 })}
+            tabIndex={0}
           >
             <img src={art.src(row.id)} alt="" draggable={false} />
             <span>
@@ -317,9 +325,16 @@ function renderStakesStrip({ data, art, text, size }: BalatroView) {
                 row.wins
               )}
             </span>
-            <span className="bal-tp">
+            <span className="bal-tp bal-dtp">
               <b>{text.name(row.id)}</b>
-              <i>{winsLosses(text, row.wins, row.losses)}</i>
+              <i
+                dangerouslySetInnerHTML={{
+                  __html: text.stakeDescription(row.id),
+                }}
+              />
+              <span className="bal-pl">
+                {winsLosses(text, row.wins, row.losses)}
+              </span>
             </span>
           </div>
         ))}
