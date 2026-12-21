@@ -18,6 +18,7 @@ import {
   overlaps,
   sizeLabel,
   usedRows,
+  type WidgetSize,
 } from "../layout/grid-model";
 import {
   deriveMobileLayout,
@@ -44,7 +45,7 @@ import { DotGrid } from "./dot-grid";
 import { EditLayer } from "./edit-layer";
 import { LayoutLoadError } from "./layout-load-error";
 import { CanvasToast } from "./canvas-toast";
-import { playDrop } from "./drop-motion";
+import { playDrop, playResize, rectOf, type PendingFlip } from "./drop-motion";
 import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
@@ -152,13 +153,12 @@ export function WidgetCanvas({
     return () => window.clearTimeout(timer);
   }, [newId]);
 
-  const { reset: resetSelection, setPanel } = selection;
+  const { reset: resetSelection } = selection;
   useEffect(() => {
-    if (canEdit && !narrow) setPanel("library");
-    else resetSelection();
+    resetSelection();
     setTarget(null);
     setPopover(null);
-  }, [canEdit, narrow, resetSelection, setPanel]);
+  }, [canEdit, narrow, resetSelection]);
 
   finishImpl.current = async () => {
     const resolved = actions.resolve();
@@ -193,6 +193,23 @@ export function WidgetCanvas({
     const flip = consumeFlip();
     if (flip && gridRef.current) playDrop(gridRef.current, flip);
   });
+
+  const pendingResize = useRef<PendingFlip | null>(null);
+  const { resizeTo } = actions;
+  const editorActions = {
+    ...actions,
+    resizeTo: (id: string, size: WidgetSize) => {
+      const from = gridRef.current ? rectOf(gridRef.current, id) : null;
+      pendingResize.current = { id, from };
+      resizeTo(id, size);
+    },
+  };
+
+  useLayoutEffect(() => {
+    const resize = pendingResize.current;
+    pendingResize.current = null;
+    if (resize && gridRef.current) playResize(gridRef.current, resize);
+  }, [widgets]);
 
   useCanvasKeys({
     enabled: canEdit && !narrow,
@@ -440,7 +457,7 @@ export function WidgetCanvas({
             {canEdit && (
               <CanvasEditor
                 layout={layout}
-                actions={actions}
+                actions={editorActions}
                 selection={selection}
                 usedRows={used}
                 overlaps={bad}
