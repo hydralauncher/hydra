@@ -144,7 +144,7 @@ function StakesPanel({ view }: Readonly<{ view: BalatroView }>) {
           <i
             style={
               {
-                width: `${high ? ((high - 1) / 7) * 100 : 0}%`,
+                width: `${high ? ((high - 1) / (STAKE_KEYS.length - 1)) * 100 : 0}%`,
                 "--x": Math.max(1, high - 1),
               } as CSSProperties
             }

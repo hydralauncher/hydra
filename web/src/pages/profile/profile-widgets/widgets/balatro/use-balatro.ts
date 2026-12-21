@@ -13,14 +13,22 @@ import { readSection, readSlots } from "./balatro-data";
 import { readBalatroSlot } from "./balatro-settings-model";
 import { isBalatroType, type BalatroSection } from "./balatro-types";
 
+const REFRESH_DELAY_MS = 300;
+
 const refreshes = new Map<string, Promise<OverviewResponse>>();
+const layoutVersions = new Map<string, number>();
+
+onOverviewPatched((userId) => {
+  layoutVersions.set(userId, (layoutVersions.get(userId) ?? 0) + 1);
+});
 
 function refreshOverview(userId: string) {
-  const pending = refreshes.get(userId);
+  const key = `${userId}:${layoutVersions.get(userId) ?? 0}`;
+  const pending = refreshes.get(key);
   if (pending) return pending;
   invalidateOverview(userId);
-  const promise = loadOverview(userId).finally(() => refreshes.delete(userId));
-  refreshes.set(userId, promise);
+  const promise = loadOverview(userId).finally(() => refreshes.delete(key));
+  refreshes.set(key, promise);
   return promise;
 }
 
@@ -77,7 +85,7 @@ export function useBalatroSection(
           if (section) setFetched(section);
         })
         .catch(() => undefined);
-    }, 300);
+    }, REFRESH_DELAY_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -103,11 +111,9 @@ export function useBalatroSlots() {
         ? readSlots((balatro as { slots?: unknown }).slots)
         : null;
     if (own) return own;
-    for (const section of Object.values(source.widgets)) {
-      if (typeof section.type !== "string" || !isBalatroType(section.type)) {
-        continue;
-      }
-      const slots = readSlots(section.slots);
+    for (const [type, value] of Object.entries(source.sectionSlots)) {
+      if (!isBalatroType(type)) continue;
+      const slots = readSlots(value);
       if (slots) return slots;
     }
     return null;

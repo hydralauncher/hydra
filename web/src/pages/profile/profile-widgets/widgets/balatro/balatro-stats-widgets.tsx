@@ -178,10 +178,14 @@ function renderCareerStrip({ data, text }: BalatroView) {
   );
 }
 
+const SIGN_FRAMES = 4;
+const SIGN_FRAME_WIDTH = 226;
+const SIGN_FPS = 4;
+
 function renderShop({ data, art, text }: BalatroView) {
   const sign = art.item("ShopSignAnimation");
-  const frames = sign?.frames ?? 4;
-  const frameWidth = sign?.frameW ?? 226;
+  const frames = sign?.frames ?? SIGN_FRAMES;
+  const frameWidth = sign?.frameW ?? SIGN_FRAME_WIDTH;
   const rerolls = readNumber(data, "rerolls");
   const top: [string, string, string][] = [
     [
@@ -252,7 +256,7 @@ function renderShop({ data, art, text }: BalatroView) {
                 backgroundSize: `${sign.w}px ${sign.h}px`,
                 "--bal-sign-end": `-${sign.w}px`,
                 "--bal-sign-frames": frames,
-                "--bal-sign-duration": `${frames / (sign.fps ?? 4)}s`,
+                "--bal-sign-duration": `${frames / (sign.fps ?? SIGN_FPS)}s`,
               } as CSSProperties)
             : undefined
         }
