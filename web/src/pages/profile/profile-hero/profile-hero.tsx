@@ -1,19 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { userProfileContext } from "@renderer/context";
-import {
-  BlockedIcon,
-  CheckCircleFillIcon,
-  CopyIcon,
-  GiftIcon,
-  PencilIcon,
-  PersonAddIcon,
-  SignOutIcon,
-  XCircleFillIcon,
-  XCircleIcon,
-} from "@primer/octicons-react";
+import { CopyIcon, PencilIcon, SignOutIcon } from "@primer/octicons-react";
 import { buildGameDetailsPath } from "@renderer/helpers";
-import { logger } from "@renderer/logger";
-import { getAddFriendErrorKey } from "@renderer/pages/friends-window/add-friend-errors";
 import {
   Avatar,
   Button,
@@ -32,39 +20,33 @@ import {
 import { addSeconds } from "date-fns";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { motion } from "framer-motion";
-import { AuthPage, buildProfilePath } from "@shared";
+import { buildProfilePath } from "@shared";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
 
-import type { FriendRequestAction } from "@types";
-import { EditProfileModal } from "../edit-profile-modal/edit-profile-modal";
+import { LegacyEditProfileModal } from "../legacy-edit-profile-modal/legacy-edit-profile-modal";
 import Skeleton from "react-loading-skeleton";
 import { UploadBackgroundImageButton } from "../upload-background-image-button/upload-background-image-button";
 import { ProfileGamificationPills } from "./profile-gamification-pills";
+import { ProfileFriendActions } from "./profile-friend-actions";
+import { ProfileGiftButton } from "./profile-gift-button";
+import { useFriendActions } from "./use-friend-actions";
 import { CoinIcon } from "@renderer/components/gamification";
 import "./profile-hero.scss";
 
 import { bridge } from "@renderer/platform";
-type FriendAction =
-  FriendRequestAction | ("BLOCK" | "UNDO_FRIENDSHIP" | "SEND");
 
 export function ProfileHero() {
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
-  const [isPerformingAction, setIsPerformingAction] = useState(false);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [isCopyButtonHovered, setIsCopyButtonHovered] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  const { isMe, getUserProfile, userProfile, heroBackground, backgroundImage } =
+  const { isMe, userProfile, heroBackground, backgroundImage } =
     useContext(userProfileContext);
-  const {
-    signOut,
-    updateFriendRequestState,
-    sendFriendRequest,
-    undoFriendship,
-    blockUser,
-    userDetails,
-  } = useUserDetails();
+  const { signOut } = useUserDetails();
+  const { isPerformingAction, setIsPerformingAction, handleFriendAction } =
+    useFriendActions();
 
   const navigate = useNavigate();
 
@@ -91,7 +73,7 @@ export function ProfileHero() {
   const { t } = useTranslation("user_profile");
   const { formatDistance } = useDate();
 
-  const { showSuccessToast, showErrorToast } = useToast();
+  const { showSuccessToast } = useToast();
 
   const handleSignOut = useCallback(async () => {
     setIsPerformingAction(true);
@@ -105,90 +87,19 @@ export function ProfileHero() {
       setShowSignOutModal(false);
     }
     navigate("/");
-  }, [navigate, signOut, showSuccessToast, t]);
-
-  const handleFriendAction = useCallback(
-    async (userId: string, action: FriendAction) => {
-      if (!userProfile) return;
-
-      if (!userDetails) {
-        bridge.openAuthWindow(AuthPage.SignIn);
-        return;
-      }
-
-      setIsPerformingAction(true);
-
-      try {
-        if (action === "UNDO_FRIENDSHIP") {
-          await undoFriendship(userId).then(getUserProfile);
-          return;
-        }
-
-        if (action === "BLOCK") {
-          await blockUser(userId).then(() => {
-            showSuccessToast(t("user_blocked_successfully"));
-            navigate(-1);
-          });
-
-          return;
-        }
-
-        if (action === "SEND") {
-          await sendFriendRequest(userProfile.id).then(getUserProfile);
-          return;
-        }
-
-        await updateFriendRequestState(userId, action).then(getUserProfile);
-      } catch (err) {
-        // Already friends or a pending request: not failures.
-        if (!getAddFriendErrorKey(err)) {
-          logger.error("Failed to update friendship", err);
-        }
-        showErrorToast(t("try_again"));
-      } finally {
-        setIsPerformingAction(false);
-      }
-    },
-    [
-      undoFriendship,
-      blockUser,
-      sendFriendRequest,
-      updateFriendRequestState,
-      t,
-      showErrorToast,
-      getUserProfile,
-      navigate,
-      showSuccessToast,
-      userProfile,
-      userDetails,
-    ]
-  );
+  }, [navigate, signOut, showSuccessToast, t, setIsPerformingAction]);
 
   const giftAction = useMemo(() => {
     if (!userProfile || isMe || !userProfile.canReceiveCloudGift) return null;
 
     return (
-      <Button
-        data-track="profile_gift"
-        theme="cloud"
-        onClick={() => {
-          if (!userDetails) {
-            bridge.openAuthWindow(AuthPage.SignIn);
-            return;
-          }
-
-          bridge.openCheckout({
-            path: "/gift",
-            recipientId: userProfile.id,
-          });
-        }}
+      <ProfileGiftButton
+        userProfile={userProfile}
         disabled={isPerformingAction}
-      >
-        <GiftIcon size={16} className="profile-hero__gift-icon" />
-        {t("gift_cloud")}
-      </Button>
+        iconClassName="profile-hero__gift-icon"
+      />
     );
-  }, [isMe, isPerformingAction, t, userDetails, userProfile]);
+  }, [isMe, isPerformingAction, userProfile]);
 
   const profileActions = useMemo(() => {
     if (!userProfile) return null;
@@ -230,101 +141,15 @@ export function ProfileHero() {
       );
     }
 
-    if (userProfile.relation == null) {
-      return (
-        <>
-          <Button
-            data-track="friend_request_send"
-            theme="outline"
-            onClick={() => handleFriendAction(userProfile.id, "SEND")}
-            disabled={isPerformingAction}
-            className="profile-hero__button--outline"
-          >
-            <PersonAddIcon />
-            {t("add_friend")}
-          </Button>
-
-          <Button
-            data-track="friend_block"
-            theme="danger"
-            onClick={() => handleFriendAction(userProfile.id, "BLOCK")}
-            disabled={isPerformingAction}
-          >
-            <BlockedIcon />
-            {t("block_user")}
-          </Button>
-        </>
-      );
-    }
-
-    if (userProfile.relation.status === "ACCEPTED") {
-      return (
-        <>
-          <Button
-            data-track="friend_remove"
-            theme="danger"
-            onClick={() =>
-              handleFriendAction(userProfile.id, "UNDO_FRIENDSHIP")
-            }
-            disabled={isPerformingAction}
-          >
-            <XCircleIcon />
-            {t("undo_friendship")}
-          </Button>
-
-          <Button
-            data-track="friend_block"
-            theme="danger"
-            onClick={() => handleFriendAction(userProfile.id, "BLOCK")}
-            disabled={isPerformingAction}
-          >
-            <BlockedIcon />
-            {t("block_user")}
-          </Button>
-        </>
-      );
-    }
-
-    if (userProfile.relation.BId === userProfile.id) {
-      return (
-        <Button
-          data-track="friend_request_cancel"
-          theme="outline"
-          onClick={() =>
-            handleFriendAction(userProfile.relation!.BId, "CANCEL")
-          }
-          disabled={isPerformingAction}
-          className="profile-hero__button--outline"
-        >
-          <XCircleFillIcon /> {t("cancel_request")}
-        </Button>
-      );
-    }
-
     return (
-      <>
-        <Button
-          data-track="friend_request_accept"
-          theme="outline"
-          onClick={() =>
-            handleFriendAction(userProfile.relation!.AId, "ACCEPTED")
-          }
-          disabled={isPerformingAction}
-          className="profile-hero__button--outline"
-        >
-          <CheckCircleFillIcon /> {t("accept_request")}
-        </Button>
-        <Button
-          data-track="friend_request_refuse"
-          theme="danger"
-          onClick={() =>
-            handleFriendAction(userProfile.relation!.AId, "REFUSED")
-          }
-          disabled={isPerformingAction}
-        >
-          <XCircleFillIcon /> {t("ignore_request")}
-        </Button>
-      </>
+      <ProfileFriendActions
+        userProfile={userProfile}
+        isPerformingAction={isPerformingAction}
+        onFriendAction={(userId, action) =>
+          void handleFriendAction(userId, action)
+        }
+        outlineClassName="profile-hero__button--outline"
+      />
     );
   }, [
     handleFriendAction,
@@ -380,7 +205,7 @@ export function ProfileHero() {
 
   return (
     <>
-      <EditProfileModal
+      <LegacyEditProfileModal
         visible={showEditProfileModal}
         onClose={() => setShowEditProfileModal(false)}
       />

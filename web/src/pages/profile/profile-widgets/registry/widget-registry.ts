@@ -1,0 +1,204 @@
+import type { ComponentType } from "react";
+import type { WidgetSize } from "../layout/grid-model";
+import {
+  sanitizeLayout,
+  type LayoutDocument,
+  type WidgetSettings,
+  type WidgetShape,
+  type WidgetType,
+} from "../layout/layout-document";
+import {
+  getLayoutRules,
+  hasWidgetRule,
+  isSingleton,
+  widgetDefaults,
+  widgetSizes,
+} from "../layout/layout-rules";
+import type { WidgetProps } from "../widgets/widget-props";
+import type { WidgetSettingsProps } from "../settings/settings-props";
+import { FavgamesSettings } from "../settings/favgames-settings";
+import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
+import { FavgamesWidget } from "../widgets/favgames-widget";
+import { NowWidget } from "../widgets/now-widget";
+import { AchWidget } from "../widgets/ach-widget";
+import { normalizeAchSettings } from "../widgets/ach-settings-model";
+import { normalizeBadgesSettings } from "../widgets/badges-settings-model";
+import { BadgesSettings } from "../settings/badges-settings";
+import { AchSettings } from "../settings/ach-settings";
+import { GenresWidget } from "../widgets/genres-widget";
+import { normalizeGenresSettings } from "../widgets/genres-settings-model";
+import { GenresSettings } from "../settings/genres-settings";
+import { CollWidget } from "../widgets/coll-widget";
+import { normalizeCollSettings } from "../widgets/coll-settings-model";
+import { CollSettings } from "../settings/coll-settings";
+import { NoteWidget } from "../widgets/note-widget";
+import { normalizeNoteSettings } from "../widgets/note-settings-model";
+import { NoteSettings } from "../settings/note-settings";
+import { ShotsWidget } from "../widgets/shots-widget";
+import { normalizeShotsSettings } from "../widgets/shots-settings-model";
+import { ShotsSettings } from "../settings/shots-settings";
+import { RevWidget } from "../widgets/rev-widget";
+import { normalizeRevSettings } from "../widgets/rev-settings-model";
+import { RevSettings } from "../settings/rev-settings";
+import { PlatWidget } from "../widgets/plat-widget";
+import { normalizePlatSettings } from "../widgets/plat-settings-model";
+import { PlatSettings } from "../settings/plat-settings";
+import { FriendsWidget } from "../widgets/friends-widget";
+import { LevelWidget } from "../widgets/level-widget";
+import { normalizeLevelSettings } from "../widgets/level-settings-model";
+import { LevelSettings } from "../settings/level-settings";
+import { BadgesWidget } from "../widgets/badges-widget";
+import { StreakWidget } from "../widgets/streak-widget";
+import { ActivityWidget } from "../widgets/activity-widget";
+import { PlaytimeWidget } from "../widgets/playtime-widget";
+import { normalizePlaytimeSettings } from "../widgets/playtime-settings-model";
+import { PlaytimeSettings } from "../settings/playtime-settings";
+
+export type WidgetCategory = "profile" | "stats";
+
+export interface WidgetSpec extends WidgetShape {
+  id: WidgetType;
+  category: WidgetCategory;
+  sizes: readonly WidgetSize[];
+  singleton: boolean;
+  flush: boolean;
+  usesHighlight: boolean;
+  defaultSettings: WidgetSettings;
+  Component?: ComponentType<WidgetProps>;
+  Settings?: ComponentType<WidgetSettingsProps>;
+  infoKey?: string;
+  useIsHidden?: () => boolean;
+}
+
+type WidgetPresentation = Omit<
+  WidgetSpec,
+  "sizes" | "singleton" | "defaultSettings"
+>;
+
+const keepSettings = (settings: WidgetSettings): WidgetSettings => settings;
+
+const spec = (
+  id: WidgetType,
+  category: WidgetCategory,
+  extra: Partial<WidgetPresentation> = {}
+): WidgetPresentation => ({
+  id,
+  category,
+  flush: false,
+  usesHighlight: false,
+  normalizeSettings: keepSettings,
+  ...extra,
+});
+
+export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
+  spec("now", "profile", {
+    flush: true,
+    infoKey: "widget_now_info",
+    Component: NowWidget,
+  }),
+  spec("favgames", "profile", {
+    flush: true,
+    normalizeSettings: normalizeFavgamesSettings,
+    Component: FavgamesWidget,
+    Settings: FavgamesSettings,
+  }),
+  spec("shots", "profile", {
+    flush: true,
+    normalizeSettings: normalizeShotsSettings,
+    Component: ShotsWidget,
+    Settings: ShotsSettings,
+  }),
+  spec("badges", "profile", {
+    normalizeSettings: normalizeBadgesSettings,
+    Component: BadgesWidget,
+    Settings: BadgesSettings,
+  }),
+  spec("plat", "profile", {
+    usesHighlight: true,
+    normalizeSettings: normalizePlatSettings,
+    Component: PlatWidget,
+    Settings: PlatSettings,
+  }),
+  spec("rev", "profile", {
+    flush: true,
+    normalizeSettings: normalizeRevSettings,
+    Component: RevWidget,
+    Settings: RevSettings,
+  }),
+  spec("note", "profile", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeNoteSettings,
+    Component: NoteWidget,
+    Settings: NoteSettings,
+  }),
+  spec("coll", "profile", {
+    flush: true,
+    normalizeSettings: normalizeCollSettings,
+    Component: CollWidget,
+    Settings: CollSettings,
+  }),
+  spec("level", "stats", {
+    usesHighlight: true,
+    normalizeSettings: normalizeLevelSettings,
+    Component: LevelWidget,
+    Settings: LevelSettings,
+  }),
+  spec("playtime", "stats", {
+    usesHighlight: true,
+    infoKey: "widget_playtime_info",
+    normalizeSettings: normalizePlaytimeSettings,
+    Component: PlaytimeWidget,
+    Settings: PlaytimeSettings,
+  }),
+  spec("ach", "stats", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeAchSettings,
+    Component: AchWidget,
+    Settings: AchSettings,
+  }),
+  spec("activity", "stats", {
+    usesHighlight: true,
+    infoKey: "widget_activity_info",
+    Component: ActivityWidget,
+  }),
+  spec("friends", "stats", {
+    infoKey: "widget_friends_info",
+    Component: FriendsWidget,
+  }),
+  spec("streak", "stats", {
+    usesHighlight: true,
+    Component: StreakWidget,
+  }),
+  spec("genres", "stats", {
+    usesHighlight: true,
+    normalizeSettings: normalizeGenresSettings,
+    Component: GenresWidget,
+    Settings: GenresSettings,
+  }),
+];
+
+const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
+
+export const widgetSpec = (type: WidgetType): WidgetSpec => ({
+  ...(BY_ID.get(type) as WidgetPresentation),
+  sizes: widgetSizes(type),
+  singleton: isSingleton(type),
+  defaultSettings: widgetDefaults(type),
+});
+
+export const isWidgetType = (value: unknown): value is WidgetType =>
+  typeof value === "string" &&
+  BY_ID.has(value as WidgetType) &&
+  hasWidgetRule(value);
+
+export const parseLayout = (input: unknown): LayoutDocument | null => {
+  const rules = getLayoutRules();
+  if (!rules) return null;
+  return sanitizeLayout(
+    input,
+    rules,
+    (type) => BY_ID.get(type as WidgetType) ?? null
+  );
+};
