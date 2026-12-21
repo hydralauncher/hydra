@@ -16,6 +16,9 @@ use crate::recompilation::{PortPath, Ref, base_directory, resolve_path};
 const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
 const MANIFEST_MAX_BYTES: u64 = 1024 * 1024;
+const DOWNLOAD_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const EXTRACT_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const EXTRACT_MAX_ENTRIES: usize = 20_000;
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 const CATALOG_CACHE_LIMIT: usize = 128;
 const KEYS_PAGE: usize = 100;
@@ -378,27 +381,51 @@ fn lock_mods() -> MutexGuard<'static, ()> {
     MODS_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn store_path(install: &Path) -> PathBuf {
-    install.join(STORE_FILE)
+fn store_path(slug: &str, install: &Path) -> PathBuf {
+    mods_dir(slug, install)
+        .unwrap_or_else(|| install.to_path_buf())
+        .join(STORE_FILE)
 }
 
-pub fn installed(install: &Path) -> BTreeMap<String, Installed> {
-    fs::read_to_string(store_path(install))
+fn migrate_store(path: &Path, old: &Path) {
+    if path == old || path.exists() || !old.exists() {
+        return;
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if fs::rename(old, path).is_err() && fs::copy(old, path).is_ok() {
+        let _ = fs::remove_file(old);
+    }
+}
+
+pub fn installed(slug: &str, install: &Path) -> BTreeMap<String, Installed> {
+    let path = store_path(slug, install);
+    migrate_store(&path, &install.join(STORE_FILE));
+    fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
-fn save_installed(install: &Path, store: &BTreeMap<String, Installed>) -> Result<(), String> {
+fn save_installed(
+    slug: &str,
+    install: &Path,
+    store: &BTreeMap<String, Installed>,
+) -> Result<(), String> {
+    let path = store_path(slug, install);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-    fs::write(store_path(install), text).map_err(|e| e.to_string())
+    fs::write(path, text).map_err(|e| e.to_string())
 }
 
 pub fn list(slug: &str, install: &Path) -> Option<Local> {
     let spec = spec(slug)?;
     let dir = resolve(&spec.dir, install)?;
     let state_path = spec.state.as_ref().and_then(|s| resolve(s, install));
-    let store = installed(install);
+    let store = installed(slug, install);
     let owner = |key: &str| {
         store
             .iter()
@@ -669,12 +696,12 @@ fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), Str
         _ => {}
     }
     if !removed.is_empty() {
-        let mut store = installed(install);
+        let mut store = installed(slug, install);
         for entry in store.values_mut() {
             entry.keys.retain(|k| !removed.contains(k));
         }
         store.retain(|_, v| !v.keys.is_empty());
-        save_installed(install, &store)?;
+        save_installed(slug, install, &store)?;
     }
     Ok(())
 }
@@ -1161,6 +1188,9 @@ fn download(
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
     let total = response.content_length();
+    if total.is_some_and(|t| t > DOWNLOAD_MAX_BYTES) {
+        return Err("the download is too large".into());
+    }
     let mut file = fs::File::create(to).map_err(|e| e.to_string())?;
     let mut buffer = vec![0u8; 64 * 1024];
     let mut done = 0u64;
@@ -1171,6 +1201,9 @@ fn download(
         }
         file.write_all(&buffer[..read]).map_err(|e| e.to_string())?;
         done += read as u64;
+        if done > DOWNLOAD_MAX_BYTES {
+            return Err("the download is too large".into());
+        }
         progress(done, total);
     }
     Ok(())
@@ -1278,6 +1311,10 @@ fn plan(spec: &Spec, file: &Path, work: &Path, fallback: &str) -> Result<Vec<Pla
         }]);
     }
     let out = work.join("out");
+    let (entries, size) = hydra_archive::seven_zip::list_stats(file)?;
+    if entries > EXTRACT_MAX_ENTRIES || size > EXTRACT_MAX_BYTES {
+        return Err("the archive is too large to unpack".into());
+    }
     hydra_archive::seven_zip::extract(file, &out, &[], &|_| {})?;
     let mut all = Vec::new();
     walk(&out, &mut all);
@@ -1380,7 +1417,9 @@ fn apply_placements(
             return Err(format!("the download has more than one {}", item.name));
         }
         claim(&item.name, taken)?;
-        if dir.join(&item.name).exists() && !owned.contains(&item.name) {
+        let present =
+            dir.join(&item.name).exists() || dir.join(format!("{}{DISABLED}", item.name)).exists();
+        if present && !owned.contains(&item.name) {
             return Err(format!(
                 "{} already exists and was not installed by Hydra",
                 item.name
@@ -1561,7 +1600,7 @@ fn at_least(have: &str, need: &str) -> bool {
     have >= need
 }
 
-fn files_present(entry: &Installed, dir: &Path) -> bool {
+pub fn files_present(entry: &Installed, dir: &Path) -> bool {
     entry
         .keys
         .iter()
@@ -1774,7 +1813,7 @@ pub fn install(
         }
     };
     let needs = |dep: &CatalogMod, dependency: &str| {
-        let store = installed(install);
+        let store = installed(&port.slug, install);
         let present = store
             .get(&dep.key)
             .is_some_and(|entry| files_present(entry, &dir));
@@ -1818,7 +1857,7 @@ fn install_one(
         .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
         .and_then(|_| check_size(&file, item));
     let _guard = lock_mods();
-    let mut store = installed(install);
+    let mut store = installed(slug, install);
     let disabled: Vec<String> = store
         .get(&item.key)
         .zip(list(slug, install))
@@ -1844,7 +1883,16 @@ fn install_one(
     });
     let _ = fs::remove_dir_all(&work);
     let keys = result?;
-    if let Some(old) = store.get(&item.key) {
+    let previous = store.insert(
+        item.key.clone(),
+        Installed {
+            version: item.version.clone(),
+            name: item.name.clone(),
+            keys: keys.clone(),
+        },
+    );
+    save_installed(slug, install, &store)?;
+    if let Some(old) = &previous {
         for key in old.keys.iter().filter(|k| !keys.contains(k)) {
             remove_path(&dir.join(key))?;
             remove_path(&dir.join(format!("{key}{DISABLED}")))?;
@@ -1856,7 +1904,7 @@ fn install_one(
     enable_new(spec, install, dir, &keys)?;
     let keep_disabled: BTreeMap<String, bool> = keys
         .iter()
-        .filter(|k| disabled.contains(k))
+        .filter(|_| !disabled.is_empty())
         .map(|k| (k.clone(), false))
         .collect();
     if !keep_disabled.is_empty() {
@@ -1866,20 +1914,12 @@ fn install_one(
         };
         apply_locked(slug, install, &changes)?;
     }
-    store.insert(
-        item.key.clone(),
-        Installed {
-            version: item.version.clone(),
-            name: item.name.clone(),
-            keys,
-        },
-    );
-    save_installed(install, &store)
+    Ok(())
 }
 
 pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
     let _guard = lock_mods();
-    let Some(entry) = installed(install).get(key).cloned() else {
+    let Some(entry) = installed(slug, install).get(key).cloned() else {
         return Ok(());
     };
     let changes = Changes {
@@ -1887,9 +1927,9 @@ pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
         ..Default::default()
     };
     apply_locked(slug, install, &changes)?;
-    let mut store = installed(install);
+    let mut store = installed(slug, install);
     store.remove(key);
-    save_installed(install, &store)
+    save_installed(slug, install, &store)
 }
 
 #[cfg(test)]
@@ -2106,6 +2146,22 @@ mod tests {
         assert!(!dependency_met(&dep, Some("2.0"), &store));
         assert!(dependency_met(&dep, Some("1.0"), &store));
         assert!(dependency_met(&dep, None, &store));
+    }
+
+    #[test]
+    fn store_moves_into_the_mods_folder() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let old = root.join(STORE_FILE);
+        let new = root.join("mods").join(STORE_FILE);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(&old, b"{}").unwrap();
+        migrate_store(&new, &old);
+        assert!(new.is_file());
+        assert!(!old.exists());
+        fs::write(&old, b"stale").unwrap();
+        migrate_store(&new, &old);
+        assert_eq!(fs::read(&new).unwrap(), b"{}");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

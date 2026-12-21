@@ -227,15 +227,11 @@ fn mod_state(item: &CatalogMod, installed: &BTreeMap<String, Installed>) -> ModS
 
 fn read_installed(slug: &str, install: &Path) -> BTreeMap<String, Installed> {
     let dir = mods::mods_dir(slug, install);
-    mods::installed(install)
+    mods::installed(slug, install)
         .into_iter()
         .filter(|(_, record)| {
-            dir.as_ref().is_some_and(|dir| {
-                record
-                    .keys
-                    .iter()
-                    .any(|k| dir.join(k).exists() || dir.join(format!("{k}.disabled")).exists())
-            })
+            dir.as_ref()
+                .is_some_and(|dir| mods::files_present(record, dir))
         })
         .collect()
 }
@@ -512,8 +508,14 @@ impl RecompilationPage {
         if self.mods.category.is_none() {
             self.build_categories(&found.categories, cx);
         }
-        if !append
-            && let Ok(name) = std::env::var("HYDRA_DEV_RECOMP_MOD")
+        if !append {
+            self.open_dev_mod(cx);
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    fn open_dev_mod(&mut self, cx: &mut Context<Self>) {
+        if let Ok(name) = std::env::var("HYDRA_DEV_RECOMP_MOD")
             && !name.is_empty()
             && self.mods.modal.is_none()
             && let Some(item) = self
@@ -526,6 +528,9 @@ impl RecompilationPage {
             self.open_mod(key, cx);
         }
     }
+
+    #[cfg(not(debug_assertions))]
+    fn open_dev_mod(&mut self, _cx: &mut Context<Self>) {}
 
     fn build_mod_toolbar(&mut self, cx: &mut Context<Self>) {
         let search = text_state(cx);

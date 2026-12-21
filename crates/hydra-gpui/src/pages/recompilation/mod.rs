@@ -431,11 +431,7 @@ impl RecompilationPage {
         let generation = self.generation;
         self.loaded = false;
         self.not_found = false;
-        self.tab = match std::env::var("HYDRA_DEV_RECOMP_TAB").as_deref() {
-            Ok("mods") => "mods",
-            Ok("releases") => "releases",
-            _ => "about",
-        };
+        self.tab = dev_tab();
         self.reset_mods();
         self.release_index = 0;
         self.rail = Default::default();
@@ -2617,4 +2613,18 @@ impl Render for RecompilationPage {
             .child(scrolled)
             .into_any_element()
     }
+}
+
+#[cfg(debug_assertions)]
+fn dev_tab() -> &'static str {
+    match std::env::var("HYDRA_DEV_RECOMP_TAB").as_deref() {
+        Ok("mods") => "mods",
+        Ok("releases") => "releases",
+        _ => "about",
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn dev_tab() -> &'static str {
+    "about"
 }
