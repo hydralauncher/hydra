@@ -1293,9 +1293,7 @@ fn pick_file<'a>(files: &'a [Value], wanted: &[String]) -> Option<&'a Value> {
     };
     let matching: Vec<&Value> = files
         .iter()
-        .filter(|f| {
-            str_at(f, "/_sFile").is_some_and(|name| wanted.contains(&extension(&name)))
-        })
+        .filter(|f| str_at(f, "/_sFile").is_some_and(|name| wanted.contains(&extension(&name))))
         .collect();
     newest(matching).or_else(|| newest(files.iter().collect()))
 }
@@ -1311,7 +1309,10 @@ pub fn details(client: &Client, slug: &str, item: &CatalogMod) -> Details {
                 return Details::default();
             };
             let wanted = spec(slug).map(|s| s.files.as_slice()).unwrap_or_default();
-            let files = page["_aFiles"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let files = page["_aFiles"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             let file = pick_file(files, wanted).cloned();
             Details {
                 description: str_at(&page, "/_sText")
@@ -1868,7 +1869,9 @@ pub fn install(
     };
     let needs = |dep: &CatalogMod| {
         let store = installed(install);
-        let present = store.get(&dep.key).is_some_and(|entry| files_present(entry, &dir));
+        let present = store
+            .get(&dep.key)
+            .is_some_and(|entry| files_present(entry, &dir));
         !(present && dependency_met(dep, &store))
     };
     let expand = |mut dep: CatalogMod| {
@@ -1898,7 +1901,7 @@ fn install_one(
     let (url, file_name) = match (&item.download_url, &item.file_name) {
         (Some(url), name) => (url.clone(), name.clone()),
         _ => {
-            let found = details(client, item);
+            let found = details(client, slug, item);
             (found.download_url.ok_or("no download")?, found.file_name)
         }
     };
@@ -2177,10 +2180,7 @@ mod tests {
 
     #[test]
     fn markdown_links_keep_unrelated_brackets() {
-        assert_eq!(
-            markdown_text("see [note] and [x](y)"),
-            "see [note] and x"
-        );
+        assert_eq!(markdown_text("see [note] and [x](y)"), "see [note] and x");
         assert_eq!(markdown_text("[a](b) and [c](d)"), "a and c");
     }
 
