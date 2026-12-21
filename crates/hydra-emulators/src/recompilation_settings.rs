@@ -977,3 +977,6 @@ pub fn apply_launch(slug: &str, install: &Path, launch: &mut Launch) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
