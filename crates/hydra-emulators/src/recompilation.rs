@@ -1240,6 +1240,10 @@ fn extract_release(
     result
 }
 
+fn has_entries(dir: &Path) -> bool {
+    fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
+}
+
 /// A writable parent folder of the user's choice.
 fn target_directory(
     db: &Db,
@@ -1391,11 +1395,13 @@ fn install_release(
         PortPlatform::native()
     };
     let previous = read_marker(&dir).filter(|m| m.slug == r.slug);
+    let adopts_folder = previous.is_none() && has_entries(&dir);
     let user_files: HashSet<String> = match previous.as_ref() {
         Some(marker) if marker.is_linked() => list_release_files(&dir)
             .into_iter()
             .filter(|file| !marker.installed_files.contains(file))
             .collect(),
+        None if adopts_folder => list_release_files(&dir).into_iter().collect(),
         _ => HashSet::new(),
     };
     let last_percent = std::sync::atomic::AtomicU64::new(0);
@@ -1421,7 +1427,7 @@ fn install_release(
         build_platform,
         &on_extract,
     )?;
-    let linked = previous.as_ref().is_some_and(Marker::is_linked);
+    let linked = adopts_folder || previous.as_ref().is_some_and(Marker::is_linked);
     let installed_files = if linked {
         merge_installed_files(previous.as_ref(), extracted.files, &user_files)
     } else {
@@ -1868,6 +1874,7 @@ pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResu
             Marker {
                 object_id: r.object_id.clone(),
                 executable_path: Some(executable.to_string_lossy().into_owned()),
+                linked: true,
                 ..existing
             }
         }
@@ -4279,19 +4286,32 @@ fn is_port_process(p: &hydra_launch::processes::ProcessInfo, install: &Path) -> 
     process_paths(p).any(|path| is_inside_directory(Path::new(path), install))
 }
 
+/// Where a port's processes run from: a linked folder can be any folder (a
+/// whole games library), so only its executable's own folder counts there.
+fn process_folder(install: &Path) -> PathBuf {
+    read_marker(install)
+        .filter(Marker::is_linked)
+        .and_then(|m| m.executable_path)
+        .and_then(|exe| Path::new(&exe).parent().map(Path::to_path_buf))
+        .filter(|folder| is_inside_directory(folder, install))
+        .unwrap_or_else(|| install.to_path_buf())
+}
+
 fn list_port_process_ids(install: &Path) -> Vec<u32> {
+    let folder = process_folder(install);
     hydra_launch::processes::list()
         .into_iter()
-        .filter(|p| is_port_process(p, install))
+        .filter(|p| is_port_process(p, &folder))
         .map(|p| p.pid)
         .collect()
 }
 
 pub fn port_executables(install: &Path) -> Vec<String> {
+    let folder = process_folder(install);
     let mut found: Vec<String> = Vec::new();
     for p in hydra_launch::processes::list() {
         for path in process_paths(&p) {
-            if is_inside_directory(Path::new(path), install) && !found.iter().any(|f| f == path) {
+            if is_inside_directory(Path::new(path), &folder) && !found.iter().any(|f| f == path) {
                 found.push(path.to_string());
             }
         }
@@ -4773,7 +4793,8 @@ fn detect_external_launches(db: &Arc<Db>, api: &Arc<HydraApi>, downloads: &Path)
         if is_running(&r) || is_busy(&r.slug) {
             continue;
         }
-        if !processes.iter().any(|p| is_port_process(p, &install)) {
+        let folder = process_folder(&install);
+        if !processes.iter().any(|p| is_port_process(p, &folder)) {
             continue;
         }
         log::info!(
@@ -4893,6 +4914,24 @@ mod tests {
             remaining_installed_files(&installed, dir, &failed),
             vec!["b/c.bin".to_string()]
         );
+    }
+
+    #[test]
+    fn linked_ports_run_from_their_executable_folder() {
+        let dir = TempDir::new("process-folder");
+        let executable = dir.0.join("Zelda/zelda.exe");
+        write(&executable);
+        let marker = |linked| Marker {
+            slug: "zelda".into(),
+            executable_path: Some(executable.to_string_lossy().into_owned()),
+            asset_name: "zelda.zip".into(),
+            linked,
+            ..Marker::default()
+        };
+        write_marker(&dir.0, &marker(true)).unwrap();
+        assert_eq!(process_folder(&dir.0), dir.0.join("Zelda"));
+        write_marker(&dir.0, &marker(false)).unwrap();
+        assert_eq!(process_folder(&dir.0), dir.0);
     }
 
     #[test]
