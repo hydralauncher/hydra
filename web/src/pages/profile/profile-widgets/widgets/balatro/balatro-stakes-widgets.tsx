@@ -41,7 +41,7 @@ const highestWon = (data: Record<string, unknown>, rows: StakeRow[]) => {
 const withColor = (color: string) => ({ "--sc": color }) as CSSProperties;
 
 const winsLosses = (text: BalatroText, wins: number, losses: number) =>
-  `${text.plural(wins, ["win", "wins"], ["vitória", "vitórias"])} · ${text.plural(losses, ["loss", "losses"], ["derrota", "derrotas"])}`;
+  `${text.t("widget_bal_ui_wins_count", { count: wins })} · ${text.t("widget_bal_ui_losses_count", { count: losses })}`;
 
 type StakesMode = "full" | "track" | "split";
 
@@ -98,7 +98,7 @@ function StakesPanel({
                     className="bal-pill"
                     style={{ background: "var(--bal-green)", fontSize: 15 }}
                   >
-                    {text.T("Won", "Vencida")} ✓
+                    {text.t("widget_bal_ui_won")} ✓
                   </span>
                 )}
               </div>
@@ -113,21 +113,13 @@ function StakesPanel({
                   className="bal-pill"
                   style={{ background: "var(--bal-green)" }}
                 >
-                  {text.plural(
-                    row.wins,
-                    ["win", "wins"],
-                    ["vitória", "vitórias"]
-                  )}
+                  {text.t("widget_bal_ui_wins_count", { count: row.wins })}
                 </span>
                 <span
                   className="bal-pill"
                   style={{ background: "var(--bal-red)" }}
                 >
-                  {text.plural(
-                    row.losses,
-                    ["loss", "losses"],
-                    ["derrota", "derrotas"]
-                  )}
+                  {text.t("widget_bal_ui_losses_count", { count: row.losses })}
                 </span>
               </div>
             </div>
@@ -197,7 +189,7 @@ function StakesPanel({
 
   const progress = (
     <div className="bal-prog">
-      <span>{text.T("Stakes beaten", "Apostas vencidas")}</span>
+      <span>{text.t("widget_bal_ui_stakes_beaten")}</span>
       <span className="bal-pb">
         {rows.map((row) => (
           <i
@@ -211,15 +203,14 @@ function StakesPanel({
   );
 
   const subtitle = high
-    ? text.T(
-        `Highest won: ${text.name(rows[high - 1].id)}`,
-        `Maior vencida: ${text.name(rows[high - 1].id)}`
-      )
-    : text.T("No stake won yet", "Nenhuma aposta vencida ainda");
+    ? text.t("widget_bal_ui_highest_won_stake", {
+        stake: text.name(rows[high - 1].id),
+      })
+    : text.t("widget_bal_ui_no_stake_won_yet");
 
   if (mode === "split") {
     return (
-      <Panel title={text.T("Stakes", "Apostas")}>
+      <Panel title={text.t("widget_bal_ui_stakes")}>
         <div
           className="bal-split"
           style={{ gridTemplateColumns: "1fr 1.25fr" }}
@@ -242,7 +233,7 @@ function StakesPanel({
   if (mode === "track") {
     return (
       <Panel
-        title={text.T("Stakes", "Apostas")}
+        title={text.t("widget_bal_ui_stakes")}
         subtitle={subtitle}
         className="bal-spread"
       >
@@ -259,18 +250,10 @@ function StakesPanel({
             {text.name(current.id)}
           </span>
           <span className="bal-pill" style={{ background: "var(--bal-green)" }}>
-            {text.plural(
-              current.wins,
-              ["win", "wins"],
-              ["vitória", "vitórias"]
-            )}
+            {text.t("widget_bal_ui_wins_count", { count: current.wins })}
           </span>
           <span className="bal-pill" style={{ background: "var(--bal-red)" }}>
-            {text.plural(
-              current.losses,
-              ["loss", "losses"],
-              ["derrota", "derrotas"]
-            )}
+            {text.t("widget_bal_ui_losses_count", { count: current.losses })}
           </span>
         </div>
         {track}
@@ -281,7 +264,7 @@ function StakesPanel({
 
   return (
     <Panel
-      title={text.T("Stakes", "Apostas")}
+      title={text.t("widget_bal_ui_stakes")}
       subtitle={subtitle}
       className="bal-spread"
     >
@@ -303,8 +286,10 @@ function renderStakesStrip({ data, art, text, size }: BalatroView) {
       color="var(--bal-grey)"
       subtitle={
         high
-          ? `${text.T("Highest win", "Maior vitória")}: ${text.name(rows[high - 1].id)}`
-          : text.T("No stake won yet", "Nenhuma aposta vencida ainda")
+          ? text.t("widget_bal_ui_highest_win_stake", {
+              stake: text.name(rows[high - 1].id),
+            })
+          : text.t("widget_bal_ui_no_stake_won_yet")
       }
     >
       <div className={cn("bal-srow", { "bal-srow--wide": wide })}>

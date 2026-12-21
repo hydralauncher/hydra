@@ -170,10 +170,11 @@ function careerSubtitle({ data, text }: BalatroView) {
   const wins = readNumber(data, "wins");
   const losses = readNumber(data, "losses");
   const rounds = readNumber(data, "rounds");
-  return text.T(
-    `${wins} wins · ${losses} losses · ${text.num(rounds)} rounds`,
-    `${wins} vitórias · ${losses} derrotas · ${text.num(rounds)} rodadas`
-  );
+  return text.t("widget_bal_ui_career_summary", {
+    wins,
+    losses,
+    rounds: text.num(rounds),
+  });
 }
 
 function BestHandValue({ view }: Readonly<{ view: BalatroView }>) {
@@ -212,7 +213,7 @@ function CareerList({ view }: Readonly<{ view: BalatroView }>) {
   const { data, text } = view;
   const rows: [string, number, string][] = [
     [
-      text.T("Cards Played", "Cartas Jogadas"),
+      text.t("widget_bal_ui_cards_played"),
       readNumber(data, "cardsPlayed"),
       "bal-bl",
     ],
@@ -254,7 +255,7 @@ function careerStats(view: BalatroView) {
     losses: (
       <Stat
         key="losses"
-        label={text.T("Losses", "Derrotas")}
+        label={text.t("widget_bal_ui_losses")}
         value={text.num(readNumber(data, "losses"))}
         tone="bal-rd"
       />
@@ -262,7 +263,7 @@ function careerStats(view: BalatroView) {
     rounds: (
       <Stat
         key="rounds"
-        label={text.T("Rounds", "Rodadas")}
+        label={text.t("widget_bal_ui_rounds")}
         value={text.num(readNumber(data, "rounds"))}
         tone="bal-o"
       />
@@ -270,7 +271,7 @@ function careerStats(view: BalatroView) {
     hands: (
       <Stat
         key="hands"
-        label={text.T("Hands played", "Mãos jogadas")}
+        label={text.t("widget_bal_ui_hands_played")}
         value={text.num(readNumber(data, "handsPlayed"))}
         tone="bal-bl"
       />
@@ -313,7 +314,7 @@ function careerDetails(view: BalatroView): DetailRow[] {
         : "–",
     ],
     [
-      text.T("Cards Played", "Cartas Jogadas"),
+      text.t("widget_bal_ui_cards_played"),
       text.num(readNumber(data, "cardsPlayed")),
       "bal-bl",
     ],
@@ -338,7 +339,7 @@ function careerDetails(view: BalatroView): DetailRow[] {
 
 function renderCareer(view: BalatroView) {
   const { text, size } = view;
-  const title = text.T("Career", "Carreira");
+  const title = text.t("widget_bal_ui_career");
   const stats = careerStats(view);
   if (size.h === 1) {
     return (
@@ -432,7 +433,7 @@ function ShopSign({
       className={cn("bal-sign", { "bal-tw": withTip })}
       tabIndex={withTip ? 0 : undefined}
       role="img"
-      aria-label={text.T("Shop", "Loja")}
+      aria-label={text.t("widget_bal_ui_shop")}
       style={
         sign
           ? ({
@@ -449,7 +450,7 @@ function ShopSign({
     >
       {withTip && (
         <DetailTip
-          title={text.T("Shop", "Loja")}
+          title={text.t("widget_bal_ui_shop")}
           rows={shopShelf(view).map(([, count, , full]) => [
             full,
             text.num(count),
@@ -463,17 +464,17 @@ function ShopSign({
 function shopMoney({ data, text }: BalatroView): [string, string, string][] {
   return [
     [
-      text.T("Earned", "Ganho"),
+      text.t("widget_bal_ui_earned"),
       `$${text.num(readNumber(data, "dollarsEarned"))}`,
       "bal-g",
     ],
     [
-      text.T("Spent", "Gasto"),
+      text.t("widget_bal_ui_spent"),
       `$${text.num(readNumber(data, "dollarsSpent"))}`,
       "bal-rd",
     ],
     [
-      text.T("Most money", "Maior quantia"),
+      text.t("widget_bal_ui_most_money"),
       `$${readNumber(data, "mostMoney")}`,
       "bal-g",
     ],
@@ -518,41 +519,38 @@ function shopShelf(
     [
       "c_fool",
       readNumber(data, "tarotsBought"),
-      text.T("Tarots", "Tarôs"),
-      text.T("Tarots bought", "Tarôs comprados"),
+      text.t("widget_bal_ui_tarots"),
+      text.t("widget_bal_ui_tarots_bought"),
       "var(--bal-tarot)",
     ],
     [
       "c_pluto",
       readNumber(data, "planetsBought"),
-      text.T("Planets", "Planetas"),
-      text.T("Planets bought", "Planetas comprados"),
+      text.t("widget_bal_ui_planets"),
+      text.t("widget_bal_ui_planets_bought"),
       "var(--bal-planet)",
     ],
     [
       "v_overstock_norm",
       readNumber(data, "vouchersBought"),
-      text.T("Vouchers", "Cupons"),
-      text.T("Vouchers bought", "Cupons comprados"),
+      text.t("widget_bal_ui_vouchers"),
+      text.t("widget_bal_ui_vouchers_bought"),
       "#fd682b",
     ],
     [
       "p_arcana_normal_1",
       packs,
-      text.T("Packs", "Pacotes"),
+      text.t("widget_bal_ui_packs"),
       hasPackTotal
-        ? text.T("Packs opened", "Pacotes abertos")
-        : text.T(
-            "Arcana and Celestial packs used",
-            "Pacotes Arcanos e Celestiais usados"
-          ),
+        ? text.t("widget_bal_ui_packs_opened")
+        : text.t("widget_bal_ui_packs_used_legacy"),
       "var(--bal-blue)",
     ],
     [
       "j_joker",
       readNumber(data, "jokersSold"),
-      text.T("Sold", "Vendidos"),
-      text.T("Jokers sold", "Curingas vendidos"),
+      text.t("widget_bal_ui_sold"),
+      text.t("widget_bal_ui_jokers_sold"),
       "var(--bal-orange)",
     ],
   ];
@@ -720,11 +718,8 @@ function renderConsumables(view: BalatroView) {
   const top = all.slice(0, limit);
   const rest = all.slice(limit);
   const total = readNumber(data, "totalUsed");
-  const title = text.T("Tarots & Planets", "Tarôs e Planetas");
-  const subtitle = text.T(
-    `${total} consumables used`,
-    `${total} consumíveis usados`
-  );
+  const title = text.t("widget_bal_ui_tarots_planets");
+  const subtitle = text.t("widget_bal_ui_consumables_used", { total });
   const strip = size.h === 1;
   const named = size.w >= 3 || size.h >= 3;
   let columns = 3;
@@ -732,7 +727,7 @@ function renderConsumables(view: BalatroView) {
   else if (size.w >= 3) columns = 6;
   const empty = (
     <div className="bal-ctr bal-lbl bal-fill bal-stat">
-      {text.T("None used yet", "Nenhum usado ainda")}
+      {text.t("widget_bal_ui_none_used_yet")}
     </div>
   );
   return (

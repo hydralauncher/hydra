@@ -53,10 +53,7 @@ function HandTip({
         <span className="bal-mlt">{mult}</span>
       </span>
       <span className="bal-pl">
-        {text.T(
-          `Played ${count} times · ${percent}%`,
-          `Jogada ${count} vezes · ${percent}%`
-        )}
+        {text.t("widget_bal_ui_hand_played_times", { count, percent })}
       </span>
     </span>
   );
@@ -134,10 +131,9 @@ function renderHands(view: BalatroView) {
   const rows = mini ? ranked.slice(0, HAND_PREVIEW_ROWS - 1) : all;
   const hidden = mini ? ranked.slice(HAND_PREVIEW_ROWS - 1) : [];
   const columns = size.w >= 2 && size.h === 2 ? 2 : 1;
-  const subtitle = text.T(
-    `${text.num(total)} hands played`,
-    `${text.num(total)} mãos jogadas`
-  );
+  const subtitle = text.t("widget_bal_ui_hands_played_count", {
+    total: text.num(total),
+  });
   const list = (
     <div
       className={cn("bal-hlist bal-fill", { "bal-hlist--cols": columns > 1 })}
