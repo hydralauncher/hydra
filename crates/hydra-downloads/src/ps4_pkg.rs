@@ -28,6 +28,7 @@ pub enum Outcome {
 pub trait Step: Send + Sync {
     /// `file` is a PKG and the game is a PS4 game.
     fn is_ps4_pkg_download(&self, game_id: &str, file: &Path) -> bool;
+    fn has_pkgs(&self, game_id: &str, path: &Path) -> bool;
     /// Extracts the PKGs in `<download_path>/<folder_name>`; `progress` takes
     /// (value, force).
     fn extract(

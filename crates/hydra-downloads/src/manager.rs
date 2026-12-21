@@ -26,6 +26,7 @@ pub use torrent::status::SEEDING as TORRENT_SEEDING;
 pub use torrent::{SeedStatus, TorrentBridge};
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -1354,18 +1355,21 @@ impl Manager {
             .get("automaticallyExtract")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let pkgs = !extract && self.has_ps4_pkgs(&download);
         let mut done = download;
         done.insert("status".into(), json!("complete"));
         done.insert("shouldSeed".into(), json!(false));
         done.insert("queued".into(), json!(false));
         done.insert("pinnedToHero".into(), json!(false));
-        done.insert("extracting".into(), json!(extract));
+        done.insert("extracting".into(), json!(extract || pkgs));
         layout::put(&self.db, &done);
         self.emit(Event::Updated);
         self.cancel_runtime(&id);
         self.record_installer_size(&done);
         if extract {
             self.extract(&id);
+        } else if pkgs {
+            self.install_ps4_pkgs(&id);
         } else {
             let this = self.clone();
             let id = id.clone();
@@ -1432,6 +1436,30 @@ impl Manager {
 
     /// Binds the executable of the download's game; the library reloads when
     /// it binds one.
+    pub(crate) fn has_ps4_pkgs(&self, download: &Download) -> bool {
+        let Some(step) = crate::ps4_pkg::step() else {
+            return false;
+        };
+        let (Some(base), Some(folder)) = (
+            download.get("downloadPath").and_then(Value::as_str),
+            download
+                .get("folderName")
+                .and_then(Value::as_str)
+                .filter(|f| !f.is_empty()),
+        ) else {
+            return false;
+        };
+        step.has_pkgs(&layout::id(download), &Path::new(base).join(folder))
+    }
+
+    pub(crate) fn install_ps4_pkgs(self: &Arc<Self>, id: &str) {
+        let (this, db, id) = (self.clone(), self.db.clone(), id.to_string());
+        std::thread::Builder::new()
+            .name("ps4-pkg-install".into())
+            .spawn(move || crate::extraction::Extraction::new(this, db, id).install_ps4_pkgs())
+            .expect("ps4 pkg install thread");
+    }
+
     pub(crate) fn bind_executable(&self, id: &str) {
         let (Some(api), Some((shop, object_id))) = (self.api(), id.split_once(':')) else {
             return;

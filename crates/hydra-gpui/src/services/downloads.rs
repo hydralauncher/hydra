@@ -408,7 +408,7 @@ fn on_event(event: Event, cx: &mut App) {
 
 /// The archive deletion modal: "Would you like to delete <first archive, 40
 /// characters>?"; Yes deletes every archive.
-fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
+pub fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
     let full = paths
         .first()
         .and_then(|p| p.rsplit(['/', '\\']).next())

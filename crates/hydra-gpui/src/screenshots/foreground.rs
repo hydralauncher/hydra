@@ -111,7 +111,21 @@ fn emulator_target(session: &hydra_emulators::session::Running, game: &Value) ->
     }
 }
 
-/// The emulator sessions, then the tracked games.
+fn port_target(port: &hydra_emulators::recompilation::RunningPort, game: &Value) -> GameTarget {
+    GameTarget {
+        game_key: port.base_key.clone(),
+        shop: text(game, "shop").unwrap_or_default(),
+        object_id: text(game, "objectId").unwrap_or_default(),
+        title: text(game, "title").unwrap_or_default(),
+        process_id: port.process_id,
+        executable_paths: hydra_emulators::recompilation::port_executables(&port.install),
+        wine_prefix_path: None,
+        is_emulator: false,
+    }
+}
+
+/// The emulator sessions, then the running PC versions, then the tracked
+/// games.
 pub fn candidates(service: &Service) -> Vec<Candidate> {
     let prefs = cfg!(target_os = "linux").then(|| service.preferences());
     let emulators = hydra_emulators::session::running();
@@ -122,18 +136,33 @@ pub fn candidates(service: &Service) -> Vec<Candidate> {
             game,
         })
     });
+    let mut seen_ports = std::collections::HashSet::new();
+    let ports: Vec<Candidate> = hydra_emulators::recompilation::running_ports()
+        .into_iter()
+        .filter(|port| !emulators.iter().any(|s| s.game_key == port.base_key))
+        .filter(|port| seen_ports.insert(port.base_key.clone()))
+        .filter_map(|port| {
+            let game = service.game(&port.base_key)?;
+            Some(Candidate {
+                target: port_target(&port, &game),
+                game,
+            })
+        })
+        .collect();
     let tracked = service
         .running_games()
         .into_iter()
         .filter(|key| !emulators.iter().any(|s| s.game_key == *key))
+        .filter(|key| !ports.iter().any(|p| p.target.game_key == *key))
         .filter_map(|key| {
             let game = service.game(&key)?;
             Some(Candidate {
                 target: tracked_target(&key, &game, prefs.as_ref()),
                 game,
             })
-        });
-    emulator_candidates.chain(tracked).collect()
+        })
+        .collect::<Vec<_>>();
+    emulator_candidates.chain(ports).chain(tracked).collect()
 }
 
 pub fn to_match_foreground(window: &ForegroundWindow) -> Foreground {
