@@ -15,6 +15,7 @@ import { setLayoutRules } from "./layout-rules";
 import {
   isOverviewFresh,
   loadOverview,
+  onOverviewPatched,
   peekOverview,
   type OverviewResponse,
 } from "./overview-api";
@@ -86,20 +87,44 @@ export function useProfileLayout(
   const isLoadedRef = useRef(false);
   isLoadedRef.current = isLoaded && !hasLoadFailed;
 
+  const apply = useCallback((overview: OverviewResponse) => {
+    const next = loadedFrom(overview);
+    if (!next) throw new Error("profile layout could not be parsed");
+    appliedRef.current = overview;
+    versionRef.current = overview.version;
+    savedRef.current = next.snapshot;
+    dispatch({ type: "reset", snapshot: next.snapshot });
+    setLoaded(next);
+    setIsLoaded(true);
+  }, []);
+
+  const isPristine = useCallback(
+    () =>
+      !inFlightRef.current &&
+      stateRef.current.widgets === savedRef.current.widgets &&
+      stateRef.current.highlightColor === savedRef.current.highlightColor,
+    []
+  );
+
+  useEffect(
+    () =>
+      onOverviewPatched((patchedId) => {
+        if (patchedId !== userId || !isPristine()) return;
+        const overview = peekOverview(userId);
+        if (!overview || overview === appliedRef.current) return;
+        if (overview.version <= versionRef.current) return;
+        try {
+          apply(overview);
+        } catch (error) {
+          logger.error(error);
+        }
+      }),
+    [userId, apply, isPristine]
+  );
+
   useEffect(() => {
     let cancelled = false;
     setHasLoadFailed(false);
-
-    const apply = (overview: OverviewResponse) => {
-      const next = loadedFrom(overview);
-      if (!next) throw new Error("profile layout could not be parsed");
-      appliedRef.current = overview;
-      versionRef.current = overview.version;
-      savedRef.current = next.snapshot;
-      dispatch({ type: "reset", snapshot: next.snapshot });
-      setLoaded(next);
-      setIsLoaded(true);
-    };
 
     const peeked = peekOverview(userId);
     if (peeked && peeked !== appliedRef.current) {
@@ -122,11 +147,7 @@ export function useProfileLayout(
     loadOverview(userId)
       .then((overview) => {
         if (cancelled || overview === appliedRef.current) return;
-        const isPristine =
-          !inFlightRef.current &&
-          stateRef.current.widgets === savedRef.current.widgets &&
-          stateRef.current.highlightColor === savedRef.current.highlightColor;
-        if (appliedRef.current && !isPristine) return;
+        if (appliedRef.current && !isPristine()) return;
         apply(overview);
       })
       .catch((error) => {
@@ -138,7 +159,7 @@ export function useProfileLayout(
     return () => {
       cancelled = true;
     };
-  }, [userId, attempt]);
+  }, [userId, attempt, apply, isPristine]);
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
