@@ -1974,7 +1974,16 @@ fn install_one(
     });
     let _ = fs::remove_dir_all(&work);
     let keys = result?;
-    if let Some(old) = store.get(&item.key) {
+    let previous = store.insert(
+        item.key.clone(),
+        Installed {
+            version: item.version.clone(),
+            name: item.name.clone(),
+            keys: keys.clone(),
+        },
+    );
+    save_installed(slug, install, &store)?;
+    if let Some(old) = &previous {
         for key in old.keys.iter().filter(|k| !keys.contains(k)) {
             remove_path(&dir.join(key))?;
             remove_path(&dir.join(format!("{key}{DISABLED}")))?;
@@ -1996,15 +2005,7 @@ fn install_one(
         };
         apply_locked(slug, install, &changes)?;
     }
-    store.insert(
-        item.key.clone(),
-        Installed {
-            version: item.version.clone(),
-            name: item.name.clone(),
-            keys,
-        },
-    );
-    save_installed(slug, install, &store)
+    Ok(())
 }
 
 pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
