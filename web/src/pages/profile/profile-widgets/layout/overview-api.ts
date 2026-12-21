@@ -1,6 +1,9 @@
 import i18n from "i18next";
 import { bridge, getCurrentUser } from "@renderer/platform";
-import { HydraApiError } from "@renderer/platform/hydra-api";
+import {
+  HydraApiError,
+  onHydraApiMutation,
+} from "@renderer/platform/hydra-api";
 import type { UserGame } from "@types";
 import { PROFILE_CHANGED_EVENT } from "../widgets/use-profile-generation";
 import { isLayoutRules, type LayoutRules } from "./layout-rules";
@@ -165,6 +168,13 @@ export function invalidateOverview(userId?: string) {
 if (typeof window !== "undefined") {
   window.addEventListener(PROFILE_CHANGED_EVENT, () => invalidateOverview());
 }
+
+const KEEPS_OVERVIEW = [/^\/?profile\/layout(?:[?#]|$)/, /^\/?auth\//];
+
+onHydraApiMutation((url) => {
+  if (KEEPS_OVERVIEW.some((pattern) => pattern.test(url))) return;
+  invalidateOverview();
+});
 
 type OverviewPatchListener = (userId: string) => void;
 

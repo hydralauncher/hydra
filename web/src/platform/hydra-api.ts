@@ -56,6 +56,28 @@ export const http = axios.create({
   withCredentials: true,
 });
 
+type MutationListener = (url: string) => void;
+
+const mutationListeners = new Set<MutationListener>();
+
+export const onHydraApiMutation = (listener: MutationListener) => {
+  mutationListeners.add(listener);
+  return () => {
+    mutationListeners.delete(listener);
+  };
+};
+
+const READ_METHODS = new Set(["get", "head", "options"]);
+
+http.interceptors.response.use((response) => {
+  const method = response.config.method?.toLowerCase() ?? "get";
+  if (!READ_METHODS.has(method)) {
+    const url = response.config.url ?? "";
+    mutationListeners.forEach((listener) => listener(url));
+  }
+  return response;
+});
+
 const toError = (error: unknown): Error => {
   if (error instanceof HydraApiError) return error;
   if (error instanceof AxiosError) {
