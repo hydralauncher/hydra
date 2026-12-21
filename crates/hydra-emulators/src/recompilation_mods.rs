@@ -514,6 +514,11 @@ fn remove_path(path: &Path) -> Result<(), String> {
     }
 }
 
+pub fn locked<T>(run: impl FnOnce() -> T) -> T {
+    let _guard = lock_mods();
+    run()
+}
+
 pub fn apply(slug: &str, install: &Path, changes: &Changes) -> Result<(), String> {
     let _guard = lock_mods();
     apply_locked(slug, install, changes)
@@ -1074,15 +1079,18 @@ pub fn markdown_text(markdown: &str) -> String {
             };
             line.replace_range(start..start + close + 1, "");
         }
-        while let Some(start) = line.find('[') {
-            let Some(mid) = line[start..].find("](") else {
+        let mut from = 0;
+        while let Some(found) = line[from..].find("](") {
+            let mid = from + found;
+            let Some(start) = line[..mid].rfind('[') else {
                 break;
             };
-            let Some(close) = line[start + mid..].find(')') else {
+            let Some(close) = line[mid..].find(')') else {
                 break;
             };
-            let label = line[start + 1..start + mid].to_string();
-            line.replace_range(start..start + mid + close + 1, &label);
+            let label = line[start + 1..mid].to_string();
+            line.replace_range(start..mid + close + 1, &label);
+            from = start + label.len();
         }
         let line = line.replace("**", "").replace("__", "").replace('`', "");
         let line = if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
@@ -1181,7 +1189,12 @@ fn safe_name(name: &str) -> String {
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    if from.is_dir() {
+    let kind = fs::symlink_metadata(from)
+        .map_err(|e| e.to_string())?
+        .file_type();
+    if kind.is_symlink() {
+        Ok(())
+    } else if kind.is_dir() {
         fs::create_dir_all(to).map_err(|e| e.to_string())?;
         for entry in fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
             copy_tree(&entry.path(), &to.join(entry.file_name()))?;
@@ -1197,8 +1210,14 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         return;
     };
     for entry in read.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if kind.is_dir() {
             out.push(path.clone());
             walk(&path, out);
         } else {
@@ -1213,6 +1232,13 @@ fn claim(name: &str, taken: &BTreeSet<String>) -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+fn owned_keys(store: &BTreeMap<String, Installed>, key: &str) -> BTreeSet<String> {
+    store
+        .get(key)
+        .map(|v| v.keys.iter().cloned().collect())
+        .unwrap_or_default()
 }
 
 fn taken_keys(store: &BTreeMap<String, Installed>, key: &str) -> BTreeSet<String> {
@@ -1339,9 +1365,20 @@ fn apply_placements(
     dir: &Path,
     work: &Path,
     taken: &BTreeSet<String>,
+    owned: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
+    let mut seen = BTreeSet::new();
     for item in items {
+        if !seen.insert(item.name.as_str()) {
+            return Err(format!("the download has more than one {}", item.name));
+        }
         claim(&item.name, taken)?;
+        if dir.join(&item.name).exists() && !owned.contains(&item.name) {
+            return Err(format!(
+                "{} already exists and was not installed by Hydra",
+                item.name
+            ));
+        }
     }
     let backups = work.join("backup");
     let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -1377,10 +1414,11 @@ fn place(
     dir: &Path,
     fallback: &str,
     taken: &BTreeSet<String>,
+    owned: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let items = plan(spec, file, work, fallback)?;
-    apply_placements(&items, dir, work, taken)
+    apply_placements(&items, dir, work, taken, owned)
 }
 
 fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Result<(), String> {
@@ -1516,6 +1554,13 @@ fn at_least(have: &str, need: &str) -> bool {
     have >= need
 }
 
+fn files_present(entry: &Installed, dir: &Path) -> bool {
+    entry
+        .keys
+        .iter()
+        .any(|k| dir.join(k).exists() || dir.join(format!("{k}{DISABLED}")).exists())
+}
+
 fn range_minimum(dependency: &str) -> Option<&str> {
     let (_, range) = dependency.split_once('@')?;
     let range = range.trim();
@@ -1580,6 +1625,18 @@ fn with_download(api: &HydraApi, port: &Ref, item: &CatalogMod) -> Result<Catalo
         sha256: found.sha256.or_else(|| item.sha256.clone()),
         ..item.clone()
     })
+}
+
+fn check_size(file: &Path, item: &CatalogMod) -> Result<(), String> {
+    let Some(expected) = item.size.filter(|_| item.source == "crash") else {
+        return Ok(());
+    };
+    let actual = fs::metadata(file).map_err(|e| e.to_string())?.len();
+    if actual == expected {
+        Ok(())
+    } else {
+        Err("size mismatch".into())
+    }
 }
 
 fn check_sha256(file: &Path, expected: Option<&str>) -> Result<(), String> {
@@ -1710,7 +1767,11 @@ pub fn install(
         }
     };
     let needs = |dep: &CatalogMod, dependency: &str| {
-        !dependency_met(dep, range_minimum(dependency), &installed(install))
+        let store = installed(install);
+        let present = store
+            .get(&dep.key)
+            .is_some_and(|entry| files_present(entry, &dir));
+        !(present && dependency_met(dep, range_minimum(dependency), &store))
     };
     let expand = |mut dep: CatalogMod| {
         if dep.source == "thunderstore" && dep.dependencies.is_empty() {
@@ -1747,7 +1808,8 @@ fn install_one(
     let name = safe_name(&file_name.unwrap_or_else(|| format!("{}.zip", item.name)));
     let file = work.join(&name);
     let downloaded = download(client, &url, &file, progress)
-        .and_then(|_| check_sha256(&file, item.sha256.as_deref()));
+        .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
+        .and_then(|_| check_size(&file, item));
     let _guard = lock_mods();
     let mut store = installed(install);
     let disabled: Vec<String> = store
@@ -1770,6 +1832,7 @@ fn install_one(
             dir,
             item.folder.as_deref().unwrap_or(&item.name),
             &taken_keys(&store, &item.key),
+            &owned_keys(&store, &item.key),
         )
     });
     let _ = fs::remove_dir_all(&work);
@@ -1957,11 +2020,64 @@ mod tests {
                 tree: false,
             },
         ];
-        let result = apply_placements(&items, &dir, &root, &BTreeSet::new());
+        let owned: BTreeSet<String> = ["one.dll".to_string()].into();
+        let result = apply_placements(&items, &dir, &root, &BTreeSet::new(), &owned);
         assert!(result.is_err());
         assert_eq!(fs::read(dir.join("one.dll")).unwrap(), b"old");
         assert!(!dir.join("two.dll").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn archive_links_are_not_followed() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let out = root.join("out");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("a.txt"), b"a").unwrap();
+        std::os::unix::fs::symlink(&out, out.join("loop")).unwrap();
+        let mut all = Vec::new();
+        walk(&out, &mut all);
+        assert_eq!(all, vec![out.join("a.txt")]);
+        let to = root.join("copy");
+        copy_tree(&out, &to).unwrap();
+        assert!(to.join("a.txt").is_file());
+        assert!(!to.join("loop").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn duplicate_destinations_are_rejected() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("mods");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(root.join("a.o2r"), b"a").unwrap();
+        let item = |source: &str| Placement {
+            source: root.join(source),
+            name: "mod.o2r".into(),
+            tree: false,
+        };
+        let items = vec![item("a.o2r"), item("a.o2r")];
+        assert!(apply_placements(&items, &dir, &root, &BTreeSet::new(), &BTreeSet::new()).is_err());
+        assert!(!dir.join("mod.o2r").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn deleted_dependency_files_are_not_present() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let entry = entry(&["lib.dll"]);
+        assert!(!files_present(&entry, &root));
+        fs::write(root.join("lib.dll"), b"x").unwrap();
+        assert!(files_present(&entry, &root));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn markdown_links_keep_unrelated_brackets() {
+        assert_eq!(markdown_text("see [note] and [x](y)"), "see [note] and x");
+        assert_eq!(markdown_text("[a](b) and [c](d)"), "a and c");
     }
 
     #[test]
@@ -2011,9 +2127,32 @@ mod tests {
         let file = root.join("same.dll");
         fs::write(&file, b"new").unwrap();
         let taken: BTreeSet<String> = ["same.dll".to_string()].into();
-        assert!(place(&spec, &file, &root, &dir, "same", &taken).is_err());
+        assert!(place(&spec, &file, &root, &dir, "same", &taken, &BTreeSet::new()).is_err());
         assert!(!dir.join("same.dll").exists());
-        let kept = place(&spec, &file, &root, &dir, "same", &BTreeSet::new()).unwrap();
+        let kept = place(
+            &spec,
+            &file,
+            &root,
+            &dir,
+            "same",
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert!(
+            place(
+                &spec,
+                &file,
+                &root,
+                &dir,
+                "same",
+                &BTreeSet::new(),
+                &BTreeSet::new()
+            )
+            .is_err()
+        );
+        let owned: BTreeSet<String> = ["same.dll".to_string()].into();
+        assert!(place(&spec, &file, &root, &dir, "same", &BTreeSet::new(), &owned).is_ok());
         assert_eq!(kept, vec!["same.dll".to_string()]);
         let _ = fs::remove_dir_all(&root);
     }

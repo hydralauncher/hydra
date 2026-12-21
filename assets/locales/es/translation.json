@@ -3314,6 +3314,7 @@
     "uninstall": "Desinstalar",
     "installing": "Instalando…",
     "installing_percent": "Instalando {{percent}}%",
+    "uninstalling": "Desinstalando…",
     "installed_toast": "{{name}} instalado",
     "install_failed": "No se pudo instalar {{name}}",
     "uninstalled_toast": "{{name}} desinstalado",

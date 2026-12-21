@@ -182,6 +182,7 @@ pub(super) struct ModsTab {
     fetching: HashSet<String>,
     opening: Option<String>,
     pub(super) progress: HashMap<String, Arc<AtomicU32>>,
+    uninstalling: HashSet<String>,
     pub(super) modal: Option<ModModal>,
 }
 
@@ -330,8 +331,12 @@ impl RecompilationPage {
 
     pub(super) fn reset_mods(&mut self) {
         let progress = std::mem::take(&mut self.mods.progress);
+        let uninstalling = std::mem::take(&mut self.mods.uninstalling);
+        let generation = self.mods.generation + 1;
         self.mods = ModsTab {
             progress,
+            uninstalling,
+            generation,
             ..Default::default()
         };
     }
@@ -346,7 +351,9 @@ impl RecompilationPage {
             }
             return;
         }
+        let generation = self.mods.generation + 1;
         self.mods = ModsTab {
+            generation,
             slug: slug.clone(),
             install,
             port: self.current.clone().filter(|r| r.slug == slug),
@@ -743,6 +750,9 @@ impl RecompilationPage {
     }
 
     pub(super) fn install_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.running {
+            return;
+        }
         let Some(install) = self.mods.install.clone() else {
             return;
         };
@@ -815,6 +825,9 @@ impl RecompilationPage {
     }
 
     fn uninstall_mod(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.running {
+            return;
+        }
         let Some(install) = self.mods.install.clone() else {
             return;
         };
@@ -824,6 +837,7 @@ impl RecompilationPage {
         let worker_key = key.clone();
         let job = Arc::new(AtomicU32::new(UNKNOWN));
         self.mods.progress.insert(key.clone(), job.clone());
+        self.mods.uninstalling.insert(key.clone());
         ui_thread::spawn(
             "recompilation-mod-uninstall",
             move || mods::uninstall(&slug, &install, &worker_key),
@@ -843,6 +857,7 @@ impl RecompilationPage {
                         .is_some_and(|current| Arc::ptr_eq(current, &job))
                     {
                         page.mods.progress.remove(&key);
+                        page.mods.uninstalling.remove(&key);
                     }
                     page.refresh_installed_mods(cx);
                     cx.notify();
@@ -863,7 +878,9 @@ impl RecompilationPage {
         let busy = self.mods.progress.get(&key).cloned();
         if let Some(progress) = busy {
             let value = progress.load(Ordering::Relaxed);
-            let label = if value == UNKNOWN {
+            let label = if self.mods.uninstalling.contains(&key) {
+                mt("uninstalling")
+            } else if value == UNKNOWN {
                 mt("installing")
             } else {
                 mtw(
@@ -905,7 +922,7 @@ impl RecompilationPage {
                 )
                 .into_any_element();
         }
-        let can = self.mods.install.is_some();
+        let can = self.mods.install.is_some() && !self.running;
         let state = mod_state(item, &self.mods.installed);
         let primary = |theme: ButtonTheme, label: SharedString, suffix: &str| {
             button(SharedString::from(format!("{id}-{suffix}")), theme)
@@ -1106,6 +1123,7 @@ impl RecompilationPage {
         }
         let loading = self.mods.loading;
         let failed = self.mods.failed;
+        let updates_failed = self.mods.status == "updates" && self.mods.owned_failed;
         let shown = self.mods.list.clone();
         let total = self.mods.total;
         let more = total > shown.len() && !loading && !failed;
@@ -1164,7 +1182,9 @@ impl RecompilationPage {
                         .child(mt("install_game_first")),
                 )
             })
-            .when(self.mods.loaded && !failed, |d| d.child(summary))
+            .when(self.mods.loaded && (!failed || updates_failed), |d| {
+                d.child(summary)
+            })
             .children(status.map(|text| {
                 div()
                     .py(px(48.))

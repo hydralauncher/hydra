@@ -4465,6 +4465,7 @@
     "uninstall": "Uninstall",
     "installing": "Installing…",
     "installing_percent": "Installing {{percent}}%",
+    "uninstalling": "Uninstalling…",
     "installed_toast": "{{name}} installed",
     "install_failed": "Couldn't install {{name}}",
     "uninstalled_toast": "{{name}} uninstalled",
