@@ -1730,23 +1730,40 @@ type Lookup<'a> = &'a dyn Fn(&str) -> Result<Option<CatalogMod>, String>;
 type Needs<'a> = &'a dyn Fn(&CatalogMod) -> bool;
 type Expand<'a> = &'a dyn Fn(CatalogMod) -> Result<CatalogMod, String>;
 
+fn newer(candidate: &CatalogMod, current: &CatalogMod) -> bool {
+    match (candidate.version.as_deref(), current.version.as_deref()) {
+        (Some(a), Some(b)) => !at_least(b, a),
+        _ => false,
+    }
+}
+
 fn resolve_dependencies(
     item: &CatalogMod,
     lookup: Lookup,
     needs: Needs,
     expand: Expand,
-    visited: &mut BTreeSet<String>,
+    visiting: &mut BTreeSet<String>,
     out: &mut Vec<CatalogMod>,
 ) -> Result<(), String> {
     for dependency in &item.dependencies {
         let Some(dep) = lookup(dependency)? else {
             continue;
         };
-        if !needs(&dep) || !visited.insert(dep.key.clone()) {
+        if !needs(&dep) || visiting.contains(&dep.key) {
             continue;
         }
+        match out.iter().position(|m| m.key == dep.key) {
+            Some(i) if newer(&dep, &out[i]) => {
+                out.remove(i);
+            }
+            Some(_) => continue,
+            None => {}
+        }
         let dep = expand(dep)?;
-        resolve_dependencies(&dep, lookup, needs, expand, visited, out)?;
+        visiting.insert(dep.key.clone());
+        let resolved = resolve_dependencies(&dep, lookup, needs, expand, visiting, out);
+        visiting.remove(&dep.key);
+        resolved?;
         out.push(dep);
     }
     Ok(())
@@ -1783,9 +1800,9 @@ pub fn install(
         }
         Ok(dep)
     };
-    let mut visited = BTreeSet::from([item.key.clone()]);
+    let mut visiting = BTreeSet::from([item.key.clone()]);
     let mut pending = Vec::new();
-    resolve_dependencies(item, &lookup, &needs, &expand, &mut visited, &mut pending)?;
+    resolve_dependencies(item, &lookup, &needs, &expand, &mut visiting, &mut pending)?;
     for dep in &pending {
         install_one(client, slug, spec, install, &dir, dep, &|_, _| {})?;
     }
@@ -1954,9 +1971,9 @@ mod tests {
         let needs = |_: &CatalogMod| true;
         let expand = |d: CatalogMod| Ok(d);
         let root = make("Z-Mod-1.0.0", &["A-Lib-1.0.0"]);
-        let mut visited = BTreeSet::from([root.key.clone()]);
+        let mut visiting = BTreeSet::from([root.key.clone()]);
         let mut out = Vec::new();
-        resolve_dependencies(&root, &lookup, &needs, &expand, &mut visited, &mut out).unwrap();
+        resolve_dependencies(&root, &lookup, &needs, &expand, &mut visiting, &mut out).unwrap();
         let keys: Vec<&str> = out.iter().map(|m| m.key.as_str()).collect();
         assert_eq!(
             keys,
@@ -1966,6 +1983,44 @@ mod tests {
                 "thunderstore:A-Lib"
             ]
         );
+    }
+
+    #[test]
+    fn shared_dependency_keeps_the_highest_required_version() {
+        let make = |full: &str, deps: &[&str]| {
+            let mut dep = thunderstore_dependency(full).unwrap();
+            dep.dependencies = deps.iter().map(|d| d.to_string()).collect();
+            dep
+        };
+        let known: BTreeMap<String, CatalogMod> = [
+            make("A-Lib-1.0.0", &["C-Base-1.0.0"]),
+            make("B-Core-1.0.0", &["C-Base-2.0.0"]),
+            make("C-Base-1.0.0", &[]),
+            make("C-Base-2.0.0", &[]),
+        ]
+        .into_iter()
+        .map(|m| {
+            let id = format!(
+                "{}-{}",
+                m.key.trim_start_matches("thunderstore:"),
+                m.version.clone().unwrap()
+            );
+            (id, m)
+        })
+        .collect();
+        let lookup = |d: &str| Ok(known.get(d).cloned());
+        let needs = |_: &CatalogMod| true;
+        let expand = |d: CatalogMod| Ok(d);
+        let root = make("Z-Mod-1.0.0", &["A-Lib-1.0.0", "B-Core-1.0.0"]);
+        let mut visiting = BTreeSet::from([root.key.clone()]);
+        let mut out = Vec::new();
+        resolve_dependencies(&root, &lookup, &needs, &expand, &mut visiting, &mut out).unwrap();
+        let bases: Vec<&CatalogMod> = out
+            .iter()
+            .filter(|m| m.key == "thunderstore:C-Base")
+            .collect();
+        assert_eq!(bases.len(), 1);
+        assert_eq!(bases[0].version.as_deref(), Some("2.0.0"));
     }
 
     #[test]
