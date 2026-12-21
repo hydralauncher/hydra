@@ -10,17 +10,32 @@ import { BalatroWidget, Panel, type BalatroView } from "./balatro-widget";
 function JokerTip({
   joker,
   text,
-}: Readonly<{ joker: BalatroJoker; text: BalatroText }>) {
+  used,
+}: Readonly<{ joker: BalatroJoker; text: BalatroText; used?: number }>) {
   return (
-    <span className="bal-tp">
+    <span className="bal-tp bal-ktp">
       <b>{text.name(joker.id)}</b>
-      <i>
-        {text.T(
-          `${joker.rounds} rounds · ${joker.wins}W ${joker.losses}L`,
-          `${joker.rounds} rodadas · ${joker.wins}V ${joker.losses}D`
-        )}
-      </i>
-      <RarityPill text={text} rarity={joker.rarity} />
+      <span className="bal-ctr">
+        <RarityPill text={text} rarity={joker.rarity} />
+      </span>
+      <span className="bal-tkv">
+        <span>{text.T("Rounds completed", "Rodadas concluídas")}</span>
+        <em>{joker.rounds}</em>
+      </span>
+      <span className="bal-tkv">
+        <span>{text.T("Wins", "Vitórias")}</span>
+        <em className="bal-gr">{joker.wins}</em>
+      </span>
+      <span className="bal-tkv">
+        <span>{text.T("Losses", "Derrotas")}</span>
+        <em className="bal-rd">{joker.losses}</em>
+      </span>
+      {used !== undefined && (
+        <span className="bal-tkv">
+          <span>{text.T("Jokers used", "Curingas usados")}</span>
+          <em>{used}</em>
+        </span>
+      )}
     </span>
   );
 }
@@ -98,7 +113,7 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
         <div className="bal-hero bal-fill" style={{ gap: 10 }}>
           <div className="bal-tw bal-jk-tiny" tabIndex={0}>
             <JokerCard joker={top} art={art} small />
-            <JokerTip joker={top} text={text} />
+            <JokerTip joker={top} text={text} used={used} />
           </div>
           <div className="bal-stack" style={{ gap: 6 }}>
             <div style={{ fontSize: 17, lineHeight: 1.05 }}>
@@ -123,7 +138,7 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
         <div className="bal-ctr bal-fill bal-stack bal-jk-solo">
           <div className="bal-tw" tabIndex={0}>
             <JokerCard joker={top} art={art} small={mini} />
-            <JokerTip joker={top} text={text} />
+            <JokerTip joker={top} text={text} used={mini ? used : undefined} />
           </div>
           <div
             style={mini ? { fontSize: 18, lineHeight: 1.05 } : JOKER_NAME_STYLE}

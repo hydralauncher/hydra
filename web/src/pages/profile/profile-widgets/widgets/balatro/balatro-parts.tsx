@@ -49,30 +49,69 @@ export const formatScore = (
   naneinf: boolean
 ) => (naneinf ? "naneinf" : text.num(value));
 
+export type DetailRow = readonly [
+  label: string,
+  value: ReactNode,
+  tone?: string,
+];
+
+export function DetailTip({
+  title,
+  rows,
+}: Readonly<{ title: string; rows: readonly DetailRow[] }>) {
+  return (
+    <span className="bal-tp bal-ktp">
+      <b>{title}</b>
+      {rows.map(([label, value, tone]) => (
+        <span key={label} className="bal-tkv">
+          <span>{label}</span>
+          <em className={tone}>{value}</em>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function MoreChip({
+  label,
+  tip,
+}: Readonly<{ label: ReactNode; tip: ReactNode }>) {
+  return (
+    <span className="bal-more bal-tw" tabIndex={0}>
+      {label}
+      {tip}
+    </span>
+  );
+}
+
 export function Stat({
   label,
   value,
   tone,
   hero,
   className,
+  tip,
 }: Readonly<{
   label: string;
   value: ReactNode;
   tone?: string;
   hero?: boolean;
   className?: string;
+  tip?: ReactNode;
 }>) {
   return (
     <div
       className={cn(
         hero ? "bal-box" : "bal-box2",
         "bal-stat",
-        { "bal-stat--hero": hero },
+        { "bal-stat--hero": hero, "bal-tw": tip },
         className
       )}
+      tabIndex={tip ? 0 : undefined}
     >
       <div className="bal-lbl">{label}</div>
       <div className={cn("bal-big", tone)}>{value}</div>
+      {tip}
     </div>
   );
 }
