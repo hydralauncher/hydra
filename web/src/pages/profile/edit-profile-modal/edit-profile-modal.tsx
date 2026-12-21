@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -57,8 +57,11 @@ export function EditProfileModal(
     defaultValues: { displayName: "", bio: "" },
   });
 
+  const wasVisibleRef = useRef(false);
   useEffect(() => {
-    if (!props.visible) return;
+    const opened = props.visible && !wasVisibleRef.current;
+    wasVisibleRef.current = props.visible;
+    if (!opened) return;
     reset({
       displayName: userDetails?.displayName ?? "",
       bio: flattenBio(userProfile?.bio ?? ""),
