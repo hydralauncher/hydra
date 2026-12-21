@@ -305,7 +305,7 @@ fn nav_arrow(id: &'static str, name: &'static str, enabled: bool) -> gpui::State
 /// The feedback button left of Big Picture: an icon in the Big Picture
 /// button's look (0.6 opacity, full with white .1 under the pointer).
 fn feedback_button(route: String) -> impl IntoElement {
-    let el = div()
+    div()
         .id("title-bar-feedback")
         .occlude()
         .map(crate::components::focus::keyboard_button)
@@ -330,8 +330,13 @@ fn feedback_button(route: String) -> impl IntoElement {
                 .text_color(hex(theme::MUTED)),
         )
         .on_click(move |_, window, cx| {
+            let skipped = crate::services::rendering::skipped_legacy_gpu();
             let gpu = window.gpu_specs().map(|gpu| {
-                if gpu.driver_name.is_empty() {
+                // on the CPU because the GPU is on AMD's legacy driver: the
+                // report names the GPU, not WARP
+                if let Some(skipped) = skipped {
+                    format!("{skipped} (software rendering, AMD legacy driver)")
+                } else if gpu.driver_name.is_empty() {
                     gpu.device_name
                 } else {
                     format!(
@@ -343,8 +348,7 @@ fn feedback_button(route: String) -> impl IntoElement {
                 }
             });
             crate::components::feedback_modal::open(route.clone(), gpu, cx);
-        });
-    crate::components::title_tip::title(el, crate::app::tr("feedback.button"))
+        })
 }
 
 /// The caption buttons: 10px line glyphs in #DADBE1, hover 10% of it

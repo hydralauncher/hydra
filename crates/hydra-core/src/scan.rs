@@ -824,6 +824,31 @@ pub fn run(
     }
     directories.extend(additional.iter().cloned());
 
+    let steam_linked: Vec<FoundGame> = crate::steam_link::link_installed(
+        db,
+        api,
+        &crate::steam_link::SteamPaths::detect(),
+        &|_, _| {},
+        &|| cancel.load(Ordering::Relaxed),
+    )
+    .linked
+    .into_iter()
+    .filter_map(|object_id| {
+        let game: Obj = db.get_in(keys::GAMES, &keys::game(SHOP, &object_id))?;
+        let executable_path = str_of(&game, "executablePath")?;
+        log::info!(
+            "[ScanInstalledGames] Linked Steam's executable for {object_id}: {executable_path}"
+        );
+        Some(FoundGame {
+            title: str_of(&game, "title").unwrap_or_default(),
+            executable_path,
+            icon_url: str_of(&game, "iconUrl"),
+            shop: SHOP.to_string(),
+            object_id,
+        })
+    })
+    .collect();
+
     // The library: stored, not deleted, not custom; missing executables cleared.
     let mut games: Vec<(String, Obj)> = db
         .entries::<Obj>(keys::GAMES)
@@ -854,7 +879,11 @@ pub fn run(
             executables::for_game(&shop, &object_id).unwrap_or_default()
         })
         .collect();
-    if !has_all_names && steam.executables.is_empty() && library_names.iter().all(Vec::is_empty) {
+    if !has_all_names
+        && steam_linked.is_empty()
+        && steam.executables.is_empty()
+        && library_names.iter().all(Vec::is_empty)
+    {
         return Err(ScanError::CatalogueUnavailable);
     }
     let names: HashSet<String> = catalogue
@@ -884,7 +913,8 @@ pub fn run(
         .filter_map(|(_, g)| str_of(g, "executablePath"))
         .map(|p| normalize(&p))
         .collect();
-    let mut linked = Vec::new();
+    let steam_linked_count = steam_linked.len();
+    let mut linked = steam_linked;
     for ((key, game), known) in to_scan.iter().zip(&library_names) {
         if cancel.load(Ordering::Relaxed) {
             break;
@@ -971,7 +1001,7 @@ pub fn run(
     log::info!(
         "[ScanInstalledGames] Linked {} of {} games in the library, added {} new ones, {} need a choice",
         linked.len(),
-        to_scan.len(),
+        to_scan.len() + steam_linked_count,
         added.len(),
         ambiguous.len()
     );
@@ -979,7 +1009,7 @@ pub fn run(
         linked,
         added,
         ambiguous,
-        total: to_scan.len(),
+        total: to_scan.len() + steam_linked_count,
     })
 }
 

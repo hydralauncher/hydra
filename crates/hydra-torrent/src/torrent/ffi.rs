@@ -17,19 +17,32 @@ pub struct Status {
     pub seeds: i32,
     pub state: i32,
     pub metadata: i32,
+    /// Known addresses it can still try to connect to
+    pub candidates: i32,
 }
 #[link(name = "hydra_torrent_bridge")]
 extern "C" {
     fn ht_error() -> *mut c_char;
     fn ht_string_free(p: *mut c_char);
-    fn ht_session_new(port: u16, out: *mut Raw) -> i32;
+    fn ht_data_free(p: *mut c_char);
+    fn ht_session_new(
+        settings: *const c_char,
+        state: *const c_char,
+        state_size: i64,
+        out: *mut Raw,
+    ) -> i32;
+    fn ht_session_state(p: Raw, data: *mut *mut c_char, size: *mut i64) -> i32;
     fn ht_session_free(p: Raw);
-    fn ht_settings(p: Raw, limit: i32, listen: *const c_char, outgoing: *const c_char) -> i32;
+    fn ht_settings(p: Raw, settings: *const c_char) -> i32;
+    fn ht_dht_running(p: Raw, running: *mut i32) -> i32;
     fn ht_prepare(
         magnet: *const c_char,
         path: *const c_char,
         seed: i32,
         selective: i32,
+        resume: *const c_char,
+        resume_size: i64,
+        resume_pieces: i32,
         out: *mut Raw,
     ) -> i32;
     fn ht_params_free(p: Raw);
@@ -44,7 +57,9 @@ extern "C" {
     fn ht_resume(h: Raw) -> i32;
     fn ht_download_mode(h: Raw, selective: i32) -> i32;
     fn ht_add_tracker(h: Raw, url: *const c_char) -> i32;
+    fn ht_dht_announce(h: Raw) -> i32;
     fn ht_get_status(h: Raw, out: *mut Status) -> i32;
+    fn ht_resume_data(h: Raw, data: *mut *mut c_char, size: *mut i64) -> i32;
     fn ht_info(h: Raw, name: *mut *mut c_char, size: *mut i64, count: *mut i32) -> i32;
     fn ht_file(h: Raw, index: i32, path: *mut *mut c_char, size: *mut i64) -> i32;
     fn ht_priorities(h: Raw, p: *const u8, count: i32) -> i32;
@@ -61,6 +76,16 @@ unsafe fn take_string(p: *mut c_char) -> String {
     ht_string_free(p);
     result
 }
+unsafe fn take_bytes(p: *mut c_char, size: i64) -> Vec<u8> {
+    let result = std::slice::from_raw_parts(p as *const u8, size as usize).to_vec();
+    ht_data_free(p);
+    result
+}
+fn bytes(data: Option<&[u8]>) -> (*const c_char, i64) {
+    data.map_or((ptr::null(), 0), |d| {
+        (d.as_ptr() as *const c_char, d.len() as i64)
+    })
+}
 fn check(code: i32) -> Result<()> {
     if code == 0 {
         return Ok(());
@@ -73,6 +98,13 @@ fn check(code: i32) -> Result<()> {
             Err("internal_error".into())
         }
     }
+}
+/// What an earlier run of a torrent knew ([`Handle::resume_data`]).
+pub struct Resume {
+    pub data: Vec<u8>,
+    /// Whether its downloaded pieces can be trusted; without, the files are
+    /// checked again.
+    pub pieces: bool,
 }
 pub struct Session(Raw);
 pub struct Params(Raw);
@@ -93,19 +125,32 @@ impl Drop for Handle {
     }
 }
 impl Session {
-    pub fn new(port: u16) -> Result<Self> {
+    /// `settings` are `name=value` lines (libtorrent's names), `state` an
+    /// earlier [`Session::state`].
+    pub fn new(settings: &str, state: Option<&[u8]>) -> Result<Self> {
+        let settings = text(settings)?;
+        let (data, size) = bytes(state);
         let mut p = ptr::null_mut();
         unsafe {
-            check(ht_session_new(port, &mut p))?;
+            check(ht_session_new(settings.as_ptr(), data, size, &mut p))?;
         }
         Ok(Self(p))
     }
-    pub fn limit(&self, limit: i32) -> Result<()> {
-        unsafe { check(ht_settings(self.0, limit, ptr::null(), ptr::null())) }
+    pub fn state(&self) -> Result<Vec<u8>> {
+        let (mut data, mut size) = (ptr::null_mut(), 0);
+        unsafe {
+            check(ht_session_state(self.0, &mut data, &mut size))?;
+            Ok(take_bytes(data, size))
+        }
     }
-    pub fn bind(&self, listen: &str, outgoing: &str) -> Result<()> {
-        let (l, o) = (text(listen)?, text(outgoing)?);
-        unsafe { check(ht_settings(self.0, -1, l.as_ptr(), o.as_ptr())) }
+    pub fn apply(&self, settings: &str) -> Result<()> {
+        let settings = text(settings)?;
+        unsafe { check(ht_settings(self.0, settings.as_ptr())) }
+    }
+    pub fn dht_running(&self) -> Result<bool> {
+        let mut running = 0;
+        unsafe { check(ht_dht_running(self.0, &mut running))? };
+        Ok(running != 0)
     }
     pub fn add(&self, params: &Params) -> Result<Handle> {
         let mut p = ptr::null_mut();
@@ -119,9 +164,16 @@ impl Session {
     }
 }
 impl Params {
-    pub fn new(magnet: &str, path: &str, seed: bool, selective: bool) -> Result<Self> {
+    pub fn new(
+        magnet: &str,
+        path: &str,
+        seed: bool,
+        selective: bool,
+        resume: Option<&Resume>,
+    ) -> Result<Self> {
         let m = text(magnet).map_err(|_| "invalid_magnet")?;
         let p = text(path).map_err(|_| "invalid_save_path")?;
+        let (data, size) = bytes(resume.map(|r| r.data.as_slice()));
         let mut out = ptr::null_mut();
         unsafe {
             check(ht_prepare(
@@ -129,6 +181,9 @@ impl Params {
                 p.as_ptr(),
                 seed as i32,
                 selective as i32,
+                data,
+                size,
+                resume.is_some_and(|r| r.pieces) as i32,
                 &mut out,
             ))?;
         }
@@ -175,12 +230,23 @@ impl Handle {
         let u = text(url)?;
         unsafe { check(ht_add_tracker(self.0, u.as_ptr())) }
     }
+    pub fn dht_announce(&self) -> Result<()> {
+        unsafe { check(ht_dht_announce(self.0)) }
+    }
     pub fn status(&self) -> Result<Status> {
         let mut s = Status::default();
         unsafe {
             check(ht_get_status(self.0, &mut s))?;
         }
         Ok(s)
+    }
+    /// The metadata (once known), the peers and the downloaded pieces.
+    pub fn resume_data(&self) -> Result<Vec<u8>> {
+        let (mut data, mut size) = (ptr::null_mut(), 0);
+        unsafe {
+            check(ht_resume_data(self.0, &mut data, &mut size))?;
+            Ok(take_bytes(data, size))
+        }
     }
     pub fn info(&self) -> Result<(String, i64, i32)> {
         let (mut name, mut size, mut count) = (ptr::null_mut(), 0, 0);

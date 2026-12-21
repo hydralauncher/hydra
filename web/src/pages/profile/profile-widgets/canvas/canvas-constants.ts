@@ -1,0 +1,12 @@
+export const ROW_HEIGHT = 168;
+export const ROW_GAP = 16;
+export const NARROW_ROW_HEIGHT = 148;
+export const NARROW_ROW_GAP = 12;
+export const NARROW_QUERY = "(max-width: 719px)";
+export const DRAG_THRESHOLD = 5;
+export const SCROLL_EDGE = 72;
+export const SCROLL_SPEED_DIVISOR = 3;
+export const MAX_SCROLL_SPEED = 28;
+export const DROP_EXTENSION = 400;
+export const MIN_RESIZE_WIDTH_RATIO = 0.6;
+export const MIN_RESIZE_HEIGHT_RATIO = 0.5;

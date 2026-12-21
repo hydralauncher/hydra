@@ -1486,6 +1486,9 @@ impl Render for Shell {
             .children(crate::whats_new::entity(cx).map(|notes| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, notes)
             }))
+            .children(crate::recap_takeover::entity(cx).map(|takeover| {
+                crate::overlay::window_layer(window, crate::overlay::priority::MODAL, takeover)
+            }))
             .children(crate::screenshot_ui::manage_entity(cx).map(|manage| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, manage)
             }))

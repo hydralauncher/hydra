@@ -1,0 +1,55 @@
+import { useContext, type CSSProperties } from "react";
+import { useTranslation } from "react-i18next";
+import cn from "classnames";
+import { userProfileContext } from "@renderer/context";
+import { useHighlight } from "./highlight-context";
+import { needsInk } from "./level-gradient";
+import { paperOf, readNoteSettings } from "./note-settings-model";
+import type { WidgetProps } from "./widget-props";
+import { useTip, whenClamped } from "../tooltip/use-tip";
+import "./note-widget.scss";
+
+const TILT_STEP = 0.8;
+
+export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
+  const { t } = useTranslation("user_profile");
+  const { isMe } = useContext(userProfileContext);
+  const highlight = useHighlight();
+  const tip = useTip();
+  const note = readNoteSettings(settings);
+  const body = note.text.trim();
+  const title = note.title.trim();
+  const paper = paperOf(note.paper);
+
+  const colors: Record<string, string> = {};
+  if (note.style === "paper") {
+    colors["--note-background"] = paper.background;
+    colors["--note-ink"] = paper.ink;
+  } else if (note.style === "highlight") {
+    colors["--note-background"] = highlight;
+    colors["--note-ink"] = needsInk(highlight) ? "#141414" : "#ffffff";
+  }
+
+  const tilt =
+    note.style === "paper"
+      ? (((body.length + title.length) % 3) - 1) * TILT_STEP
+      : 0;
+
+  return (
+    <div
+      className={cn("note", `note--${note.style}`, `note--${note.size}`, {
+        "note--one": size.w === 1 && size.h === 1,
+        "note--center": note.align === "center",
+        "note--mono": note.font === "mono",
+        "note--empty": !body,
+      })}
+      style={{ ...colors, "--note-tilt": `${tilt}deg` } as CSSProperties}
+    >
+      {note.style === "paper" && <i className="note__tape" aria-hidden />}
+      {title && <span className="note__title">{title}</span>}
+      <p className="note__text" {...tip(body ? whenClamped(body) : null)}>
+        {body || (isMe ? t("widget_note_empty") : "")}
+      </p>
+    </div>
+  );
+}

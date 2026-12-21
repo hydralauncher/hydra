@@ -303,10 +303,25 @@ pub fn entity(cx: &App) -> Option<Entity<WhatsNew>> {
 /// already. Test runs skip it; `HYDRA_DEV_WHATS_NEW=1` shows it anyway (and
 /// records nothing), `HYDRA_DEV_WHATS_NEW=<site>` from another copy of the
 /// site (`http://127.0.0.1:4321`).
+static STARTUP_CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn mark_startup_checked() {
+    STARTUP_CHECKED.store(true, std::sync::atomic::Ordering::Release);
+}
+
+pub fn is_open(cx: &App) -> bool {
+    entity(cx).is_some_and(|e| e.read(cx).current.is_some())
+}
+
+pub fn startup_pending(cx: &App) -> bool {
+    !STARTUP_CHECKED.load(std::sync::atomic::Ordering::Acquire) || is_open(cx)
+}
+
 pub fn schedule(cx: &mut App) {
     let dev = std::env::var("HYDRA_DEV_WHATS_NEW").ok();
     let forced = dev.is_some();
     if !forced && hydra_core::test_mode::account_writes_blocked() {
+        mark_startup_checked();
         return;
     }
     let site = dev
@@ -367,15 +382,18 @@ fn check(site: String, forced: bool) {
                 .and_then(|list| list.into_iter().find(|r| r.id == release.id));
             Ok::<_, String>(Some(localized.unwrap_or(release)))
         },
-        move |result, cx| match result {
-            Ok(Some(release)) => {
-                let seen = crate::app::storage_get(SEEN_KEY);
-                if forced || seen.as_deref() != Some(release.id.as_str()) {
-                    open(release, forced, cx);
+        move |result, cx| {
+            match result {
+                Ok(Some(release)) => {
+                    let seen = crate::app::storage_get(SEEN_KEY);
+                    if forced || seen.as_deref() != Some(release.id.as_str()) {
+                        open(release, forced, cx);
+                    }
                 }
+                Ok(None) => {}
+                Err(e) => log::warn!("what's new: couldn't read the releases: {e}"),
             }
-            Ok(None) => {}
-            Err(e) => log::warn!("what's new: couldn't read the releases: {e}"),
+            mark_startup_checked();
         },
     );
 }

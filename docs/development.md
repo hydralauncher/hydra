@@ -140,7 +140,8 @@ The **Release** workflow (`.github/workflows/release.yml`, run by hand)
 ships the version in `VERSION`: bump it in
 a pull request first. It builds the shipping packages, uploads them to the
 builds bucket under `neo/releases/<version>/`, signs the manifest
-(`tools/release/manifest.py`) and creates the GitHub release `v<version>`.
+(`tools/release/manifest.py`) and creates the GitHub release `v<version>`
+with the manifest and a copy of the packages.
 Inputs: the channel (`stable`, or `beta` for a prerelease version, which
 only "Get updates early" receives), the rollout schedule (percentages, one
 step per interval; the default `100` ships to everyone at once), whether early access gets it at once, and an optional
@@ -159,10 +160,8 @@ unsigned file: a file that didn't change since an earlier release reuses
 its copy, and most releases sign `Hydra Neo.exe` only. The job stops before
 signing more than 20 files. The eSigner secrets (`ES_*`) live in the
 `release` environment; without them the zip ships unsigned, with a
-warning. Where that environment has required reviewers, a release waits
-twice for approval, before signing and before publishing: open the run in
-GitHub Actions and choose **Review deployments** each time. Per-commit
-packages stay unsigned.
+warning. The environment takes runs from `main` only and asks for no
+approval. Per-commit packages stay unsigned.
 
 **AUR:** after a stable release, the Release workflow moves the AUR package
 `hydra-launcher-bin` to it (`.github/workflows/aur.yml`, from

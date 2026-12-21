@@ -18,7 +18,7 @@ pub mod paths;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use rusty_leveldb::{DB, LdbIterator, Options};
+use rusty_leveldb::{DB, LdbIterator, Options, StatusCode};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -56,6 +56,8 @@ fn sublevel_prefix(sublevel: &str) -> String {
     format!("!{sublevel}!")
 }
 
+const BACKUP_PREFIX: &str = "damaged-";
+const BACKUP_MAX_AGE_MILLIS: u128 = 30 * 24 * 60 * 60 * 1000;
 const COMPACTION_FLOOR: u64 = 16 * 1024 * 1024;
 
 fn dir_size(path: &Path) -> u64 {
@@ -97,6 +99,84 @@ fn compact_if_bloated(db: &mut DB, path: &Path) {
         let _ = db.flush();
     }
 }
+
+fn options() -> Options {
+    Options {
+        create_if_missing: true,
+        ..Options::default()
+    }
+}
+
+fn now_millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis())
+}
+
+fn remove_backups(path: &Path, should_remove: impl Fn(&str) -> bool) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .strip_prefix(BACKUP_PREFIX)
+            .is_some_and(&should_remove)
+        {
+            std::fs::remove_dir_all(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn remove_expired_backups(path: &Path) {
+    let now = now_millis();
+    let expired = |created: &str| {
+        created
+            .parse::<u128>()
+            .is_ok_and(|created| now.saturating_sub(created) > BACKUP_MAX_AGE_MILLIS)
+    };
+    if let Err(error) = remove_backups(path, expired) {
+        log::warn!("hydra-db: could not remove an expired backup: {error}");
+    }
+}
+
+fn sync_backup(backup: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(backup)? {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(entry?.path())?
+            .sync_all()?;
+    }
+    #[cfg(unix)]
+    for dir in [Some(backup), backup.parent()].into_iter().flatten() {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
+    Ok(())
+}
+
+fn repair(path: &Path) -> Result<()> {
+    let created = now_millis().to_string();
+    let backup = path.join(format!("{BACKUP_PREFIX}{created}"));
+    let repaired = local_storage::copy_dir_without_lock(path, &backup)
+        .and_then(|()| {
+            sync_backup(&backup).map_err(|e| Error(format!("{}: {e}", backup.display())))
+        })
+        .and_then(|()| Ok(DB::repair(path, options())?));
+    if repaired.is_err() {
+        let _ = std::fs::remove_dir_all(&backup);
+    }
+    repaired?;
+    if let Err(error) = remove_backups(path, |other| other != created) {
+        log::warn!("hydra-db: could not remove an older backup: {error}");
+    }
+    log::warn!(
+        "hydra-db: rebuilt {}, the damaged files are in {}",
+        path.display(),
+        backup.display()
+    );
+    Ok(())
+}
+
 /// One LevelDB, shared by every worker. LevelDB itself is single-writer, so
 /// calls are serialized; each is a few microseconds.
 pub struct Db {
@@ -108,11 +188,15 @@ impl Db {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
         std::fs::create_dir_all(&path).map_err(|e| Error(format!("{}: {e}", path.display())))?;
-        let options = Options {
-            create_if_missing: true,
-            ..Options::default()
+        let mut db = match DB::open(&path, options()) {
+            Err(error) if matches!(error.code, StatusCode::Corruption | StatusCode::NotFound) => {
+                log::error!("hydra-db: {} is damaged: {error}", path.display());
+                repair(&path)?;
+                DB::open(&path, options())?
+            }
+            result => result?,
         };
-        let mut db = DB::open(&path, options)?;
+        remove_expired_backups(&path);
         compact_if_bloated(&mut db, &path);
         Ok(Db {
             inner: Mutex::new(db),
@@ -122,6 +206,10 @@ impl Db {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn remove_backups(&self) -> std::io::Result<()> {
+        remove_backups(&self.path, |_| true)
     }
 
     fn get_raw(&self, key: &str) -> Option<Vec<u8>> {
@@ -179,6 +267,27 @@ impl Db {
 
     pub fn delete_in(&self, sublevel: &str, key: &str) -> Result<()> {
         self.delete(&sublevel_key(sublevel, key))
+    }
+
+    /// Changes a sublevel key's JSON value under one lock, so a delete
+    /// can't land between the read and the write and be undone. False
+    /// (nothing written) when the key is missing.
+    pub fn update_in(
+        &self,
+        sublevel: &str,
+        key: &str,
+        update: impl FnOnce(&mut Value),
+    ) -> Result<bool> {
+        let key = sublevel_key(sublevel, key);
+        let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
+        let Some(bytes) = db.get(key.as_bytes()) else {
+            return Ok(false);
+        };
+        let mut value: Value = serde_json::from_slice(&bytes)?;
+        update(&mut value);
+        db.put(key.as_bytes(), &serde_json::to_vec(&value)?)?;
+        db.flush()?;
+        Ok(true)
     }
 
     /// Every `(key, value)` of a sublevel in key order. Values that aren't
@@ -291,5 +400,170 @@ impl Batch {
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Db;
+    use std::path::{Path, PathBuf};
+
+    fn database(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("hydra-db-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir).unwrap();
+        let padding = "x".repeat(10_000);
+        for game in 0..1_200 {
+            db.put_in("games", &format!("{game:04}"), &padding).unwrap();
+        }
+        db.delete_in("games", "0000").unwrap();
+        dir
+    }
+
+    fn files(dir: &Path, part: &str) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_file() && path.to_string_lossy().contains(part))
+            .collect();
+        files.sort();
+        files
+    }
+
+    fn backups(dir: &Path) -> usize {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .filter(|entry| entry.as_ref().unwrap().path().is_dir())
+            .count()
+    }
+
+    fn games(db: &Db) -> usize {
+        db.entries::<String>("games").unwrap().len()
+    }
+
+    fn assert_usable_after_reopen(dir: &Path, repaired: bool) -> usize {
+        let db = Db::open(dir).unwrap();
+        let recovered = games(&db);
+        assert_eq!(db.get_in::<String>("games", "0000"), None);
+        db.put_in("games", "new", &"added").unwrap();
+        drop(db);
+        let db = Db::open(dir).unwrap();
+        assert_eq!(games(&db), recovered + 1);
+        assert_eq!(db.get_in::<String>("games", "new").unwrap(), "added");
+        assert_eq!(backups(dir), usize::from(repaired));
+        db.remove_backups().unwrap();
+        assert_eq!(backups(dir), 0);
+        drop(db);
+        std::fs::remove_dir_all(dir).unwrap();
+        recovered
+    }
+
+    #[test]
+    fn a_zeroed_table_keeps_the_other_games() {
+        let dir = database("table");
+        let tables = files(&dir, ".ldb");
+        assert!(tables.len() > 1);
+        let size = std::fs::metadata(&tables[0]).unwrap().len() as usize;
+        std::fs::write(&tables[0], vec![0; size]).unwrap();
+        let recovered = assert_usable_after_reopen(&dir, true);
+        assert!(recovered > 0 && recovered < 1_199, "{recovered}");
+    }
+
+    #[test]
+    fn a_damaged_block_loses_only_its_entries() {
+        let dir = database("block");
+        let table = &files(&dir, ".ldb")[0];
+        let mut bytes = std::fs::read(table).unwrap();
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0xff;
+        std::fs::write(table, bytes).unwrap();
+        let recovered = assert_usable_after_reopen(&dir, true);
+        assert!((1_190..1_199).contains(&recovered), "{recovered}");
+    }
+
+    #[test]
+    fn only_backups_older_than_the_limit_expire() {
+        let dir = database("expiry");
+        let day = 24 * 60 * 60 * 1000;
+        let backup = |days: u128| dir.join(format!("damaged-{}", super::now_millis() - days * day));
+        let (recent, expired) = (backup(29), backup(31));
+        for path in [&recent, &expired] {
+            std::fs::create_dir(path).unwrap();
+            std::fs::write(path.join("CURRENT"), "x").unwrap();
+        }
+        let db = Db::open(&dir).unwrap();
+        assert!(recent.exists() && !expired.exists());
+        assert_eq!(games(&db), 1_199);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_zeroed_current_file_loses_nothing() {
+        let dir = database("current");
+        std::fs::write(dir.join("CURRENT"), [0; 16]).unwrap();
+        assert_eq!(assert_usable_after_reopen(&dir, true), 1_199);
+    }
+
+    #[test]
+    fn a_missing_current_file_loses_nothing() {
+        let dir = database("missing-current");
+        std::fs::remove_file(dir.join("CURRENT")).unwrap();
+        assert_eq!(assert_usable_after_reopen(&dir, true), 1_199);
+    }
+
+    #[test]
+    fn a_small_database_without_its_current_file_is_kept_on_import() {
+        let root = std::env::temp_dir().join(format!("hydra-db-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (native, electron) = (root.join("native"), root.join("electron"));
+        let db = Db::open(native.join("db")).unwrap();
+        db.put_in("games", "mine", &"native").unwrap();
+        drop(db);
+        drop(Db::open(electron.join("db")).unwrap());
+        std::fs::remove_file(native.join("db").join("CURRENT")).unwrap();
+        let (db, origin) =
+            crate::import::open_or_import(&native, Some(electron.as_path()), "db").unwrap();
+        assert_eq!(origin, crate::import::Origin::Existing);
+        assert_eq!(games(&db), 1);
+        drop(db);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_hole_in_the_log_keeps_the_later_writes() {
+        let dir = database("hole");
+        let log = files(&dir, ".log").pop().unwrap();
+        let mut bytes = std::fs::read(&log).unwrap();
+        bytes[40_000..44_000].fill(0);
+        std::fs::write(&log, bytes).unwrap();
+        let recovered = assert_usable_after_reopen(&dir, false);
+        assert!((1_190..1_199).contains(&recovered), "{recovered}");
+    }
+
+    #[test]
+    fn writes_after_a_torn_log_survive_a_restart() {
+        let dir = database("log");
+        let log = files(&dir, ".log").pop().unwrap();
+        let mut bytes = std::fs::read(&log).unwrap();
+        bytes.extend([0; 2_000]);
+        std::fs::write(&log, bytes).unwrap();
+        assert_eq!(assert_usable_after_reopen(&dir, false), 1_199);
+    }
+
+    #[test]
+    fn changes_after_a_torn_manifest_survive_a_restart() {
+        let dir = database("manifest");
+        let manifest = files(&dir, "MANIFEST").pop().unwrap();
+        let mut bytes = std::fs::read(&manifest).unwrap();
+        bytes.extend([0; 2_000]);
+        std::fs::write(&manifest, bytes).unwrap();
+        let db = Db::open(&dir).unwrap();
+        let padding = "y".repeat(10_000);
+        for game in 1_200..2_400 {
+            db.put_in("games", &format!("{game:04}"), &padding).unwrap();
+        }
+        drop(db);
+        assert_eq!(assert_usable_after_reopen(&dir, true), 2_399);
     }
 }

@@ -1122,6 +1122,8 @@
     "loading": "Chargement en cours…"
   },
   "downloads": {
+    "eta_very_long": "dans très longtemps",
+    "waiting_for_seeds": "En attente de seeds…",
     "resume": "Reprendre",
     "pause": "Pause",
     "eta": "Fin dans {{eta}}",
@@ -2410,5 +2412,19 @@
     "comment_failed": "Impossible de publier votre commentaire. Réessayez.",
     "load_failed": "Impossible de charger les commentaires.",
     "try_again": "Réessayer"
+  },
+  "recap_takeover": {
+    "kicker_a": "Ton année",
+    "kicker_b": "en jeu.",
+    "body_lead": "Ton Recap est prêt.",
+    "body_rest": "Tes heures, tes jeux préférés et tes genres favoris sur Hydra cette année, réunis au même endroit.",
+    "card_title": "Ta carte de titre",
+    "card_description": "Un des 16 types de joueur, selon ta façon de jouer.",
+    "badge_title": "Le badge 2026",
+    "badge_description": "Un badge pour ton profil Hydra, à garder.",
+    "share_title": "À partager",
+    "share_description": "Versions Story, Feed et Wide, prêtes pour les réseaux sociaux.",
+    "cta": "Voir mon Recap",
+    "later": "Plus tard"
   }
 }
