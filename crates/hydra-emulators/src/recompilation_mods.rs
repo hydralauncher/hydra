@@ -896,7 +896,10 @@ fn gamebanana(client: &Client, game: u64) -> Result<(Vec<CatalogMod>, bool), Str
                 .collect();
             handles
                 .into_iter()
-                .map(|h| h.join().unwrap_or_else(|_| Err("page worker panicked".into())))
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| Err("page worker panicked".into()))
+                })
                 .collect()
         });
         for (i, page) in rest.into_iter().enumerate() {
@@ -1654,8 +1657,8 @@ fn apply_placements(
             return Err(format!("the download has more than one {}", item.name));
         }
         claim(&item.name, taken)?;
-        let present = dir.join(&item.name).exists()
-            || dir.join(format!("{}{DISABLED}", item.name)).exists();
+        let present =
+            dir.join(&item.name).exists() || dir.join(format!("{}{DISABLED}", item.name)).exists();
         if present && !owned.contains(&item.name) {
             return Err(format!(
                 "{} already exists and was not installed by Hydra",
