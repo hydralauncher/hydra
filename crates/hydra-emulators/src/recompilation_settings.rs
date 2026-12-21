@@ -10,6 +10,10 @@ use crate::recompilation::{Launch, PortPath, base_directory, platform_key, resol
 use crate::recompilation_port_settings::read_utf8;
 
 const STORE_FILE: &str = ".hydra-recompilation-settings.json";
+const INTEGER_SNAP_TOLERANCE: f64 = 0.5;
+const DECIMAL_SNAP_TOLERANCE: f64 = 1e-6;
+const FLOAT_EPSILON: f64 = 1e-9;
+const DISPLAY_PRECISION: f64 = 1000.0;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -211,12 +215,16 @@ fn slider_display(slider: &SliderSpec, stored: &Value) -> Option<f64> {
     }
     if slider.step > 0.0 {
         let snapped = slider.min + ((display - slider.min) / slider.step).round() * slider.step;
-        let tolerance = if slider.integer { 0.5 } else { 1e-6 };
-        if (snapped * slider.factor - number).abs() <= tolerance + 1e-9 {
+        let tolerance = if slider.integer {
+            INTEGER_SNAP_TOLERANCE
+        } else {
+            DECIMAL_SNAP_TOLERANCE
+        };
+        if (snapped * slider.factor - number).abs() <= tolerance + FLOAT_EPSILON {
             return Some(snapped);
         }
     }
-    Some((display * 1000.0).round() / 1000.0)
+    Some((display * DISPLAY_PRECISION).round() / DISPLAY_PRECISION)
 }
 
 fn slider_key(display: f64) -> String {
