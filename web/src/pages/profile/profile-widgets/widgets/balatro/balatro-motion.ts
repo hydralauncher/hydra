@@ -8,6 +8,24 @@ interface Motion {
   juice: { t0: number; amount: number; rotation: number } | null;
 }
 
+const MS_PER_SECOND = 1000;
+const JUICE_SECONDS = 0.4;
+const JUICE_SCALE_FREQUENCY = 50.8;
+const JUICE_ROTATION_FREQUENCY = 40.8;
+const JUICE_SETTLE = 0.6;
+const FOLLOW_RATE = 0.2;
+const SETTLE_EPSILON = 0.002;
+const PERSPECTIVE_PX = 520;
+const HOVER_LIFT_PX = 8;
+const TILT_DEGREES = 26;
+const HOVER_GROWTH = 0.04;
+const RADIANS_TO_DEGREES = 180 / Math.PI;
+const SWAY_PERIOD_SECONDS = 3.6;
+const CARD_JUICE = { amount: 0.07, rotation: 0.03 };
+const ROW_JUICE = { amount: 0.05, rotation: 0.015 };
+const TIP_MARGIN_PX = 4;
+const TIP_GAP_PX = 8;
+
 const live = new Map<HTMLElement, Motion>();
 let frameId = 0;
 
@@ -35,32 +53,42 @@ function frame(now: number) {
     let scale = 1;
     let rotation = 0;
     if (state.juice) {
-      const t = (now - state.juice.t0) / 1000;
-      const p = Math.max(0, 1 - t / 0.4);
+      const t = (now - state.juice.t0) / MS_PER_SECOND;
+      const p = Math.max(0, 1 - t / JUICE_SECONDS);
       if (p <= 0) {
         state.juice = null;
       } else {
         const { amount } = state.juice;
         scale =
-          1 + amount * Math.sin(50.8 * t) * p ** 3 - 0.6 * amount * p ** 4;
-        rotation = state.juice.rotation * Math.sin(40.8 * t) * p ** 2;
+          1 +
+          amount * Math.sin(JUICE_SCALE_FREQUENCY * t) * p ** 3 -
+          JUICE_SETTLE * amount * p ** 4;
+        rotation =
+          state.juice.rotation *
+          Math.sin(JUICE_ROTATION_FREQUENCY * t) *
+          p ** 2;
         more = true;
       }
     }
-    state.x += (state.tx - state.x) * 0.2;
-    state.y += (state.ty - state.y) * 0.2;
-    state.h += (state.th - state.h) * 0.2;
+    state.x += (state.tx - state.x) * FOLLOW_RATE;
+    state.y += (state.ty - state.y) * FOLLOW_RATE;
+    state.h += (state.th - state.h) * FOLLOW_RATE;
     if (
       Math.abs(state.tx - state.x) +
         Math.abs(state.ty - state.y) +
         Math.abs(state.th - state.h) >
-      0.002
+      SETTLE_EPSILON
     ) {
       more = true;
     }
     const tilt = el.classList.contains("bal-cw") ? state.h : 0;
-    el.style.transform = `perspective(520px) translateY(${(-8 * tilt).toFixed(2)}px) rotateX(${(-(state.y - 0.5) * 26 * tilt).toFixed(2)}deg) rotateY(${((state.x - 0.5) * 26 * tilt).toFixed(2)}deg) rotate(${(rotation * 57.3).toFixed(2)}deg) scale(${(scale + 0.04 * tilt).toFixed(4)})`;
-    if (!state.juice && state.h < 0.002 && state.th === 0) {
+    const lift = -HOVER_LIFT_PX * tilt;
+    const tiltX = -(state.y - 0.5) * TILT_DEGREES * tilt;
+    const tiltY = (state.x - 0.5) * TILT_DEGREES * tilt;
+    const spin = rotation * RADIANS_TO_DEGREES;
+    const grow = scale + HOVER_GROWTH * tilt;
+    el.style.transform = `perspective(${PERSPECTIVE_PX}px) translateY(${lift.toFixed(2)}px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) rotate(${spin.toFixed(2)}deg) scale(${grow.toFixed(4)})`;
+    if (!state.juice && state.h < SETTLE_EPSILON && state.th === 0) {
       el.style.transform = "";
       live.delete(el);
     }
@@ -89,10 +117,10 @@ function hookCard(el: HTMLElement) {
   if (el.dataset.balHooked) return;
   el.dataset.balHooked = "1";
   el.classList.add("bal-sway");
-  el.style.animationDelay = `${-(Math.random() * 3.6).toFixed(2)}s`;
+  el.style.animationDelay = `${-(Math.random() * SWAY_PERIOD_SECONDS).toFixed(2)}s`;
   const host = el.closest<HTMLElement>(".bal-tw") ?? el;
   host.addEventListener("pointerenter", () => {
-    juice(el, 0.07, 0.03);
+    juice(el, CARD_JUICE.amount, CARD_JUICE.rotation);
     motionOf(el).th = 1;
   });
   host.addEventListener("pointermove", (event) => {
@@ -111,13 +139,17 @@ function hookCard(el: HTMLElement) {
     state.ty = 0.5;
     tick();
   });
-  host.addEventListener("focus", () => juice(el, 0.07, 0.03));
+  host.addEventListener("focus", () =>
+    juice(el, CARD_JUICE.amount, CARD_JUICE.rotation)
+  );
 }
 
 function hookRow(el: HTMLElement) {
   if (el.dataset.balHooked) return;
   el.dataset.balHooked = "1";
-  el.addEventListener("pointerenter", () => juice(el, 0.05, 0.015));
+  el.addEventListener("pointerenter", () =>
+    juice(el, ROW_JUICE.amount, ROW_JUICE.rotation)
+  );
 }
 
 export function decorate(root: HTMLElement) {
@@ -135,13 +167,13 @@ export function clampTip(host: HTMLElement, bound: DOMRect) {
   tip.style.top = "";
   tip.style.bottom = "";
   const k = tip.getBoundingClientRect().width / (tip.offsetWidth || 1) || 1;
-  const margin = 4;
+  const margin = TIP_MARGIN_PX;
   let rect = tip.getBoundingClientRect();
   if (rect.top < bound.top + margin) {
     const hostRect = host.getBoundingClientRect();
-    if (hostRect.bottom + rect.height + 8 * k < bound.bottom) {
+    if (hostRect.bottom + rect.height + TIP_GAP_PX * k < bound.bottom) {
       tip.style.bottom = "auto";
-      tip.style.top = "calc(100% + 8px)";
+      tip.style.top = `calc(100% + ${TIP_GAP_PX}px)`;
       rect = tip.getBoundingClientRect();
     }
   }
@@ -163,7 +195,7 @@ export function clampTip(host: HTMLElement, bound: DOMRect) {
     dx = bound.right - margin - rect.right;
   }
   tip.style.marginLeft = `${dx / k}px`;
-  void tip.offsetWidth;
+  tip.getBoundingClientRect();
   tip.style.animation = animation;
   tip.style.transition = transition;
 }

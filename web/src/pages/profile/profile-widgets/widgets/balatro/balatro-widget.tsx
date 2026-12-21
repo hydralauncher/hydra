@@ -27,6 +27,12 @@ import "../widget-text.scss";
 import "./balatro.scss";
 
 const MAX_SCALE = 1.6;
+const SCALE_EPSILON = 0.0005;
+const COUNT_UP_MS = 900;
+const SEEN_THRESHOLD = 0.35;
+const FLOAT_STEP = 200;
+const FLOAT_SPEED = 2.666;
+const TITLE_JUICE = { amount: 0.12, rotation: 0.02 };
 
 const SeenContext = createContext(false);
 
@@ -42,7 +48,7 @@ export function Float({ text }: Readonly<{ text: string }>) {
     <>
       {Array.from(text).map((char, position) => {
         if (char === " ") return " ";
-        const delay = -(((200 * index++) % (2 * Math.PI)) / 2.666);
+        const delay = -(((FLOAT_STEP * index++) % (2 * Math.PI)) / FLOAT_SPEED);
         return (
           <span
             key={position}
@@ -79,7 +85,7 @@ export function CountUp({
     const start = performance.now();
     let frame = 0;
     const step = (now: number) => {
-      const progress = Math.min(1, (now - start) / 900);
+      const progress = Math.min(1, (now - start) / COUNT_UP_MS);
       const eased = 1 - (1 - progress) ** 3;
       setShown(Math.round(value * eased));
       if (progress < 1) frame = requestAnimationFrame(step);
@@ -157,7 +163,7 @@ function BalatroFit({
       const k = Math.min(width / paneWidth, height / paneHeight, MAX_SCALE);
       setFit((current) =>
         current &&
-        Math.abs(current.k - k) < 0.0005 &&
+        Math.abs(current.k - k) < SCALE_EPSILON &&
         current.w === width &&
         current.h === height
           ? current
@@ -186,7 +192,7 @@ function BalatroFit({
           requestAnimationFrame(() => setSeen(true));
         }
       },
-      { threshold: 0.35 }
+      { threshold: SEEN_THRESHOLD }
     );
     observer.observe(outer);
     return () => observer.disconnect();
@@ -196,7 +202,9 @@ function BalatroFit({
     if (!seen || !outerRef.current) return;
     outerRef.current
       .querySelectorAll<HTMLElement>(".bal-wt")
-      .forEach((title) => juice(title, 0.12, 0.02));
+      .forEach((title) =>
+        juice(title, TITLE_JUICE.amount, TITLE_JUICE.rotation)
+      );
   }, [seen]);
 
   useEffect(() => {

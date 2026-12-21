@@ -2,25 +2,62 @@ import { useSyncExternalStore } from "react";
 
 export interface GameStatsSource {
   gameStats: Record<string, unknown> | null;
+  sectionSlots: Record<string, unknown>;
+}
+
+interface OverviewStats {
+  gameStats: Record<string, unknown> | null;
   widgets: Record<string, Record<string, unknown>>;
 }
+
+const MAX_SOURCES = 24;
 
 const sources = new Map<string, GameStatsSource>();
 const listeners = new Set<() => void>();
 
-export function rememberGameStats(userId: string, source: GameStatsSource) {
+const collectSectionSlots = (
+  widgets: OverviewStats["widgets"]
+): Record<string, unknown> => {
+  const slots: Record<string, unknown> = {};
+  for (const section of Object.values(widgets)) {
+    const type = section.type;
+    if (typeof type !== "string" || type in slots) continue;
+    if (section.slots !== undefined) slots[type] = section.slots;
+  }
+  return slots;
+};
+
+const sameSlots = (
+  left: Record<string, unknown>,
+  right: Record<string, unknown>
+) => {
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  return keys.every(
+    (key) => JSON.stringify(left[key]) === JSON.stringify(right[key])
+  );
+};
+
+export function rememberGameStats(userId: string, overview: OverviewStats) {
+  const next: GameStatsSource = {
+    gameStats: overview.gameStats,
+    sectionSlots: collectSectionSlots(overview.widgets),
+  };
   const previous = sources.get(userId);
   if (
     previous &&
-    previous.gameStats === source.gameStats &&
-    previous.widgets === source.widgets
+    JSON.stringify(previous.gameStats) === JSON.stringify(next.gameStats) &&
+    sameSlots(previous.sectionSlots, next.sectionSlots)
   ) {
     return;
   }
-  sources.set(userId, {
-    gameStats: source.gameStats,
-    widgets: source.widgets,
-  });
+  sources.delete(userId);
+  sources.set(userId, next);
+  while (sources.size > MAX_SOURCES) {
+    const oldest = sources.keys().next().value;
+    if (oldest === undefined) break;
+    sources.delete(oldest);
+  }
   listeners.forEach((listener) => listener());
 }
 
