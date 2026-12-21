@@ -24,7 +24,7 @@ export function CreateCollectionModal({
   backdropClassName,
 }: Readonly<CreateCollectionModalProps>) {
   const { t } = useTranslation("sidebar");
-  const { showSuccessToast } = useToast();
+  const { showSuccessToast, showErrorToast } = useToast();
   const { userDetails } = useUserDetails();
   const { createCollection } = useGameCollections();
 
@@ -113,14 +113,16 @@ export function CreateCollectionModal({
     } catch (error) {
       const errorCode = getCollectionErrorCode(error);
 
-      if (
-        errorCode !== "game/collection-limit-reached" &&
-        errorCode !== "game/collection-name-already-in-use" &&
-        errorCode !== "game/collection-name-required"
-      ) {
-        logger.error("Failed to create collection", error);
+      if (errorCode === "game/collection-name-already-in-use") {
+        setNameError(t("collection_name_already_in_use"));
+      } else if (errorCode === "game/collection-name-required") {
+        setNameError(t("collection_name_required"));
+      } else {
+        if (errorCode !== "game/collection-limit-reached") {
+          logger.error("Failed to create collection", error);
+        }
+        showErrorToast(resolveErrorMessage(error));
       }
-      setNameError(resolveErrorMessage(error));
     } finally {
       setIsCreating(false);
     }
