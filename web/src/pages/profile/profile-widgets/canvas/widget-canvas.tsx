@@ -238,6 +238,43 @@ export function WidgetCanvas({
     blockClick
   );
 
+  const startMove = useCallback(
+    (event: ReactPointerEvent, widget: LayoutWidget) => {
+      if (
+        (event.target as HTMLElement).closest(
+          "button, input, .widget-frame__resize"
+        )
+      ) {
+        return;
+      }
+      startDrag(event, { kind: "move", id: widget.id });
+    },
+    [startDrag]
+  );
+
+  const startResize = useCallback(
+    (event: ReactPointerEvent, widget: LayoutWidget) =>
+      startDrag(event, { kind: "resize", id: widget.id }),
+    [startDrag]
+  );
+
+  const latestRef = useRef({ actions, selection });
+  latestRef.current = { actions, selection };
+
+  const handleEdit = useCallback(
+    (widget: LayoutWidget) => {
+      setTarget(null);
+      select(widget.id);
+    },
+    [select]
+  );
+
+  const handleRemove = useCallback((widget: LayoutWidget) => {
+    const { actions: current, selection: chosen } = latestRef.current;
+    current.removeMany([widget.id]);
+    if (chosen.ids.includes(widget.id)) chosen.deselect();
+  }, []);
+
   const handleSelect = useCallback(
     (widget: LayoutWidget, additive: boolean) => {
       if (draggedRef.current || clickBlocked.current) return;
@@ -301,17 +338,6 @@ export function WidgetCanvas({
     hideToast();
     layout.undo();
     if (!editing) onEditingChange(true);
-  };
-
-  const startMove = (event: ReactPointerEvent, widget: LayoutWidget) => {
-    if (
-      (event.target as HTMLElement).closest(
-        "button, input, .widget-frame__resize"
-      )
-    ) {
-      return;
-    }
-    startDrag(event, { kind: "move", id: widget.id });
   };
 
   if (layout.hasLoadFailed) {
@@ -384,18 +410,10 @@ export function WidgetCanvas({
                   isNew={widget.id === newId}
                   ghost={drag?.id === widget.id ? ghost : null}
                   onPointerDown={startMove}
-                  onResizePointerDown={(event, w) =>
-                    startDrag(event, { kind: "resize", id: w.id })
-                  }
+                  onResizePointerDown={startResize}
                   onSelect={handleSelect}
-                  onEdit={(w) => {
-                    setTarget(null);
-                    selection.select(w.id);
-                  }}
-                  onRemove={(w) => {
-                    actions.removeMany([w.id]);
-                    if (selection.ids.includes(w.id)) selection.deselect();
-                  }}
+                  onEdit={handleEdit}
+                  onRemove={handleRemove}
                 />
               ))}
 

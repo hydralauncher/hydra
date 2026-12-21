@@ -44,6 +44,7 @@ interface DragState extends DragInfo {
   scroll0: number;
   speed: number;
   raf: number;
+  frame: number;
   r0?: DOMRect;
   el?: HTMLElement;
   ghost?: GridRect;
@@ -97,28 +98,29 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
   const scrollerRef = useRef<HTMLElement | null>(null);
   const draggedRef = useRef(false);
   const flipRef = useRef<PendingFlip | null>(null);
+  const varsRef = useRef<HTMLElement | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
   const setVars = useCallback(
-    (dx: number, dy: number, w?: number, h?: number) => {
-      const grid = optionsRef.current.gridRef.current;
-      if (!grid) return;
-      grid.style.setProperty("--dx", `${dx}px`);
-      grid.style.setProperty("--dy", `${dy}px`);
+    (el: HTMLElement, dx: number, dy: number, w?: number, h?: number) => {
+      varsRef.current = el;
+      el.style.setProperty("--dx", `${dx}px`);
+      el.style.setProperty("--dy", `${dy}px`);
       if (w !== undefined && h !== undefined) {
-        grid.style.setProperty("--rw", `${w}px`);
-        grid.style.setProperty("--rh", `${h}px`);
+        el.style.setProperty("--rw", `${w}px`);
+        el.style.setProperty("--rh", `${h}px`);
       }
     },
     []
   );
 
   const clearVars = useCallback(() => {
-    const grid = optionsRef.current.gridRef.current;
-    if (!grid) return;
+    const el = varsRef.current;
+    varsRef.current = null;
+    if (!el) return;
     for (const name of ["--dx", "--dy", "--rw", "--rh"]) {
-      grid.style.removeProperty(name);
+      el.style.removeProperty(name);
     }
   }, []);
 
@@ -157,12 +159,12 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       }
     } else {
       const widget = optionsRef.current.placed.find((p) => p.id === d.id);
-      if (!widget || !d.r0) return;
+      if (!widget || !d.r0 || !d.el) return;
       const px = d.x - d.x0;
       const py = d.y - d.y0;
       const scrolled = (scrollerRef.current?.scrollTop ?? 0) - d.scroll0;
       if (d.kind === "move") {
-        setVars(px, py + scrolled);
+        setVars(d.el, px, py + scrolled);
         next = {
           w: widget.w,
           h: widget.h,
@@ -187,7 +189,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           ROW_HEIGHT * MIN_RESIZE_HEIGHT_RATIO,
           d.r0.height + py + scrolled
         );
-        setVars(0, 0, width, height);
+        setVars(d.el, 0, 0, width, height);
         const fw = (width + ROW_GAP) / (cellWidth + ROW_GAP);
         const fh = (height + ROW_GAP) / (ROW_HEIGHT + ROW_GAP);
         let best: readonly [number, number] | null = null;
@@ -296,6 +298,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         scroll0: scroller.scrollTop,
         speed: 0,
         raf: 0,
+        frame: 0,
       };
       if (info.kind !== "new") {
         const el = gridRef.current?.querySelector<HTMLElement>(
@@ -322,8 +325,8 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           d.started = true;
           draggedRef.current = true;
           const widget = optionsRef.current.placed.find((p) => p.id === d.id);
-          if (info.kind !== "new" && d.r0) {
-            setVars(0, 0, d.r0.width, d.r0.height);
+          if (info.kind !== "new" && d.r0 && d.el) {
+            setVars(d.el, 0, 0, d.r0.width, d.r0.height);
           }
           if (info.kind !== "new" && widget) {
             d.ghost = {
@@ -340,8 +343,13 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         if (chipRef.current) {
           chipRef.current.style.transform = `translate(${d.x + 14}px, ${d.y + 12}px)`;
         }
-        apply();
-        autoScroll();
+        if (d.frame) return;
+        d.frame = requestAnimationFrame(() => {
+          d.frame = 0;
+          if (dragRef.current !== d) return;
+          apply();
+          autoScroll();
+        });
       };
 
       const up = () => {
@@ -355,6 +363,11 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         window.removeEventListener("pointerdown", up, true);
         if (d.raf) cancelAnimationFrame(d.raf);
         d.raf = 0;
+        if (d.frame) {
+          cancelAnimationFrame(d.frame);
+          d.frame = 0;
+          apply();
+        }
         d.speed = 0;
         finish(d);
       };

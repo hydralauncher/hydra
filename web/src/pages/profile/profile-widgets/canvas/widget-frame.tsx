@@ -1,8 +1,9 @@
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
+import {
+  memo,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
@@ -41,7 +42,7 @@ function GripIcon() {
   );
 }
 
-export function WidgetFrame({
+export const WidgetFrame = memo(function WidgetFrame({
   widget,
   isEditing,
   isSelected,
@@ -167,4 +168,4 @@ export function WidgetFrame({
       )}
     </article>
   );
-}
+});
