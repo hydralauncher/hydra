@@ -4471,6 +4471,7 @@
     "uninstalled_toast": "{{name}} uninstalled",
     "uninstall_failed": "Couldn't uninstall the mod",
     "loading": "Loading mods…",
+    "load_more_failed": "Couldn't load more mods. Try again.",
     "load_failed": "Couldn't load the mods.",
     "retry": "Try again",
     "no_results": "No mods found.",

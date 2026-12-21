@@ -479,7 +479,9 @@ impl RecompilationPage {
             Ok(found) => found,
             Err(e) => {
                 log::warn!("recompilation mods: {e}");
-                if !append {
+                if append {
+                    toast::error(mt("load_more_failed"), cx);
+                } else {
                     self.mods.failed = true;
                     self.mods.shown = true;
                 }

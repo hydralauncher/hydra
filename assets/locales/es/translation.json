@@ -3320,6 +3320,7 @@
     "uninstalled_toast": "{{name}} desinstalado",
     "uninstall_failed": "No se pudo desinstalar el mod",
     "loading": "Cargando mods…",
+    "load_more_failed": "No se pudieron cargar más mods. Inténtalo de nuevo.",
     "load_failed": "No se pudieron cargar los mods.",
     "retry": "Reintentar",
     "no_results": "No se encontraron mods.",
