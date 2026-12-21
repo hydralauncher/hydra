@@ -32,6 +32,9 @@ const PAGE: usize = 30;
 const UNKNOWN: u32 = u32::MAX;
 const RETRY_GAP: f32 = 16.;
 const SEARCH_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
+const MODAL_MIN_WIDTH: f32 = 640.0;
+const MODAL_MAX_WIDTH: f32 = 980.0;
+const MIN_DESCRIPTION_LINES: f32 = 2.0;
 const MODAL_OPEN_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 
 pub(super) fn mt(key: &str) -> SharedString {
@@ -1520,7 +1523,7 @@ impl RecompilationPage {
         let item = self.find_mod(&key)?;
         let details = self.mods.details.get(&key).cloned();
         let viewport = window.viewport_size();
-        let modal_w = (f32::from(viewport.width) - 64.0).clamp(640.0, 980.0);
+        let modal_w = (f32::from(viewport.width) - 64.0).clamp(MODAL_MIN_WIDTH, MODAL_MAX_WIDTH);
         let gallery_w = ((modal_w - 40.0 - 24.0) * 0.6).floor();
         let gallery = self.render_mod_gallery(&item, gallery_w, now, cx);
         let letter = item
@@ -1550,7 +1553,9 @@ impl RecompilationPage {
         let stats = stats(&item, details.as_ref(), theme::HINT_SIZE, 15.);
         let line = theme::BODY_SIZE * 1.6;
         let fixed = 40.0 + if stats.is_empty() { 0.0 } else { 34.0 } + 33.0 + 56.0;
-        let description_lines = ((gallery_w * 9.0 / 16.0 - fixed) / line).floor().max(2.0);
+        let description_lines = ((gallery_w * 9.0 / 16.0 - fixed) / line)
+            .floor()
+            .max(MIN_DESCRIPTION_LINES);
         let action = self.mod_action(&item, SharedString::from("recomp-mod-modal"), true, cx);
         let info = div()
             .flex_1()

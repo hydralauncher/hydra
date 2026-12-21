@@ -107,7 +107,10 @@ impl ManageMods {
 }
 
 fn manage(page: &mut RecompilationPage) -> Option<&mut ManageMods> {
-    page.settings.as_mut().and_then(|s| s.mods.as_mut())
+    page.settings
+        .as_mut()
+        .filter(|s| !s.saving)
+        .and_then(|s| s.mods.as_mut())
 }
 
 impl RecompilationPage {
@@ -285,6 +288,7 @@ impl RecompilationPage {
         update: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let saving = self.settings.as_ref().is_some_and(|s| s.saving);
         let key = item.key.clone();
         let square = self.mods.square;
         let id = |part: &str| SharedString::from(format!("recomp-manage-{part}-{key}"));
@@ -310,8 +314,8 @@ impl RecompilationPage {
                 .flex()
                 .items_center()
                 .justify_center()
-                .when(disabled, |d| d.opacity(0.3))
-                .when(!disabled, |d| {
+                .when(disabled || saving, |d| d.opacity(0.3))
+                .when(!disabled && !saving, |d| {
                     d.cursor_pointer()
                         .hover(|s| s.bg(white(0.1)))
                         .on_click(cx.listener(move |page, _, _, cx| page.move_mod(&key, up, cx)))
@@ -396,7 +400,7 @@ impl RecompilationPage {
                     .small(true)
                     .h(px(32.))
                     .label(mt("update"))
-                    .disabled(self.mods.progress.contains_key(&catalog_key))
+                    .disabled(saving || self.mods.progress.contains_key(&catalog_key))
                     .on_click(cx.listener(move |page, _, _, cx| {
                         page.install_mod(catalog_key.clone(), cx);
                     }))
@@ -408,6 +412,7 @@ impl RecompilationPage {
                     .h(px(32.))
                     .px_0()
                     .glyph("trash", 16.)
+                    .disabled(saving)
                     .on_click(cx.listener(move |page, _, _, cx| page.remove_mod(&remove_key, cx))),
             )
             .when(toggles, |d| {
@@ -418,11 +423,12 @@ impl RecompilationPage {
                         .flex_none()
                         .ml(px(4.))
                         .mr(px(6.))
-                        .cursor_pointer()
-                        .on_click(
-                            cx.listener(move |page, _, _, cx| page.toggle_mod(&toggle_key, cx)),
-                        )
-                        .child(check_box(on, false, group)),
+                        .when(!saving, |d| {
+                            d.cursor_pointer().on_click(
+                                cx.listener(move |page, _, _, cx| page.toggle_mod(&toggle_key, cx)),
+                            )
+                        })
+                        .child(check_box(on, saving, group)),
                 )
             })
             .into_any_element()

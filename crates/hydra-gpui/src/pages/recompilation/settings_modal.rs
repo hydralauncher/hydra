@@ -121,7 +121,7 @@ pub(super) struct SettingsModal {
     original: BTreeMap<String, String>,
     selects: BTreeMap<String, Entity<SettingSelect>>,
     _subscriptions: Vec<Subscription>,
-    saving: bool,
+    pub(super) saving: bool,
     group: String,
     scroll: ScrollArea,
     search: Entity<EditableTextState>,
