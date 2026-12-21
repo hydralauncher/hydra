@@ -49,9 +49,9 @@ function bestDetails(view: BalatroView): DetailRow[] {
     [text.label("ph_score_furthest_round"), readNumber(data, "highestRound")],
     [text.label("k_money"), `$${readNumber(data, "mostMoney")}`, "bal-g"],
     [text.highScore("poker_hand"), most ? text.hand(most) : "–"],
-    [text.T("Wins", "Vitórias"), readNumber(data, "wins"), "bal-gr"],
-    [text.T("Losses", "Derrotas"), readNumber(data, "losses"), "bal-rd"],
-    [text.T("Boss streak", "Chefes seguidos"), readNumber(data, "bossStreak")],
+    [text.t("widget_bal_ui_wins"), readNumber(data, "wins"), "bal-gr"],
+    [text.t("widget_bal_ui_losses"), readNumber(data, "losses"), "bal-rd"],
+    [text.t("widget_bal_ui_boss_streak"), readNumber(data, "bossStreak")],
   ];
 }
 
@@ -106,18 +106,18 @@ function renderFull(view: BalatroView) {
       </div>
       <div className="bal-row" style={{ fontSize: 16, color: "#d6e2e4" }}>
         <span>
-          {text.T("Wins", "Vitórias")}{" "}
+          {text.t("widget_bal_ui_wins")}{" "}
           <b className="bal-gr" style={{ fontWeight: "normal" }}>
             {readNumber(data, "wins")}
           </b>{" "}
-          · {text.T("Losses", "Derrotas")}{" "}
+          · {text.t("widget_bal_ui_losses")}{" "}
           <b className="bal-rd" style={{ fontWeight: "normal" }}>
             {readNumber(data, "losses")}
           </b>
         </span>
         <span style={{ textAlign: "right" }}>
           {bossLabel.split(" ").length > 4
-            ? text.T("Boss streak", "Chefes seguidos")
+            ? text.t("widget_bal_ui_boss_streak")
             : bossLabel}{" "}
           <b className="bal-o" style={{ fontWeight: "normal" }}>
             {readNumber(data, "bossStreak")}
@@ -165,7 +165,7 @@ function renderStrip(view: BalatroView) {
         <Stat
           hero
           className="bal-line__wide"
-          label={text.T("Score", "Pontuação")}
+          label={text.t("widget_bal_ui_score")}
           value={<BestScore view={view} />}
           tip={<BestTip view={view} />}
         />
