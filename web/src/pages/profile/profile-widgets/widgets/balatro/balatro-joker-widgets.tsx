@@ -111,7 +111,11 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
     return (
       <Panel variant="mini" title={title}>
         <div className="bal-hero bal-fill" style={{ gap: 10 }}>
-          <button type="button" className="bal-tw bal-jk-tiny">
+          <button
+            type="button"
+            className="bal-tw bal-jk-tiny"
+            aria-label={text.name(top.id)}
+          >
             <JokerCard joker={top} art={art} small />
             <JokerTip joker={top} text={text} used={used} />
           </button>
@@ -136,7 +140,11 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
         className="bal-spread"
       >
         <div className="bal-ctr bal-fill bal-stack bal-jk-solo">
-          <button type="button" className="bal-tw">
+          <button
+            type="button"
+            className="bal-tw"
+            aria-label={text.name(top.id)}
+          >
             <JokerCard joker={top} art={art} small={mini} />
             <JokerTip joker={top} text={text} used={mini ? used : undefined} />
           </button>
@@ -166,7 +174,7 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
   return (
     <Panel title={title}>
       <div className="bal-hero">
-        <button type="button" className="bal-tw">
+        <button type="button" className="bal-tw" aria-label={text.name(top.id)}>
           <JokerCard joker={top} art={art} />
           <JokerTip joker={top} text={text} />
         </button>
@@ -208,7 +216,12 @@ function JokerRow({
       })}
     >
       {jokers.map((joker) => (
-        <button type="button" key={joker.id} className="bal-jit bal-tw">
+        <button
+          type="button"
+          key={joker.id}
+          className="bal-jit bal-tw"
+          aria-label={text.name(joker.id)}
+        >
           <JokerCard joker={joker} art={art} small />
           <span className="bal-jtx">
             {named && <span className="bal-cname">{text.name(joker.id)}</span>}
@@ -262,7 +275,7 @@ function renderTopFive(view: BalatroView) {
               type="button"
               key={joker.id}
               className="bal-tw"
-
+              aria-label={text.name(joker.id)}
               style={{
                 transform: `translateX(calc(-50% + ${offset * 66}px)) translateY(${Math.abs(offset) ** 2 * 5}px) rotate(${offset * 6}deg)`,
                 zIndex: index + 1,

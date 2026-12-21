@@ -1,17 +1,21 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { userProfileContext } from "@renderer/context";
 import type { WidgetSettings } from "../../layout/layout-document";
 import { useGameStatsSource } from "../../layout/game-stats";
 import {
-  invalidateOverview,
-  loadOverview,
+  deepEqual,
   onOverviewPatched,
+  peekOverview,
+  reloadOverview,
   type OverviewResponse,
 } from "../../layout/overview-api";
-import { useWidgetSeed } from "../overview-seed";
+import { useSeedWidget, useWidgetSeed } from "../overview-seed";
 import { useProfileGeneration } from "../use-profile-generation";
 import { readActiveSlot, readSection, readSlots } from "./balatro-data";
-import { readBalatroSlot } from "./balatro-settings-model";
+import {
+  normalizeBalatroSettings,
+  readBalatroSlot,
+} from "./balatro-settings-model";
 import {
   isBalatroType,
   type BalatroSection,
@@ -31,8 +35,7 @@ function refreshOverview(userId: string, generation: number) {
   const key = `${userId}:${layoutVersions.get(userId) ?? 0}:${generation}`;
   const pending = refreshes.get(key);
   if (pending) return pending;
-  invalidateOverview(userId);
-  const promise = loadOverview(userId).finally(() => refreshes.delete(key));
+  const promise = reloadOverview(userId).finally(() => refreshes.delete(key));
   refreshes.set(key, promise);
   return promise;
 }
@@ -66,12 +69,35 @@ function useOwnLayoutSaves(userId: string | undefined) {
 export interface BalatroSectionState {
   section: BalatroSection | null;
   pending: boolean;
+  unsaved: boolean;
+}
+
+const sameSettings = (a: WidgetSettings, b: WidgetSettings) =>
+  deepEqual(normalizeBalatroSettings(a), normalizeBalatroSettings(b));
+
+function useMatchesSaved(
+  userId: string | undefined,
+  widgetId: string,
+  settings: WidgetSettings,
+  type: string
+) {
+  const seedWidget = useSeedWidget(widgetId);
+  const cached = userId
+    ? peekOverview(userId)?.layout.widgets.find(
+        (widget) => widget.id === widgetId
+      )
+    : undefined;
+  const saved = cached ?? seedWidget;
+  return Boolean(
+    saved && saved.type === type && sameSettings(saved.settings, settings)
+  );
 }
 
 export function useBalatroSection(
   widgetId: string,
   settings: WidgetSettings,
-  type: string
+  type: string,
+  isEditing: boolean
 ): BalatroSectionState {
   const userId = useContext(userProfileContext).userProfile?.id;
   const slot = readBalatroSlot(settings);
@@ -80,6 +106,7 @@ export function useBalatroSection(
     type,
     slot
   );
+  const matchesSaved = useMatchesSaved(userId, widgetId, settings, type);
   const saves = useOwnLayoutSaves(userId);
   const generation = useProfileGeneration();
   const [mountGeneration] = useState(generation);
@@ -88,8 +115,10 @@ export function useBalatroSection(
     round: string;
     section: BalatroSection | null;
   } | null>(null);
+  const last = useRef<BalatroSection | null>(null);
   const needsRefresh =
     seeded === null &&
+    matchesSaved &&
     (saves > 0 || generation !== mountGeneration) &&
     Boolean(userId);
 
@@ -115,19 +144,25 @@ export function useBalatroSection(
     };
   }, [needsRefresh, userId, widgetId, type, slot, round, generation]);
 
-  if (seeded) return { section: seeded, pending: false };
-  if (!needsRefresh) return { section: null, pending: false };
-  if (fetched?.round !== round) return { section: null, pending: true };
-  const section = fetched.section;
-  if (
-    section &&
-    slot !== null &&
-    section.slot !== null &&
-    section.slot !== slot
-  ) {
-    return { section: null, pending: false };
+  const fits = (section: BalatroSection | null) =>
+    section !== null &&
+    (slot === null || section.slot === null || section.slot === slot);
+
+  if (seeded) {
+    last.current = seeded;
+    return { section: seeded, pending: false, unsaved: false };
   }
-  return { section, pending: false };
+  if (!matchesSaved) return { section: null, pending: false, unsaved: true };
+  if (!needsRefresh) {
+    return { section: null, pending: false, unsaved: isEditing };
+  }
+  if (fetched?.round !== round) {
+    const kept = fits(last.current) ? last.current : null;
+    return { section: kept, pending: true, unsaved: false };
+  }
+  const section = fits(fetched.section) ? fetched.section : null;
+  last.current = section;
+  return { section, pending: false, unsaved: false };
 }
 
 export interface BalatroSlotsInfo {

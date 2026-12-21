@@ -435,41 +435,43 @@ export function WidgetCanvas({
         )}
 
       {(canEdit || toast) && (
-        <EditLayer>
-          {canEdit && (
-            <CanvasEditor
-              layout={layout}
-              actions={actions}
-              selection={selection}
-              usedRows={used}
-              overlaps={bad}
-              target={target}
-              popover={popover}
-              onPopoverChange={setPopover}
-              onTargetChange={setTarget}
-              onHideToast={hideToast}
-              narrow={narrow}
-              onStartNew={(event, type) =>
-                startDrag(event, { kind: "new", type })
-              }
-              wasDragged={() => draggedRef.current}
-              onDone={() => void finish()}
-            />
-          )}
-          {toast && (
-            <div
-              className={cn("edit-layer__toast", {
-                "edit-layer__toast--top": isTrayOpen,
-              })}
-            >
-              <CanvasToast
-                toast={toast}
-                canUndo={layout.canUndo}
-                onUndo={undoFromToast}
+        <OverviewSeedContext.Provider value={seed}>
+          <EditLayer>
+            {canEdit && (
+              <CanvasEditor
+                layout={layout}
+                actions={actions}
+                selection={selection}
+                usedRows={used}
+                overlaps={bad}
+                target={target}
+                popover={popover}
+                onPopoverChange={setPopover}
+                onTargetChange={setTarget}
+                onHideToast={hideToast}
+                narrow={narrow}
+                onStartNew={(event, type) =>
+                  startDrag(event, { kind: "new", type })
+                }
+                wasDragged={() => draggedRef.current}
+                onDone={() => void finish()}
               />
-            </div>
-          )}
-        </EditLayer>
+            )}
+            {toast && (
+              <div
+                className={cn("edit-layer__toast", {
+                  "edit-layer__toast--top": isTrayOpen,
+                })}
+              >
+                <CanvasToast
+                  toast={toast}
+                  canUndo={layout.canUndo}
+                  onUndo={undoFromToast}
+                />
+              </div>
+            )}
+          </EditLayer>
+        </OverviewSeedContext.Provider>
       )}
     </div>
   );
