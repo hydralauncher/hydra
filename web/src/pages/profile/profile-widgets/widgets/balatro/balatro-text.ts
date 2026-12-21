@@ -21,7 +21,7 @@ const cleanGameText = (value: string) =>
 
 export interface BalatroText {
   pt: boolean;
-  T: (en: string, pt: string) => string;
+  t: (key: string, options?: Record<string, unknown>) => string;
   name: (id: string) => string;
   hand: (id: string) => string;
   handDescription: (id: string) => string;
@@ -31,11 +31,10 @@ export interface BalatroText {
   deckDescription: (id: string) => string;
   stakeDescription: (id: string) => string;
   num: (value: number) => string;
-  plural: (count: number, en: [string, string], pt: [string, string]) => string;
 }
 
 export function useBalatroText(): BalatroText {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation("user_profile");
   const pt = (i18n.language || "en").toLowerCase().startsWith("pt");
   return useMemo(() => {
     const pick = (table: Readonly<Record<string, Pair>>, key: string) =>
@@ -45,7 +44,7 @@ export function useBalatroText(): BalatroText {
     const format = new Intl.NumberFormat(pt ? "pt-BR" : "en-US");
     return {
       pt,
-      T: (en, ptText) => (pt ? ptText : en),
+      t: (key, options) => t(key, options ?? {}),
       name: (id) => pick(NAMES, id),
       hand: (id) => pick(HANDS, id),
       handDescription: (id) => describe(HAND_DESCRIPTIONS, id),
@@ -55,10 +54,6 @@ export function useBalatroText(): BalatroText {
       deckDescription: (id) => describe(DECK_DESCRIPTIONS, id),
       stakeDescription: (id) => describe(STAKE_DESCRIPTIONS, id),
       num: (value) => format.format(value),
-      plural: (count, en, ptWords) => {
-        const words = pt ? ptWords : en;
-        return `${count} ${count === 1 ? words[0] : words[1]}`;
-      },
     };
-  }, [pt]);
+  }, [pt, t]);
 }

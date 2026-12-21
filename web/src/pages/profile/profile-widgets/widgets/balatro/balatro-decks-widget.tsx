@@ -98,27 +98,19 @@ function DecksPanel({
                       className="bal-pill"
                       style={{ background: "var(--bal-green)" }}
                     >
-                      {text.plural(
-                        wins,
-                        ["win", "wins"],
-                        ["vitória", "vitórias"]
-                      )}
+                      {text.t("widget_bal_ui_wins_count", { count: wins })}
                     </span>
                     <span
                       className="bal-pill"
                       style={{ background: "var(--bal-red)" }}
                     >
-                      {text.plural(
-                        losses,
-                        ["loss", "losses"],
-                        ["derrota", "derrotas"]
-                      )}
+                      {text.t("widget_bal_ui_losses_count", { count: losses })}
                     </span>
                   </div>
                   <div className="bal-wr">
                     <i style={{ width: `${rate}%` }} />
                     <span>
-                      {rate}% {text.T("win rate", "de vitórias")}
+                      {text.t("widget_bal_ui_win_rate_value", { rate })}
                     </span>
                   </div>
                 </>
@@ -128,7 +120,7 @@ function DecksPanel({
                     className="bal-pill"
                     style={{ background: "var(--bal-grey)" }}
                   >
-                    {text.T("Never played", "Nunca jogado")}
+                    {text.t("widget_bal_ui_never_played")}
                   </span>
                 </div>
               )}
@@ -140,10 +132,9 @@ function DecksPanel({
   );
 
   const withSubtitle = h >= 4 || (w >= 3 && h >= 3);
-  const subtitle = text.T(
-    `${played.size} of 15 played · pick one`,
-    `${played.size} de 15 jogados · escolha um`
-  );
+  const subtitle = text.t("widget_bal_ui_decks_played", {
+    played: played.size,
+  });
 
   const grid = (
     <div
@@ -185,21 +176,21 @@ function DecksPanel({
               {deck ? (
                 <>
                   <span className="bal-tkv">
-                    <span>{text.T("Wins", "Vitórias")}</span>
+                    <span>{text.t("widget_bal_ui_wins")}</span>
                     <em className="bal-gr">{deck.wins}</em>
                   </span>
                   <span className="bal-tkv">
-                    <span>{text.T("Losses", "Derrotas")}</span>
+                    <span>{text.t("widget_bal_ui_losses")}</span>
                     <em className="bal-rd">{deck.losses}</em>
                   </span>
                   <span className="bal-tkv">
-                    <span>{text.T("Win rate", "Taxa de vitórias")}</span>
+                    <span>{text.t("widget_bal_ui_win_rate")}</span>
                     <em>{winRate(deck.wins, deck.losses)}%</em>
                   </span>
                 </>
               ) : (
                 <span className="bal-tkv">
-                  <span>{text.T("Never played", "Nunca jogado")}</span>
+                  <span>{text.t("widget_bal_ui_never_played")}</span>
                 </span>
               )}
               {!withSubtitle && <span className="bal-pl">{subtitle}</span>}

@@ -19,20 +19,20 @@ function JokerTip({
         <RarityPill text={text} rarity={joker.rarity} />
       </span>
       <span className="bal-tkv">
-        <span>{text.T("Rounds completed", "Rodadas concluídas")}</span>
+        <span>{text.t("widget_bal_ui_rounds_completed")}</span>
         <em>{joker.rounds}</em>
       </span>
       <span className="bal-tkv">
-        <span>{text.T("Wins", "Vitórias")}</span>
+        <span>{text.t("widget_bal_ui_wins")}</span>
         <em className="bal-gr">{joker.wins}</em>
       </span>
       <span className="bal-tkv">
-        <span>{text.T("Losses", "Derrotas")}</span>
+        <span>{text.t("widget_bal_ui_losses")}</span>
         <em className="bal-rd">{joker.losses}</em>
       </span>
       {used !== undefined && (
         <span className="bal-tkv">
-          <span>{text.T("Jokers used", "Curingas usados")}</span>
+          <span>{text.t("widget_bal_ui_jokers_used")}</span>
           <em>{used}</em>
         </span>
       )}
@@ -65,15 +65,15 @@ function JokerStats({
   return (
     <>
       <div className="bal-kv">
-        <span>{text.T("Rounds completed", "Rodadas concluídas")}</span>
+        <span>{text.t("widget_bal_ui_rounds_completed")}</span>
         <b>{joker.rounds}</b>
       </div>
       <div className="bal-kv">
-        <span>{text.T("Wins", "Vitórias")}</span>
+        <span>{text.t("widget_bal_ui_wins")}</span>
         <b className="bal-gr">{joker.wins}</b>
       </div>
       <div className="bal-kv">
-        <span>{text.T("Losses", "Derrotas")}</span>
+        <span>{text.t("widget_bal_ui_losses")}</span>
         <b className="bal-rd">{joker.losses}</b>
       </div>
     </>
@@ -89,14 +89,14 @@ const JOKER_NAME_STYLE = {
 function NoJokers({ text }: Readonly<{ text: BalatroText }>) {
   return (
     <div className="bal-ctr bal-lbl bal-none">
-      {text.T("No jokers used yet", "Nenhum curinga usado ainda")}
+      {text.t("widget_bal_ui_no_jokers_used_yet")}
     </div>
   );
 }
 
 function renderTopJoker({ data, art, text, size }: BalatroView) {
   const top = readJoker(data, "top");
-  const title = text.T("Favorite Joker", "Curinga Favorito");
+  const title = text.t("widget_bal_ui_favorite_joker");
   const mini = size.w === 1;
   if (!top) {
     return (
@@ -106,7 +106,7 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
     );
   }
   const used = readNumber(data, "jokersUsed");
-  const usedLine = text.T(`${used} jokers used`, `${used} curingas usados`);
+  const usedLine = text.t("widget_bal_ui_jokers_used_count", { used });
   if (mini && size.h === 1) {
     return (
       <Panel variant="mini" title={title}>
@@ -120,7 +120,7 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
               {text.name(top.id)}
             </div>
             <div className="bal-lbl">
-              {text.T("Rounds", "Rodadas")}{" "}
+              {text.t("widget_bal_ui_rounds")}{" "}
               <span className="bal-o">{top.rounds}</span>
             </div>
           </div>
@@ -149,7 +149,7 @@ function renderTopJoker({ data, art, text, size }: BalatroView) {
         </div>
         {mini ? (
           <div className="bal-kv" style={{ marginBottom: 0 }}>
-            <span>{text.T("Rounds", "Rodadas")}</span>
+            <span>{text.t("widget_bal_ui_rounds")}</span>
             <b>{top.rounds}</b>
           </div>
         ) : (
@@ -224,7 +224,7 @@ function JokerRow({
 function renderTopFive(view: BalatroView) {
   const { data, art, text, size } = view;
   const five = readJokers(data, "jokers").slice(0, 5);
-  const title = text.T("Favorite Jokers", "Curingas Favoritos");
+  const title = text.t("widget_bal_ui_favorite_jokers");
   const strip = size.h === 1;
   if (five.length === 0) {
     return (
@@ -234,10 +234,7 @@ function renderTopFive(view: BalatroView) {
     );
   }
   const count = five.length;
-  const subtitle = text.T(
-    `Top ${count} by rounds completed`,
-    `Top ${count} por rodadas concluídas`
-  );
+  const subtitle = text.t("widget_bal_ui_top_jokers", { count });
   if (strip || size.w >= 3) {
     return (
       <Panel
