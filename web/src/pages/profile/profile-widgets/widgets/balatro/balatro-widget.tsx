@@ -28,6 +28,7 @@ import "./balatro.scss";
 
 const MAX_SCALE = 1.6;
 const SCALE_EPSILON = 0.0005;
+const FRAME_ROOM = 16;
 const COUNT_UP_MS = 900;
 const SEEN_THRESHOLD = 0.35;
 const FLOAT_STEP = 200;
@@ -157,8 +158,8 @@ function BalatroFit({
     const measure = () => {
       const width = outer.clientWidth;
       const height = outer.clientHeight;
-      const paneWidth = pane.offsetWidth;
-      const paneHeight = pane.offsetHeight;
+      const paneWidth = pane.offsetWidth + FRAME_ROOM;
+      const paneHeight = pane.offsetHeight + FRAME_ROOM;
       if (!width || !height || !paneWidth || !paneHeight) return;
       const k = Math.min(width / paneWidth, height / paneHeight, MAX_SCALE);
       setFit((current) =>
