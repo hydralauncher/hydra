@@ -1,226 +1,179 @@
+import { useContext, useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+import { yupResolver } from "@hookform/resolvers/yup";
+import * as yup from "yup";
+import { Button, Modal, ModalProps, TextField } from "@renderer/components";
+import { userProfileContext } from "@renderer/context";
+import { useToast, useUserDetails } from "@renderer/hooks";
+import { logger } from "@renderer/logger";
+import type { UpdateProfileRequest } from "@types";
 import {
   getProfileImageErrorMessage,
   isRejectedProfileImage,
 } from "../profile-image-errors";
-import { useContext, useEffect, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { Trans, useTranslation } from "react-i18next";
-
-import { DeviceCameraIcon } from "@primer/octicons-react";
-import {
-  Avatar,
-  Button,
-  Link,
-  Modal,
-  ModalProps,
-  TextField,
-} from "@renderer/components";
-import { useToast, useUserDetails } from "@renderer/hooks";
-import { logger } from "@renderer/logger";
-
-import { yupResolver } from "@hookform/resolvers/yup";
-
-import * as yup from "yup";
-
-import { userProfileContext } from "@renderer/context";
-import { getProfileImageMetadata } from "../profile-image-metadata";
-import { ProfileImageCropModal } from "../profile-image-crop-modal/profile-image-crop-modal";
+import { EditProfileMedia, type MediaValue } from "./edit-profile-media";
+import { BIO_MAX, NAME_MAX, NAME_MIN, flattenBio } from "./edit-profile-model";
+import { EditProfilePreview } from "./edit-profile-preview";
 import "./edit-profile-modal.scss";
 
-import { bridge } from "@renderer/platform";
 interface FormValues {
-  profileImageUrl?: string;
   displayName: string;
+  bio: string;
 }
 
 export function EditProfileModal(
   props: Omit<ModalProps, "children" | "title">
 ) {
   const { t } = useTranslation("user_profile");
+  const { userProfile, getUserProfile } = useContext(userProfileContext);
+  const { userDetails, fetchUserDetails, patchUser } = useUserDetails();
+  const { showSuccessToast, showErrorToast } = useToast();
+  const [photo, setPhoto] = useState<MediaValue>(undefined);
+  const [banner, setBanner] = useState<MediaValue>(undefined);
 
   const schema = yup.object({
     displayName: yup
       .string()
       .required(t("required_field"))
-      .min(3, t("displayname_min_length"))
-      .max(50, t("displayname_max_length")),
+      .min(NAME_MIN, t("displayname_min_length"))
+      .test(
+        "displayname-max",
+        t("edit_profile_name_max_length", { max: NAME_MAX }),
+        (value) =>
+          value === userDetails?.displayName || (value?.length ?? 0) <= NAME_MAX
+      ),
+    bio: yup.string().max(BIO_MAX).defined(),
   });
 
   const {
     register,
-    control,
-    setValue,
+    reset,
+    watch,
     handleSubmit,
-    formState: { isSubmitting, errors },
+    formState: { isSubmitting, isDirty, dirtyFields, errors },
   } = useForm<FormValues>({
     resolver: yupResolver(schema),
+    defaultValues: { displayName: "", bio: "" },
   });
 
-  const { getUserProfile } = useContext(userProfileContext);
-  const [profileImageToCrop, setProfileImageToCrop] = useState<string | null>(
-    null
-  );
-  const [cropIsAnimated, setCropIsAnimated] = useState(false);
-
-  const { userDetails, fetchUserDetails, hasActiveSubscription } =
-    useUserDetails();
-
+  const wasVisibleRef = useRef(false);
   useEffect(() => {
-    if (userDetails) {
-      setValue("displayName", userDetails.displayName);
-    }
-  }, [setValue, userDetails]);
+    const opened = props.visible && !wasVisibleRef.current;
+    wasVisibleRef.current = props.visible;
+    if (!opened) return;
+    reset({
+      displayName: userDetails?.displayName ?? "",
+      bio: flattenBio(userProfile?.bio ?? ""),
+    });
+    setPhoto(undefined);
+    setBanner(undefined);
+  }, [props.visible, reset, userDetails?.displayName, userProfile?.bio]);
 
-  const { patchUser } = useUserDetails();
-
-  const { showSuccessToast, showErrorToast } = useToast();
+  const currentPhoto = userDetails?.profileImageUrl ?? null;
+  const currentBanner = userProfile?.backgroundImageUrl ?? null;
+  const name = watch("displayName");
+  const bio = watch("bio");
+  const hasChanges = isDirty || photo !== undefined || banner !== undefined;
+  const canSave = !isSubmitting && hasChanges;
+  const bioField = register("bio");
 
   const onSubmit = async (values: FormValues) => {
-    return patchUser(values)
-      .then(async () => {
-        await Promise.allSettled([fetchUserDetails(), getUserProfile()]);
-        props.onClose();
-        showSuccessToast(t("saved_successfully"));
-      })
-      .catch((error) => {
-        if (!isRejectedProfileImage(error)) {
-          logger.error("Failed to save profile", error);
-        }
-        // The modal stays open so the user can pick another picture.
-        showErrorToast(
-          values.profileImageUrl
-            ? getProfileImageErrorMessage(error, "avatar", t)
-            : t("try_again")
-        );
-      });
+    const patch: UpdateProfileRequest = {
+      displayName: values.displayName,
+      ...(dirtyFields.bio && { bio: flattenBio(values.bio).trim() }),
+      ...(photo !== undefined && { profileImageUrl: photo }),
+      ...(banner !== undefined && { backgroundImageUrl: banner }),
+    };
+    try {
+      await patchUser(patch);
+      await Promise.allSettled([fetchUserDetails(), getUserProfile()]);
+      props.onClose();
+      showSuccessToast(t("profile_saved"));
+    } catch (error) {
+      if (!isRejectedProfileImage(error)) {
+        logger.error("Failed to save profile", error);
+      }
+      const image = photo ? "avatar" : banner ? "banner" : null;
+      showErrorToast(
+        image ? getProfileImageErrorMessage(error, image, t) : t("try_again")
+      );
+    }
   };
 
   return (
-    <Modal {...props} title={t("edit_profile")} clickOutsideToClose={false}>
+    <Modal
+      {...props}
+      title={t("edit_profile")}
+      description={t("edit_profile_subtitle")}
+      clickOutsideToClose={false}
+      noContentPadding
+      className="edit-profile-modal"
+    >
       <form
         onSubmit={handleSubmit(onSubmit)}
         className="edit-profile-modal__form"
       >
-        <div className="edit-profile-modal__content">
-          <Controller
-            control={control}
-            name="profileImageUrl"
-            render={({ field: { value, onChange } }) => {
-              const handleProfileImagePath = async (path: string) => {
-                const metadata = await getProfileImageMetadata(path);
+        <EditProfilePreview
+          name={name || userDetails?.displayName || ""}
+          bio={bio}
+          photo={photo === undefined ? currentPhoto : photo}
+          banner={banner === undefined ? currentBanner : banner}
+          userId={userProfile?.id}
+        />
 
-                if (metadata.isAnimated && hasActiveSubscription) {
-                  // Crop while preserving animation (handled in main/sharp).
-                  setCropIsAnimated(true);
-                  setProfileImageToCrop(path);
-                  return;
-                }
-
-                if (metadata.isAnimated && !hasActiveSubscription) {
-                  const { imagePath } = await bridge
-                    .processProfileImage(path)
-                    .catch((error) => {
-                      logger.error("Failed to process profile image", error);
-                      showErrorToast(t("image_process_failure"));
-                      return { imagePath: null };
-                    });
-
-                  if (imagePath) {
-                    setCropIsAnimated(false);
-                    setProfileImageToCrop(imagePath);
-                  }
-
-                  return;
-                }
-
-                setCropIsAnimated(false);
-                setProfileImageToCrop(path);
-              };
-
-              const handleChangeProfileAvatar = async () => {
-                const { filePaths } = await bridge.showOpenDialog({
-                  properties: ["openFile"],
-                  filters: [
-                    {
-                      name: "Image",
-                      extensions: ["jpg", "jpeg", "png", "apng", "gif", "webp"],
-                    },
-                  ],
-                });
-
-                if (filePaths && filePaths.length > 0) {
-                  handleProfileImagePath(filePaths[0]);
-                }
-              };
-
-              const getImageUrl = () => {
-                if (value) return value;
-                if (userDetails?.profileImageUrl)
-                  return userDetails.profileImageUrl;
-
-                return null;
-              };
-
-              const imageUrl = getImageUrl();
-
-              return (
-                <>
-                  <button
-                    type="button"
-                    className="edit-profile-modal__avatar-container"
-                    onClick={handleChangeProfileAvatar}
-                    aria-label={t("change_profile_picture")}
-                  >
-                    <Avatar
-                      size={128}
-                      src={imageUrl}
-                      alt={userDetails?.displayName}
-                    />
-
-                    <div className="edit-profile-modal__avatar-overlay">
-                      <DeviceCameraIcon size={38} />
-                    </div>
-                  </button>
-
-                  <ProfileImageCropModal
-                    visible={!!profileImageToCrop}
-                    imagePath={profileImageToCrop}
-                    variant="avatar"
-                    isAnimated={cropIsAnimated}
-                    onClose={() => setProfileImageToCrop(null)}
-                    onApply={(croppedImagePath) => {
-                      onChange(croppedImagePath);
-                      setProfileImageToCrop(null);
-                    }}
-                  />
-                </>
-              );
-            }}
-          />
-
+        <div className="edit-profile-modal__body">
           <TextField
             {...register("displayName")}
             label={t("display_name")}
-            minLength={3}
-            maxLength={50}
+            minLength={NAME_MIN}
+            maxLength={NAME_MAX}
             containerProps={{ style: { width: "100%" } }}
             error={errors.displayName?.message}
           />
+
+          <label className="edit-profile-modal__bio">
+            <span className="edit-profile-modal__label">
+              {t("edit_profile_bio")}
+              <em>
+                {bio.length} / {BIO_MAX}
+              </em>
+            </span>
+            <textarea
+              {...bioField}
+              onChange={(event) => {
+                event.target.value = flattenBio(event.target.value);
+                return bioField.onChange(event);
+              }}
+              rows={3}
+              maxLength={BIO_MAX}
+              placeholder={t("edit_profile_bio_placeholder")}
+            />
+          </label>
+
+          <EditProfileMedia
+            photo={photo}
+            banner={banner}
+            currentPhoto={currentPhoto}
+            currentBanner={currentBanner}
+            onPhotoChange={setPhoto}
+            onBannerChange={setBanner}
+          />
         </div>
 
-        <small className="edit-profile-modal__hint">
-          <Trans i18nKey="privacy_hint" ns="user_profile">
-            <Link to="/settings" />
-          </Trans>
-        </small>
-
-        <Button
-          disabled={isSubmitting}
-          className="edit-profile-modal__submit"
-          type="submit"
-        >
-          {isSubmitting ? t("saving") : t("save")}
-        </Button>
+        <div className="edit-profile-modal__footer">
+          {hasChanges && (
+            <span className="edit-profile-modal__dirty">
+              {t("unsaved_changes")}
+            </span>
+          )}
+          <Button theme="outline" onClick={props.onClose}>
+            {t("cancel")}
+          </Button>
+          <Button type="submit" disabled={!canSave}>
+            {isSubmitting ? t("saving") : t("edit_profile_save")}
+          </Button>
+        </div>
       </form>
     </Modal>
   );

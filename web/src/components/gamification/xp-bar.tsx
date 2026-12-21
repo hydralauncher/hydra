@@ -7,6 +7,7 @@ export interface XpBarProps {
   xpToNextLevel: number | null;
   /** 0..1: dotted trail after the fill, driven by the hover halo. */
   trail?: number;
+  color?: string | null;
   className?: string;
 }
 
@@ -17,6 +18,7 @@ export function XpBar({
   xp,
   xpToNextLevel,
   trail = 0,
+  color = null,
   className,
 }: Readonly<XpBarProps>) {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -43,16 +45,20 @@ export function XpBar({
       context.fillRect(0, 0, width, BAR_HEIGHT);
 
       const filled = width * fraction;
-      const gradient = context.createLinearGradient(
-        0,
-        0,
-        Math.max(1, filled),
-        0
-      );
-      gradient.addColorStop(0, rampColor(0));
-      gradient.addColorStop(0.55, rampColor(0.55));
-      gradient.addColorStop(1, rampColor(1));
-      context.fillStyle = gradient;
+      if (color) {
+        context.fillStyle = color;
+      } else {
+        const gradient = context.createLinearGradient(
+          0,
+          0,
+          Math.max(1, filled),
+          0
+        );
+        gradient.addColorStop(0, rampColor(0));
+        gradient.addColorStop(0.55, rampColor(0.55));
+        gradient.addColorStop(1, rampColor(1));
+        context.fillStyle = gradient;
+      }
       context.fillRect(0, 0, filled, BAR_HEIGHT);
 
       if (trail > 0 && fraction < 1) {
@@ -77,7 +83,7 @@ export function XpBar({
     const observer = new ResizeObserver(draw);
     observer.observe(wrapper);
     return () => observer.disconnect();
-  }, [fraction, trail]);
+  }, [fraction, trail, color]);
 
   return (
     <div
