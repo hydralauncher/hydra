@@ -23,7 +23,7 @@ import { motion } from "framer-motion";
 import { buildProfilePath } from "@shared";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
 
-import { EditProfileModal } from "../edit-profile-modal/edit-profile-modal";
+import { LegacyEditProfileModal } from "../legacy-edit-profile-modal/legacy-edit-profile-modal";
 import Skeleton from "react-loading-skeleton";
 import { UploadBackgroundImageButton } from "../upload-background-image-button/upload-background-image-button";
 import { ProfileGamificationPills } from "./profile-gamification-pills";
@@ -205,7 +205,7 @@ export function ProfileHero() {
 
   return (
     <>
-      <EditProfileModal
+      <LegacyEditProfileModal
         visible={showEditProfileModal}
         onClose={() => setShowEditProfileModal(false)}
       />

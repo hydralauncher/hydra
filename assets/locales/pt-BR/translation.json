@@ -2556,6 +2556,7 @@
     "no_blocked_users": "Você não tem nenhum usuário bloqueado",
     "friend_code_copied": "Código de amigo copiado",
     "undo_friendship_modal_text": "Isso irá remover sua amizade com {{displayName}}",
+    "privacy_hint": "Pra controlar quem pode ver seu perfil, acesse a <0>Tela de Configurações</0>",
     "image_process_failure": "Falha ao processar a imagem",
     "image_too_large": "A imagem é muito grande. O tamanho máximo é {{size}} MB.",
     "image_too_large_banner": "O banner pode ter no máximo {{size}} MB.",
