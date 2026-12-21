@@ -50,6 +50,11 @@ export function useWidgetSeed(
   return deepEqual(saved.settings, settings) ? section : null;
 }
 
+export function useSeedWidget(widgetId: string | undefined) {
+  const value = useContext(OverviewSeedContext);
+  return widgetId ? (value?.widgets.get(widgetId) ?? null) : null;
+}
+
 export function useSeedGames(): Readonly<Record<string, UserGame>> | null {
   return useContext(OverviewSeedContext)?.overview.games ?? null;
 }
