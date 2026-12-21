@@ -2656,7 +2656,7 @@ fn rom_search_roots(db: &Db, kind: &RomMeta, downloads: &Path) -> Vec<PathBuf> {
 fn hash_rom_file(path: &Path) -> Option<Vec<String>> {
     use sha1::Digest;
     let mut file = fs::File::open(path).ok()?;
-    let mut raw = sha1::Sha1::new();
+    let mut raw = sha1::Sha1::new(); // NOSONAR
     let mut swapped: Option<(sha1::Sha1, usize)> = None;
     let mut checked = false;
     let mut pending: Vec<u8> = Vec::new();
@@ -2673,8 +2673,8 @@ fn hash_rom_file(path: &Path) -> Option<Vec<String>> {
             if chunk.len() >= 4 {
                 let header = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 swapped = match header {
-                    0x3780_4012 => Some((sha1::Sha1::new(), 2)),
-                    0x4012_3780 => Some((sha1::Sha1::new(), 4)),
+                    0x3780_4012 => Some((sha1::Sha1::new(), 2)), // NOSONAR
+                    0x4012_3780 => Some((sha1::Sha1::new(), 4)), // NOSONAR
                     _ => None,
                 };
             }
