@@ -1511,7 +1511,21 @@ fn at_least(have: &str, need: &str) -> bool {
     have >= need
 }
 
-fn dependency_met(dep: &CatalogMod, store: &BTreeMap<String, Installed>) -> bool {
+fn range_minimum(dependency: &str) -> Option<&str> {
+    let (_, range) = dependency.split_once('@')?;
+    let range = range.trim();
+    if range.starts_with('<') {
+        return None;
+    }
+    let minimum = range.trim_start_matches(['>', '=', '^', '~', ' ']);
+    (!minimum.is_empty()).then_some(minimum)
+}
+
+fn dependency_met(
+    dep: &CatalogMod,
+    minimum: Option<&str>,
+    store: &BTreeMap<String, Installed>,
+) -> bool {
     let Some(entry) = store.get(&dep.key) else {
         return false;
     };
@@ -1522,7 +1536,12 @@ fn dependency_met(dep: &CatalogMod, store: &BTreeMap<String, Installed>) -> bool
     ) {
         ("thunderstore", Some(have), Some(need)) => at_least(have, need),
         ("thunderstore", None, Some(_)) => false,
-        _ => true,
+        ("thunderstore", ..) => true,
+        _ => match (minimum, entry.version.as_deref()) {
+            (Some(need), Some(have)) => at_least(have, need),
+            (Some(_), None) => false,
+            _ => true,
+        },
     }
 }
 
@@ -1597,7 +1616,7 @@ fn thunderstore_requirements(client: &Client, dep: &CatalogMod) -> Result<Vec<St
 }
 
 type Lookup<'a> = &'a dyn Fn(&CatalogMod, &str) -> Result<Option<CatalogMod>, String>;
-type Needs<'a> = &'a dyn Fn(&CatalogMod) -> bool;
+type Needs<'a> = &'a dyn Fn(&CatalogMod, &str) -> bool;
 type Expand<'a> = &'a dyn Fn(CatalogMod) -> Result<CatalogMod, String>;
 
 fn newer(candidate: &CatalogMod, current: &CatalogMod) -> bool {
@@ -1619,7 +1638,7 @@ fn resolve_dependencies(
         let Some(dep) = lookup(item, dependency)? else {
             continue;
         };
-        if !needs(&dep) || visiting.contains(&dep.key) {
+        if !needs(&dep, dependency) || visiting.contains(&dep.key) {
             continue;
         }
         match out.iter().position(|m| m.key == dep.key) {
@@ -1676,7 +1695,9 @@ pub fn install(
                 .unwrap_or_else(|| format!("missing dependency {dependency}"))
         })
     };
-    let needs = |dep: &CatalogMod| !dependency_met(dep, &installed(install));
+    let needs = |dep: &CatalogMod, dependency: &str| {
+        !dependency_met(dep, range_minimum(dependency), &installed(install))
+    };
     let expand = |mut dep: CatalogMod| {
         if dep.source == "thunderstore" && dep.dependencies.is_empty() {
             dep.dependencies = thunderstore_requirements(client, &dep)?;
@@ -1811,16 +1832,16 @@ mod tests {
             version: Some(version.into()),
             ..Default::default()
         };
-        assert!(dependency_met(&dep("1.2.0"), &store));
-        assert!(dependency_met(&dep("1.1.9"), &store));
-        assert!(dependency_met(&dep("1.2"), &store));
-        assert!(!dependency_met(&dep("1.10.0"), &store));
-        assert!(!dependency_met(&dep("2.0.0"), &store));
+        assert!(dependency_met(&dep("1.2.0"), None, &store));
+        assert!(dependency_met(&dep("1.1.9"), None, &store));
+        assert!(dependency_met(&dep("1.2"), None, &store));
+        assert!(!dependency_met(&dep("1.10.0"), None, &store));
+        assert!(!dependency_met(&dep("2.0.0"), None, &store));
         let missing = CatalogMod {
             key: "thunderstore:Owner-Other".into(),
             ..dep("1.0.0")
         };
-        assert!(!dependency_met(&missing, &store));
+        assert!(!dependency_met(&missing, None, &store));
     }
 
     #[test]
@@ -1848,7 +1869,7 @@ mod tests {
         })
         .collect();
         let lookup = |_: &CatalogMod, d: &str| Ok(known.get(d).cloned());
-        let needs = |_: &CatalogMod| true;
+        let needs = |_: &CatalogMod, _: &str| true;
         let expand = |d: CatalogMod| Ok(d);
         let root = make("Z-Mod-1.0.0", &["A-Lib-1.0.0"]);
         let mut visiting = BTreeSet::from([root.key.clone()]);
@@ -1889,7 +1910,7 @@ mod tests {
         })
         .collect();
         let lookup = |_: &CatalogMod, d: &str| Ok(known.get(d).cloned());
-        let needs = |_: &CatalogMod| true;
+        let needs = |_: &CatalogMod, _: &str| true;
         let expand = |d: CatalogMod| Ok(d);
         let root = make("Z-Mod-1.0.0", &["A-Lib-1.0.0", "B-Core-1.0.0"]);
         let mut visiting = BTreeSet::from([root.key.clone()]);
@@ -1927,6 +1948,26 @@ mod tests {
         assert_eq!(fs::read(dir.join("one.dll")).unwrap(), b"old");
         assert!(!dir.join("two.dll").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn dependency_range_minimum_is_checked_for_other_sources() {
+        assert_eq!(range_minimum("national_dex@>=2.0"), Some("2.0"));
+        assert_eq!(range_minimum("national_dex@2.1"), Some("2.1"));
+        assert_eq!(range_minimum("national_dex"), None);
+        assert_eq!(range_minimum("national_dex@<3"), None);
+        let mut store = BTreeMap::new();
+        let mut old = entry(&["dex"]);
+        old.version = Some("1.0".into());
+        store.insert("gen1:national_dex".to_string(), old);
+        let dep = CatalogMod {
+            key: "gen1:national_dex".into(),
+            source: "gen1".into(),
+            ..Default::default()
+        };
+        assert!(!dependency_met(&dep, Some("2.0"), &store));
+        assert!(dependency_met(&dep, Some("1.0"), &store));
+        assert!(dependency_met(&dep, None, &store));
     }
 
     #[test]
