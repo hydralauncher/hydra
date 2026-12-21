@@ -1373,7 +1373,12 @@ fn safe_name(name: &str) -> String {
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    if from.is_dir() {
+    let kind = fs::symlink_metadata(from)
+        .map_err(|e| e.to_string())?
+        .file_type();
+    if kind.is_symlink() {
+        Ok(())
+    } else if kind.is_dir() {
         fs::create_dir_all(to).map_err(|e| e.to_string())?;
         for entry in fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
             copy_tree(&entry.path(), &to.join(entry.file_name()))?;
@@ -1389,8 +1394,14 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         return;
     };
     for entry in read.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if kind.is_dir() {
             out.push(path.clone());
             walk(&path, out);
         } else {
@@ -2046,6 +2057,24 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(fs::read(dir.join("one.dll")).unwrap(), b"old");
         assert!(!dir.join("two.dll").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn archive_links_are_not_followed() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let out = root.join("out");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("a.txt"), b"a").unwrap();
+        std::os::unix::fs::symlink(&out, out.join("loop")).unwrap();
+        let mut all = Vec::new();
+        walk(&out, &mut all);
+        assert_eq!(all, vec![out.join("a.txt")]);
+        let to = root.join("copy");
+        copy_tree(&out, &to).unwrap();
+        assert!(to.join("a.txt").is_file());
+        assert!(!to.join("loop").exists());
         let _ = fs::remove_dir_all(&root);
     }
 
