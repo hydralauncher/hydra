@@ -1,4 +1,5 @@
 use super::ffi::Result;
+use data_encoding::{BASE32_NOPAD, HEXLOWER};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
@@ -130,6 +131,7 @@ pub fn timeout(v: &Value) -> u64 {
         .unwrap_or(DEFAULT_METADATA_TIMEOUT_MS)
         .clamp(MIN_METADATA_TIMEOUT_MS, MAX_METADATA_TIMEOUT_MS) as u64
 }
+/// A magnet and its v1 info hash as lowercase hex, however it is written.
 pub fn magnet(value: &Value) -> Result<(String, String)> {
     let s = value.as_str().ok_or("invalid_magnet")?.trim();
     if !s.starts_with("magnet:") || s.chars().count() > MAX_MAGNET_LENGTH {
@@ -142,13 +144,13 @@ pub fn magnet(value: &Value) -> Result<(String, String)> {
         }
         if let Some(hash) = value.strip_prefix("urn:btih:") {
             let hash = hash.trim();
-            if (hash.len() == HEX_INFO_HASH_LENGTH && hash.bytes().all(|b| b.is_ascii_hexdigit()))
-                || (hash.len() == BASE32_INFO_HASH_LENGTH
-                    && hash
-                        .bytes()
-                        .all(|b| b.is_ascii_alphabetic() || (b'2'..=b'7').contains(&b)))
-            {
+            if hash.len() == HEX_INFO_HASH_LENGTH && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Ok((s.into(), hash.to_ascii_lowercase()));
+            }
+            if hash.len() == BASE32_INFO_HASH_LENGTH {
+                if let Ok(bytes) = BASE32_NOPAD.decode(hash.to_ascii_uppercase().as_bytes()) {
+                    return Ok((s.into(), HEXLOWER.encode(&bytes)));
+                }
             }
         }
     }
@@ -209,6 +211,16 @@ mod tests {
         let (listen, outgoing) = binding(&json!("10.0.0.2, fd00::2"), 5881, &own);
         assert_eq!(listen, "10.0.0.2:5881,[fd00::2]:5881");
         assert_eq!(outgoing, "10.0.0.2,fd00::2");
+    }
+
+    #[test]
+    fn both_spellings_of_an_info_hash_are_the_same() {
+        let hash = |text: &str| magnet(&json!(format!("magnet:?xt=urn:btih:{text}"))).map(|m| m.1);
+        let hex = "00443214c74254b635cf84653a56d7c675be77df";
+        assert_eq!(hash(&hex.to_uppercase()).unwrap(), hex);
+        assert_eq!(hash("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567").unwrap(), hex);
+        assert_eq!(hash("abcdefghijklmnopqrstuvwxyz234567").unwrap(), hex);
+        assert!(hash("abcdefghijklmnopqrstuvwxyz234561").is_err());
     }
 
     #[test]

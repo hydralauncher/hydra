@@ -17,7 +17,7 @@ use super::resolve::{
     parts_of, real_debrid_connections, resolve_part_filename, sanitize_relative_path, text,
 };
 use super::{Manager, Transfer};
-use crate::batch::{self, DownloadFile, SpeedSample};
+use crate::batch::{self, DownloadFile, INCOMPLETE_BATCH_PROGRESS_LIMIT, SpeedSample};
 use crate::connections;
 use crate::debrid::{
     self, all_debrid::AllDebrid, real_debrid::PreparedLink, real_debrid::RealDebrid, torbox::TorBox,
@@ -1294,7 +1294,8 @@ impl Manager {
             (core.http.clone()?, core.batch.clone())
         };
         let status = transfer.status()?;
-        let mut progress = status.progress;
+        let saved_size = download.get("fileSize").and_then(Value::as_f64);
+        let mut progress = resumed_progress(&status, saved_size);
         let mut bytes = status.bytes_downloaded;
         let mut file_size = status.file_size;
         let mut folder = status.folder_name.clone();
@@ -1404,7 +1405,7 @@ impl Manager {
         let effective_size = if file_size > 0 {
             Some(file_size as f64)
         } else {
-            download.get("fileSize").and_then(Value::as_f64)
+            saved_size
         };
         let mut updated = download.clone();
         if let Some(files) = files {
@@ -1500,6 +1501,17 @@ pub(crate) struct JsProgress {
     pub recovery_progress: f64,
 }
 
+/// The transfer's progress. A resumed one doesn't know the file's size until
+/// the server answers: the saved size stands in, and it isn't complete yet.
+fn resumed_progress(status: &http::Status, saved_size: Option<f64>) -> f64 {
+    match saved_size {
+        Some(size) if status.file_size == 0 && status.phase != Phase::Complete && size > 0.0 => {
+            (status.bytes_downloaded as f64 / size).min(INCOMPLETE_BATCH_PROGRESS_LIMIT)
+        }
+        _ => status.progress,
+    }
+}
+
 fn bank_entry(state: &mut BatchState, index: usize, status: &http::Status) {
     if state.provider == Provider::Hoster {
         state.entries[index].size = Some(status.bytes_downloaded);
@@ -1521,4 +1533,28 @@ fn bank_entry(state: &mut BatchState, index: usize, status: &http::Status) {
     };
     state.completed_bytes += banked;
     state.current_index += 1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resumed_download_keeps_its_progress_until_the_size_is_known() {
+        let status = |bytes_downloaded, file_size, phase, progress| http::Status {
+            bytes_downloaded,
+            file_size,
+            phase,
+            progress,
+            ..Default::default()
+        };
+        let waiting = status(50, 0, Phase::Active, 0.0);
+        assert_eq!(resumed_progress(&waiting, Some(100.0)), 0.5);
+        assert_eq!(resumed_progress(&waiting, None), 0.0);
+        assert!(resumed_progress(&waiting, Some(50.0)) < 1.0);
+        let known = status(50, 200, Phase::Active, 0.25);
+        assert_eq!(resumed_progress(&known, Some(100.0)), 0.25);
+        let empty = status(0, 0, Phase::Complete, 1.0);
+        assert_eq!(resumed_progress(&empty, Some(100.0)), 1.0);
+    }
 }
