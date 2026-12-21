@@ -262,10 +262,10 @@ export const NAMES: Readonly<Record<string, Pair>> = {
 };
 
 export const HANDS: Readonly<Record<string, Pair>> = {
-  flush_five: ["Flush Five", "Flush Five"],
-  flush_house: ["Flush House", "Flush House"],
-  five_of_a_kind: ["Five of a Kind", "Five of a Kind"],
-  straight_flush: ["Straight Flush", "Straight Flush"],
+  flush_five: ["Flush Five", "Quina de Naipe"],
+  flush_house: ["Flush House", "Full House de Naipe"],
+  five_of_a_kind: ["Five of a Kind", "Quina"],
+  straight_flush: ["Straight Flush", "Sequência de Naipe"],
   four_of_a_kind: ["Four of a Kind", "Quadra"],
   full_house: ["Full House", "Full House"],
   flush: ["Flush", "Flush"],
@@ -302,11 +302,11 @@ export const HAND_DESCRIPTIONS: Readonly<Record<string, Pair>> = {
   ],
   straight: [
     "5 cards in a row (consecutive ranks)",
-    "5 cartas em sequência {classes consecutivas}",
+    "5 cartas em sequência (classes consecutivas)",
   ],
   straight_flush: [
     "5 cards in a row (consecutive ranks) with all cards sharing the same suit",
-    "5 cartas em sequência {classes consecutivas} com todas as cartas tendo o mesmo naipe",
+    "5 cartas em sequência (classes consecutivas) com todas as cartas tendo o mesmo naipe",
   ],
   three_of_a_kind: [
     "3 cards with the same rank. They may be played with up to 2 other unscored cards",
