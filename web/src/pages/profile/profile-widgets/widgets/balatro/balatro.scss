@@ -1538,7 +1538,10 @@
 @media (prefers-reduced-motion: reduce) {
   .bal-fit *,
   .bal-fit *::before,
-  .bal-fit *::after {
+  .bal-fit *::after,
+  .bal-tip-layer *,
+  .bal-tip-layer *::before,
+  .bal-tip-layer *::after {
     transition: none !important;
     animation: none !important;
   }
