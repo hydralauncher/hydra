@@ -13,6 +13,7 @@ use crate::recompilation::{PortPath, base_directory, resolve_path};
 
 const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
+const MANIFEST_MAX_BYTES: u64 = 1024 * 1024;
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 30);
@@ -200,9 +201,15 @@ fn zip_manifest(path: &Path, name: &str) -> Option<Manifest> {
         }
     }
     let (index, _) = best?;
-    let mut entry = archive.by_index(index).ok()?;
+    let entry = archive.by_index(index).ok()?;
     let mut bytes = Vec::new();
-    entry.read_to_end(&mut bytes).ok()?;
+    entry
+        .take(MANIFEST_MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MANIFEST_MAX_BYTES {
+        return None;
+    }
     parse_manifest(&bytes)
 }
 
