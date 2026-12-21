@@ -4,6 +4,7 @@ const MAX_PEAK = 0.8;
 const BLOCK_SECONDS = 0.4;
 const SILENCE = 0.003;
 const MAX_CACHED = 4;
+const VOLUME_SMOOTHING_SECONDS = 0.02;
 
 export interface LoadedPreview {
   buffer: AudioBuffer;
@@ -31,7 +32,11 @@ export function getOutput(volume: number): Output {
 
 export function applyVolume(volume: number) {
   if (!output) return;
-  output.volume.gain.setTargetAtTime(volume, output.context.currentTime, 0.02);
+  output.volume.gain.setTargetAtTime(
+    volume,
+    output.context.currentTime,
+    VOLUME_SMOOTHING_SECONDS
+  );
 }
 
 /** The gain that brings a song to the shared loudness, whatever its master. */

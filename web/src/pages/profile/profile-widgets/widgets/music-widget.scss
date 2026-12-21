@@ -129,6 +129,7 @@
   }
 
   &__info {
+    container-type: inline-size;
     flex: 1;
     min-width: 0;
     display: flex;
@@ -379,6 +380,71 @@
   &--small &__byline {
     font-size: globals.$hint-font-size;
     line-height: 18px;
+  }
+
+  // Too narrow for every control: the time goes, and the open volume slider
+  // takes the replay button's place.
+  @container (max-width: 214px) {
+    &__player {
+      gap: 4px;
+    }
+
+    &__player:has(.music__failed) {
+      flex-wrap: wrap;
+    }
+
+    &__failed {
+      order: -1;
+      flex: 1 0 100%;
+    }
+
+    // Play tries again, and without it the row never wraps.
+    &__failed ~ &__icon {
+      display: none;
+    }
+
+    &__play {
+      margin-right: auto;
+    }
+
+    &__time {
+      display: none;
+    }
+
+    &__icon + &__volume {
+      margin-left: 0;
+    }
+
+    &__volume input {
+      width: 0;
+      margin-left: 0;
+      opacity: 0;
+    }
+
+    &__volume:hover input,
+    &__volume:focus-within input {
+      width: 44px;
+      margin-left: 4px;
+      opacity: 1;
+    }
+
+    &__icon:has(+ .music__volume:hover),
+    &__icon:has(+ .music__volume:focus-within) {
+      width: 0;
+      overflow: hidden;
+      opacity: 0;
+    }
+  }
+
+  @container (max-width: 130px) {
+    &__bar {
+      display: none;
+    }
+
+    &__volume:hover input,
+    &__volume:focus-within input {
+      width: 30px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
