@@ -549,6 +549,11 @@ fn remove_path(path: &Path) -> Result<(), String> {
     }
 }
 
+pub fn locked<T>(run: impl FnOnce() -> T) -> T {
+    let _guard = lock_mods();
+    run()
+}
+
 pub fn apply(slug: &str, install: &Path, changes: &Changes) -> Result<(), String> {
     let _guard = lock_mods();
     apply_locked(slug, install, changes)

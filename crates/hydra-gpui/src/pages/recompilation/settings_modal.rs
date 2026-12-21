@@ -446,7 +446,9 @@ impl RecompilationPage {
                 if changes.is_empty() {
                     Ok(())
                 } else {
-                    settings::save(&worker_slug, &install, &changes)
+                    hydra_emulators::recompilation_mods::locked(|| {
+                        settings::save(&worker_slug, &install, &changes)
+                    })
                 }
             },
             move |result, cx| {
