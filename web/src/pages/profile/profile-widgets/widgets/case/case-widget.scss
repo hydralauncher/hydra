@@ -1,0 +1,206 @@
+@use "../../../../../scss/globals.scss";
+
+$ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+@keyframes game-case-backdrop {
+  from {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+.game-case {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #121212;
+  transition: background-color 0.5s $ease;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    pointer-events: none;
+  }
+
+  &--highlight {
+    background: color-mix(in srgb, var(--case-highlight) 5%, #121212);
+  }
+
+  &__backdrop {
+    position: absolute;
+    left: -12%;
+    top: -12%;
+    width: 124%;
+    height: 124%;
+    object-fit: cover;
+    filter: blur(26px) brightness(0.42) saturate(1.15);
+    pointer-events: none;
+    animation: game-case-backdrop 0.6s $ease;
+  }
+
+  &__dots,
+  &__model {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  &--captioned &__dots {
+    mask-image: linear-gradient(
+      #000 calc(100% - var(--case-caption) - 48px),
+      transparent calc(100% - var(--case-caption))
+    );
+  }
+
+  &__veil {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(var(--case-caption) + 56px);
+    background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.6));
+    opacity: 0;
+    transition: opacity 0.5s $ease;
+    pointer-events: none;
+  }
+
+  &--art.game-case--captioned &__veil {
+    opacity: 1;
+  }
+
+  &__stage {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    touch-action: pan-y;
+  }
+
+  button.game-case__stage {
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid globals.$focus-color;
+      outline-offset: -4px;
+    }
+  }
+
+  &--drag button.game-case__stage {
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  &__model {
+    left: 0;
+    transform: none;
+    opacity: 0;
+    transition: opacity 0.3s $ease;
+  }
+
+  &--ready &__model {
+    opacity: 1;
+  }
+
+  &__flat {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 16px;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  &__caption {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  &__title {
+    max-width: 100%;
+    color: globals.$muted-color;
+    text-decoration: none;
+
+    span {
+      display: -webkit-box;
+      overflow: hidden;
+      font-weight: 600;
+      line-height: 20px;
+      text-wrap: balance;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    img {
+      display: block;
+      margin-bottom: 6px;
+    }
+  }
+
+  a.game-case__title {
+    border-radius: 4px;
+    pointer-events: auto;
+
+    &:hover span {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$focus-color;
+      outline-offset: 2px;
+    }
+  }
+
+  &--art &__title img {
+    filter: drop-shadow(0 1px 5px rgba(0, 0, 0, 0.55));
+  }
+
+  &__details {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 16px;
+    color: #a5a7b0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &--art &__details {
+    color: #d0d1d7;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &__backdrop {
+      animation: none;
+    }
+
+    &__veil,
+    &__model {
+      transition: none;
+    }
+  }
+}
