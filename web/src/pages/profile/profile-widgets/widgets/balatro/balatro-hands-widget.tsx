@@ -104,8 +104,8 @@ function HandRow({
         className="bal-c"
         style={
           count
-            ? { background: LEVEL_COLORS[level], color: "#374244" }
-            : undefined
+            ? { background: LEVEL_COLORS[level] }
+            : { background: "#2b3436", color: "#b9c6c8" }
         }
       >
         {count}
