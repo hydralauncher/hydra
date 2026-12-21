@@ -24,8 +24,9 @@ const MAX_TORRENT_FILES: i32 = 100_000;
 const MAX_KNOWN_TORRENTS: usize = 16;
 const DEFAULT_FILE_PRIORITY: u8 = 4;
 const SAVE_INTERVAL: Duration = Duration::from_secs(60);
-/// A checked torrent is saved soon, before someone else changes its files.
-const CHECKING_SAVE_INTERVAL: Duration = Duration::from_secs(1);
+/// A torrent is saved soon after its metadata arrived and its files were
+/// checked, before someone else changes them.
+const STARTING_SAVE_INTERVAL: Duration = Duration::from_secs(1);
 /// A paused torrent's last writes finish before it is saved.
 const PAUSE_SAVE_DELAY: Duration = Duration::from_secs(5);
 const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(600);
@@ -393,14 +394,14 @@ impl Engine {
             .map(|(game, _)| game.clone())
             .collect();
         for game in due {
-            let checking = self.downloads[&game]
+            let starting = self.downloads[&game]
                 .handle
                 .status()
-                .is_ok_and(|s| is_checking(s.state));
+                .is_ok_and(|s| s.metadata == 0 || is_checking(s.state));
             self.save(&game);
             if let Some(download) = self.downloads.get_mut(&game) {
-                let interval = if checking {
-                    CHECKING_SAVE_INTERVAL
+                let interval = if starting {
+                    STARTING_SAVE_INTERVAL
                 } else {
                     SAVE_INTERVAL
                 };
