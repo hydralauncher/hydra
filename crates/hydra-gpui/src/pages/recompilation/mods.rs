@@ -571,6 +571,7 @@ impl RecompilationPage {
         let port = self.mods.port.clone();
         let weak = cx.entity().downgrade();
         let api = crate::app::api();
+        let manage = self.settings.is_some();
         ui_thread::spawn(
             "recompilation-mods-installed",
             move || {
@@ -582,12 +583,18 @@ impl RecompilationPage {
                         .ok(),
                     _ => Some(Vec::new()),
                 };
-                (installed, owned, slug)
+                let local = manage.then(|| mods::list(&slug, &install)).flatten();
+                (installed, owned, local, slug)
             },
-            move |(installed, owned, slug), cx| {
+            move |(installed, owned, local, slug), cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.mods.slug != slug || page.mods.installed_generation != generation {
                         return;
+                    }
+                    if let Some(local) = local
+                        && let Some(manage) = page.settings.as_mut().and_then(|s| s.mods.as_mut())
+                    {
+                        manage.reconcile(local);
                     }
                     page.mods.installed = installed;
                     page.mods.owned_failed = owned.is_none();

@@ -19,6 +19,7 @@ const CATALOG_TTL: Duration = Duration::from_secs(600);
 const CATALOG_CACHE_LIMIT: usize = 128;
 const KEYS_PAGE: usize = 100;
 const KEYS_MAX_LENGTH: usize = 4096;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 30);
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1519,6 +1520,53 @@ fn check_sha256(file: &Path, expected: Option<&str>) -> Result<(), String> {
     }
 }
 
+fn thunderstore_requirements(client: &Client, dep: &CatalogMod) -> Result<Vec<String>, String> {
+    let (owner, name) = dep
+        .key
+        .trim_start_matches("thunderstore:")
+        .split_once('-')
+        .ok_or("bad dependency")?;
+    let version = dep.version.as_deref().ok_or("bad dependency")?;
+    let value = client
+        .get(format!(
+            "https://thunderstore.io/api/experimental/package/{owner}/{name}/{version}/"
+        ))
+        .header("Accept", "application/json")
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?
+        .json::<Value>()
+        .map_err(|e| e.to_string())?;
+    Ok(strings(value.get("dependencies")))
+}
+
+type Lookup<'a> = &'a dyn Fn(&CatalogMod, &str) -> Result<Option<CatalogMod>, String>;
+type Needs<'a> = &'a dyn Fn(&CatalogMod) -> bool;
+type Expand<'a> = &'a dyn Fn(CatalogMod) -> Result<CatalogMod, String>;
+
+fn resolve_dependencies(
+    item: &CatalogMod,
+    lookup: Lookup,
+    needs: Needs,
+    expand: Expand,
+    visited: &mut BTreeSet<String>,
+    out: &mut Vec<CatalogMod>,
+) -> Result<(), String> {
+    for dependency in &item.dependencies {
+        let Some(dep) = lookup(item, dependency)? else {
+            continue;
+        };
+        if !needs(&dep) || !visited.insert(dep.key.clone()) {
+            continue;
+        }
+        let dep = expand(dep)?;
+        resolve_dependencies(&dep, lookup, needs, expand, visited, out)?;
+        out.push(dep);
+    }
+    Ok(())
+}
+
 pub fn install(
     api: &HydraApi,
     client: &Client,
@@ -1529,38 +1577,46 @@ pub fn install(
 ) -> Result<(), String> {
     let spec = spec(&port.slug).ok_or("no mods")?;
     let dir = resolve(&spec.dir, install).ok_or("no mods folder")?;
-    let dependencies: Vec<(String, &String)> = item
-        .dependencies
-        .iter()
-        .filter(|d| !d.starts_with("BepInEx"))
-        .map(|d| (dependency_key(item, d), d))
-        .collect();
-    if !dependencies.is_empty() {
-        let keys: Vec<String> = dependencies.iter().map(|(key, _)| key.clone()).collect();
-        let list = catalog_mods(api, port, &keys).unwrap_or_default();
-        for (key, dependency) in dependencies {
-            let pinned = (item.source == "thunderstore")
-                .then(|| dependency.rsplit_once('-').map(|(_, v)| v))
-                .flatten();
-            let listed = list
-                .iter()
+    let lookup = |parent: &CatalogMod, dependency: &str| -> Result<Option<CatalogMod>, String> {
+        if dependency.starts_with("BepInEx") {
+            return Ok(None);
+        }
+        let key = dependency_key(parent, dependency);
+        let thunderstore = parent.source == "thunderstore";
+        let pinned = thunderstore
+            .then(|| dependency.rsplit_once('-').map(|(_, v)| v))
+            .flatten();
+        let fetched = catalog_mods(api, port, std::slice::from_ref(&key));
+        let listed = fetched.as_ref().ok().and_then(|list| {
+            list.iter()
                 .find(|m| m.key == key)
                 .filter(|m| pinned.is_none_or(|v| m.version.as_deref() == Some(v)))
-                .cloned();
-            let fallback = || {
-                (item.source == "thunderstore")
-                    .then(|| thunderstore_dependency(dependency))
-                    .flatten()
-            };
-            let Some(dep) = listed.or_else(fallback) else {
-                continue;
-            };
-            if dependency_met(&dep, &installed(install)) {
-                continue;
-            }
-            let dep = with_download(api, port, &dep)?;
-            install_one(client, &port.slug, spec, install, &dir, &dep, &|_, _| {})?;
+                .cloned()
+        });
+        let fallback = || {
+            thunderstore
+                .then(|| thunderstore_dependency(dependency))
+                .flatten()
+        };
+        listed.or_else(fallback).map(Some).ok_or_else(|| {
+            fetched
+                .err()
+                .unwrap_or_else(|| format!("missing dependency {dependency}"))
+        })
+    };
+    let needs = |dep: &CatalogMod| !dependency_met(dep, &installed(install));
+    let expand = |mut dep: CatalogMod| {
+        if dep.source == "thunderstore" && dep.dependencies.is_empty() {
+            dep.dependencies = thunderstore_requirements(client, &dep)?;
         }
+        Ok(dep)
+    };
+    let mut visited = BTreeSet::from([item.key.clone()]);
+    let mut pending = Vec::new();
+    resolve_dependencies(item, &lookup, &needs, &expand, &mut visited, &mut pending)?;
+    for dep in &pending {
+        let dep = with_download(api, port, dep)?;
+        install_one(client, &port.slug, spec, install, &dir, &dep, &|_, _| {})?;
     }
     let item = with_download(api, port, item)?;
     install_one(client, &port.slug, spec, install, &dir, &item, progress)
@@ -1693,6 +1749,48 @@ mod tests {
             ..dep("1.0.0")
         };
         assert!(!dependency_met(&missing, &store));
+    }
+
+    #[test]
+    fn nested_dependencies_install_first_and_cycles_end() {
+        let make = |full: &str, deps: &[&str]| {
+            let mut dep = thunderstore_dependency(full).unwrap();
+            dep.dependencies = deps.iter().map(|d| d.to_string()).collect();
+            dep
+        };
+        let known: BTreeMap<String, CatalogMod> = [
+            make("A-Lib-1.0.0", &["B-Core-1.0.0"]),
+            make("B-Core-1.0.0", &["A-Lib-1.0.0", "C-Base-1.0.0"]),
+            make("C-Base-1.0.0", &[]),
+        ]
+        .into_iter()
+        .map(|m| {
+            (
+                format!(
+                    "{}-{}",
+                    m.key.trim_start_matches("thunderstore:"),
+                    m.version.clone().unwrap()
+                ),
+                m,
+            )
+        })
+        .collect();
+        let lookup = |_: &CatalogMod, d: &str| Ok(known.get(d).cloned());
+        let needs = |_: &CatalogMod| true;
+        let expand = |d: CatalogMod| Ok(d);
+        let root = make("Z-Mod-1.0.0", &["A-Lib-1.0.0"]);
+        let mut visited = BTreeSet::from([root.key.clone()]);
+        let mut out = Vec::new();
+        resolve_dependencies(&root, &lookup, &needs, &expand, &mut visited, &mut out).unwrap();
+        let keys: Vec<&str> = out.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "thunderstore:C-Base",
+                "thunderstore:B-Core",
+                "thunderstore:A-Lib"
+            ]
+        );
     }
 
     #[test]
