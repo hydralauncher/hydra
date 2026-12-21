@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use reqwest::blocking::Client;
@@ -400,6 +400,12 @@ pub struct Installed {
     pub keys: Vec<String>,
 }
 
+static MODS_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_mods() -> MutexGuard<'static, ()> {
+    MODS_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn store_path(install: &Path) -> PathBuf {
     install.join(STORE_FILE)
 }
@@ -544,6 +550,11 @@ fn remove_path(path: &Path) -> Result<(), String> {
 }
 
 pub fn apply(slug: &str, install: &Path, changes: &Changes) -> Result<(), String> {
+    let _guard = lock_mods();
+    apply_locked(slug, install, changes)
+}
+
+fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), String> {
     let spec = spec(slug).ok_or("no mods")?;
     let local = list(slug, install).ok_or("no mods")?;
     let state_path = spec.state.as_ref().and_then(|s| resolve(s, install));
@@ -1614,7 +1625,6 @@ pub fn install(
 ) -> Result<(), String> {
     let spec = spec(slug).ok_or("no mods")?;
     let dir = resolve(&spec.dir, install).ok_or("no mods folder")?;
-    let mut store = installed(install);
     for dependency in &item.dependencies {
         if dependency.starts_with("BepInEx") {
             continue;
@@ -1627,12 +1637,12 @@ pub fn install(
         let Some(dep) = listed.or_else(|| thunderstore_dependency(dependency)) else {
             continue;
         };
-        if store.contains_key(&dep.key) {
+        if installed(install).contains_key(&dep.key) {
             continue;
         }
-        install_one(client, spec, install, &dir, &dep, &mut store, &|_, _| {})?;
+        install_one(client, spec, install, &dir, &dep, &|_, _| {})?;
     }
-    install_one(client, spec, install, &dir, item, &mut store, progress)
+    install_one(client, spec, install, &dir, item, progress)
 }
 
 fn install_one(
@@ -1641,7 +1651,6 @@ fn install_one(
     install: &Path,
     dir: &Path,
     item: &CatalogMod,
-    store: &mut BTreeMap<String, Installed>,
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<(), String> {
     let (url, file_name) = match (&item.download_url, &item.file_name) {
@@ -1657,17 +1666,19 @@ fn install_one(
     fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let name = safe_name(&file_name.unwrap_or_else(|| format!("{}.zip", item.name)));
     let file = work.join(&name);
-    let result = download(client, &url, &file, progress)
-        .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
-        .and_then(|_| {
-            place(
-                spec,
-                &file,
-                &work,
-                dir,
-                item.folder.as_deref().unwrap_or(&item.name),
-            )
-        });
+    let downloaded = download(client, &url, &file, progress)
+        .and_then(|_| check_sha256(&file, item.sha256.as_deref()));
+    let _guard = lock_mods();
+    let mut store = installed(install);
+    let result = downloaded.and_then(|_| {
+        place(
+            spec,
+            &file,
+            &work,
+            dir,
+            item.folder.as_deref().unwrap_or(&item.name),
+        )
+    });
     let _ = fs::remove_dir_all(&work);
     let keys = result?;
     if let Some(old) = store.get(&item.key) {
@@ -1688,10 +1699,11 @@ fn install_one(
             keys,
         },
     );
-    save_installed(install, store)
+    save_installed(install, &store)
 }
 
 pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
+    let _guard = lock_mods();
     let Some(entry) = installed(install).get(key).cloned() else {
         return Ok(());
     };
@@ -1699,7 +1711,7 @@ pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
         removed: entry.keys.clone(),
         ..Default::default()
     };
-    apply(slug, install, &changes)?;
+    apply_locked(slug, install, &changes)?;
     let mut store = installed(install);
     store.remove(key);
     save_installed(install, &store)
