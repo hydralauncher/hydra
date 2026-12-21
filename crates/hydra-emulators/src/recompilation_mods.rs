@@ -1543,7 +1543,11 @@ fn apply_placements(
     work: &Path,
     taken: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
+    let mut seen = BTreeSet::new();
     for item in items {
+        if !seen.insert(item.name.as_str()) {
+            return Err(format!("the download has more than one {}", item.name));
+        }
         claim(&item.name, taken)?;
     }
     let backups = work.join("backup");
@@ -2075,6 +2079,23 @@ mod tests {
         copy_tree(&out, &to).unwrap();
         assert!(to.join("a.txt").is_file());
         assert!(!to.join("loop").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn duplicate_destinations_are_rejected() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("mods");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(root.join("a.o2r"), b"a").unwrap();
+        let item = |source: &str| Placement {
+            source: root.join(source),
+            name: "mod.o2r".into(),
+            tree: false,
+        };
+        let items = vec![item("a.o2r"), item("a.o2r")];
+        assert!(apply_placements(&items, &dir, &root, &BTreeSet::new()).is_err());
+        assert!(!dir.join("mod.o2r").exists());
         let _ = fs::remove_dir_all(&root);
     }
 
