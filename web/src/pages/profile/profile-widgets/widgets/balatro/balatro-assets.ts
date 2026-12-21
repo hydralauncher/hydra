@@ -34,10 +34,26 @@ const trimBase = (base: string) => {
   return base.slice(0, end);
 };
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+const fontSource = (base: string, path: string) => {
+  try {
+    const root = new URL(`${base}/`, window.location.href);
+    const url = new URL(path, root);
+    if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) {
+      return null;
+    }
+    return `url(${JSON.stringify(url.href)})`;
+  } catch {
+    return null;
+  }
+};
+
 const isSafeBase = (base: string) => {
   try {
     const url = new URL(base, window.location.href);
-    return url.protocol === "https:" || url.protocol === "http:";
+    if (url.protocol === "https:") return true;
+    return url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
   } catch {
     return false;
   }
@@ -53,8 +69,10 @@ function loadFont(base: string, index: AssetIndex) {
   if (fonts.has(base) || typeof FontFace === "undefined") return;
   const font = index.fonts?.[BALATRO_FONT];
   if (!font?.path) return;
+  const source = fontSource(base, font.path);
+  if (!source) return;
   fonts.add(base);
-  const face = new FontFace(BALATRO_FONT, `url("${base}/${font.path}")`, {
+  const face = new FontFace(BALATRO_FONT, source, {
     display: "swap",
   });
   face
