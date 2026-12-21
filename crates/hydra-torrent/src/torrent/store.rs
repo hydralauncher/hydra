@@ -70,17 +70,29 @@ impl StoredResume {
     }
 
     fn is_untouched_in(&self, folder: &str) -> bool {
-        let start = Instant::now();
         self.folder == folder
             && self.files.as_array().is_some_and(|files| {
-                files.iter().all(|file| {
-                    start.elapsed() < LOOK_LIMIT
-                        && file[0]
-                            .as_str()
-                            .is_some_and(|p| *file == stamp(Path::new(p)))
+                all_within(LOOK_LIMIT, files, |file| {
+                    file[0]
+                        .as_str()
+                        .is_some_and(|p| *file == stamp(Path::new(p)))
                 })
             })
     }
+}
+
+/// Whether every file passes `look` before `limit` is over. The time starts
+/// after the first one, which may have to wake the disk up.
+fn all_within(limit: Duration, files: &[Value], look: impl Fn(&Value) -> bool) -> bool {
+    let Some((first, rest)) = files.split_first() else {
+        return true;
+    };
+    if !look(first) {
+        return false;
+    }
+    let start = Instant::now();
+    rest.iter()
+        .all(|file| start.elapsed() < limit && look(file))
 }
 
 /// A file's path, size and time (null when it is missing).
@@ -351,6 +363,14 @@ mod tests {
         assert_eq!(plain.data, b"d4:infoe\n");
         assert!(!plain.is_untouched_in("downloads"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_first_look_is_not_timed() {
+        let look = |count| all_within(Duration::ZERO, &vec![Value::Null; count], |_| true);
+        assert!(look(0));
+        assert!(look(1));
+        assert!(!look(2));
     }
 
     #[test]

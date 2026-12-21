@@ -112,6 +112,15 @@ fn is_finished(state: i32) -> bool {
 fn is_complete(handle: &Handle) -> bool {
     handle.status().is_ok_and(|s| is_finished(s.state))
 }
+/// `done`, and so `bytesDownloaded`, counts only the valid pieces: during a
+/// check it stalls on missing ones, `reported` does not.
+fn progress(state: i32, reported: f64, done: i64, size: i64) -> f64 {
+    if state == CHECKING_FILES_STATE || size <= 0 {
+        reported
+    } else {
+        (done as f64 / size as f64).clamp(0.0, 1.0)
+    }
+}
 enum JobKind {
     Files {
         hash: String,
@@ -622,15 +631,7 @@ impl Engine {
         } else {
             s.downloaded
         };
-        // `done`, and so `bytesDownloaded`, counts only the valid pieces: it
-        // stalls on missing ones
-        let progress = if s.state == CHECKING_FILES_STATE {
-            s.progress
-        } else if size > 0 {
-            (done as f64 / size as f64).clamp(0.0, 1.0)
-        } else {
-            s.progress
-        };
+        let progress = progress(s.state, s.progress, done, size);
         Ok(
             json!({"folderName": name, "fileSize": size, "progress": progress,
             "downloadSpeed": s.download_rate, "uploadSpeed": s.upload_rate,
@@ -1046,3 +1047,16 @@ impl Engine {
 }
 
 pub mod rewrite_api;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_check_shows_its_own_progress() {
+        const DOWNLOADING_STATE: i32 = 3;
+        assert_eq!(progress(CHECKING_FILES_STATE, 0.75, 10, 100), 0.75);
+        assert_eq!(progress(DOWNLOADING_STATE, 0.75, 10, 100), 0.1);
+        assert_eq!(progress(DOWNLOADING_STATE, 0.75, 0, 0), 0.75);
+    }
+}
