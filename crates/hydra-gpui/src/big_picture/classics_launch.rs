@@ -90,6 +90,11 @@ fn game_notice(error: &LaunchError) -> Notice {
             "This game's file isn't where it used to be. If you moved it, choose its new location in Hydra.",
             false,
         ),
+        LaunchError::RecompilationNeedsPortUpdate { .. } => failure(
+            "Update needed",
+            "Update this game once in Hydra before playing it.",
+            false,
+        ),
         LaunchError::RecompilationFolderMissing { .. } => failure(
             "Game folder not found",
             "This game's folder isn't where it used to be. If you moved it, link it again in Hydra.",
@@ -145,6 +150,10 @@ fn library_toast(error: &LaunchError) -> (&'static str, &'static str) {
         LaunchError::DiscMissing => (
             "Game file not found",
             "This game's file isn't where it used to be. If you moved it, choose its new location in Hydra.",
+        ),
+        LaunchError::RecompilationNeedsPortUpdate { .. } => (
+            "Update needed",
+            "Update this game once in Hydra before playing it.",
         ),
         LaunchError::RecompilationFolderMissing { .. } => (
             "Game folder not found",

@@ -3304,7 +3304,7 @@
     "link_folder_update_first": "Actualiza esta carpeta una vez desde Hydra para confirmar que es este proyecto. Después podrás jugar.",
     "link_folder_other_port": "Esta carpeta tiene otro port instalado",
     "link_folder_invalid": "Esta carpeta no se puede usar",
-    "link_folder_shared": "Elige la carpeta del propio proyecto, no tu carpeta de descargas.",
+    "link_folder_shared": "Elige la carpeta del propio proyecto, no tu carpeta de descargas ni tu carpeta personal.",
     "link_folder_unsure_title": "Esta no parece la carpeta correcta del proyecto",
     "link_folder_unsure_description": "Hydra no encontró el programa de este proyecto en esta carpeta. ¿Usarla de todos modos? Tendrás que actualizarla una vez desde Hydra antes de jugar.",
     "link_folder_use_anyway": "Usar de todos modos",

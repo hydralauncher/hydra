@@ -4328,7 +4328,7 @@
     "link_folder_update_first": "Atualize esta pasta uma vez pelo Hydra para confirmar que é este projeto. Depois você pode jogar.",
     "link_folder_other_port": "Esta pasta tem outro port instalado",
     "link_folder_invalid": "Esta pasta não pode ser usada",
-    "link_folder_shared": "Escolha a pasta do próprio projeto, não a sua pasta de downloads.",
+    "link_folder_shared": "Escolha a pasta do próprio projeto, não a sua pasta de downloads nem a pasta do usuário.",
     "link_folder_unsure_title": "Esta não parece ser a pasta correta do projeto",
     "link_folder_unsure_description": "O Hydra não encontrou o programa deste projeto nesta pasta. Usar mesmo assim? Você vai precisar atualizá-la uma vez pelo Hydra antes de jogar.",
     "link_folder_use_anyway": "Usar mesmo assim",
