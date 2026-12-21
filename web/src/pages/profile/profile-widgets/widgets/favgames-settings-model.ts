@@ -55,10 +55,7 @@ export function readFavgamesSettings(
   settings: WidgetSettings
 ): FavgamesSettings {
   return {
-    game: readGameRef(
-      settings.game,
-      maxOf("favgames", "game", "maxLength")
-    ),
+    game: readGameRef(settings.game, maxOf("favgames", "game", "maxLength")),
     style: readEnum<FavgamesSettings["style"]>(
       "favgames",
       "style",
