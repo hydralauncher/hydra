@@ -8,6 +8,7 @@ import { Feature, isFeatureCached } from "@renderer/hooks/use-feature";
 import type { UserGame } from "@types";
 import { PROFILE_CHANGED_EVENT } from "../widgets/use-profile-generation";
 import { isLayoutRules, type LayoutRules } from "./layout-rules";
+import { rememberGameStats } from "./game-stats";
 
 export interface WireWidget {
   id: string;
@@ -34,6 +35,7 @@ export interface OverviewResponse {
   rules: LayoutRules;
   games: Record<string, UserGame>;
   widgets: Record<string, OverviewSection>;
+  gameStats: Record<string, unknown> | null;
   errors: string[];
 }
 
@@ -45,6 +47,7 @@ interface RawOverview {
   rules?: unknown;
   games?: Record<string, UserGame>;
   widgets?: Record<string, OverviewSection>;
+  gameStats?: Record<string, unknown> | null;
   errors?: string[];
 }
 
@@ -77,6 +80,7 @@ const normalize = (raw: RawOverview): OverviewResponse => {
     rules: raw.rules,
     games: raw.games ?? {},
     widgets: raw.widgets ?? {},
+    gameStats: raw.gameStats ?? null,
     errors: raw.errors ?? [],
   };
 };
@@ -130,6 +134,7 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
   const entry = cache.get(key);
   if (entry?.promise) return entry.promise;
   if (entry?.data && Date.now() - entry.at < OVERVIEW_TTL_MS) {
+    rememberGameStats(userId, entry.data);
     return Promise.resolve(entry.data);
   }
   const requestedIn = generation;
@@ -142,6 +147,7 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
       cache.delete(key);
       cache.set(key, { at: Date.now(), data, promise: null });
       trim();
+      rememberGameStats(userId, data);
       return data;
     },
     (error) => {
@@ -163,6 +169,13 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
     promise,
   });
   return promise;
+}
+
+export function reloadOverview(userId: string): Promise<OverviewResponse> {
+  const key = cacheKey(userId, languageOf());
+  const entry = cache.get(key);
+  if (entry && !entry.promise) cache.set(key, { ...entry, at: 0 });
+  return loadOverview(userId);
 }
 
 export function prefetchOverview(userId: string) {

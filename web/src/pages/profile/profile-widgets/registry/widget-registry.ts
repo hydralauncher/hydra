@@ -53,8 +53,26 @@ import { ActivityWidget } from "../widgets/activity-widget";
 import { PlaytimeWidget } from "../widgets/playtime-widget";
 import { normalizePlaytimeSettings } from "../widgets/playtime-settings-model";
 import { PlaytimeSettings } from "../settings/playtime-settings";
+import { BalatroSettings } from "../settings/balatro-settings";
+import { normalizeBalatroSettings } from "../widgets/balatro/balatro-settings-model";
+import { BalBestWidget } from "../widgets/balatro/balatro-best-widgets";
+import {
+  BalJokersWidget,
+  BalJokerWidget,
+} from "../widgets/balatro/balatro-joker-widgets";
+import { BalHandsWidget } from "../widgets/balatro/balatro-hands-widget";
+import { BalDecksWidget } from "../widgets/balatro/balatro-decks-widget";
+import {
+  BalCareerWidget,
+  BalCollectionWidget,
+  BalConsumablesWidget,
+  BalShopWidget,
+} from "../widgets/balatro/balatro-stats-widgets";
+import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
 
-export type WidgetCategory = "profile" | "stats";
+export type WidgetCategory = "profile" | "stats" | "games";
+
+export type StatsGame = "balatro";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -67,6 +85,7 @@ export interface WidgetSpec extends WidgetShape {
   Component?: ComponentType<WidgetProps>;
   Settings?: ComponentType<WidgetSettingsProps>;
   infoKey?: string;
+  statsGame?: StatsGame;
   useIsHidden?: () => boolean;
 }
 
@@ -89,6 +108,19 @@ const spec = (
   normalizeSettings: keepSettings,
   ...extra,
 });
+
+function balatro(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "balatro",
+    normalizeSettings: normalizeBalatroSettings,
+    Component,
+    Settings: BalatroSettings,
+  });
+}
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -177,6 +209,16 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     Component: GenresWidget,
     Settings: GenresSettings,
   }),
+  balatro("g_bal_best", BalBestWidget),
+  balatro("g_bal_jk1", BalJokerWidget),
+  balatro("g_bal_jk5", BalJokersWidget),
+  balatro("g_bal_hands", BalHandsWidget),
+  balatro("g_bal_decks", BalDecksWidget),
+  balatro("g_bal_col", BalCollectionWidget),
+  balatro("g_bal_sum", BalCareerWidget),
+  balatro("g_bal_shop", BalShopWidget),
+  balatro("g_bal_cons", BalConsumablesWidget),
+  balatro("g_bal_stakes", BalStakesWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
