@@ -57,6 +57,7 @@ const OVERVIEW_TTL_MS = 30_000;
 const MAX_ENTRIES = 24;
 
 const cache = new Map<string, Entry>();
+let generation = 0;
 
 const languageOf = () => i18n.language || "en";
 
@@ -130,14 +131,23 @@ export function loadOverview(userId: string): Promise<OverviewResponse> {
   if (entry?.data && Date.now() - entry.at < OVERVIEW_TTL_MS) {
     return Promise.resolve(entry.data);
   }
+  const requestedIn = generation;
   const promise = requestOverview(userId, language).then(
     (data) => {
+      if (requestedIn !== generation) {
+        if (cache.get(key)?.promise === promise) cache.delete(key);
+        return data;
+      }
       cache.delete(key);
       cache.set(key, { at: Date.now(), data, promise: null });
       trim();
       return data;
     },
     (error) => {
+      if (requestedIn !== generation) {
+        if (cache.get(key)?.promise === promise) cache.delete(key);
+        throw error;
+      }
       if (entry?.data) {
         cache.set(key, { at: entry.at, data: entry.data, promise: null });
       } else {
@@ -160,6 +170,7 @@ export function prefetchOverview(userId: string) {
 }
 
 export function invalidateOverview(userId?: string) {
+  generation += 1;
   for (const key of [...cache.keys()]) {
     if (!userId || key.startsWith(`${userId}:`)) cache.delete(key);
   }
