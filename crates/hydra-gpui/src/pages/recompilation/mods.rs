@@ -168,7 +168,7 @@ pub(super) struct ModsTab {
     pinned: Option<CatalogMod>,
     installed: BTreeMap<String, Installed>,
     search: Option<Entity<EditableTextState>>,
-    search_generation: u64,
+    search_task: Option<gpui::Task<()>>,
     query: String,
     sort: Option<Entity<ModSelect>>,
     category: Option<Entity<ModSelect>>,
@@ -544,20 +544,10 @@ impl RecompilationPage {
     }
 
     fn search_mods(&mut self, cx: &mut Context<Self>) {
-        self.mods.search_generation += 1;
-        let generation = self.mods.search_generation;
-        let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "recompilation-mods-search",
-            || std::thread::sleep(SEARCH_DELAY),
-            move |_, cx| {
-                let _ = weak.update(cx, |page, cx| {
-                    if page.mods.search_generation == generation {
-                        page.load_mods(cx);
-                    }
-                });
-            },
-        );
+        self.mods.search_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SEARCH_DELAY).await;
+            let _ = this.update(cx, |page: &mut RecompilationPage, cx| page.load_mods(cx));
+        }));
     }
 
     fn build_categories(&mut self, categories: &[Category], cx: &mut Context<Self>) {
