@@ -6,7 +6,8 @@
 //!   convert frames to BGRA (GPUI's atlas format) on that thread, so the UI
 //!   thread only wraps them. On Windows, D3D11VA frames stay on the GPU
 //!   instead: they are copied into shared NV12 textures the renderer samples
-//!   directly (`gpu_frames`; `HYDRA_VIDEO_CPU_FRAMES=1` turns that off).
+//!   directly (`gpu_frames`; `use_cpu_frames` and
+//!   `HYDRA_VIDEO_CPU_FRAMES=1` turn that off).
 //! - Audio is resampled to the output device format and played through cpal.
 //! - On the UI thread a presenter shows the frame that is due at the playback
 //!   clock and feeds the `Playback` global (time, buffering, end, quality).
@@ -33,6 +34,17 @@ const MAX_FAST_FRAMES: usize = 20;
 const AUDIO_AHEAD_SECONDS: f64 = 1.0;
 /// Audio this far from the clock is dropped (late) or held back (early).
 const AUDIO_SYNC_TOLERANCE: f64 = 0.06;
+
+#[cfg(windows)]
+static CPU_FRAMES: AtomicBool = AtomicBool::new(false);
+
+/// Videos opened from now on hand over their frames as pixels, not as shared
+/// textures (`gpu_frames`): a renderer on another adapter than the decoder
+/// (software rendering on a PC with a GPU) can't open those, and drew black.
+#[cfg(windows)]
+pub fn use_cpu_frames() {
+    CPU_FRAMES.store(true, Ordering::Relaxed);
+}
 
 pub struct Frame {
     pub pts: f64,
@@ -113,7 +125,8 @@ struct Shared {
     out_rate: u32,
     out_channels: u16,
     decoder: Mutex<String>,
-    error: Mutex<Option<String>>,
+    /// Generation whose stream broke (u64::MAX = none).
+    error: AtomicU64,
     /// Demuxed packets waiting to be decoded (the network read-ahead).
     packets: Mutex<VecDeque<Item>>,
     /// Set when a command is queued; aborts a blocked network read.
@@ -164,6 +177,17 @@ enum Item {
     },
 }
 
+impl Item {
+    fn generation(&self) -> u64 {
+        match self {
+            Item::Tracks { generation, .. }
+            | Item::Flush { generation, .. }
+            | Item::Packet { generation, .. }
+            | Item::End { generation } => *generation,
+        }
+    }
+}
+
 enum Command {
     Seek(f64),
     Quality(u32),
@@ -190,6 +214,9 @@ pub struct Status {
     pub buffered_to: f64,
     pub waiting: bool,
     pub ended: bool,
+    /// The stream broke and everything read before that was shown: only a
+    /// new session plays on.
+    pub failed: bool,
     pub active_height: u32,
     pub frame: Option<Picture>,
 }
@@ -262,7 +289,7 @@ impl Session {
             out_rate,
             out_channels,
             decoder: Mutex::new(String::new()),
-            error: Mutex::new(None),
+            error: AtomicU64::new(u64::MAX),
             packets: Mutex::new(VecDeque::new()),
             command_pending: AtomicBool::new(false),
             reading: AtomicBool::new(false),
@@ -286,7 +313,14 @@ impl Session {
                     && !demux_shared.stop.load(Ordering::SeqCst)
                 {
                     log::info!("video: {err}");
-                    *demux_shared.error.lock().unwrap() = Some(err);
+                    // the decoder plays out what it holds, then reports the end
+                    let generation = demux_shared.generation.load(Ordering::SeqCst);
+                    demux_shared.error.store(generation, Ordering::SeqCst);
+                    let mut packets = demux_shared.packets.lock().unwrap();
+                    // from before a seek that failed: they could keep the
+                    // decoder from ever reaching the end
+                    packets.retain(|item| item.generation() == generation);
+                    packets.push_back(Item::End { generation });
                 }
             })
             .expect("spawn demux thread");
@@ -340,6 +374,12 @@ impl Session {
         self.begin_reposition(now);
         self.shared.command_pending.store(true, Ordering::SeqCst);
         let _ = self.tx.send(Command::Quality(height));
+    }
+
+    /// The stream broke: what was read still plays, but a seek or another
+    /// quality needs a new session.
+    pub fn broken(&self) -> bool {
+        self.shared.error.load(Ordering::SeqCst) != u64::MAX
     }
 
     /// The video decoder in use ("D3D11VA", "software", ...; empty until the
@@ -449,6 +489,12 @@ impl Session {
             self.shared.clock.lock().unwrap().stop();
         }
 
+        // everything read before the error was shown, or a reposition came
+        // after it: nothing reads for that one
+        let error = self.shared.error.load(Ordering::SeqCst);
+        let errored = error != u64::MAX;
+        let failed = errored && (drained || error != generation);
+
         Status {
             time: if duration > 0.0 {
                 time.min(duration)
@@ -457,11 +503,10 @@ impl Session {
             },
             duration,
             buffered_to: *self.shared.buffered_to.lock().unwrap(),
-            waiting: (self.playing && self.stalled && !ended)
-                || (self.needs_first_frame
-                    && !drained
-                    && self.shared.error.lock().unwrap().is_none()),
+            waiting: (self.playing && self.stalled && !ended && !failed)
+                || (self.needs_first_frame && !drained && !errored),
             ended,
+            failed,
             active_height: self.shared.active_height.load(Ordering::Relaxed),
             frame: shown,
         }
@@ -597,7 +642,7 @@ struct VideoTrack {
     /// The scaler's BGRA output, reused frame to frame.
     rgb: ff::frame::Video,
     /// Shared textures for D3D11VA frames (`gpu_frames`); `None` until the
-    /// first one, and always with `HYDRA_VIDEO_CPU_FRAMES`.
+    /// first one, and always with `gpu_frames` off.
     #[cfg(windows)]
     gpu_pool: Option<crate::gpu_frames::Pool>,
     #[cfg(windows)]
@@ -1119,6 +1164,10 @@ fn tracks_of(sources: &[Source]) -> Option<TrackParams> {
 /// Network read-ahead: keep this much demuxed (not yet decoded) media queued.
 const READ_AHEAD_SECONDS: f64 = 15.0;
 
+/// An end read this long before the stream's duration is a lost connection
+/// (FFmpeg skips the HLS segments it can't download).
+const EARLY_END_SECONDS: f64 = 5.0;
+
 /// Demux thread: owns the network inputs, handles seeks and rendition
 /// switches, and keeps READ_AHEAD_SECONDS of packets queued.
 fn demux_loop(
@@ -1313,6 +1362,18 @@ fn demux_loop(
                     packet,
                 });
             }
+            Err(ff::Error::Eof)
+                if source.playlist.is_some()
+                    && source.read_to + EARLY_END_SECONDS < source.duration()
+                    && !shared.command_pending.load(Ordering::SeqCst) =>
+            {
+                return Err(format!(
+                    "{} ended early at {:.1}s of {:.1}s",
+                    source.tag,
+                    source.read_to,
+                    source.duration()
+                ));
+            }
             Err(ff::Error::Eof) => source.eof = true,
             Err(_) if shared.command_pending.load(Ordering::SeqCst) => source.interrupted = true,
             Err(ff::Error::Other { errno }) if errno == ff::ffi::EAGAIN => {
@@ -1354,7 +1415,8 @@ fn build_video(
         #[cfg(windows)]
         gpu_pool: None,
         #[cfg(windows)]
-        gpu_frames: std::env::var_os("HYDRA_VIDEO_CPU_FRAMES").is_none(),
+        gpu_frames: !CPU_FRAMES.load(Ordering::Relaxed)
+            && std::env::var_os("HYDRA_VIDEO_CPU_FRAMES").is_none(),
         #[cfg(windows)]
         uploader: None,
     })
@@ -1588,7 +1650,10 @@ fn decode_thread(shared: &Arc<Shared>) {
                 (generation, skip_until) = (g, s);
                 reset_outputs(shared, generation);
             }
-            Item::Packet { generation: g, .. } | Item::End { generation: g } if g != generation => {
+            Item::Packet { generation: g, .. } if g != generation => {}
+            // the open or seek failed: nothing of this generation to drain
+            Item::End { generation: g } if g != generation => {
+                shared.eof.store(g, Ordering::SeqCst);
             }
             Item::Packet {
                 video: true,
@@ -1882,7 +1947,7 @@ impl Storyboard {
             out_rate: 48_000,
             out_channels: 2,
             decoder: Mutex::new(String::new()),
-            error: Mutex::new(None),
+            error: AtomicU64::new(u64::MAX),
             packets: Mutex::new(VecDeque::new()),
             command_pending: AtomicBool::new(false),
             reading: AtomicBool::new(false),
