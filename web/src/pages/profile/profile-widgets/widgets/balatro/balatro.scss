@@ -16,7 +16,6 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--bal-panel);
   color: #fff;
   font:
     18px/1.25 "m6x11plus",
@@ -65,7 +64,11 @@
   flex: none;
   width: 400px;
   padding: 14px;
+  border-radius: 16px;
   background: var(--bal-panel);
+  box-shadow:
+    0 0 0 3px var(--bal-out),
+    0 6px 0 rgba(0, 0, 0, 0.4);
 
   &--mini {
     width: 260px;
