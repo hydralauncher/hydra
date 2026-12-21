@@ -801,35 +801,91 @@ pub fn save(slug: &str, install: &Path, changes: &BTreeMap<String, String>) -> R
             }
         }
     }
+    let mut writes = Vec::new();
     for (file, values) in by_file {
         let Some((path, format)) = file_path(spec, &file, install) else {
             continue;
         };
         let seed = file_seed(spec, &file).cloned().unwrap_or_default();
-        write_file(&path, format, &seed, &values).map_err(|error| {
-            log::error!("Failed to write {}: {error}", path.display());
-            "settings_write_failed".to_string()
-        })?;
+        let original = fs::read(&path).ok();
+        match render_file(&path, format, &seed, &values) {
+            Ok(Some(updated)) => writes.push(PendingWrite {
+                path,
+                original,
+                updated,
+            }),
+            Ok(None) => {}
+            Err(error) => {
+                log::error!("Failed to prepare {}: {error}", path.display());
+                return Err("settings_write_failed".to_string());
+            }
+        }
     }
     if store_changed {
-        fs::write(
-            store_path(install),
-            serde_json::to_string_pretty(&Value::Object(store)).unwrap_or_default(),
-        )
-        .map_err(|error| {
-            log::error!("Failed to write the recompilation settings: {error}");
-            "settings_write_failed".to_string()
-        })?;
+        let path = store_path(install);
+        writes.push(PendingWrite {
+            original: fs::read(&path).ok(),
+            path,
+            updated: serde_json::to_string_pretty(&Value::Object(store)).unwrap_or_default(),
+        });
+    }
+    commit_writes(&writes).map_err(|error| {
+        log::error!("Failed to write the recompilation settings: {error}");
+        "settings_write_failed".to_string()
+    })
+}
+
+struct PendingWrite {
+    path: PathBuf,
+    original: Option<Vec<u8>>,
+    updated: String,
+}
+
+fn write_atomically(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = path.with_file_name(format!(".{name}.{}.hydra-tmp", std::process::id()));
+    if let Err(error) = fs::write(&temp, content) {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    if let Err(error) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
     }
     Ok(())
 }
 
-fn write_file(
+fn commit_writes(writes: &[PendingWrite]) -> std::io::Result<()> {
+    for (index, write) in writes.iter().enumerate() {
+        if let Err(error) = write_atomically(&write.path, write.updated.as_bytes()) {
+            for done in &writes[..index] {
+                match &done.original {
+                    Some(bytes) => {
+                        let _ = write_atomically(&done.path, bytes);
+                    }
+                    None => {
+                        let _ = fs::remove_file(&done.path);
+                    }
+                }
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+fn render_file(
     path: &Path,
     format: Format,
     seed: &Map<String, Value>,
     values: &[(Vec<String>, Value)],
-) -> std::io::Result<()> {
+) -> std::io::Result<Option<String>> {
     let existing = read_utf8(path);
     let updated = if format == Format::Json {
         let mut root = match existing.as_deref() {
@@ -871,12 +927,9 @@ fn write_file(
         updated
     };
     if existing.as_deref() == Some(updated.as_str()) {
-        return Ok(());
+        return Ok(None);
     }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(path, updated)
+    Ok(Some(updated))
 }
 
 fn fill_args(template: &[String], value: &Value) -> Vec<String> {
