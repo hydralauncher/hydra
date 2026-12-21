@@ -881,7 +881,7 @@ fn batched_page(
     keys: &[String],
 ) -> Result<CatalogPage, String> {
     let mut mods = Vec::new();
-    let mut categories = Vec::new();
+    let mut categories: Vec<Category> = Vec::new();
     for batch in key_batches(keys) {
         let mut part = CatalogQuery {
             keys: Some(batch),
@@ -893,7 +893,12 @@ fn batched_page(
             let page = fetch_page(api, port, &part)?;
             let fetched = page.mods.len();
             mods.extend(page.mods);
-            categories = page.categories;
+            for category in page.categories {
+                match categories.iter_mut().find(|c| c.name == category.name) {
+                    Some(known) => known.count += category.count,
+                    None => categories.push(category),
+                }
+            }
             part.skip += fetched;
             if fetched == 0 || part.skip >= page.total {
                 break;
