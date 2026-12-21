@@ -11,6 +11,8 @@ import {
   STAKE_DESCRIPTIONS,
 } from "./balatro-game-text";
 
+const SCIENTIFIC_FROM = 1e11;
+
 type Pair = readonly [string, string];
 
 const STYLE_CODE = /\{[A-Za-z]+:[^{}]*\}|\{\}/g;
@@ -31,6 +33,7 @@ export interface BalatroText {
   deckDescription: (id: string) => string;
   stakeDescription: (id: string) => string;
   num: (value: number) => string;
+  score: (value: number) => string;
 }
 
 export function useBalatroText(): BalatroText {
@@ -54,6 +57,10 @@ export function useBalatroText(): BalatroText {
       deckDescription: (id) => describe(DECK_DESCRIPTIONS, id),
       stakeDescription: (id) => describe(STAKE_DESCRIPTIONS, id),
       num: (value) => format.format(value),
+      score: (value) =>
+        value >= SCIENTIFIC_FROM
+          ? value.toExponential(3).replace("e+", "e")
+          : format.format(value),
     };
   }, [pt, t]);
 }
