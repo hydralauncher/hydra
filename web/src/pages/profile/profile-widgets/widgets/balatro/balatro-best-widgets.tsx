@@ -1,6 +1,12 @@
 import type { WidgetProps } from "../widget-props";
 import { readFlag, readNumber, readString } from "./balatro-data";
-import { DetailTip, formatScore, Stat, type DetailRow } from "./balatro-parts";
+import {
+  DetailTip,
+  formatScore,
+  ScoreFit,
+  Stat,
+  type DetailRow,
+} from "./balatro-parts";
 import {
   BalatroWidget,
   CountUp,
@@ -15,7 +21,9 @@ function BestScore({ view }: Readonly<{ view: BalatroView }>) {
   return naneinf ? (
     <>{formatScore(text, best, true)}</>
   ) : (
-    <CountUp value={best} format={text.num} />
+    <ScoreFit>
+      <CountUp value={best} format={text.score} />
+    </ScoreFit>
   );
 }
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import cn from "classnames";
 import type { BalatroArt } from "./balatro-assets";
 import { RARITIES, stickerId } from "./balatro-constants";
@@ -47,7 +47,55 @@ export const formatScore = (
   text: BalatroText,
   value: number,
   naneinf: boolean
-) => (naneinf ? "naneinf" : text.num(value));
+) => (naneinf ? "naneinf" : text.score(value));
+
+export function ScoreFit({ children }: Readonly<{ children: ReactNode }>) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [scale, setScale] = useState(1);
+  const scaleRef = useRef(1);
+  useEffect(() => {
+    const el = ref.current;
+    const box = el?.parentElement;
+    if (!el || !box) return;
+    const measure = () => {
+      const style = getComputedStyle(box);
+      const room =
+        box.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      const natural = el.offsetWidth / scaleRef.current;
+      const next =
+        room > 0 && natural > room
+          ? Math.floor((room / natural) * 100) / 100
+          : 1;
+      if (Math.abs(next - scaleRef.current) < 0.01) return;
+      scaleRef.current = next;
+      setScale(next);
+    };
+    measure();
+    const mutations = new MutationObserver(measure);
+    mutations.observe(el, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    const resize = new ResizeObserver(measure);
+    resize.observe(box);
+    return () => {
+      mutations.disconnect();
+      resize.disconnect();
+    };
+  }, []);
+  return (
+    <span
+      ref={ref}
+      className="bal-score"
+      style={scale < 1 ? { fontSize: `${scale}em` } : undefined}
+    >
+      {children}
+    </span>
+  );
+}
 
 export type DetailRow = readonly [
   label: string,
