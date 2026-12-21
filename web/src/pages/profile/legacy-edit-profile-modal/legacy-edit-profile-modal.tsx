@@ -149,7 +149,7 @@ export function LegacyEditProfileModal(
                 });
 
                 if (filePaths && filePaths.length > 0) {
-                  handleProfileImagePath(filePaths[0]);
+                  void handleProfileImagePath(filePaths[0]);
                 }
               };
 
