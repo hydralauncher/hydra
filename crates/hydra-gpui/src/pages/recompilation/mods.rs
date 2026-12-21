@@ -508,10 +508,11 @@ impl RecompilationPage {
             return;
         };
         let key = key.to_string();
+        let slug = self.mods.slug.clone();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "recompilation-mod-details",
-            move || mods::details(crate::emulation_saves::http(), &item),
+            move || mods::details(crate::emulation_saves::http(), &slug, &item),
             move |details, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.mods.fetching.remove(&key);

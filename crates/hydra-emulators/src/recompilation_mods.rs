@@ -1281,7 +1281,21 @@ pub struct Details {
     pub file_name: Option<String>,
 }
 
-pub fn details(client: &Client, item: &CatalogMod) -> Details {
+fn pick_file<'a>(files: &'a [Value], wanted: &[String]) -> Option<&'a Value> {
+    let newest = |list: Vec<&'a Value>| {
+        list.into_iter()
+            .max_by_key(|f| f["_tsDateAdded"].as_i64().unwrap_or(0))
+    };
+    let matching: Vec<&Value> = files
+        .iter()
+        .filter(|f| {
+            str_at(f, "/_sFile").is_some_and(|name| wanted.contains(&extension(&name)))
+        })
+        .collect();
+    newest(matching).or_else(|| newest(files.iter().collect()))
+}
+
+pub fn details(client: &Client, slug: &str, item: &CatalogMod) -> Details {
     match item.source {
         "gamebanana" => {
             let id = item.key.trim_start_matches("gamebanana:");
@@ -1291,7 +1305,9 @@ pub fn details(client: &Client, item: &CatalogMod) -> Details {
             ) else {
                 return Details::default();
             };
-            let file = page["_aFiles"].as_array().and_then(|f| f.first()).cloned();
+            let wanted = spec(slug).map(|s| s.files.as_slice()).unwrap_or_default();
+            let files = page["_aFiles"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let file = pick_file(files, wanted).cloned();
             Details {
                 description: str_at(&page, "/_sText")
                     .map(|h| html_text(&h))
@@ -2148,6 +2164,19 @@ mod tests {
             "see [note] and x"
         );
         assert_eq!(markdown_text("[a](b) and [c](d)"), "a and c");
+    }
+
+    #[test]
+    fn gamebanana_picks_the_newest_matching_file() {
+        let files = vec![
+            json!({"_sFile": "old.o2r", "_tsDateAdded": 1}),
+            json!({"_sFile": "new.zip", "_tsDateAdded": 9}),
+            json!({"_sFile": "mid.o2r", "_tsDateAdded": 5}),
+        ];
+        let wanted = vec!["o2r".to_string()];
+        assert_eq!(pick_file(&files, &wanted).unwrap()["_sFile"], "mid.o2r");
+        assert_eq!(pick_file(&files, &[]).unwrap()["_sFile"], "new.zip");
+        assert!(pick_file(&[], &wanted).is_none());
     }
 
     #[test]
