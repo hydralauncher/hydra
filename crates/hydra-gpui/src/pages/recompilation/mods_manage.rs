@@ -52,7 +52,12 @@ impl ManageMods {
             .filter(|k| keys.contains(k))
             .cloned()
             .collect();
-        order.extend(keys.iter().filter(|k| !order.contains(k)).cloned());
+        let added: Vec<String> = keys
+            .iter()
+            .filter(|k| !order.contains(k))
+            .cloned()
+            .collect();
+        order.extend(added);
         let enabled = local
             .mods
             .iter()

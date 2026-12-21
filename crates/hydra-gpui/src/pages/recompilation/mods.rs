@@ -456,11 +456,8 @@ impl RecompilationPage {
                     if page.mods.slug == slug {
                         page.mods.installed = installed;
                         if let Some(local) = local
-                            && let Some(manage) = page
-                                .settings
-                                .as_mut()
-                                .filter(|s| s.slug == slug)
-                                .and_then(|s| s.mods.as_mut())
+                            && let Some(manage) =
+                                page.settings.as_mut().and_then(|s| s.mods.as_mut())
                         {
                             manage.reconcile(local);
                         }
