@@ -1248,15 +1248,18 @@ pub fn markdown_text(markdown: &str) -> String {
             };
             line.replace_range(start..start + close + 1, "");
         }
-        while let Some(start) = line.find('[') {
-            let Some(mid) = line[start..].find("](") else {
+        let mut from = 0;
+        while let Some(found) = line[from..].find("](") {
+            let mid = from + found;
+            let Some(start) = line[..mid].rfind('[') else {
                 break;
             };
-            let Some(close) = line[start + mid..].find(')') else {
+            let Some(close) = line[mid..].find(')') else {
                 break;
             };
-            let label = line[start + 1..start + mid].to_string();
-            line.replace_range(start..start + mid + close + 1, &label);
+            let label = line[start + 1..mid].to_string();
+            line.replace_range(start..mid + close + 1, &label);
+            from = start + label.len();
         }
         let line = line.replace("**", "").replace("__", "").replace('`', "");
         let line = if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
@@ -2136,6 +2139,15 @@ mod tests {
         fs::write(root.join("lib.dll"), b"x").unwrap();
         assert!(files_present(&entry, &root));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn markdown_links_keep_unrelated_brackets() {
+        assert_eq!(
+            markdown_text("see [note] and [x](y)"),
+            "see [note] and x"
+        );
+        assert_eq!(markdown_text("[a](b) and [c](d)"), "a and c");
     }
 
     #[test]
