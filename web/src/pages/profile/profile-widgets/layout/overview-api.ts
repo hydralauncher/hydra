@@ -166,6 +166,17 @@ if (typeof window !== "undefined") {
   window.addEventListener(PROFILE_CHANGED_EVENT, () => invalidateOverview());
 }
 
+type OverviewPatchListener = (userId: string) => void;
+
+const patchListeners = new Set<OverviewPatchListener>();
+
+export const onOverviewPatched = (listener: OverviewPatchListener) => {
+  patchListeners.add(listener);
+  return () => {
+    patchListeners.delete(listener);
+  };
+};
+
 const sameValue = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
@@ -215,4 +226,5 @@ export function patchOverviewLayout(
       },
     });
   }
+  patchListeners.forEach((listener) => listener(userId));
 }
