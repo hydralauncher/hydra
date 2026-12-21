@@ -51,7 +51,7 @@ export function EditProfileModal(
     reset,
     watch,
     handleSubmit,
-    formState: { isSubmitting, isDirty, errors },
+    formState: { isSubmitting, isDirty, dirtyFields, errors },
   } = useForm<FormValues>({
     resolver: yupResolver(schema),
     defaultValues: { displayName: "", bio: "" },
@@ -78,7 +78,7 @@ export function EditProfileModal(
   const onSubmit = async (values: FormValues) => {
     const patch: UpdateProfileRequest = {
       displayName: values.displayName,
-      bio: flattenBio(values.bio).trim(),
+      ...(dirtyFields.bio && { bio: flattenBio(values.bio).trim() }),
       ...(photo !== undefined && { profileImageUrl: photo }),
       ...(banner !== undefined && { backgroundImageUrl: banner }),
     };
