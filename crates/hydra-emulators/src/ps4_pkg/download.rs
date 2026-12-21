@@ -37,6 +37,7 @@ pub enum Outcome {
     /// name when the download was the PKG itself.
     Extracted {
         folder_name: Option<String>,
+        kept_pkgs: Vec<PathBuf>,
     },
     Cancelled,
     /// The extraction failed; `keys_unavailable` is the
@@ -120,18 +121,6 @@ pub fn is_ps4_game(db: &Db, game_id: &str) -> bool {
 /// The downloaded file is a PKG of a PS4 game.
 pub fn is_ps4_pkg_download(db: &Db, game_id: &str, file: &Path) -> bool {
     is_pkg_path(file) && is_ps4_game(db, game_id)
-}
-
-pub fn has_ps4_pkgs(db: &Db, game_id: &str, path: &Path) -> bool {
-    if !is_ps4_game(db, game_id) {
-        return false;
-    }
-    if path.is_file() {
-        return is_pkg_path(path);
-    }
-    let mut found = Vec::new();
-    let _ = find_pkgs(path, 0, &mut found);
-    !found.is_empty()
 }
 
 /// A folder an earlier run extracted the game to, next to its PKG.
@@ -282,6 +271,7 @@ pub fn extract_download(
             .any(|p| p.kind == Kind::Addon)
             .then(|| super::actions::addon_directory(db));
         let mut done_size = 0u64;
+        let mut installed_pkgs: Vec<PathBuf> = Vec::new();
         progress(0.0, true);
         for pkg in &pkgs {
             current_pkg = pkg.path.clone();
@@ -316,6 +306,9 @@ pub fn extract_download(
                 delete_pkg,
                 addon_directory: addon_directory.as_deref(),
             });
+            if result.is_ok() {
+                installed_pkgs.push(pkg.path.clone());
+            }
             match result {
                 Ok(installed) if pkg.kind == Kind::Game => {
                     game_directories.push((pkg.title_id.clone(), installed.game_directory));
@@ -341,11 +334,16 @@ pub fn extract_download(
             done_size += pkg.size;
             progress(done_size as f64 / total_size, true);
         }
+        let kept_pkgs: Vec<PathBuf> = installed_pkgs
+            .into_iter()
+            .filter(|path| path.exists())
+            .collect();
         let source_was_pkg = !source.exists();
         let extracted_game = game_directories.first().map(|(_, dir)| dir.clone());
         if source_was_pkg && let Some(game) = extracted_game {
             return Ok(Outcome::Extracted {
                 folder_name: Some(relative(download_path, &game)),
+                kept_pkgs,
             });
         }
         if !delete_pkg {
@@ -361,7 +359,10 @@ pub fn extract_download(
                 }
             }
         }
-        Ok(Outcome::Extracted { folder_name: None })
+        Ok(Outcome::Extracted {
+            folder_name: None,
+            kept_pkgs,
+        })
     })();
     set_stage(game_id, None);
     {

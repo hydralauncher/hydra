@@ -1310,12 +1310,16 @@ pub struct Ctx<'a> {
     pub temp: &'a Path,
 }
 
-fn merge_installed_files(previous: Option<&Marker>, extracted: Vec<String>) -> Vec<String> {
+fn merge_installed_files(
+    previous: Option<&Marker>,
+    extracted: Vec<String>,
+    user_files: &HashSet<String>,
+) -> Vec<String> {
     let mut files = previous
         .map(|m| m.installed_files.clone())
         .unwrap_or_default();
     for file in extracted {
-        if !files.contains(&file) {
+        if !files.contains(&file) && !user_files.contains(&file) {
             files.push(file);
         }
     }
@@ -1391,6 +1395,13 @@ fn install_release(
         PortPlatform::native()
     };
     let previous = read_marker(&dir).filter(|m| m.slug == r.slug);
+    let user_files: HashSet<String> = match previous.as_ref() {
+        Some(marker) if marker.is_linked() => list_release_files(&dir)
+            .into_iter()
+            .filter(|file| !marker.installed_files.contains(file))
+            .collect(),
+        _ => HashSet::new(),
+    };
     let last_percent = std::sync::atomic::AtomicU64::new(0);
     let on_extract = |percent: f64| {
         let rounded = percent.floor().clamp(0.0, 100.0) as u64;
@@ -1416,7 +1427,7 @@ fn install_release(
     )?;
     let linked = previous.as_ref().is_some_and(Marker::is_linked);
     let installed_files = if linked {
-        merge_installed_files(previous.as_ref(), extracted.files)
+        merge_installed_files(previous.as_ref(), extracted.files, &user_files)
     } else {
         Vec::new()
     };
@@ -1960,6 +1971,14 @@ fn remove_empty_folders(directory: &Path, files: &[PathBuf]) {
     }
 }
 
+fn remaining_installed_files(installed: &[String], dir: &Path, failed: &[PathBuf]) -> Vec<String> {
+    installed
+        .iter()
+        .filter(|file| failed.iter().any(|f| *f == dir.join(file)))
+        .cloned()
+        .collect()
+}
+
 fn delete_with_progress(files: &[PathBuf], on_progress: &dyn Fn(u64, u64)) -> Vec<PathBuf> {
     let total = files.len() as u64;
     on_progress(0, total.max(1));
@@ -2045,12 +2064,7 @@ pub fn uninstall(db: &Db, r: &Ref, downloads: &Path) -> ActionResult {
         if failed.is_empty() {
             remove_hydra_files(&dir, true)
         } else {
-            let remaining = marker
-                .installed_files
-                .iter()
-                .filter(|file| failed.iter().any(|f| *f == dir.join(file)))
-                .cloned()
-                .collect();
+            let remaining = remaining_installed_files(&marker.installed_files, &dir, &failed);
             let _ = write_marker(
                 &dir,
                 &Marker {
@@ -4784,4 +4798,114 @@ pub fn start_external_launch_watch(
             }
         })
         .ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> TempDir {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default();
+            let path = std::env::temp_dir().join(format!(
+                "hydra-recomp-test-{name}-{}-{nanos}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            TempDir(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn write(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+
+    #[test]
+    fn installed_files_skip_absolute_and_parent_entries() {
+        let dir = TempDir::new("resolve");
+        write(&dir.0.join("data/game.bin"));
+        let outside = std::env::temp_dir().join("outside.bin");
+        let files = vec![
+            "data/game.bin".to_string(),
+            "../outside.bin".to_string(),
+            outside.to_string_lossy().into_owned(),
+            "data/../data/game.bin".to_string(),
+        ];
+        let resolved = resolve_installed_files(&dir.0, &files);
+        assert_eq!(resolved, vec![dir.0.join("data/game.bin")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn installed_files_skip_symlinked_folders() {
+        let dir = TempDir::new("symlink");
+        let shared = TempDir::new("shared");
+        write(&shared.0.join("default.cfg"));
+        std::os::unix::fs::symlink(&shared.0, dir.0.join("data")).unwrap();
+        let resolved = resolve_installed_files(&dir.0, &["data/default.cfg".to_string()]);
+        assert!(resolved.is_empty());
+        assert!(shared.0.join("default.cfg").exists());
+    }
+
+    #[test]
+    fn empty_folders_go_and_others_stay() {
+        let dir = TempDir::new("folders");
+        let deleted = dir.0.join("a/b/old.bin");
+        write(&deleted);
+        write(&dir.0.join("c/keep.cfg"));
+        let kept_folder_file = dir.0.join("c/new.bin");
+        write(&kept_folder_file);
+        fs::remove_file(&deleted).unwrap();
+        fs::remove_file(&kept_folder_file).unwrap();
+        remove_empty_folders(&dir.0, &[deleted, kept_folder_file]);
+        assert!(!dir.0.join("a").exists());
+        assert!(dir.0.join("c/keep.cfg").exists());
+        assert!(dir.0.exists());
+    }
+
+    #[test]
+    fn failed_deletes_stay_recorded() {
+        let dir = Path::new("/port");
+        let installed = vec![
+            "a.bin".to_string(),
+            "b/c.bin".to_string(),
+            "d.bin".to_string(),
+        ];
+        let failed = vec![dir.join("b/c.bin")];
+        assert_eq!(
+            remaining_installed_files(&installed, dir, &failed),
+            vec!["b/c.bin".to_string()]
+        );
+    }
+
+    #[test]
+    fn user_files_are_never_added_to_installed_files() {
+        let previous = Marker {
+            installed_files: vec!["old.bin".to_string()],
+            ..Marker::default()
+        };
+        let user_files: HashSet<String> = ["config.ini".to_string()].into_iter().collect();
+        let merged = merge_installed_files(
+            Some(&previous),
+            vec![
+                "old.bin".to_string(),
+                "config.ini".to_string(),
+                "new.bin".to_string(),
+            ],
+            &user_files,
+        );
+        assert_eq!(merged, vec!["old.bin".to_string(), "new.bin".to_string()]);
+    }
 }
