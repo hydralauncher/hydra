@@ -151,6 +151,18 @@ pub fn open_notifications(
         .flatten()
 }
 
+pub fn profile_page_changed(cx: &mut gpui::App) {
+    cx.defer(|cx| {
+        let Some(handle) = cx.try_global::<ShellHandle>() else {
+            return;
+        };
+        let (window, shell) = (handle.window, handle.shell.clone());
+        let _ = window.update(cx, |_, window, cx| {
+            let _ = shell.update(cx, |shell, cx| shell.swap_profile_page(window, cx));
+        });
+    });
+}
+
 pub fn navigate(path: impl Into<String>, cx: &mut gpui::App) {
     send(NavEvent::Navigate(path.into()), cx);
 }
@@ -731,6 +743,9 @@ impl Shell {
             page.update(cx, |p, cx| p.account_changed(cx));
         }
         self.warmed_user = user_id.clone();
+        if !first {
+            crate::services::features::account_changed(cx);
+        }
         if std::env::var("HYDRA_PREFETCH").is_ok_and(|v| v == "0") {
             return;
         }
@@ -749,17 +764,42 @@ impl Shell {
         }
         // asked ahead: behind whatever the route on screen is waiting on
         crate::ui_thread::background(|| {
-            if let Some(user_id) = user_id {
-                if crate::web_profile::enabled() {
-                    let page = self.web_profile_page(window, cx);
-                    page.update(cx, |p, cx| p.prefetch(&user_id, window, cx));
-                } else {
-                    let page = self.profile_page(window, cx);
-                    page.update(cx, |p, cx| p.prefetch(&user_id, cx));
-                }
-            }
+            self.prefetch_profile(window, cx);
             crate::pages::leaderboards::prefetch(cx);
         });
+    }
+
+    fn prefetch_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(user_id) = self.warmed_user.clone() else {
+            return;
+        };
+        if crate::web_profile::enabled() {
+            let page = self.web_profile_page(window, cx);
+            page.update(cx, |p, cx| p.prefetch(&user_id, window, cx));
+        } else {
+            let page = self.profile_page(window, cx);
+            page.update(cx, |p, cx| p.prefetch(&user_id, cx));
+        }
+    }
+
+    fn swap_profile_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !crate::web_profile::enabled()
+            && let Some(page) = self.web_profile.take()
+        {
+            page.update(cx, |p, cx| {
+                p.close(cx);
+                p.account_changed(cx);
+            });
+        }
+        if self.location().route() == RouteName::Profile {
+            if let Some(page) = &self.profile {
+                page.update(cx, |p, _| p.close());
+            }
+            self.show(window, cx);
+        } else if !std::env::var("HYDRA_PREFETCH").is_ok_and(|v| v == "0") {
+            crate::ui_thread::background(|| self.prefetch_profile(window, cx));
+        }
+        cx.notify();
     }
 
     fn release_context_game_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
