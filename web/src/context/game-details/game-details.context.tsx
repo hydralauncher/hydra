@@ -1,21 +1,14 @@
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
 import { setHeaderTitle } from "@renderer/features";
-import { levelDBService } from "@renderer/services/leveldb.service";
-import { ensureArray } from "@renderer/helpers";
-import { logger } from "@renderer/logger";
-import { orderBy } from "lodash-es";
 import {
   useAppDispatch,
   useAppSelector,
-  useFeature,
   useLibraryGamePresentation,
   useUserDetails,
 } from "@renderer/hooks";
 
 import type {
-  DownloadSource,
-  GameRepack,
   GameShop,
   GameStats,
   LibraryGame,
@@ -29,32 +22,23 @@ import {
   GameDetailsContext,
   GameOptionsCategoryId,
 } from "./game-details.context.types";
-import {
-  applyHosterAvailability,
-  fetchHosterAvailability,
-  filterDownloadableRepacks,
-  SteamContentDescriptor,
-} from "@shared";
+import { SteamContentDescriptor } from "@shared";
 
 import { bridge } from "@renderer/platform";
 export const gameDetailsContext = createContext<GameDetailsContext>({
   game: null,
-  downloadGame: null,
   presentation: null,
   catalogueGame: { shop: "steam", objectId: "" },
   shopDetails: null,
-  repacks: [],
   shop: "steam",
   gameTitle: "",
   isLoading: false,
   objectId: undefined,
-  showRepacksModal: false,
   showGameOptionsModal: false,
   gameOptionsInitialCategory: "general",
   stats: null,
   achievements: null,
   hasNSFWContentBlocked: false,
-  lastDownloadedOption: null,
   isTransferring: false,
   transferProgress: 0,
   selectGameExecutable: async () => null,
@@ -62,7 +46,6 @@ export const gameDetailsContext = createContext<GameDetailsContext>({
   refreshGameDetails: async () => {},
   setShowGameOptionsModal: () => {},
   setGameOptionsInitialCategory: () => {},
-  setShowRepacksModal: () => {},
   setHasNSFWContentBlocked: () => {},
   cancelTransfer: () => {},
 });
@@ -103,18 +86,16 @@ export function GameDetailsContextProvider({
   const [stats, setStats] = useState<GameStats | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
-  const [showRepacksModal, setShowRepacksModal] = useState(false);
   const [showGameOptionsModal, setShowGameOptionsModal] = useState(false);
   const [gameOptionsInitialCategory, setGameOptionsInitialCategory] =
     useState<GameOptionsCategoryId>("general");
-  const [repacks, setRepacks] = useState<GameRepack[]>([]);
 
   const { i18n } = useTranslation("game_details");
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Drops a one-shot request (open repacks, open options) from the history
-  // entry, so going back to this page does not open it again.
+  // Drops a one-shot request (open options) from the history entry, so going
+  // back to this page does not open it again.
   const clearLocationRequest = useCallback(() => {
     navigate(`${location.pathname}${location.search}${location.hash}`, {
       replace: true,
@@ -124,16 +105,11 @@ export function GameDetailsContextProvider({
   const dispatch = useAppDispatch();
 
   const { userDetails } = useUserDetails();
-  const { isFeatureEnabled, Feature } = useFeature();
-  const multipartHosterDownloads = isFeatureEnabled(
-    Feature.MultipartHosterDownloads
-  );
 
   const userPreferences = useAppSelector(
     (state) => state.userPreferences.value
   );
   const presentation = useLibraryGamePresentation({ shop, objectId }, game);
-  const downloadGame = presentation?.downloadGame ?? game;
   const operationalShop = presentation?.operationalGame.shop ?? shop;
   const operationalObjectId =
     presentation?.operationalGame.objectId ?? objectId;
@@ -288,15 +264,6 @@ export function GameDetailsContextProvider({
   ]);
 
   useEffect(() => {
-    const state =
-      (location && (location.state as Record<string, unknown>)) || {};
-    if (state.openRepacks) {
-      setShowRepacksModal(true);
-      clearLocationRequest();
-    }
-  }, [location, clearLocationRequest]);
-
-  useEffect(() => {
     const title = presentation?.title ?? game?.title;
     if (syncHeaderTitle && title) {
       dispatch(setHeaderTitle(title));
@@ -312,30 +279,6 @@ export function GameDetailsContextProvider({
       unsubscribe();
     };
   }, [refreshGameDetails]);
-
-  useEffect(() => {
-    const handler = (ev: Event) => {
-      try {
-        const detail = (ev as CustomEvent).detail || {};
-        if (
-          detail.objectId &&
-          (detail.objectId === objectId ||
-            (detail.objectId === operationalObjectId &&
-              (!detail.shop || detail.shop === operationalShop)))
-        ) {
-          setShowRepacksModal(true);
-        }
-      } catch (e) {
-        void e;
-      }
-    };
-
-    window.addEventListener("hydra:openRepacks", handler as EventListener);
-
-    return () => {
-      window.removeEventListener("hydra:openRepacks", handler as EventListener);
-    };
-  }, [objectId, operationalObjectId, operationalShop]);
 
   useEffect(() => {
     const handler = (ev: Event) => {
@@ -375,64 +318,6 @@ export function GameDetailsContextProvider({
     }
   }, [location, clearLocationRequest]);
 
-  useEffect(() => {
-    if (shop === "custom") return;
-
-    let cancelled = false;
-
-    const fetchDownloadSources = async () => {
-      try {
-        const sourcesRaw = (await levelDBService.values(
-          "downloadSources"
-        )) as DownloadSource[];
-        const sources = orderBy(sourcesRaw, "createdAt", "desc");
-
-        const params = {
-          take: 100,
-          skip: 0,
-          downloadSourceIds: sources.map((source) => source.id),
-        };
-
-        const downloads = await bridge.hydraApi.get<GameRepack[]>(
-          `/games/${catalogueShop}/${catalogueObjectId}/download-sources`,
-          {
-            params,
-            needsAuth: false,
-          }
-        );
-
-        if (cancelled) return;
-
-        const downloadOptions = filterDownloadableRepacks(
-          ensureArray<GameRepack>(
-            downloads,
-            `/games/${catalogueShop}/${catalogueObjectId}/download-sources`
-          ),
-          multipartHosterDownloads
-        );
-
-        setRepacks(downloadOptions);
-
-        const results = await fetchHosterAvailability(
-          downloadOptions,
-          (url, data) => bridge.hydraApi.post(url, { data, needsAuth: false })
-        );
-
-        if (cancelled || results.length === 0) return;
-
-        setRepacks(applyHosterAvailability(downloadOptions, results));
-      } catch (error) {
-        logger.error("Failed to fetch download sources:", error);
-      }
-    };
-
-    fetchDownloadSources();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [shop, catalogueShop, catalogueObjectId, multipartHosterDownloads]);
-
   // Executables and transfers belong to the desktop app; the browser never
   // runs a game, so there is no running state either.
   const selectGameExecutable = async () => null;
@@ -442,12 +327,10 @@ export function GameDetailsContextProvider({
     <Provider
       value={{
         game,
-        downloadGame,
         presentation: presentation ?? null,
         catalogueGame: { shop: catalogueShop, objectId: catalogueObjectId },
         shopDetails,
         shop: lockAchievementIdentity ? achievementShop : operationalShop,
-        repacks,
         gameTitle: presentation?.title ?? shopDetails?.name ?? gameTitle,
         isLoading,
         objectId: lockAchievementIdentity
@@ -455,18 +338,15 @@ export function GameDetailsContextProvider({
           : operationalObjectId,
         showGameOptionsModal,
         gameOptionsInitialCategory,
-        showRepacksModal,
         stats,
         achievements,
         hasNSFWContentBlocked,
-        lastDownloadedOption: null,
         isTransferring,
         transferProgress,
         setHasNSFWContentBlocked,
         selectGameExecutable,
         updateGame,
         refreshGameDetails,
-        setShowRepacksModal,
         setShowGameOptionsModal,
         setGameOptionsInitialCategory,
         cancelTransfer,

@@ -1,8 +1,6 @@
 //! A game's artwork, preferring the user's custom assets, then the shop
 //! assets, then the record's own.
 
-use serde_json::Value;
-
 use super::image::resolve_image_source;
 use crate::{Obj, text};
 
@@ -17,9 +15,6 @@ pub struct PreferredGameAssets {
     pub library_image_url: Option<String>,
     pub cover_image_url: Option<String>,
     pub logo_position: Option<String>,
-    /// The download sources, from the shop assets when they have the key, else
-    /// the game's (`None`: neither has it).
-    pub download_sources: Option<Value>,
 }
 
 /// The same plus the sources to draw.
@@ -67,15 +62,6 @@ pub fn preferred_game_assets(game: Option<&Obj>, assets: Option<&Obj>) -> Prefer
             (game, "coverImageUrl"),
         ]),
         logo_position: first(&[(assets, "logoPosition"), (game, "logoPosition")]),
-        download_sources: match (assets, game) {
-            (Some(assets), _) if assets.contains_key("downloadSources") => {
-                assets.get("downloadSources").cloned()
-            }
-            (_, Some(game)) if game.contains_key("downloadSources") => {
-                game.get("downloadSources").cloned()
-            }
-            _ => None,
-        },
     }
 }
 

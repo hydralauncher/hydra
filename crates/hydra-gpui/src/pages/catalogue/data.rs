@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use gpui::Rgba;
 use hydra_core::api::{ApiError, HydraApi, Options};
+use hydra_core::download_sources;
 use hydra_db::{Db, keys};
 use serde_json::{Map, Value, json};
 
@@ -46,7 +47,7 @@ pub struct Filters {
     pub genres: Vec<String>,
     /// Steam tag ids
     pub tags: Vec<i64>,
-    pub download_source_fingerprints: Vec<String>,
+    pub download_source_ids: Vec<String>,
     pub developers: Vec<String>,
     pub publishers: Vec<String>,
     pub protondb: Vec<String>,
@@ -69,7 +70,7 @@ impl Filters {
     pub fn list_mut(&mut self, key: &str) -> Option<&mut Vec<String>> {
         match key {
             "genres" => Some(&mut self.genres),
-            "downloadSourceFingerprints" => Some(&mut self.download_source_fingerprints),
+            "downloadSourceIds" => Some(&mut self.download_source_ids),
             "developers" => Some(&mut self.developers),
             "publishers" => Some(&mut self.publishers),
             "platforms" => Some(&mut self.platforms),
@@ -80,7 +81,7 @@ impl Filters {
     pub fn list(&self, key: &str) -> &[String] {
         match key {
             "genres" => &self.genres,
-            "downloadSourceFingerprints" => &self.download_source_fingerprints,
+            "downloadSourceIds" => &self.download_source_ids,
             "developers" => &self.developers,
             "publishers" => &self.publishers,
             "platforms" => &self.platforms,
@@ -91,7 +92,7 @@ impl Filters {
     pub fn clear_categories(&mut self) {
         self.genres.clear();
         self.tags.clear();
-        self.download_source_fingerprints.clear();
+        self.download_source_ids.clear();
         self.developers.clear();
         self.publishers.clear();
         self.protondb.clear();
@@ -130,7 +131,7 @@ pub fn category_color(key: &str) -> Rgba {
     match key {
         "genres" => hsl(262.0, 0.5, 0.47),
         "tags" => hsl(95.0, 0.5, 0.20),
-        "downloadSourceFingerprints" => hsl(27.0, 0.5, 0.40),
+        "downloadSourceIds" => hsl(27.0, 0.5, 0.40),
         "developers" => hsl(340.0, 0.5, 0.46),
         "publishers" => hsl(200.0, 0.5, 0.30),
         "releaseYear" => hsl(38.0, 0.5, 0.40),
@@ -388,34 +389,14 @@ pub fn parse_launchbox_filters(r: &Value) -> LaunchboxFilters {
         .unwrap_or_default()
 }
 
-/// The download sources, newest first.
-pub fn download_sources(db: &Db) -> Vec<Value> {
-    let mut sources: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-    sources.sort_by(|a, b| {
-        let created = |v: &Value| {
-            v.get("createdAt")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()
-        };
-        created(b).cmp(&created(a))
-    });
-    sources
-}
-
 /// The POST /catalogue/search body.
-pub fn search_body(f: &Filters, page: usize, classics: bool, sources: &[Value]) -> Value {
-    let ids: Vec<Value> = sources
-        .iter()
-        .filter_map(|v| v.get("id").cloned())
-        .collect();
+pub fn search_body(f: &Filters, page: usize, classics: bool) -> Value {
     search_body_at(
         f,
         PAGE_SIZE,
         (page.max(1) - 1) * PAGE_SIZE,
         classics,
         SearchPayload::MainWindow,
-        ids,
     )
 }
 
@@ -424,30 +405,24 @@ pub fn search_body(f: &Filters, page: usize, classics: bool, sources: &[Value]) 
 pub enum SearchPayload {
     MainWindow,
     /// `tags` only in modern mode, the classics' `shops` / `platforms` in its
-    /// place, then `downloadSourceIds`, `take`, `skip`; no release year or
+    /// place, then `take`, `skip`; no release year or
     /// recompilation filter.
     BigPicture,
 }
 
-/// [`search_body`] with its `take` / `skip`, the download source ids and
-/// the payload's shape given.
+/// [`search_body`] with its `take` / `skip` and the payload's shape given.
 pub fn search_body_at(
     f: &Filters,
     take: usize,
     skip: usize,
     classics: bool,
     payload: SearchPayload,
-    download_source_ids: Vec<Value>,
 ) -> Value {
     let big_picture = payload == SearchPayload::BigPicture;
     let mut body = Map::new();
     body.insert("title".into(), json!(f.title));
     body.insert("sortBy".into(), json!(f.sort_by));
     body.insert("sortOrder".into(), json!(f.sort_order));
-    body.insert(
-        "downloadSourceFingerprints".into(),
-        json!(f.download_source_fingerprints),
-    );
     if !big_picture {
         body.insert("tags".into(), json!(f.tags));
     }
@@ -463,10 +438,6 @@ pub fn search_body_at(
         } else {
             body.insert("tags".into(), json!(f.tags));
         }
-        body.insert(
-            "downloadSourceIds".into(),
-            Value::Array(download_source_ids),
-        );
         body.insert("take".into(), json!(take));
         body.insert("skip".into(), json!(skip));
         return Value::Object(body);
@@ -486,10 +457,6 @@ pub fn search_body_at(
     }
     body.insert("take".into(), json!(take));
     body.insert("skip".into(), json!(skip));
-    body.insert(
-        "downloadSourceIds".into(),
-        Value::Array(download_source_ids),
-    );
     if classics {
         body.insert("shops".into(), json!(["launchbox"]));
         body.insert("platforms".into(), json!(f.platforms));
@@ -497,16 +464,33 @@ pub fn search_body_at(
     Value::Object(body)
 }
 
-/// POST /catalogue/search: (edges, count).
-pub fn search(api: &HydraApi, body: &Value) -> Result<(Vec<Value>, u64), String> {
-    let response = api
-        .post("/catalogue/search", body, Options::public())
-        .map_err(|e| e.to_string())?;
-    let edges = response
+/// POST /catalogue/search: (edges, count). With `source_ids`, only games those
+/// download sources have downloads of: the API does not know the sources, so
+/// the games are in the body.
+pub fn search(
+    api: &HydraApi,
+    db: &Db,
+    mut body: Value,
+    source_ids: &[String],
+) -> Result<(Vec<Value>, u64), String> {
+    let path = "/catalogue/search";
+    let response = if source_ids.is_empty() {
+        api.post(path, &body, Options::public())
+    } else {
+        let games = download_sources::games_of(db, source_ids);
+        if games.is_empty() {
+            return Ok((Vec::new(), 0));
+        }
+        body["games"] = json!(games);
+        api.post_gzip(path, &body, Options::public())
+    }
+    .map_err(|e| e.to_string())?;
+    let mut edges = response
         .get("edges")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    download_sources::set_names(db, &mut edges);
     let count = response.get("count").and_then(Value::as_u64).unwrap_or(0);
     Ok((edges, count))
 }
