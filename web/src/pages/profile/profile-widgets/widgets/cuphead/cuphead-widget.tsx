@@ -106,6 +106,7 @@ function CupheadFit({
 interface CupheadWidgetProps extends WidgetProps {
   type: CupheadWidgetType;
   render: (view: CupheadView) => ReactNode;
+  emptyText?: (data: Record<string, unknown>) => string | null;
 }
 
 export function CupheadWidget({
@@ -115,6 +116,7 @@ export function CupheadWidget({
   isEditing,
   type,
   render,
+  emptyText,
 }: Readonly<CupheadWidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
@@ -143,12 +145,17 @@ export function CupheadWidget({
     const slot = section.slot ?? 1;
     let message = t("widget_cup_empty_no_stats");
     if (section.state === "hidden") message = t("widget_cup_empty_hidden");
-    else if (isMe) {
+    else if (isMe && type !== "g_cup_ach") {
       message = t("widget_cup_empty_no_stats_owner", {
         slot: String.fromCodePoint(64 + slot),
       });
     }
     return <WidgetEmpty label={t(`widget_${type}_name`)} text={message} />;
+  }
+
+  const reason = emptyText?.(section.data);
+  if (reason) {
+    return <WidgetEmpty label={t(`widget_${type}_name`)} text={reason} />;
   }
 
   if (!art || !text.ready) return <div className="cup-fit" />;

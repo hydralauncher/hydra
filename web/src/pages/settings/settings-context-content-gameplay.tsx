@@ -8,9 +8,8 @@ import type { UserPreferences } from "@types";
 
 import "./settings-context-content-gameplay.scss";
 
-// Not shown on the web: "new download options" badges (nothing counts new
-// options or records the last check here) and the ready/size badges (the
-// browser has no installed games or install sizes).
+// Not shown on the web: the ready/size badges (the browser has no installed
+// games or install sizes).
 
 const buildForm = (preferences: UserPreferences | null) => ({
   autoplayGameTrailers: preferences?.autoplayGameTrailers ?? true,

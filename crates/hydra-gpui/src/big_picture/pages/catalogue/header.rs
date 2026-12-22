@@ -117,10 +117,10 @@ pub fn active_filters(values: &Values, meta: &Metadata) -> Vec<FilterItem> {
             });
         }
     }
-    for value in &values.download_source_fingerprints {
+    for value in &values.download_source_ids {
         list.push(FilterItem {
-            filter: FilterType::DownloadSourceFingerprints,
-            label: label_of(FilterType::DownloadSourceFingerprints, value),
+            filter: FilterType::DownloadSourceIds,
+            label: label_of(FilterType::DownloadSourceIds, value),
             value: value.clone(),
         });
     }

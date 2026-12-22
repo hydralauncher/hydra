@@ -57,15 +57,6 @@
     text-align: left;
   }
 
-  &__download-options {
-    display: flex;
-    margin: 0;
-    padding: 0;
-    gap: globals.$spacing-unit;
-    flex-wrap: wrap;
-    list-style: none;
-  }
-
   &__specifics {
     display: flex;
     gap: calc(globals.$spacing-unit * 2);
@@ -95,11 +86,6 @@
     width: 20px;
     height: 20px;
     min-width: 20px;
-  }
-
-  &__no-download-label {
-    color: globals.$body-color;
-    font-weight: bold;
   }
 
   &:hover &__cover,
@@ -136,8 +122,6 @@
       min-width: 16px;
     }
 
-    &__download-options,
-    &__no-download-label,
     &__specifics {
       display: none;
     }
