@@ -3,6 +3,7 @@ import { SelectField } from "@renderer/components";
 import { RE4_STAGES } from "../widgets/re4/re4-data";
 import { RE4_STAGE_NAMES } from "../widgets/re4/re4-mercenaries-widget";
 import {
+  readRe4Background,
   readRe4Names,
   readRe4Screen,
   readRe4Slot,
@@ -10,7 +11,7 @@ import {
 } from "../widgets/re4/re4-settings-model";
 import { useRe4Text } from "../widgets/re4/re4-text";
 import { useRe4Saves } from "../widgets/re4/use-re4";
-import { allowedOptions } from "../layout/layout-rules";
+import { allowedOptions, settingRule } from "../layout/layout-rules";
 import { CheckRow, Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 
@@ -77,6 +78,11 @@ export function Re4MercenariesSettings({
   onChange,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
+  const background = readRe4Background(settings);
+  const backgrounds = allowedOptions(type, "background", [
+    { value: "scene", label: t("widget_re4_background_scene") },
+    { value: "stage", label: t("widget_re4_background_stage") },
+  ]);
   return (
     <>
       <SettingField label={t("widget_re4_stage")}>
@@ -103,13 +109,25 @@ export function Re4MercenariesSettings({
           }
         />
       </SettingField>
-      <SettingField>
-        <CheckRow
-          label={t("widget_re4_names")}
-          checked={readRe4Names(settings)}
-          onChange={(names) => onChange({ names })}
-        />
-      </SettingField>
+      {settingRule(type, "background") && (
+        <SettingField label={t("widget_re4_background")}>
+          <Segmented
+            label={t("widget_re4_background")}
+            value={background}
+            onChange={(value) => onChange({ background: value })}
+            options={backgrounds}
+          />
+        </SettingField>
+      )}
+      {background === "scene" && (
+        <SettingField>
+          <CheckRow
+            label={t("widget_re4_names")}
+            checked={readRe4Names(settings)}
+            onChange={(names) => onChange({ names })}
+          />
+        </SettingField>
+      )}
     </>
   );
 }
