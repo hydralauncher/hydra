@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use hydra_overlay_host::protocol::SessionId;
@@ -47,7 +47,7 @@ impl Flavor {
     }
 
     pub(crate) fn staged(&self) -> Result<PathBuf, StagingError> {
-        let mut staged = self.staged.lock().unwrap_or_else(|e| e.into_inner());
+        let mut staged = self.staged.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(path) = staged.as_ref().filter(|path| path.is_file()) {
             return Ok(path.clone());
         }

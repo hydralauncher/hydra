@@ -151,7 +151,7 @@ if [ "$SKIP_BUILD" = 0 ]; then
   [ "$PROFILE" = debug ] && profile_args=()
   start=$(date +%s)
   (cd "$REPO" && cargo build --locked -p hydra-gpui "${profile_args[@]}")
-  if [ "$SKIP_OVERLAY_LIBRARIES" = 0 ]; then
+  if [[ "$SKIP_OVERLAY_LIBRARIES" = 0 ]]; then
     rustup target add "${OVERLAY_TARGETS[@]}"
     for target in "${OVERLAY_TARGETS[@]}"; do
       (cd "$REPO" && cargo zigbuild --locked --target "$target.$OVERLAY_GLIBC" -p hydra-overlay-vulkan -p hydra-overlay-gl "${profile_args[@]}")
@@ -166,7 +166,7 @@ BIN="$TARGET/$PROFILE/hydra"
 for target in "${OVERLAY_TARGETS[@]}"; do
   for name in "${OVERLAY_LIBRARIES[@]}"; do
     library="$TARGET/$target/$PROFILE/$name.so"
-    [ -f "$library" ] || { echo "no overlay library at $library" >&2; exit 1; }
+    [[ -f "$library" ]] || { echo "no overlay library at $library" >&2; exit 1; }
     bash "$HERE/check-glibc.sh" "$library" "$OVERLAY_GLIBC"
   done
 done
