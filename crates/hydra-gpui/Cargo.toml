@@ -43,7 +43,8 @@ tl = "0.7"
 hydra-launch = { path = "../hydra-launch" }
 hydra-emulators = { path = "../hydra-emulators" }
 hydra-cloud-save = { path = "../hydra-cloud-save" }
-hydra-save-stats = { path = "../hydra-save-stats" }
+# the save stats parsers, a library loaded at run time
+libloading = "0.8"
 hydra-downloads = { path = "../hydra-downloads" }
 # torrent downloads and seeding: the libtorrent bridge
 hydra-torrent = { path = "../hydra-torrent" }
