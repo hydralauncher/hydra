@@ -28,6 +28,13 @@ import {
 import "./cuphead-results.scss";
 
 const ALL_BOSSES = CUPHEAD_ISLES.flatMap((isle) => isle.bosses);
+const BASE_BOSSES = CUPHEAD_ISLES.slice(0, 4).flatMap((isle) => isle.bosses);
+const DLC_BOSSES = CUPHEAD_ISLES[4].bosses;
+
+const bossTotal = (levels: CupheadLevels) =>
+  DLC_BOSSES.some((id) => levels[id]?.played)
+    ? ALL_BOSSES.length
+    : BASE_BOSSES.length;
 const A_MINUS = gradeRank("a_minus");
 const STARS: Readonly<Record<CupheadDifficulty, number>> = {
   simple: 1,
@@ -256,7 +263,7 @@ function Screen({ view }: Readonly<{ view: CupheadView }>) {
         <div className="cup-res-cap">
           {t("widget_cup_bosses_beaten", {
             count: beaten.length,
-            total: ALL_BOSSES.length,
+            total: bossTotal(levels),
           })}
         </div>
         <div className="cup-res-pick">

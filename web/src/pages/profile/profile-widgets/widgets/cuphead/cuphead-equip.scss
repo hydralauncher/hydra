@@ -215,8 +215,8 @@
     box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45);
 
     &__icon {
-      width: 54px;
-      height: 54px;
+      width: 84px !important;
+      height: 84px !important;
 
       img,
       .cup-sprite {
@@ -224,6 +224,16 @@
         height: 96%;
         object-fit: contain;
       }
+    }
+
+    .cup-equip-slot__label {
+      font-size: 17px;
+    }
+
+    &__name {
+      font: 24px/1 var(--cup-voguex);
+      text-transform: uppercase;
+      text-align: center;
     }
   }
 }
