@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 import { AppsIcon, ChevronDownIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import type { WidgetType } from "../layout/layout-document";
-import type { StatsGame, WidgetSpec } from "../registry/widget-registry";
+import {
+  WIDGET_REGISTRY,
+  type StatsGame,
+  type WidgetSpec,
+} from "../registry/widget-registry";
 import { PreviewImage } from "../registry/preview-image";
 import { useGameIconUrl } from "../registry/widget-previews";
 
@@ -53,7 +57,9 @@ function GameGroup({
   const tilesId = useId();
   const nameOf = (spec: WidgetSpec) => t(`widget_${spec.id}_name`);
   const label = nameOf(items[0]).split(NAME_SEPARATOR)[0];
-  const added = items.filter((spec) => placedTypes.has(spec.id)).length;
+  const added = WIDGET_REGISTRY.filter(
+    (spec) => spec.statsGame === game && placedTypes.has(spec.id)
+  ).length;
   const shown = searching || open;
 
   return (
