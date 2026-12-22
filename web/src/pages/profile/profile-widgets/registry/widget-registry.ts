@@ -75,10 +75,16 @@ import {
   BalShopWidget,
 } from "../widgets/balatro/balatro-stats-widgets";
 import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
+import { HollowKnightSettings } from "../settings/hollow-knight-settings";
+import { normalizeHollowKnightSettings } from "../widgets/hollow-knight/use-hollow-knight";
+import { HkSlotsWidget } from "../widgets/hollow-knight/hk-slots-widget";
+import { HkCharmsWidget } from "../widgets/hollow-knight/hk-charms-widget";
+import { HkJournalWidget } from "../widgets/hollow-knight/hk-journal-widget";
+import { HkPantheonsWidget } from "../widgets/hollow-knight/hk-pantheons-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro";
+export type StatsGame = "balatro" | "hollow-knight";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -127,6 +133,19 @@ function balatro(
     normalizeSettings: normalizeBalatroSettings,
     Component,
     Settings: BalatroSettings,
+  });
+}
+
+function hollowKnight(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component,
+    Settings: HollowKnightSettings,
   });
 }
 
@@ -241,6 +260,10 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   balatro("g_bal_shop", BalShopWidget),
   balatro("g_bal_cons", BalConsumablesWidget),
   balatro("g_bal_stakes", BalStakesWidget),
+  hollowKnight("g_hk_slots", HkSlotsWidget),
+  hollowKnight("g_hk_charms", HkCharmsWidget),
+  hollowKnight("g_hk_journal", HkJournalWidget),
+  hollowKnight("g_hk_pantheons", HkPantheonsWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

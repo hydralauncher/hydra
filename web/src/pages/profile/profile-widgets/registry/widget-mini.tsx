@@ -192,6 +192,40 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["b", 8, 78, 84, 5],
     ["a", 8, 78, 30, 5],
   ],
+  g_hk_slots: [
+    ...repeat(4, (index) => [
+      ["b", 8, 10 + index * 21, 84, 17],
+      ["c", 12, 13 + index * 21, 10, 10],
+      ["l", 26, 14 + index * 21, 30, 4],
+      ["p", 72, 14 + index * 21, 16, 6],
+    ]),
+  ],
+  g_hk_charms: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(5, (index) => [["c", 12 + index * 16, 22, 11, 11]]),
+    ["l", 12, 38, 60, 3],
+    ...repeat(10, (index) => [
+      ["i", 12 + (index % 5) * 16, 46 + Math.floor(index / 5) * 18, 11, 11],
+    ]),
+  ],
+  g_hk_journal: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(6, (index) => [
+      ["i", 10, 22 + index * 11, 8, 8],
+      ["l", 22, 24 + index * 11, 24, 4],
+    ]),
+    ["b", 54, 22, 36, 40],
+    ["l", 54, 68, 36, 4],
+    ["l", 54, 76, 28, 4],
+  ],
+  g_hk_pantheons: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(5, (index) => [
+      ["b", 8 + index * 17, 24, 14, 44],
+      ["p", 9 + index * 17, 72, 12, 4],
+    ]),
+    ["l", 26, 84, 48, 4],
+  ],
 };
 
 interface WidgetMiniProps {

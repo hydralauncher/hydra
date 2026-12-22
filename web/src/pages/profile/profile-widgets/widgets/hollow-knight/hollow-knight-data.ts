@@ -1,0 +1,158 @@
+import { isRecord } from "../slot-game/slot-section";
+import type {
+  HkCharm,
+  HkCharms,
+  HkGodhome,
+  HkJournal,
+  HkJournalEntry,
+  HkPantheon,
+  HkSlotCard,
+  HkSlots,
+  HollowKnightSlot,
+} from "./hollow-knight-types";
+
+type Raw = Record<string, unknown>;
+
+const num = (source: Raw, key: string): number => {
+  const value = source[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+};
+
+const str = (source: Raw, key: string): string | null => {
+  const value = source[key];
+  return typeof value === "string" && value ? value : null;
+};
+
+const flag = (source: Raw, key: string) => source[key] === true;
+
+const records = (source: Raw, key: string): Raw[] => {
+  const value = source[key];
+  return Array.isArray(value) ? value.filter(isRecord) : [];
+};
+
+const SNAKE_ID = /^[a-z0-9_]+$/;
+
+const id = (source: Raw, key: string): string => {
+  const value = str(source, key);
+  return value && SNAKE_ID.test(value) ? value : "";
+};
+
+export const readHollowKnightSlots = (
+  value: unknown
+): HollowKnightSlot[] | null => {
+  if (!Array.isArray(value)) return null;
+  return value.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const slot = num(item, "slot");
+    if (!Number.isInteger(slot) || slot < 1) return [];
+    return [
+      {
+        slot,
+        hasStats: flag(item, "hasStats"),
+        completionPercent: num(item, "completionPercent"),
+        playTimeSeconds: num(item, "playTimeSeconds"),
+        permadeathMode: num(item, "permadeathMode"),
+      },
+    ];
+  });
+};
+
+export const isUsableHollowKnightSlot = (slot: HollowKnightSlot) =>
+  slot.hasStats;
+
+const readSlotCard = (item: Raw): HkSlotCard => ({
+  slot: num(item, "slot"),
+  empty: flag(item, "empty"),
+  completionPercent: num(item, "completionPercent"),
+  playTimeSeconds: num(item, "playTimeSeconds"),
+  permadeathMode: num(item, "permadeathMode"),
+  godseekerMode: flag(item, "godseekerMode"),
+  maxMasks: num(item, "maxMasks"),
+  geo: num(item, "geo"),
+  mapZone: id(item, "mapZone") || null,
+});
+
+export const readHkSlots = (data: Raw): HkSlots => ({
+  slots: records(data, "slots").map(readSlotCard),
+});
+
+const readCharm = (item: Raw): HkCharm => ({
+  number: num(item, "number"),
+  id: id(item, "id"),
+  owned: flag(item, "owned"),
+  equipped: flag(item, "equipped"),
+  cost: num(item, "cost"),
+  new: flag(item, "new"),
+  broken: flag(item, "broken"),
+});
+
+export const readHkCharms = (data: Raw): HkCharms => {
+  const order = data.equippedOrder;
+  return {
+    notches: num(data, "notches"),
+    notchesUsed: num(data, "notchesUsed"),
+    ownedCount: num(data, "ownedCount"),
+    overcharmed: flag(data, "overcharmed"),
+    royalCharmState: num(data, "royalCharmState"),
+    equippedOrder: Array.isArray(order)
+      ? order.filter(
+          (value): value is number =>
+            typeof value === "number" && Number.isInteger(value)
+        )
+      : [],
+    list: records(data, "list")
+      .map(readCharm)
+      .filter((charm) => charm.id),
+  };
+};
+
+const readEntry = (item: Raw): HkJournalEntry => ({
+  id: id(item, "id"),
+  killed: flag(item, "killed"),
+  kills: num(item, "kills"),
+  killsRequired: num(item, "killsRequired"),
+  killsLeft: num(item, "killsLeft"),
+  notes: flag(item, "notes"),
+  new: flag(item, "new"),
+});
+
+export const readHkJournal = (data: Raw): HkJournal => ({
+  hasJournal: flag(data, "hasJournal"),
+  entriesCompleted: num(data, "entriesCompleted"),
+  entriesTotal: num(data, "entriesTotal"),
+  notesCompleted: num(data, "notesCompleted"),
+  entries: records(data, "entries")
+    .map(readEntry)
+    .filter((entry) => entry.id),
+});
+
+const readPantheon = (item: Raw): HkPantheon => ({
+  id: id(item, "id"),
+  unlocked: flag(item, "unlocked"),
+  completed: flag(item, "completed"),
+  allBindings: flag(item, "allBindings"),
+  noHits: flag(item, "noHits"),
+  boundNail: flag(item, "boundNail"),
+  boundShell: flag(item, "boundShell"),
+  boundCharms: flag(item, "boundCharms"),
+  boundSoul: flag(item, "boundSoul"),
+});
+
+export const readHkGodhome = (data: Raw): HkGodhome => {
+  const run = isRecord(data.lastRun) ? data.lastRun : null;
+  const pantheon = run ? id(run, "pantheon") : "";
+  return {
+    godseekerAwake: flag(data, "godseekerAwake"),
+    pantheons: records(data, "pantheons")
+      .map(readPantheon)
+      .filter((item) => item.id),
+    lastRun:
+      run && pantheon
+        ? {
+            pantheon,
+            timerSeconds: num(run, "timerSeconds"),
+            knightDamaged: flag(run, "knightDamaged"),
+          }
+        : null,
+  };
+};
