@@ -37,15 +37,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REQUIRED_SCORE: 5
+          COMMENTS_PER_PAGE: 100
           PR: ${{ github.event.issue.number || inputs.pr }}
         run: |
           # Anyone with write access can edit Greptile's comment, so one that
           # somebody else edited last doesn't count.
-          body=$(gh api graphql --paginate -F number="$PR" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f query='
-            query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+          body=$(gh api graphql --paginate -F number="$PR" -F perPage="$COMMENTS_PER_PAGE" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $name: String!, $number: Int!, $perPage: Int!, $endCursor: String) {
               repository(owner: $owner, name: $name) {
                 pullRequest(number: $number) {
-                  comments(first: 100, after: $endCursor) {
+                  comments(first: $perPage, after: $endCursor) {
                     pageInfo { hasNextPage endCursor }
                     nodes { body author { login __typename } editor { login __typename } }
                   }
