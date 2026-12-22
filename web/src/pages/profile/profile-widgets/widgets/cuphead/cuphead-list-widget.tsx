@@ -313,15 +313,17 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
 
   useLayoutEffect(() => {
     if (!root) return;
-    let cancelled = false;
-    const fit = () => {
-      if (!cancelled) fitNames(root);
-    };
-    const observer = new ResizeObserver(fit);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fitNames(root));
+    });
     observer.observe(root);
-    void document.fonts?.ready.then(fit);
+    root
+      .querySelectorAll(".cup-list-nm b")
+      .forEach((name) => observer.observe(name));
     return () => {
-      cancelled = true;
+      cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, [root]);

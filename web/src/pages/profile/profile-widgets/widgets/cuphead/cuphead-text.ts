@@ -1,7 +1,78 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { CUPHEAD_DEATH_QUOTES, CUPHEAD_TEXT } from "./cuphead-game-text";
+import { createGameText } from "../slot-game/game-text";
+import { isRecord } from "../slot-game/slot-section";
+
+interface CupheadGameText {
+  en: Record<string, unknown>;
+  pt: Record<string, unknown>;
+}
+
+const EMPTY_TEXT: CupheadGameText = { en: {}, pt: {} };
+
+const isGameText = (value: unknown): value is CupheadGameText =>
+  isRecord(value) && isRecord(value.en) && isRecord(value.pt);
+
+const useGameText = createGameText(EMPTY_TEXT, isGameText);
+
+const own = (table: unknown, key: string): unknown =>
+  isRecord(table) && Object.hasOwn(table, key) ? table[key] : null;
+
+const stringOf = (table: unknown, key: string): string | null => {
+  const value = own(table, key);
+  return typeof value === "string" ? value : null;
+};
+
+const UI_FALLBACKS: Readonly<Record<string, readonly [string, number?]>> = {
+  W1: ["widget_cup_ui_isle", 1],
+  W2: ["widget_cup_ui_isle", 2],
+  W3: ["widget_cup_ui_isle", 3],
+  W4: ["widget_cup_ui_isle_final"],
+  WD: ["widget_cup_ui_isle", 4],
+  CL1: ["widget_cup_ui_world", 1],
+  CL2: ["widget_cup_ui_world", 2],
+  CL3: ["widget_cup_ui_world", 3],
+  CLF: ["widget_cup_ui_finale"],
+  CLD: ["widget_cup_ui_dlc"],
+  clT: ["widget_cup_ui_checklist"],
+  clist: ["widget_cup_ui_contract_list"],
+  listL: ["widget_cup_ui_list"],
+  noneW: ["widget_cup_ui_none"],
+  noneS: ["widget_cup_ui_none"],
+  noneC: ["widget_cup_ui_none"],
+  contract: ["widget_cup_ui_contract"],
+  nocontract: ["widget_cup_ui_no_contract"],
+  time: ["widget_cup_ui_time"],
+  grade: ["widget_cup_ui_grade"],
+  coins: ["widget_cup_ui_coins"],
+  simple: ["widget_cup_ui_simple"],
+  regular: ["widget_cup_ui_regular"],
+  expert: ["widget_cup_ui_expert"],
+  wA: ["widget_cup_ui_shot_a"],
+  wB: ["widget_cup_ui_shot_b"],
+  super: ["widget_cup_ui_super"],
+  charm: ["widget_cup_ui_charm"],
+  results: ["widget_cup_ui_results"],
+  skill: ["widget_cup_ui_skill"],
+  main: ["widget_cup_ui_main"],
+  dlc: ["widget_cup_ui_dlc"],
+};
+
+const uiFallback = (t: TFunction, key: string) => {
+  const slot = /^slot([CM])(\d)$/.exec(key);
+  if (slot) {
+    const player = slot[1] === "M" ? "Mugman" : "Cuphead";
+    return `${player} ${String.fromCodePoint(65 + Number(slot[2]))}`;
+  }
+  const fallback = UI_FALLBACKS[key];
+  return fallback ? t(fallback[0], { number: fallback[1] }) : "";
+};
+
+const titleCase = (value: string) =>
+  value.replaceAll("_", " ").replaceAll(/\b\w/g, (c) => c.toUpperCase());
 
 export interface CupheadText {
+  ready: boolean;
   lang: "en" | "pt";
   game: (key: string) => string;
   level: (key: string) => string;
@@ -10,20 +81,26 @@ export interface CupheadText {
   number: (value: number) => string;
 }
 
-export function useCupheadText(): CupheadText {
-  const { i18n } = useTranslation();
+export function useCupheadText(assetsBaseUrl: string): CupheadText {
+  const { t, i18n } = useTranslation("user_profile");
+  const gameText = useGameText(assetsBaseUrl);
   const lang = i18n.language?.toLowerCase().startsWith("pt") ? "pt" : "en";
-  const pick = lang === "pt" ? 1 : 0;
-  const read = (key: string) => CUPHEAD_TEXT[key]?.[pick] ?? "";
+  const read = (table: string, key: string) =>
+    stringOf(own(gameText?.[lang], table), key) ??
+    stringOf(own(gameText?.en, table), key);
+  const itemPart = (key: string, part: string) =>
+    stringOf(own(own(gameText?.[lang], "items"), key), part) ??
+    stringOf(own(own(gameText?.en, "items"), key), part);
   const formatter = new Intl.NumberFormat(lang === "pt" ? "pt-BR" : "en-US");
   return {
+    ready: gameText !== null,
     lang,
-    game: (key) => read(`G_${key}`),
-    level: (key) => read(`L_${key}`) || key,
-    item: (key, part) => read(`I_${key}_${part}`),
-    quote: (key) => {
-      return CUPHEAD_DEATH_QUOTES[key]?.[pick] ?? null;
-    },
+    game: (key) => read("ui", key) ?? uiFallback(t, key),
+    level: (key) => read("levels", key) || titleCase(key),
+    item: (key, part) =>
+      itemPart(key, part) ??
+      (part === "name" ? key.replaceAll("_", " ").toUpperCase() : ""),
+    quote: (key) => read("quotes", key) || null,
     number: (value) => formatter.format(value),
   };
 }

@@ -41,7 +41,7 @@ export function CupheadBossPicker({
   say,
 }: Readonly<CupheadBossPickerProps>) {
   const { t } = useTranslation("user_profile");
-  const text = useCupheadText();
+  const text = useCupheadText(section?.assetsBaseUrl ?? "");
   const art = useGameArt(section?.assetsBaseUrl ?? "");
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();

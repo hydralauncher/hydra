@@ -114,10 +114,9 @@ function DeathFace({ view, boss }: Readonly<Omit<DeathProps, "deaths">>) {
 }
 
 function DeathQuote({ view, boss }: Readonly<Omit<DeathProps, "deaths">>) {
+  const quote = view.text.quote(boss);
   return (
-    <div className="cup-death-quote">
-      {`\u201c${view.text.quote(boss) ?? ""}\u201d`}
-    </div>
+    <div className="cup-death-quote">{quote && `\u201c${quote}\u201d`}</div>
   );
 }
 
@@ -253,7 +252,7 @@ function CupDeathsView(view: Readonly<CupheadView>) {
     <div
       className={cn("cup-death", { "cup-death--seen": seen })}
       role="img"
-      aria-label={`${text.level(boss)}: ${text.quote(boss) ?? ""}. ${text.number(fallen)} ${t("widget_cup_deaths", { count: fallen })}`}
+      aria-label={`${[text.level(boss), text.quote(boss)].filter(Boolean).join(": ")}. ${text.number(fallen)} ${t("widget_cup_deaths", { count: fallen })}`}
     >
       <CupCard
         art={art}

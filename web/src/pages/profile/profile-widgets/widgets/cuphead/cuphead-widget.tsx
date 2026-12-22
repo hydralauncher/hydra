@@ -125,7 +125,7 @@ export function CupheadWidget({
     isEditing
   );
   const art = useGameArt(section?.assetsBaseUrl ?? "");
-  const text = useCupheadText();
+  const text = useCupheadText(section?.assetsBaseUrl ?? "");
 
   if (!section) {
     if (pending) return <div className="cup-fit" />;
@@ -151,7 +151,7 @@ export function CupheadWidget({
     return <WidgetEmpty label={t(`widget_${type}_name`)} text={message} />;
   }
 
-  if (!art) return <div className="cup-fit" />;
+  if (!art || !text.ready) return <div className="cup-fit" />;
 
   const view: CupheadView = {
     data: section.data,
