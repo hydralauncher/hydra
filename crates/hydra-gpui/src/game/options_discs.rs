@@ -701,6 +701,13 @@ impl GamePage {
                 &crate::services::ps4_pkg::disc_key(game),
             ) == Some(true);
 
+        let has_emulator_folder = ps4
+            && crate::services::ps4_pkg::has_emulator_game_folder(
+                &shop,
+                &object_id,
+                &crate::services::ps4_pkg::disc_key(game),
+            ) == Some(true);
+
         // the disc dropdown, or the empty field
         let dropdown = match &selected {
             Some(disc) => div()
@@ -917,7 +924,7 @@ impl GamePage {
                         window,
                     ))
                 })
-                .when(has_folder, |d| {
+                .when(has_emulator_folder, |d| {
                     let label = tr("game_details.apply_ps4_dlc");
                     let (shop, object_id) = (shop.clone(), object_id.clone());
                     d.child(super::options::row_button(

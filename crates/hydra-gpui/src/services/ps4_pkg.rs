@@ -45,7 +45,13 @@ struct Folder {
     /// The ask its answer has to come from.
     ask: u64,
     /// None while the check runs (unless a menu keeps its last answer).
-    answer: Option<bool>,
+    answer: Option<Found>,
+}
+
+#[derive(Clone, Copy)]
+struct Found {
+    any: bool,
+    emulator: bool,
 }
 
 /// The finished download's PKG step: hydra-emulators' PKG extraction.
@@ -93,6 +99,10 @@ impl hydra_downloads::ps4_pkg::Step for DownloadStep {
                 keys_unavailable,
             },
         }
+    }
+
+    fn extracted_game_folder(&self, pkg: &Path) -> Option<PathBuf> {
+        hydra_emulators::ps4_pkg::install::extracted_game_folder(pkg)
     }
 
     fn cancel(&self, game_id: &str) {
@@ -274,7 +284,7 @@ fn run_job(
     ui_thread::spawn(
         "ps4-pkg-job",
         move || {
-            let source = pkg.clone().filter(|pkg| !is_seeding_file(&db, pkg));
+            let source = pkg.clone().filter(|pkg| !is_needed_by_download(&db, pkg));
             let result = match (mode, pkg.as_deref()) {
                 (Mode::Update, Some(pkg)) => actions::apply_update(&db, &shop, &object_id, pkg),
                 (Mode::Dlc, Some(pkg)) => actions::apply_dlc(&db, &shop, &object_id, pkg),
@@ -307,12 +317,17 @@ fn run_job(
     );
 }
 
-fn is_seeding_file(db: &hydra_db::Db, file: &std::path::Path) -> bool {
+fn is_needed_by_download(db: &hydra_db::Db, file: &std::path::Path) -> bool {
     hydra_downloads::layout::all(db).iter().any(|download| {
-        download
+        let seeds = download
             .get("shouldSeed")
             .and_then(serde_json::Value::as_bool)
-            == Some(true)
+            == Some(true);
+        let settled = matches!(
+            hydra_downloads::layout::status(download),
+            "complete" | "removed" | ""
+        );
+        (seeds || !settled)
             && download
                 .get("downloadPath")
                 .and_then(serde_json::Value::as_str)
@@ -385,7 +400,7 @@ fn ask_before(
         on_confirm(cx)
     });
     dialog.on_cancel = Some(Box::new(move |_, cx| on_decline(cx)));
-    modal::confirm(dialog, cx);
+    super::downloads::enqueue_prompt(Box::new(move |cx| modal::confirm(dialog, cx)), cx);
 }
 
 pub type KeepPkg = Box<dyn FnOnce(PathBuf, &mut App) + Send>;
@@ -507,8 +522,19 @@ pub fn pick(
 /// worker answered; asked again when the discs change (`disc_key`), a job
 /// ends, the menu opens or the General tab mounts (`ask_game_folder`).
 pub fn has_game_folder(shop: &str, object_id: &str, disc_key: &str) -> Option<bool> {
+    found_folder(shop, object_id, disc_key).map(|found| found.any)
+}
+
+pub fn has_emulator_game_folder(shop: &str, object_id: &str, disc_key: &str) -> Option<bool> {
+    found_folder(shop, object_id, disc_key).map(|found| found.emulator)
+}
+
+fn found_folder(shop: &str, object_id: &str, disc_key: &str) -> Option<Found> {
     if shop != "launchbox" {
-        return Some(false);
+        return Some(Found {
+            any: false,
+            emulator: false,
+        });
     }
     let id = hydra_db::keys::game(shop, object_id);
     let cached = FOLDERS.with(|f| f.borrow().get(&id).cloned());
@@ -541,7 +567,7 @@ fn check_game_folder(
     shop: &str,
     object_id: &str,
     disc_key: &str,
-    answer: Option<bool>,
+    answer: Option<Found>,
 ) {
     let ask = NEXT_ASK.with(|n| {
         let ask = n.get() + 1;
@@ -561,13 +587,16 @@ fn check_game_folder(
     let (db, shop, object_id) = (app::db(), shop.to_string(), object_id.to_string());
     ui_thread::spawn(
         "ps4-game-folder",
-        move || actions::has_game_folder(&db, &shop, &object_id),
-        move |has, cx| {
+        move || Found {
+            any: actions::has_game_folder(&db, &shop, &object_id),
+            emulator: actions::has_emulator_game_folder(&db, &shop, &object_id),
+        },
+        move |found, cx| {
             let current = FOLDERS.with(|f| {
                 let mut folders = f.borrow_mut();
                 match folders.get_mut(&id) {
                     Some(folder) if folder.ask == ask => {
-                        folder.answer = Some(has);
+                        folder.answer = Some(found);
                         true
                     }
                     _ => false,

@@ -757,6 +757,10 @@ fn list_archive_files(directory: &Path) -> Vec<String> {
 
 /// Removes the archive and clears the installer size of its download.
 pub fn delete_archive_file(db: &Db, file: &Path) {
+    let extracted = is_pkg_file(file)
+        .then(crate::ps4_pkg::step)
+        .flatten()
+        .and_then(|step| step.extracted_game_folder(file));
     if file.exists() {
         match std::fs::remove_file(file) {
             Ok(()) => log::info!("Deleted archive: {}", file.display()),
@@ -772,14 +776,10 @@ pub fn delete_archive_file(db: &Db, file: &Path) {
         };
         if Path::new(&base).join(&folder) == file {
             let id = layout::id(&download);
-            let mut extracted = None;
             let _ = hydra_core::library_actions::update_game_record(db, &id, |game| {
                 game.insert("installerSizeInBytes".into(), Value::Null);
-                if is_pkg_file(file) {
-                    extracted = extracted_ps4_folder(game, Path::new(&base), file);
-                }
             });
-            if let Some(extracted) = extracted
+            if let Some(extracted) = extracted.as_deref()
                 && let Ok(relative) = extracted.strip_prefix(&base)
             {
                 let mut download = download.clone();
@@ -797,38 +797,6 @@ pub fn delete_archive_file(db: &Db, file: &Path) {
 fn is_pkg_file(file: &Path) -> bool {
     file.extension()
         .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("pkg"))
-}
-
-/// The folder a PKG was extracted to: next to it, named after its title ID.
-/// With more than one candidate, the one whose title ID is in the PKG's
-/// name; none when that doesn't settle it.
-fn extracted_ps4_folder(
-    game: &serde_json::Map<String, Value>,
-    base: &Path,
-    pkg: &Path,
-) -> Option<PathBuf> {
-    let next_to_pkg: Vec<PathBuf> = game
-        .get("discs")?
-        .as_array()?
-        .iter()
-        .filter(|disc| {
-            disc.get("recompilationSlug")
-                .and_then(Value::as_str)
-                .is_none_or(str::is_empty)
-        })
-        .filter_map(|disc| disc.get("path").and_then(Value::as_str).map(PathBuf::from))
-        .filter(|path| {
-            path != base && path.starts_with(base) && path.parent() == pkg.parent() && path.is_dir()
-        })
-        .collect();
-    if let [only] = next_to_pkg.as_slice() {
-        return Some(only.clone());
-    }
-    let pkg_name = pkg.file_name()?.to_string_lossy().to_uppercase();
-    next_to_pkg.into_iter().find(|path| {
-        path.file_name()
-            .is_some_and(|name| pkg_name.contains(&name.to_string_lossy().to_uppercase()))
-    })
 }
 
 pub fn directory_size(path: &Path) -> u64 {

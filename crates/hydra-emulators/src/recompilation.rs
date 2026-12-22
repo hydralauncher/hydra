@@ -739,6 +739,7 @@ fn claim(set: &SlugSet, slug: &str, blockers: &[&SlugSet]) -> bool {
 static IDENTIFYING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static VERSION_RECHECKS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static LINKING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static LINKING_FOLDER: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 type Progress = (&'static str, Option<u64>, Option<u64>);
 
@@ -750,6 +751,10 @@ fn last_progress(slug: &str) -> Option<Progress> {
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(slug).copied())
+}
+
+pub fn is_linking_folder(slug: &str) -> bool {
+    set_has(&LINKING_FOLDER, slug)
 }
 
 pub fn is_busy(slug: &str) -> bool {
@@ -1324,6 +1329,14 @@ pub struct Ctx<'a> {
     pub temp: &'a Path,
 }
 
+fn file_key(file: &str) -> String {
+    if cfg!(any(windows, target_os = "macos")) {
+        file.to_lowercase()
+    } else {
+        file.to_string()
+    }
+}
+
 fn merge_installed_files(
     previous: Option<&Marker>,
     extracted: Vec<String>,
@@ -1332,8 +1345,10 @@ fn merge_installed_files(
     let mut files = previous
         .map(|m| m.installed_files.clone())
         .unwrap_or_default();
+    let mut known: HashSet<String> = files.iter().map(|file| file_key(file)).collect();
     for file in extracted {
-        if !files.contains(&file) && !user_files.contains(&file) {
+        let key = file_key(&file);
+        if !user_files.contains(&key) && known.insert(key) {
             files.push(file);
         }
     }
@@ -1349,6 +1364,14 @@ fn install_release(
     install_dir: &mut Option<PathBuf>,
 ) -> Result<(), InstallError> {
     let dir = target_directory(ctx.db, r, parent, installed, ctx.downloads)?;
+    if !installed {
+        if let Some(conflict) = folder_conflict(ctx.db, &r.slug, &dir, ctx.downloads) {
+            return Err(InstallError(conflict.into()));
+        }
+        if read_marker(&dir).is_some_and(|m| m.slug != r.slug) {
+            return Err(InstallError("other_port".into()));
+        }
+    }
     *install_dir = Some(dir.clone());
     let mut release = fetch_release(ctx.api, r)?;
     let dev_asset = dev_release_file();
@@ -1410,12 +1433,21 @@ fn install_release(
     };
     let previous = read_marker(&dir).filter(|m| m.slug == r.slug);
     let adopts_folder = previous.is_none() && has_entries(&dir);
+    let starts_empty = previous.is_none() && !adopts_folder;
     let user_files: HashSet<String> = match previous.as_ref() {
-        Some(marker) if marker.is_linked() => list_release_files(&dir)
-            .into_iter()
-            .filter(|file| !marker.installed_files.contains(file))
+        Some(marker) if marker.is_linked() => {
+            let recorded: HashSet<String> =
+                marker.installed_files.iter().map(|f| file_key(f)).collect();
+            list_release_files(&dir)
+                .iter()
+                .map(|file| file_key(file))
+                .filter(|key| !recorded.contains(key))
+                .collect()
+        }
+        None if adopts_folder => list_release_files(&dir)
+            .iter()
+            .map(|file| file_key(file))
             .collect(),
-        None if adopts_folder => list_release_files(&dir).into_iter().collect(),
         _ => HashSet::new(),
     };
     let last_percent = std::sync::atomic::AtomicU64::new(0);
@@ -1440,7 +1472,12 @@ fn install_release(
         executable_override_for(&r.slug, build_platform).as_deref(),
         build_platform,
         &on_extract,
-    )?;
+    )
+    .inspect_err(|_| {
+        if starts_empty {
+            let _ = fs::remove_dir_all(&dir);
+        }
+    })?;
     let linked = adopts_folder || previous.as_ref().is_some_and(Marker::is_linked);
     let installed_files = merge_installed_files(previous.as_ref(), extracted.files, &user_files);
     let icon = release
@@ -1488,7 +1525,7 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
     if !claim(
         &INSTALLING,
         &r.slug,
-        &[&INSTALLING, &UNINSTALLING, &UNLINKING],
+        &[&INSTALLING, &UNINSTALLING, &UNLINKING, &LINKING_FOLDER],
     ) {
         return ActionResult::fail("already_installing");
     }
@@ -1525,7 +1562,12 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
                 .unwrap_or("install_failed")
                 .to_string();
             ActionResult::fail(match code.as_str() {
-                "no_release_file" | "no_executable" | "install_folder_unwritable" => &code,
+                "no_release_file"
+                | "no_executable"
+                | "install_folder_unwritable"
+                | "other_port"
+                | "shared_folder"
+                | "invalid_folder" => &code,
                 _ => "install_failed",
             })
         }
@@ -1639,18 +1681,33 @@ fn home_folder() -> Option<PathBuf> {
         .filter(|home| home.is_absolute())
 }
 
+#[cfg(unix)]
+fn is_mount_point(directory: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let device = |path: &Path| fs::metadata(path).map(|m| m.dev()).ok();
+    match (device(directory), directory.parent().and_then(device)) {
+        (Some(own), Some(parent)) => own != parent,
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn is_mount_point(_directory: &Path) -> bool {
+    false
+}
+
 fn folder_conflict(
     db: &Db,
     slug: &str,
     directory: &Path,
     downloads: &Path,
 ) -> Option<&'static str> {
-    if directory.parent().is_none() {
+    if directory.parent().is_none() || is_mount_point(directory) {
         return Some("invalid_folder");
     }
     if default_parents(downloads)
         .iter()
-        .any(|parent| comparable(parent) == comparable(directory))
+        .any(|parent| is_same_or_inside(directory, parent))
         || home_folder().is_some_and(|home| is_same_or_inside(directory, &home))
     {
         return Some("shared_folder");
@@ -1676,6 +1733,13 @@ fn link_blocker(ctx: &Ctx, r: &Ref, directory: &Path) -> Option<&'static str> {
         return Some("already_installing");
     }
     let current = install_state(ctx.db, r, ctx.downloads);
+    if current
+        .install_path
+        .as_deref()
+        .is_some_and(|path| comparable(Path::new(path)) != comparable(directory))
+    {
+        return Some("already_installed");
+    }
     is_port_running(r, current.executable_path.as_deref()).then_some("running")
 }
 
@@ -1881,6 +1945,19 @@ fn relinked_marker(existing: Marker, r: &Ref, executable: &Path) -> Marker {
 }
 
 pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResult {
+    if !claim(
+        &LINKING_FOLDER,
+        &r.slug,
+        &[&LINKING_FOLDER, &INSTALLING, &UNINSTALLING, &UNLINKING],
+    ) {
+        return ActionResult::fail("already_installing");
+    }
+    let result = link_claimed_folder(ctx, r, picked, force);
+    set_remove(&LINKING_FOLDER, &r.slug);
+    result
+}
+
+fn link_claimed_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResult {
     if !picked.is_absolute() || !picked.is_dir() {
         return ActionResult::fail("invalid_folder");
     }
@@ -2048,6 +2125,40 @@ fn list_all_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+fn remove_install_folder(dir: &Path, on_progress: &dyn Fn(u64, u64)) -> std::io::Result<()> {
+    let marker = dir.join(INSTALL_MARKER_FILE);
+    let mut files = Vec::new();
+    list_all_files(dir, &mut files);
+    files.retain(|file| *file != marker);
+    let _ = delete_with_progress(&files, on_progress);
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if path == marker {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(&path)?;
+        } else {
+            fs::remove_file(&path).or_else(|e| fs::remove_dir(&path).map_err(|_| e))?;
+        }
+    }
+    fs::remove_file(&marker).or_else(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Ok(())
+        } else {
+            Err(e)
+        }
+    })?;
+    let _ = fs::remove_dir(dir);
+    Ok(())
+}
+
 fn forget_missing_folder(db: &Db, r: &Ref) -> ActionResult {
     if set_has(&INSTALLING, &r.slug) || set_has(&UNINSTALLING, &r.slug) {
         return ActionResult::fail("already_installing");
@@ -2113,16 +2224,7 @@ pub fn uninstall(db: &Db, r: &Ref, downloads: &Path) -> ActionResult {
             )))
         }
     } else {
-        let mut files = Vec::new();
-        list_all_files(&dir, &mut files);
-        let _ = delete_with_progress(&files, &on_progress);
-        fs::remove_dir_all(&dir).or_else(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                Ok(())
-            } else {
-                Err(e)
-            }
-        })
+        remove_install_folder(&dir, &on_progress)
     };
     set_remove(&UNINSTALLING, &r.slug);
     if let Err(e) = result {
@@ -2282,14 +2384,18 @@ fn disc_info(api: &HydraApi, r: &Ref, dir: &Path, marker: &Marker) -> (String, O
                 .get("iconUrl")
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            let _ = write_marker(
-                dir,
-                &Marker {
-                    name: Some(name.clone()),
-                    icon_url: Some(icon.clone()),
-                    ..marker.clone()
-                },
-            );
+            if !is_busy(&r.slug)
+                && let Some(current) = read_marker(dir).filter(|m| m.slug == r.slug)
+            {
+                let _ = write_marker(
+                    dir,
+                    &Marker {
+                        name: Some(name.clone()),
+                        icon_url: Some(icon.clone()),
+                        ..current
+                    },
+                );
+            }
             (name, icon)
         }
         Err(_) => (r.slug.clone(), None),
@@ -4413,36 +4519,70 @@ fn process_paths(p: &hydra_launch::processes::ProcessInfo) -> impl Iterator<Item
     .filter(|path| !path.is_empty())
 }
 
-fn is_port_process(p: &hydra_launch::processes::ProcessInfo, install: &Path) -> bool {
-    process_paths(p).any(|path| is_inside_directory(Path::new(path), install))
+struct PortPrograms {
+    folder: Option<PathBuf>,
+    files: HashSet<PathBuf>,
 }
 
-/// Where a port's processes run from: a linked folder can be any folder (a
-/// whole games library), so only its executable's own folder counts there.
-fn process_folder(install: &Path) -> PathBuf {
-    read_marker(install)
-        .filter(Marker::is_linked)
-        .and_then(|m| m.executable_path)
-        .and_then(|exe| Path::new(&exe).parent().map(Path::to_path_buf))
-        .filter(|folder| is_inside_directory(folder, install))
-        .unwrap_or_else(|| install.to_path_buf())
+impl PortPrograms {
+    fn of(install: &Path) -> Self {
+        let Some(marker) = read_marker(install).filter(Marker::is_linked) else {
+            return PortPrograms {
+                folder: Some(install.to_path_buf()),
+                files: HashSet::new(),
+            };
+        };
+        let mut files = HashSet::new();
+        if let Some(executable) = marker.executable_path.as_deref().map(Path::new) {
+            files.insert(comparable_path(executable));
+            files.extend(fs::canonicalize(executable).map(|path| comparable_path(&path)));
+        }
+        let real_install = fs::canonicalize(install).ok();
+        for base in [Some(install), real_install.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            files.extend(
+                marker
+                    .installed_files
+                    .iter()
+                    .map(|file| comparable_path(&base.join(file))),
+            );
+        }
+        PortPrograms {
+            folder: None,
+            files,
+        }
+    }
+
+    fn has(&self, path: &str) -> bool {
+        let path = Path::new(path);
+        self.folder
+            .as_deref()
+            .is_some_and(|folder| is_inside_directory(path, folder))
+            || self.files.contains(&comparable_path(path))
+    }
+
+    fn runs(&self, p: &hydra_launch::processes::ProcessInfo) -> bool {
+        process_paths(p).any(|path| self.has(path))
+    }
 }
 
 fn list_port_process_ids(install: &Path) -> Vec<u32> {
-    let folder = process_folder(install);
+    let programs = PortPrograms::of(install);
     hydra_launch::processes::list()
         .into_iter()
-        .filter(|p| is_port_process(p, &folder))
+        .filter(|p| programs.runs(p))
         .map(|p| p.pid)
         .collect()
 }
 
 pub fn port_executables(install: &Path) -> Vec<String> {
-    let folder = process_folder(install);
+    let programs = PortPrograms::of(install);
     let mut found: Vec<String> = Vec::new();
     for p in hydra_launch::processes::list() {
         for path in process_paths(&p) {
-            if is_inside_directory(Path::new(path), &folder) && !found.iter().any(|f| f == path) {
+            if programs.has(path) && !found.iter().any(|f| f == path) {
                 found.push(path.to_string());
             }
         }
@@ -4924,8 +5064,8 @@ fn detect_external_launches(db: &Arc<Db>, api: &Arc<HydraApi>, downloads: &Path)
         if is_running(&r) || is_busy(&r.slug) {
             continue;
         }
-        let folder = process_folder(&install);
-        if !processes.iter().any(|p| is_port_process(p, &folder)) {
+        let programs = PortPrograms::of(&install);
+        if !processes.iter().any(|p| programs.runs(p)) {
             continue;
         }
         log::info!(
@@ -5102,7 +5242,7 @@ mod tests {
     }
 
     #[test]
-    fn linked_ports_run_from_their_executable_folder() {
+    fn linked_ports_match_only_their_own_programs() {
         let dir = TempDir::new("process-folder");
         let executable = dir.0.join("Zelda/zelda.exe");
         write(&executable);
@@ -5111,12 +5251,63 @@ mod tests {
             executable_path: Some(executable.to_string_lossy().into_owned()),
             asset_name: "zelda.zip".into(),
             linked,
+            installed_files: vec!["Zelda/game.exe".into()],
             ..Marker::default()
         };
+        let runs = |file: &str| PortPrograms::of(&dir.0).has(&dir.0.join(file).to_string_lossy());
         write_marker(&dir.0, &marker(true)).unwrap();
-        assert_eq!(process_folder(&dir.0), dir.0.join("Zelda"));
+        assert!(runs("Zelda/zelda.exe"));
+        assert!(runs("Zelda/game.exe"));
+        assert!(!runs("Zelda/other.exe"));
         write_marker(&dir.0, &marker(false)).unwrap();
-        assert_eq!(process_folder(&dir.0), dir.0);
+        assert!(runs("Zelda/other.exe"));
+    }
+
+    #[test]
+    fn removing_an_install_deletes_the_marker_last() {
+        let dir = TempDir::new("remove-install");
+        write(&dir.0.join("bin/zelda.exe"));
+        write(&dir.0.join("data.bin"));
+        write_marker(&dir.0, &Marker::default()).unwrap();
+        let marker = dir.0.join(INSTALL_MARKER_FILE);
+        let kept_until_the_end = std::cell::Cell::new(true);
+        remove_install_folder(&dir.0, &|_, _| {
+            kept_until_the_end.set(kept_until_the_end.get() && marker.exists());
+        })
+        .unwrap();
+        assert!(kept_until_the_end.get());
+        assert!(!dir.0.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_file_keeps_the_marker() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = TempDir::new("locked-install");
+        write(&dir.0.join("bin/zelda.exe"));
+        write_marker(&dir.0, &Marker::default()).unwrap();
+        let locked = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join("bin/zelda.exe"))
+            .unwrap();
+        assert!(remove_install_folder(&dir.0, &|_, _| {}).is_err());
+        assert!(dir.0.join(INSTALL_MARKER_FILE).exists());
+        drop(locked);
+        remove_install_folder(&dir.0, &|_, _| {}).unwrap();
+        assert!(!dir.0.exists());
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn user_files_are_found_in_any_letter_case() {
+        let user_files: HashSet<String> = [file_key("assets/foo.bin")].into_iter().collect();
+        let merged = merge_installed_files(
+            None,
+            vec!["Assets/Foo.bin".to_string(), "new.bin".to_string()],
+            &user_files,
+        );
+        assert_eq!(merged, vec!["new.bin".to_string()]);
     }
 
     #[test]

@@ -41,6 +41,7 @@ pub trait Step: Send + Sync {
         delete_pkg: bool,
         progress: &(dyn Fn(f64, bool) + Sync),
     ) -> Outcome;
+    fn extracted_game_folder(&self, pkg: &Path) -> Option<PathBuf>;
     /// Stops the PKG extraction of `game_id`.
     fn cancel(&self, game_id: &str);
 }
