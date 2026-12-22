@@ -281,6 +281,12 @@ fn refresh_with(cx: &mut Context<Gamification>) {
     );
 }
 
+pub fn features_changed(cx: &mut App) {
+    if let Some(entity) = entity(cx) {
+        entity.update(cx, |state, cx| state.sync(cx));
+    }
+}
+
 /// Load the progress again (with the flag on).
 pub fn refresh(cx: &mut App) {
     if !enabled() {
