@@ -2,15 +2,17 @@ mod backend;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, InteractiveElement,
     IntoElement, KeyDownEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement, Pixels, Point, Render, ScrollWheelEvent, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window, canvas, div,
+    Subscription, WeakEntity, Window, canvas, div, px,
 };
 use reqwest::Url;
 
+use crate::components::skeleton::skeleton;
 use crate::nav::{Location, NavEvent};
 use crate::theme;
 
@@ -19,6 +21,8 @@ const FEATURE: &str = "PROFILE_LAYOUT";
 const BRIDGE: &str = include_str!("bridge.js");
 
 const REFRESH: &str = "window.__hydraHost && window.__hydraHost.refresh()";
+
+const SKELETON_LIMIT: Duration = Duration::from_secs(10);
 
 const BLANK_PAGE: &str = "about:blank";
 
@@ -205,6 +209,17 @@ fn page_ready(message: &serde_json::Value, cx: &mut App) {
     });
 }
 
+fn page_rendered(cx: &mut App) {
+    if let Some(page) = current_page() {
+        page.update(cx, |page, cx| {
+            if page.ready {
+                page.loading = None;
+                cx.notify();
+            }
+        });
+    }
+}
+
 fn location_changed(message: &serde_json::Value, cx: &mut App) {
     let (Some(web_path), Some(page)) = (message["path"].as_str(), current_page()) else {
         return;
@@ -236,6 +251,7 @@ fn on_message(message: &str, cx: &mut App) {
         Some("navigate") => navigate(&message, cx),
         Some("sign-out") => sign_out(cx),
         Some("ready") => page_ready(&message, cx),
+        Some("rendered") => page_rendered(cx),
         Some("location") => location_changed(&message, cx),
         _ => {}
     }
@@ -252,6 +268,7 @@ pub struct WebProfilePage {
     ready: bool,
     shown: bool,
     stale: bool,
+    loading: Option<Instant>,
     focus: FocusHandle,
     origin: Rc<Cell<Point<Pixels>>>,
     _blur: Option<Subscription>,
@@ -268,6 +285,7 @@ impl WebProfilePage {
             ready: false,
             shown: false,
             stale: false,
+            loading: None,
             focus: cx.focus_handle(),
             origin: Rc::new(Cell::new(Point::default())),
             _blur: None,
@@ -296,10 +314,22 @@ impl WebProfilePage {
         cx.notify();
     }
 
-    fn load(&mut self, pathname: &str, cx: &mut App) {
+    fn load(&mut self, pathname: &str, cx: &mut Context<Self>) {
         if let Some(url) = page_url(pathname) {
             backend::open(&url, &bridge_script(), cx);
             self.path = Some(pathname.to_string());
+            let started = Instant::now();
+            self.loading = Some(started);
+            cx.spawn(async move |page, cx| {
+                cx.background_executor().timer(SKELETON_LIMIT).await;
+                let _ = page.update(cx, |page, cx| {
+                    if page.loading == Some(started) {
+                        page.loading = None;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         }
     }
 
@@ -315,7 +345,7 @@ impl WebProfilePage {
         self.load(&format!("/profile/{user_id}"), cx);
     }
 
-    pub fn account_changed(&mut self, cx: &mut App) {
+    pub fn account_changed(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.path.take() else {
             return;
         };
@@ -413,5 +443,29 @@ impl Render for WebProfilePage {
                 .absolute()
                 .size_full()
             })
+            .children(self.loading.map(loading_skeleton))
     }
+}
+
+fn loading_skeleton(started: Instant) -> impl IntoElement {
+    let color = theme::hex(0x1c1c1c);
+    let block = |width, height| skeleton(width, height, 8., started, color);
+    div()
+        .absolute()
+        .inset_0()
+        .overflow_hidden()
+        .bg(theme::hex(theme::BACKGROUND))
+        .p(px(24.))
+        .flex()
+        .flex_col()
+        .gap(px(24.))
+        .child(block(None, 280.))
+        .child(block(Some(360.), 28.))
+        .child(
+            div()
+                .flex()
+                .gap(px(24.))
+                .child(div().flex_1().child(block(None, 420.)))
+                .child(block(Some(280.), 420.)),
+        )
 }
