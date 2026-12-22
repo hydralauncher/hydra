@@ -145,9 +145,9 @@ pub fn quit(cx: &mut App) {
     super::quit::request(cx, false);
 }
 
-pub fn quit_or(cx: &mut App, refused: super::quit::Refused) {
+pub fn quit_or(cx: &mut App, refused: super::quit::Refused) -> bool {
     save_bounds(cx);
-    super::quit::request_or(cx, refused);
+    super::quit::request_or(cx, refused)
 }
 
 fn save_bounds(cx: &mut App) {

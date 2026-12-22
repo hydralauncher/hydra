@@ -141,12 +141,12 @@ pub fn request(_cx: &mut App, force: bool) {
 
 pub type Refused = Box<dyn FnOnce(&mut App) + Send>;
 
-pub fn request_or(cx: &mut App, refused: Refused) {
+pub fn request_or(_cx: &mut App, refused: Refused) -> bool {
     if CLOSING.load(Ordering::SeqCst) {
-        refused(cx);
-        return;
+        return false;
     }
     start(false, None, Some(refused));
+    true
 }
 
 /// A quit nobody asked for (the update's restart while Hydra waits in the

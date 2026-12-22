@@ -32,6 +32,12 @@ fn name(environment: Environment) -> SharedString {
     }
 }
 
+fn restore_saved_environment() {
+    if let Err(error) = config::save_environment(config::environment()) {
+        log::error!("Failed to restore the environment: {error}");
+    }
+}
+
 impl SettingsPage {
     fn shown_environment(&self) -> Environment {
         self.pending_environment.unwrap_or_else(config::environment)
@@ -46,12 +52,14 @@ impl SettingsPage {
         match config::save_environment(environment) {
             Ok(()) => {
                 let page = cx.entity().downgrade();
-                crate::services::app_update::restart_app(cx, move |cx| {
-                    if let Err(error) = config::save_environment(config::environment()) {
-                        log::error!("Failed to restore the environment: {error}");
-                    }
+                let started = crate::services::app_update::restart_app(cx, move |cx| {
+                    restore_saved_environment();
                     let _ = page.update(cx, |page, cx| page.revert_environment(cx));
                 });
+                if !started {
+                    restore_saved_environment();
+                    self.revert_environment(cx);
+                }
             }
             Err(error) => {
                 log::error!("Failed to save the environment: {error}");
