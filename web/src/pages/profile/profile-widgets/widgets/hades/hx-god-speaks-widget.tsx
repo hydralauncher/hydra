@@ -54,8 +54,8 @@ function GodLine({
   const line = lines[index % lines.length] ?? "";
   return (
     <div className={out ? "gs-text out" : "gs-text"} style={style}>
-      {lineParts(line).map((part, i) =>
-        part.italic ? <i key={i}>{part.text}</i> : part.text
+      {lineParts(line).map((part) =>
+        part.italic ? <i key={part.text}>{part.text}</i> : part.text
       )}
     </div>
   );
@@ -64,10 +64,8 @@ function GodLine({
 function render({ sample, size, text, I, U }: HadesView) {
   const wide = size === "4x2";
   const top = godRank(sample)[0];
-  const lines =
-    top && top.n > 0
-      ? text.heardLines(sample, top.id, wide ? MAX_LEN.wide : MAX_LEN.small)
-      : [];
+  const maxLen = wide ? MAX_LEN.wide : MAX_LEN.small;
+  const lines = top && top.n > 0 ? text.heardLines(sample, top.id, maxLen) : [];
   if (!top || lines.length === 0) {
     return (
       <div className="fg-none">

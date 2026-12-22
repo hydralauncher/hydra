@@ -35,12 +35,11 @@ const featuredOf = (bonds: HadesBond[]) =>
 function render({ sample, text, I, U }: HadesView) {
   const featured = featuredOf(sample.bonds);
   const forged = sample.bonds.filter((bond) => bond.forged).length;
-  const status = (bond: HadesBond) =>
-    bond.met
-      ? bond.forged
-        ? text.L("forged")
-        : text.L("hearts", { a: bond.hearts, b: bond.max })
-      : text.L("notMet");
+  const status = (bond: HadesBond) => {
+    if (!bond.met) return text.L("notMet");
+    if (bond.forged) return text.L("forged");
+    return text.L("hearts", { a: bond.hearts, b: bond.max });
+  };
   return (
     <>
       <img

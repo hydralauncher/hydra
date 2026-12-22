@@ -69,7 +69,7 @@ function Cell({
           ? text.L("chambers", { n: text.N(chambers) })
           : ""
       }
-      aria-label={`${name}${item.owned ? `, ${rank}` : ""}`}
+      aria-label={item.owned ? `${name}, ${rank}` : name}
       style={style}
     >
       <span className="ic" style={{ width: iconSize, height: iconSize }}>
@@ -146,7 +146,7 @@ function render(view: HadesView) {
           view={view}
           item={item}
           x={col(i % COLUMNS)}
-          y={rowY[Math.floor(i / COLUMNS)] ?? rowY[rowY.length - 1]}
+          y={rowY[Math.floor(i / COLUMNS)] ?? rowY.at(-1) ?? 0}
           w={cellW}
           h={cellH}
           iconSize={iconSize}

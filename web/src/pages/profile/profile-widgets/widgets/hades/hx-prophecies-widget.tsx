@@ -59,9 +59,11 @@ function render(view: HadesView) {
             >
               {state === "done" ? (
                 <img src={I("icon:questDone")} alt="" />
-              ) : state === "ready" ? (
+              ) : null}
+              {state === "ready" ? (
                 <img src={I("icon:questNew")} alt="" />
-              ) : (
+              ) : null}
+              {state === "done" || state === "ready" ? null : (
                 <span className="dot">·</span>
               )}
               <span className="n">{name}</span>

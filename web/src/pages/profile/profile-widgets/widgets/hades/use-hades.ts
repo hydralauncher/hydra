@@ -1,9 +1,6 @@
 import type { WidgetSettings } from "../../layout/layout-document";
 import { readSlotSection, type SlotSection } from "../slot-game/slot-section";
-import {
-  defaultGameSlot,
-  normalizeSlotSettings,
-} from "../slot-game/slot-settings";
+import { defaultGameSlot } from "../slot-game/slot-settings";
 import {
   useGameSlots,
   useSlotSection,
@@ -15,7 +12,7 @@ import { isHadesType, type HadesSlot } from "./hades-types";
 
 export const HADES_SLOTS = [1, 2, 3, 4] as const;
 
-export const normalizeHadesSettings = normalizeSlotSettings;
+export { normalizeSlotSettings as normalizeHadesSettings } from "../slot-game/slot-settings";
 
 export const defaultHadesSlot = (
   slots: readonly HadesSlot[] | null,

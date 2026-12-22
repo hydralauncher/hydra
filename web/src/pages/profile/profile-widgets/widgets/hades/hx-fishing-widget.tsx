@@ -41,7 +41,9 @@ function render({ sample, text, I }: HadesView) {
                 name={name}
                 sub={region}
                 body={count}
-                aria-label={`${name}, ${region}${fish.n ? `, ${text.N(fish.n)}` : ""}`}
+                aria-label={[name, region, fish.n ? text.N(fish.n) : ""]
+                  .filter(Boolean)
+                  .join(", ")}
               >
                 <img src={I(`fish:${fish.id}`)} alt="" />
                 <span className="n f-ui num">{count || "?"}</span>

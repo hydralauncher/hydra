@@ -326,7 +326,7 @@ function HadesShell({
   children,
 }: Readonly<HadesShellProps>) {
   const outerRef = useRef<HTMLDivElement>(null);
-  const hxRef = useRef<HTMLDivElement>(null);
+  const hxRef = useRef<HTMLElement>(null);
   const sprites = useRef(new Map<HTMLElement, SpriteState>());
   const [seen, setSeen] = useState(false);
   const [natW, natH] = NAT[size];
@@ -465,10 +465,9 @@ function HadesShell({
         hoverOff(event.target, event.relatedTarget);
       }}
     >
-      <div
+      <section
         ref={hxRef}
         className={cn("hx", CLASSES[type](frame), { anim: seen })}
-        role="group"
         aria-label={label}
         lang={lang}
         style={scaled}
@@ -480,7 +479,7 @@ function HadesShell({
           ) : null}
           <HxContext.Provider value={hx}>{children}</HxContext.Provider>
         </div>
-      </div>
+      </section>
       {layer}
     </div>
   );

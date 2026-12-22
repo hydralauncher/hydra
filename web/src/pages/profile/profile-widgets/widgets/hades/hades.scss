@@ -100,6 +100,8 @@ $hx-tip-max-width: 280px;
     gap: 28px;
     padding: 0 34px;
     box-sizing: border-box;
+    display: block;
+    padding: 0;
   }
   .ss .loc {
     font-size: 34px;
@@ -212,6 +214,7 @@ $hx-tip-max-width: 280px;
     border-width: 6px;
     border-image: var(--mpanel) 8 fill / 6px stretch;
     box-sizing: border-box;
+    position: relative;
   }
   .mi .row img {
     width: 30px;
@@ -395,6 +398,7 @@ $hx-tip-max-width: 280px;
     border: 1px solid #6b5a2e;
     background: #0c0b0b center/cover no-repeat;
     box-shadow: inset 0 0 0 1px #000;
+    width: 64px;
   }
   .ar .wp.lock .strip {
     filter: grayscale(1) brightness(0.35);
@@ -425,6 +429,7 @@ $hx-tip-max-width: 280px;
     position: relative;
     width: 50px;
     height: 50px;
+    position: relative;
   }
   .ar .as img {
     width: 50px;
@@ -549,6 +554,8 @@ $hx-tip-max-width: 280px;
   .ks .cell .rk {
     height: 13px;
     margin-top: 2px;
+    margin-top: 3px;
+    object-fit: contain;
   }
   .ks .feat {
     position: absolute;
@@ -708,6 +715,7 @@ $hx-tip-max-width: 280px;
   }
   .rs {
     background: #0e0d0c;
+    background: #0d0a0c;
   }
   .rs .hx-in {
     display: flex;
@@ -843,6 +851,7 @@ $hx-tip-max-width: 280px;
     text-shadow:
       0 2px 0 #000,
       0 0 22px rgba(255, 214, 49, 0.35);
+    font-size: 42px;
   }
   .es .v img {
     height: 40px;
@@ -957,10 +966,6 @@ $hx-tip-max-width: 280px;
   }
   .ss {
     background: #0c0b0b;
-  }
-  .ss .hx-in {
-    display: block;
-    padding: 0;
   }
   .ss .slotart {
     position: absolute;
@@ -1082,15 +1087,14 @@ $hx-tip-max-width: 280px;
   .as:hover .thi,
   .as:focus-visible .thi {
     opacity: 1;
-    animation: hx-tray 0.8s cubic-bezier(0.2, 0.7, 0.3, 1) infinite alternate;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: hx-tray 0.8s cubic-bezier(0.2, 0.7, 0.3, 1) infinite alternate;
+    }
   }
   .tile .thi {
     inset: -6px;
     width: 82px;
     height: 82px;
-  }
-  .mi .row {
-    position: relative;
   }
   .mi .row .shi {
     position: absolute;
@@ -1231,14 +1235,12 @@ $hx-tip-max-width: 280px;
     bottom: 34px;
     right: 44px;
     width: 220px;
+    justify-content: center;
   }
   .fg .pk {
     position: relative;
     flex: none;
     margin: 6px 0 4px;
-  }
-  .fg .fg-main {
-    justify-content: center;
   }
   .fg .fg-main .gn {
     position: relative;
@@ -1455,15 +1457,8 @@ $hx-tip-max-width: 280px;
     height: 52%;
     object-fit: contain;
   }
-  .ks .cell .rk {
-    margin-top: 3px;
-    object-fit: contain;
-  }
   .ks .cell .hi {
     z-index: 2;
-  }
-  .ar .strip {
-    width: 64px;
   }
   .ar .wp.v {
     flex-direction: column;
@@ -1508,16 +1503,10 @@ $hx-tip-max-width: 280px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .ar .as {
-    position: relative;
-  }
   .ar .as .thi {
     inset: -8px;
     width: calc(100% + 16px);
     height: calc(100% + 16px);
-  }
-  .rs {
-    background: #0d0a0c;
   }
   .rs .hx-in .row {
     position: absolute;
@@ -1537,9 +1526,6 @@ $hx-tip-max-width: 280px;
     align-items: center;
     justify-content: center;
     text-align: center;
-  }
-  .es .v {
-    font-size: 42px;
   }
   .fi2 .ttl {
     display: flex;

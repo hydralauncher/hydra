@@ -173,6 +173,17 @@ export interface LinePart {
 
 const TAG = /(<\/?i>)/g;
 
+const stripTags = (html: string) => {
+  let out = "";
+  let inTag = false;
+  for (const char of html) {
+    if (char === "<") inTag = true;
+    else if (char === ">" && inTag) inTag = false;
+    else if (!inTag) out += char;
+  }
+  return out;
+};
+
 export const lineParts = (html: string): LinePart[] => {
   const parts: LinePart[] = [];
   let italic = false;
@@ -180,13 +191,13 @@ export const lineParts = (html: string): LinePart[] => {
     if (piece === "<i>") italic = true;
     else if (piece === "</i>") italic = false;
     else if (piece) {
-      parts.push({ text: piece.replaceAll(/<[^>]+>/g, ""), italic });
+      parts.push({ text: stripTags(piece), italic });
     }
   }
   return parts;
 };
 
-export const plainLine = (html: string) => html.replaceAll(/<[^>]+>/g, "");
+export const plainLine = (html: string) => stripTags(html);
 
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_MINUTE = 60;
