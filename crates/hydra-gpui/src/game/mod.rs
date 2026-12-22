@@ -13,7 +13,7 @@ pub(crate) mod epic_install;
 mod epic_launch_ui;
 mod epic_update;
 pub(crate) mod finished_step;
-pub use download_flow::{BoundsCell, default_downloads_path, track_bounds};
+pub use download_flow::{BoundsCell, default_downloads_path, download_directory, track_bounds};
 pub(crate) use epic_update::update_interrupted as epic_update_interrupted;
 pub use options::reveal;
 mod bookmark_video;
