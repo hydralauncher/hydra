@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use hydra_overlay_host::protocol::{ENV_DISABLE, ENV_ENABLE, ENV_SESSION};
 use serde_json::{Map, Value};
@@ -124,7 +126,7 @@ const PRELOAD_VARIABLE: &str = "LD_PRELOAD";
 
 pub(crate) fn preload_environment(
     library: Option<String>,
-    launch: &std::collections::BTreeMap<String, String>,
+    launch: &BTreeMap<String, String>,
 ) -> Option<(&'static str, String)> {
     let library = library?;
     let listed = launch
@@ -137,6 +139,21 @@ pub(crate) fn preload_environment(
         None => library,
     };
     Some((PRELOAD_VARIABLE, value))
+}
+
+pub fn configure(
+    command: &mut Command,
+    overlay: Option<&Prepared>,
+    launch: &BTreeMap<String, String>,
+) {
+    match overlay {
+        Some(overlay) => command.envs(overlay.environment()),
+        None => command.envs(disabled_environment()),
+    };
+    command.envs(launch).envs(preload_environment(
+        overlay.and_then(Prepared::preload),
+        launch,
+    ));
 }
 
 pub struct Prepared {
@@ -170,6 +187,31 @@ pub fn begin(
         app_id,
         compat_prefix,
     );
+    prepare(key, anchor)
+}
+
+pub fn begin_shared(
+    key: &str,
+    executable: &str,
+    game: Option<&Map<String, Value>>,
+    install: Option<&Path>,
+) -> Option<Prepared> {
+    if hydra_core::test_mode::block("overlay session (hydra-emulators)") {
+        return None;
+    }
+    let roots = detection_roots(executable, game, None, install);
+    if !wanted(key, executable, game, &roots) {
+        return None;
+    }
+    let mut anchor = model::Anchor::from_game(executable, None, None, install, None, None);
+    anchor.shared_since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|elapsed| elapsed.as_secs());
+    prepare(key, anchor)
+}
+
+fn prepare(key: &str, anchor: model::Anchor) -> Option<Prepared> {
     let (lease, handle) = supervisor::prepare(key, anchor.clone())?;
     let id = String::from_utf8_lossy(&handle.id().hex()).into_owned();
     Some(Prepared {

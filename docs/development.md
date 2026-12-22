@@ -107,7 +107,8 @@ same libraries: build them with `--target i686-pc-windows-msvc` (or
 `i686-unknown-linux-gnu`) and copy them beside `hydra` with `32` at the end of
 the name (`hydra_overlay_hook32.dll`, `libhydra_overlay_gl32.so`).
 The Linux OpenGL library goes through `LD_PRELOAD`, so games started through
-the Steam client don't get it. Hydra copies the layer to a versioned folder of its data directory
+the Steam client don't get it. Emulators and recompiled ports get the overlay too,
+except emulators installed as a Flatpak, whose sandbox can't see it. Hydra copies the layer to a versioned folder of its data directory
 (`%LOCALAPPDATA%\hydra-neo\overlay`, `~/.local/share/hydra-neo/overlay`) and
 registers it for the current user: `hydra_overlay.json` (`hydra_overlay32.json` for 32-bit games) enables the layer when
 `HYDRA_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`

@@ -39,7 +39,7 @@ fn is_strong(anchor: &Anchor, process: &Process, known: &HashSet<ProcessId>) -> 
         || process
             .exe
             .as_deref()
-            .is_some_and(|exe| anchor.contains(exe))
+            .is_some_and(|exe| anchor.owns(exe, process.id.start_time))
         || anchor
             .app_id
             .as_deref()

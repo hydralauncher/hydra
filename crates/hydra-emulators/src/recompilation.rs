@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use hydra_core::api::{HydraApi, Options};
 use hydra_core::library_actions;
 use hydra_db::{Db, keys};
-use hydra_launch::watcher;
+use hydra_launch::{overlay, watcher};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -2670,7 +2670,11 @@ fn is_dev_stand_in(executable: &Path) -> bool {
 }
 
 /// Detached, in the executable's folder, without Hydra's AppImage env.
-fn spawn_port(executable: &Path, launch: &Launch) -> std::io::Result<Child> {
+fn spawn_port(
+    executable: &Path,
+    launch: &Launch,
+    overlay: Option<overlay::Prepared>,
+) -> std::io::Result<Child> {
     let stand_in = is_dev_stand_in(executable);
     if !stand_in && hydra_core::test_mode::block("recompilation port launch") {
         return Err(std::io::Error::other("Big Picture test run: no launch"));
@@ -2680,8 +2684,8 @@ fn spawn_port(executable: &Path, launch: &Launch) -> std::io::Result<Child> {
     } else {
         hydra_core::process::command(executable)
     };
+    overlay::configure(&mut cmd, overlay.as_ref(), &launch.env);
     cmd.args(&launch.args)
-        .envs(&launch.env)
         .current_dir(executable.parent().unwrap_or(Path::new(".")))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -2699,7 +2703,11 @@ fn spawn_port(executable: &Path, launch: &Launch) -> std::io::Result<Child> {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    cmd.spawn()
+    let child = cmd.spawn()?;
+    if let Some(overlay) = overlay {
+        overlay.started(Some(child.id()));
+    }
+    Ok(child)
 }
 
 /// A newly declared entry replaces the recorded executable.
@@ -2773,7 +2781,10 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
     if let Err(error) = crate::recompilation_trophy_watcher::apply_pending_reset(&trophies, r) {
         log::error!("Failed to apply a saved trophy reset: {error}");
     }
-    match spawn_port(Path::new(&executable), &launch) {
+    let key = r.base_key();
+    let game: Option<Map<String, Value>> = ctx.db.get_in(keys::GAMES, &key);
+    let overlay = overlay::begin_shared(&key, &executable, game.as_ref(), Some(&install));
+    match spawn_port(Path::new(&executable), &launch, overlay) {
         Ok(child) => {
             if let Some(mut hider) = hider
                 && let Some(mut stdin) = hider.stdin.take()

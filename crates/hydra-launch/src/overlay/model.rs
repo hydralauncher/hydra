@@ -25,6 +25,8 @@ pub(crate) struct Anchor {
     pub(crate) app_id: Option<String>,
     #[serde(default)]
     pub(crate) compat_prefix: Option<PathBuf>,
+    #[serde(default)]
+    pub(crate) shared_since: Option<u64>,
 }
 
 impl Anchor {
@@ -72,7 +74,23 @@ impl Anchor {
             executables,
             app_id: app_id.map(str::to_string),
             compat_prefix: compat_prefix.map(anchor_path),
+            shared_since: None,
         }
+    }
+
+    pub(crate) fn shares_program_with(&self, other: &Anchor) -> bool {
+        self.shared_since.is_some()
+            && other.shared_since.is_some()
+            && self.executables.iter().any(|exe| other.contains(exe))
+    }
+
+    pub(crate) fn keep_known_processes_only(&mut self) {
+        self.install_roots.clear();
+        self.executables.clear();
+    }
+
+    pub(crate) fn owns(&self, exe: &Path, start_time: u64) -> bool {
+        self.shared_since.is_none_or(|since| start_time >= since) && self.contains(exe)
     }
 
     pub(crate) fn merge(&mut self, fresh: Anchor) {
@@ -93,6 +111,7 @@ impl Anchor {
         }
         self.app_id = fresh.app_id.or(self.app_id.take());
         self.compat_prefix = fresh.compat_prefix.or(self.compat_prefix.take());
+        self.shared_since = fresh.shared_since.or(self.shared_since);
     }
 
     pub(crate) fn sanitize(&mut self) {

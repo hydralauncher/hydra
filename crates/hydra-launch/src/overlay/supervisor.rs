@@ -275,6 +275,11 @@ impl Supervisor {
                 if !self.tracked.contains_key(handle.key()) {
                     let _ = hydra_overlay_host::publish_roots(handle.id(), &anchor.install_roots);
                 }
+                for (other, tracked) in &mut self.tracked {
+                    if *other != key && anchor.shares_program_with(&tracked.anchor) {
+                        tracked.anchor.keep_known_processes_only();
+                    }
+                }
                 self.provisional.insert(lease, (handle.clone(), anchor));
                 self.sync_layer();
                 if self.layer.failure.is_some() {

@@ -395,16 +395,8 @@ fn native_command(
         command
     };
     restore_startup_environment(&mut command);
-    match overlay {
-        Some(overlay) => command.envs(overlay.environment()),
-        None => command.envs(overlay::disabled_environment()),
-    };
+    overlay::configure(&mut command, overlay, &resolved.env);
     command
-        .envs(&resolved.env)
-        .envs(overlay::preload_environment(
-            overlay.and_then(overlay::Prepared::preload),
-            &resolved.env,
-        ))
         .current_dir(
             shortcut
                 .and_then(|s| s.working_directory.as_deref())
