@@ -45,21 +45,26 @@ pub struct Parsers {
     free: Free,
 }
 
+/// Where `tools/save-stats.py` puts the library, and debug builds their copies
+/// of it: in the repository, so only the developer writes there.
+#[cfg(debug_assertions)]
+const DEV_FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../binaries/save-stats");
+
 struct Loaded {
     file: PathBuf,
     modified: Option<SystemTime>,
-    parsers: Option<&'static Parsers>,
+    parsers: &'static Parsers,
 }
 
 static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
 
-/// The parsers, loaded on the first call. `None` when there are none to use.
+/// The parsers, loaded once. `None` when that fails: the next call tries again.
 pub fn current() -> Option<&'static Parsers> {
     let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(loaded) = &*loaded
         && !cfg!(debug_assertions)
     {
-        return loaded.parsers;
+        return Some(loaded.parsers);
     }
     let Some(file) = find() else {
         log::warn!("Save stats: {FILE_NAME} is missing");
@@ -72,20 +77,20 @@ pub fn current() -> Option<&'static Parsers> {
         && loaded.file == file
         && loaded.modified == modified
     {
-        return loaded.parsers;
+        return Some(loaded.parsers);
     }
     let parsers = load_file(&file, modified)
         .inspect(|parsers| {
             log::info!("Save stats parsers loaded ({} games)", parsers.games.len());
         })
         .inspect_err(|error| log::warn!("Save stats parsers: {error}"))
-        .ok();
+        .ok()?;
     *loaded = Some(Loaded {
         file,
         modified,
         parsers,
     });
-    parsers
+    Some(parsers)
 }
 
 fn find() -> Option<PathBuf> {
@@ -94,9 +99,7 @@ fn find() -> Option<PathBuf> {
         if let Some(path) = std::env::var_os("HYDRA_SAVE_STATS_LIBRARY") {
             return Some(PathBuf::from(path)).filter(|file| file.is_file());
         }
-        let fetched = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../binaries/save-stats")
-            .join(FILE_NAME);
+        let fetched = Path::new(DEV_FOLDER).join(FILE_NAME);
         if fetched.is_file() {
             return Some(fetched);
         }
@@ -117,7 +120,7 @@ fn load_file(file: &Path, modified: Option<SystemTime>) -> Result<&'static Parse
         .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
         .map_or(0, |at| at.as_nanos())
         .to_string();
-    let folder = std::env::temp_dir().join("hydra-save-stats-dev");
+    let folder = Path::new(DEV_FOLDER).join("loaded");
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     // Copies of earlier runs; those still loaded stay.
     for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
