@@ -234,6 +234,14 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["l", 40, 30, 44, 8],
     ...repeat(5, (index) => [["b", 12 + index * 16, 56, 12, 30]]),
   ],
+  g_cup_ach: [
+    ["b", 8, 8, 84, 84],
+    ["a", 14, 14, 72, 12],
+    ["l", 14, 32, 72, 4],
+    ...repeat(4, (row) =>
+      repeat(5, (col) => [["c", 15 + col * 15, 41 + row * 12, 9, 8]])
+    ),
+  ],
   g_cup_results: [
     ["a", 18, 8, 64, 12],
     ["i", 8, 28, 34, 60],

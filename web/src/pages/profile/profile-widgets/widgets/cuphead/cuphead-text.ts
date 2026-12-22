@@ -56,6 +56,8 @@ const UI_FALLBACKS: Readonly<Record<string, readonly [string, number?]>> = {
   skill: ["widget_cup_ui_skill"],
   main: ["widget_cup_ui_main"],
   dlc: ["widget_cup_ui_dlc"],
+  ach: ["widget_cup_ui_achievements"],
+  noach: ["widget_cup_ui_no_achievement"],
 };
 
 const uiFallback = (t: TFunction, key: string) => {
@@ -78,6 +80,9 @@ export interface CupheadText {
   level: (key: string) => string;
   item: (key: string, part: "name" | "subtext" | "description") => string;
   quote: (key: string) => string | null;
+  achievements: readonly string[];
+  achievement: (id: string, part: "name" | "description") => string;
+  date: (ms: number) => string;
   number: (value: number) => string;
 }
 
@@ -91,7 +96,17 @@ export function useCupheadText(assetsBaseUrl: string): CupheadText {
   const itemPart = (key: string, part: string) =>
     stringOf(own(own(gameText?.[lang], "items"), key), part) ??
     stringOf(own(own(gameText?.en, "items"), key), part);
-  const formatter = new Intl.NumberFormat(lang === "pt" ? "pt-BR" : "en-US");
+  const achievementPart = (id: string, part: string) =>
+    stringOf(own(own(gameText?.[lang], "achievements"), id), part) ??
+    stringOf(own(own(gameText?.en, "achievements"), id), part);
+  const listed = own(gameText?.en, "achievements");
+  const locale = lang === "pt" ? "pt-BR" : "en-US";
+  const formatter = new Intl.NumberFormat(locale);
+  const dates = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   return {
     ready: gameText !== null,
     lang,
@@ -101,6 +116,10 @@ export function useCupheadText(assetsBaseUrl: string): CupheadText {
       itemPart(key, part) ??
       (part === "name" ? key.replaceAll("_", " ").toUpperCase() : ""),
     quote: (key) => read("quotes", key) || null,
+    achievements: isRecord(listed) ? Object.keys(listed) : [],
+    achievement: (id, part) =>
+      achievementPart(id, part) ?? (part === "name" ? id : ""),
+    date: (ms) => dates.format(ms),
     number: (value) => formatter.format(value),
   };
 }

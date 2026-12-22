@@ -235,7 +235,6 @@ const getLaunchboxShopDetails = async (
             data?.assets?.logoImageUrl ?? basic?.logoImageUrl ?? null,
           logoPosition: basic?.logoPosition ?? null,
           coverImageUrl: basic?.coverImageUrl ?? null,
-          downloadSources: [],
         }
       : (cachedAssets ?? null);
 
@@ -380,8 +379,6 @@ export const getGameShopDetails = async (
               freshAssets.logoImageUrl ?? cachedAssets?.logoImageUrl ?? null,
             logoPosition:
               cachedAssets?.logoPosition ?? freshAssets.logoPosition,
-            downloadSources:
-              cachedAssets?.downloadSources ?? freshAssets.downloadSources,
           }
         : (cachedAssets ?? null);
       gamesShopCacheSublevel
