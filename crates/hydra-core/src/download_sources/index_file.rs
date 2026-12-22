@@ -1,6 +1,7 @@
 //! One source's matched downloads on disk: a JSON list per game, then the
 //! list of games, then where that list starts (8 bytes, little endian).
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufWriter, Read, Result, Seek, SeekFrom, Write};
@@ -78,28 +79,31 @@ impl IndexFile {
         let mut offset = 0;
         for (game, downloads) in games {
             let known = previous.map(|index| index.downloads(game));
-            let first_seen = |download: &Download| -> String {
-                let Some(known) = &known else {
-                    return download.upload_date.as_str().min(now).to_string();
-                };
-                known
+            // keyed: a source can list any number of downloads for one game
+            let known: Option<HashMap<_, _>> = known.as_ref().map(|items| {
+                items
                     .iter()
-                    .find(|item| {
-                        text(item, "title") == download.title
-                            && text(item, "uploadDate") == download.upload_date
+                    .map(|item| {
+                        let key = (text(item, "title"), text(item, "uploadDate"));
+                        (key, text(item, "createdAt"))
                     })
-                    .map_or(now, |item| text(item, "createdAt"))
-                    .to_string()
-            };
+                    .collect()
+            });
             let mut items: Vec<Value> = Vec::with_capacity(downloads.len());
+            let mut positions = HashMap::with_capacity(downloads.len());
             for download in downloads {
-                let next = item(download, &first_seen(download));
-                let same = items.iter_mut().find(|item| {
-                    item["title"] == next["title"] && item["uploadDate"] == next["uploadDate"]
-                });
-                match same {
-                    Some(item) => *item = next,
-                    None => items.push(next),
+                let key = (download.title.as_str(), download.upload_date.as_str());
+                let first_seen = match &known {
+                    Some(known) => known.get(&key).copied().unwrap_or(now),
+                    None => key.1.min(now),
+                };
+                let next = item(download, first_seen);
+                match positions.entry(key) {
+                    Entry::Occupied(position) => items[*position.get()] = next,
+                    Entry::Vacant(position) => {
+                        position.insert(items.len());
+                        items.push(next);
+                    }
                 }
             }
             let bytes = serde_json::to_vec(&items)?;
