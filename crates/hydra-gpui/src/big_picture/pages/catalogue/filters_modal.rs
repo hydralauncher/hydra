@@ -48,7 +48,7 @@ const ALL_TYPES: [FilterType; 6] = [
     FilterType::Platforms,
     FilterType::Genres,
     FilterType::Tags,
-    FilterType::DownloadSourceFingerprints,
+    FilterType::DownloadSourceIds,
     FilterType::Publishers,
     FilterType::Developers,
 ];
@@ -59,9 +59,7 @@ fn input_focus_id(filter: FilterType) -> &'static str {
         FilterType::Platforms => "catalogue-filters-modal:input:platforms",
         FilterType::Genres => "catalogue-filters-modal:input:genres",
         FilterType::Tags => "catalogue-filters-modal:input:tags",
-        FilterType::DownloadSourceFingerprints => {
-            "catalogue-filters-modal:input:downloadSourceFingerprints"
-        }
+        FilterType::DownloadSourceIds => "catalogue-filters-modal:input:downloadSourceIds",
         FilterType::Publishers => "catalogue-filters-modal:input:publishers",
         FilterType::Developers => "catalogue-filters-modal:input:developers",
     }

@@ -30,13 +30,11 @@ export interface SimilarGame {
   libraryImageUrl: string | null;
   coverImageUrl: string | null;
   logoImageUrl: string | null;
-  downloadSources: string[];
 }
 
 interface SimilarGamesRequestOptions {
   params: {
     take: number;
-    downloadSourceIds: string[];
   };
   needsAuth: false;
 }
@@ -54,15 +52,6 @@ const isSupportedShop = (
 
 const optionalString = (value: unknown) => {
   return typeof value === "string" ? value : null;
-};
-
-const normalizeDownloadSources = (value: unknown) => {
-  if (!Array.isArray(value)) return [];
-
-  return value.filter(
-    (source): source is string =>
-      typeof source === "string" && source.trim().length > 0
-  );
 };
 
 const normalizeSimilarGame = (value: unknown): SimilarGame | null => {
@@ -93,7 +82,6 @@ const normalizeSimilarGame = (value: unknown): SimilarGame | null => {
     libraryImageUrl: optionalString(candidate.libraryImageUrl),
     coverImageUrl: optionalString(candidate.coverImageUrl),
     logoImageUrl: optionalString(candidate.logoImageUrl),
-    downloadSources: normalizeDownloadSources(candidate.downloadSources),
   };
 };
 
@@ -127,15 +115,14 @@ export const normalizeSimilarGamesResponse = (
 
 export const fetchSimilarGames = async (
   query: SimilarGamesQuery,
-  get: SimilarGamesGet,
-  downloadSourceIds: string[] = []
+  get: SimilarGamesGet
 ) => {
   if (!isSupportedShop(query.shop) || !query.objectId) return [];
 
   const response = await get(
     `/catalogue/${query.shop}/${encodeURIComponent(query.objectId)}/similar`,
     {
-      params: { take: SIMILAR_GAMES_LIMIT, downloadSourceIds },
+      params: { take: SIMILAR_GAMES_LIMIT },
       needsAuth: false,
     }
   );

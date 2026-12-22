@@ -12,6 +12,7 @@ use gpui::{
     px, relative,
 };
 use hydra_core::api::{ApiError, HydraApi, Options};
+use hydra_db::Db;
 use hydra_media::clip::Clip;
 use serde_json::Value;
 
@@ -35,26 +36,21 @@ pub fn fetch_featured(api: &HydraApi, language: &str) -> Result<Value, ApiError>
     )
 }
 
-/// `GET /catalogue/{category}?take=&skip=0` and one `downloadSourceIds[]`
-/// per source (newest first; public). The main window takes 12, Big
-/// Picture's home rows 24 (12 for the hard platinums).
+/// `GET /catalogue/{category}?take=&skip=0` (public), with the user's download
+/// sources of each game. The main window takes 12, Big Picture's home rows 24
+/// (12 for the hard platinums).
 pub fn fetch_catalogue(
     api: &HydraApi,
+    db: &Db,
     category: &str,
     take: usize,
-    sources: &[Value],
 ) -> Result<Value, ApiError> {
-    let mut query: Vec<(&str, String)> = vec![("take", take.to_string()), ("skip", "0".into())];
-    for source in sources {
-        if let Some(id) = source.get("id").and_then(|v| {
-            v.as_str()
-                .map(str::to_string)
-                .or_else(|| v.as_i64().map(|n| n.to_string()))
-        }) {
-            query.push(("downloadSourceIds[]", id));
-        }
+    let query = [("take", take.to_string()), ("skip", "0".into())];
+    let mut games = api.get(&format!("/catalogue/{category}"), &query, Options::public())?;
+    if let Some(games) = games.as_array_mut() {
+        hydra_core::download_sources::set_names(db, games);
     }
-    api.get(&format!("/catalogue/{category}"), &query, Options::public())
+    Ok(games)
 }
 
 /// The Hydra Recap 2026 banner: a 1920x620 VP9 WebM, 24 s at
@@ -227,7 +223,7 @@ impl HomePage {
         self.clip = Some(Arc::new(clip));
     }
 
-    /// `/catalogue/{category}?take=12&skip=0&downloadSourceIds[]=…`
+    /// `/catalogue/{category}?take=12&skip=0`
     fn load_catalogue(
         &mut self,
         category: &'static str,
@@ -244,19 +240,15 @@ impl HomePage {
         let card_px = (f32::from(window.viewport_size().width) / 2.0 * app::scale()).ceil() as u32;
         ui_thread::spawn(
             "home-catalogue",
-            move || {
-                // the download sources by createdAt, newest first.
-                let sources = crate::pages::catalogue::data::download_sources(&db);
-                match fetch_catalogue(&api, category, 12, &sources) {
-                    Ok(Value::Array(items)) => items,
-                    Ok(other) => {
-                        log::warn!(target: "renderer", "Expected an array from /catalogue/{category}, received {other}");
-                        Vec::new()
-                    }
-                    Err(error) => {
-                        log::error!(target: "renderer", "catalogue {category}: {error}");
-                        Vec::new()
-                    }
+            move || match fetch_catalogue(&api, &db, category, 12) {
+                Ok(Value::Array(items)) => items,
+                Ok(other) => {
+                    log::warn!(target: "renderer", "Expected an array from /catalogue/{category}, received {other}");
+                    Vec::new()
+                }
+                Err(error) => {
+                    log::error!(target: "renderer", "catalogue {category}: {error}");
+                    Vec::new()
                 }
             },
             move |items, cx| {
