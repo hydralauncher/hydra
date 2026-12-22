@@ -35,7 +35,6 @@ const NEAR_CELLS = [
 ] as const;
 
 const SIZES = {
-  full: [1152, 536],
   mid: [860, 536],
   small: [568, 352],
   count: [276, 168],
@@ -44,7 +43,7 @@ const SIZES = {
 type Variant = keyof typeof SIZES;
 
 const variantOf = (value: string): Variant =>
-  Object.hasOwn(SIZES, value) ? (value as Variant) : "full";
+  Object.hasOwn(SIZES, value) ? (value as Variant) : "mid";
 
 const ZONE_AREA: Readonly<Record<string, string>> = {
   town: "dirtmouth",
