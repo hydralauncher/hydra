@@ -164,6 +164,15 @@ export const HK_VSIZE = {
   "pantheons~tall": [276, 352],
   "charms~mini": [276, 168],
   "pantheons~mini": [276, 168],
+  "achievements~full": [1152, 536],
+  "achievements~mid": [860, 536],
+  "achievements~wall": [1152, 352],
+  "achievements~short": [1152, 352],
+  "achievements~midshort": [860, 352],
+  "achievements~tall": [568, 536],
+  "achievements~grid": [568, 352],
+  "achievements~popup": [568, 168],
+  "achievements~count": [276, 168],
 } as const;
 
 export const HK_GAME_AREAS = [

@@ -78,6 +78,17 @@ const Icon = ({ item }: Readonly<{ item: Achievement }>) => (
   />
 );
 
+type AchievementVariant =
+  | "full"
+  | "mid"
+  | "wall"
+  | "short"
+  | "midshort"
+  | "tall"
+  | "grid"
+  | "popup"
+  | "count";
+
 function Screen({
   variant,
   className,
@@ -86,14 +97,15 @@ function Screen({
   screenRef,
   children,
 }: Readonly<{
-  variant: string;
+  variant: AchievementVariant;
   className?: string;
   label: string;
   role?: "group" | "img";
   screenRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }>) {
-  const [w, h] = HK_VSIZE[`achievements~${variant}` as keyof typeof HK_VSIZE];
+  const size: keyof typeof HK_VSIZE = `achievements~${variant}`;
+  const [w, h] = HK_VSIZE[size];
   const style = {
     "--u": `calc(100cqw / ${w})`,
     aspectRatio: `${w} / ${h}`,
@@ -163,7 +175,7 @@ function AchievementList({ view }: Readonly<{ view: HkView }>) {
   const short = view.variant === "short" || view.variant === "midshort";
   return (
     <Screen
-      variant={view.variant}
+      variant={view.variant as AchievementVariant}
       className={cn({
         "is-short": short,
         "is-tall": view.variant === "tall",
