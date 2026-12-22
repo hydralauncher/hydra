@@ -5,11 +5,11 @@ import type { WidgetProps } from "../widget-props";
 import type { GameArt } from "../slot-game/game-art";
 import {
   CupheadWidget,
-  cupheadArt,
   useCupheadSeen,
   type CupheadView,
 } from "./cuphead-widget";
 import { CupImg, CupMini, CupMug } from "./cuphead-parts";
+import { CupCard } from "./cuphead-sheet";
 import { readCoins } from "./cuphead-data";
 import { CUPHEAD_RUN_AND_GUNS } from "./cuphead-tables";
 import type { CupheadCoins } from "./cuphead-types";
@@ -249,9 +249,11 @@ function CoinPurse({
   ];
 
   return (
-    <div
+    <CupCard
+      art={art}
+      sheet="blank"
+      design={[420, 570]}
       className={cn("cup-purse", { "cup-purse--seen": seen })}
-      style={{ backgroundImage: `url("${cupheadArt(art, "card_blank")}")` }}
     >
       <div className="cup-purse__head">
         <CupImg art={art} id="coin" className="cup-coins-coin" />
@@ -292,7 +294,7 @@ function CoinPurse({
           </b>
         </div>
       ))}
-    </div>
+    </CupCard>
   );
 }
 
@@ -324,9 +326,11 @@ function CoinJar({
   ];
 
   return (
-    <div
+    <CupCard
+      art={art}
+      sheet="pause"
+      design={[390, 270]}
       className={cn("cup-jar", { "cup-jar--seen": seen })}
-      style={{ backgroundImage: `url("${cupheadArt(art, "card_pause")}")` }}
     >
       <div className="cup-jar__pocket">
         <CupImg art={art} id="coin" className="cup-coins-coin" />
@@ -334,7 +338,7 @@ function CoinJar({
           art={art}
           value={coins.money}
           mugman={coins.mugman}
-          height={44}
+          height={52}
         />
         <span className="cup-label">{t("widget_cup_coins_pocket")}</span>
       </div>
@@ -367,7 +371,7 @@ function CoinJar({
           })}
         </div>
       </div>
-    </div>
+    </CupCard>
   );
 }
 
@@ -414,7 +418,6 @@ export function CupCoinsWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_coins"
-      backdrop={({ size }) => (size.h >= 4 ? "card_blank" : "card_pause")}
       render={(view) => <CupCoinsView {...view} />}
     />
   );

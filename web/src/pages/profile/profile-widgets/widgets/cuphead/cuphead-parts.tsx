@@ -1,6 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
 import cn from "classnames";
 import type { GameArt } from "../slot-game/game-art";
+import { CupCard } from "./cuphead-sheet";
+import { CUPHEAD_GRADE_LABEL } from "./cuphead-tables";
+import type { CupheadGrade } from "./cuphead-types";
 
 interface SpriteProps {
   art: GameArt;
@@ -59,6 +62,18 @@ export function CupImg({
   return <img className={className} src={src} alt={alt} draggable={false} />;
 }
 
+export function CupGrade({ grade }: Readonly<{ grade: CupheadGrade | null }>) {
+  if (!grade) return <>–</>;
+  const label = CUPHEAD_GRADE_LABEL[grade];
+  if (!label.endsWith("+")) return <>{label}</>;
+  return (
+    <>
+      {label.slice(0, -1)}
+      <span className="cup-pl">+</span>
+    </>
+  );
+}
+
 export function CupMug({
   art,
   id,
@@ -71,61 +86,6 @@ export function CupMug({
       id={`m/${id}`}
       className={cn("cup-mug", className, { "cup-mug--off": off })}
     />
-  );
-}
-
-export interface PaperSlice {
-  from: number;
-  height: number;
-  at: number;
-}
-
-interface PaperProps {
-  art: GameArt;
-  id: string;
-  height: number;
-  slices: readonly PaperSlice[];
-  className?: string;
-  children: ReactNode;
-}
-
-export function CupPaper({
-  art,
-  id,
-  height,
-  slices,
-  className,
-  children,
-}: Readonly<PaperProps>) {
-  const item = art.item(id);
-  const src = art.src(id);
-  const width = item?.w ?? 1;
-  const unit = (value: number) => `calc(100cqw * ${value} / ${width})`;
-  return (
-    <div className={cn("cup-paper", className)}>
-      <div
-        className="cup-paper__sheet"
-        style={{ aspectRatio: `${width} / ${height}` }}
-      >
-        {src &&
-          slices.map((slice, index) => (
-            <i
-              key={slice.from}
-              aria-hidden="true"
-              className={cn("cup-paper__slice", {
-                "cup-paper__slice--joined": index > 0,
-              })}
-              style={{
-                top: unit(slice.at),
-                height: unit(slice.height),
-                backgroundImage: `url("${src}")`,
-                backgroundPosition: `0 ${unit(-slice.from)}`,
-              }}
-            />
-          ))}
-        {children}
-      </div>
-    </div>
   );
 }
 
@@ -149,21 +109,27 @@ export function CupMini({
   tone,
 }: Readonly<MiniProps>) {
   return (
-    <button
-      type="button"
-      className="cup-tw cup-mini"
-      style={{ backgroundImage: `url("${art.src("card_pause") ?? ""}")` }}
-    >
-      <span className="cup-mini__media">{media}</span>
-      <span className="cup-mini__text">
-        <span
-          className={cn("cup-mini__value", tone && `cup-mini__value--${tone}`)}
-        >
-          {value}
-          {total && <small> / {total}</small>}
+    <button type="button" className="cup-tw cup-mini">
+      <CupCard
+        art={art}
+        sheet="pause"
+        design={[230, 96]}
+        className="cup-mini__row"
+      >
+        <span className="cup-mini__media">{media}</span>
+        <span className="cup-mini__text">
+          <span
+            className={cn(
+              "cup-mini__value",
+              tone && `cup-mini__value--${tone}`
+            )}
+          >
+            {value}
+            {total && <small> / {total}</small>}
+          </span>
+          <span className="cup-mini__caption">{caption}</span>
         </span>
-        <span className="cup-mini__caption">{caption}</span>
-      </span>
+      </CupCard>
       {tip}
     </button>
   );

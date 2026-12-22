@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import cn from "classnames";
@@ -19,11 +18,9 @@ import { useGameTip } from "../slot-game/game-tip-layer";
 import { useCupheadText, type CupheadText } from "./cuphead-text";
 import type { CupheadWidgetType } from "./cuphead-types";
 import { useCupheadSection } from "./use-cuphead";
-import { useCardFit } from "./use-card-fit";
 import "../widget-text.scss";
 import "./cuphead.scss";
 
-const MAX_SCALE = 1.2;
 const SEEN_THRESHOLD = 0.35;
 const CUPHEAD_TIP = { host: "cup-tw", tip: "cup-tp", layer: "cup-tip-layer" };
 
@@ -64,13 +61,10 @@ export const cupheadArt = (art: GameArt, id: string) => art.src(id) ?? "";
 
 function CupheadFit({
   isEditing,
-  backdrop,
   children,
-}: Readonly<{ isEditing: boolean; backdrop: string; children: ReactNode }>) {
+}: Readonly<{ isEditing: boolean; children: ReactNode }>) {
   const outerRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
-  const fit = useCardFit(outerRef, cardRef, MAX_SCALE);
 
   useEffect(() => {
     const outer = outerRef.current;
@@ -97,35 +91,13 @@ function CupheadFit({
   return (
     <div
       ref={outerRef}
-      className={cn("cup-fit", { "cup-fit--editing": isEditing })}
-      style={
-        backdrop
-          ? ({ "--cup-backdrop": `url("${backdrop}")` } as CSSProperties)
-          : undefined
-      }
+      className={cn("cup-fit", {
+        "cup-fit--editing": isEditing,
+        "cup-seen": seen,
+      })}
       {...handlers}
     >
-      <div
-        className={cn("cup-fit__box", {
-          "cup-fit__box--measuring": !fit,
-          "cup-seen": seen,
-        })}
-        style={
-          fit
-            ? {
-                width: fit.w / fit.k,
-                height: fit.h / fit.k,
-                transform: `scale(${fit.k})`,
-              }
-            : undefined
-        }
-      >
-        <SeenContext.Provider value={seen}>
-          <div ref={cardRef} className="cup-fit__card">
-            {children}
-          </div>
-        </SeenContext.Provider>
-      </div>
+      <SeenContext.Provider value={seen}>{children}</SeenContext.Provider>
       {layer}
     </div>
   );
@@ -133,7 +105,6 @@ function CupheadFit({
 
 interface CupheadWidgetProps extends WidgetProps {
   type: CupheadWidgetType;
-  backdrop: (view: CupheadView) => string;
   render: (view: CupheadView) => ReactNode;
 }
 
@@ -143,7 +114,6 @@ export function CupheadWidget({
   size,
   isEditing,
   type,
-  backdrop,
   render,
 }: Readonly<CupheadWidgetProps>) {
   const { t } = useTranslation("user_profile");
@@ -191,12 +161,5 @@ export function CupheadWidget({
     settings,
     size: layoutSizeFor(type, size),
   };
-  return (
-    <CupheadFit
-      isEditing={isEditing}
-      backdrop={cupheadArt(art, backdrop(view))}
-    >
-      {render(view)}
-    </CupheadFit>
-  );
+  return <CupheadFit isEditing={isEditing}>{render(view)}</CupheadFit>;
 }

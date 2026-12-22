@@ -56,11 +56,8 @@ $pip-hop-duration: 0.45s;
 
 .cup-purse {
   box-sizing: border-box;
-  width: 380px;
-  padding: 32px 30px 38px;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
+  padding: 0 14px;
+  justify-content: space-between;
 
   &__head {
     display: grid;
@@ -109,7 +106,7 @@ $pip-hop-duration: 0.45s;
 
   &__level {
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
     gap: 10px;
     align-items: center;
     margin: 0 -6px;
@@ -130,13 +127,13 @@ $pip-hop-duration: 0.45s;
     }
 
     .cup-mug {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
     }
   }
 
   &__name {
-    font: 14px/1.05 var(--cup-vogue);
+    font: 18px/1.05 var(--cup-vogue);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -147,7 +144,7 @@ $pip-hop-duration: 0.45s;
     gap: 3px;
 
     .cup-coins-pipbox {
-      width: 15px;
+      width: 24px;
     }
   }
 
@@ -161,35 +158,30 @@ $pip-hop-duration: 0.45s;
     justify-content: space-between;
     align-items: baseline;
     padding: 5px 0;
-    font: 15px/1 var(--cup-vogue);
+    font: 18px/1 var(--cup-vogue);
 
     & + & {
       border-top: 1px dashed rgba(27, 22, 17, 0.18);
     }
 
     b {
-      font: 18px/1 var(--cup-voguex);
+      font: 22px/1 var(--cup-voguex);
       font-weight: normal;
     }
 
     small {
-      font-size: 13px;
+      font-size: 16px;
       color: var(--cup-ink2);
     }
   }
 }
 
 .cup-jar {
-  box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 14px;
+  align-content: center;
   align-items: center;
-  width: 400px;
-  padding: 26px 26px 54px;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
 
   &__pocket {
     display: flex;
@@ -200,7 +192,7 @@ $pip-hop-duration: 0.45s;
     border-right: 2px dashed rgba(27, 22, 17, 0.35);
 
     .cup-coins-coin {
-      width: 52px;
+      width: 60px;
     }
   }
 
@@ -240,7 +232,7 @@ $pip-hop-duration: 0.45s;
 
     .cup-coins-pipbox {
       width: 100%;
-      max-width: 16px;
+      max-width: 22px;
     }
 
     &:hover .cup-coins-pip--on,
@@ -251,7 +243,7 @@ $pip-hop-duration: 0.45s;
   }
 
   &__spent {
-    font: 13px/1.1 var(--cup-vogue);
+    font: 16px/1.1 var(--cup-vogue);
     color: var(--cup-ink2);
   }
 }

@@ -7,16 +7,12 @@ $mug-hop-duration: 0.5s;
 $stamp-duration: 0.3s;
 $stamp-delay: 0.4s;
 
-.cup-list-card {
-  --u: calc(460px / 574);
+.cup-list {
+  --u: 1px;
 
-  position: relative;
-  width: 460px;
-  aspect-ratio: 574 / 652;
-  background: var(--cl-bg) 0 0 / 100% 100% no-repeat;
+  position: absolute;
+  transform-origin: 0 0;
   color: $ink;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45))
-    drop-shadow(0 0 18px rgba(0, 0, 0, 0.35));
 }
 
 .cup-list-ttl {
@@ -129,7 +125,7 @@ $stamp-delay: 0.4s;
   position: absolute;
   left: calc(var(--u) * 46);
   top: calc(var(--u) * 237);
-  width: calc(var(--u) * 478);
+  right: calc(var(--u) * 50);
   height: calc(var(--u) * 24);
   background: var(--cl-te) 0 0 / 100% 100% no-repeat;
   color: $cream;
@@ -149,8 +145,8 @@ $stamp-delay: 0.4s;
 }
 
 .cup-list-tp0 .cup-list-c2 {
-  left: calc(var(--u) * 363);
-  transform: translate(-50%, -42%);
+  right: calc(var(--u) * 115);
+  transform: translate(50%, -42%);
 }
 
 .cup-list-c3 {
@@ -160,19 +156,21 @@ $stamp-delay: 0.4s;
 .cup-list-r {
   position: absolute;
   left: calc(var(--u) * 54);
-  width: calc(var(--u) * 470);
+  right: calc(var(--u) * 50);
   height: calc(var(--u) * 32);
   margin-top: calc(var(--u) * -16);
   display: grid;
   grid-template-columns:
-    calc(var(--u) * 31) calc(var(--u) * 300) calc(var(--u) * 48)
-    1fr;
+    calc(var(--u) * 31) minmax(0, 1fr) calc(var(--u) * 48)
+    calc(var(--u) * 91);
   align-items: center;
   font: calc(var(--u) * 25) / 1 var(--cup-memphis);
   white-space: nowrap;
 
   &--nb {
-    grid-template-columns: 0 calc(var(--u) * 331) calc(var(--u) * 48) 1fr;
+    grid-template-columns: 0 minmax(0, 1fr) calc(var(--u) * 48) calc(
+        var(--u) * 91
+      );
   }
 }
 
@@ -263,11 +261,11 @@ $stamp-delay: 0.4s;
   position: absolute;
   left: calc(var(--u) * 53);
   top: calc(var(--u) * 304);
-  width: calc(var(--u) * 461);
+  right: calc(var(--u) * 60);
   height: calc(var(--u) * 104);
   background: var(--cl-grid) 0 0 / 100% 100% no-repeat;
   display: grid;
-  grid-template-columns: calc(var(--u) * 151) calc(var(--u) * 154) 1fr;
+  grid-template-columns: 151fr 154fr 156fr;
   grid-template-rows: repeat(3, calc(var(--u) * 25.2));
   align-content: start;
   padding-top: calc(var(--u) * 2);
@@ -283,18 +281,15 @@ $stamp-delay: 0.4s;
 }
 
 .cup-wall {
-  width: 540px;
-}
-
-.cup-wall-body {
-  position: absolute;
-  inset: 36px 34px 38px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
 }
 
 .cup-wall-head {
+  grid-column: 1 / -1;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -320,13 +315,15 @@ $stamp-delay: 0.4s;
 }
 
 .cup-wall-grid {
+  grid-column: 1 / -1;
   display: flex;
+  align-content: center;
   flex-wrap: wrap;
   justify-content: center;
   gap: 9px 8px;
 
   .cup-wall-c {
-    width: 45px;
+    width: min((100cqw - 40px) / 6, 52px);
   }
 }
 
@@ -370,6 +367,7 @@ $stamp-delay: 0.4s;
 }
 
 .cup-wall-fin {
+  grid-column: 1 / -1;
   display: flex;
   justify-content: center;
   gap: 44px;
@@ -383,7 +381,7 @@ $stamp-delay: 0.4s;
   }
 
   .cup-mug {
-    width: 58px;
+    width: 62px;
   }
 }
 
@@ -394,6 +392,44 @@ $stamp-delay: 0.4s;
 
   &--a {
     color: var(--cup-red);
+  }
+}
+
+@container (min-width: 420px) {
+  .cup-wall-grid {
+    grid-column: 1;
+    grid-row: 2 / -1;
+    align-self: stretch;
+    min-height: 0;
+    container-type: size;
+    align-content: space-evenly;
+
+    .cup-wall-c {
+      width: min((100cqw - 40px) / 6, (100cqh - 18px) / 3);
+    }
+
+    @container (max-aspect-ratio: 29 / 20) {
+      .cup-wall-c {
+        width: min((100cqw - 32px) / 5, (100cqh - 27px) / 4);
+      }
+    }
+  }
+
+  .cup-wall-fin {
+    grid-column: 2;
+    grid-row: 2 / -1;
+    flex-direction: column;
+    justify-content: space-evenly;
+    gap: 8px;
+    padding: 0 0 0 10px;
+    border-top: 0;
+    border-left: 2px solid var(--cup-ink);
+
+    .cup-wall-c {
+      flex-direction: column;
+      gap: 4px;
+      text-align: center;
+    }
   }
 }
 

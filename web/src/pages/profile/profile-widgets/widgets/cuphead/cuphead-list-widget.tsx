@@ -12,11 +12,11 @@ import type { WidgetProps } from "../widget-props";
 import type { GameArt } from "../slot-game/game-art";
 import { hasDlcProgress } from "./cuphead-bosses";
 import { readList } from "./cuphead-data";
-import { CupMini, CupMug, CupPaper, type PaperSlice } from "./cuphead-parts";
+import { CupMini, CupMug, CupGrade } from "./cuphead-parts";
+import { CupCard, CupSheet, type SheetSpec } from "./cuphead-sheet";
 import {
   CUPHEAD_CONTRACT_BOSSES,
   CUPHEAD_DLC_ISLE,
-  CUPHEAD_GRADE_LABEL,
   CUPHEAD_ISLES,
   CUPHEAD_MINI_BOSSES,
   formatTime,
@@ -24,7 +24,7 @@ import {
   isContract,
   levelOf,
 } from "./cuphead-tables";
-import type { CupheadLevel, CupheadLevels } from "./cuphead-types";
+import type { CupheadLevels } from "./cuphead-types";
 import type { CupheadText } from "./cuphead-text";
 import {
   CupheadWidget,
@@ -33,14 +33,33 @@ import {
 } from "./cuphead-widget";
 import "./cuphead-list.scss";
 
+const LIST_WIDTH = 574;
+const LIST_HEIGHT = 652;
+const LIST_SPEC: Omit<SheetSpec, "id"> = {
+  crop: [5, 3, 4, 4],
+  inset: [0, 0, 0, 0],
+  xs: [
+    [40, 118],
+    [430, 540],
+  ],
+  lower: {
+    from: 180,
+    xs: [
+      [95, 200],
+      [376, 446],
+    ],
+  },
+  ys: [200, 560],
+  minHeight: LIST_HEIGHT - 9,
+};
+const LIST_SPECS: Readonly<Record<"cl_bg" | "cl_bg0", SheetSpec>> = {
+  cl_bg: { id: "cl_bg", ...LIST_SPEC },
+  cl_bg0: { id: "cl_bg0", ...LIST_SPEC },
+};
+const ROW_SPREAD = 8;
 const ROW_TOP = 283;
 const ROW_STEP = 35.3;
 const HELL_DEVIL_TOP = 426;
-const WALL_HEIGHT = 337;
-const WALL_SLICES: readonly PaperSlice[] = [
-  { from: 0, height: 306, at: 0 },
-  { from: 619, height: 44, at: 293 },
-];
 const FINAL_BOSSES = ["king_dice", "the_devil"] as const;
 const FILL_PLACEHOLDER = ". ".repeat(40);
 const A_MINUS = gradeRank("a_minus");
@@ -50,11 +69,8 @@ const TAB_KEYS = ["CL1", "CL2", "CL3", "CLF", "CLD"];
 
 const cssUrl = (art: GameArt, id: string) => `url("${art.src(id) ?? ""}")`;
 
-const listPaper = (text: CupheadText) =>
+const listPaper = (text: CupheadText): "cl_bg" | "cl_bg0" =>
   text.lang === "pt" ? "cl_bg0" : "cl_bg";
-
-const gradeLabel = (level: CupheadLevel) =>
-  level.grade ? CUPHEAD_GRADE_LABEL[level.grade] : "–";
 
 const clock = (ms: number | null) => {
   if (!ms) return "–";
@@ -117,7 +133,11 @@ function ChecklistRow({
         <i>{FILL_PLACEHOLDER}</i>
       </span>
       <span className="cup-list-gr">
-        {level.completed && level.grade ? gradeLabel(level) : "?"}
+        {level.completed && level.grade ? (
+          <CupGrade grade={level.grade} />
+        ) : (
+          "?"
+        )}
       </span>
       <span className="cup-list-tm">
         {level.completed && level.timeMs ? clock(level.timeMs) : "?"}
@@ -131,14 +151,23 @@ interface PageProps {
   tab: number;
   levels: CupheadLevels;
   text: CupheadText;
+  spread: number;
 }
 
-function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
+function ChecklistPage({
+  active,
+  tab,
+  levels,
+  text,
+  spread,
+}: Readonly<PageProps>) {
   let header: ReactNode = text.game("contract");
   if (tab === HELL_TAB) header = text.game("nocontract");
   else if (tab === LAST_TAB) header = "";
 
   let body: ReactNode;
+  const step = ROW_STEP + spread;
+  const rowTop = (row: number) => ROW_TOP + step * row;
   if (tab === LAST_TAB) {
     const saltbaker = levelOf(levels, "chef_saltbaker");
     body = (
@@ -147,7 +176,7 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
           <ChecklistRow
             key={id}
             id={id}
-            top={ROW_TOP + ROW_STEP * row}
+            top={rowTop(row)}
             box
             fin={false}
             index={row}
@@ -158,7 +187,7 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
         {(saltbaker.played || saltbaker.completed) && (
           <ChecklistRow
             id="chef_saltbaker"
-            top={ROW_TOP + ROW_STEP * 5}
+            top={rowTop(5)}
             box={false}
             fin={false}
             index={0}
@@ -180,7 +209,10 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
           levels={levels}
           text={text}
         />
-        <div className="cup-list-grid">
+        <div
+          className="cup-list-grid"
+          style={{ marginTop: `calc(var(--u) * ${spread * 4})` }}
+        >
           {CUPHEAD_MINI_BOSSES.map((id) => {
             const level = levelOf(levels, id);
             return (
@@ -192,7 +224,7 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
         </div>
         <ChecklistRow
           id="the_devil"
-          top={HELL_DEVIL_TOP}
+          top={HELL_DEVIL_TOP + spread * ROW_SPREAD}
           box={false}
           fin
           index={0}
@@ -209,7 +241,7 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
       <ChecklistRow
         key={id}
         id={id}
-        top={ROW_TOP + ROW_STEP * row}
+        top={rowTop(row)}
         box={row < boxed}
         fin={false}
         index={row}
@@ -283,10 +315,9 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
     return () => {
       cancelled = true;
     };
-  }, [tab, page, levels, text.lang]);
+  });
 
   const vars = {
-    "--cl-bg": cssUrl(art, listPaper(text)),
     "--cl-te": cssUrl(art, "cl_te"),
     "--cl-grid": cssUrl(art, "cl_grid"),
     "--cl-box": cssUrl(art, "cl_box"),
@@ -307,47 +338,61 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
   };
 
   return (
-    <div className={cn("cup-list", { "cup-list--seen": seen })} ref={ref}>
-      <div className="cup-list-card" style={vars}>
-        {text.lang === "pt" && (
-          <span className="cup-list-ttl">{text.game("clT")}</span>
-        )}
-        <div className="cup-list-tabs">
-          {visible.map((id) => (
+    <CupSheet art={art} spec={LIST_SPECS[listPaper(text)]}>
+      {({ scale, extraX, extraY }) => (
+        <div
+          className={cn("cup-list", { "cup-list--seen": seen })}
+          ref={ref}
+          style={{
+            ...vars,
+            width: LIST_WIDTH + extraX,
+            height: LIST_HEIGHT + extraY,
+            left: -LIST_SPEC.crop[3] * scale,
+            top: -LIST_SPEC.crop[0] * scale,
+            transform: `scale(${scale})`,
+          }}
+        >
+          {text.lang === "pt" && (
+            <span className="cup-list-ttl">{text.game("clT")}</span>
+          )}
+          <div className="cup-list-tabs">
+            {visible.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="cup-list-tab"
+                aria-pressed={id === tab}
+                disabled={id < 4 && id >= unlocked}
+                onClick={() => setTab(id)}
+              >
+                {text.game(TAB_KEYS[id])}
+              </button>
+            ))}
+          </div>
+          {hasDlc && (
             <button
-              key={id}
               type="button"
-              className="cup-list-tab"
-              aria-pressed={id === tab}
-              disabled={id < 4 && id >= unlocked}
-              onClick={() => setTab(id)}
-            >
-              {text.game(TAB_KEYS[id])}
-            </button>
+              className={cn(
+                "cup-list-arw",
+                page === 1 ? "cup-list-arw--l" : "cup-list-arw--r"
+              )}
+              aria-label={page === 1 ? "<" : ">"}
+              onClick={goPage}
+            />
+          )}
+          {TAB_KEYS.map((key, id) => (
+            <ChecklistPage
+              key={key}
+              active={id === tab}
+              tab={id}
+              levels={levels}
+              text={text}
+              spread={Math.max(0, extraY) / ROW_SPREAD}
+            />
           ))}
         </div>
-        {hasDlc && (
-          <button
-            type="button"
-            className={cn(
-              "cup-list-arw",
-              page === 1 ? "cup-list-arw--l" : "cup-list-arw--r"
-            )}
-            aria-label={page === 1 ? "<" : ">"}
-            onClick={goPage}
-          />
-        )}
-        {TAB_KEYS.map((key, id) => (
-          <ChecklistPage
-            key={key}
-            active={id === tab}
-            tab={id}
-            levels={levels}
-            text={text}
-          />
-        ))}
-      </div>
-    </div>
+      )}
+    </CupSheet>
   );
 }
 
@@ -361,9 +406,14 @@ interface BossTipProps {
 function BossTip({ id, levels, text, contractOnly }: Readonly<BossTipProps>) {
   const { t } = useTranslation("user_profile");
   const level = levelOf(levels, id);
-  let sub: string;
+  let sub: ReactNode;
   if (level.completed) {
-    sub = `${text.game("grade")} ${gradeLabel(level)} · ${formatTime(level.timeMs)}`;
+    sub = (
+      <>
+        {text.game("grade")} <CupGrade grade={level.grade} /> ·{" "}
+        {formatTime(level.timeMs)}
+      </>
+    );
   } else if (contractOnly) {
     sub = text.game("nocontract");
   } else {
@@ -384,68 +434,69 @@ function Wall({ view }: Readonly<{ view: CupheadView }>) {
   const { levels, contracts } = readList(data);
 
   return (
-    <CupPaper
+    <CupCard
       art={art}
-      id="card_blank"
-      height={WALL_HEIGHT}
-      slices={WALL_SLICES}
+      sheet="blank"
+      design={[360, 290]}
       className={cn("cup-wall", { "cup-wall--seen": seen })}
     >
-      <div className="cup-wall-body">
-        <div className="cup-wall-head">
-          <b>{text.game("contract")}</b>
-          <span>
-            {contracts}
-            <small>/{CUPHEAD_CONTRACT_BOSSES.length}</small>
-          </span>
-        </div>
-        <div className="cup-wall-grid">
-          {CUPHEAD_CONTRACT_BOSSES.map((id, index) => {
-            const signed = isContract(levelOf(levels, id));
-            return (
-              <button
-                key={id}
-                type="button"
-                className="cup-tw cup-wall-c"
-                style={{ "--i": index } as CSSProperties}
-              >
-                <CupMug art={art} id={id} off={!signed} />
-                {signed && <span className="cup-wall-st">✓</span>}
-                <BossTip id={id} levels={levels} text={text} contractOnly />
-              </button>
-            );
-          })}
-        </div>
-        <div className="cup-wall-fin">
-          {FINAL_BOSSES.map((id, index) => {
-            const level = levelOf(levels, id);
-            const high = level.completed && gradeRank(level.grade) >= A_MINUS;
-            return (
-              <button
-                key={id}
-                type="button"
-                className="cup-tw cup-wall-c"
-                style={{ "--i": 17 + index } as CSSProperties}
-              >
-                <CupMug art={art} id={id} off={!level.completed} />
-                <span>
-                  <span className={cn("cup-wall-g", { "cup-wall-g--a": high })}>
-                    {level.completed && level.grade ? gradeLabel(level) : ""}
-                  </span>
-                  <span className="cup-label">{text.level(id)}</span>
-                </span>
-                <BossTip
-                  id={id}
-                  levels={levels}
-                  text={text}
-                  contractOnly={false}
-                />
-              </button>
-            );
-          })}
-        </div>
+      <div className="cup-wall-head">
+        <b>{text.game("contract")}</b>
+        <span>
+          {contracts}
+          <small>/{CUPHEAD_CONTRACT_BOSSES.length}</small>
+        </span>
       </div>
-    </CupPaper>
+      <div className="cup-wall-grid">
+        {CUPHEAD_CONTRACT_BOSSES.map((id, index) => {
+          const signed = isContract(levelOf(levels, id));
+          return (
+            <button
+              key={id}
+              type="button"
+              className="cup-tw cup-wall-c"
+              style={{ "--i": index } as CSSProperties}
+            >
+              <CupMug art={art} id={id} off={!signed} />
+              {signed && <span className="cup-wall-st">✓</span>}
+              <BossTip id={id} levels={levels} text={text} contractOnly />
+            </button>
+          );
+        })}
+      </div>
+      <div className="cup-wall-fin">
+        {FINAL_BOSSES.map((id, index) => {
+          const level = levelOf(levels, id);
+          const high = level.completed && gradeRank(level.grade) >= A_MINUS;
+          return (
+            <button
+              key={id}
+              type="button"
+              className="cup-tw cup-wall-c"
+              style={{ "--i": 17 + index } as CSSProperties}
+            >
+              <CupMug art={art} id={id} off={!level.completed} />
+              <span>
+                <span className={cn("cup-wall-g", { "cup-wall-g--a": high })}>
+                  {level.completed && level.grade ? (
+                    <CupGrade grade={level.grade} />
+                  ) : (
+                    ""
+                  )}
+                </span>
+                <span className="cup-label">{text.level(id)}</span>
+              </span>
+              <BossTip
+                id={id}
+                levels={levels}
+                text={text}
+                contractOnly={false}
+              />
+            </button>
+          );
+        })}
+      </div>
+    </CupCard>
   );
 }
 
@@ -502,10 +553,6 @@ export function CupListWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_list"
-      backdrop={({ size, text }) => {
-        if (size.h >= 3) return listPaper(text);
-        return size.w >= 2 ? "card_blank" : "card_pause";
-      }}
       render={(view) => <CupListView {...view} />}
     />
   );

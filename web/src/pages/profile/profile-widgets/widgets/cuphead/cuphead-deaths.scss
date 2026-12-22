@@ -14,106 +14,117 @@ $front-pop-delay: $run-duration + $runner-hide-duration;
 }
 
 .cup-death-card {
-  position: relative;
-  width: 420px;
-  aspect-ratio: 595 / 668;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  container-type: inline-size;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45))
-    drop-shadow(0 0 18px rgba(0, 0, 0, 0.35));
+  align-items: center;
+  justify-content: space-between;
 }
 
-.cup-death-wide,
+.cup-death-wide {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  align-items: center;
+  justify-items: center;
+  row-gap: 8px;
+}
+
 .cup-death-strip {
-  width: 540px;
+  display: grid;
+  grid-template-columns: 22% minmax(0, 1fr) 32%;
+  align-items: center;
+  justify-items: center;
+  column-gap: 8px;
 }
 
 .cup-death-face {
-  position: absolute;
-  top: 7.4%;
-  left: 50%;
-  width: calc(37.14cqw * var(--cup-face, 1));
-  height: auto;
-  translate: -50% 0;
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  scale: var(--cup-face, 1);
 
   .cup-death-wide & {
-    top: 11%;
-    left: 20%;
-    width: calc(22.5cqw * var(--cup-face, 1));
+    height: 100%;
   }
 
   .cup-death-strip & {
-    top: 50%;
-    left: 15.5%;
-    width: calc(16.5cqw * var(--cup-face, 1));
-    translate: -50% -50%;
+    height: 90%;
   }
 }
 
 .cup-death-quote {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 41.5%;
-  height: 13%;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 70px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  font: bold 4.1cqw/1.22 var(--cup-memphis);
+  font: bold 20px/1.22 var(--cup-memphis);
   color: #3a312b;
   text-wrap: balance;
 
   .cup-death-wide & {
-    left: 34%;
-    right: 8%;
-    top: 12%;
-    height: 36%;
+    height: 100%;
+    font-size: 22px;
   }
 
   .cup-death-strip & {
-    left: 26%;
-    right: 38%;
-    top: 14%;
-    height: 72%;
-    font-size: 2.6cqw;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    font-size: 15px;
   }
 }
 
 .cup-death-track {
-  position: absolute;
-  left: 0;
-  top: 0;
+  position: relative;
+  flex: none;
   width: 100%;
-  aspect-ratio: 595 / 668;
+  aspect-ratio: 474 / 100;
+  container-type: inline-size;
   pointer-events: none;
 
   .cup-death-wide & {
-    top: calc(-100cqw * 200 / 595);
+    grid-column: 1 / -1;
   }
 }
 
 .cup-death-line {
   position: absolute;
-  left: 9.75%;
-  top: 58.08%;
-  width: 79.66%;
+  left: 0;
+  top: 44%;
+  width: 100%;
+}
+
+.cup-death-flag {
+  position: absolute;
+  left: 94.3%;
+  top: 1%;
+  width: 6.75%;
+  aspect-ratio: 32 / 56;
+  background-repeat: no-repeat;
+  background-size: 1859.4% 1192.9%;
+  background-position: 89.7% 56.4%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 56' preserveAspectRatio='none'%3E%3Ccircle cx='5.8' cy='4.8' r='3.4' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3Cpath d='M4.7 7.8h2.6v47.7H4.7zM5 7.9l27 7.3v.9L5 26z'/%3E%3C/svg%3E")
+    0 0 / 100% 100% no-repeat;
 }
 
 .cup-death-tick {
   position: absolute;
-  top: 56%;
-  width: 1.55%;
-  height: 4.2%;
+  top: 30%;
+  width: 1.95%;
+  height: 28%;
   translate: -50% 0;
   background-size: 100% 100%;
 }
 
 .cup-death-runner {
   position: absolute;
-  top: 52.6%;
-  width: 6.9%;
+  top: 7%;
+  width: 8.66%;
   translate: -50% 0;
   background-repeat: no-repeat;
   background-size: 1600% 100%;
@@ -129,9 +140,9 @@ $front-pop-delay: $run-duration + $runner-hide-duration;
 
 .cup-death-pct {
   position: absolute;
-  top: 62.9%;
+  top: 76%;
   translate: -50% 0;
-  font: 3cqw/1 var(--cup-voguex);
+  font: 3.77cqw/1 var(--cup-voguex);
   letter-spacing: 0.03em;
   white-space: nowrap;
   transition: left $run-duration cubic-bezier(0.3, 0.7, 0.3, 1);
@@ -143,7 +154,7 @@ $front-pop-delay: $run-duration + $runner-hide-duration;
 
 .cup-death-front {
   position: absolute;
-  top: 53.01%;
+  top: 10%;
   background-size: 100% 100%;
   background-repeat: no-repeat;
   opacity: 0;
@@ -151,14 +162,14 @@ $front-pop-delay: $run-duration + $runner-hide-duration;
   pointer-events: none;
 
   &--ch {
-    left: 80.84%;
-    width: 5.33%;
+    left: 89.3%;
+    width: 6.7%;
     aspect-ratio: 153 / 222;
   }
 
   &--mm {
-    left: 80.32%;
-    width: 6.37%;
+    left: 88.6%;
+    width: 8%;
     aspect-ratio: 183 / 222;
   }
 }
@@ -171,14 +182,11 @@ $front-pop-delay: $run-duration + $runner-hide-duration;
 }
 
 .cup-death-menu {
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 67.4%;
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  font: 6.5cqw/1.13 var(--cup-voguex);
+  font: 34px/1.13 var(--cup-voguex);
   text-transform: uppercase;
   white-space: nowrap;
 
@@ -187,21 +195,15 @@ $front-pop-delay: $run-duration + $runner-hide-duration;
   }
 
   .cup-death-wide & {
-    left: 10%;
-    right: 10%;
-    top: 71.4%;
+    grid-column: 1 / -1;
+    justify-self: stretch;
     flex-direction: row;
     justify-content: space-between;
-    font-size: 3.4cqw;
+    font-size: 20px;
   }
 
   .cup-death-strip & {
-    left: 62%;
-    right: 8.5%;
-    top: 14%;
-    height: 72%;
-    justify-content: center;
-    font-size: 3.1cqw;
+    font-size: 18px;
   }
 }
 

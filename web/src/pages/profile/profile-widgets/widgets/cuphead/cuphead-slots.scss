@@ -1,40 +1,14 @@
 .cup-slots {
-  position: relative;
+  justify-content: space-evenly;
+  align-items: center;
   color: #26283a;
 
-  &-sheet {
-    position: relative;
-    width: 440px;
-    aspect-ratio: 595 / 586;
-    background: 0 0 / 100% 100% no-repeat;
-    filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45))
-      drop-shadow(0 0 18px rgba(0, 0, 0, 0.35));
-  }
-
   &-row {
-    position: absolute;
-    left: 0;
-    width: 100%;
-    height: 26.45%;
-
-    &:nth-child(1) {
-      top: 4.27%;
-    }
-
-    &:nth-child(2) {
-      top: 31.74%;
-    }
-
-    &:nth-child(3) {
-      top: 59.2%;
-    }
-  }
-
-  &-strip {
     position: relative;
-    width: 440px;
+    width: 100%;
+    max-width: 480px;
     aspect-ratio: 595 / 155;
-    filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.45));
+    flex: none;
   }
 
   &-box {
@@ -105,6 +79,36 @@
 
     @media (prefers-reduced-motion: reduce) {
       transition: none;
+    }
+  }
+
+  &--one &-row {
+    max-width: none;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  &--one &-box {
+    b {
+      font-size: 30px;
+    }
+
+    > span:not(.cup-tp) {
+      font-size: 22px;
+    }
+
+    &::after {
+      background-size: auto 100%;
+      background-position: 100% 0;
+    }
+
+    &--star {
+      background-size:
+        auto 100%,
+        100% 100%;
+      background-position:
+        100% 0,
+        0 0;
     }
   }
 

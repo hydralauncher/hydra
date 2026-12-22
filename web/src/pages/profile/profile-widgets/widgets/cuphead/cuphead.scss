@@ -1,5 +1,4 @@
 @mixin cup-theme {
-  --cup-bg: #1f160e;
   --cup-paper: #ecdfc6;
   --cup-paper2: #dfcfb1;
   --cup-ink: #1b1611;
@@ -25,41 +24,13 @@
   inset: 0;
   overflow: hidden;
   border-radius: inherit;
-  background: var(--cup-bg);
 
-  &::before {
-    content: "";
-    position: absolute;
-    inset: -40px;
-    background: var(--cup-backdrop, none) center / cover no-repeat;
-    filter: blur(14px) brightness(0.4);
-  }
-
-  &--editing &__box {
+  &--editing > :not(.cup-tp) {
     pointer-events: none;
   }
 
   &--editing .cup-tp {
     display: none;
-  }
-
-  &__box {
-    position: absolute;
-    left: 0;
-    top: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    transform-origin: 0 0;
-  }
-
-  &__card {
-    flex: none;
-  }
-
-  &__box--measuring {
-    visibility: hidden;
   }
 }
 
@@ -145,8 +116,17 @@
   background-position: 0 0;
 }
 
+.cup-pl {
+  font-family: var(--cup-memphis);
+  font-weight: bold;
+  font-size: 0.75em;
+}
+
 .cup-mug {
   display: block;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--cup-ink);
 
@@ -163,41 +143,39 @@
   color: var(--cup-ink2);
 }
 
-.cup-paper {
-  container-type: inline-size;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
+.cup-sheet {
+  position: absolute;
+  inset: 0;
 
-  &__sheet {
-    position: relative;
-    width: 100%;
-  }
-
-  &__slice {
+  > canvas {
     position: absolute;
-    left: 0;
+    inset: 0;
     width: 100%;
-    background-size: 100% auto;
-    background-repeat: no-repeat;
-    pointer-events: none;
-
-    &--joined {
-      mask-image: linear-gradient(transparent, #000 1cqw);
-    }
+    height: 100%;
   }
 }
 
-.cup-mini {
-  display: grid !important;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
-  align-items: center;
-  width: 300px;
-  aspect-ratio: 512 / 300;
-  padding: 18px 26px 46px !important;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
+.cup-stage {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+}
 
+.cup-fit button.cup-mini {
+  position: absolute;
+  inset: 0;
+}
+
+.cup-mini__row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.cup-mini {
   &__text {
     min-width: 0;
     display: flex;
@@ -206,11 +184,11 @@
   }
 
   &__value {
-    font: 46px/1 var(--cup-voguex);
+    font: 48px/1 var(--cup-voguex);
     white-space: nowrap;
 
     small {
-      font-size: 22px;
+      font-size: 24px;
       color: var(--cup-ink2);
     }
 
@@ -225,7 +203,7 @@
   }
 
   &__caption {
-    font: 16px/1.1 var(--cup-vogue);
+    font: 18px/1.1 var(--cup-vogue);
     color: var(--cup-ink2);
   }
 }

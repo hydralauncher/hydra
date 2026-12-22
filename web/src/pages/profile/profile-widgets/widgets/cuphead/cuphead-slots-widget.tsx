@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { WidgetProps } from "../widget-props";
 import { CupheadWidget, type CupheadView } from "./cuphead-widget";
 import { CupImg, CupMini } from "./cuphead-parts";
+import { CupCard } from "./cuphead-sheet";
 import { readSlotCards } from "./cuphead-data";
 import { CUPHEAD_MAP_WORLD } from "./cuphead-tables";
 import type { CupheadSlotCard } from "./cuphead-types";
@@ -117,6 +118,7 @@ function SlotBox({
       className={cn("cup-tw", "cup-slots-box", {
         "cup-slots-box--on": lit,
         "cup-slots-box--mm": mugman && lit,
+        "cup-slots-box--star": layers.length > 1,
       })}
       style={style}
     >
@@ -131,25 +133,25 @@ function SlotsSelect(view: Readonly<CupheadView>) {
   const cards = readSlotCards(view.data);
   const info = useSlotInfo(view);
   return (
-    <div className="cup-slots cup-slots--select">
-      <div
-        className="cup-slots-sheet"
-        style={{ backgroundImage: `url("${view.art.src("sl_bg") ?? ""}")` }}
-      >
-        {LETTERS.map((_, index) => {
-          const card = cards.find((item) => item.slot === index + 1) ?? null;
-          return (
-            <div key={index} className="cup-slots-row">
-              <SlotBox
-                view={view}
-                info={info(card, index)}
-                on={index + 1 === view.slot}
-              />
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <CupCard
+      art={view.art}
+      sheet="selection"
+      design={[440, 372]}
+      className="cup-slots cup-slots--select"
+    >
+      {LETTERS.map((_, index) => {
+        const card = cards.find((item) => item.slot === index + 1) ?? null;
+        return (
+          <div key={index} className="cup-slots-row">
+            <SlotBox
+              view={view}
+              info={info(card, index)}
+              on={index + 1 === view.slot}
+            />
+          </div>
+        );
+      })}
+    </CupCard>
   );
 }
 
@@ -158,11 +160,16 @@ function SlotsOne(view: Readonly<CupheadView>) {
   const info = useSlotInfo(view);
   const card = cards.find((item) => item.slot === view.slot) ?? null;
   return (
-    <div className="cup-slots cup-slots--one">
-      <div className="cup-slots-strip">
+    <CupCard
+      art={view.art}
+      sheet="selection"
+      design={[480, 126]}
+      className="cup-slots cup-slots--one"
+    >
+      <div className="cup-slots-row">
         <SlotBox view={view} info={info(card, view.slot - 1)} on />
       </div>
-    </div>
+    </CupCard>
   );
 }
 
@@ -200,7 +207,6 @@ export function CupSlotsWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_slots"
-      backdrop={({ size }) => (size.w >= 2 ? "sl_bg" : "card_pause")}
       render={(view) => <CupSlotsView {...view} />}
     />
   );

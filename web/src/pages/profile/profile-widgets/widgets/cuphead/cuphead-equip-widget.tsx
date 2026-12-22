@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { WidgetProps } from "../widget-props";
 import { CupheadWidget, type CupheadView } from "./cuphead-widget";
-import { CupImg, CupPaper, CupSprite, type PaperSlice } from "./cuphead-parts";
+import { CupImg, CupSprite } from "./cuphead-parts";
+import { CupCard, CupSheet, type SheetSpec } from "./cuphead-sheet";
 import { readEquip } from "./cuphead-data";
 import { CUPHEAD_SUPERS } from "./cuphead-tables";
 import type { CupheadEquip } from "./cuphead-types";
@@ -14,11 +15,38 @@ const SUPER_SPRITES: Readonly<Record<string, string>> = {
 };
 
 const CARD_SLOTS_X = [15.7, 32.8, 50.1, 66.8, 83.8] as const;
-const STRIP_HEIGHT = 162;
-const STRIP_SLICES: readonly PaperSlice[] = [
-  { from: 0, height: 146, at: 0 },
-  { from: 619, height: 44, at: 118 },
-];
+const CARD_WIDTH = 585;
+const CARD_HEIGHT = 665;
+const CARD_SPEC: Omit<SheetSpec, "id"> = {
+  crop: [11, 10, 10, 8],
+  inset: [0, 0, 0, 0],
+  xs: [
+    [36, 51],
+    [532, 547],
+  ],
+  grain: {
+    frame: [36, 547],
+    seams: [51, 532],
+    rows: [44, 572],
+    columns: [39, 524],
+    busy: [452, 540],
+    beside: [39, 534],
+    sample: [42, 405, 90, 42],
+  },
+  lower: {
+    from: 560,
+    xs: [
+      [130, 200],
+      [385, 455],
+    ],
+  },
+  ys: [450, 456],
+  minHeight: CARD_HEIGHT - 21,
+};
+const CARD_SPECS: Readonly<Record<"card_cup" | "card_mug", SheetSpec>> = {
+  card_cup: { id: "card_cup", ...CARD_SPEC },
+  card_mug: { id: "card_mug", ...CARD_SPEC },
+};
 
 type Kind = "weapon" | "super" | "charm";
 
@@ -124,51 +152,62 @@ function EquipCard(view: Readonly<CupheadView>) {
   });
 
   return (
-    <div
-      className="cup-equip-card"
-      style={{
-        backgroundImage: `url("${art.src(equip.mugman ? "card_mug" : "card_cup") ?? ""}")`,
-      }}
+    <CupSheet
+      art={art}
+      spec={CARD_SPECS[equip.mugman ? "card_mug" : "card_cup"]}
     >
-      {slots.map((slot, index) => (
-        <button
-          key={slot.label}
-          type="button"
-          className="cup-tw cup-equip-slot"
-          style={{ left: `${CARD_SLOTS_X[index]}%` }}
-          aria-label={names[index]}
-          {...select(index)}
+      {({ scale, extraX, extraY }) => (
+        <div
+          className="cup-equip-card"
+          style={{
+            width: CARD_WIDTH,
+            height: CARD_HEIGHT,
+            left: (extraX / 2 - CARD_SPEC.crop[3]) * scale,
+            top: (extraY - CARD_SPEC.crop[0]) * scale,
+            transform: `scale(${scale})`,
+          }}
         >
-          <SlotIcon view={view} slot={slot} mugman={equip.mugman} />
-          <ItemTip view={view} slot={slot} />
-        </button>
-      ))}
-      <button
-        type="button"
-        className="cup-equip-slot"
-        style={{ left: `${CARD_SLOTS_X[LAST]}%` }}
-        aria-label={names[LAST]}
-        {...select(LAST)}
-      >
-        <CupSprite art={art} id="eq_list" className="cup-equip-list" />
-      </button>
-      <CupSprite
-        art={art}
-        id="eq_sel"
-        className="cup-equip-sel"
-        style={{ left: `${CARD_SLOTS_X[selected]}%` }}
-      />
-      {labels.map((label, index) => (
-        <span
-          key={label}
-          className="cup-equip-label"
-          style={{ left: `${CARD_SLOTS_X[index]}%` }}
-        >
-          {label}
-        </span>
-      ))}
-      <span className="cup-equip-band">{names[selected]}</span>
-    </div>
+          {slots.map((slot, index) => (
+            <button
+              key={slot.label}
+              type="button"
+              className="cup-tw cup-equip-slot"
+              style={{ left: `${CARD_SLOTS_X[index]}%` }}
+              aria-label={names[index]}
+              {...select(index)}
+            >
+              <SlotIcon view={view} slot={slot} mugman={equip.mugman} />
+              <ItemTip view={view} slot={slot} />
+            </button>
+          ))}
+          <button
+            type="button"
+            className="cup-equip-slot"
+            style={{ left: `${CARD_SLOTS_X[LAST]}%` }}
+            aria-label={names[LAST]}
+            {...select(LAST)}
+          >
+            <CupSprite art={art} id="eq_list" className="cup-equip-list" />
+          </button>
+          <CupSprite
+            art={art}
+            id="eq_sel"
+            className="cup-equip-sel"
+            style={{ left: `${CARD_SLOTS_X[selected]}%` }}
+          />
+          {labels.map((label, index) => (
+            <span
+              key={label}
+              className="cup-equip-label"
+              style={{ left: `${CARD_SLOTS_X[index]}%` }}
+            >
+              {label}
+            </span>
+          ))}
+          <span className="cup-equip-band">{names[selected]}</span>
+        </div>
+      )}
+    </CupSheet>
   );
 }
 
@@ -177,11 +216,10 @@ function EquipStrip(view: Readonly<CupheadView>) {
   const equip = readEquip(view.data);
   const slots = useSlots(view, equip);
   return (
-    <CupPaper
+    <CupCard
       art={art}
-      id="card_blank"
-      height={STRIP_HEIGHT}
-      slices={STRIP_SLICES}
+      sheet="blank"
+      design={[420, 134]}
       className="cup-equip-strip"
     >
       <div className="cup-equip-strip__row">
@@ -200,7 +238,7 @@ function EquipStrip(view: Readonly<CupheadView>) {
           </button>
         ))}
       </div>
-    </CupPaper>
+    </CupCard>
   );
 }
 
@@ -213,10 +251,6 @@ export function CupEquipWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_equip"
-      backdrop={({ data, size }) => {
-        if (size.h < 3) return "card_blank";
-        return readEquip(data).mugman ? "card_mug" : "card_cup";
-      }}
       render={(view) => <CupEquipView {...view} />}
     />
   );

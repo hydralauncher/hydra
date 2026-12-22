@@ -11,21 +11,14 @@ $hover-duration: 0.2s;
 $bar-duration: 1s;
 
 .cup-res-screen {
-  position: relative;
-  width: 620px;
-  aspect-ratio: 16 / 10;
+  position: absolute;
+  inset: 0;
   background: var(--rs-bg) 50% 45% / cover no-repeat;
-  container-type: inline-size;
   overflow: hidden;
-  border-radius: 4px;
-  box-shadow:
-    0 0 0 3px var(--cup-ink),
-    0 8px 0 rgba(0, 0, 0, 0.45),
-    0 0 18px rgba(0, 0, 0, 0.35);
+}
 
-  &--tall {
-    aspect-ratio: 608 / 536;
-  }
+.cup-res-stage {
+  container-type: inline-size;
 }
 
 .cup-res-ti {
@@ -67,7 +60,7 @@ $bar-duration: 1s;
 .cup-res-bn {
   position: absolute;
   left: 47%;
-  top: 25%;
+  top: 24%;
   width: 48%;
   text-align: center;
   font: 3.1cqw / 1 var(--cup-voguex);
@@ -190,12 +183,6 @@ $bar-duration: 1s;
   animation: cup-res-gbig $grade-duration var(--d) forwards;
 }
 
-.cup-res-pl {
-  font-family: var(--cup-memphis);
-  font-weight: bold;
-  font-size: 0.75em;
-}
-
 .cup-res-cir {
   position: absolute;
   inset: -14%;
@@ -212,8 +199,8 @@ $bar-duration: 1s;
 
 .cup-res-none {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 46%;
+  right: 4%;
   bottom: 40%;
   text-align: center;
   font: 4cqw / 1 var(--cup-voguex);
@@ -251,6 +238,45 @@ $bar-duration: 1s;
   }
 }
 
+.cup-res-screen--portrait {
+  .cup-res-none {
+    left: 6%;
+    right: 6%;
+    bottom: 55%;
+    font-size: 6cqw;
+  }
+
+  .cup-res-ti {
+    width: 92%;
+    top: 3%;
+  }
+
+  .cup-res-bn {
+    top: 19%;
+    left: 6%;
+    width: 88%;
+    font-size: 6cqw;
+  }
+
+  .cup-res-bd {
+    top: 24%;
+    left: 17%;
+    width: 66%;
+  }
+
+  .cup-res-who--c {
+    width: 34%;
+    left: 8%;
+    bottom: 1%;
+  }
+
+  .cup-res-who--m {
+    width: 40%;
+    left: 7%;
+    bottom: 1%;
+  }
+}
+
 .cup-res-mini {
   display: block;
   width: 76px;
@@ -261,20 +287,12 @@ $bar-duration: 1s;
 }
 
 .cup-isles {
-  box-sizing: border-box;
-  width: 470px;
-  padding: 32px 30px 46px;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
+  container-type: size;
+  justify-content: space-between;
 
   .cup-label {
     font-size: 12px;
   }
-}
-
-.cup-isles-isl {
-  margin-bottom: 16px;
 }
 
 .cup-isles-rb {
@@ -337,7 +355,7 @@ $bar-duration: 1s;
   align-items: center;
   gap: 3px;
   flex: 1 1 0;
-  max-width: 52px;
+  max-width: 50px;
 
   &:hover .cup-mug,
   &:focus-visible .cup-mug {
@@ -388,6 +406,13 @@ $bar-duration: 1s;
     grid-column: 1 / -1;
     font-size: 11px;
     text-align: center;
+  }
+}
+
+@container (min-aspect-ratio: 3 / 5) {
+  .cup-isles-mini {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px;
   }
 }
 

@@ -3,13 +3,8 @@ $ring-duration: 0.12s;
 $icon-hop-duration: 0.5s;
 
 .cup-equip-card {
-  position: relative;
-  width: 400px;
-  aspect-ratio: 585 / 663;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45))
-    drop-shadow(0 0 18px rgba(0, 0, 0, 0.35));
+  position: absolute;
+  transform-origin: 0 0;
 }
 
 .cup-equip-slot {
@@ -69,7 +64,7 @@ $icon-hop-duration: 0.5s;
   position: absolute;
   top: 83.2%;
   translate: -50% 0;
-  font: 13.5px/1 var(--cup-vogue);
+  font: 21px/1 var(--cup-vogue);
   color: #2a221a;
   white-space: nowrap;
   pointer-events: none;
@@ -84,7 +79,7 @@ $icon-hop-duration: 0.5s;
   display: flex;
   align-items: center;
   justify-content: center;
-  font: 16px/1 var(--cup-voguex);
+  font: 25px/1 var(--cup-voguex);
   color: var(--cup-ink2);
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -93,11 +88,9 @@ $icon-hop-duration: 0.5s;
 }
 
 .cup-equip-strip {
-  width: 520px;
+  justify-content: center;
 
   &__row {
-    position: absolute;
-    inset: 22px 28px 32px;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
@@ -106,6 +99,10 @@ $icon-hop-duration: 0.5s;
 }
 
 .cup-equip-item {
+  .cup-label {
+    font-size: 15px;
+  }
+
   display: flex !important;
   flex-direction: column;
   align-items: center;
@@ -113,8 +110,8 @@ $icon-hop-duration: 0.5s;
   min-width: 0;
 
   &__icon {
-    width: 50px;
-    height: 50px;
+    width: 68px;
+    height: 68px;
     display: grid;
     place-items: center;
 
@@ -135,9 +132,8 @@ $icon-hop-duration: 0.5s;
     max-width: 100%;
     font: 15px/1 var(--cup-voguex);
     text-transform: uppercase;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-align: center;
+    text-wrap: balance;
   }
 }
 

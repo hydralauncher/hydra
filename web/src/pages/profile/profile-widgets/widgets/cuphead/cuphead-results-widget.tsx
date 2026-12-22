@@ -5,10 +5,10 @@ import type { WidgetProps } from "../widget-props";
 import type { GameArt } from "../slot-game/game-art";
 import { shownIsles, readBossSetting, resultBoss } from "./cuphead-bosses";
 import { readResults } from "./cuphead-data";
-import { CupMini, CupMug } from "./cuphead-parts";
+import { CupMini, CupMug, CupGrade } from "./cuphead-parts";
+import { CupCard, CupStage, useBoxSize } from "./cuphead-sheet";
 import {
   CUPHEAD_BASE_BOSSES,
-  CUPHEAD_GRADE_LABEL,
   CUPHEAD_MINI_BOSSES,
   formatTime,
   gradeRank,
@@ -16,7 +16,6 @@ import {
 } from "./cuphead-tables";
 import type {
   CupheadDifficulty,
-  CupheadGrade,
   CupheadLevel,
   CupheadLevels,
 } from "./cuphead-types";
@@ -39,26 +38,24 @@ const STARS: Readonly<Record<CupheadDifficulty, number>> = {
   expert: 3,
 };
 const TALLY_MS = 600;
+const SCREEN_DESIGNS = {
+  wide: [620, 388],
+  tall: [608, 536],
+  portrait: [440, 590],
+} as const;
+const WIDE_RATIO = 1.35;
+const PORTRAIT_RATIO = 0.85;
+
+const screenShape = (width: number, height: number) => {
+  if (width >= height * WIDE_RATIO) return "wide";
+  return width >= height * PORTRAIT_RATIO ? "tall" : "portrait";
+};
 
 const cssUrl = (art: GameArt, id: string) => `url("${art.src(id) ?? ""}")`;
 
 const reducedMotion = () =>
   typeof window !== "undefined" &&
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-const gradeLabel = (grade: CupheadGrade | null) =>
-  grade ? CUPHEAD_GRADE_LABEL[grade] : "–";
-
-function Grade({ grade }: Readonly<{ grade: CupheadGrade | null }>) {
-  const label = gradeLabel(grade);
-  if (!grade || !label.endsWith("+")) return <>{label}</>;
-  return (
-    <>
-      {label.slice(0, -1)}
-      <span className="cup-res-pl">+</span>
-    </>
-  );
-}
 
 interface FightTipProps {
   id: string;
@@ -80,7 +77,7 @@ function FightTip({ id, level, text }: Readonly<FightTipProps>) {
     <span className="cup-tp">
       <b>{text.level(id)}</b>
       <em>
-        {text.game("grade")} {gradeLabel(level.grade)} ·{" "}
+        {text.game("grade")} <CupGrade grade={level.grade} /> ·{" "}
         {formatTime(level.timeMs)}
       </em>
       {level.difficulty ? text.game(level.difficulty) : null}
@@ -177,7 +174,7 @@ function Board({ id, level, mugman, seen, text, art }: Readonly<BoardProps>) {
           <span>{text.game("grade")}</span>
           <b className="cup-res-g" style={gradeDelay as CSSProperties}>
             <span>
-              <Grade grade={level.grade} />
+              <CupGrade grade={level.grade} />
             </span>
             <i className="cup-res-cir" />
           </b>
@@ -193,6 +190,8 @@ function Screen({ view }: Readonly<{ view: CupheadView }>) {
   const seen = useCupheadSeen();
   const { levels, mugman } = readResults(data);
   const selected = resultBoss(levels, readBossSetting(view.settings));
+  const [ref, size] = useBoxSize();
+  const shape = screenShape(size.width, size.height);
 
   const vars = {
     "--rs-bg": cssUrl(art, "rs_bg"),
@@ -206,36 +205,42 @@ function Screen({ view }: Readonly<{ view: CupheadView }>) {
 
   return (
     <div
-      className={cn("cup-res-screen", {
+      ref={ref}
+      className={cn("cup-res-screen", `cup-res-screen--${shape}`, {
         "cup-res-screen--seen": seen,
-        "cup-res-screen--tall": view.size.h >= 3,
       })}
       style={vars}
       role="img"
       aria-label={text.game("results")}
     >
-      <span
-        className={cn("cup-res-ti", { "cup-res-ti--pt": text.lang === "pt" })}
-      />
-      <span
-        className={cn(
-          "cup-res-who",
-          mugman ? "cup-res-who--m" : "cup-res-who--c"
-        )}
-      />
-      {selected ? (
-        <Board
-          key={selected}
-          id={selected}
-          level={levelOf(levels, selected)}
-          mugman={mugman}
-          seen={seen}
-          text={text}
-          art={art}
+      <CupStage
+        area={{ left: 0, top: 0, width: size.width, height: size.height }}
+        design={SCREEN_DESIGNS[shape]}
+        className="cup-res-stage"
+      >
+        <span
+          className={cn("cup-res-ti", { "cup-res-ti--pt": text.lang === "pt" })}
         />
-      ) : (
-        <div className="cup-res-none">{t("widget_cup_no_boss_beaten")}</div>
-      )}
+        <span
+          className={cn(
+            "cup-res-who",
+            mugman ? "cup-res-who--m" : "cup-res-who--c"
+          )}
+        />
+        {selected ? (
+          <Board
+            key={selected}
+            id={selected}
+            level={levelOf(levels, selected)}
+            mugman={mugman}
+            seen={seen}
+            text={text}
+            art={art}
+          />
+        ) : (
+          <div className="cup-res-none">{t("widget_cup_no_boss_beaten")}</div>
+        )}
+      </CupStage>
     </div>
   );
 }
@@ -270,7 +275,7 @@ function BossCell({
     >
       <CupMug art={art} id={id} off={!level.completed} />
       <span className={cn("cup-res-g2", tone)}>
-        {level.completed && level.grade ? <Grade grade={level.grade} /> : ""}
+        {level.completed && level.grade ? <CupGrade grade={level.grade} /> : ""}
       </span>
       <FightTip id={id} level={level} text={text} />
     </button>
@@ -324,16 +329,18 @@ function Isles({ view }: Readonly<{ view: CupheadView }>) {
     (id) => levelOf(levels, id).completed
   ).length;
 
-  const vars = {
-    "--rs-chalk": cssUrl(art, "chalk"),
-    backgroundImage: cssUrl(art, "card_blank"),
-  } as CSSProperties;
+  const vars = { "--rs-chalk": cssUrl(art, "chalk") } as CSSProperties;
 
   let order = 0;
   const nextIndex = () => order++;
 
   return (
-    <div className={cn("cup-isles", { "cup-isles--seen": seen })} style={vars}>
+    <CupCard
+      art={art}
+      sheet="blank"
+      design={[440, rows.length > 4 ? 815 : 668]}
+      className={cn("cup-isles", { "cup-isles--seen": seen })}
+    >
       {rows.map((row, rowIndex) => {
         const complete =
           row.bossesDone === row.bosses.length &&
@@ -378,7 +385,7 @@ function Isles({ view }: Readonly<{ view: CupheadView }>) {
           <div
             key={row.id}
             className="cup-isles-isl"
-            style={{ "--r": rowIndex } as CSSProperties}
+            style={{ ...vars, "--r": rowIndex } as CSSProperties}
           >
             <div className="cup-isles-rb">
               <span className="cup-isles-nm">{row.name}</span>
@@ -442,7 +449,7 @@ function Isles({ view }: Readonly<{ view: CupheadView }>) {
           <div className="cup-label">{t("widget_cup_run_n_gun")}</div>
         </div>
       </div>
-    </div>
+    </CupCard>
   );
 }
 
@@ -463,7 +470,7 @@ function Best({ view }: Readonly<{ view: CupheadView }>) {
           <CupMug art={art} id={id} off={!boss} />
         </span>
       }
-      value={boss ? <Grade grade={level.grade} /> : "–"}
+      value={boss ? <CupGrade grade={level.grade} /> : "–"}
       tone={high ? "gold" : "red"}
       caption={boss ? text.level(id) : t("widget_cup_no_boss_beaten")}
       tip={<FightTip id={id} level={level} text={text} />}
@@ -483,10 +490,6 @@ export function CupResultsWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_results"
-      backdrop={({ size }) => {
-        if (size.h >= 4) return "card_blank";
-        return size.w >= 2 ? "rs_bg" : "card_pause";
-      }}
       render={(view) => <CupResultsView {...view} />}
     />
   );
