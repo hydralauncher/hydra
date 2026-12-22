@@ -1,0 +1,52 @@
+@use "../../../../scss/globals.scss";
+
+.cup-boss-picker {
+  [role="group"] {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .game-picker__row > img,
+  &__mug,
+  &__auto {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #1a1a1a;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  .game-picker__row:focus-visible {
+    outline: 2px solid globals.$focus-color;
+    outline-offset: -2px;
+  }
+
+  &__auto {
+    display: grid;
+    place-items: center;
+    color: globals.$subtle-color;
+  }
+
+  &__isle {
+    padding: 12px 8px 4px;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: globals.$subtle-color;
+  }
+
+  &__row--blocked {
+    cursor: default;
+
+    > img {
+      filter: grayscale(1);
+    }
+
+    > img,
+    > .game-picker__text {
+      opacity: 0.5;
+    }
+  }
+}
