@@ -177,16 +177,28 @@
     min-width: 0;
 
     b {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
       font-size: 15px;
       line-height: 20px;
       font-weight: 500;
       color: globals.$muted-color;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+
+      > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      > em {
+        flex: none;
+      }
     }
 
-    span {
+    > span {
       font-size: globals.$body-font-size;
       line-height: 20px;
       color: $soft-text;
@@ -358,6 +370,35 @@
     font-size: globals.$hint-font-size;
     line-height: 18px;
     color: $soft-text;
+  }
+
+  &--inner-scroll {
+    height: 100%;
+    gap: 0;
+  }
+
+  &--inner-scroll &__warn {
+    margin-bottom: 16px;
+  }
+
+  &--inner-scroll &__field:has(> &__moves) {
+    margin: 0 -16px;
+    padding: 12px 16px;
+    border-top: 1px solid globals.$border-color;
+  }
+
+  &--inner-scroll > * {
+    flex: none;
+  }
+
+  &--inner-scroll &__field--size {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0 -16px -16px;
+    padding: 12px 16px;
+    border-top: 1px solid globals.$border-color;
   }
 
   &__one-size {

@@ -1,0 +1,460 @@
+@use "../../../../scss/globals.scss";
+
+@keyframes music-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.music {
+  --music-record: 110px;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: inherit;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgba(13, 13, 13, 0.5);
+  }
+
+  &__backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(36px) saturate(1.5) brightness(0.65);
+    transform: scale(1.5);
+    pointer-events: none;
+  }
+
+  &__deck {
+    position: relative;
+    flex: none;
+    width: var(--music-record);
+    height: var(--music-record);
+    margin-left: 10px;
+  }
+
+  &__record {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background:
+      conic-gradient(
+        from 20deg,
+        transparent 0deg,
+        rgba(255, 255, 255, 0.1) 28deg,
+        transparent 60deg,
+        transparent 180deg,
+        rgba(255, 255, 255, 0.1) 208deg,
+        transparent 240deg
+      ),
+      repeating-radial-gradient(circle, #0b0b0c 0 2px, #18181a 2px 3px);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.06),
+      0 10px 22px rgba(0, 0, 0, 0.5);
+    animation: music-spin 1.8s linear infinite paused;
+
+    img {
+      width: 38%;
+      height: 38%;
+      border-radius: 50%;
+      object-fit: cover;
+      background-size: cover;
+      box-shadow: 0 0 0 3px #0b0b0c;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      width: 5%;
+      height: 5%;
+      border-radius: 50%;
+      background: #0b0b0c;
+    }
+  }
+
+  &__arm {
+    position: absolute;
+    top: -2%;
+    left: -11%;
+    height: 78%;
+    overflow: visible;
+    transform-origin: 62% 9%;
+    transition: transform 0.45s ease;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+
+    circle {
+      fill: #2c2c2f;
+      stroke: #a6a8b2;
+      stroke-width: 3;
+    }
+
+    path {
+      fill: none;
+      stroke: #a6a8b2;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    rect {
+      fill: globals.$body-color;
+    }
+  }
+
+  &--playing &__record {
+    animation-play-state: running;
+  }
+
+  &--playing &__arm {
+    transform: rotate(-17deg);
+  }
+
+  &--loading &__deck {
+    opacity: 0.5;
+  }
+
+  &__info {
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__eyebrow {
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: rgba(240, 241, 247, 0.78);
+  }
+
+  &__title,
+  &__byline {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__title {
+    font-size: 17px;
+    line-height: 24px;
+    font-weight: 700;
+    color: globals.$muted-color;
+    text-decoration: none;
+  }
+
+  a.music__title:hover {
+    text-decoration: underline;
+  }
+
+  &__byline {
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: rgba(240, 241, 247, 0.85);
+  }
+
+  &__player {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  &__play {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: globals.$muted-color;
+    color: globals.$dark-background-color;
+    cursor: pointer;
+
+    &:hover {
+      background: #fff;
+    }
+  }
+
+  &__failed {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__icon {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: rgba(240, 241, 247, 0.85);
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+  }
+
+  &__icon + &__volume {
+    margin-left: -8px;
+  }
+
+  &__volume {
+    flex: none;
+    display: flex;
+    align-items: center;
+
+    input {
+      width: 0;
+      height: 28px;
+      margin: 0;
+      padding: 0;
+      opacity: 0;
+      appearance: none;
+      background: none;
+      cursor: pointer;
+      transition:
+        width 0.2s ease,
+        opacity 0.2s ease;
+
+      &::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(
+          to right,
+          globals.$muted-color var(--music-level),
+          rgba(255, 255, 255, 0.22) var(--music-level)
+        );
+      }
+
+      &::-moz-range-track {
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.22);
+      }
+
+      &::-moz-range-progress {
+        height: 4px;
+        border-radius: 2px;
+        background: globals.$muted-color;
+      }
+
+      &::-webkit-slider-thumb {
+        width: 12px;
+        height: 12px;
+        margin-top: -4px;
+        appearance: none;
+        border-radius: 50%;
+        background: globals.$muted-color;
+      }
+
+      &::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        border: 0;
+        border-radius: 50%;
+        background: globals.$muted-color;
+      }
+
+      &:focus-visible {
+        outline: 2px solid globals.$focus-color;
+        outline-offset: 2px;
+      }
+    }
+
+    &:hover input,
+    &:focus-within input {
+      width: 64px;
+      margin-left: 4px;
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      input {
+        width: 56px;
+        margin-left: 4px;
+        opacity: 1;
+      }
+    }
+  }
+
+  &__title:focus-visible,
+  &__icon:focus-visible,
+  &__play:focus-visible {
+    outline: 2px solid globals.$focus-color;
+    outline-offset: 2px;
+  }
+
+  &__bar {
+    flex: 1;
+    min-width: 0;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+
+    &::before {
+      content: "";
+      display: block;
+      height: 100%;
+      background: globals.$muted-color;
+      transform: scaleX(var(--music-progress));
+      transform-origin: left;
+    }
+  }
+
+  &--playing &__bar::before {
+    transition: transform 0.25s linear;
+  }
+
+  &__time,
+  &__failed {
+    font-size: 12px;
+    line-height: 16px;
+    color: rgba(240, 241, 247, 0.78);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--tall {
+    --music-record: 164px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-top: 0;
+  }
+
+  &--tall &__deck {
+    margin: auto;
+  }
+
+  &--tall &__info {
+    flex: none;
+  }
+
+  &--tall &__player {
+    margin-top: 12px;
+  }
+
+  &--small {
+    --music-record: 64px;
+    align-items: flex-end;
+    gap: 0;
+  }
+
+  &--small &__deck {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+
+  &--small &__eyebrow {
+    display: none;
+  }
+
+  &--small &__title {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  &--small &__byline {
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+  }
+
+  // Too narrow for every control: the time goes, and the open volume slider
+  // takes the replay button's place.
+  @container (max-width: 214px) {
+    &__player {
+      gap: 4px;
+    }
+
+    &__player:has(.music__failed) {
+      flex-wrap: wrap;
+    }
+
+    &__failed {
+      order: -1;
+      flex: 1 0 100%;
+    }
+
+    // Play tries again, and without it the row never wraps.
+    &__failed ~ &__icon {
+      display: none;
+    }
+
+    &__play {
+      margin-right: auto;
+    }
+
+    &__time {
+      display: none;
+    }
+
+    &__icon + &__volume {
+      margin-left: 0;
+    }
+
+    &__volume input {
+      width: 0;
+      margin-left: 0;
+      opacity: 0;
+    }
+
+    &__volume:hover input,
+    &__volume:focus-within input {
+      width: 44px;
+      margin-left: 4px;
+      opacity: 1;
+    }
+
+    &__icon:has(+ .music__volume:hover),
+    &__icon:has(+ .music__volume:focus-within) {
+      width: 0;
+      overflow: hidden;
+      opacity: 0;
+    }
+  }
+
+  @container (max-width: 130px) {
+    &__bar {
+      display: none;
+    }
+
+    &__volume:hover input,
+    &__volume:focus-within input {
+      width: 30px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__record {
+      animation: none;
+    }
+
+    &__arm,
+    &__bar::before {
+      transition: none !important;
+    }
+  }
+}

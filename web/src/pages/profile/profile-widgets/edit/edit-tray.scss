@@ -185,6 +185,10 @@
     overflow-y: auto;
     padding: 24px 16px;
 
+    &:has(> .widget-settings--inner-scroll) {
+      padding: 16px;
+    }
+
     &::-webkit-scrollbar {
       width: 8px;
     }
