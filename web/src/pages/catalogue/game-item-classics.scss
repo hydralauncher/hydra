@@ -135,8 +135,7 @@
     justify-content: center;
   }
 
-  // The title and the platform · genres line wrap instead of eliding, the
-  // badges wrap instead of clipping, and the badges sit at the card's bottom.
+  // The title and the platform · genres line wrap instead of eliding.
   &__details {
     flex: 1;
     display: flex;
@@ -176,20 +175,6 @@
 
     svg {
       flex: none;
-    }
-  }
-
-  &__repackers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: auto;
-    padding-top: 4px;
-
-    // a name too long for the card wraps inside its badge
-    .badge {
-      max-width: 100%;
-      overflow-wrap: anywhere;
     }
   }
 }

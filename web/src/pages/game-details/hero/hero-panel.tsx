@@ -2,8 +2,6 @@ import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 
-import { useDate } from "@renderer/hooks";
-
 import { HeroPanelActions } from "./hero-panel-actions";
 import { HeroPanelPlaytime } from "./hero-panel-playtime";
 
@@ -18,29 +16,18 @@ export interface HeroPanelProps {
 export function HeroPanel({ isStuck = false }: Readonly<HeroPanelProps>) {
   const { t } = useTranslation("game_details");
 
-  const { formatDate } = useDate();
-
-  const { game, repacks } = useContext(gameDetailsContext);
+  const { game, gameTitle, shopDetails } = useContext(gameDetailsContext);
 
   const getInfo = () => {
     if (!game) {
-      const [latestRepack] = repacks;
+      const publisher = shopDetails?.publishers?.[0];
 
-      if (latestRepack) {
-        const lastUpdate = latestRepack.uploadDate
-          ? formatDate(latestRepack.uploadDate!)
-          : "";
-        const repacksCount = repacks.length;
-
-        return (
-          <>
-            <p>{t("updated_at", { updated_at: lastUpdate })}</p>
-            <p>{t("download_options", { count: repacksCount })}</p>
-          </>
-        );
-      }
-
-      return <p>{t("no_downloads")}</p>;
+      return (
+        <>
+          <p>{gameTitle}</p>
+          {publisher && <p>{t("publisher", { publisher })}</p>}
+        </>
+      );
     }
 
     return <HeroPanelPlaytime />;

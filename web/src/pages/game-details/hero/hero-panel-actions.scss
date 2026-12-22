@@ -4,10 +4,6 @@
   &__action {
     border: solid 1px globals.$muted-color;
     white-space: nowrap;
-
-    &--disabled {
-      opacity: 0.5;
-    }
   }
 
   &__container {
@@ -21,14 +17,7 @@
     gap: calc(globals.$spacing-unit * 2);
   }
 
-  &__separator {
-    width: 1px;
-    background-color: globals.$muted-color;
-    opacity: 0.2;
-  }
-
-  // Phones: two rows. The main actions share the first at full width; the
-  // smaller ones split the second.
+  // Phones: each group is a row its actions share at full width.
   @include globals.phone {
     &__container {
       width: 100%;
@@ -44,10 +33,6 @@
         flex: 1 1 auto;
         padding-inline: calc(globals.$spacing-unit * 1.5);
       }
-    }
-
-    &__separator {
-      display: none;
     }
   }
 }

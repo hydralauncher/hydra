@@ -791,11 +791,9 @@ impl Shell {
         if route == RouteName::Catalogue {
             // Settings > Download sources: "N download options" opens the
             // catalogue on that source
-            if let (Some(fingerprint), Some(page)) =
-                (location.param("downloadSourceFingerprint"), &self.catalogue)
-            {
-                let fingerprint = fingerprint.to_string();
-                page.update(cx, |p, cx| p.show_download_source(&fingerprint, cx));
+            if let (Some(id), Some(page)) = (location.param("downloadSourceId"), &self.catalogue) {
+                let id = id.to_string();
+                page.update(cx, |p, cx| p.show_download_source(&id, cx));
             }
             match &self.catalogue {
                 Some(page) => page.update(cx, |p, cx| p.on_enter(cx)),

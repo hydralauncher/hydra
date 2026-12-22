@@ -88,7 +88,6 @@ export const levelKeys = {
   themes: "themes",
   userPreferences: "userPreferences",
   language: "language",
-  downloadSources: "downloadSources",
   localNotifications: "localNotifications",
   gameShopAssets: "gameShopAssets",
   gameShopCache: "gameShopCache",

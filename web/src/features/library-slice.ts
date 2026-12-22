@@ -38,28 +38,6 @@ export const librarySlice = createSlice({
       state.isAwaitingAccountLibrary = action.payload;
     },
 
-    updateGameNewDownloadOptions: (
-      state,
-      action: PayloadAction<{ gameId: string; count: number }>
-    ) => {
-      for (const library of [state.value, state.downloadLibrary]) {
-        const game = library.find((g) => g.id === action.payload.gameId);
-        if (game) {
-          game.newDownloadOptionsCount = action.payload.count;
-        }
-      }
-    },
-    clearNewDownloadOptions: (
-      state,
-      action: PayloadAction<{ gameId: string }>
-    ) => {
-      for (const library of [state.value, state.downloadLibrary]) {
-        const game = library.find((g) => g.id === action.payload.gameId);
-        if (game) {
-          game.newDownloadOptionsCount = undefined;
-        }
-      }
-    },
     setLibrarySearchQuery: (state, action: PayloadAction<string>) => {
       state.searchQuery = action.payload;
     },
@@ -94,8 +72,6 @@ export const {
   setLibrary,
   setLibrarySyncingRemote,
   setLibraryAwaitingAccount,
-  updateGameNewDownloadOptions,
-  clearNewDownloadOptions,
   setLibrarySearchQuery,
   setGameCollectionIds,
 } = librarySlice.actions;
