@@ -97,3 +97,5 @@ export const NAT: Record<HadesSizeKey, readonly [number, number]> = {
 export const ORB_ORIGIN = { x: 0.5, y: 320 / 405 } as const;
 
 export const MAX_FIT_SCALE = 1.2;
+
+export const NO_PICKS_GOD_COUNT = 5;

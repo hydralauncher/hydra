@@ -134,7 +134,11 @@ function render(view: HadesView) {
         {message ? <span className="msg">{message}</span> : null}
       </div>
       <div className="cols">
-        <div className="who">
+        <div
+          className={cn("who", {
+            dense: Boolean(escape.keepsake) && escape.hammers.length > 0,
+          })}
+        >
           <div className="asp a">
             <img src={I(`aspect:${trait}`)} alt="" />
             <div>

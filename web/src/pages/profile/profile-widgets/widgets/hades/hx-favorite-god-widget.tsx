@@ -1,5 +1,10 @@
 import type { WidgetProps } from "../widget-props";
-import { GODLIST, GOD_COLOR, ORB_ORIGIN } from "./hades-constants";
+import {
+  GODLIST,
+  GOD_COLOR,
+  ORB_ORIGIN,
+  NO_PICKS_GOD_COUNT,
+} from "./hades-constants";
 import type { HadesSample } from "./hades-types";
 import {
   HadesWidget,
@@ -109,7 +114,7 @@ function render(view: HadesView) {
         <div className="frame-plum s1 over" />
         <div className="fg-none">
           <div className="syms">
-            {GODLIST.slice(0, 5).map((id) => (
+            {GODLIST.slice(0, NO_PICKS_GOD_COUNT).map((id) => (
               <img key={id} src={I(`sym:${id}`)} alt="" />
             ))}
           </div>

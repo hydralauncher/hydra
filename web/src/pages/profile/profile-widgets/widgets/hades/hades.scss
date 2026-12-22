@@ -295,6 +295,13 @@ $hx-tip-max-width: 280px;
     object-fit: contain;
     filter: drop-shadow(0 3px 0 #000);
   }
+  .le .who.dense {
+    gap: 4px;
+  }
+  .le .who.dense .asp img {
+    width: 70px;
+    height: 70px;
+  }
   .le .asp .n {
     font-size: 20px;
     color: #f2e6c9;

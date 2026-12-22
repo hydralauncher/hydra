@@ -1,6 +1,11 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { WidgetProps } from "../widget-props";
-import { GODLIST, GOD_COLOR, GOD_DIM } from "./hades-constants";
+import {
+  GODLIST,
+  GOD_COLOR,
+  GOD_DIM,
+  NO_PICKS_GOD_COUNT,
+} from "./hades-constants";
 import { lineParts, plainLine } from "./hades-text";
 import { HadesWidget, type HadesView } from "./hades-widget";
 import { godRank } from "./hx-favorite-god-widget";
@@ -70,7 +75,7 @@ function render({ sample, size, text, I, U }: HadesView) {
     return (
       <div className="fg-none">
         <div className="syms">
-          {GODLIST.slice(0, 5).map((id) => (
+          {GODLIST.slice(0, NO_PICKS_GOD_COUNT).map((id) => (
             <img key={id} src={I(`sym:${id}`)} alt="" />
           ))}
         </div>
