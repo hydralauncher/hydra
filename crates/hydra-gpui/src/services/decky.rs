@@ -59,7 +59,7 @@ impl Host for RealHost {
     }
 
     fn extract(&self, archive: &Path, output: &Path) -> Result<(), String> {
-        match hydra_archive::seven_zip::extract(archive, output, &[], &|_| {})? {
+        match hydra_archive::seven_zip::extract(archive, output, &|_| {})? {
             true => Ok(()),
             false => Err("7-Zip didn't finish".into()),
         }

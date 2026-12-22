@@ -1,4 +1,4 @@
-//! The achievement watcher's file side: where Steam emulators and cracks keep
+//! The achievement watcher's file side: where games and Steam emulators keep
 //! their achievement files, and how each format reads.
 
 use std::collections::{BTreeMap, HashMap};
@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::achievement_formats::{self, MAX_FILE_BYTES, modified_ms};
 
-/// The Steam emulators and cracks whose achievement files are read.
+/// Where an achievement file comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AchievementSource {
     Codex,
@@ -236,7 +236,9 @@ fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [
             (f.app_data.join("RLE"), &["<objectId>", "achievements.ini"]),
             (f.app_data.join("RLE"), &["<objectId>", "Achievements.ini"]),
         ],
-        AchievementSource::Razor1911 => vec![(f.app_data.join(".1911"), &["<objectId>", "achievement"])],
+        AchievementSource::Razor1911 => {
+            vec![(f.app_data.join(".1911"), &["<objectId>", "achievement"])]
+        }
         // game-directory-only sources, FLT (disabled) and Steam's own cache
         AchievementSource::UserStats
         | AchievementSource::ThreeDm
@@ -666,7 +668,9 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
                 process_default(&ini_parse(path)?, "HaveAchieved", "HaveAchievedTime")
             }
             AchievementSource::OnlineFix => process_online_fix(&ini_parse(path)?),
-            AchievementSource::Goldberg | AchievementSource::Empress => process_goldberg(&json_parse(path)?),
+            AchievementSource::Goldberg | AchievementSource::Empress => {
+                process_goldberg(&json_parse(path)?)
+            }
             AchievementSource::UserStats => process_user_stats(&ini_parse(path)?),
             AchievementSource::Rld => process_rld(&ini_parse(path)?),
             AchievementSource::Skidrow => process_skidrow(&ini_parse(path)?),
@@ -688,7 +692,10 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
                     None => return Ok(None),
                 }
             }
-            AchievementSource::SmartSteamEmu | AchievementSource::Rle | AchievementSource::Anadius | AchievementSource::UniverseLan => {
+            AchievementSource::SmartSteamEmu
+            | AchievementSource::Rle
+            | AchievementSource::Anadius
+            | AchievementSource::UniverseLan => {
                 achievement_formats::process_sections(&ini_parse(path)?, modified_ms(path))
             }
             AchievementSource::Terraria
@@ -707,7 +714,9 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
             AchievementSource::NemirtingasGalaxy => {
                 achievement_formats::process_galaxy_json(&json_parse(path)?, modified_ms(path))
             }
-            AchievementSource::SteamStats => return Ok(achievement_formats::process_steam_stats(path)),
+            AchievementSource::SteamStats => {
+                return Ok(achievement_formats::process_steam_stats(path));
+            }
             AchievementSource::Nemirtingas => {
                 let Some(bytes) = achievement_formats::read_stable(path, MAX_FILE_BYTES) else {
                     return Ok(None);
@@ -719,7 +728,10 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
             }
         }))
     })();
-    let live_only = matches!(source, AchievementSource::Steam | AchievementSource::SteamStats);
+    let live_only = matches!(
+        source,
+        AchievementSource::Steam | AchievementSource::SteamStats
+    );
     match parsed {
         Ok(Some(list)) => Some(
             list.into_iter()
