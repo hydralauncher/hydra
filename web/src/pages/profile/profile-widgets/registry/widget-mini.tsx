@@ -306,6 +306,37 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ]),
     ["l", 38, 86, 24, 4],
   ],
+  g_re4_story: withArt([
+    ["t", 6, 14, 34, 8],
+    ...repeat(3, (index) => [
+      ["l", 6 + index * 32, 68, 22, 5],
+      ["a", 6 + index * 32, 77, 18, 13],
+    ]),
+  ]),
+  g_re4_merc: withArt([
+    ["t", 56, 8, 38, 7],
+    ["l", 62, 56, 32, 6],
+    ["a", 50, 66, 44, 15],
+    ...repeat(5, (index) => [["c", 58 + index * 7.4, 85, 6, 9]]),
+  ]),
+  g_re4_case: [
+    ["b", 6, 14, 88, 74],
+    ["i", 12, 22, 34, 18],
+    ["i", 50, 22, 14, 36],
+    ["i", 68, 22, 20, 16],
+    ["i", 12, 46, 24, 32],
+    ["i", 42, 64, 46, 14],
+  ],
+  g_re4_caps: [
+    ["t", 6, 8, 34, 7],
+    ...repeat(4, (row) =>
+      repeat(6, (col) => [["c", 8 + col * 14.5, 24 + row * 18, 9, 14]])
+    ),
+  ],
+  g_re4_type: [
+    ["t", 6, 8, 40, 7],
+    ...repeat(5, (row) => [[row === 2 ? "a" : "b", 10, 22 + row * 14, 80, 10]]),
+  ],
 };
 
 interface WidgetMiniProps {
