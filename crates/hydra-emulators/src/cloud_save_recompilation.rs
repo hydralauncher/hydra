@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hydra_cloud_save::automatic::{self, LaunchGuard};
+use hydra_cloud_save::context::Overrides;
 use hydra_cloud_save::environment::PrefixIdentityMode;
+use hydra_cloud_save::launch::PreparedPrefix;
 use hydra_cloud_save::model::{GameId, SyncAction, SyncTrigger};
 use hydra_core::api::{HydraApi, Options};
 use hydra_db::Db;
@@ -45,6 +47,29 @@ impl hydra_cloud_save::recompilation::Provider for Saves {
 
     fn resolve_path(&self, template: &str, base_directory: &Path) -> String {
         resolve_save_path(template, base_directory)
+    }
+
+    fn runs_through_proton(&self, executable_path: &str) -> bool {
+        crate::recompilation_proton::runs_through_proton(Some(executable_path))
+    }
+
+    fn resolve_proton_path(&self, slug: &str, template: &str, base_directory: &Path) -> String {
+        let prefix = crate::recompilation_proton::wine_prefix(&self.db, slug);
+        let mut out =
+            recompilation::resolve_path_in(template, base_directory, "", prefix.as_deref())
+                .to_string_lossy()
+                .into_owned();
+        if (template.ends_with('/') || template.ends_with('\\'))
+            && !out.ends_with(std::path::MAIN_SEPARATOR)
+        {
+            out.push(std::path::MAIN_SEPARATOR);
+        }
+        out
+    }
+
+    fn wine_prefix(&self, slug: &str) -> Option<String> {
+        crate::recompilation_proton::wine_prefix(&self.db, slug)
+            .map(|p| p.to_string_lossy().into_owned())
     }
 }
 
@@ -107,7 +132,7 @@ pub fn game_id(r: &Ref) -> GameId {
 /// The pre-launch sync, then the launch guard the post-exit backup needs.
 /// False when a conflict holds the launch (the page opens with the
 /// conflict).
-pub(crate) fn prepare(api: &HydraApi, r: &Ref) -> bool {
+pub(crate) fn prepare(api: &HydraApi, r: &Ref, executable: &str) -> bool {
     if !is_enabled(api) {
         return true;
     }
@@ -118,7 +143,24 @@ pub(crate) fn prepare(api: &HydraApi, r: &Ref) -> bool {
     if !automatic::can_run(&ctx, &game) {
         return true;
     }
-    let Ok(context) = hydra_cloud_save::context::game_context(&ctx, &game, None) else {
+    let prepared = if crate::recompilation_proton::runs_through_proton(Some(executable)) {
+        crate::recompilation_proton::prepare_prefix(&ctx, &r.slug)
+    } else {
+        PreparedPrefix::default()
+    };
+    if !prepared.ready_for_restore {
+        log::warn!(
+            "[Cloud Save] {} starts without a sync: its Wine prefix isn't ready",
+            r.slug
+        );
+        return true;
+    }
+    let overrides = Overrides {
+        executable_path: None,
+        wine_prefix_path: prepared.wine_prefix_path.clone().map(Some),
+        prefix_generation_override: prepared.generation_override.clone(),
+    };
+    let Ok(context) = hydra_cloud_save::context::game_context(&ctx, &game, Some(&overrides)) else {
         return true;
     };
     let outcome = automatic::run_detailed(
@@ -144,7 +186,8 @@ pub(crate) fn prepare(api: &HydraApi, r: &Ref) -> bool {
             environment_id: context.environment_id.clone(),
             base_remote_hash: result.remote_hash.clone(),
             upload_allowed: automatic::can_create_upload_guard(
-                context.prefix_identity_mode != PrefixIdentityMode::Session,
+                prepared.safe_for_upload
+                    && context.prefix_identity_mode != PrefixIdentityMode::Session,
                 &context.environment_id,
                 Some(result),
             ),

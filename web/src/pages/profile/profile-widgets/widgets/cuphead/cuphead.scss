@@ -1,0 +1,251 @@
+@mixin cup-theme {
+  --cup-paper: #ecdfc6;
+  --cup-paper2: #dfcfb1;
+  --cup-ink: #1b1611;
+  --cup-ink2: #4a3d30;
+  --cup-red: #d6553b;
+  --cup-blue: #5aa5c2;
+  --cup-gold: #f4c02a;
+  --cup-green: #9aa553;
+  --cup-cream: #f6ecd6;
+  --cup-vogue: CupheadVogue, "Arial Narrow", sans-serif;
+  --cup-voguex: CupheadVogueX, CupheadVogue, "Arial Narrow", sans-serif;
+  --cup-memphis: CupheadMemphis, Georgia, serif;
+  --cup-henriette: CupheadHenriette, Georgia, serif;
+
+  color: var(--cup-ink);
+  font-family: var(--cup-vogue);
+}
+
+.cup-fit {
+  @include cup-theme;
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+
+  &--editing > :not(.cup-tp) {
+    pointer-events: none;
+  }
+
+  &--editing .cup-tp {
+    display: none;
+  }
+}
+
+:where(.cup-fit button.cup-tw) {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  cursor: default;
+}
+
+:where(.cup-fit .cup-tw:focus-visible) {
+  outline: 3px solid var(--cup-gold);
+  outline-offset: 2px;
+}
+
+.cup-tw {
+  position: relative;
+}
+
+.cup-tp {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 260px;
+  padding: 9px 12px 8px;
+  border: 3px solid var(--cup-ink);
+  border-radius: 6px;
+  background: var(--cup-paper);
+  color: var(--cup-ink);
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  text-align: center;
+  font: 15px/1.3 var(--cup-memphis);
+  white-space: normal;
+
+  b {
+    display: block;
+    font: 20px/1.05 var(--cup-voguex);
+    font-weight: normal;
+  }
+
+  em {
+    display: block;
+    font: 14px/1.2 var(--cup-vogue);
+    font-style: normal;
+    color: var(--cup-red);
+    margin: 3px 0 5px;
+  }
+
+  .cup-tw > & {
+    display: none;
+  }
+}
+
+.cup-tip-layer {
+  @include cup-theme;
+
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+
+  > .cup-tp {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: auto;
+    transform: none;
+    visibility: hidden;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: cup-boing 0.45s;
+    }
+  }
+}
+
+.cup-sprite {
+  display: block;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+}
+
+.cup-pl {
+  font-family: var(--cup-memphis);
+  font-weight: bold;
+  font-size: 0.75em;
+}
+
+.cup-mug {
+  display: block;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--cup-ink);
+
+  &--off {
+    filter: grayscale(1) brightness(0.75) contrast(0.9);
+    opacity: 0.75;
+  }
+}
+
+.cup-label {
+  font: 14px/1.1 var(--cup-vogue);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cup-ink2);
+}
+
+.cup-sheet {
+  position: absolute;
+  inset: 0;
+  background: #d4c3a2;
+
+  &--bare * {
+    color: var(--cup-ink) !important;
+    text-shadow: none !important;
+  }
+
+  > canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.cup-stage {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+}
+
+.cup-fit button.cup-mini {
+  position: absolute;
+  inset: 0;
+}
+
+.cup-mini__row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.cup-mini {
+  &__text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__value {
+    font: 48px/1 var(--cup-voguex);
+    white-space: nowrap;
+
+    small {
+      font-size: 24px;
+      color: var(--cup-ink2);
+    }
+
+    &--red {
+      color: var(--cup-red);
+    }
+
+    &--gold {
+      color: var(--cup-gold);
+      text-shadow: 0 2px 0 var(--cup-ink);
+    }
+  }
+
+  &__caption {
+    font: 18px/1.1 var(--cup-vogue);
+    color: var(--cup-ink2);
+  }
+}
+
+@keyframes cup-boing {
+  0% {
+    scale: 1 1;
+  }
+  25% {
+    scale: 1.14 0.86;
+  }
+  45% {
+    scale: 0.92 1.08;
+  }
+  65% {
+    scale: 1.05 0.96;
+  }
+  82% {
+    scale: 0.98 1.02;
+  }
+  100% {
+    scale: 1 1;
+  }
+}
+
+@keyframes cup-frames {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cup-sprite {
+    animation: none !important;
+  }
+}

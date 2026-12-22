@@ -30,7 +30,13 @@ pub struct ScanResult {
     pub size_bytes: f64,
     pub games: Vec<ScannedGame>,
     /// The PS4 PKG files the scan left out.
-    pub unsupported_packages: Vec<String>,
+    pub unsupported_packages: Vec<SkippedPackage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkippedPackage {
+    pub path: String,
+    pub reason: &'static str,
 }
 
 #[derive(Clone, Debug)]
@@ -105,14 +111,6 @@ fn is_ps4_game_directory(entries: &[fs::DirEntry]) -> bool {
     has("eboot.bin", false) && has("sce_sys", true)
 }
 
-/// A PS4 game PKG is imported (and extracted on Play); update, add-on, delta
-/// and unreadable PKGs are not games, so they are left out and counted for
-/// the scan warning.
-pub fn is_ps4_game_pkg(pkg: &Path) -> bool {
-    crate::ps4_pkg::read_info(pkg)
-        .is_ok_and(|info| info.kind == crate::ps4_pkg::Kind::Game && !info.is_delta_patch)
-}
-
 /// A game folder is one game (not descended into), an overlay folder is
 /// skipped; elsewhere the PKG files are noted and the subfolders queued (the
 /// root's always, deeper ones with `scan_subfolders`).
@@ -156,24 +154,59 @@ fn collect_ps4_directory(
     }
 }
 
-/// The PKGs that are games become candidates (named without `.pkg`); the
-/// rest are the scan's unsupported packages.
-fn keep_ps4_game_pkgs(packages: Vec<PathBuf>, candidates: &mut Vec<Candidate>) -> Vec<String> {
+fn normalize_title_id(title_id: &str) -> String {
+    title_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect::<String>()
+        .to_uppercase()
+}
+
+fn folder_title_id(directory: &Path) -> Option<String> {
+    let sfo = directory.join("sce_sys").join("param.sfo");
+    crate::param_sfo::read_value(&sfo, "TITLE_ID").map(|t| normalize_title_id(&t))
+}
+
+fn keep_ps4_game_pkgs(
+    packages: Vec<PathBuf>,
+    candidates: &mut Vec<Candidate>,
+) -> Vec<SkippedPackage> {
+    use crate::ps4_pkg::Kind;
+    let installed: std::collections::HashSet<String> = candidates
+        .iter()
+        .filter(|c| c.is_marker_dir)
+        .filter_map(|c| folder_title_id(&c.full_path))
+        .collect();
     let mut skipped = Vec::new();
     for pkg in packages {
-        if is_ps4_game_pkg(&pkg) {
-            let name = pkg
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            candidates.push(Candidate {
-                name: name[..name.len().saturating_sub(4)].to_string(),
-                full_path: pkg,
-                is_marker_dir: false,
+        let info = crate::ps4_pkg::read_info(&pkg).ok();
+        let reason = match &info {
+            Some(i) if i.kind == Kind::Patch || (i.kind == Kind::Game && i.is_delta_patch) => {
+                Some("update_package")
+            }
+            Some(i) if i.kind == Kind::Addon => Some("dlc_package"),
+            Some(i) if i.kind == Kind::Game => None,
+            _ => Some("unsupported_package"),
+        };
+        if let Some(reason) = reason {
+            skipped.push(SkippedPackage {
+                path: pkg.to_string_lossy().into_owned(),
+                reason,
             });
-        } else {
-            skipped.push(pkg.to_string_lossy().into_owned());
+            continue;
         }
+        if info.is_some_and(|i| installed.contains(&normalize_title_id(&i.title_id))) {
+            continue;
+        }
+        let name = pkg
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        candidates.push(Candidate {
+            name: name[..name.len().saturating_sub(4)].to_string(),
+            full_path: pkg,
+            is_marker_dir: false,
+        });
     }
     skipped
 }
@@ -184,7 +217,7 @@ fn collect_candidates(
     binary: &KnownBinary,
     scan_subfolders: bool,
     signal: Option<&AtomicBool>,
-) -> (Vec<Candidate>, Vec<String>) {
+) -> (Vec<Candidate>, Vec<SkippedPackage>) {
     let mut candidates = Vec::new();
     let mut packages: Vec<PathBuf> = Vec::new();
     let mut queue: VecDeque<PathBuf> = VecDeque::from([root.to_path_buf()]);
