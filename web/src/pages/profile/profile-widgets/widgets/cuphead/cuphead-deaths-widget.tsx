@@ -176,6 +176,7 @@ function DeathMenu({ view, deaths }: Readonly<Omit<DeathProps, "boss">>) {
   const { text } = view;
   const player = deaths.players[0] ?? NO_PLAYER;
   const progress = progressOf(deaths);
+  const parries = deaths.parries ?? player.parries;
   return (
     <div className="cup-death-menu">
       <span className="cup-death-menu__red">
@@ -183,8 +184,7 @@ function DeathMenu({ view, deaths }: Readonly<Omit<DeathProps, "boss">>) {
         {t("widget_cup_deaths", { count: player.deaths })}
       </span>
       <span>
-        {text.number(player.parries)}{" "}
-        {t("widget_cup_parries", { count: player.parries })}
+        {text.number(parries)} {t("widget_cup_parries", { count: parries })}
       </span>
       <span>
         {progress.done}/{progress.total} {t("widget_cup_bosses")}
@@ -198,6 +198,7 @@ function DeathMini({ view, deaths, boss }: Readonly<DeathProps>) {
   const { art, text } = view;
   const player = deaths.players[0] ?? NO_PLAYER;
   const progress = progressOf(deaths);
+  const parries = deaths.parries ?? player.parries;
 
   return (
     <CupMini
@@ -217,9 +218,8 @@ function DeathMini({ view, deaths, boss }: Readonly<DeathProps>) {
         <span className="cup-tp">
           <b>{text.level(boss)}</b>
           <em>
-            {text.number(player.parries)}{" "}
-            {t("widget_cup_parries", { count: player.parries })} ·{" "}
-            {progress.done}/{progress.total} {t("widget_cup_bosses")}
+            {text.number(parries)} {t("widget_cup_parries", { count: parries })}{" "}
+            · {progress.done}/{progress.total} {t("widget_cup_bosses")}
           </em>
           {text.quote(boss)}
         </span>
