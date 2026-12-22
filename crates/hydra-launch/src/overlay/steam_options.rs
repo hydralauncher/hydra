@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::time::Duration;
 
 use hydra_core::steam_launch_options as options;
@@ -242,7 +242,7 @@ fn plan(db: &Db) -> Option<(PathBuf, BTreeSet<String>, Option<PathBuf>)> {
 }
 
 fn apply(db: &Db) -> Outcome {
-    let mut applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     *applied = Some(executables(db));
     plan(db).map_or(Outcome::Settled, |(steam, wanted, library)| {
         settle(&steam, &wanted, library.as_deref())
@@ -250,7 +250,7 @@ fn apply(db: &Db) -> Outcome {
 }
 
 fn changed(db: &Db) -> bool {
-    let applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+    let applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     applied.as_ref() != Some(&executables(db))
 }
 
