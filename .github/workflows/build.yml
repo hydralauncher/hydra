@@ -607,6 +607,7 @@ jobs:
           BUILD_FLAVOR: ${{ inputs.full-release && 'release' || 'production' }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           GITHUB_ACTOR_ID: ${{ github.actor_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash tools/package/publish-builds.sh "$RUNNER_TEMP/hydra-packages"
