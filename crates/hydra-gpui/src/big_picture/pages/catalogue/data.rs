@@ -1,7 +1,7 @@
 //! The catalogue page's data: its values from the URL's search params, the
 //! next search string, the filter metadata (Steam genres and tags in
 //! English, developers and publishers, the LaunchBox filters, the download
-//! sources with a fingerprint) and the `POST /catalogue/search` pages.
+//! sources) and the `POST /catalogue/search` pages.
 //!
 //! The requests go through the main window's fetchers
 //! (`pages::catalogue::data`) with Big Picture's parameters: genres and
@@ -99,7 +99,7 @@ pub enum FilterType {
     Platforms,
     Genres,
     Tags,
-    DownloadSourceFingerprints,
+    DownloadSourceIds,
     Publishers,
     Developers,
 }
@@ -111,7 +111,7 @@ impl FilterType {
             FilterType::Platforms => "platforms",
             FilterType::Genres => "genres",
             FilterType::Tags => "tags",
-            FilterType::DownloadSourceFingerprints => "downloadSourceFingerprints",
+            FilterType::DownloadSourceIds => "downloadSourceIds",
             FilterType::Publishers => "publishers",
             FilterType::Developers => "developers",
         }
@@ -122,7 +122,7 @@ impl FilterType {
             FilterType::Platforms => "Platforms",
             FilterType::Genres => "Genres",
             FilterType::Tags => "Tags",
-            FilterType::DownloadSourceFingerprints => "Download Sources",
+            FilterType::DownloadSourceIds => "Download Sources",
             FilterType::Publishers => "Publishers",
             FilterType::Developers => "Developers",
         }
@@ -134,7 +134,7 @@ impl FilterType {
             FilterType::Platforms => "teal",
             FilterType::Genres => "magenta",
             FilterType::Tags => "yellow",
-            FilterType::DownloadSourceFingerprints => "red",
+            FilterType::DownloadSourceIds => "red",
             FilterType::Publishers => "lime",
             FilterType::Developers => "cyan",
         }
@@ -144,7 +144,7 @@ impl FilterType {
 pub const MODERN_FILTER_TYPES: [FilterType; 5] = [
     FilterType::Genres,
     FilterType::Tags,
-    FilterType::DownloadSourceFingerprints,
+    FilterType::DownloadSourceIds,
     FilterType::Developers,
     FilterType::Publishers,
 ];
@@ -154,7 +154,7 @@ pub const CLASSICS_FILTER_TYPES: [FilterType; 5] = [
     FilterType::Genres,
     FilterType::Developers,
     FilterType::Publishers,
-    FilterType::DownloadSourceFingerprints,
+    FilterType::DownloadSourceIds,
 ];
 
 /// The search form's values, read from the search params.
@@ -168,7 +168,7 @@ pub struct Values {
     pub genres: Vec<String>,
     pub publishers: Vec<String>,
     pub developers: Vec<String>,
-    pub download_source_fingerprints: Vec<String>,
+    pub download_source_ids: Vec<String>,
 }
 
 impl Values {
@@ -182,7 +182,7 @@ impl Values {
             FilterType::Platforms => self.platforms.clone(),
             FilterType::Genres => self.genres.clone(),
             FilterType::Tags => self.tags.iter().map(|t| js_number(*t)).collect(),
-            FilterType::DownloadSourceFingerprints => self.download_source_fingerprints.clone(),
+            FilterType::DownloadSourceIds => self.download_source_ids.clone(),
             FilterType::Publishers => self.publishers.clone(),
             FilterType::Developers => self.developers.clone(),
         }
@@ -257,7 +257,7 @@ pub fn values(search: &str) -> Values {
         genres: string_array(get("genres")),
         publishers: string_array(get("publishers")),
         developers: string_array(get("developers")),
-        download_source_fingerprints: string_array(get("downloadSourceFingerprints")),
+        download_source_ids: string_array(get("downloadSourceIds")),
     }
 }
 
@@ -348,18 +348,11 @@ pub struct Metadata {
     pub launchbox_genres: Vec<String>,
     pub launchbox_developers: Vec<String>,
     pub launchbox_publishers: Vec<String>,
-    /// The download sources with a fingerprint: (id, name, fingerprint).
-    pub download_sources: Vec<(String, String, String)>,
+    /// The download sources: (id, name).
+    pub download_sources: Vec<(String, String)>,
 }
 
 impl Metadata {
-    pub fn download_source_ids(&self) -> Vec<String> {
-        self.download_sources
-            .iter()
-            .map(|(id, _, _)| id.clone())
-            .collect()
-    }
-
     /// A filter's options as (label, value) pairs.
     pub fn entries(&self, filter: FilterType, mode: Mode) -> Vec<(String, String)> {
         let pairs = |list: &[String]| list.iter().map(|s| (s.clone(), s.clone())).collect();
@@ -379,10 +372,10 @@ impl Metadata {
                 .iter()
                 .map(|(name, id)| (name.clone(), js_number(*id)))
                 .collect(),
-            FilterType::DownloadSourceFingerprints => self
+            FilterType::DownloadSourceIds => self
                 .download_sources
                 .iter()
-                .map(|(_, name, fingerprint)| (name.clone(), fingerprint.clone()))
+                .map(|(id, name)| (name.clone(), id.clone()))
                 .collect(),
             FilterType::Developers if classics => pairs(&self.launchbox_developers),
             FilterType::Developers => pairs(&self.steam_developers),
@@ -447,27 +440,17 @@ pub fn load_metadata() -> Metadata {
         }
         Err(e) => log::warn!("[catalogue] failed to load launchbox-filters: {e}"),
     }
-    // the stored download sources that have a fingerprint
-    let sources: Vec<Value> = db
-        .values(hydra_db::keys::DOWNLOAD_SOURCES)
-        .unwrap_or_default();
-    meta.download_sources = sources
+    meta.download_sources = hydra_core::download_sources::stored(&db)
         .iter()
-        .filter_map(|source| {
-            let fingerprint = source.get("fingerprint")?.as_str()?;
-            if fingerprint.is_empty() {
-                return None;
-            }
-            let id = match source.get("id")? {
-                Value::String(s) => s.clone(),
-                other => other.to_string(),
-            };
+        .map(|source| {
             let name = source
                 .get("name")
                 .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-            Some((id, name, fingerprint.to_string()))
+                .unwrap_or_default();
+            (
+                hydra_core::download_sources::id_of(source),
+                name.to_string(),
+            )
         })
         .collect();
     meta
@@ -477,7 +460,6 @@ pub fn load_metadata() -> Metadata {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SearchKey {
     pub values: Values,
-    pub download_source_ids: Vec<String>,
     pub page_size: usize,
 }
 
@@ -551,7 +533,6 @@ pub fn fetch_page(key: &SearchKey, skip: usize) -> Result<(Vec<Edge>, usize), St
         title: values.title.clone(),
         sort_by: option.sort_by.into(),
         sort_order: option.sort_order.into(),
-        download_source_fingerprints: values.download_source_fingerprints.clone(),
         publishers: values.publishers.clone(),
         genres: values.genres.clone(),
         developers: values.developers.clone(),
@@ -565,13 +546,13 @@ pub fn fetch_page(key: &SearchKey, skip: usize) -> Result<(Vec<Edge>, usize), St
         skip,
         values.mode == Mode::Classics,
         main_data::SearchPayload::BigPicture,
-        key.download_source_ids
-            .iter()
-            .cloned()
-            .map(Value::from)
-            .collect(),
     );
-    let (edges, count) = main_data::search(&crate::app::api(), &body)?;
+    let (edges, count) = main_data::search(
+        &crate::app::api(),
+        &crate::app::db(),
+        body,
+        &values.download_source_ids,
+    )?;
     let edges = edges.iter().filter_map(Edge::from_value).collect();
     Ok((edges, count as usize))
 }

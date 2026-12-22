@@ -260,10 +260,6 @@ export const generateUUID = (): string => {
   return uuidv4();
 };
 
-export const getGameKey = (shop: GameShop, objectId: string): string => {
-  return `${shop}:${objectId}`;
-};
-
 export const isGameCompleted = (
   achievementCount?: number | null,
   unlockedAchievementCount?: number | null
@@ -352,17 +348,6 @@ export const isGameInstalled = (game: LibraryGame): boolean =>
   Boolean(game.executablePath) ||
   game.installedSizeInBytes != null ||
   (game.shop === "launchbox" && (game.discs?.length ?? 0) > 0);
-
-export const isSteamImportedGame = (
-  game: Pick<LibraryGame, "shop" | "hasActiveSteamImport"> | null | undefined
-): boolean => game?.shop === "steam" && game.hasActiveSteamImport === true;
-
-export const canDownloadOnSteam = (
-  game:
-    | Pick<LibraryGame, "shop" | "hasActiveSteamImport" | "executablePath">
-    | null
-    | undefined
-): boolean => isSteamImportedGame(game) && !game?.executablePath;
 
 export const isGameReadyToPlay = (game: LibraryGame): boolean =>
   game.shop === "launchbox"

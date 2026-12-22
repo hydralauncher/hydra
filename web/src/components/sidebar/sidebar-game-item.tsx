@@ -96,11 +96,7 @@ export const SidebarGameItem = memo(function SidebarGameItem({
 
   return (
     <>
-      <li
-        className={cn("sidebar__menu-item", {
-          "sidebar__menu-item--muted": game.download?.status === "removed",
-        })}
-      >
+      <li className="sidebar__menu-item">
         <Link
           data-track="sidebar_game"
           to={gamePath}
@@ -157,13 +153,6 @@ export const SidebarGameItem = memo(function SidebarGameItem({
           <span className="sidebar__menu-item-button-label">
             {getGameTitle(game)}
           </span>
-
-          {userPreferences?.enableNewDownloadOptionsBadges !== false &&
-            (game.newDownloadOptionsCount ?? 0) > 0 && (
-              <span className="sidebar__game-badge">
-                +{game.newDownloadOptionsCount}
-              </span>
-            )}
 
           {game.favorite && (
             <HeartFillIcon size={12} className="sidebar__game-favorite-icon" />

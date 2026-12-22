@@ -27,7 +27,6 @@ const PARAMS = {
   tags: "tag",
   developers: "dev",
   publishers: "pub",
-  downloadSourceFingerprints: "source",
   releaseYear: "year",
   proton: "proton",
   deck: "deck",
@@ -131,10 +130,6 @@ export function parseCatalogueSearch(
       genres: readList(params, PARAMS.genres),
       developers: readList(params, PARAMS.developers),
       publishers: readList(params, PARAMS.publishers),
-      downloadSourceFingerprints: readList(
-        params,
-        PARAMS.downloadSourceFingerprints
-      ),
       tags: isModern
         ? unique(
             readList(params, PARAMS.tags)
@@ -186,10 +181,6 @@ export function buildCatalogueSearch({
   appendAll(PARAMS.tags, filters.tags);
   appendAll(PARAMS.developers, filters.developers);
   appendAll(PARAMS.publishers, filters.publishers);
-  appendAll(
-    PARAMS.downloadSourceFingerprints,
-    filters.downloadSourceFingerprints
-  );
 
   const { gte, lte } = filters.releaseYear ?? {};
   if (gte !== undefined || lte !== undefined) {
