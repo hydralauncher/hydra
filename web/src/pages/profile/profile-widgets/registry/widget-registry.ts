@@ -37,6 +37,9 @@ import { NoteSettings } from "../settings/note-settings";
 import { MusicWidget } from "../widgets/music-widget";
 import { normalizeMusicSettings } from "../widgets/music-settings-model";
 import { MusicSettings } from "../settings/music-settings";
+import { CaseWidget } from "../widgets/case/case-widget";
+import { normalizeCaseSettings } from "../widgets/case/case-settings-model";
+import { CaseSettings } from "../settings/case-settings";
 import { ShotsWidget } from "../widgets/shots-widget";
 import { normalizeShotsSettings } from "../widgets/shots-settings-model";
 import { ShotsSettings } from "../settings/shots-settings";
@@ -175,6 +178,13 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     normalizeSettings: normalizeMusicSettings,
     Component: MusicWidget,
     Settings: MusicSettings,
+  }),
+  spec("case", "profile", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeCaseSettings,
+    Component: CaseWidget,
+    Settings: CaseSettings,
   }),
   spec("coll", "profile", {
     flush: true,
