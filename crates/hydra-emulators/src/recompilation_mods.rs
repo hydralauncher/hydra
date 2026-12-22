@@ -1623,11 +1623,16 @@ fn at_least(have: &str, need: &str) -> bool {
     have >= need
 }
 
+fn key_present(dir: &Path, key: &str) -> bool {
+    dir.join(key).exists() || dir.join(format!("{key}{DISABLED}")).exists()
+}
+
 pub fn files_present(entry: &Installed, dir: &Path) -> bool {
-    entry
-        .keys
-        .iter()
-        .any(|k| dir.join(k).exists() || dir.join(format!("{k}{DISABLED}")).exists())
+    entry.keys.iter().any(|k| key_present(dir, k))
+}
+
+fn files_complete(entry: &Installed, dir: &Path) -> bool {
+    !entry.keys.is_empty() && entry.keys.iter().all(|k| key_present(dir, k))
 }
 
 fn range_minimum(dependency: &str) -> Option<&str> {
@@ -1849,7 +1854,7 @@ pub fn install(
         let store = installed(&port.slug, install);
         let present = store
             .get(&dep.key)
-            .is_some_and(|entry| files_present(entry, &dir));
+            .is_some_and(|entry| files_complete(entry, &dir));
         if !(present && dependency_met(dep, range_minimum(dependency), &store)) {
             missing.borrow_mut().insert(dep.key.clone());
             return true;
@@ -2322,6 +2327,20 @@ mod tests {
         let items = vec![item("a.o2r"), item("a.o2r")];
         assert!(apply_placements(&items, &dir, &root, &BTreeSet::new(), &BTreeSet::new()).is_err());
         assert!(!dir.join("mod.o2r").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_dependency_missing_one_file_is_not_complete() {
+        let root = std::env::temp_dir().join(format!("hydra-mods-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let both = entry(&["a.dll", "b.dll"]);
+        fs::write(root.join("a.dll"), b"x").unwrap();
+        assert!(files_present(&both, &root));
+        assert!(!files_complete(&both, &root));
+        fs::write(root.join("b.dll.disabled"), b"x").unwrap();
+        assert!(files_complete(&both, &root));
+        assert!(!files_complete(&entry(&[]), &root));
         let _ = fs::remove_dir_all(&root);
     }
 

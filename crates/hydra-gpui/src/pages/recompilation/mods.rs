@@ -32,6 +32,7 @@ const PAGE: usize = 30;
 const UNKNOWN: u32 = u32::MAX;
 const RETRY_GAP: f32 = 16.;
 const SEARCH_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
+const COMPACT_PRECISION: f64 = 10.0;
 const GALLERY_SLIDE_MS: f32 = 450.0;
 const GALLERY_HOVER_MS: f32 = 300.0;
 const MODAL_MIN_WIDTH: f32 = 640.0;
@@ -57,7 +58,7 @@ pub(super) fn compact(value: u64) -> String {
     } else {
         (1e6, "M")
     };
-    let scaled = (value as f64 / divisor * 10.0).round() / 10.0;
+    let scaled = (value as f64 / divisor * COMPACT_PRECISION).round() / COMPACT_PRECISION;
     format!("{}{suffix}", i18n.format_number(scaled))
 }
 
@@ -350,8 +351,12 @@ impl RecompilationPage {
             return;
         }
         let generation = self.mods.generation + 1;
+        let progress = std::mem::take(&mut self.mods.progress);
+        let uninstalling = std::mem::take(&mut self.mods.uninstalling);
         self.mods = ModsTab {
             generation,
+            progress,
+            uninstalling,
             slug: slug.clone(),
             install,
             port: self.current.clone().filter(|r| r.slug == slug),

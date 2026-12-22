@@ -402,7 +402,7 @@ impl RecompilationPage {
     }
 
     pub(super) fn close_settings(&mut self, cx: &mut Context<Self>) {
-        if let Some(modal) = self.settings.as_mut() {
+        if let Some(modal) = self.settings.as_mut().filter(|m| !m.saving) {
             modal.anim.close();
         }
         cx.notify();
@@ -846,6 +846,7 @@ impl RecompilationPage {
                     .child(
                         button("recomp-settings-cancel", ButtonTheme::Outline)
                             .label(t("cancel"))
+                            .disabled(saving)
                             .on_click(cx.listener(|page, _, _, cx| page.close_settings(cx))),
                     )
                     .child(
