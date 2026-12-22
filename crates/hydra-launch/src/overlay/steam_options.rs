@@ -16,14 +16,8 @@ const ADDED_COMMAND: &str = "HYDRA_ADDED_COMMAND=1 ";
 const COMMAND: &str = "%command%";
 const RETRY: Duration = Duration::from_secs(1);
 
-static APPLIED: Mutex<Option<BTreeMap<String, Value>>> = Mutex::new(None);
-static WORKER: OnceLock<mpsc::Sender<Wake>> = OnceLock::new();
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Wake {
-    Check,
-    LibraryChanged,
-}
+static APPLYING: Mutex<()> = Mutex::new(());
+static WORKER: OnceLock<mpsc::Sender<()>> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -81,13 +75,6 @@ fn opted_in(db: &Db) -> BTreeMap<String, Map<String, Value>> {
                             && !crate::is_windows_executable(executable)
                     })
         })
-        .collect()
-}
-
-fn executables(db: &Db) -> BTreeMap<String, Value> {
-    opted_in(db)
-        .into_iter()
-        .filter_map(|(key, mut game)| Some((key, game.remove("executablePath")?)))
         .collect()
 }
 
@@ -242,16 +229,10 @@ fn plan(db: &Db) -> Option<(PathBuf, BTreeSet<String>, Option<PathBuf>)> {
 }
 
 fn apply(db: &Db) -> Outcome {
-    let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
-    *applied = Some(executables(db));
+    let _applying = APPLYING.lock().unwrap_or_else(PoisonError::into_inner);
     plan(db).map_or(Outcome::Settled, |(steam, wanted, library)| {
         settle(&steam, &wanted, library.as_deref())
     })
-}
-
-fn changed(db: &Db) -> bool {
-    let applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
-    applied.as_ref() != Some(&executables(db))
 }
 
 pub fn sync(db: &Db) -> Outcome {
@@ -260,19 +241,19 @@ pub fn sync(db: &Db) -> Outcome {
     }
     let outcome = apply(db);
     if outcome == Outcome::WaitingForSteam {
-        wake(Wake::Check);
+        wake();
     }
     outcome
 }
 
-fn wake(reason: Wake) {
+fn wake() {
     if let Some(worker) = WORKER.get() {
-        let _ = worker.send(reason);
+        let _ = worker.send(());
     }
 }
 
 pub fn library_changed() {
-    wake(Wake::LibraryChanged);
+    wake();
 }
 
 pub fn start(db: Arc<Db>) {
@@ -286,15 +267,8 @@ pub fn start(db: Arc<Db>) {
     let spawned = std::thread::Builder::new()
         .name("overlay-steam-options".into())
         .spawn(move || {
-            while let Ok(first) = receiver.recv() {
-                let check = receiver
-                    .try_iter()
-                    .fold(first == Wake::Check, |check, next| {
-                        check || next == Wake::Check
-                    });
-                if !check && !changed(&db) {
-                    continue;
-                }
+            while receiver.recv().is_ok() {
+                receiver.try_iter().for_each(drop);
                 while apply(&db) == Outcome::WaitingForSteam {
                     while steam_is_running() {
                         std::thread::sleep(RETRY);
@@ -304,7 +278,7 @@ pub fn start(db: Arc<Db>) {
         });
     match spawned {
         Ok(_) => {
-            let _ = sender.send(Wake::Check);
+            let _ = sender.send(());
         }
         Err(error) => log::warn!("The Steam launch options worker did not start: {error}"),
     }

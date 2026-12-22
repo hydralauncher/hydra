@@ -1,17 +1,54 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::CStr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use hydra_overlay_client::clock::now_ms;
-use hydra_overlay_client::gl::{Outcome, Painter, Probe};
+use hydra_overlay_client::gl::{Orphan, Outcome, Painter, Probe};
 use hydra_overlay_client::guard::guarded;
 use hydra_overlay_client::{frame, link};
 use hydra_overlay_protocol::{Api, ProcessKind, hooks, reason};
 
-type Contexts = Mutex<HashMap<usize, Arc<Mutex<Painter>>>>;
+const MAX_ORPHANS: usize = 256;
+
+#[derive(Default)]
+struct Entry {
+    painter: Painter,
+    orphans_seen: u64,
+}
+
+type Contexts = Mutex<HashMap<usize, Arc<Mutex<Entry>>>>;
 
 static CONTEXTS: OnceLock<Contexts> = OnceLock::new();
+static ORPHANS: Mutex<Vec<(u64, Orphan)>> = Mutex::new(Vec::new());
+static LAST_ORPHAN: AtomicU64 = AtomicU64::new(0);
+
+impl Entry {
+    fn reclaim_orphans(&mut self) {
+        if !self.painter.holds_objects() || self.orphans_seen == LAST_ORPHAN.load(Ordering::Acquire)
+        {
+            return;
+        }
+        let Ok(mut orphans) = ORPHANS.try_lock() else {
+            return;
+        };
+        orphans.retain(|(serial, orphan)| {
+            *serial <= self.orphans_seen || !self.painter.reclaim(orphan)
+        });
+        self.orphans_seen = LAST_ORPHAN.load(Ordering::Acquire);
+    }
+}
+
+fn keep_orphan(orphan: Orphan) {
+    let mut orphans = ORPHANS.lock().unwrap_or_else(PoisonError::into_inner);
+    if orphans.len() == MAX_ORPHANS {
+        orphans.remove(0);
+    }
+    let serial = LAST_ORPHAN.load(Ordering::Acquire) + 1;
+    orphans.push((serial, orphan));
+    LAST_ORPHAN.store(serial, Ordering::Release);
+}
 
 thread_local! {
     static SWAPPING: Cell<bool> = const { Cell::new(false) };
@@ -59,15 +96,16 @@ pub(crate) fn before_swap(surface: impl FnOnce() -> Option<Surface>) -> bool {
 }
 
 fn paint(link: &link::Link, now: u32, surface: &Surface) {
-    let painter = {
+    let entry = {
         let Ok(mut contexts) = contexts().try_lock() else {
             return;
         };
         contexts.entry(surface.context).or_default().clone()
     };
-    let Ok(mut painter) = painter.try_lock() else {
+    let Ok(mut entry) = entry.try_lock() else {
         return;
     };
+    let painter = &mut entry.painter;
     match painter.probe(&surface.resolve) {
         Probe::Unavailable => return,
         Probe::First { supported } => {
@@ -91,17 +129,21 @@ fn paint(link: &link::Link, now: u32, surface: &Surface) {
         Outcome::Skipped => {}
         Outcome::Failed(code) => link.note_error(code),
     }
+    entry.reclaim_orphans();
 }
 
 pub(crate) fn forget(context: usize, current: bool) {
     guarded(|| {
-        let painter = CONTEXTS
+        let entry = CONTEXTS
             .get()?
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&context)?;
-        if current && let Ok(mut painter) = painter.lock() {
-            painter.discard();
+        let mut entry = entry.lock().unwrap_or_else(PoisonError::into_inner);
+        if current {
+            entry.painter.discard();
+        } else if let Some(orphan) = entry.painter.abandon() {
+            keep_orphan(orphan);
         }
         Some(())
     });

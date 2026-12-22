@@ -11,6 +11,7 @@ use crate::backoff::Backoff;
 use crate::frame::StagedFrame;
 use api::{Basics, Extras, Functions};
 use profile::Profile;
+pub use renderer::Orphan;
 use renderer::Renderer;
 use state::Saved;
 
@@ -117,6 +118,16 @@ impl Painter {
         self.ready
             .as_ref()
             .is_some_and(|ready| ready.renderer.is_some())
+    }
+
+    pub fn abandon(&mut self) -> Option<Orphan> {
+        self.ready.as_mut()?.renderer.take().map(Renderer::orphan)
+    }
+
+    pub fn reclaim(&self, orphan: &Orphan) -> bool {
+        self.ready
+            .as_ref()
+            .is_some_and(|ready| unsafe { orphan.release(&ready.functions) })
     }
 
     pub fn discard(&mut self) {
