@@ -78,7 +78,8 @@ export const useCupheadSection = (
     useCupheadDataSettings(widgetId, settings),
     type,
     isEditing,
-    readSlotSection
+    readSlotSection,
+    readCupheadSlot
   );
 
 export function useCupheadSettingsSection(
