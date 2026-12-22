@@ -50,6 +50,7 @@ pub const STEAM_SYNC_RUN: &str = "steamSyncRun";
 pub const CHAT_NOTIFICATION_CURSOR: &str = "chatNotificationCursor";
 pub const LEADERBOARD_NOTIFICATIONS_SHOWN: &str = "leaderboardNotificationsShown";
 pub const RECOMPILATION_INSTALLS: &str = "recompilationInstalls";
+pub const RECOMPILATION_LAST_PARENT: &str = "recompilationLastParent";
 pub const THEMES: &str = "themes";
 
 /// The Electron app's `localStorage` (sidebar width, filters, …), imported

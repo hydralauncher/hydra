@@ -218,6 +218,7 @@ fn handle_error(object_id: &str, disc: Option<String>, error: LaunchError, cx: &
         }
         LaunchError::PlatformUnknown => toast::error(t("platform_unknown_toast"), cx),
         LaunchError::NoDisc => toast::error(t("no_disc_toast"), cx),
+        LaunchError::DiscMissing => toast::error(t("disc_missing_toast"), cx),
         LaunchError::PkgInstalling => toast::success(t("pkg_installing_toast"), cx),
         LaunchError::PkgUnreadable => toast::error(t("pkg_unreadable_toast"), cx),
         LaunchError::EmulatorAlreadyRunning => {
@@ -241,8 +242,17 @@ fn handle_error(object_id: &str, disc: Option<String>, error: LaunchError, cx: &
         LaunchError::RecompilationNeedsUpdate { object_id, slug } => {
             shell::navigate(format!("/recompilation/{object_id}/{slug}?rom=update"), cx);
         }
+        LaunchError::RecompilationNeedsPortUpdate { object_id, slug } => {
+            shell::navigate(format!("/recompilation/{object_id}/{slug}"), cx);
+        }
         LaunchError::RecompilationAlreadyRunning => {
             toast::error(t("recompilation_already_running_toast"), cx)
+        }
+        LaunchError::RecompilationFolderMissing { .. } => {
+            toast::error(t("recompilation_folder_missing_toast"), cx)
+        }
+        LaunchError::RecompilationProgramMissing { .. } => {
+            toast::error(t("recompilation_program_missing_toast"), cx)
         }
         LaunchError::Ps4PkgJobRunning => toast::error(t("ps4_pkg_busy"), cx),
         // the job host asks, then extracts (Big Picture's launches have
