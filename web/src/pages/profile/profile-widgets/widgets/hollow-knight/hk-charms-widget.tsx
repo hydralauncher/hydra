@@ -206,7 +206,7 @@ function CharmButton({
       aria-pressed={pressed}
       aria-label={label}
       style={style}
-      onMouseEnter={pick}
+      onClick={pick}
       onFocus={pick}
     >
       {charm.equipped && <i className="eq-glow" aria-hidden="true" />}
