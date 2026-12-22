@@ -2,8 +2,9 @@
   if (window.top !== window || window.__hydraHost) return;
   const config = __HYDRA_CONFIG__;
   const TOKEN_TTL_MS = 4 * 60 * 1000;
-  const TOKEN_WAIT_MS = 5000;
+  const TOKEN_WAIT_MS = 30000;
   const SIGN_OUT_PATH = "/auth/web/logout";
+  const PROFILE_PATH = "/profile";
 
   const post = (message) => {
     const payload = JSON.stringify(message);
@@ -39,10 +40,10 @@
     tokenAt = 0;
   };
 
-  const signsOut = (method, url) => {
+  const requests = (method, path, sentMethod, url) => {
     try {
       const { pathname } = new URL(url, location.href);
-      return method.toUpperCase() === "POST" && pathname.endsWith(SIGN_OUT_PATH);
+      return sentMethod.toUpperCase() === method && pathname.endsWith(path);
     } catch {
       return false;
     }
@@ -65,12 +66,21 @@
   xhr.open = function (method, url, ...rest) {
     this.__hydraAuth = needsAuth(String(url));
     this.__hydraHasAuth = false;
-    if (this.__hydraAuth && signsOut(String(method), String(url))) {
+    if (this.__hydraAuth && requests("POST", SIGN_OUT_PATH, String(method), String(url))) {
       this.addEventListener(
         "loadend",
         () => {
           forgetToken();
           post({ type: "sign-out" });
+        },
+        { once: true }
+      );
+    }
+    if (this.__hydraAuth && requests("PATCH", PROFILE_PATH, String(method), String(url))) {
+      this.addEventListener(
+        "load",
+        () => {
+          if (this.status >= 200 && this.status < 300) post({ type: "profile-saved" });
         },
         { once: true }
       );
