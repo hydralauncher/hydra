@@ -1,8 +1,7 @@
 //! Embeds every icon under assets/icons (and every image under
 //! assets/images) so new screens never need a hand-kept list, bakes in the
 //! build-time analytics settings (`HYDRA_POSTHOG_TOKEN`,
-//! `HYDRA_ANALYTICS_CONFIG_URL`) and the save stats parsers' public key
-//! (`HYDRA_SAVE_STATS_PUBLIC_KEY`), and compiles the Windows icon/version
+//! `HYDRA_ANALYTICS_CONFIG_URL`), and compiles the Windows icon/version
 //! resource.
 
 use std::fmt::Write as _;
@@ -71,11 +70,7 @@ fn main() {
     // `hydra-core` and its downstream workspace crates.
     emit_build_env(
         Path::new(&manifest),
-        &[
-            "HYDRA_POSTHOG_TOKEN",
-            "HYDRA_ANALYTICS_CONFIG_URL",
-            "HYDRA_SAVE_STATS_PUBLIC_KEY",
-        ],
+        &["HYDRA_POSTHOG_TOKEN", "HYDRA_ANALYTICS_CONFIG_URL"],
     );
     windows_resource(Path::new(&manifest));
 }
