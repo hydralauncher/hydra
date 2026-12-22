@@ -1,7 +1,11 @@
 import type { WidgetProps } from "../widget-props";
 import { readMercenaries } from "./re4-data";
 import { Glyphs, type GlyphStyle } from "./re4-glyphs";
-import { readRe4Names, readRe4Stage } from "./re4-settings-model";
+import {
+  readRe4Background,
+  readRe4Names,
+  readRe4Stage,
+} from "./re4-settings-model";
 import type { Re4Character, Re4Stage, Re4StageBest } from "./re4-types";
 import { Re4Widget, type Re4View } from "./re4-widget";
 
@@ -99,6 +103,65 @@ function RunCard({
   );
 }
 
+function StageRunCard({
+  view,
+  run,
+}: Readonly<{ view: Re4View; run: Re4StageBest }>) {
+  const { art, isSmall, text } = view;
+  const file = (char: string) => art(`mercenaries/digit-${char}.png`);
+  const digits: GlyphStyle = isSmall
+    ? { file, width: 17, height: 30, tight: -3, thousands: 3 }
+    : { file, width: 26, height: 46, tight: -4, thousands: 4 };
+  const character = CHARACTERS[run.character];
+  const stage = RE4_STAGE_NAMES[run.stage];
+  return (
+    <div
+      className={`${className(view)} re4-merc--stage`}
+      role="img"
+      aria-label={text.t("widget_re4_merc_summary", {
+        score: text.number(run.score),
+        stars: run.stars,
+        stage,
+        character,
+      })}
+    >
+      <img
+        className="re4-cover"
+        src={art(`mercenaries/stage-${run.stage}.webp`)}
+        alt=""
+        draggable={false}
+      />
+      <div className="re4-merc__shade" />
+      <img
+        className="re4-merc__character"
+        src={art(`mercenaries/character-${run.character}.webp`)}
+        alt=""
+        draggable={false}
+      />
+      <img
+        className="re4-merc__wordmark"
+        src={art("mercenaries/wordmark.png")}
+        alt=""
+        draggable={false}
+      />
+      <div className="re4-merc__score">
+        <img
+          className="re4-merc__high"
+          src={art("mercenaries/high-score.png")}
+          alt=""
+          draggable={false}
+        />
+        <Glyphs text={String(run.score)} style={digits} />
+        <Stars view={view} earned={run.stars} />
+      </div>
+      <div className="re4-merc__run">
+        <p className="re4-merc__stage">{stage}</p>
+        {!isSmall && <p className="re4-merc__names">{character}</p>}
+      </div>
+    </div>
+  );
+}
+
 function EmptyRunCard({
   view,
   stage,
@@ -153,6 +216,7 @@ function EmptyRunCard({
 export function Re4MercenariesWidget(props: Readonly<WidgetProps>) {
   const picked = readRe4Stage(props.settings);
   const hasNames = readRe4Names(props.settings);
+  const isOnStage = readRe4Background(props.settings) === "stage";
   return (
     <Re4Widget
       {...props}
@@ -161,10 +225,11 @@ export function Re4MercenariesWidget(props: Readonly<WidgetProps>) {
         const { best, stages } = readMercenaries(view.data);
         const shown = picked ?? best;
         const run = stages.find(({ stage }) => stage === shown);
-        return run ? (
-          <RunCard view={view} run={run} hasNames={hasNames} />
+        if (!run) return <EmptyRunCard view={view} stage={picked} />;
+        return isOnStage ? (
+          <StageRunCard view={view} run={run} />
         ) : (
-          <EmptyRunCard view={view} stage={picked} />
+          <RunCard view={view} run={run} hasNames={hasNames} />
         );
       }}
     />
