@@ -320,8 +320,9 @@ impl Uploader {
         };
         let mut device = None;
         let mut context = None;
-        // The default adapter, the one FFmpeg's D3D11VA device and the
-        // renderer pick first too (shared textures stay on one GPU).
+        // The default adapter, the one FFmpeg's D3D11VA device and a renderer
+        // on the GPU pick first too (shared textures stay on one GPU). A
+        // software renderer doesn't: `video::use_cpu_frames`.
         unsafe {
             D3D11CreateDevice(
                 None,

@@ -417,15 +417,6 @@ jobs:
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
             done
 
-  schemas:
-    name: Attach the save stats schemas
-    needs: [check, publish]
-    permissions:
-      contents: write
-    uses: ./.github/workflows/save-stats-schemas.yml
-    with:
-      tag: v${{ needs.check.outputs.version }}
-
   # Stable releases also move the AUR package hydra-launcher-bin (aur.yml),
   # in the release environment too.
   aur:

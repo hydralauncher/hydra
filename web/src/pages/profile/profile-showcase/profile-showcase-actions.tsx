@@ -109,6 +109,7 @@ export function ProfileShowcaseActions({
       {canCustomize && (
         <Button
           data-track="profile_customize_widgets"
+          data-widgets-toggle=""
           theme="outline"
           onClick={onToggleEditing}
           disabled={isSaving}

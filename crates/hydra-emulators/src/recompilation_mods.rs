@@ -1883,38 +1883,65 @@ fn install_one(
     });
     let _ = fs::remove_dir_all(&work);
     let keys = result?;
-    let previous = store.insert(
-        item.key.clone(),
-        Installed {
-            version: item.version.clone(),
-            name: item.name.clone(),
-            keys: keys.clone(),
-        },
-    );
+    let old = store
+        .get(&item.key)
+        .map(|old| old.keys.clone())
+        .unwrap_or_default();
+    store.insert(item.key.clone(), unfinished_record(&item.name, &old, &keys));
     save_installed(slug, install, &store)?;
-    if let Some(old) = &previous {
-        for key in old.keys.iter().filter(|k| !keys.contains(k)) {
-            remove_path(&dir.join(key))?;
-            remove_path(&dir.join(format!("{key}{DISABLED}")))?;
-        }
-    }
     for key in &keys {
         remove_path(&dir.join(format!("{key}{DISABLED}")))?;
     }
     enable_new(spec, install, dir, &keys)?;
-    let keep_disabled: BTreeMap<String, bool> = keys
-        .iter()
-        .filter(|_| !disabled.is_empty())
-        .map(|k| (k.clone(), false))
-        .collect();
-    if !keep_disabled.is_empty() {
+    let off = keys_to_disable(&old, &keys, &disabled);
+    if !off.is_empty() {
         let changes = Changes {
-            enabled: keep_disabled,
+            enabled: off.into_iter().map(|k| (k, false)).collect(),
             ..Default::default()
         };
         apply_locked(slug, install, &changes)?;
     }
-    Ok(())
+    for key in old.iter().filter(|k| !keys.contains(k)) {
+        remove_path(&dir.join(key))?;
+        remove_path(&dir.join(format!("{key}{DISABLED}")))?;
+    }
+    store.insert(
+        item.key.clone(),
+        Installed {
+            version: item.version.clone(),
+            name: item.name.clone(),
+            keys,
+        },
+    );
+    save_installed(slug, install, &store)
+}
+
+fn unfinished_record(name: &str, old: &[String], new: &[String]) -> Installed {
+    let mut keys = new.to_vec();
+    keys.extend(old.iter().filter(|k| !new.contains(k)).cloned());
+    Installed {
+        version: Some(String::new()),
+        name: name.to_string(),
+        keys,
+    }
+}
+
+fn keys_to_disable(old: &[String], new: &[String], disabled: &[String]) -> Vec<String> {
+    let renamed_off: Vec<&String> = disabled.iter().filter(|k| !new.contains(k)).collect();
+    let all_off = !old.is_empty() && old.iter().all(|k| disabled.contains(k));
+    let mut off: Vec<String> = new
+        .iter()
+        .filter(|k| {
+            if old.contains(k) {
+                disabled.contains(k)
+            } else {
+                all_off || !renamed_off.is_empty()
+            }
+        })
+        .cloned()
+        .collect();
+    off.extend(renamed_off.into_iter().cloned());
+    off
 }
 
 pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
@@ -1942,6 +1969,29 @@ mod tests {
             name: String::new(),
             keys: keys.iter().map(|k| k.to_string()).collect(),
         }
+    }
+
+    fn names(keys: &[&str]) -> Vec<String> {
+        keys.iter().map(|k| k.to_string()).collect()
+    }
+
+    #[test]
+    fn an_update_keeps_each_file_on_or_off() {
+        let off = |old: &[&str], new: &[&str], disabled: &[&str]| {
+            keys_to_disable(&names(old), &names(new), &names(disabled))
+        };
+        assert_eq!(off(&["a", "b"], &["a", "b"], &["a"]), names(&["a"]));
+        assert_eq!(off(&["m-1"], &["m-2"], &["m-1"]), names(&["m-2", "m-1"]));
+        assert_eq!(off(&["a", "b"], &["a", "c"], &["a"]), names(&["a"]));
+        assert_eq!(off(&["a"], &["a", "b"], &["a"]), names(&["a", "b"]));
+        assert!(off(&[], &["a"], &[]).is_empty());
+    }
+
+    #[test]
+    fn an_unfinished_update_tracks_old_and_new_files() {
+        let record = unfinished_record("Mod", &names(&["a", "b"]), &names(&["b", "c"]));
+        assert_eq!(record.keys, names(&["b", "c", "a"]));
+        assert_eq!(record.version.as_deref(), Some(""));
     }
 
     #[test]

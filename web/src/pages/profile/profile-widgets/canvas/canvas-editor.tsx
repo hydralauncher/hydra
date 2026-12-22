@@ -109,7 +109,15 @@ export function CanvasEditor({
               const other = widgets.find((w) => w.id === id);
               return other ? actions.nameOf(other.type) : id;
             })}
-            onBack={leaveWidget}
+            onBack={
+              narrow
+                ? closeTray
+                : () => {
+                    selection.setIds([]);
+                    selection.setPanel("library");
+                  }
+            }
+            onDone={leaveWidget}
             onClose={closeTray}
             onChange={(patch) => actions.updateSettings(single.id, patch)}
             onSay={actions.say}
