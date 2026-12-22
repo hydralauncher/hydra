@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -12,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::recompilation::{PortPath, Ref, base_directory, resolve_path};
+use crate::recompilation_settings::write_atomically;
 
 const STORE_FILE: &str = ".hydra-recompilation-mods.json";
 const DISABLED: &str = ".disabled";
@@ -248,12 +250,44 @@ fn read_json(path: &Path) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+fn read_existing(path: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{UNREADABLE_STATE}: {e}")),
     }
+}
+
+fn load_json(path: &Path) -> Result<Value, String> {
+    let text = read_existing(path)?.unwrap_or_default();
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_str::<Value>(text)
+        .ok()
+        .filter(Value::is_object)
+        .ok_or_else(|| UNREADABLE_STATE.to_string())
+}
+
+fn write_json(path: &Path, value: &Value) -> Result<(), String> {
+    let bom = read_existing(path)?.is_some_and(|t| t.starts_with('\u{feff}'));
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    let text = if bom { format!("\u{feff}{text}") } else { text };
+    write_atomically(path, text.as_bytes()).map_err(|e| e.to_string())
+}
+
+fn check_state(spec: &Spec, install: &Path) -> Result<(), String> {
+    let Some(path) = spec.state.as_ref().and_then(|s| resolve(s, install)) else {
+        return Ok(());
+    };
+    match spec.kind {
+        Kind::N64 | Kind::OrderJson | Kind::ActiveList | Kind::OptionFlags => {
+            load_json(&path).map(|_| ())
+        }
+        Kind::Flags => read_existing(&path).map(|_| ()),
+        _ => Ok(()),
+    }
 }
 
 fn strings(value: Option<&Value>) -> Vec<String> {
@@ -298,7 +332,7 @@ fn write_flags(
     set: &BTreeMap<String, bool>,
     removed: &BTreeSet<String>,
 ) -> Result<(), String> {
-    let text = fs::read_to_string(path).unwrap_or_default();
+    let text = read_existing(path)?.unwrap_or_default();
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     let mut current: Option<String> = None;
     let mut section_end: Option<usize> = if section.is_none() {
@@ -360,12 +394,9 @@ fn write_flags(
             }
         }
     }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let mut out = keep.join("\n");
     out.push('\n');
-    fs::write(path, out).map_err(|e| e.to_string())
+    write_atomically(path, out.as_bytes()).map_err(|e| e.to_string())
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, Deserialize)]
@@ -374,6 +405,9 @@ pub struct Installed {
     pub name: String,
     pub keys: Vec<String>,
 }
+
+const UNREADABLE_STATE: &str = "the port's settings file can't be read";
+const UNREADABLE_RECORD: &str = "the installed mods record can't be read";
 
 static MODS_LOCK: Mutex<()> = Mutex::new(());
 
@@ -408,17 +442,25 @@ pub fn installed(slug: &str, install: &Path) -> BTreeMap<String, Installed> {
         .unwrap_or_default()
 }
 
+fn load_installed(slug: &str, install: &Path) -> Result<BTreeMap<String, Installed>, String> {
+    let path = store_path(slug, install);
+    migrate_store(&path, &install.join(STORE_FILE));
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => return Err(format!("{UNREADABLE_RECORD}: {e}")),
+    };
+    serde_json::from_str(&text).map_err(|e| format!("{UNREADABLE_RECORD}: {e}"))
+}
+
 fn save_installed(
     slug: &str,
     install: &Path,
     store: &BTreeMap<String, Installed>,
 ) -> Result<(), String> {
     let path = store_path(slug, install);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    write_atomically(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 pub fn list(slug: &str, install: &Path) -> Option<Local> {
@@ -560,6 +602,8 @@ pub fn apply(slug: &str, install: &Path, changes: &Changes) -> Result<(), String
 
 fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), String> {
     let spec = spec(slug).ok_or("no mods")?;
+    check_state(spec, install)?;
+    load_installed(slug, install)?;
     let local = list(slug, install).ok_or("no mods")?;
     let state_path = spec.state.as_ref().and_then(|s| resolve(s, install));
     let removed: BTreeSet<String> = changes.removed.iter().cloned().collect();
@@ -604,7 +648,7 @@ fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), Str
             }
         }
         (Kind::N64, Some(path)) => {
-            let mut state = read_json(path);
+            let mut state = load_json(path)?;
             let removed_ids: BTreeSet<String> = local
                 .mods
                 .iter()
@@ -632,10 +676,7 @@ fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), Str
             write_json(path, &state)?;
         }
         (Kind::OrderJson, Some(path)) => {
-            let mut state = read_json(path);
-            if !state.is_object() {
-                state = json!({});
-            }
+            let mut state = load_json(path)?;
             let object = state.as_object_mut().ok_or("bad mods.json")?;
             object.insert(
                 "order".into(),
@@ -660,10 +701,7 @@ fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), Str
             write_flags(path, spec.section.as_deref(), &set, &removed)?;
         }
         (Kind::ActiveList, Some(path)) => {
-            let mut state = read_json(path);
-            if !state.is_object() {
-                state = json!({});
-            }
+            let mut state = load_json(path)?;
             let object = state.as_object_mut().ok_or("bad settings.json")?;
             object.insert("ModsConfigured".into(), json!(true));
             object.insert(
@@ -678,10 +716,7 @@ fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), Str
             write_json(path, &state)?;
         }
         (Kind::OptionFlags, Some(path)) => {
-            let mut state = read_json(path);
-            if !state.is_object() {
-                state = json!({});
-            }
+            let mut state = load_json(path)?;
             let object = state.as_object_mut().ok_or("bad settings.json")?;
             let options = object
                 .entry("options")
@@ -696,7 +731,7 @@ fn apply_locked(slug: &str, install: &Path, changes: &Changes) -> Result<(), Str
         _ => {}
     }
     if !removed.is_empty() {
-        let mut store = installed(slug, install);
+        let mut store = load_installed(slug, install)?;
         for entry in store.values_mut() {
             entry.keys.retain(|k| !removed.contains(k));
         }
@@ -1481,10 +1516,7 @@ fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Resul
         .collect();
     match spec.kind {
         Kind::N64 => {
-            let mut value = read_json(&state);
-            if !value.is_object() {
-                value = json!({});
-            }
+            let mut value = load_json(&state)?;
             let mut order = strings(value.get("mod_order"));
             let mut enabled = strings(value.get("enabled_mods"));
             for id in &ids {
@@ -1501,10 +1533,7 @@ fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Resul
             write_json(&state, &value)
         }
         Kind::OrderJson => {
-            let mut value = read_json(&state);
-            if !value.is_object() {
-                value = json!({});
-            }
+            let mut value = load_json(&state)?;
             let mut order = strings(value.get("order"));
             let disabled: Vec<String> = strings(value.get("disabled"))
                 .into_iter()
@@ -1525,10 +1554,7 @@ fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Resul
             write_flags(&state, spec.section.as_deref(), &set, &BTreeSet::new())
         }
         Kind::ActiveList => {
-            let mut value = read_json(&state);
-            if !value.is_object() {
-                value = json!({});
-            }
+            let mut value = load_json(&state)?;
             let configured = value
                 .get("ModsConfigured")
                 .and_then(Value::as_bool)
@@ -1549,10 +1575,7 @@ fn enable_new(spec: &Spec, install: &Path, dir: &Path, keys: &[String]) -> Resul
             write_json(&state, &value)
         }
         Kind::OptionFlags => {
-            let mut value = read_json(&state);
-            if !value.is_object() {
-                value = json!({});
-            }
+            let mut value = load_json(&state)?;
             let object = value.as_object_mut().ok_or("bad settings.json")?;
             let options: &mut Map<String, Value> = object
                 .entry("options")
@@ -1812,12 +1835,26 @@ pub fn install(
             Ok(_) => Err(format!("missing dependency {dependency}")),
         }
     };
+    check_state(spec, install)?;
+    load_installed(&port.slug, install)?;
+    let keep_off = {
+        let store = installed(&port.slug, install);
+        let off = disabled_keys(&port.slug, install, &item.key);
+        store
+            .get(&item.key)
+            .is_some_and(|old| !old.keys.is_empty() && old.keys.iter().all(|k| off.contains(k)))
+    };
+    let missing = RefCell::new(BTreeSet::new());
     let needs = |dep: &CatalogMod, dependency: &str| {
         let store = installed(&port.slug, install);
         let present = store
             .get(&dep.key)
             .is_some_and(|entry| files_present(entry, &dir));
-        !(present && dependency_met(dep, range_minimum(dependency), &store))
+        if !(present && dependency_met(dep, range_minimum(dependency), &store)) {
+            missing.borrow_mut().insert(dep.key.clone());
+            return true;
+        }
+        !keep_off && !disabled_keys(&port.slug, install, &dep.key).is_empty()
     };
     let expand = |mut dep: CatalogMod| {
         if dep.source == "thunderstore" && dep.dependencies.is_empty() {
@@ -1829,11 +1866,65 @@ pub fn install(
     let mut pending = Vec::new();
     resolve_dependencies(item, &lookup, &needs, &expand, &mut visiting, &mut pending)?;
     for dep in &pending {
-        let dep = with_download(api, port, dep)?;
-        install_one(client, &port.slug, spec, install, &dir, &dep, &|_, _| {})?;
+        if missing.borrow().contains(&dep.key) {
+            let dep = with_download(api, port, dep)?;
+            install_one(client, &port.slug, spec, install, &dir, &dep, &|_, _| {})?;
+        }
+        if !keep_off {
+            enable_mod(&port.slug, install, &dep.key)?;
+        }
     }
     let item = with_download(api, port, item)?;
     install_one(client, &port.slug, spec, install, &dir, &item, progress)
+}
+
+fn disabled_keys(slug: &str, install: &Path, key: &str) -> Vec<String> {
+    let store = installed(slug, install);
+    store
+        .get(key)
+        .zip(list(slug, install))
+        .map(|(entry, local)| {
+            local
+                .mods
+                .into_iter()
+                .filter(|m| !m.enabled && entry.keys.contains(&m.key))
+                .map(|m| m.key)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn enable_mod(slug: &str, install: &Path, key: &str) -> Result<(), String> {
+    let _guard = lock_mods();
+    let off = disabled_keys(slug, install, key);
+    if off.is_empty() {
+        return Ok(());
+    }
+    let changes = Changes {
+        enabled: off.into_iter().map(|k| (k, true)).collect(),
+        ..Default::default()
+    };
+    apply_locked(slug, install, &changes)
+}
+
+pub fn failure_reason(error: &str) -> Option<&'static str> {
+    let reasons = [
+        ("was not installed by Hydra", "reason_not_ours"),
+        ("belongs to another installed mod", "reason_other_mod"),
+        ("checksum mismatch", "reason_damaged"),
+        ("size mismatch", "reason_damaged"),
+        ("is too large", "reason_too_large"),
+        ("more than one", "reason_variants"),
+        ("no mod files", "reason_no_files"),
+        ("missing dependency", "reason_dependency"),
+        ("unknown dependency", "reason_dependency"),
+        (UNREADABLE_STATE, "reason_settings"),
+        (UNREADABLE_RECORD, "reason_record"),
+    ];
+    reasons
+        .into_iter()
+        .find(|(text, _)| error.contains(text))
+        .map(|(_, key)| key)
 }
 
 fn install_one(
@@ -1857,19 +1948,15 @@ fn install_one(
         .and_then(|_| check_sha256(&file, item.sha256.as_deref()))
         .and_then(|_| check_size(&file, item));
     let _guard = lock_mods();
-    let mut store = installed(slug, install);
-    let disabled: Vec<String> = store
-        .get(&item.key)
-        .zip(list(slug, install))
-        .map(|(old, local)| {
-            local
-                .mods
-                .into_iter()
-                .filter(|m| !m.enabled && old.keys.contains(&m.key))
-                .map(|m| m.key)
-                .collect()
-        })
-        .unwrap_or_default();
+    let ready = check_state(spec, install).and_then(|_| load_installed(slug, install));
+    let mut store = match ready {
+        Ok(store) => store,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&work);
+            return Err(e);
+        }
+    };
+    let disabled = disabled_keys(slug, install, &item.key);
     let result = downloaded.and_then(|_| {
         place(
             spec,
@@ -1946,7 +2033,7 @@ fn keys_to_disable(old: &[String], new: &[String], disabled: &[String]) -> Vec<S
 
 pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
     let _guard = lock_mods();
-    let Some(entry) = installed(slug, install).get(key).cloned() else {
+    let Some(entry) = load_installed(slug, install)?.get(key).cloned() else {
         return Ok(());
     };
     let changes = Changes {
@@ -1954,7 +2041,7 @@ pub fn uninstall(slug: &str, install: &Path, key: &str) -> Result<(), String> {
         ..Default::default()
     };
     apply_locked(slug, install, &changes)?;
-    let mut store = installed(slug, install);
+    let mut store = load_installed(slug, install)?;
     store.remove(key);
     save_installed(slug, install, &store)
 }
@@ -1985,6 +2072,84 @@ mod tests {
         assert_eq!(off(&["a", "b"], &["a", "c"], &["a"]), names(&["a"]));
         assert_eq!(off(&["a"], &["a", "b"], &["a"]), names(&["a", "b"]));
         assert!(off(&[], &["a"], &[]).is_empty());
+    }
+
+    #[test]
+    fn a_broken_settings_file_is_refused_and_left_alone() {
+        let dir = std::env::temp_dir().join(format!("hydra-mods-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        assert_eq!(load_json(&path).unwrap(), json!({}));
+        fs::write(&path, " \n").unwrap();
+        assert_eq!(load_json(&path).unwrap(), json!({}));
+        for broken in [&b"{\"volume\": 5,}"[..], b"[1]", b"{\"a\": \"\xff\"}"] {
+            fs::write(&path, broken).unwrap();
+            assert!(load_json(&path).is_err());
+            assert_eq!(fs::read(&path).unwrap(), broken);
+        }
+        fs::write(&path, "\u{feff}{\"volume\": 5}").unwrap();
+        let value = load_json(&path).unwrap();
+        assert_eq!(value["volume"], 5);
+        write_json(&path, &value).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().starts_with('\u{feff}'));
+        let flags = dir.join("mods.txt");
+        fs::write(&flags, b"a=1\n\xff").unwrap();
+        let set = BTreeMap::from([("b".to_string(), true)]);
+        assert!(write_flags(&flags, None, &set, &BTreeSet::new()).is_err());
+        assert_eq!(fs::read(&flags).unwrap(), b"a=1\n\xff");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_broken_port_keeps_its_settings_and_its_record() {
+        let install = std::env::temp_dir().join(format!("hydra-mods-{}", uuid::Uuid::new_v4()));
+        let slug = "symphonyrecomp";
+        let settings = install.join("settings.json");
+        let record = store_path(slug, &install);
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        fs::write(&settings, "{\"volume\": 5,}").unwrap();
+        assert!(apply(slug, &install, &Changes::default()).is_err());
+        assert_eq!(fs::read_to_string(&settings).unwrap(), "{\"volume\": 5,}");
+        fs::write(&settings, "{\"volume\": 5}").unwrap();
+        apply(slug, &install, &Changes::default()).unwrap();
+        fs::write(&record, "{broken").unwrap();
+        assert!(uninstall(slug, &install, "a").is_err());
+        assert!(apply(slug, &install, &Changes::default()).is_err());
+        assert_eq!(fs::read_to_string(&record).unwrap(), "{broken");
+        fs::remove_dir_all(&install).unwrap();
+    }
+
+    #[test]
+    fn a_disabled_mod_is_turned_on_again() {
+        let install = std::env::temp_dir().join(format!("hydra-mods-{}", uuid::Uuid::new_v4()));
+        let slug = "symphonyrecomp";
+        let folder = mods_dir(slug, &install).unwrap().join("dep");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("mod.json"), "{\"id\": \"dep\"}").unwrap();
+        let store = BTreeMap::from([("thunderstore:a-dep".to_string(), entry(&["dep"]))]);
+        save_installed(slug, &install, &store).unwrap();
+        let changes = Changes {
+            enabled: BTreeMap::from([("dep".to_string(), false)]),
+            ..Default::default()
+        };
+        apply(slug, &install, &changes).unwrap();
+        assert_eq!(
+            disabled_keys(slug, &install, "thunderstore:a-dep"),
+            names(&["dep"])
+        );
+        enable_mod(slug, &install, "thunderstore:a-dep").unwrap();
+        assert!(disabled_keys(slug, &install, "thunderstore:a-dep").is_empty());
+        fs::remove_dir_all(&install).unwrap();
+    }
+
+    #[test]
+    fn install_errors_have_a_reason() {
+        assert_eq!(
+            failure_reason("x already exists and was not installed by Hydra"),
+            Some("reason_not_ours")
+        );
+        assert_eq!(failure_reason("checksum mismatch"), Some("reason_damaged"));
+        assert_eq!(failure_reason("timed out"), None);
     }
 
     #[test]

@@ -32,6 +32,8 @@ const PAGE: usize = 30;
 const UNKNOWN: u32 = u32::MAX;
 const RETRY_GAP: f32 = 16.;
 const SEARCH_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
+const GALLERY_SLIDE_MS: f32 = 450.0;
+const GALLERY_HOVER_MS: f32 = 300.0;
 const MODAL_MIN_WIDTH: f32 = 640.0;
 const MODAL_MAX_WIDTH: f32 = 980.0;
 const MIN_DESCRIPTION_LINES: f32 = 2.0;
@@ -741,8 +743,12 @@ impl RecompilationPage {
             anim: ModalAnim::opening(),
             key,
             index: 0,
-            track: Tween::new(0.0, 450.0, |t| theme::cubic_bezier(0.25, 1.0, 0.5, 1.0, t)),
-            hover: Tween::new(0.0, 300.0, |t| theme::cubic_bezier(0.4, 0.0, 0.2, 1.0, t)),
+            track: Tween::new(0.0, GALLERY_SLIDE_MS, |t| {
+                theme::cubic_bezier(0.25, 1.0, 0.5, 1.0, t)
+            }),
+            hover: Tween::new(0.0, GALLERY_HOVER_MS, |t| {
+                theme::cubic_bezier(0.4, 0.0, 0.2, 1.0, t)
+            }),
             lightbox: false,
         });
         cx.notify();
@@ -811,7 +817,12 @@ impl RecompilationPage {
                     ),
                     Err(e) => {
                         log::warn!("recompilation mod install: {e}");
-                        toast::error(mtw("install_failed", &[("name", name.as_str().into())]), cx)
+                        let failed = mtw("install_failed", &[("name", name.as_str().into())]);
+                        let message = match mods::failure_reason(e) {
+                            Some(reason) => format!("{failed}. {}", mt(reason)).into(),
+                            None => failed,
+                        };
+                        toast::error(message, cx)
                     }
                 }
                 let _ = weak.update(cx, |page, cx| {
