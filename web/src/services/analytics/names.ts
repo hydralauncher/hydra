@@ -9,8 +9,6 @@ export const OTHER = "other";
 
 const SETTINGS_SCREENS = [
   "settings.general",
-  "settings.downloads",
-  "settings.download_sources",
   "settings.notifications",
   "settings.content_gameplay",
   "settings.screenshots",
@@ -84,10 +82,6 @@ export const BUTTON_NAMES = [
   "library_new_collection",
 
   // Game page
-  "download_options",
-  "download_option",
-  "download_link_open",
-  "download_link_copy",
   "game_copy_link",
   "game_favorite",
   "game_pin",
@@ -149,10 +143,6 @@ export const BUTTON_NAMES = [
 
   // Settings
   "settings_category",
-  "source_add",
-  "source_remove",
-  "source_remove_all",
-  "sources_sync",
   "theme_create",
   "theme_store",
   "theme_set",

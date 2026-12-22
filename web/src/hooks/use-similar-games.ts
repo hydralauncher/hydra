@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { orderBy } from "lodash-es";
 
 import { logger } from "@renderer/logger";
-import { levelDBService } from "@renderer/services/leveldb.service";
-import type { DownloadSource } from "@types";
 import {
   fetchSimilarGames,
   type SimilarGame,
@@ -38,26 +35,10 @@ export const useSimilarGames = (query: SimilarGamesQuery) => {
     const get: SimilarGamesGet = (path, options) =>
       bridge.hydraApi.get<unknown>(path, options);
 
-    const loadSimilarGames = async () => {
-      const sources = (await levelDBService.values(
-        "downloadSources"
-      )) as DownloadSource[];
-
-      if (requestId !== requestIdRef.current) return;
-
-      const downloadSourceIds = orderBy(sources, "createdAt", "desc").map(
-        (source) => source.id
-      );
-      const results = await fetchSimilarGames(
-        stableQuery,
-        get,
-        downloadSourceIds
-      );
-
-      if (requestId === requestIdRef.current) setGames(results);
-    };
-
-    void loadSimilarGames()
+    void fetchSimilarGames(stableQuery, get)
+      .then((results) => {
+        if (requestId === requestIdRef.current) setGames(results);
+      })
       .catch((error) => {
         if (requestId !== requestIdRef.current) return;
         logger.error("Failed to fetch similar games", error);

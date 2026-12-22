@@ -28,6 +28,9 @@ fn packaged() -> bool {
     if std::env::var_os("HYDRA_TEST_AUTO_LAUNCH").is_some() {
         return true;
     }
+    if super::pr_builds::running().is_some() {
+        return false;
+    }
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };

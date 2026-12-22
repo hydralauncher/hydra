@@ -1,0 +1,77 @@
+name: Greptile score
+
+# Greptile's own check passes at any score. This posts the "Greptile 5/5"
+# status, which main requires, on the commit that Greptile's comment says it
+# reviewed. A new push has no status until Greptile reviews it: comment
+# "@greptile review" to ask for that. Run this by hand with a pull request's
+# number to post its status again.
+
+on:
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: greptile-score-${{ github.event.issue.number || inputs.pr }}
+
+jobs:
+  report:
+    name: Report Greptile score
+    if: github.event_name == 'workflow_dispatch' || (github.event.issue.pull_request && github.event.comment.user.login == 'greptile-apps[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Post the status
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED_SCORE: 5
+          COMMENTS_PER_PAGE: 100
+          PR: ${{ github.event.issue.number || inputs.pr }}
+        run: |
+          # Anyone with write access can edit Greptile's comment, so one that
+          # somebody else edited last doesn't count.
+          body=$(gh api graphql --paginate -F number="$PR" -F perPage="$COMMENTS_PER_PAGE" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $name: String!, $number: Int!, $perPage: Int!, $endCursor: String) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $number) {
+                  comments(first: $perPage, after: $endCursor) {
+                    pageInfo { hasNextPage endCursor }
+                    nodes { body author { login __typename } editor { login __typename } }
+                  }
+                }
+              }
+            }' --jq '
+            def greptile: .login == "greptile-apps" and .__typename == "Bot";
+            [.data.repository.pullRequest.comments.nodes[]
+              | select(.author != null and (.author | greptile))
+              | select(.editor == null or (.editor | greptile))
+              | select(.body | contains("<!-- greptile_confidence_score:"))]
+            | .[].body | @base64' | tail -n 1 | base64 -d)
+
+          score=$(grep -oP '<!-- greptile_confidence_score:\K[0-5](?= -->)' <<< "$body" | tail -n 1 || true)
+          sha=$(grep -oP "Last reviewed commit: .*\(https://github\.com/$GITHUB_REPOSITORY/commit/\K[0-9a-f]{40}(?=\))" <<< "$body" | tail -n 1 || true)
+          if [ -z "$score" ] || [ -z "$sha" ]; then
+            echo "No Greptile score on pull request $PR yet"
+            exit 0
+          fi
+
+          state=failure
+          if [ "$score" -ge "$REQUIRED_SCORE" ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent \
+            -f state="$state" \
+            -f context="Greptile 5/5" \
+            -f description="Greptile gave this commit $score/5" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR"
+          echo "Posted $state ($score/5) on $sha"

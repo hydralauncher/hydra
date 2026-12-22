@@ -1,37 +1,29 @@
-//! The save stats parsers: a library built from a private repository and
-//! downloaded through hydra-api (`GET /save-stats/parsers`), so parsers
-//! change without a Hydra release.
+//! The save stats parsers: a library built in a private repository and shipped
+//! beside the executable (`tools/save-stats.json` pins its version, the
+//! packaging scripts fetch it).
 //!
-//! The answer holds a manifest, its Ed25519 signature and a short-lived link
-//! per file. Nothing is loaded unless the signature matches
-//! `HYDRA_SAVE_STATS_PUBLIC_KEY` (fixed at build time) and the file's sha512
-//! matches the manifest; a build without the key loads nothing. The copy kept
-//! in Hydra's data folder is checked the same way each time it is loaded.
+//! Debug builds look in `binaries/save-stats/` first, where
+//! `tools/save-stats.py` puts a published or a local build, or at the path in
+//! `HYDRA_SAVE_STATS_LIBRARY`. They load a copy and load it again when the file
+//! changes, so it can be replaced while Hydra runs.
 //!
 //! The C interface is `src/ffi.rs` of that repository: JSON in, JSON out.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::SystemTime;
 
 use hydra_cloud_save::save_files::LocalSaveFile;
-use hydra_core::api::{ApiError, HydraApi, Options};
-use hydra_update::verify;
 use libloading::Library;
 use serde_json::{Value, json};
 
 /// The interface this build speaks (`ABI` in the library's `ffi.rs`).
 const ABI: u64 = 1;
-const MANIFEST_SCHEMA: u64 = 1;
-const PATH: &str = "/save-stats/parsers";
-const FOLDER: &str = "save-stats";
-const RELEASE_FILE: &str = "release.json";
-const NOT_FOUND: u16 = 404;
-const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
-const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(10 * 60);
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-/// The library is about 13 MB; the manifest's size is refused past this.
-const MAX_FILE_BYTES: u64 = 128 << 20;
+const FILE_NAME: &str = if cfg!(windows) {
+    "hydra_save_stats.dll"
+} else {
+    "libhydra_save_stats.so"
+};
 
 type Abi = unsafe extern "C" fn() -> u32;
 type Games = unsafe extern "C" fn(*mut usize) -> *mut u8;
@@ -43,234 +35,118 @@ struct Game {
     steam_app_ids: Vec<String>,
 }
 
-/// A loaded library. Never unloaded: a newer release is loaded next to it.
+/// A loaded library. Never unloaded: a debug build loads a changed one next to
+/// it.
 pub struct Parsers {
-    pub version: String,
+    /// Tells one file from another in a debug build, where it can change.
+    pub build: String,
     games: Vec<Game>,
     parse: Parse,
     free: Free,
 }
 
-struct State {
-    parsers: Option<&'static Parsers>,
-    next_check: Option<Instant>,
+/// Where `tools/save-stats.py` puts the library, and debug builds their copies
+/// of it: in the repository, so only the developer writes there.
+#[cfg(debug_assertions)]
+const DEV_FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../binaries/save-stats");
+
+struct Loaded {
+    file: PathBuf,
+    modified: Option<SystemTime>,
+    parsers: &'static Parsers,
 }
 
-static STATE: Mutex<State> = Mutex::new(State {
-    parsers: None,
-    next_check: None,
-});
+static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
 
-/// The parsers, downloaded or updated first when it is time to check. Blocks
-/// on the network: for the save stats worker only. `None` when there are
-/// none to use.
-pub fn current(api: &HydraApi) -> Option<&'static Parsers> {
-    let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
-    if state.next_check.is_some_and(|at| Instant::now() < at) {
-        return state.parsers;
-    }
-    let wait = match refresh(api, &mut state) {
-        Ok(()) => CHECK_EVERY,
-        Err(error) => {
-            log::warn!("Save stats parsers: {error}");
-            RETRY_AFTER_FAILURE
-        }
-    };
-    state.next_check = Some(Instant::now() + wait);
-    state.parsers
-}
-
-fn refresh(api: &HydraApi, state: &mut State) -> Result<(), String> {
-    #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("HYDRA_SAVE_STATS_LIBRARY") {
-        if state.parsers.is_none() {
-            state.parsers = Some(load(Path::new(&path), "local")?);
-        }
-        return Ok(());
-    }
-    let Some(key) = verify::public_key(env!("HYDRA_BUILD_HYDRA_SAVE_STATS_PUBLIC_KEY"))? else {
-        log::debug!("Save stats parsers: this build has no public key for them");
-        return Ok(());
-    };
-    let dir = hydra_db::paths::native_user_data()
-        .ok_or("no data folder")?
-        .join(FOLDER);
-
-    let release = match api.get(PATH, &[], Options::default()) {
-        Ok(release) => release,
-        Err(ApiError::Status {
-            status: NOT_FOUND, ..
-        }) => return Ok(()),
-        Err(error) => {
-            if state.parsers.is_none() {
-                state.parsers = kept(&dir, &key);
-            }
-            return Err(format!("could not check for a release: {error}"));
-        }
-    };
-    let manifest = Manifest::verified(&release, &key)?;
-    if state
-        .parsers
-        .is_some_and(|parsers| parsers.version == manifest.version)
+/// The parsers, loaded once. `None` when that fails: the next call tries again.
+pub fn current() -> Option<&'static Parsers> {
+    let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(loaded) = &*loaded
+        && !cfg!(debug_assertions)
     {
-        return Ok(());
+        return Some(loaded.parsers);
     }
-    let file = dir.join(manifest.local_name());
-    if !manifest.matches(&file) {
-        let url = release["files"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|link| link["name"] == manifest.file_name.as_str())
-            .and_then(|link| link["url"].as_str())
-            .ok_or("the release has no link to its file")?;
-        download(url, &manifest, &dir, &file)?;
-    }
-    let parsers = load(&file, &manifest.version)?;
-    let kept = json!({ "manifest": release["manifest"], "signature": release["signature"] });
-    if let Err(error) = std::fs::write(dir.join(RELEASE_FILE), kept.to_string()) {
-        log::warn!("Could not keep the save stats parsers' manifest: {error}");
-    }
-    remove_others(&dir, &file);
-    log::info!(
-        "Save stats parsers {} loaded ({} games)",
-        parsers.version,
-        parsers.games.len()
-    );
-    state.parsers = Some(parsers);
-    Ok(())
-}
-
-/// The release of the last run, for when the API can't be reached.
-fn kept(dir: &Path, key: &[u8]) -> Option<&'static Parsers> {
-    let release = serde_json::from_slice(&std::fs::read(dir.join(RELEASE_FILE)).ok()?).ok()?;
-    let manifest = Manifest::verified(&release, key).ok()?;
-    let file = dir.join(manifest.local_name());
-    if !manifest.matches(&file) {
+    let Some(file) = find() else {
+        log::warn!("Save stats: {FILE_NAME} is missing");
         return None;
+    };
+    let modified = std::fs::metadata(&file)
+        .and_then(|data| data.modified())
+        .ok();
+    if let Some(loaded) = &*loaded
+        && loaded.file == file
+        && loaded.modified == modified
+    {
+        return Some(loaded.parsers);
     }
-    load(&file, &manifest.version)
+    let parsers = load_file(&file, modified)
+        .inspect(|parsers| {
+            log::info!("Save stats parsers loaded ({} games)", parsers.games.len());
+        })
         .inspect_err(|error| log::warn!("Save stats parsers: {error}"))
-        .ok()
+        .ok()?;
+    *loaded = Some(Loaded {
+        file,
+        modified,
+        parsers,
+    });
+    Some(parsers)
 }
 
-/// What a signed manifest says about this platform's file.
-struct Manifest {
-    version: String,
-    file_name: String,
-    size: u64,
-    sha512: String,
-}
-
-impl Manifest {
-    fn verified(release: &Value, key: &[u8]) -> Result<Self, String> {
-        let text = |key: &str| {
-            release[key]
-                .as_str()
-                .ok_or_else(|| format!("the release has no {key}"))
-        };
-        let manifest = text("manifest")?;
-        verify::check_signature(manifest.as_bytes(), text("signature")?, key)?;
-        let manifest: Value = serde_json::from_str(manifest).map_err(|error| error.to_string())?;
-        if manifest["schema"].as_u64() != Some(MANIFEST_SCHEMA)
-            || manifest["abi"].as_u64() != Some(ABI)
-        {
-            return Err("the release is for another version of Hydra".into());
+fn find() -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    {
+        if let Some(path) = std::env::var_os("HYDRA_SAVE_STATS_LIBRARY") {
+            return Some(PathBuf::from(path)).filter(|file| file.is_file());
         }
-        let arch = if cfg!(target_arch = "x86_64") {
-            "x64"
-        } else {
-            "arm64"
-        };
-        let file = manifest["files"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|file| file["os"] == std::env::consts::OS && file["arch"] == arch)
-            .ok_or("the release has no file for this platform")?;
-        let parsed = Manifest {
-            version: manifest["version"].as_str().unwrap_or_default().into(),
-            file_name: file["name"].as_str().unwrap_or_default().into(),
-            size: file["size"].as_u64().unwrap_or_default(),
-            sha512: file["sha512"].as_str().unwrap_or_default().into(),
-        };
-        // both become a file name
-        let plain = |text: &str| {
-            !text.is_empty()
-                && text
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
-        };
-        if !plain(&parsed.version) || !plain(&parsed.file_name) || parsed.size > MAX_FILE_BYTES {
-            return Err("the release's manifest is not valid".into());
+        let fetched = Path::new(DEV_FOLDER).join(FILE_NAME);
+        if fetched.is_file() {
+            return Some(fetched);
         }
-        Ok(parsed)
     }
-
-    fn local_name(&self) -> String {
-        format!("{}-{}", self.version, self.file_name)
-    }
-
-    fn matches(&self, file: &Path) -> bool {
-        verify::sha512_file(file).is_ok_and(|sha512| verify::same_sha512(&sha512, &self.sha512))
-    }
+    let beside = std::env::current_exe().ok()?.parent()?.join(FILE_NAME);
+    beside.is_file().then_some(beside)
 }
 
-fn download(url: &str, manifest: &Manifest, dir: &Path, file: &Path) -> Result<(), String> {
-    use std::io::Read as _;
-
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    // `without_url`: the link is signed, so it stays out of the logs.
-    let response = reqwest::blocking::Client::builder()
-        .timeout(DOWNLOAD_TIMEOUT)
-        .build()
-        .and_then(|client| client.get(url).send())
-        .and_then(reqwest::blocking::Response::error_for_status)
-        .map_err(|error| format!("download failed: {}", error.without_url()))?;
-    let mut bytes = Vec::new();
-    response
-        .take(manifest.size + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("download failed: {error}"))?;
-    let partial = dir.join(format!("{}.partial", manifest.local_name()));
-    std::fs::write(&partial, &bytes).map_err(|error| error.to_string())?;
-    if !manifest.matches(&partial) {
-        let _ = std::fs::remove_file(&partial);
-        return Err("the downloaded file does not match its manifest".into());
-    }
-    std::fs::rename(&partial, file).map_err(|error| error.to_string())
+#[cfg(not(debug_assertions))]
+fn load_file(file: &Path, _modified: Option<SystemTime>) -> Result<&'static Parsers, String> {
+    load(file, String::new())
 }
 
-/// Earlier releases. One still loaded can't be removed on Windows; a later
-/// run removes it.
-fn remove_others(dir: &Path, current: &Path) {
-    let others = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path != current && path.file_name() != Some(RELEASE_FILE.as_ref()));
-    for path in others {
-        let _ = std::fs::remove_file(path);
+/// Loads a copy: Windows locks a loaded file and never loads one path twice.
+#[cfg(debug_assertions)]
+fn load_file(file: &Path, modified: Option<SystemTime>) -> Result<&'static Parsers, String> {
+    let build = modified
+        .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map_or(0, |at| at.as_nanos())
+        .to_string();
+    let folder = Path::new(DEV_FOLDER).join("loaded");
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    // Copies of earlier runs; those still loaded stay.
+    for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+        let _ = std::fs::remove_file(entry.path());
     }
+    let copy = folder.join(format!("{}-{build}-{FILE_NAME}", std::process::id()));
+    std::fs::copy(file, &copy).map_err(|error| format!("could not copy the library: {error}"))?;
+    load(&copy, build)
 }
 
 fn open(path: &Path) -> Result<Library, libloading::Error> {
     #[cfg(windows)]
-    // SAFETY: the file is the one whose signed hash was just checked. The
+    // SAFETY: the file ships with Hydra (or a developer put it there). The
     // flags keep its imports to System32.
     unsafe {
         use libloading::os::windows::{LOAD_LIBRARY_SEARCH_SYSTEM32, Library as WindowsLibrary};
         WindowsLibrary::load_with_flags(path, LOAD_LIBRARY_SEARCH_SYSTEM32).map(Library::from)
     }
     #[cfg(not(windows))]
-    // SAFETY: the file is the one whose signed hash was just checked.
+    // SAFETY: the file ships with Hydra (or a developer put it there).
     unsafe {
         Library::new(path)
     }
 }
 
-fn load(path: &Path, version: &str) -> Result<&'static Parsers, String> {
+fn load(path: &Path, build: String) -> Result<&'static Parsers, String> {
     let library = open(path).map_err(|error| format!("could not load the library: {error}"))?;
     // SAFETY: the signatures are the library's `ffi.rs` ones for `ABI`, which
     // is checked before any other function is called.
@@ -313,7 +189,7 @@ fn load(path: &Path, version: &str) -> Result<&'static Parsers, String> {
         .collect();
     std::mem::forget(library);
     Ok(Box::leak(Box::new(Parsers {
-        version: version.to_string(),
+        build,
         games,
         parse,
         free,

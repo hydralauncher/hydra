@@ -93,8 +93,9 @@ export function WidgetCanvas({
   const { widgets, commitWidgets, save, isSaving, overview, seedWidgets } =
     layout;
   const seed = useMemo(
-    () => createOverviewSeed(overview, seedWidgets ?? []),
-    [overview, seedWidgets]
+    () =>
+      createOverviewSeed(overview, seedWidgets ?? [], owner ? userId : null),
+    [overview, seedWidgets, owner, userId]
   );
   const selection = useSelection();
 

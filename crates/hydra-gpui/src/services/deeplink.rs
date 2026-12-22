@@ -230,6 +230,9 @@ fn run_game(shop: &str, object_id: &str, cx: &mut App) {
 
 /// An installed build (not `cargo run` from a checkout).
 pub(crate) fn installed() -> bool {
+    if super::pr_builds::running().is_some() {
+        return false;
+    }
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };

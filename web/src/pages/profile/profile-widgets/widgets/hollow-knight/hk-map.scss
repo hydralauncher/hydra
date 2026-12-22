@@ -1,0 +1,171 @@
+.hk-fit .wm-screen {
+  .wm-head {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(var(--u) * 14);
+    text-align: center;
+    z-index: 2;
+    pointer-events: none;
+    h1 {
+      margin: 0;
+      font-weight: 600;
+      font-size: calc(var(--u) * 24);
+      line-height: 1;
+      text-shadow: 0 0 calc(var(--u) * 12) rgba(200, 215, 235, 0.35);
+    }
+  }
+  .wm-map {
+    position: absolute;
+    z-index: 1;
+  }
+  .wm-area {
+    position: absolute;
+    appearance: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: none;
+    pointer-events: none;
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      filter: brightness(0.36);
+    }
+    &[aria-pressed="true"] img {
+      filter: none;
+    }
+    &:focus-visible {
+      outline: none;
+    }
+  }
+  .wm-name {
+    position: absolute;
+    transform: translate(-50%, -0.75em);
+    white-space: nowrap;
+    line-height: 1;
+    font-family: "HK Trajan", "Trajan Pro", serif;
+    color: #9a9a9a;
+    pointer-events: none;
+    &.is-on {
+      color: #fff;
+      z-index: 1;
+    }
+  }
+  .wm-n {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--u) * 12);
+    margin: 0;
+    text-align: center;
+    font-family: "HK Trajan", serif;
+    font-size: calc(var(--u) * 15);
+    line-height: 1;
+    color: var(--ink-dim);
+    b {
+      font-weight: 500;
+      color: var(--ink);
+    }
+  }
+  .wm-pick {
+    position: absolute;
+    left: calc(var(--u) * 64);
+    right: calc(var(--u) * 64);
+    bottom: calc(var(--u) * 28);
+    margin: 0;
+    text-align: center;
+    white-space: nowrap;
+    font-family: "HK Trajan", serif;
+    font-size: calc(var(--u) * 19);
+    line-height: 1;
+  }
+  .wm-none {
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    top: 54%;
+    transform: translateY(-50%);
+    text-align: center;
+    img {
+      display: inline-block;
+      height: calc(var(--u) * 170);
+    }
+    h2 {
+      margin: calc(var(--u) * 14) 0 0;
+      font-weight: 500;
+      font-size: calc(var(--u) * 22);
+      line-height: 1.15;
+    }
+    p {
+      margin: calc(var(--u) * 6) 0 0;
+      font-style: italic;
+      font-size: calc(var(--u) * 17);
+      color: var(--ink-dim);
+    }
+  }
+  &.is-small {
+    .wm-head {
+      top: calc(var(--u) * 11);
+      h1 {
+        font-size: calc(var(--u) * 16);
+      }
+    }
+    .wm-n {
+      bottom: calc(var(--u) * 10);
+      font-size: calc(var(--u) * 12.5);
+    }
+    .wm-none {
+      img {
+        height: calc(var(--u) * 120);
+      }
+      h2 {
+        font-size: calc(var(--u) * 19);
+        margin-top: calc(var(--u) * 10);
+      }
+      p {
+        font-size: calc(var(--u) * 15);
+      }
+    }
+  }
+  .wm-ic {
+    position: absolute;
+    left: calc(var(--u) * 16);
+    top: 50%;
+    width: calc(var(--u) * 96);
+    height: calc(var(--u) * 96);
+    object-fit: contain;
+    transform: translateY(-50%);
+  }
+  .wm-body {
+    position: absolute;
+    left: calc(var(--u) * 124);
+    right: calc(var(--u) * 10);
+    top: 50%;
+    transform: translateY(-50%);
+    h2 {
+      margin: 0;
+      font-family: "HK Trajan", serif;
+      font-weight: 500;
+      font-size: calc(var(--u) * 16);
+      line-height: 1.1;
+    }
+  }
+  .wm-num {
+    margin: calc(var(--u) * 4) 0 0;
+    font-family: "HK Trajan", serif;
+    font-size: calc(var(--u) * 34);
+    line-height: 1;
+    small {
+      font-size: 0.55em;
+      color: var(--ink-dim);
+    }
+  }
+  .wm-pct {
+    margin: calc(var(--u) * 7) 0 0;
+    font-size: calc(var(--u) * 15);
+    line-height: 1.15;
+    color: var(--ink-dim);
+  }
+}

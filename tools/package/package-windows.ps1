@@ -1,6 +1,6 @@
 # Release build of Hydra for Windows and its portable zip:
 #   Hydra-Neo-<version>-<commit>-windows-x64.zip
-#     Hydra\Hydra Neo.exe, the overlay hook DLL and Vulkan layer (64 and 32-bit), the torrent bridge, the FFmpeg/dav1d DLLs,
+#     Hydra\Hydra Neo.exe, the overlay hook DLL and Vulkan layer (64 and 32-bit), the torrent bridge, the save stats library, the FFmpeg/dav1d DLLs,
 #     the Visual C++ runtime, 7-Zip and Legendary (when prepared) beside it. check-dlls.py fails the run
 #     when a program in it needs a DLL that neither the package nor Windows has.
 #
@@ -156,6 +156,10 @@ $achievementHook32 = Join-Path $TargetDir "i686-pc-windows-msvc\$profileDir\hydr
 if (-not (Test-Path $achievementHook32)) { throw "no 32-bit achievement hook at $achievementHook32" }
 Copy-Item $achievementHook32 (Join-Path $app "hydra_achievement_hook32.dll")
 Copy-Item (Join-Path $repo "crates\hydra-torrent\bridge\prebuilt\x64-windows-static\bin\hydra_torrent_bridge.dll") $app
+# The save stats library: the version tools/save-stats.json pins, checked
+# against its hash. It arrives code-signed.
+& $python -I (Join-Path $repo "tools\save-stats.py") fetch --platform windows --out $app
+if ($LASTEXITCODE -ne 0) { throw "fetching the save stats library failed ($LASTEXITCODE)" }
 # FFmpeg, dav1d and what they link (vcpkg's runtime DLLs) are copied below,
 # with their licenses
 # The Visual C++ runtime, app-local: Windows doesn't have it until something
