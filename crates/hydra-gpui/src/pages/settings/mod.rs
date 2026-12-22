@@ -11,6 +11,7 @@ pub(crate) mod emulator_detail;
 mod emulator_setup;
 pub(crate) mod integrations;
 mod logic;
+mod pr_builds;
 pub(crate) mod replacement;
 pub(crate) mod screenshots;
 mod sources;
@@ -142,6 +143,7 @@ pub struct SettingsPage {
     screenshots_visibility: Select,
     comments_policy: Select,
     pending_environment: Option<hydra_core::config::Environment>,
+    pr_builds: pr_builds::State,
     blocked: Vec<account::Blocked>,
     debrid: debrid::Forms,
     emulation: emulation::State,
@@ -239,6 +241,7 @@ impl SettingsPage {
             screenshots_visibility: Select::default(),
             comments_policy: Select::default(),
             pending_environment: None,
+            pr_builds: Default::default(),
             blocked: Vec::new(),
             debrid: Default::default(),
             emulation: Default::default(),
@@ -355,6 +358,9 @@ impl SettingsPage {
         }
         if id == "account_privacy" {
             self.fetch_blocked(cx);
+        }
+        if id == "developer" {
+            self.load_pr_builds(cx);
         }
         if id == "emulation" {
             self.refresh_emulation(cx);
@@ -2177,7 +2183,7 @@ impl Render for SettingsPage {
             "content_gameplay" => Some(self.content(cx)),
             "download_sources" => Some(self.sources_panel(now, window, cx)),
             "account_privacy" => Some(self.account_panel(window, cx)),
-            "developer" => Some(self.developer_panel(cx)),
+            "developer" => Some(self.developer_panel(window, cx)),
             "integrations" => Some(self.integrations_panel(now, window, cx)),
             "emulation" => Some(self.emulation_panel(window, cx)),
             "compatibility" => Some(self.compat_panel(window, cx)),

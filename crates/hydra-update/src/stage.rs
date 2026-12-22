@@ -87,7 +87,7 @@ pub fn unzip(zip: &Path, dest: &Path) -> Result<(), String> {
 
 /// The folder in `dir` that holds `exe_name`: `dir` itself, or its only
 /// subfolder (a zip of the build folder).
-fn app_root(dir: &Path, exe_name: &str) -> Option<PathBuf> {
+pub(crate) fn app_root(dir: &Path, exe_name: &str) -> Option<PathBuf> {
     if dir.join(exe_name).is_file() {
         return Some(dir.to_path_buf());
     }
@@ -99,14 +99,14 @@ fn app_root(dir: &Path, exe_name: &str) -> Option<PathBuf> {
 }
 
 #[cfg(unix)]
-fn make_executable(path: &Path) -> Result<(), String> {
+pub(crate) fn make_executable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(not(unix))]
-fn make_executable(_: &Path) -> Result<(), String> {
+pub(crate) fn make_executable(_: &Path) -> Result<(), String> {
     Ok(())
 }
 

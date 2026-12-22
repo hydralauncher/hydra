@@ -58,6 +58,7 @@ pub mod notifications;
 pub mod notify;
 pub mod package_probe;
 pub mod power_save;
+pub mod pr_builds;
 pub mod prefs;
 pub mod ps4_pkg;
 pub mod quit;

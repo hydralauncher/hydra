@@ -474,7 +474,22 @@ pub fn relaunch(program: &Path, pid: u32) -> std::io::Result<()> {
 /// [`relaunch`] with more arguments for the new start (`--hidden`, the
 /// arguments this start got).
 pub fn relaunch_with(program: &Path, pid: u32, args: &[String]) -> std::io::Result<()> {
+    relaunch_in(program, pid, args, &[])
+}
+
+pub fn relaunch_in(
+    program: &Path,
+    pid: u32,
+    args: &[String],
+    variables: &[(&str, Option<std::ffi::OsString>)],
+) -> std::io::Result<()> {
     let mut command = hydra_core::process::command(program);
+    for (name, value) in variables {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     command.arg(UPDATED_FROM).arg(pid.to_string()).args(args);
     if let Some(dir) = program.parent() {
         command.current_dir(dir);
