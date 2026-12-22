@@ -81,13 +81,21 @@ function render(view: HadesView) {
     const trait = aspectTrait(sample, escape) ?? "";
     return (
       <div className="le1">
-        <div className="top">
+        <HxTip
+          as="div"
+          className="top"
+          name={text.T("aspect", trait) ?? ""}
+          sub={text.T("weapon", escape.weapon) ?? ""}
+          body={escape.boons
+            .map((boon) => text.T("boon", boon.id) ?? boon.id)
+            .join(" · ")}
+        >
           <img className="asp a" src={I(`aspect:${trait}`)} alt="" />
           <div>
             <div className="esc f-title">{text.G("escaped")}</div>
             <div className="tm f-ui num">{text.time(escape.time)}</div>
           </div>
-        </div>
+        </HxTip>
         <div className="gr a">
           <Gauge escape={escape} width={GAUGE_SMALL} />
           <span className="hv f-ui num">{escape.heat}</span>
@@ -114,6 +122,7 @@ function render(view: HadesView) {
   const boons = escape.boons;
   const shown = boons.length > cap ? boons.slice(0, cap - 1) : boons;
   const hidden = boons.length - shown.length;
+  const rest = boons.slice(shown.length);
   const message = escape.message ? text.G(`msg:${escape.message}`) : "";
   const hammerName = text.G("hammer");
   const heatName = `${text.G("heat")} ${escape.heat}`;
@@ -218,9 +227,17 @@ function render(view: HadesView) {
             );
           })}
           {hidden > 0 ? (
-            <div className={cn("tile", "more", "f-ui", "num", "a")}>
+            <HxTip
+              as="div"
+              className={cn("tile", "more", "f-ui", "num", "a")}
+              name={text.G("boons")}
+              sub={`+${hidden}`}
+              body={rest
+                .map((boon) => text.T("boon", boon.id) ?? boon.id)
+                .join(" · ")}
+            >
               +{hidden}
-            </div>
+            </HxTip>
           ) : null}
         </div>
       </div>

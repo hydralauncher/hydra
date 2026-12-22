@@ -14,6 +14,11 @@ const label = ({ sample, text }: HadesView) =>
 function render({ sample, size, text, I }: HadesView) {
   const wide = size === "4x1";
   const keys = wide ? RES_KEYS : RES_KEYS.slice(0, NARROW_COUNT);
+  const hidden = wide
+    ? ""
+    : RES_KEYS.slice(NARROW_COUNT)
+        .map((key) => `${text.R("res", key)} ${text.N(sample.resources[key])}`)
+        .join(" · ");
   return (
     <div className="row">
       {keys.map((key) => {
@@ -25,6 +30,7 @@ function render({ sample, size, text, I }: HadesView) {
             className={cn("it", "a", { zero: !amount })}
             name={name}
             sub={text.N(amount)}
+            body={hidden}
             aria-label={`${name}, ${text.N(amount)}`}
           >
             <span className="v f-ui num">

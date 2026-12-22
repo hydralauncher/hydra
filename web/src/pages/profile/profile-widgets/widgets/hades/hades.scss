@@ -1,3 +1,5 @@
+$hx-tip-max-width: 280px;
+
 .hx-fit {
   position: relative;
   width: 100%;
@@ -1771,7 +1773,6 @@
     top: 0;
     display: block;
     width: max-content;
-    max-width: 280px;
     padding: 10px 14px;
     visibility: hidden;
     background: #13110f;
@@ -1782,6 +1783,10 @@
     color: #e5e5e5;
     font-family: "Alegreya Sans", serif;
     -webkit-font-smoothing: antialiased;
+
+    > * {
+      max-width: $hx-tip-max-width;
+    }
 
     b {
       display: block;
