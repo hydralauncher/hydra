@@ -16,7 +16,6 @@ use hydra_emulators::cloud_save_recompilation as saves;
 use hydra_emulators::recompilation::{InstallState, Ref};
 use serde_json::Value;
 
-use crate::components::tooltip;
 use crate::theme::{self, black, ease, hex};
 
 const SHOP: &str = "launchbox";
@@ -163,12 +162,6 @@ impl CloudSave {
                     .w(gpui::relative(p))
                     .bg(hex(0xffffff))
             }));
-        let button = tooltip::attach(
-            button,
-            "recomp-cloud",
-            crate::app::tr("game_details.cloud_save"),
-            tooltip::Place::Top,
-        );
         Some(
             div()
                 .flex_none()

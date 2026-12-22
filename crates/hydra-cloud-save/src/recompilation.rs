@@ -76,6 +76,16 @@ pub trait Provider: Send + Sync {
     /// Resolves a path template against `base_directory`, normalized (a
     /// trailing separator kept).
     fn resolve_path(&self, template: &str, base_directory: &Path) -> String;
+    fn runs_through_proton(&self, _executable_path: &str) -> bool {
+        false
+    }
+    fn resolve_proton_path(&self, slug: &str, template: &str, base_directory: &Path) -> String {
+        let _ = slug;
+        self.resolve_path(template, base_directory)
+    }
+    fn wine_prefix(&self, _slug: &str) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -164,6 +174,7 @@ pub fn save_rules(
             .flatten()
             .flat_map(|entry| {
                 rules_for_entry(
+                    &slug,
                     entry,
                     &path_context.platform,
                     executable_path,
@@ -175,6 +186,7 @@ pub fn save_rules(
 }
 
 fn rules_for_entry(
+    slug: &str,
     entry: &SaveMapEntry,
     platform: &str,
     executable_path: Option<&str>,
@@ -221,6 +233,8 @@ fn rules_for_entry(
             .collect(),
         preferred_path: None,
     };
+    let via_proton = executable_path.is_some_and(|p| provider.runs_through_proton(p));
+    let platform = if via_proton { "windows" } else { platform };
     let Some(template) = paths
         .get(platform)
         .and_then(|t| t.as_deref())
@@ -237,7 +251,11 @@ fn rules_for_entry(
     let base = executable_path
         .and_then(|p| Path::new(p).parent())
         .unwrap_or(Path::new("."));
-    rule.preferred_path = Some(provider.resolve_path(template, base));
+    rule.preferred_path = Some(if via_proton {
+        provider.resolve_proton_path(slug, template, base)
+    } else {
+        provider.resolve_path(template, base)
+    });
     vec![rule]
 }
 
@@ -255,7 +273,27 @@ pub fn cloud_save_game(ctx: &Ctx, game: &GameId) -> Option<Value> {
         .filter(|p| !p.is_empty())?;
     let base_game = ctx.game(&GameId::new(&game.shop, &object_id));
     let title = game_str(base_game.as_ref(), "title").unwrap_or(&slug);
-    Some(json!({
+    Some(port_record(
+        registered.provider.as_ref(),
+        game,
+        &slug,
+        title,
+        &executable,
+    ))
+}
+
+fn port_record(
+    provider: &dyn Provider,
+    game: &GameId,
+    slug: &str,
+    title: &str,
+    executable: &str,
+) -> Value {
+    let wine_prefix = provider
+        .runs_through_proton(executable)
+        .then(|| provider.wine_prefix(slug))
+        .flatten();
+    json!({
         "shop": game.shop,
         "objectId": game.object_id,
         "title": title,
@@ -267,5 +305,57 @@ pub fn cloud_save_game(ctx: &Ctx, game: &GameId) -> Option<Value> {
         "remoteId": null,
         "isDeleted": false,
         "executablePath": executable,
-    }))
+        "winePrefixPath": wine_prefix,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Port {
+        proton: bool,
+    }
+
+    impl Provider for Port {
+        fn save_map_json(&self) -> &str {
+            "{}"
+        }
+        fn installed_executable(&self, _object_id: &str, _slug: &str) -> Option<String> {
+            None
+        }
+        fn resolve_path(&self, template: &str, _base_directory: &Path) -> String {
+            template.to_string()
+        }
+        fn runs_through_proton(&self, _executable_path: &str) -> bool {
+            self.proton
+        }
+        fn wine_prefix(&self, slug: &str) -> Option<String> {
+            Some(format!("/prefixes/recompilation-{slug}"))
+        }
+    }
+
+    fn record(proton: bool) -> Value {
+        let game = GameId::new("launchbox", "20330:bloodborne-pc");
+        port_record(
+            &Port { proton },
+            &game,
+            "bloodborne-pc",
+            "Bloodborne",
+            "/ports/Bloodborne.exe",
+        )
+    }
+
+    #[test]
+    fn a_proton_port_syncs_in_the_prefix_it_runs_in() {
+        assert_eq!(
+            game_str(Some(&record(true)), "winePrefixPath"),
+            Some("/prefixes/recompilation-bloodborne-pc")
+        );
+    }
+
+    #[test]
+    fn a_native_port_has_no_prefix() {
+        assert_eq!(game_str(Some(&record(false)), "winePrefixPath"), None);
+    }
 }

@@ -17,7 +17,8 @@
         ".wbfs",
         ".wia",
         ".tgc"
-      ]
+      ],
+      "gameIds": ["GZ2E01", "GZ2P01", "GZ2J01", "RZDE01:0", "RZDE01:2", "RZDP01", "RZDJ01"]
     }
   },
   "ico-pc": {
@@ -25,7 +26,8 @@
       "path": {
         "arg": ["--iso", "{rom}"]
       },
-      "extensions": [".iso", ".chd", ".bin", ".cue"]
+      "extensions": [".iso", ".chd", ".bin", ".cue"],
+      "gameIds": ["SCUS-97113", "SCES-50760", "SCPS-11003", "SCPS-56001", "SCPS-55001"]
     }
   },
   "super-mario-bros-remastered-public": {
@@ -33,7 +35,8 @@
       "path": {
         "arg": ["-rom", "{rom}"]
       },
-      "extensions": [".nes"]
+      "extensions": [".nes"],
+      "sha1": ["facee9c577a5262dbe33ac4930bb0b58c8c037f7", "0c4992fc08d2278697339d3b48066e7b5f943598"]
     }
   },
   "shipwright": {
@@ -47,6 +50,7 @@
         "linux": ["<base>/oot.o2r", "<base>/oot-mq.o2r"]
       },
       "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["ZL"],
       "sha1": [
         "328a1f1beba30ce5e178f031662019eb32c5f3b5",
         "cfbb98d392e4a9d39da8285d10cbef3974c2f012",
@@ -84,6 +88,7 @@
         "linux": ["<xdgData>/sm64/sm64.o2r", "<base>/sm64.o2r"]
       },
       "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["SM"],
       "format": "z64",
       "sha1": [
         "9bef1128717f958171a4afac3ed78ee2bb4e86ce",
@@ -121,7 +126,8 @@
         "win32": ["<base>/gamedata/.installed"],
         "linux": ["<base>/gamedata/.installed"]
       },
-      "extensions": [".iso"]
+      "extensions": [".iso"],
+      "gameIds": ["SLUS-21678"]
     }
   },
   "zelda64recomp": {
@@ -132,6 +138,7 @@
       },
       "format": "z64",
       "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["ZS"],
       "sha1": ["d6133ace5afaa0882cf214cf88daba39e266c078"]
     }
   },
@@ -141,7 +148,8 @@
         "win32": "<base>/gamedata/{romName}",
         "linux": "<base>/gamedata/{romName}"
       },
-      "extensions": [".bin"]
+      "extensions": [".bin"],
+      "gameIds": ["SLUS-00707", "SLES-01514", "SLPM-86192"]
     }
   },
   "spaghettikart": {
@@ -157,6 +165,7 @@
       },
       "format": "z64",
       "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["KT"],
       "sha1": ["579c48e211ae952530ffc8738709f078d5dd215e"]
     }
   },
@@ -171,7 +180,8 @@
           "key": ["system", "discPath"]
         }
       },
-      "extensions": [".cue", ".chd"]
+      "extensions": [".cue", ".chd"],
+      "gameIds": ["SLUS-00067"]
     }
   },
   "starfox64recomp": {
@@ -182,6 +192,7 @@
       },
       "format": "z64",
       "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["FX"],
       "sha1": ["09f0d105f476b00efa5303a3ebc42e60a7753b7a"]
     }
   },
@@ -193,6 +204,7 @@
       },
       "format": "z64",
       "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["DO"],
       "sha1": ["cf806ff2603640a748fca5026ded28802f1f4a50"]
     }
   },
@@ -202,7 +214,9 @@
         "arg": ["--rom-file", "{rom}"]
       },
       "format": "z64",
-      "extensions": [".z64", ".n64", ".v64"]
+      "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["PD"],
+      "sha1": ["af8788ac4d1a57260eae9c53ffe851fcf2a3319b"]
     }
   },
   "battleship": {
@@ -220,6 +234,7 @@
       },
       "format": "z64",
       "extensions": [".z64", ".n64", ".v64"],
+      "gameIds": ["AL"],
       "sha1": ["e2929e10fccc0aa84e5776227e798abc07cedabf"]
     }
   },
@@ -240,7 +255,8 @@
         ".nkit",
         ".wia",
         ".gcz"
-      ]
+      ],
+      "gameIds": ["GM8E01", "GM8P01", "R3ME01", "R3MP01"]
     }
   },
   "melee-pc": {
@@ -249,7 +265,8 @@
       "path": {
         "arg": ["{rom}"]
       },
-      "extensions": [".iso", ".gcm", ".ciso", ".rvz", ".gcz", ".wia"]
+      "extensions": [".iso", ".gcm", ".ciso", ".rvz", ".gcz", ".wia"],
+      "gameIds": ["GALE01:2"]
     }
   },
   "bluewake": {
@@ -257,7 +274,8 @@
       "path": {
         "arg": ["--disc", "{rom}"]
       },
-      "extensions": [".iso", ".gcm"]
+      "extensions": [".iso", ".gcm"],
+      "gameIds": ["GZLE01:0"]
     }
   },
   "gen2recomped": {
@@ -288,7 +306,8 @@
         "arg": ["--run", "{rom}"]
       },
       "prepareOnUpdate": true,
-      "extensions": [".cue", ".chd"]
+      "extensions": [".cue", ".chd"],
+      "gameIds": ["SCUS-94900", "SCES-00344"]
     }
   },
   "spartanport": {

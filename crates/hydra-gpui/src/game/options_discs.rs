@@ -58,6 +58,8 @@ pub(crate) struct DiscField {
     /// The executables' file icons and the recompilations' icons, by path;
     /// None while loading or when there's none
     icons: HashMap<String, Option<Arc<RenderImage>>>,
+    ps4_versions: HashMap<String, Option<String>>,
+    ps4_versions_key: Option<String>,
 }
 
 impl Default for DiscField {
@@ -68,6 +70,8 @@ impl Default for DiscField {
             trigger: Rc::default(),
             add_button: Rc::default(),
             icons: HashMap::new(),
+            ps4_versions: HashMap::new(),
+            ps4_versions_key: None,
         }
     }
 }
@@ -235,6 +239,7 @@ impl GamePage {
         let game = super::options::record(&super::options::key(&o.shop, &o.object_id));
         if kind == "disc" && known::platform_to_system(str_of(&game, "platform")) == Some("ps4") {
             let weak = cx.entity().downgrade();
+            let keeper = weak.clone();
             crate::services::ps4_pkg::pick(
                 &o.shop,
                 &o.object_id,
@@ -244,6 +249,11 @@ impl GamePage {
                     shell::reload_library(cx);
                     let _ = weak.update(cx, |_, cx| cx.notify());
                 },
+                Some(Box::new(move |pkg, cx| {
+                    let _ = keeper.update(cx, |page, cx| {
+                        page.add_disc_from_path(pkg.to_string_lossy().into_owned(), false, cx)
+                    });
+                })),
                 cx,
             );
             return;
@@ -351,51 +361,20 @@ impl GamePage {
         let slug = str_of(&port, "recompilationSlug")
             .unwrap_or_default()
             .to_string();
-        let object_id = o.object_id.clone();
+        let Some(r) = hydra_emulators::recompilation::Ref::parse(&o.object_id, &slug) else {
+            return;
+        };
         let name = str_of(&port, "label").unwrap_or_default().to_string();
         let weak = cx.entity().downgrade();
-        modal::confirm(
-            Confirm::new(
-                tr_with(
-                    "recompilation.uninstall_title",
-                    &[("name", name.as_str().into())],
-                ),
-                tr("recompilation.uninstall_description"),
-                tr("recompilation.uninstall"),
-                tr("recompilation.cancel"),
-                true,
-                move |_, _| {
-                    let Some(r) = hydra_emulators::recompilation::Ref::parse(&object_id, &slug)
-                    else {
-                        return;
-                    };
-                    let db = app::db();
-                    let downloads = crate::pages::recompilation::downloads_path();
-                    ui_thread::spawn(
-                        "recompilation-uninstall",
-                        move || hydra_emulators::recompilation::uninstall(&db, &r, &downloads),
-                        move |result, cx| {
-                            if !result.ok && result.reason.as_deref() != Some("not_installed") {
-                                // a running or installing port isn't a failure
-                                if !matches!(
-                                    result.reason.as_deref(),
-                                    Some("running" | "already_installing")
-                                ) {
-                                    log::error!(
-                                        target: "renderer",
-                                        "Failed to uninstall recompilation: {}",
-                                        result.reason.as_deref().unwrap_or_default()
-                                    );
-                                }
-                                toast::error(tr("recompilation.uninstall_failed"), cx);
-                            }
-                            shell::reload_library(cx);
-                            let _ = weak.update(cx, |_, cx| cx.notify());
-                        },
-                    );
-                },
-            ),
-            cx,
+        let db = app::db();
+        let downloads = crate::pages::recompilation::downloads_path();
+        let state_ref = r.clone();
+        ui_thread::spawn(
+            "recompilation-linked",
+            move || {
+                hydra_emulators::recompilation::install_state(&db, &state_ref, &downloads).linked
+            },
+            move |linked, cx| confirm_remove_port(r, name, linked, weak, cx),
         );
     }
 
@@ -493,7 +472,7 @@ impl GamePage {
     }
 
     /// The disc's label and file name.
-    fn disc_text(disc: &Map<String, Value>) -> gpui::Div {
+    fn disc_text(disc: &Map<String, Value>, version: Option<String>) -> gpui::Div {
         div()
             .flex_1()
             .min_w_0()
@@ -508,7 +487,14 @@ impl GamePage {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .child(discs::disc_label(disc)),
+                    .flex()
+                    .child(discs::disc_label(disc))
+                    .children(version.map(|version| {
+                        div()
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(hex(theme::SUBTLE))
+                            .child(format!(" · v{version}"))
+                    })),
             )
             .child(
                 div()
@@ -624,6 +610,52 @@ impl GamePage {
             self.needs_frame = true;
         }
         self.load_disc_icons(&discs_of(&game), cx);
+        if known::platform_to_system(str_of(&game, "platform")) == Some("ps4") {
+            self.load_ps4_versions(&discs_of(&game), cx);
+        }
+    }
+
+    fn load_ps4_versions(&mut self, discs: &[Map<String, Value>], cx: &mut Context<Self>) {
+        let paths: Vec<String> = discs
+            .iter()
+            .filter(|d| {
+                str_of(d, "recompilationSlug").is_none()
+                    && d.get("isExecutable").and_then(Value::as_bool) != Some(true)
+            })
+            .filter_map(|d| str_of(d, "path").map(str::to_string))
+            .collect();
+        let revision =
+            crate::services::downloads::state(cx).map_or(0, |state| state.read(cx).revision);
+        let key = format!("{revision}|{}", paths.join("|"));
+        let Some(field) = self.disc_field() else {
+            return;
+        };
+        if field.ps4_versions_key.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        field.ps4_versions_key = Some(key.clone());
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "ps4-folder-versions",
+            move || hydra_emulators::ps4_pkg::actions::folder_versions(&paths),
+            move |versions, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if let Some(field) = page.disc_field()
+                        && field.ps4_versions_key.as_deref() == Some(key.as_str())
+                    {
+                        field.ps4_versions = versions;
+                        cx.notify();
+                    }
+                });
+            },
+        );
+    }
+
+    fn ps4_version(&self, disc: &Map<String, Value>) -> Option<String> {
+        let path = str_of(disc, "path")?;
+        self.options
+            .as_ref()
+            .and_then(|o| o.discs.ps4_versions.get(path).cloned().flatten())
     }
 
     /// The discs section, for a classics game's General category.
@@ -659,10 +691,18 @@ impl GamePage {
         let (shop, object_id) = (o.shop.clone(), o.object_id.clone());
         use hydra_emulators::ps4_pkg::actions::Accept;
         let pkg_busy = crate::services::ps4_pkg::is_picking(&shop, &object_id, Accept::Any)
-            || crate::services::ps4_pkg::is_picking(&shop, &object_id, Accept::Update);
+            || crate::services::ps4_pkg::is_picking(&shop, &object_id, Accept::Update)
+            || crate::services::ps4_pkg::is_picking(&shop, &object_id, Accept::Dlc);
         // An update needs a PS4 game folder: a disc's or an installed port's.
         let has_folder = ps4
             && crate::services::ps4_pkg::has_game_folder(
+                &shop,
+                &object_id,
+                &crate::services::ps4_pkg::disc_key(game),
+            ) == Some(true);
+
+        let has_emulator_folder = ps4
+            && crate::services::ps4_pkg::has_emulator_game_folder(
                 &shop,
                 &object_id,
                 &crate::services::ps4_pkg::disc_key(game),
@@ -701,7 +741,7 @@ impl GamePage {
                                 .inset_0(),
                         )
                         .child(self.disc_icon(disc, 18.))
-                        .child(Self::disc_text(disc))
+                        .child(Self::disc_text(disc, self.ps4_version(disc)))
                         .child(Self::disc_chevron("disc-field-chevron", 18., discs_shown)),
                 )
                 .into_any_element(),
@@ -784,7 +824,7 @@ impl GamePage {
                                 .justify_center()
                                 .child(lead),
                         )
-                        .child(Self::disc_text(disc))
+                        .child(Self::disc_text(disc, self.ps4_version(disc)))
                         .into_any_element()
                 })
                 .collect();
@@ -875,6 +915,30 @@ impl GamePage {
                                     &object_id,
                                     Accept::Update,
                                     |_| {},
+                                    None,
+                                    cx,
+                                )
+                            }),
+                        label,
+                        Some(14.),
+                        window,
+                    ))
+                })
+                .when(has_emulator_folder, |d| {
+                    let label = tr("game_details.apply_ps4_dlc");
+                    let (shop, object_id) = (shop.clone(), object_id.clone());
+                    d.child(super::options::row_button(
+                        button("disc-field-apply-dlc", ButtonTheme::Outline)
+                            .glyph("package-plus-lucide-14", 14.)
+                            .label_truncated(label.clone())
+                            .disabled(pkg_busy)
+                            .on_click(move |_, _, cx| {
+                                crate::services::ps4_pkg::pick(
+                                    &shop,
+                                    &object_id,
+                                    Accept::Dlc,
+                                    |_| {},
+                                    None,
                                     cx,
                                 )
                             }),
@@ -943,4 +1007,87 @@ impl GamePage {
                 .into_any_element(),
         )
     }
+}
+
+fn confirm_remove_port(
+    r: hydra_emulators::recompilation::Ref,
+    name: String,
+    linked: bool,
+    weak: gpui::WeakEntity<GamePage>,
+    cx: &mut gpui::App,
+) {
+    let (title, description, confirm) = if linked {
+        (
+            "recompilation.unlink_title",
+            "recompilation.unlink_description",
+            "recompilation.unlink",
+        )
+    } else {
+        (
+            "recompilation.uninstall_title",
+            "recompilation.uninstall_description",
+            "recompilation.uninstall",
+        )
+    };
+    modal::confirm(
+        Confirm::new(
+            tr_with(title, &[("name", name.as_str().into())]),
+            tr(description),
+            tr(confirm),
+            tr("recompilation.cancel"),
+            true,
+            move |_, _| {
+                let db = app::db();
+                let downloads = crate::pages::recompilation::downloads_path();
+                ui_thread::spawn(
+                    "recompilation-uninstall",
+                    move || {
+                        if linked {
+                            hydra_emulators::recompilation::unlink(&db, &r, &downloads)
+                        } else {
+                            hydra_emulators::recompilation::uninstall(&db, &r, &downloads)
+                        }
+                    },
+                    move |result, cx| {
+                        let name_arg = [("name", name.as_str().into())];
+                        if result.ok && result.folder_missing {
+                            toast::success(
+                                tr_with("recompilation.removed_folder_missing", &name_arg),
+                                cx,
+                            );
+                        } else if result.ok {
+                            let done = if linked {
+                                "recompilation.unlink_done"
+                            } else {
+                                "recompilation.uninstall_done"
+                            };
+                            toast::success(tr_with(done, &name_arg), cx);
+                        } else if result.reason.as_deref() != Some("not_installed") {
+                            if !matches!(
+                                result.reason.as_deref(),
+                                Some("running" | "already_installing")
+                            ) {
+                                log::error!(
+                                    target: "renderer",
+                                    "Failed to remove recompilation: {}",
+                                    result.reason.as_deref().unwrap_or_default()
+                                );
+                            }
+                            toast::error(
+                                tr(if linked {
+                                    "recompilation.unlink_failed"
+                                } else {
+                                    "recompilation.uninstall_failed"
+                                }),
+                                cx,
+                            );
+                        }
+                        shell::reload_library(cx);
+                        let _ = weak.update(cx, |_, cx| cx.notify());
+                    },
+                );
+            },
+        ),
+        cx,
+    );
 }
