@@ -391,6 +391,7 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
   }
 
   const turn = (step: number) => setIndex(at + step);
+  const description = row ? text.journalText(row[0], "description") : "";
 
   useLayoutEffect(() => {
     const box = textRef.current;
@@ -416,7 +417,7 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
     };
     fit();
     document.fonts?.ready.then(fit, () => undefined);
-  }, [row, text.lang]);
+  }, [row, text.lang, description, notesLine]);
 
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -520,9 +521,7 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
               </div>
               <span className="hk-tp">
                 <b>{name}</b>
-                {clipped ? (
-                  <small>{text.journalText(row[0], "description")}</small>
-                ) : null}
+                {clipped ? <small>{description}</small> : null}
                 {notesLine ? <small>{notesLine}</small> : null}
                 <small>
                   {text.game("ENCOUNTERED", "Encountered")}{" "}

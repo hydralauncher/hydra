@@ -166,7 +166,7 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
       const total = whole(seconds);
       const hours = Math.floor(total / 3600);
       const minutes = Math.floor((total % 3600) / 60);
-      return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+      return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
     },
     clock: (seconds) => {
       const total = Math.max(0, Number.isFinite(seconds) ? seconds : 0);

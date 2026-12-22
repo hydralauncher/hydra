@@ -131,6 +131,7 @@ export interface HkView {
   size: HkSize;
   variant: string;
   slot: number;
+  isEditing: boolean;
   data: Record<string, unknown>;
   art: GameArt;
   text: HollowKnightText;
@@ -175,9 +176,11 @@ function useScrollUnlock(ref: RefObject<HTMLElement | null>): boolean {
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const unlock = () => setUnlocked(true);
     const onFocus = (event: FocusEvent) => {
-      if ((event.target as Element).matches(":focus-visible")) unlock();
+      const target = event.target as Element;
+      if (target.matches(":focus-visible")) {
+        setUnlocked(element.contains(target));
+      }
     };
     const onLeave = (event: PointerEvent) => {
       if (event.pointerType === "mouse") setUnlocked(false);
@@ -185,11 +188,11 @@ function useScrollUnlock(ref: RefObject<HTMLElement | null>): boolean {
     const onPointerDown = (event: PointerEvent) => {
       setUnlocked(element.contains(event.target as Node));
     };
-    element.addEventListener("focusin", onFocus);
+    document.addEventListener("focusin", onFocus);
     element.addEventListener("pointerleave", onLeave);
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
-      element.removeEventListener("focusin", onFocus);
+      document.removeEventListener("focusin", onFocus);
       element.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("pointerdown", onPointerDown, true);
     };
@@ -372,6 +375,7 @@ export function HollowKnightWidget({
       {render({
         data: section.data,
         slot: section.slot ?? 1,
+        isEditing,
         art,
         text,
         size: layoutSize,
