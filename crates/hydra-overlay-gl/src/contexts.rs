@@ -22,7 +22,7 @@ pub(crate) struct Swapping;
 impl Swapping {
     pub(crate) fn enter() -> Option<Self> {
         SWAPPING
-            .try_with(|swapping| (!swapping.replace(true)).then_some(Self))
+            .try_with(|swapping| (!swapping.replace(true)).then(|| Self))
             .ok()
             .flatten()
     }

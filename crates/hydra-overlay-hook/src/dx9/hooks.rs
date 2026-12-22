@@ -20,6 +20,7 @@ use crate::hooks::HookSlot;
 use crate::link::link;
 use hydra_overlay_client::backoff::Backoff;
 
+const PROBE_SIZE: u32 = 2;
 const RETRY_FIRST_MS: u32 = 2000;
 const RETRY_LONGEST_MS: u32 = 60_000;
 
@@ -173,8 +174,8 @@ fn create_direct3d(module: HMODULE) -> Option<IDirect3D9Ex> {
 fn create_device(direct3d: &IDirect3D9Ex, kind: D3DDEVTYPE) -> Option<IDirect3DDevice9Ex> {
     let window = unsafe { GetDesktopWindow() };
     let mut parameters = D3DPRESENT_PARAMETERS {
-        BackBufferWidth: 2,
-        BackBufferHeight: 2,
+        BackBufferWidth: PROBE_SIZE,
+        BackBufferHeight: PROBE_SIZE,
         BackBufferFormat: D3DFMT_UNKNOWN,
         BackBufferCount: 1,
         SwapEffect: D3DSWAPEFFECT_DISCARD,

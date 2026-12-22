@@ -45,14 +45,23 @@ pub(crate) unsafe fn system_dlsym(handle: *mut c_void, name: *const c_char) -> u
     unsafe { routine(handle, name) as usize }
 }
 
-fn loaded(library: &CStr, name: &CStr) -> usize {
-    let handle = unsafe { dlopen(library.as_ptr(), libc::RTLD_LAZY | libc::RTLD_NOLOAD) };
+unsafe fn acquire(library: *const c_char) -> *mut c_void {
+    let handle = unsafe { dlopen(library, libc::RTLD_LAZY | libc::RTLD_NOLOAD) };
     if handle.is_null() {
-        return 0;
+        unsafe { libc::dlerror() };
     }
-    let address = unsafe { system_dlsym(handle, name.as_ptr()) };
-    unsafe { libc::dlclose(handle) };
-    address
+    handle
+}
+
+fn keep_loaded(address: usize) {
+    let mut info = std::mem::MaybeUninit::<libc::Dl_info>::zeroed();
+    if unsafe { libc::dladdr(address as *const c_void, info.as_mut_ptr()) } == 0 {
+        return;
+    }
+    let library = unsafe { info.assume_init() }.dli_fname;
+    if !library.is_null() {
+        unsafe { acquire(library) };
+    }
 }
 
 pub(crate) struct Symbol {
@@ -85,9 +94,23 @@ impl Symbol {
     }
 
     pub(crate) fn remember(&self, address: usize) {
-        if address != 0 && !dlsym::is_wrapper(address) {
-            self.seen.store(address, Ordering::Release);
+        if address == 0
+            || dlsym::is_wrapper(address)
+            || self.seen.load(Ordering::Acquire) == address
+        {
+            return;
         }
+        keep_loaded(address);
+        self.seen.store(address, Ordering::Release);
+    }
+
+    fn find_in(&self, library: &CStr) {
+        let handle = unsafe { acquire(library.as_ptr()) };
+        if handle.is_null() {
+            return;
+        }
+        self.remember(unsafe { system_dlsym(handle, self.name.as_ptr()) });
+        unsafe { libc::dlclose(handle) };
     }
 
     pub(crate) fn address(&self) -> usize {
@@ -110,7 +133,7 @@ impl Symbol {
             &GLX_LIBRARIES
         };
         for library in libraries {
-            self.remember(loaded(library, self.name));
+            self.find_in(library);
         }
         self.seen.load(Ordering::Acquire)
     }
