@@ -11,7 +11,7 @@ use gpui::{
 };
 use reqwest::Url;
 
-use crate::nav::NavEvent;
+use crate::nav::{Location, NavEvent};
 use crate::theme;
 
 const BRIDGE: &str = include_str!("bridge.js");
@@ -42,6 +42,30 @@ fn bridge_script() -> String {
         "css": HOST_CSS,
     });
     BRIDGE.replace("__HYDRA_CONFIG__", &config.to_string())
+}
+
+pub fn web_path(location: &Location) -> String {
+    let user_id = location.segments().first().copied().unwrap_or_default();
+    let param = |name| location.param(name).filter(|value| !value.is_empty());
+    let mut parts = vec!["profile", user_id];
+    if let Some(souvenir) = param("souvenir") {
+        parts.extend(["souvenirs", souvenir]);
+    } else if let Some(screenshot) = param("screenshot") {
+        parts.extend(["screenshots", screenshot]);
+    } else if param("edit").is_some() {
+        parts.push("edit");
+    } else if let Some(tab) = param("tab") {
+        parts.push(tab);
+    } else {
+        return location.pathname.clone();
+    }
+    let Ok(mut url) = Url::parse("http://host") else {
+        return location.pathname.clone();
+    };
+    if let Ok(mut segments) = url.path_segments_mut() {
+        segments.clear().extend(parts);
+    }
+    url.path().to_string()
 }
 
 fn page_url(pathname: &str) -> Option<String> {
@@ -137,6 +161,36 @@ fn navigate(message: &serde_json::Value, cx: &mut App) {
     }
 }
 
+fn page_ready(message: &serde_json::Value, cx: &mut App) {
+    let (Some(web_path), Some(page)) = (message["path"].as_str(), current_page()) else {
+        return;
+    };
+    page.update(cx, |page, _| {
+        page.ready = page.path.as_deref() == Some(web_path);
+    });
+}
+
+fn location_changed(message: &serde_json::Value, cx: &mut App) {
+    let (Some(web_path), Some(page)) = (message["path"].as_str(), current_page()) else {
+        return;
+    };
+    let path = web_path.to_string();
+    let replace = message["replace"].as_bool().unwrap_or_default();
+    page.update(cx, |page, cx| {
+        if !page.ready {
+            return;
+        }
+        page.path = Some(path.clone());
+        if page.shown {
+            cx.emit(if replace {
+                NavEvent::Replace(path)
+            } else {
+                NavEvent::Navigate(path)
+            });
+        }
+    });
+}
+
 fn on_message(message: &str, cx: &mut App) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(message) else {
         return;
@@ -145,6 +199,8 @@ fn on_message(message: &str, cx: &mut App) {
         Some("token") => send_token(),
         Some("context-menu") => show_game_menu(&message, cx),
         Some("navigate") => navigate(&message, cx),
+        Some("ready") => page_ready(&message, cx),
+        Some("location") => location_changed(&message, cx),
         _ => {}
     }
 }
@@ -157,6 +213,7 @@ fn redraw(cx: &mut App) {
 
 pub struct WebProfilePage {
     path: Option<String>,
+    ready: bool,
     shown: bool,
     stale: bool,
     focus: FocusHandle,
@@ -172,6 +229,7 @@ impl WebProfilePage {
         PAGE.with(|p| *p.borrow_mut() = Some(weak));
         WebProfilePage {
             path: None,
+            ready: false,
             shown: false,
             stale: false,
             focus: cx.focus_handle(),
@@ -181,13 +239,20 @@ impl WebProfilePage {
     }
 
     pub fn open(&mut self, pathname: &str, cx: &mut Context<Self>) {
-        if self.path.as_deref() != Some(pathname)
-            && let Some(url) = page_url(pathname)
-        {
-            backend::open(&url, &bridge_script(), cx);
-            self.path = Some(pathname.to_string());
-        } else if self.stale {
-            backend::evaluate(REFRESH);
+        let moved = self.path.as_deref() != Some(pathname);
+        if moved && !self.ready {
+            self.load(pathname, cx);
+        } else {
+            if moved {
+                let path = serde_json::Value::from(pathname);
+                backend::evaluate(&format!(
+                    "window.__hydraHost && window.__hydraHost.open({path})"
+                ));
+                self.path = Some(pathname.to_string());
+            }
+            if self.stale {
+                backend::evaluate(REFRESH);
+            }
         }
         self.stale = false;
         self.shown = true;
@@ -195,8 +260,28 @@ impl WebProfilePage {
         cx.notify();
     }
 
+    fn load(&mut self, pathname: &str, cx: &mut App) {
+        if let Some(url) = page_url(pathname) {
+            backend::open(&url, &bridge_script(), cx);
+            self.path = Some(pathname.to_string());
+        }
+    }
+
+    pub fn prefetch(&mut self, user_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown {
+            return;
+        }
+        let bounds = Bounds {
+            origin: Point::default(),
+            size: window.viewport_size(),
+        };
+        backend::set_frame(bounds, window);
+        self.load(&format!("/profile/{user_id}"), cx);
+    }
+
     pub fn forget(&mut self) {
         self.path = None;
+        self.ready = false;
     }
 
     pub fn close(&mut self, cx: &mut App) {
