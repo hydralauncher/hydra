@@ -19,6 +19,9 @@ $hk-tip-max-width: 280px;
   *::after {
     box-sizing: border-box;
   }
+  p {
+    line-height: inherit;
+  }
   .hk {
     container-type: inline-size;
     width: 100%;
@@ -1155,6 +1158,14 @@ $hk-tip-max-width: 280px;
   .jn-list::-webkit-scrollbar {
     display: none;
   }
+  &:not(&--scroll) .jn-list,
+  &:not(&--scroll) .jn-text {
+    overflow-y: hidden;
+  }
+  &--scroll .jn-list,
+  &--scroll .jn-text {
+    overscroll-behavior: contain;
+  }
   .jn-item {
     appearance: none;
     border: 0;
@@ -1274,7 +1285,6 @@ $hk-tip-max-width: 280px;
     bottom: calc(var(--u) * 134);
     overflow-y: auto;
     scrollbar-width: none;
-    overscroll-behavior: contain;
     -webkit-mask-image: linear-gradient(
       #000 calc(100% - var(--u) * 18),
       transparent

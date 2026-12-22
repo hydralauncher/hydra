@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
@@ -145,6 +146,35 @@ interface Fit {
   y: number;
 }
 
+function useScrollUnlock(ref: RefObject<HTMLElement | null>): boolean {
+  const [unlocked, setUnlocked] = useState(false);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const unlock = () => setUnlocked(true);
+    const onFocus = (event: FocusEvent) => {
+      if ((event.target as Element).matches(":focus-visible")) unlock();
+    };
+    const onLeave = (event: PointerEvent) => {
+      if (event.pointerType === "mouse") setUnlocked(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      setUnlocked(element.contains(event.target as Node));
+    };
+    element.addEventListener("focusin", onFocus);
+    element.addEventListener("pointerleave", onLeave);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      element.removeEventListener("focusin", onFocus);
+      element.removeEventListener("pointerleave", onLeave);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [ref]);
+
+  return unlocked;
+}
+
 function HkFit({
   isEditing,
   width,
@@ -211,12 +241,14 @@ function HkFit({
   }, [seen]);
 
   const { handlers, layer } = useGameTip(outerRef, isEditing, HK_TIP);
+  const unlocked = useScrollUnlock(outerRef);
 
   return (
     <div
       ref={outerRef}
       className={cn("hk-fit", {
         "hk-fit--editing": isEditing,
+        "hk-fit--scroll": unlocked,
         "hk-fit--pantheons": type === "g_hk_pantheons",
       })}
       style={style}
