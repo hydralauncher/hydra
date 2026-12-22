@@ -9,7 +9,7 @@ import {
   useCupheadSeen,
   type CupheadView,
 } from "./cuphead-widget";
-import { CupImg } from "./cuphead-parts";
+import { CupImg, CupMini, CupMug } from "./cuphead-parts";
 import { readCoins } from "./cuphead-data";
 import { CUPHEAD_RUN_AND_GUNS } from "./cuphead-tables";
 import type { CupheadCoins } from "./cuphead-types";
@@ -223,96 +223,80 @@ function CoinPurse({
   const { t } = useTranslation("user_profile");
   const seen = useCupheadSeen();
   const { art, text } = view;
-  const hasDlc = coins.dlc > 0 || coins.dlcMap > 0;
   const dlcCount = coins.dlc + coins.dlcMap;
-  const tutorial = Math.min(1, coins.levels.tutorial ?? 0);
-  const extras = [
+  const extras: { label: string; value: number; total?: number }[] = [
     {
-      key: "map",
       label: t("widget_cup_coins_map"),
       value: Math.min(MAP_TOTAL, coins.baseMap),
       total: MAP_TOTAL,
     },
     {
-      key: "tutorial",
       label: t("widget_cup_tutorial"),
-      value: tutorial,
+      value: Math.min(1, coins.levels.tutorial ?? 0),
       total: 1,
     },
-    ...(hasDlc
+    ...(dlcCount > 0
       ? [
           {
-            key: "dlc",
             label: text.game("dlc"),
             value: Math.min(DLC_TOTAL, dlcCount),
             total: DLC_TOTAL,
           },
         ]
       : []),
+    { label: t("widget_cup_coins_pocket"), value: coins.money },
+    { label: t("widget_cup_coins_spent"), value: coins.spent },
   ];
 
   return (
     <div
-      className={cn("cup-coins-purse", { "cup-coins-purse--seen": seen })}
+      className={cn("cup-purse", { "cup-purse--seen": seen })}
       style={{ backgroundImage: `url("${cupheadArt(art, "card_blank")}")` }}
     >
-      <div className="cup-coins-purse__head">
+      <div className="cup-purse__head">
         <CupImg art={art} id="coin" className="cup-coins-coin" />
-        <div className="cup-coins-purse__total">
-          <div className="cup-coins-purse__num">
+        <div>
+          <div className="cup-purse__total">
             {text.number(coins.base)}
             <small> / {BASE_TOTAL}</small>
           </div>
-          <div className="cup-coins-purse__bar">
+          <div className="cup-purse__bar">
             <i
               style={{
                 width: `${Math.min(1, coins.base / BASE_TOTAL) * 100}%`,
               }}
             />
           </div>
-          <div className="cup-coins-label">{text.game("coins")}</div>
+          <div className="cup-label">{text.game("coins")}</div>
         </div>
       </div>
-      <div className="cup-coins-purse__levels">
-        {CUPHEAD_RUN_AND_GUNS.map((key, row) => {
-          const count = levelCoins(coins, key);
-          return (
-            <div key={key} className="cup-coins-level">
-              <CupImg
-                art={art}
-                id={`m/${key}`}
-                className={cn("cup-coins-mug", {
-                  "cup-coins-mug--off": count === 0,
-                })}
-              />
-              <span className="cup-coins-level__name">{text.level(key)}</span>
-              <span className="cup-coins-level__pips">
-                <CoinRow art={art} index={row} count={count} />
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <div className="cup-coins-purse__extras">
-        {extras.map((extra) => (
-          <div key={extra.key} className="cup-coins-extra">
-            <span>{extra.label}</span>
-            <b>
-              {text.number(extra.value)}
-              <small>/{extra.total}</small>
-            </b>
+      {CUPHEAD_RUN_AND_GUNS.map((key, row) => {
+        const count = levelCoins(coins, key);
+        return (
+          <div key={key} className="cup-purse__level">
+            <CupMug art={art} id={key} off={count === 0} />
+            <span className="cup-purse__name">{text.level(key)}</span>
+            <span className="cup-purse__pips">
+              <CoinRow art={art} index={row} count={count} />
+            </span>
           </div>
-        ))}
-      </div>
-      <div className="cup-coins-purse__foot">
-        <span>{t("widget_cup_coins_wallet", { count: coins.money })}</span>
-        <span>{t("widget_cup_coins_spent", { count: coins.spent })}</span>
-      </div>
+        );
+      })}
+      <div className="cup-purse__sep" />
+      {extras.map((extra) => (
+        <div key={extra.label} className="cup-purse__extra">
+          <span>{extra.label}</span>
+          <b>
+            {text.number(extra.value)}
+            {extra.total && <small>/{extra.total}</small>}
+          </b>
+        </div>
+      ))}
     </div>
   );
 }
 
-function CoinHud({
+function CoinJar({
   view,
   coins,
 }: Readonly<{ view: CupheadView; coins: CupheadCoins }>) {
@@ -341,35 +325,31 @@ function CoinHud({
 
   return (
     <div
-      className={cn("cup-coins-hud", { "cup-coins-hud--seen": seen })}
+      className={cn("cup-jar", { "cup-jar--seen": seen })}
       style={{ backgroundImage: `url("${cupheadArt(art, "card_pause")}")` }}
     >
-      <button type="button" className="cup-tw cup-coins-hud__wallet">
+      <div className="cup-jar__pocket">
         <CupImg art={art} id="coin" className="cup-coins-coin" />
         <CoinNumber
           art={art}
           value={coins.money}
-          mugman={view.data.mugman === true}
-          height={62}
+          mugman={coins.mugman}
+          height={44}
         />
-        <span className="cup-tp">
-          <b>{text.game("coins")}</b>
-          <em>{t("widget_cup_coins_wallet", { count: coins.money })}</em>
-          {t("widget_cup_coins_spent", { count: coins.spent })}
-        </span>
-      </button>
-      <div className="cup-coins-hud__main">
-        <div className="cup-coins-hud__total">
-          <span className="cup-coins-hud__num">{text.number(coins.base)}</span>
+        <span className="cup-label">{t("widget_cup_coins_pocket")}</span>
+      </div>
+      <div className="cup-jar__main">
+        <div className="cup-jar__total">
+          <span>{text.number(coins.base)}</span>
           <small>/{BASE_TOTAL}</small>
-          <span className="cup-coins-label">{text.game("coins")}</span>
+          <span className="cup-label">{text.game("coins")}</span>
         </div>
-        <div className="cup-coins-hud__grid">
+        <div className="cup-jar__grid">
           {columns.map((column, row) => (
             <button
               key={column.key}
               type="button"
-              className="cup-tw cup-coins-hud__col"
+              className="cup-tw cup-jar__col"
             >
               <CoinRow art={art} index={row} count={column.count} />
               <span className="cup-tp">
@@ -380,6 +360,11 @@ function CoinHud({
               </span>
             </button>
           ))}
+        </div>
+        <div className="cup-jar__spent">
+          {t("widget_cup_coins_spent_count", {
+            value: text.number(coins.spent),
+          })}
         </div>
       </div>
     </div>
@@ -392,52 +377,36 @@ function CoinMini({
 }: Readonly<{ view: CupheadView; coins: CupheadCoins }>) {
   const { t } = useTranslation("user_profile");
   const { art, text } = view;
-  const hasDlc = coins.dlc > 0 || coins.dlcMap > 0;
 
   return (
-    <button
-      type="button"
-      className="cup-tw cup-coins-mini"
-      style={{ backgroundImage: `url("${cupheadArt(art, "card_pause")}")` }}
-    >
-      <CupImg art={art} id="coin" className="cup-coins-coin" />
-      <span className="cup-coins-mini__text">
-        <span className="cup-coins-mini__num">
-          {text.number(coins.base)}
-          <small> / {BASE_TOTAL}</small>
+    <CupMini
+      art={art}
+      media={<CupImg art={art} id="coin" className="cup-coins-coin" />}
+      value={text.number(coins.base)}
+      total={BASE_TOTAL}
+      caption={text.game("coins")}
+      tip={
+        <span className="cup-tp">
+          <b>{text.game("coins")}</b>
+          <em>
+            {t("widget_cup_collected", {
+              count: coins.base,
+              total: BASE_TOTAL,
+            })}
+          </em>
+          {t("widget_cup_coins_pocket")}: {text.number(coins.money)}
         </span>
-        <span className="cup-coins-label">{text.game("coins")}</span>
-      </span>
-      <span className="cup-tp">
-        <b>{text.game("coins")}</b>
-        <em>
-          {t("widget_cup_collected", { count: coins.base, total: BASE_TOTAL })}
-        </em>
-        {text.game("main")}: {coins.base - coins.baseMap}
-        <br />
-        {t("widget_cup_coins_map")}: {coins.baseMap}
-        {hasDlc && (
-          <>
-            <br />
-            {text.game("dlc")}: {coins.dlc + coins.dlcMap}/{DLC_TOTAL}
-          </>
-        )}
-      </span>
-    </button>
+      }
+    />
   );
 }
 
 function CupCoinsView(view: Readonly<CupheadView>) {
   const coins = readCoins(view.data);
   const { w, h } = view.size;
-  let body = <CoinMini view={view} coins={coins} />;
-  if (h >= 4) body = <CoinPurse view={view} coins={coins} />;
-  else if (w >= 2) body = <CoinHud view={view} coins={coins} />;
-  return (
-    <div className="cup-coins" data-size={`${w}x${h}`}>
-      {body}
-    </div>
-  );
+  if (h >= 4) return <CoinPurse view={view} coins={coins} />;
+  if (w >= 2) return <CoinJar view={view} coins={coins} />;
+  return <CoinMini view={view} coins={coins} />;
 }
 
 export function CupCoinsWidget(props: Readonly<WidgetProps>) {
@@ -445,6 +414,7 @@ export function CupCoinsWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_coins"
+      backdrop={({ size }) => (size.h >= 4 ? "card_blank" : "card_pause")}
       render={(view) => <CupCoinsView {...view} />}
     />
   );

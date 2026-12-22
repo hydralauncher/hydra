@@ -1,5 +1,5 @@
 @mixin cup-theme {
-  --cup-bg: #1c140d;
+  --cup-bg: #1f160e;
   --cup-paper: #ecdfc6;
   --cup-paper2: #dfcfb1;
   --cup-ink: #1b1611;
@@ -27,6 +27,14 @@
   border-radius: inherit;
   background: var(--cup-bg);
 
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -40px;
+    background: var(--cup-backdrop, none) center / cover no-repeat;
+    filter: blur(14px) brightness(0.4);
+  }
+
   &--editing &__box {
     pointer-events: none;
   }
@@ -40,8 +48,14 @@
     left: 0;
     top: 0;
     display: flex;
+    align-items: center;
+    justify-content: center;
     overflow: hidden;
     transform-origin: 0 0;
+  }
+
+  &__card {
+    flex: none;
   }
 
   &__box--measuring {
@@ -129,6 +143,91 @@
   display: block;
   background-repeat: no-repeat;
   background-position: 0 0;
+}
+
+.cup-mug {
+  display: block;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--cup-ink);
+
+  &--off {
+    filter: grayscale(1) brightness(0.75) contrast(0.9);
+    opacity: 0.75;
+  }
+}
+
+.cup-label {
+  font: 14px/1.1 var(--cup-vogue);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cup-ink2);
+}
+
+.cup-paper {
+  container-type: inline-size;
+  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
+
+  &__sheet {
+    position: relative;
+    width: 100%;
+  }
+
+  &__slice {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    background-size: 100% auto;
+    background-repeat: no-repeat;
+    pointer-events: none;
+
+    &--joined {
+      mask-image: linear-gradient(transparent, #000 1cqw);
+    }
+  }
+}
+
+.cup-mini {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  width: 300px;
+  aspect-ratio: 512 / 300;
+  padding: 18px 26px 46px !important;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
+
+  &__text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__value {
+    font: 46px/1 var(--cup-voguex);
+    white-space: nowrap;
+
+    small {
+      font-size: 22px;
+      color: var(--cup-ink2);
+    }
+
+    &--red {
+      color: var(--cup-red);
+    }
+
+    &--gold {
+      color: var(--cup-gold);
+      text-shadow: 0 2px 0 var(--cup-ink);
+    }
+  }
+
+  &__caption {
+    font: 16px/1.1 var(--cup-vogue);
+    color: var(--cup-ink2);
+  }
 }
 
 @keyframes cup-boing {

@@ -2,56 +2,16 @@ $ink: #332f30;
 $cream: #d3c3b3;
 $orange: #c14711;
 
-.cup-list-root {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.cup-list {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .cup-list-card {
-  --u: calc(568px / 574);
+  --u: calc(460px / 574);
 
   position: relative;
-  flex: none;
-  width: 568px;
-  height: 536px;
+  width: 460px;
+  aspect-ratio: 574 / 652;
+  background: var(--cl-bg) 0 0 / 100% 100% no-repeat;
   color: $ink;
-  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45));
-}
-
-.cup-list-bg,
-.cup-list-bgb {
-  position: absolute;
-  left: 0;
-  right: 0;
-  background-image: var(--cl-bg);
-  background-size: 568px auto;
-  background-repeat: no-repeat;
-}
-
-.cup-list-bg {
-  top: 0;
-  height: 504px;
-  background-position: 0 0;
-}
-
-.cup-list-bgb {
-  bottom: 0;
-  height: 32px;
-  background-position: 0 100%;
+  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.45))
+    drop-shadow(0 0 18px rgba(0, 0, 0, 0.35));
 }
 
 .cup-list-ttl {
@@ -317,36 +277,15 @@ $orange: #c14711;
   }
 }
 
-.cup-list-mug {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3));
-
-  &--off {
-    filter: grayscale(1) brightness(0.75) contrast(0.9);
-    opacity: 0.45;
-  }
+.cup-wall {
+  width: 540px;
 }
 
-.cup-wall,
-.cup-mini.cup-tw {
-  box-sizing: border-box;
+.cup-wall-body {
   position: absolute;
-  inset: 0;
+  inset: 36px 34px 38px;
   display: flex;
   flex-direction: column;
-  background: var(--cup-paper);
-  color: var(--cup-ink);
-  border: 4px solid var(--cup-ink);
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 3px var(--cup-paper2);
-  overflow: hidden;
-}
-
-.cup-wall {
-  padding: 16px 22px 14px;
   justify-content: space-between;
 }
 
@@ -355,52 +294,53 @@ $orange: #c14711;
   justify-content: space-between;
   align-items: flex-end;
   gap: 8px;
-  border-bottom: 2px solid var(--cup-ink);
   padding-bottom: 6px;
+  border-bottom: 2px solid var(--cup-ink);
 
   b {
-    font: 24px / 1 var(--cup-voguex);
+    font: 22px/1 var(--cup-voguex);
     font-weight: normal;
     text-transform: uppercase;
     letter-spacing: 0.02em;
   }
 
   > span {
-    font: 24px / 1 var(--cup-voguex);
+    font: 20px/1 var(--cup-voguex);
+  }
 
-    small {
-      font-size: 16px;
-      color: var(--cup-ink2);
-    }
+  small {
+    font-size: 14px;
+    color: var(--cup-ink2);
   }
 }
 
 .cup-wall-grid {
-  display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
-  gap: 10px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px 8px;
+
+  .cup-wall-c {
+    width: 45px;
+  }
 }
 
 .cup-wall-c {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
 
-  .cup-list-mug {
+  .cup-mug {
+    width: 100%;
     transition: scale 0.35s cubic-bezier(0.3, 1.6, 0.5, 1)
       calc(var(--i) * 0.035s);
   }
 
-  &:hover .cup-list-mug,
-  &:focus-visible .cup-list-mug {
+  &:hover .cup-mug,
+  &:focus-visible .cup-mug {
     animation: cup-boing 0.5s;
   }
 }
 
-.cup-wall:not(.cup-wall--seen) .cup-list-mug,
+.cup-wall:not(.cup-wall--seen) .cup-mug,
 .cup-wall:not(.cup-wall--seen) .cup-wall-st {
   scale: 0;
 }
@@ -408,85 +348,64 @@ $orange: #c14711;
 .cup-wall-st {
   position: absolute;
   right: -3px;
-  top: 0;
+  bottom: -3px;
+  box-sizing: border-box;
   width: 20px;
   height: 20px;
+  border: 2px solid var(--cup-ink);
   border-radius: 50%;
   background: var(--cup-red);
   color: #fff;
-  border: 2px solid var(--cup-ink);
   display: grid;
   place-items: center;
-  font: 11px / 1 var(--cup-voguex);
+  font: 11px/1 var(--cup-voguex);
   rotate: -12deg;
   transition: scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1)
-    calc(0.4s + var(--i) * 0.035s);
+    calc(0.4s + var(--i, 0) * 0.035s);
 }
 
 .cup-wall-fin {
   display: flex;
   justify-content: center;
-  gap: 48px;
-  padding-top: 10px;
+  gap: 44px;
+  padding-top: 12px;
   border-top: 2px solid var(--cup-ink);
 
   .cup-wall-c {
-    width: 72px;
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .cup-mug {
+    width: 58px;
   }
 }
 
 .cup-wall-g {
-  height: 15px;
-  font: 15px / 1 var(--cup-voguex);
+  display: block;
+  margin-bottom: 3px;
+  font: 22px/1 var(--cup-voguex);
 
   &--a {
     color: var(--cup-red);
   }
 }
 
-.cup-wall-lb {
-  text-align: center;
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.cup-mini {
-  padding: 10px 12px 10px;
-  align-items: center;
-  justify-content: space-between;
-  text-align: center;
-}
-
-.cup-mini-lb {
-  font: 15px / 1 var(--cup-voguex);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.cup-mini-n {
-  font: 58px / 1 var(--cup-voguex);
-  color: var(--cup-red);
-
-  small {
-    font-size: 24px;
-    color: var(--cup-ink2);
-  }
-}
-
-.cup-mini-row {
-  display: flex;
-  gap: 8px;
-}
-
-.cup-mini-m {
+.cup-list-mini {
+  position: relative;
   display: block;
-  width: 40px;
-  transition: scale 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) calc(var(--i) * 0.05s);
-}
+  width: 72px;
 
-.cup-mini:not(.cup-mini--seen) .cup-mini-m {
-  scale: 0;
+  .cup-mug {
+    width: 100%;
+  }
+
+  .cup-wall-st {
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+  }
 }
 
 @keyframes cup-list-fr3 {
@@ -528,9 +447,13 @@ $orange: #c14711;
     animation: none !important;
   }
 
-  .cup-wall-c .cup-list-mug,
-  .cup-wall-st,
-  .cup-mini-m {
+  .cup-wall-c .cup-mug,
+  .cup-wall-st {
     transition: none;
+  }
+
+  .cup-wall-c:hover .cup-mug,
+  .cup-wall-c:focus-visible .cup-mug {
+    animation: none;
   }
 }

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { enumValues } from "../layout/layout-rules";
 import { useWidgetSeed } from "../widgets/overview-seed";
 import { readSlotSection } from "../widgets/slot-game/slot-section";
 import { readSlotSetting } from "../widgets/slot-game/slot-settings";
@@ -6,10 +7,14 @@ import { isUsableCupheadSlot } from "../widgets/cuphead/cuphead-data";
 import {
   CUPHEAD_SLOTS,
   defaultCupheadSlot,
+  useCupheadDataSettings,
   useCupheadSlots,
 } from "../widgets/cuphead/use-cuphead";
+import { CupheadBossPicker } from "./cuphead-boss-picker";
 import { Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
+
+const BOSS_MAX_ROWS = 3;
 
 const letterOf = (slot: number) => String.fromCodePoint(64 + slot);
 
@@ -17,13 +22,15 @@ export function CupheadSettings({
   widgetId,
   type,
   settings,
+  size,
   onChange,
   say,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
   const info = useCupheadSlots();
   const slots = info?.slots ?? null;
-  const rendered = readSlotSection(useWidgetSeed(widgetId, settings, type));
+  const dataSettings = useCupheadDataSettings(widgetId, settings);
+  const rendered = readSlotSection(useWidgetSeed(widgetId, dataSettings, type));
   const value =
     readSlotSetting(settings) ??
     rendered?.slot ??
@@ -31,6 +38,8 @@ export function CupheadSettings({
   const slotOf = (slot: number) =>
     slots?.find((item) => item.slot === slot) ?? null;
   const current = slotOf(value);
+  const bosses = enumValues(type, "boss");
+  const showsBoss = bosses.length > 0 && size.h <= BOSS_MAX_ROWS;
 
   const blockedText = (slot: number) => {
     const found = slotOf(slot);
@@ -39,39 +48,51 @@ export function CupheadSettings({
   };
 
   return (
-    <SettingField
-      label={t("widget_setting_save")}
-      hint={t("widget_cup_save_hint")}
-    >
-      <Segmented
+    <>
+      <SettingField
         label={t("widget_setting_save")}
-        value={String(value)}
-        onChange={(next) => onChange({ slot: Number(next) })}
-        options={CUPHEAD_SLOTS.map((slot) => {
-          const blocked = blockedText(slot);
-          return {
-            value: String(slot),
-            label: t("widget_cup_save_option", { slot: letterOf(slot) }),
-            isDisabled: blocked !== null,
-            title: blocked ?? undefined,
-            onBlocked: blocked ? () => say(blocked) : undefined,
-          };
-        })}
-      />
-      {current && isUsableCupheadSlot(current) && (
-        <p className="widget-settings__hint">
-          {t(
-            current.dlcPercent > 0
-              ? "widget_cup_save_summary_dlc"
-              : "widget_cup_save_summary",
-            {
-              base: Math.round(current.basePercent),
-              dlc: Math.round(current.dlcPercent),
-              player: current.mugman ? "Mugman" : "Cuphead",
-            }
-          )}
-        </p>
+        hint={t("widget_cup_save_hint")}
+      >
+        <Segmented
+          label={t("widget_setting_save")}
+          value={String(value)}
+          onChange={(next) => onChange({ slot: Number(next) })}
+          options={CUPHEAD_SLOTS.map((slot) => {
+            const blocked = blockedText(slot);
+            return {
+              value: String(slot),
+              label: t("widget_cup_save_option", { slot: letterOf(slot) }),
+              isDisabled: blocked !== null,
+              title: blocked ?? undefined,
+              onBlocked: blocked ? () => say(blocked) : undefined,
+            };
+          })}
+        />
+        {current && isUsableCupheadSlot(current) && (
+          <p className="widget-settings__hint">
+            {t(
+              current.dlcPercent > 0
+                ? "widget_cup_save_summary_dlc"
+                : "widget_cup_save_summary",
+              {
+                base: Math.round(current.basePercent),
+                dlc: Math.round(current.dlcPercent),
+                player: current.mugman ? "Mugman" : "Cuphead",
+              }
+            )}
+          </p>
+        )}
+      </SettingField>
+      {showsBoss && (
+        <CupheadBossPicker
+          type={type}
+          section={rendered}
+          bosses={bosses}
+          settings={settings}
+          onChange={onChange}
+          say={say}
+        />
       )}
-    </SettingField>
+    </>
   );
 }

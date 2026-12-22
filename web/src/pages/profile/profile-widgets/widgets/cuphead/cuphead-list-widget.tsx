@@ -10,7 +10,9 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import type { WidgetProps } from "../widget-props";
 import type { GameArt } from "../slot-game/game-art";
+import { hasDlcProgress } from "./cuphead-bosses";
 import { readList } from "./cuphead-data";
+import { CupMini, CupMug, CupPaper, type PaperSlice } from "./cuphead-parts";
 import {
   CUPHEAD_CONTRACT_BOSSES,
   CUPHEAD_DLC_ISLE,
@@ -33,12 +35,13 @@ import "./cuphead-list.scss";
 
 const ROW_TOP = 283;
 const ROW_STEP = 35.3;
-const FULL_PAGE_ROWS = 7;
-const LAST_ROW_TOP = ROW_TOP + ROW_STEP * (FULL_PAGE_ROWS - 1);
-
-const rowStep = (rows: number) =>
-  rows > FULL_PAGE_ROWS ? (LAST_ROW_TOP - ROW_TOP) / (rows - 1) : ROW_STEP;
 const HELL_DEVIL_TOP = 426;
+const WALL_HEIGHT = 337;
+const WALL_SLICES: readonly PaperSlice[] = [
+  { from: 0, height: 306, at: 0 },
+  { from: 619, height: 44, at: 293 },
+];
+const FINAL_BOSSES = ["king_dice", "the_devil"] as const;
 const FILL_PLACEHOLDER = ". ".repeat(40);
 const A_MINUS = gradeRank("a_minus");
 const LAST_TAB = 4;
@@ -46,6 +49,9 @@ const HELL_TAB = 3;
 const TAB_KEYS = ["CL1", "CL2", "CL3", "CLF", "CLD"];
 
 const cssUrl = (art: GameArt, id: string) => `url("${art.src(id) ?? ""}")`;
+
+const listPaper = (text: CupheadText) =>
+  text.lang === "pt" ? "cl_bg0" : "cl_bg";
 
 const gradeLabel = (level: CupheadLevel) =>
   level.grade ? CUPHEAD_GRADE_LABEL[level.grade] : "–";
@@ -65,25 +71,6 @@ const unlockedTabs = (levels: CupheadLevels) => {
   if (!allCompleted(levels, CUPHEAD_ISLES[2].bosses)) return 3;
   return 4;
 };
-
-interface MugProps {
-  art: GameArt;
-  id: string;
-  off?: boolean;
-}
-
-function Mug({ art, id, off = false }: Readonly<MugProps>) {
-  const src = art.src(`m/${id}`);
-  if (!src) return <span className="cup-list-mug" aria-hidden="true" />;
-  return (
-    <img
-      className={cn("cup-list-mug", { "cup-list-mug--off": off })}
-      src={src}
-      alt=""
-      draggable={false}
-    />
-  );
-}
 
 interface ChecklistRowProps {
   id: string;
@@ -218,12 +205,11 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
     const isle = CUPHEAD_ISLES[tab];
     const ids = [...isle.bosses, ...isle.runs];
     const boxed = ids.length - 2;
-    const step = rowStep(ids.length);
     body = ids.map((id, row) => (
       <ChecklistRow
         key={id}
         id={id}
-        top={ROW_TOP + step * row}
+        top={ROW_TOP + ROW_STEP * row}
         box={row < boxed}
         fin={false}
         index={row}
@@ -278,10 +264,7 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
   const ref = useRef<HTMLDivElement>(null);
 
   const unlocked = unlockedTabs(levels);
-  const hasDlc = CUPHEAD_DLC_ISLE.bosses.some((id) => {
-    const level = levelOf(levels, id);
-    return level.played || level.completed;
-  });
+  const hasDlc = hasDlcProgress(levels);
   const startOnDlc = hasDlc && unlocked === 4;
 
   const [tab, setTab] = useState(startOnDlc ? LAST_TAB : unlocked - 1);
@@ -302,9 +285,8 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
     };
   }, [tab, page, levels, text.lang]);
 
-  const background = cssUrl(art, text.lang === "pt" ? "cl_bg0" : "cl_bg");
   const vars = {
-    "--cl-bg": background,
+    "--cl-bg": cssUrl(art, listPaper(text)),
     "--cl-te": cssUrl(art, "cl_te"),
     "--cl-grid": cssUrl(art, "cl_grid"),
     "--cl-box": cssUrl(art, "cl_box"),
@@ -327,8 +309,6 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
   return (
     <div className={cn("cup-list", { "cup-list--seen": seen })} ref={ref}>
       <div className="cup-list-card" style={vars}>
-        <span className="cup-list-bg" />
-        <span className="cup-list-bgb" />
         {text.lang === "pt" && (
           <span className="cup-list-ttl">{text.game("clT")}</span>
         )}
@@ -402,149 +382,119 @@ function Wall({ view }: Readonly<{ view: CupheadView }>) {
   const { art, text, data } = view;
   const seen = useCupheadSeen();
   const { levels, contracts } = readList(data);
-  const signed = CUPHEAD_CONTRACT_BOSSES.filter((id) =>
-    isContract(levelOf(levels, id))
-  ).length;
-  const count = Math.max(contracts, signed);
 
   return (
-    <div className={cn("cup-wall", { "cup-wall--seen": seen })}>
-      <div className="cup-wall-head">
-        <b>{text.game("contract")}</b>
-        <span>
-          {count}
-          <small>/{CUPHEAD_CONTRACT_BOSSES.length}</small>
-        </span>
+    <CupPaper
+      art={art}
+      id="card_blank"
+      height={WALL_HEIGHT}
+      slices={WALL_SLICES}
+      className={cn("cup-wall", { "cup-wall--seen": seen })}
+    >
+      <div className="cup-wall-body">
+        <div className="cup-wall-head">
+          <b>{text.game("contract")}</b>
+          <span>
+            {contracts}
+            <small>/{CUPHEAD_CONTRACT_BOSSES.length}</small>
+          </span>
+        </div>
+        <div className="cup-wall-grid">
+          {CUPHEAD_CONTRACT_BOSSES.map((id, index) => {
+            const signed = isContract(levelOf(levels, id));
+            return (
+              <button
+                key={id}
+                type="button"
+                className="cup-tw cup-wall-c"
+                style={{ "--i": index } as CSSProperties}
+              >
+                <CupMug art={art} id={id} off={!signed} />
+                {signed && <span className="cup-wall-st">✓</span>}
+                <BossTip id={id} levels={levels} text={text} contractOnly />
+              </button>
+            );
+          })}
+        </div>
+        <div className="cup-wall-fin">
+          {FINAL_BOSSES.map((id, index) => {
+            const level = levelOf(levels, id);
+            const high = level.completed && gradeRank(level.grade) >= A_MINUS;
+            return (
+              <button
+                key={id}
+                type="button"
+                className="cup-tw cup-wall-c"
+                style={{ "--i": 17 + index } as CSSProperties}
+              >
+                <CupMug art={art} id={id} off={!level.completed} />
+                <span>
+                  <span className={cn("cup-wall-g", { "cup-wall-g--a": high })}>
+                    {level.completed && level.grade ? gradeLabel(level) : ""}
+                  </span>
+                  <span className="cup-label">{text.level(id)}</span>
+                </span>
+                <BossTip
+                  id={id}
+                  levels={levels}
+                  text={text}
+                  contractOnly={false}
+                />
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <div className="cup-wall-grid">
-        {CUPHEAD_CONTRACT_BOSSES.map((id, index) => {
-          const level = levelOf(levels, id);
-          const signedHere = isContract(level);
-          return (
-            <button
-              key={id}
-              type="button"
-              className="cup-tw cup-wall-c"
-              style={{ "--i": index } as CSSProperties}
-            >
-              <Mug art={art} id={id} off={!signedHere} />
-              {signedHere && <span className="cup-wall-st">✓</span>}
-              <BossTip
-                id={id}
-                levels={levels}
-                text={text}
-                contractOnly={level.played || level.completed}
-              />
-            </button>
-          );
-        })}
-      </div>
-      <div className="cup-wall-fin">
-        {["king_dice", "the_devil"].map((id, index) => {
-          const level = levelOf(levels, id);
-          const high = level.completed && gradeRank(level.grade) >= A_MINUS;
-          return (
-            <button
-              key={id}
-              type="button"
-              className="cup-tw cup-wall-c cup-wall-c--fin"
-              style={{ "--i": 17 + index } as CSSProperties}
-            >
-              <Mug art={art} id={id} off={!level.completed} />
-              <span className={cn("cup-wall-g", { "cup-wall-g--a": high })}>
-                {level.completed && level.grade ? gradeLabel(level) : ""}
-              </span>
-              <span className="cup-wall-lb">{text.level(id)}</span>
-              <BossTip
-                id={id}
-                levels={levels}
-                text={text}
-                contractOnly={false}
-              />
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    </CupPaper>
   );
 }
 
 function Mini({ view }: Readonly<{ view: CupheadView }>) {
-  const { t } = useTranslation("user_profile");
   const { art, text, data } = view;
-  const seen = useCupheadSeen();
   const { levels, contracts } = readList(data);
-  const signedIds = CUPHEAD_CONTRACT_BOSSES.filter((id) =>
+  const signed = CUPHEAD_CONTRACT_BOSSES.filter((id) =>
     isContract(levelOf(levels, id))
   );
-  const count = Math.max(contracts, signedIds.length);
-  const shown = [
-    ...signedIds,
-    ...CUPHEAD_CONTRACT_BOSSES.filter((id) => !signedIds.includes(id)),
-  ].slice(0, 5);
-
-  const lines = CUPHEAD_ISLES.slice(0, 3).map((isle) => {
-    const done = isle.bosses.filter((id) =>
-      isContract(levelOf(levels, id))
-    ).length;
-    return `${text.game(isle.world)}: ${done}/${isle.bosses.length}`;
-  });
-  const finals = ["king_dice", "the_devil"].map((id) => {
-    const level = levelOf(levels, id);
-    const state = level.completed
-      ? gradeLabel(level)
-      : t("widget_cup_not_beaten");
-    return `${text.level(id)}: ${state}`;
-  });
+  const last = signed.at(-1);
 
   return (
-    <button
-      type="button"
-      className={cn("cup-tw cup-mini", { "cup-mini--seen": seen })}
-    >
-      <span className="cup-mini-lb">{text.game("contract")}</span>
-      <span className="cup-mini-n">
-        {count}
-        <small>/{CUPHEAD_CONTRACT_BOSSES.length}</small>
-      </span>
-      <span className="cup-mini-row">
-        {shown.map((id, index) => (
-          <span
-            key={id}
-            className="cup-mini-m"
-            style={{ "--i": index } as CSSProperties}
-          >
-            <Mug art={art} id={id} off={!signedIds.includes(id)} />
-          </span>
-        ))}
-      </span>
-      <span className="cup-tp">
-        <b>{text.game("contract")}</b>
-        <em>
-          {count}/{CUPHEAD_CONTRACT_BOSSES.length}
-        </em>
-        {[...lines, ...finals].map((line) => (
-          <Fragment key={line}>
-            {line}
-            <br />
-          </Fragment>
-        ))}
-      </span>
-    </button>
+    <CupMini
+      art={art}
+      media={
+        <span className="cup-list-mini">
+          <CupMug
+            art={art}
+            id={last ?? CUPHEAD_CONTRACT_BOSSES[0]}
+            off={!last}
+          />
+          {last && <span className="cup-wall-st">✓</span>}
+        </span>
+      }
+      value={contracts}
+      total={CUPHEAD_CONTRACT_BOSSES.length}
+      caption={text.game("contract")}
+      tip={
+        <span className="cup-tp">
+          <b>{text.game("contract")}</b>
+          {CUPHEAD_ISLES.slice(0, 3).map((isle) => (
+            <Fragment key={isle.id}>
+              {text.game(isle.world)}:{" "}
+              {isle.bosses.filter((id) => signed.includes(id)).length}/
+              {isle.bosses.length}
+              <br />
+            </Fragment>
+          ))}
+        </span>
+      }
+    />
   );
 }
 
 function CupListView(view: Readonly<CupheadView>) {
   const { size } = view;
-  let body: ReactNode;
-  if (size.h >= 3) body = <Checklist view={view} />;
-  else if (size.w >= 2) body = <Wall view={view} />;
-  else body = <Mini view={view} />;
-  return (
-    <div className="cup-list-root" data-size={`${size.w}x${size.h}`}>
-      {body}
-    </div>
-  );
+  if (size.h >= 3) return <Checklist view={view} />;
+  if (size.w >= 2) return <Wall view={view} />;
+  return <Mini view={view} />;
 }
 
 export function CupListWidget(props: Readonly<WidgetProps>) {
@@ -552,6 +502,10 @@ export function CupListWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_list"
+      backdrop={({ size, text }) => {
+        if (size.h >= 3) return listPaper(text);
+        return size.w >= 2 ? "card_blank" : "card_pause";
+      }}
       render={(view) => <CupListView {...view} />}
     />
   );

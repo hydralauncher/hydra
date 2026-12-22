@@ -3,11 +3,12 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import type { WidgetProps } from "../widget-props";
 import type { GameArt } from "../slot-game/game-art";
+import { shownIsles, readBossSetting, resultBoss } from "./cuphead-bosses";
 import { readResults } from "./cuphead-data";
+import { CupMini, CupMug } from "./cuphead-parts";
 import {
-  CUPHEAD_DLC_ISLE,
+  CUPHEAD_BASE_BOSSES,
   CUPHEAD_GRADE_LABEL,
-  CUPHEAD_ISLES,
   CUPHEAD_MINI_BOSSES,
   formatTime,
   gradeRank,
@@ -31,14 +32,6 @@ const GRADE_DELAY_S = 0.9;
 const STAR_DELAY_S = 0.7;
 const STAR_STEP_S = 0.3;
 
-const ALL_BOSSES = CUPHEAD_ISLES.flatMap((isle) => isle.bosses);
-const BASE_BOSSES = CUPHEAD_ISLES.slice(0, 4).flatMap((isle) => isle.bosses);
-const DLC_BOSSES = CUPHEAD_ISLES[4].bosses;
-
-const bossTotal = (levels: CupheadLevels) =>
-  DLC_BOSSES.some((id) => levels[id]?.played)
-    ? ALL_BOSSES.length
-    : BASE_BOSSES.length;
 const A_MINUS = gradeRank("a_minus");
 const STARS: Readonly<Record<CupheadDifficulty, number>> = {
   simple: 1,
@@ -56,16 +49,6 @@ const reducedMotion = () =>
 const gradeLabel = (grade: CupheadGrade | null) =>
   grade ? CUPHEAD_GRADE_LABEL[grade] : "–";
 
-const sortedBest = (levels: CupheadLevels) =>
-  ALL_BOSSES.filter((id) => levelOf(levels, id).completed).sort((a, b) => {
-    const left = levelOf(levels, a);
-    const right = levelOf(levels, b);
-    return (
-      gradeRank(right.grade) - gradeRank(left.grade) ||
-      (left.timeMs ?? Infinity) - (right.timeMs ?? Infinity)
-    );
-  });
-
 function Grade({ grade }: Readonly<{ grade: CupheadGrade | null }>) {
   const label = gradeLabel(grade);
   if (!grade || !label.endsWith("+")) return <>{label}</>;
@@ -75,20 +58,6 @@ function Grade({ grade }: Readonly<{ grade: CupheadGrade | null }>) {
       <span className="cup-res-pl">+</span>
     </>
   );
-}
-
-interface MugProps {
-  art: GameArt;
-  id: string;
-  off?: boolean;
-  className?: string;
-}
-
-function Mug({ art, id, off = false, className }: Readonly<MugProps>) {
-  const src = art.src(`m/${id}`);
-  const classes = cn("cup-res-mug", className, { "cup-res-mug--off": off });
-  if (!src) return <span className={classes} aria-hidden="true" />;
-  return <img className={classes} src={src} alt="" draggable={false} />;
 }
 
 interface FightTipProps {
@@ -223,9 +192,7 @@ function Screen({ view }: Readonly<{ view: CupheadView }>) {
   const { art, text, data } = view;
   const seen = useCupheadSeen();
   const { levels, mugman } = readResults(data);
-  const beaten = sortedBest(levels);
-  const [picked, setPicked] = useState<string | null>(null);
-  const selected = picked && beaten.includes(picked) ? picked : beaten[0];
+  const selected = resultBoss(levels, readBossSetting(view.settings));
 
   const vars = {
     "--rs-bg": cssUrl(art, "rs_bg"),
@@ -238,58 +205,37 @@ function Screen({ view }: Readonly<{ view: CupheadView }>) {
   } as CSSProperties;
 
   return (
-    <div className="cup-res-col" style={vars}>
-      <div
-        className={cn("cup-res-screen", { "cup-res-screen--seen": seen })}
-        role="img"
-        aria-label={text.game("results")}
-      >
-        <span
-          className={cn("cup-res-ti", { "cup-res-ti--pt": text.lang === "pt" })}
-        />
-        <span
-          className={cn(
-            "cup-res-who",
-            mugman ? "cup-res-who--m" : "cup-res-who--c"
-          )}
-        />
-        {selected ? (
-          <Board
-            key={selected}
-            id={selected}
-            level={levelOf(levels, selected)}
-            mugman={mugman}
-            seen={seen}
-            text={text}
-            art={art}
-          />
-        ) : (
-          <div className="cup-res-none">{t("widget_cup_no_boss_beaten")}</div>
+    <div
+      className={cn("cup-res-screen", {
+        "cup-res-screen--seen": seen,
+        "cup-res-screen--tall": view.size.h >= 3,
+      })}
+      style={vars}
+      role="img"
+      aria-label={text.game("results")}
+    >
+      <span
+        className={cn("cup-res-ti", { "cup-res-ti--pt": text.lang === "pt" })}
+      />
+      <span
+        className={cn(
+          "cup-res-who",
+          mugman ? "cup-res-who--m" : "cup-res-who--c"
         )}
-      </div>
-      <div className="cup-res-pickbox">
-        <div className="cup-res-cap">
-          {t("widget_cup_bosses_beaten", {
-            count: beaten.length,
-            total: bossTotal(levels),
-          })}
-        </div>
-        <div className="cup-res-pick">
-          {beaten.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className="cup-tw cup-res-pk"
-              aria-pressed={id === selected}
-              aria-label={text.level(id)}
-              onClick={() => setPicked(id)}
-            >
-              <Mug art={art} id={id} />
-              <FightTip id={id} level={levelOf(levels, id)} text={text} />
-            </button>
-          ))}
-        </div>
-      </div>
+      />
+      {selected ? (
+        <Board
+          key={selected}
+          id={selected}
+          level={levelOf(levels, selected)}
+          mugman={mugman}
+          seen={seen}
+          text={text}
+          art={art}
+        />
+      ) : (
+        <div className="cup-res-none">{t("widget_cup_no_boss_beaten")}</div>
+      )}
     </div>
   );
 }
@@ -322,7 +268,7 @@ function BossCell({
       className={cn("cup-tw cup-res-bs", { "cup-res-bs--rg": run })}
       style={{ "--i": index } as CSSProperties}
     >
-      <Mug art={art} id={id} off={!level.completed} />
+      <CupMug art={art} id={id} off={!level.completed} />
       <span className={cn("cup-res-g2", tone)}>
         {level.completed && level.grade ? <Grade grade={level.grade} /> : ""}
       </span>
@@ -348,14 +294,7 @@ function Isles({ view }: Readonly<{ view: CupheadView }>) {
   const seen = useCupheadSeen();
   const { levels } = readResults(data);
 
-  const hasDlc = CUPHEAD_DLC_ISLE.bosses.some((id) => {
-    const level = levelOf(levels, id);
-    return level.played || level.completed;
-  });
-
-  const rows: IsleRow[] = CUPHEAD_ISLES.filter(
-    (isle) => hasDlc || isle.id !== CUPHEAD_DLC_ISLE.id
-  ).map((isle) => ({
+  const rows: IsleRow[] = shownIsles(levels).map((isle) => ({
     id: isle.id,
     name: text.game(isle.world),
     bosses: isle.bosses,
@@ -385,125 +324,122 @@ function Isles({ view }: Readonly<{ view: CupheadView }>) {
     (id) => levelOf(levels, id).completed
   ).length;
 
-  const vars = { "--rs-chalk": cssUrl(art, "chalk") } as CSSProperties;
+  const vars = {
+    "--rs-chalk": cssUrl(art, "chalk"),
+    backgroundImage: cssUrl(art, "card_blank"),
+  } as CSSProperties;
 
   let order = 0;
   const nextIndex = () => order++;
 
   return (
     <div className={cn("cup-isles", { "cup-isles--seen": seen })} style={vars}>
-      <div className="cup-isles-body">
-        {rows.map((row, rowIndex) => {
-          const complete =
-            row.bossesDone === row.bosses.length &&
-            row.runsDone === row.runs.length;
-          const progress =
-            (row.bossesDone + row.runsDone) /
-            Math.max(1, row.bosses.length + row.runs.length);
-          let minis: ReactNode = null;
-          if (row.hell) {
-            minis = (
-              <>
-                <span className="cup-isles-dv" />
-                <span className="cup-isles-mini">
-                  <span className="cup-isles-minis">
-                    {CUPHEAD_MINI_BOSSES.map((id) => {
-                      const level = levelOf(levels, id);
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          className="cup-tw cup-isles-mb"
-                          style={{ "--i": nextIndex() } as CSSProperties}
-                        >
-                          <Mug art={art} id={id} off={!level.completed} />
-                          <span className="cup-tp">
-                            <b>{text.level(id)}</b>
-                            <em>
-                              {level.completed
-                                ? "✓"
-                                : t("widget_cup_not_beaten")}
-                            </em>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </span>
-                  <span className="cup-isles-lb">
-                    {t("widget_cup_casino")} · {minisDone}/
-                    {CUPHEAD_MINI_BOSSES.length}
-                  </span>
+      {rows.map((row, rowIndex) => {
+        const complete =
+          row.bossesDone === row.bosses.length &&
+          row.runsDone === row.runs.length;
+        const progress =
+          (row.bossesDone + row.runsDone) /
+          Math.max(1, row.bosses.length + row.runs.length);
+        let minis: ReactNode = null;
+        if (row.hell) {
+          minis = (
+            <>
+              <span className="cup-isles-dv" />
+              <span className="cup-isles-mini">
+                {CUPHEAD_MINI_BOSSES.map((id) => {
+                  const level = levelOf(levels, id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className="cup-tw cup-isles-mb"
+                      style={{ "--i": nextIndex() } as CSSProperties}
+                    >
+                      <CupMug art={art} id={id} off={!level.completed} />
+                      <span className="cup-tp">
+                        <b>{text.level(id)}</b>
+                        <em>
+                          {level.completed ? "✓" : t("widget_cup_not_beaten")}
+                        </em>
+                      </span>
+                    </button>
+                  );
+                })}
+                <span className="cup-label">
+                  {t("widget_cup_casino")} · {minisDone}/
+                  {CUPHEAD_MINI_BOSSES.length}
                 </span>
-              </>
-            );
-          }
-          return (
-            <div
-              key={row.id}
-              className="cup-isles-isl"
-              style={{ "--r": rowIndex } as CSSProperties}
-            >
-              <div className="cup-isles-rb">
-                <span className="cup-isles-nm">{row.name}</span>
-                <span className="cup-isles-ct">
-                  {row.bossesDone}/{row.bosses.length}
-                  {complete && <i className="cup-isles-ok">✓</i>}
-                </span>
-              </div>
-              <div className="cup-isles-ms">
-                {row.bosses.map((id) => (
-                  <BossCell
-                    key={id}
-                    id={id}
-                    run={false}
-                    index={nextIndex()}
-                    levels={levels}
-                    text={text}
-                    art={art}
-                  />
-                ))}
-                {row.runs.length > 0 && <span className="cup-isles-dv" />}
-                {row.runs.map((id) => (
-                  <BossCell
-                    key={id}
-                    id={id}
-                    run
-                    index={nextIndex()}
-                    levels={levels}
-                    text={text}
-                    art={art}
-                  />
-                ))}
-                {minis}
-              </div>
-              <div className="cup-isles-pb">
-                <b
-                  className={cn({ "cup-isles-full": progress >= 1 })}
-                  style={{ width: `${progress * 100}%` }}
-                />
-              </div>
-            </div>
+              </span>
+            </>
           );
-        })}
-      </div>
+        }
+        return (
+          <div
+            key={row.id}
+            className="cup-isles-isl"
+            style={{ "--r": rowIndex } as CSSProperties}
+          >
+            <div className="cup-isles-rb">
+              <span className="cup-isles-nm">{row.name}</span>
+              <span className="cup-isles-ct">
+                {row.bossesDone}/{row.bosses.length}
+                {complete && <i className="cup-isles-ok">✓</i>}
+              </span>
+            </div>
+            <div className="cup-isles-ms">
+              {row.bosses.map((id) => (
+                <BossCell
+                  key={id}
+                  id={id}
+                  run={false}
+                  index={nextIndex()}
+                  levels={levels}
+                  text={text}
+                  art={art}
+                />
+              ))}
+              {row.runs.length > 0 && <span className="cup-isles-dv" />}
+              {row.runs.map((id) => (
+                <BossCell
+                  key={id}
+                  id={id}
+                  run
+                  index={nextIndex()}
+                  levels={levels}
+                  text={text}
+                  art={art}
+                />
+              ))}
+              {minis}
+            </div>
+            <div className="cup-isles-pb">
+              <b
+                className={cn({ "cup-isles-full": progress >= 1 })}
+                style={{ width: `${progress * 100}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
       <div className="cup-isles-tot">
         <div>
           <div className="cup-isles-v">
             {totals.done}
             <small>/{totals.bosses}</small>
           </div>
-          <div className="cup-isles-tl">{t("widget_cup_bosses")}</div>
+          <div className="cup-label">{t("widget_cup_bosses")}</div>
         </div>
         <div>
           <div className="cup-isles-v">{totals.a}</div>
-          <div className="cup-isles-tl">{t("widget_cup_a_or_better")}</div>
+          <div className="cup-label">{t("widget_cup_a_or_better")}</div>
         </div>
         <div>
           <div className="cup-isles-v">
             {totals.runsDone}
             <small>/{totals.runs}</small>
           </div>
-          <div className="cup-isles-tl">{t("widget_cup_run_n_gun")}</div>
+          <div className="cup-label">{t("widget_cup_run_n_gun")}</div>
         </div>
       </div>
     </div>
@@ -513,50 +449,33 @@ function Isles({ view }: Readonly<{ view: CupheadView }>) {
 function Best({ view }: Readonly<{ view: CupheadView }>) {
   const { t } = useTranslation("user_profile");
   const { art, text, data } = view;
-  const seen = useCupheadSeen();
   const { levels } = readResults(data);
-  const best = sortedBest(levels)[0];
-  const level = best ? levelOf(levels, best) : null;
-  const high = level?.grade === "s" || level?.grade === "p";
+  const boss = resultBoss(levels, readBossSetting(view.settings));
+  const id = boss ?? CUPHEAD_BASE_BOSSES[0];
+  const level = levelOf(levels, id);
+  const high = level.grade === "s" || level.grade === "p";
 
   return (
-    <button
-      type="button"
-      className={cn("cup-tw cup-best", { "cup-best--seen": seen })}
-    >
-      {best && level ? (
-        <>
-          <Mug art={art} id={best} className="cup-best-mug" />
-          <span className="cup-best-side">
-            <span className="cup-best-lb">{text.game("topgrade")}</span>
-            <span className={cn("cup-best-g", { "cup-best-g--s": high })}>
-              <Grade grade={level.grade} />
-            </span>
-            <span className="cup-best-nm">{text.level(best)}</span>
-          </span>
-          <FightTip id={best} level={level} text={text} />
-        </>
-      ) : (
-        <>
-          <span className="cup-best-g">–</span>
-          <span className="cup-best-nm">{t("widget_cup_not_beaten")}</span>
-        </>
-      )}
-    </button>
+    <CupMini
+      art={art}
+      media={
+        <span className="cup-res-mini">
+          <CupMug art={art} id={id} off={!boss} />
+        </span>
+      }
+      value={boss ? <Grade grade={level.grade} /> : "–"}
+      tone={high ? "gold" : "red"}
+      caption={boss ? text.level(id) : t("widget_cup_no_boss_beaten")}
+      tip={<FightTip id={id} level={level} text={text} />}
+    />
   );
 }
 
 function CupResultsView(view: Readonly<CupheadView>) {
   const { size } = view;
-  let body: ReactNode;
-  if (size.h >= 4) body = <Isles view={view} />;
-  else if (size.h >= 3 || size.w >= 2) body = <Screen view={view} />;
-  else body = <Best view={view} />;
-  return (
-    <div className="cup-res-root" data-size={`${size.w}x${size.h}`}>
-      {body}
-    </div>
-  );
+  if (size.h >= 4) return <Isles view={view} />;
+  if (size.w >= 2) return <Screen view={view} />;
+  return <Best view={view} />;
 }
 
 export function CupResultsWidget(props: Readonly<WidgetProps>) {
@@ -564,6 +483,10 @@ export function CupResultsWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_results"
+      backdrop={({ size }) => {
+        if (size.h >= 4) return "card_blank";
+        return size.w >= 2 ? "rs_bg" : "card_pause";
+      }}
       render={(view) => <CupResultsView {...view} />}
     />
   );

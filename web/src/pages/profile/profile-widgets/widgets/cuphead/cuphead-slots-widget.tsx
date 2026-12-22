@@ -3,7 +3,7 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import type { WidgetProps } from "../widget-props";
 import { CupheadWidget, type CupheadView } from "./cuphead-widget";
-import { CupImg } from "./cuphead-parts";
+import { CupImg, CupMini } from "./cuphead-parts";
 import { readSlotCards } from "./cuphead-data";
 import { CUPHEAD_MAP_WORLD } from "./cuphead-tables";
 import type { CupheadSlotCard } from "./cuphead-types";
@@ -171,22 +171,20 @@ function SlotsMini(view: Readonly<CupheadView>) {
   const info = useSlotInfo(view);
   const card = cards.find((item) => item.slot === view.slot) ?? null;
   const slot = info(card, view.slot - 1);
-  const mugman = card?.mugman === true;
   return (
-    <div className="cup-slots cup-slots--mini">
-      <button type="button" className="cup-tw cup-slots-mini">
+    <CupMini
+      art={view.art}
+      media={
         <CupImg
           art={view.art}
-          id={mugman ? "face_m" : "face_c"}
+          id={card?.mugman ? "face_m" : "face_c"}
           className="cup-slots-face"
         />
-        <span className="cup-slots-mini__text">
-          <strong>{card ? slot.percent : "–"}</strong>
-          <span>{slot.name}</span>
-        </span>
-        <SlotTip info={slot} />
-      </button>
-    </div>
+      }
+      value={card && !card.empty ? slot.percent : "–"}
+      caption={slot.name}
+      tip={<SlotTip info={slot} />}
+    />
   );
 }
 
@@ -202,6 +200,7 @@ export function CupSlotsWidget(props: Readonly<WidgetProps>) {
     <CupheadWidget
       {...props}
       type="g_cup_slots"
+      backdrop={({ size }) => (size.w >= 2 ? "sl_bg" : "card_pause")}
       render={(view) => <CupSlotsView {...view} />}
     />
   );

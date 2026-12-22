@@ -73,7 +73,10 @@ import {
 } from "../widgets/balatro/balatro-stats-widgets";
 import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
 import { CupheadSettings } from "../settings/cuphead-settings";
-import { normalizeCupheadSettings } from "../widgets/cuphead/use-cuphead";
+import {
+  normalizeCupheadBossSettings,
+  normalizeCupheadSettings,
+} from "../widgets/cuphead/use-cuphead";
 import { CupSlotsWidget } from "../widgets/cuphead/cuphead-slots-widget";
 import { CupEquipWidget } from "../widgets/cuphead/cuphead-equip-widget";
 import { CupListWidget } from "../widgets/cuphead/cuphead-list-widget";
@@ -137,12 +140,13 @@ function balatro(
 
 function cuphead(
   id: WidgetType,
-  Component: ComponentType<WidgetProps>
+  Component: ComponentType<WidgetProps>,
+  normalizeSettings = normalizeCupheadSettings
 ): WidgetPresentation {
   return spec(id, "games", {
     flush: true,
     statsGame: "cuphead",
-    normalizeSettings: normalizeCupheadSettings,
+    normalizeSettings,
     Component,
     Settings: CupheadSettings,
   });
@@ -255,9 +259,9 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   cuphead("g_cup_slots", CupSlotsWidget),
   cuphead("g_cup_equip", CupEquipWidget),
   cuphead("g_cup_list", CupListWidget),
-  cuphead("g_cup_deaths", CupDeathsWidget),
+  cuphead("g_cup_deaths", CupDeathsWidget, normalizeCupheadBossSettings),
   cuphead("g_cup_coins", CupCoinsWidget),
-  cuphead("g_cup_results", CupResultsWidget),
+  cuphead("g_cup_results", CupResultsWidget, normalizeCupheadBossSettings),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
