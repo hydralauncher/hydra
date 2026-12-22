@@ -17,6 +17,7 @@ const VERTEX_SHADER: &[u8] = include_bytes!("../shaders/overlay_vs.dxbc");
 const PIXEL_SHADER: &[u8] = include_bytes!("../shaders/overlay_ps.dxbc");
 const VIEWPORT_LIMIT: usize = 16;
 const TARGET_LIMIT: usize = 8;
+const RESOURCE_LIMIT: usize = D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as usize;
 
 pub(crate) struct OverlayTexture {
     texture: ID3D10Texture2D,
@@ -48,7 +49,7 @@ struct SavedState {
     sample_mask: u32,
     depth: Option<ID3D10DepthStencilState>,
     stencil_ref: u32,
-    shader_resource: [Option<ID3D10ShaderResourceView>; 1],
+    shader_resources: [Option<ID3D10ShaderResourceView>; RESOURCE_LIMIT],
     sampler: [Option<ID3D10SamplerState>; 1],
     constants: [Option<ID3D10Buffer>; 1],
     pixel_shader: Option<ID3D10PixelShader>,
@@ -73,7 +74,7 @@ impl SavedState {
             sample_mask: 0,
             depth: None,
             stencil_ref: 0,
-            shader_resource: [None],
+            shader_resources: [const { None }; RESOURCE_LIMIT],
             sampler: [None],
             constants: [None],
             pixel_shader: None,
@@ -98,7 +99,7 @@ impl SavedState {
                 Some(&mut saved.sample_mask),
             );
             device.OMGetDepthStencilState(Some(&mut saved.depth), Some(&mut saved.stencil_ref));
-            device.PSGetShaderResources(0, Some(&mut saved.shader_resource));
+            device.PSGetShaderResources(0, Some(&mut saved.shader_resources));
             device.PSGetSamplers(0, Some(&mut saved.sampler));
             device.PSGetConstantBuffers(0, Some(&mut saved.constants));
             saved.pixel_shader = device.PSGetShader().ok();
@@ -119,7 +120,8 @@ impl SavedState {
             device.RSSetState(self.rasterizer.as_ref());
             device.OMSetBlendState(self.blend.as_ref(), &self.blend_factor, self.sample_mask);
             device.OMSetDepthStencilState(self.depth.as_ref(), self.stencil_ref);
-            device.PSSetShaderResources(0, Some(&self.shader_resource));
+            device.OMSetRenderTargets(Some(&self.targets), self.depth_view.as_ref());
+            device.PSSetShaderResources(0, Some(&self.shader_resources));
             device.PSSetSamplers(0, Some(&self.sampler));
             device.PSSetConstantBuffers(0, Some(&self.constants));
             device.PSSetShader(self.pixel_shader.as_ref());
@@ -127,7 +129,6 @@ impl SavedState {
             device.GSSetShader(self.geometry_shader.as_ref());
             device.IASetPrimitiveTopology(self.topology);
             device.IASetInputLayout(self.input_layout.as_ref());
-            device.OMSetRenderTargets(Some(&self.targets), self.depth_view.as_ref());
             device.SetPredication(self.predicate.as_ref(), self.predicate_value.as_bool());
         }
     }

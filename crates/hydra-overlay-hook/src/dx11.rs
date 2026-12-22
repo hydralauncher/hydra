@@ -5,11 +5,11 @@ use windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_SHADER_RESOURCE, D3D11_BLEND_DESC,
     D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_SRC_ALPHA,
-    D3D11_BUFFER_DESC, D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_COMPARISON_NEVER,
-    D3D11_CPU_ACCESS_WRITE, D3D11_CULL_NONE, D3D11_DEPTH_STENCIL_DESC, D3D11_FILL_SOLID,
-    D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_MAP_WRITE_DISCARD, D3D11_MAPPED_SUBRESOURCE,
-    D3D11_RASTERIZER_DESC, D3D11_RENDER_TARGET_BLEND_DESC, D3D11_RENDER_TARGET_VIEW_DESC,
-    D3D11_RENDER_TARGET_VIEW_DESC_0, D3D11_RTV_DIMENSION_TEXTURE2D,
+    D3D11_BUFFER_DESC, D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT,
+    D3D11_COMPARISON_NEVER, D3D11_CPU_ACCESS_WRITE, D3D11_CULL_NONE, D3D11_DEPTH_STENCIL_DESC,
+    D3D11_FILL_SOLID, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_MAP_WRITE_DISCARD,
+    D3D11_MAPPED_SUBRESOURCE, D3D11_RASTERIZER_DESC, D3D11_RENDER_TARGET_BLEND_DESC,
+    D3D11_RENDER_TARGET_VIEW_DESC, D3D11_RENDER_TARGET_VIEW_DESC_0, D3D11_RTV_DIMENSION_TEXTURE2D,
     D3D11_RTV_DIMENSION_TEXTURE2DMS, D3D11_SAMPLER_DESC, D3D11_SUBRESOURCE_DATA,
     D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DYNAMIC, D3D11_USAGE_IMMUTABLE,
     D3D11_VIEWPORT, ID3D11BlendState, ID3D11Buffer, ID3D11ClassInstance, ID3D11DepthStencilState,
@@ -30,6 +30,7 @@ const VERTEX_SHADER: &[u8] = include_bytes!("../shaders/overlay_vs.dxbc");
 const PIXEL_SHADER: &[u8] = include_bytes!("../shaders/overlay_ps.dxbc");
 const VIEWPORT_LIMIT: usize = 16;
 const TARGET_LIMIT: usize = 8;
+const RESOURCE_LIMIT: usize = D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as usize;
 
 pub(crate) struct OverlayTexture {
     texture: ID3D11Texture2D,
@@ -87,7 +88,7 @@ struct SavedState {
     sample_mask: u32,
     depth: Option<ID3D11DepthStencilState>,
     stencil_ref: u32,
-    shader_resource: [Option<ID3D11ShaderResourceView>; 1],
+    shader_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
     sampler: [Option<ID3D11SamplerState>; 1],
     constants: [Option<ID3D11Buffer>; 1],
     pixel_shader: Shader<ID3D11PixelShader>,
@@ -114,7 +115,7 @@ impl SavedState {
             sample_mask: 0,
             depth: None,
             stencil_ref: 0,
-            shader_resource: [None],
+            shader_resources: [const { None }; RESOURCE_LIMIT],
             sampler: [None],
             constants: [None],
             pixel_shader: Shader::default(),
@@ -140,7 +141,7 @@ impl SavedState {
                 Some(&mut saved.sample_mask),
             );
             context.OMGetDepthStencilState(Some(&mut saved.depth), Some(&mut saved.stencil_ref));
-            context.PSGetShaderResources(0, Some(&mut saved.shader_resource));
+            context.PSGetShaderResources(0, Some(&mut saved.shader_resources));
             context.PSGetSamplers(0, Some(&mut saved.sampler));
             context.PSGetConstantBuffers(0, Some(&mut saved.constants));
             let binding = &mut saved.pixel_shader;
@@ -191,7 +192,8 @@ impl SavedState {
                 self.sample_mask,
             );
             context.OMSetDepthStencilState(self.depth.as_ref(), self.stencil_ref);
-            context.PSSetShaderResources(0, Some(&self.shader_resource));
+            context.OMSetRenderTargets(Some(&self.targets), self.depth_view.as_ref());
+            context.PSSetShaderResources(0, Some(&self.shader_resources));
             context.PSSetSamplers(0, Some(&self.sampler));
             context.PSSetConstantBuffers(0, Some(&self.constants));
             context.PSSetShader(
@@ -216,7 +218,6 @@ impl SavedState {
             );
             context.IASetPrimitiveTopology(self.topology);
             context.IASetInputLayout(self.input_layout.as_ref());
-            context.OMSetRenderTargets(Some(&self.targets), self.depth_view.as_ref());
         }
     }
 }

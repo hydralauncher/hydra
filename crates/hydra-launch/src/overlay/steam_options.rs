@@ -97,6 +97,8 @@ fn wanted_games(db: &Db, paths: &SteamPaths) -> BTreeSet<String> {
 }
 
 fn sandboxed(steam: &Path) -> bool {
+    let resolved = steam.canonicalize();
+    let steam = resolved.as_deref().unwrap_or(steam);
     steam.components().any(|part| {
         part.as_os_str() == OsStr::new("com.valvesoftware.Steam")
             || part.as_os_str() == OsStr::new("snap")
