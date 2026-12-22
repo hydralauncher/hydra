@@ -356,6 +356,12 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+/// "0" when off: a PROTON_LOG in Hydra's own environment would turn it on.
+#[cfg(unix)]
+fn proton_log_value(enabled: bool) -> String {
+    if enabled { "1" } else { "0" }.into()
+}
+
 /// How to launch through umu-run.
 #[derive(Clone, Debug, Default)]
 pub struct LaunchOptions {
@@ -549,9 +555,7 @@ pub fn launch_executable_observed(
     ensure_executable(&umu);
 
     let mut env: BTreeMap<String, String> = BTreeMap::new();
-    if options.proton_log {
-        env.insert("PROTON_LOG".into(), "1".into());
-    }
+    env.insert("PROTON_LOG".into(), proton_log_value(options.proton_log));
     if let Some(id) = &options.game_id {
         env.insert("GAMEID".into(), format!("umu-{id}"));
     }
@@ -950,7 +954,7 @@ pub fn evaluate_prefix_preparation(
 }
 
 /// `umu-run createprefix` for `prefix` (WINEPREFIX, GAMEID=umu-<id>,
-/// PROTONPATH, PROTON_LOG=1 with `proton_log`), run from the home folder
+/// PROTONPATH, PROTON_LOG from `proton_log`), run from the home folder
 /// with its output in the game's umu log; `status_key`'s launcher window
 /// gets the setup progress. Ok once the prefix is a valid Wine prefix.
 #[cfg(unix)]
@@ -971,11 +975,10 @@ pub fn prepare_prefix(
         Some(python) => (python, vec![umu_text, "createprefix".to_string()]),
         None => (umu_text, vec!["createprefix".to_string()]),
     };
-    let mut env: Vec<(String, String)> =
-        vec![("WINEPREFIX".into(), prefix.to_string_lossy().into())];
-    if proton_log {
-        env.push(("PROTON_LOG".into(), "1".into()));
-    }
+    let mut env: Vec<(String, String)> = vec![
+        ("PROTON_LOG".into(), proton_log_value(proton_log)),
+        ("WINEPREFIX".into(), prefix.to_string_lossy().into()),
+    ];
     if let Some(id) = game_id {
         env.push(("GAMEID".into(), format!("umu-{id}")));
     }
