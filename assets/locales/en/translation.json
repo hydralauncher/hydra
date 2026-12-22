@@ -2886,6 +2886,8 @@
     "widgets_fix_no_room": "Not enough room to fix the overlaps. Shrink or remove a widget.",
     "widgets_no_free_spot": "No free spot for {{size}}. Try a smaller size.",
     "widgets_on_profile": "On your profile",
+    "widgets_game_on_profile_one": "{{count}} on your profile",
+    "widgets_game_on_profile_other": "{{count}} on your profile",
     "widget_category_all": "All",
     "widget_category_profile": "Profile",
     "widget_category_stats": "Stats",
