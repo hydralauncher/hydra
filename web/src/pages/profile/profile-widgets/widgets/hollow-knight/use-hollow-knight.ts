@@ -40,7 +40,14 @@ export const useHollowKnightSection = (
   type: string,
   isEditing: boolean
 ): SlotSectionState<HollowKnightSection> =>
-  useSlotSection(widgetId, settings, type, isEditing, readSlotSection);
+  useSlotSection(
+    widgetId,
+    settings,
+    type,
+    isEditing,
+    readSlotSection,
+    readHollowKnightSlot
+  );
 
 export const useHollowKnightSlots =
   (): GameSlotsInfo<HollowKnightSlot> | null =>

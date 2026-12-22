@@ -161,21 +161,9 @@ export const HK_VSIZE = {
   "journal~count": [276, 168],
   "pantheons~doors": [1152, 352],
   "pantheons~last": [568, 168],
-  "save-slot~one": [568, 168],
-  "save-slot~compact": [568, 168],
   "pantheons~tall": [276, 352],
-  "save-slot~wide": [860, 168],
   "charms~mini": [276, 168],
   "pantheons~mini": [276, 168],
-  "achievements~full": [1152, 536],
-  "achievements~mid": [860, 536],
-  "achievements~grid": [568, 352],
-  "achievements~popup": [568, 168],
-  "achievements~count": [276, 168],
-  "achievements~wall": [1152, 352],
-  "achievements~short": [1152, 352],
-  "achievements~midshort": [860, 352],
-  "achievements~tall": [568, 536],
 } as const;
 
 export const HK_GAME_AREAS = [

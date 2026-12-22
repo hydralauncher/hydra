@@ -109,6 +109,7 @@ export interface HkView {
   size: HkSize;
   variant: string;
   slot: number;
+  isEditing: boolean;
   data: Record<string, unknown>;
   art: GameArt;
   text: HollowKnightText;
@@ -343,6 +344,7 @@ export function HollowKnightWidget({
       {render({
         data: section.data,
         slot: section.slot ?? 1,
+        isEditing,
         art,
         text,
         size: layoutSize,

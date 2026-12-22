@@ -52,7 +52,8 @@ function charmArt(charm: HkCharm, royal: number) {
 function useOvercharmJitter(
   rootRef: RefObject<HTMLElement | null>,
   selector: string,
-  active: boolean
+  active: boolean,
+  equipped: string
 ) {
   useEffect(() => {
     const root = rootRef.current;
@@ -62,7 +63,7 @@ function useOvercharmJitter(
     if (images.length === 0) return;
     const left = images.map(() => 0);
     const offset = () => (Math.random() * 2 - 1) * JITTER_RANGE;
-    let last = performance.now();
+    let last = 0;
     let frame = 0;
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
@@ -75,14 +76,32 @@ function useOvercharmJitter(
       });
       frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => {
+    const start = () => {
+      if (frame) return;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    };
+    const stop = () => {
       cancelAnimationFrame(frame);
+      frame = 0;
       images.forEach((image) => {
         image.style.translate = "";
       });
     };
-  }, [rootRef, selector, active]);
+    if (typeof IntersectionObserver === "undefined") {
+      start();
+      return stop;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[entries.length - 1]?.isIntersecting) start();
+      else stop();
+    });
+    observer.observe(root);
+    return () => {
+      observer.disconnect();
+      stop();
+    };
+  }, [rootRef, selector, active, equipped]);
 }
 
 function useCharmCursor(
@@ -331,7 +350,12 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
   const selectedId = pickedKey?.split(":")[1];
   const selected = list.find((c) => c.id === selectedId);
 
-  useOvercharmJitter(rootRef, ".equipped.is-over .charm img", over);
+  useOvercharmJitter(
+    rootRef,
+    ".equipped.is-over .charm img",
+    over && !view.isEditing,
+    eq.map((c) => c.id).join()
+  );
   useCharmCursor(screenRef, cursorRef, pickedKey, picked.animate);
 
   const positions = asRecord(HK_CHARM_POS);
@@ -410,7 +434,7 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
               used={used}
               label={
                 text.ui("{0} of {1} notches used", used, total) +
-                (ch.overcharmed ? text.ui(", overcharmed") : "")
+                (over ? text.ui(", overcharmed") : "")
               }
             />
             <div className="rule" aria-hidden="true" />
@@ -531,7 +555,12 @@ function MiniCharms({
   const selectedId = picked.key ? picked.key.split(":")[1] : null;
   const selected = eq.find((c) => c.id === selectedId) ?? eq[0];
 
-  useOvercharmJitter(rootRef, ".vq.is-over .charm img", over);
+  useOvercharmJitter(
+    rootRef,
+    ".vq.is-over .charm img",
+    over && !view.isEditing,
+    eq.map((c) => c.id).join()
+  );
   useCharmCursor(
     screenRef,
     cursorRef,

@@ -13,8 +13,6 @@ import type { HkSlotCard } from "./hollow-knight-types";
 
 const SLOT_NUMBERS = [1, 2, 3, 4] as const;
 const MAX_MASKS = 11;
-const SECONDS_PER_HOUR = 3600;
-const SECONDS_PER_MINUTE = 60;
 const DUST_COUNT = 8;
 const DUST_KEYS = Array.from({ length: DUST_COUNT }, (_, index) => index);
 const STEEL_SOUL_DEAD = 2;
@@ -39,13 +37,6 @@ const areaSrc = (view: HkView, art: string) =>
       : `area/${art}`
   );
 
-const playTime = (seconds: number) => {
-  const total = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(total / SECONDS_PER_HOUR);
-  const minutes = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
-  return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
-};
-
 function SlotRow({
   view,
   slot,
@@ -61,7 +52,7 @@ function SlotRow({
   const { text } = view;
   const area = text.areaName(slot.mapZone);
   const mode = slot.permadeathMode;
-  const time = playTime(slot.playTimeSeconds);
+  const time = text.time(slot.playTimeSeconds);
   const masks = Math.min(MAX_MASKS, Math.max(0, slot.maxMasks));
   let steelNote = "";
   if (mode === STEEL_SOUL_DEAD)
@@ -75,7 +66,7 @@ function SlotRow({
       <div
         className="ss-art"
         style={{
-          backgroundImage: `url(${areaSrc(view, text.areaArt(slot.mapZone))})`,
+          backgroundImage: `url(${JSON.stringify(areaSrc(view, text.areaArt(slot.mapZone)))})`,
         }}
       />
       <i className="ss-fleur l" aria-hidden="true" />
@@ -164,7 +155,9 @@ function SlotRow({
       <div
         className={className}
         style={{ "--mn": Math.max(1, masks) } as CSSProperties}
+        role="group"
         aria-label={label}
+        tabIndex={0}
       >
         {content}
       </div>
@@ -172,7 +165,7 @@ function SlotRow({
   }
 
   return (
-    <div className={className} aria-label={label}>
+    <div className={className} role="group" aria-label={label}>
       {content}
     </div>
   );
