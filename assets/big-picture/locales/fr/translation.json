@@ -817,7 +817,7 @@
     "select_executable_path": "Sélectionner le chemin",
     "clear_executable_path": "Effacer le chemin",
     "clear_launch_args": "Effacer les arguments",
-    "additional_options_description": "Configurez les préférences spécifiques à ce jeu pour GameMode et MangoHud",
+    "additional_options_description": "Configurez les préférences spécifiques à ce jeu pour GameMode, MangoHud et les journaux Proton",
     "never_played": "Jamais joué",
     "compact_hours": "{{count}}h",
     "compact_minutes": "{{count}}min",

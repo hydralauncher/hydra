@@ -813,7 +813,7 @@
     "select_executable_path": "Chọn đường dẫn",
     "clear_executable_path": "Xóa đường dẫn",
     "clear_launch_args": "Xóa tham số",
-    "additional_options_description": "Cấu hình ghi đè theo từng game cho GameMode và MangoHud",
+    "additional_options_description": "Cấu hình ghi đè theo từng game cho GameMode, MangoHud và nhật ký Proton",
     "never_played": "Chưa từng chơi",
     "compact_hours": "{{count}}g",
     "compact_minutes": "{{count}}p",

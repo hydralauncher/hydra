@@ -595,7 +595,12 @@ fn execute_installer(path: &Path, run: &Arc<Run>) -> LaunchResult {
 }
 
 #[cfg(target_os = "linux")]
-fn execute_installer(path: &Path, run: &Arc<Run>, proton_path: Option<PathBuf>) -> LaunchResult {
+fn execute_installer(
+    path: &Path,
+    run: &Arc<Run>,
+    proton_path: Option<PathBuf>,
+    proton_log: bool,
+) -> LaunchResult {
     if hydra_core::test_mode::block("installer run") {
         let _ = (path, run);
         return (false, false);
@@ -604,6 +609,7 @@ fn execute_installer(path: &Path, run: &Arc<Run>, proton_path: Option<PathBuf>) 
         wine_prefix: run.wine_prefix.clone(),
         proton_path,
         game_id: Some(run.object_id.clone()),
+        proton_log,
         ..Default::default()
     };
     let exit_run = run.clone();
@@ -711,6 +717,11 @@ pub(crate) fn open_game_installer(handles: Handles, shop: &str, object_id: &str)
             .and_then(Value::as_str)
             .filter(|p| !p.is_empty())
             .map(PathBuf::from),
+        hydra_launch::proton_log_enabled(
+            game.as_ref(),
+            db.get::<Map<String, Value>>(keys::USER_PREFERENCES)
+                .as_ref(),
+        ),
     );
     #[cfg(not(any(windows, target_os = "linux")))]
     let (launched, tracked) = open_untracked(&installer_path);

@@ -890,6 +890,8 @@
     "run_with_mangohud_prefix": "Автоматически запускать с",
     "mangohud_not_available_tooltip": "MangoHud недоступен в вашем PATH",
     "mangohud_disabled_due_to_global_setting_tooltip": "Эта опция отключена, потому что MangoHud включён глобально",
+    "save_proton_logs": "Сохранять логи Proton в домашней папке",
+    "proton_logs_disabled_due_to_global_setting_tooltip": "Эта опция отключена, потому что логи Proton включены глобально",
     "run_with_gamemode_prefix": "Автоматически запускать с",
     "gamemode_not_available_tooltip": "GameMode недоступен в вашем PATH",
     "gamemode_disabled_due_to_global_setting_tooltip": "Эта опция отключена, потому что GameMode включён глобально",

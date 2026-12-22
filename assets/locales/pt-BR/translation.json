@@ -1025,6 +1025,8 @@
     "mangohud_not_available_tooltip": "MangoHud não está disponível no seu PATH",
     "gamemode_not_available_tooltip": "GameMode não está disponível no seu PATH",
     "mangohud_disabled_due_to_global_setting_tooltip": "Esta opção está desativada porque o MangoHud está ativado globalmente",
+    "save_proton_logs": "Salvar logs do Proton na sua pasta pessoal",
+    "proton_logs_disabled_due_to_global_setting_tooltip": "Esta opção está desativada porque os logs do Proton estão ativados globalmente",
     "gamemode_disabled_due_to_global_setting_tooltip": "Esta opção está desativada porque o GameMode está ativado globalmente",
     "auto_run_inherit_global": "Usar configuração global",
     "auto_run_enabled": "Ativado",

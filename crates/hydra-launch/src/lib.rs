@@ -448,6 +448,13 @@ fn flag(map: Option<&Map<String, Value>>, key: &str) -> bool {
     map.and_then(|m| m.get(key)).and_then(Value::as_bool) == Some(true)
 }
 
+pub fn proton_log_enabled(
+    game: Option<&Map<String, Value>>,
+    prefs: Option<&Map<String, Value>>,
+) -> bool {
+    flag(prefs, "protonLogEnabled") || flag(game, "protonLogEnabled")
+}
+
 /// The game's Proton (its own, else the default one, when valid) and its
 /// effective Wine prefix.
 pub fn compatibility_context(
@@ -791,6 +798,7 @@ pub fn launch_game(
             &LinuxExtras {
                 use_mangohud,
                 use_gamemode,
+                proton_log: proton_log_enabled(game, prefs),
                 overlay: overlay.as_ref(),
                 helper_environment: helper
                     .as_ref()
@@ -829,6 +837,7 @@ pub fn launch_game(
 struct LinuxExtras<'a> {
     use_mangohud: bool,
     use_gamemode: bool,
+    proton_log: bool,
     overlay: Option<&'a overlay::Prepared>,
     helper_environment: &'a [(String, String)],
 }
@@ -847,6 +856,7 @@ fn launch_windows_binary_on_linux(
     let LinuxExtras {
         use_mangohud,
         use_gamemode,
+        proton_log,
         overlay,
         helper_environment,
     } = *extras;
@@ -862,6 +872,7 @@ fn launch_windows_binary_on_linux(
             launch_options: launch_options.map(str::to_string),
             use_mangohud,
             use_gamemode,
+            proton_log,
             status_key: Some(key.to_string()),
             extra_env: overlay
                 .map(overlay::Prepared::environment)

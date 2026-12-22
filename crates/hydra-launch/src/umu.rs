@@ -13,6 +13,7 @@ pub use crate::umu_updater::BUNDLED_VERSION;
 pub enum OutputEvent {
     Progress(String),
     Error(String),
+    Exception(String),
     Fatal(String),
 }
 
@@ -105,7 +106,7 @@ pub fn parse_line(raw: &str) -> Option<OutputEvent> {
         && head.chars().all(|c| c.is_alphanumeric() || c == '_')
         && (head.ends_with("Error") || head.ends_with("Exception"))
     {
-        return Some(OutputEvent::Fatal(format!("{head}: {message}")));
+        return Some(OutputEvent::Exception(format!("{head}: {message}")));
     }
     // A log line: LEVEL: message
     match head {
@@ -124,6 +125,11 @@ pub struct OutputMonitor {
     buffer: String,
     last_error: Option<String>,
     fatal: Option<String>,
+    /// Without PROTON_LOG the game's own output follows Proton's in the log.
+    game_started: bool,
+    /// Valve's Proton doesn't say when the game starts: only an exception
+    /// after a Python traceback is Proton's or umu's.
+    in_traceback: bool,
 }
 
 impl OutputMonitor {
@@ -154,11 +160,21 @@ impl OutputMonitor {
     fn parse(&mut self, lines: Vec<String>) -> Vec<OutputEvent> {
         let mut events = Vec::new();
         for line in lines {
+            self.game_started |= line.starts_with("Proton: Executable ");
+            if self.game_started {
+                break;
+            }
+            self.in_traceback |= line.starts_with("Traceback (most recent call last):");
             let Some(event) = parse_line(&line) else {
                 continue;
             };
             match &event {
                 OutputEvent::Error(m) => self.last_error = Some(m.clone()),
+                OutputEvent::Exception(m) => {
+                    if std::mem::take(&mut self.in_traceback) {
+                        self.fatal = Some(m.clone());
+                    }
+                }
                 OutputEvent::Fatal(m) => self.fatal = Some(m.clone()),
                 OutputEvent::Progress(_) => {}
             }
@@ -349,6 +365,7 @@ pub struct LaunchOptions {
     pub launch_options: Option<String>,
     pub use_mangohud: bool,
     pub use_gamemode: bool,
+    pub proton_log: bool,
     /// The game ("shop:objectId") whose launcher window gets the
     /// compatibility layer's statuses.
     pub status_key: Option<String>,
@@ -532,7 +549,9 @@ pub fn launch_executable_observed(
     ensure_executable(&umu);
 
     let mut env: BTreeMap<String, String> = BTreeMap::new();
-    env.insert("PROTON_LOG".into(), "1".into());
+    if options.proton_log {
+        env.insert("PROTON_LOG".into(), "1".into());
+    }
     if let Some(id) = &options.game_id {
         env.insert("GAMEID".into(), format!("umu-{id}"));
     }
@@ -930,16 +949,17 @@ pub fn evaluate_prefix_preparation(
     ))
 }
 
-/// `umu-run createprefix` for `prefix` (PROTON_LOG=1, WINEPREFIX,
-/// GAMEID=umu-<id>, PROTONPATH), run from the home folder with its output
-/// in the game's umu log; `status_key`'s launcher window gets the setup
-/// progress. Ok once the prefix is a valid Wine prefix.
+/// `umu-run createprefix` for `prefix` (WINEPREFIX, GAMEID=umu-<id>,
+/// PROTONPATH, PROTON_LOG=1 with `proton_log`), run from the home folder
+/// with its output in the game's umu log; `status_key`'s launcher window
+/// gets the setup progress. Ok once the prefix is a valid Wine prefix.
 #[cfg(unix)]
 pub fn prepare_prefix(
     prefix: &Path,
     proton_path: Option<&Path>,
     game_id: Option<&str>,
     status_key: Option<&str>,
+    proton_log: bool,
 ) -> Result<(), String> {
     use std::process::Stdio;
 
@@ -951,10 +971,11 @@ pub fn prepare_prefix(
         Some(python) => (python, vec![umu_text, "createprefix".to_string()]),
         None => (umu_text, vec!["createprefix".to_string()]),
     };
-    let mut env: Vec<(String, String)> = vec![
-        ("PROTON_LOG".into(), "1".into()),
-        ("WINEPREFIX".into(), prefix.to_string_lossy().into()),
-    ];
+    let mut env: Vec<(String, String)> =
+        vec![("WINEPREFIX".into(), prefix.to_string_lossy().into())];
+    if proton_log {
+        env.push(("PROTON_LOG".into(), "1".into()));
+    }
     if let Some(id) = game_id {
         env.push(("GAMEID".into(), format!("umu-{id}")));
     }
@@ -1042,6 +1063,7 @@ pub fn prepare_prefix(
     _proton_path: Option<&Path>,
     _game_id: Option<&str>,
     _status_key: Option<&str>,
+    _proton_log: bool,
 ) -> Result<(), String> {
     Err("umu-run runs on Linux only".into())
 }
@@ -1059,5 +1081,36 @@ fn dev_root() -> PathBuf {
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf))
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OutputMonitor;
+
+    fn failure(output: &str) -> Option<String> {
+        let mut monitor = OutputMonitor::default();
+        monitor.feed(output);
+        monitor.flush();
+        monitor.failure_message().map(str::to_string)
+    }
+
+    #[test]
+    fn tells_setup_failures_from_the_games_own_errors() {
+        let crash = "Traceback (most recent call last):\n  File \"proton\", line 1, in <module>\nFileNotFoundError: gone\n";
+        let game = "NullReferenceException: Object reference not set\n";
+        let started = "Proton: Executable is a unix path, launching with 'umu.exe'.\n";
+
+        assert_eq!(failure(crash).as_deref(), Some("FileNotFoundError: gone"));
+        assert_eq!(
+            failure("pv-adverb[12]: E: no runtime\n").as_deref(),
+            Some("no runtime")
+        );
+        assert_eq!(failure(game), None);
+        assert_eq!(failure(&format!("{started}ERROR: {game}")), None);
+        assert_eq!(
+            failure(&format!("{crash}{started}{game}")).as_deref(),
+            Some("FileNotFoundError: gone")
+        );
     }
 }

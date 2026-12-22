@@ -332,7 +332,7 @@ pub(crate) fn bp_select_proton(path: String, cx: &mut App) {
     select_proton(path, cx);
 }
 
-/// Sets the game's GameMode or MangoHud flag to `checked`.
+/// Sets the game's GameMode, MangoHud or Proton log flag to `checked`.
 pub(crate) fn bp_set_flag(key: &'static str, checked: bool, cx: &mut App) {
     update(
         |g| {
@@ -342,7 +342,7 @@ pub(crate) fn bp_set_flag(key: &'static str, checked: bool, cx: &mut App) {
     );
 }
 
-/// Flips the game's GameMode or MangoHud flag.
+/// Flips the game's GameMode, MangoHud or Proton log flag.
 fn toggle(key: &'static str, cx: &mut App) {
     let next = record().get(key).and_then(Value::as_bool) != Some(true);
     update(
@@ -506,6 +506,42 @@ pub(crate) fn tool_toggle(
         .into_any_element()
 }
 
+/// A managed Epic install. Proton's log stays off for these: it would hold
+/// the launch command, which carries Epic credentials.
+pub(crate) fn is_managed_epic(shop: &str, game: &Map<String, Value>) -> bool {
+    shop == "epic"
+        && game
+            .get("epicInstallation")
+            .is_some_and(|i| !i.is_null() && i != &Value::Bool(false))
+}
+
+pub(crate) fn proton_log_toggle(
+    checked: bool,
+    disabled: bool,
+    tip: SharedString,
+    on_toggle: impl Fn(&mut App) + 'static,
+) -> AnyElement {
+    div()
+        .flex()
+        .child(tooltip::attach(
+            checkbox(
+                "compat-protonLogEnabled",
+                checked,
+                t("game_details.save_proton_logs"),
+                disabled,
+            )
+            .on_click(move |_, _, cx| {
+                if !disabled {
+                    on_toggle(cx);
+                }
+            }),
+            "compat-protonLogEnabled",
+            tip,
+            Place::Top,
+        ))
+        .into_any_element()
+}
+
 /// A Proton option: the circle (its dot growing in, 150ms), the label
 /// underlined with 1px dots; the source shows as a tooltip.
 pub(crate) fn radio_row(
@@ -626,6 +662,7 @@ pub(crate) fn panel(
         with(|s| (s.gamemode, s.mangohud, s.winetricks, s.proton.clone()));
     let global_gamemode = app::preference("autoRunGamemode");
     let global_mangohud = app::preference("autoRunMangohud");
+    let global_proton_log = app::preference("protonLogEnabled");
     let tip = |available: bool, global: bool, unavailable: &str, globally: &str| {
         if !available {
             t(unavailable)
@@ -655,11 +692,7 @@ pub(crate) fn panel(
         .disabled(!winetricks)
         .on_click({
             let prefix = prefix.clone();
-            let managed_epic = (shop == "epic"
-                && game
-                    .get("epicInstallation")
-                    .is_some_and(|i| !i.is_null() && i != &Value::Bool(false)))
-            .then(|| object_id.to_string());
+            let managed_epic = is_managed_epic(shop, &game).then(|| object_id.to_string());
             move |_, _, cx| open_winetricks(prefix.clone(), managed_epic.clone(), cx)
         });
     div()
@@ -779,7 +812,20 @@ pub(crate) fn panel(
                     ),
                     "autoRunMangohud",
                     |cx| toggle("autoRunMangohud", cx),
-                )),
+                ))
+                .when(!is_managed_epic(shop, &game), |d| {
+                    d.child(proton_log_toggle(
+                        flag("protonLogEnabled") || global_proton_log,
+                        global_proton_log,
+                        tip(
+                            true,
+                            global_proton_log,
+                            "",
+                            "game_details.proton_logs_disabled_due_to_global_setting_tooltip",
+                        ),
+                        |cx| toggle("protonLogEnabled", cx),
+                    ))
+                }),
         )
         .child(
             div()
