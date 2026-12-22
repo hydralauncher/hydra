@@ -14,6 +14,8 @@ use reqwest::Url;
 use crate::nav::{Location, NavEvent};
 use crate::theme;
 
+const FEATURE: &str = "PROFILE_LAYOUT";
+
 const BRIDGE: &str = include_str!("bridge.js");
 
 const REFRESH: &str = "window.__hydraHost && window.__hydraHost.refresh()";
@@ -29,13 +31,17 @@ thread_local! {
 
 #[cfg(target_os = "linux")]
 pub fn prepare() {
-    if enabled() {
+    if configured() {
         backend::prepare();
     }
 }
 
-pub fn enabled() -> bool {
+fn configured() -> bool {
     !hydra_core::config::web_url().is_empty()
+}
+
+pub fn enabled() -> bool {
+    configured() && crate::services::features::enabled(FEATURE)
 }
 
 fn bridge_script() -> String {
