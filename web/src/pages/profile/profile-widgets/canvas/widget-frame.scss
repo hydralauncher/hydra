@@ -130,6 +130,14 @@
     animation: widget-pop 0.25s ease;
   }
 
+  &--arriving > :first-child:not(.widget-frame__bar) {
+    animation: widget-arrive 0.2s ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
   &__bar {
     position: absolute;
     left: 0;
@@ -337,5 +345,11 @@
   &--lift &__resize,
   &--sizing &__resize {
     opacity: 1;
+  }
+}
+
+@keyframes widget-arrive {
+  from {
+    opacity: 0;
   }
 }

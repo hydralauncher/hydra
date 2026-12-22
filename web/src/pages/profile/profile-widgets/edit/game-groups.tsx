@@ -1,8 +1,10 @@
-import { useId, type ReactNode } from "react";
+import { useContext, useEffect, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AppsIcon, ChevronDownIcon } from "@primer/octicons-react";
 import cn from "classnames";
+import { userProfileContext } from "@renderer/context";
 import type { WidgetType } from "../layout/layout-document";
+import { widgetDefaults, widgetSizes } from "../layout/layout-rules";
 import {
   WIDGET_REGISTRY,
   type StatsGame,
@@ -10,6 +12,7 @@ import {
 } from "../registry/widget-registry";
 import { PreviewImage } from "../registry/preview-image";
 import { useGameIconUrl } from "../registry/widget-previews";
+import { preloadPreviews } from "../widgets/use-previewed-widget";
 
 const NAME_SEPARATOR = " · ";
 
@@ -61,6 +64,22 @@ function GameGroup({
     (spec) => spec.statsGame === game && placedTypes.has(spec.id)
   ).length;
   const shown = searching || open;
+  const ownerId = useContext(userProfileContext).userProfile?.id;
+
+  useEffect(() => {
+    if (!open || !ownerId) return;
+    preloadPreviews(
+      ownerId,
+      WIDGET_REGISTRY.filter((spec) => spec.statsGame === game).map((spec) => {
+        const [[w, h]] = widgetSizes(spec.id);
+        return {
+          type: spec.id,
+          size: { w, h },
+          settings: widgetDefaults(spec.id),
+        };
+      })
+    );
+  }, [open, ownerId, game]);
 
   return (
     <>

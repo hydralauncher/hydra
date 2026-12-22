@@ -197,7 +197,10 @@ if (typeof window !== "undefined") {
   window.addEventListener(PROFILE_CHANGED_EVENT, () => invalidateOverview());
 }
 
-const KEEPS_OVERVIEW = [/^\/?profile\/layout(?:[?#]|$)/, /^\/?auth\//];
+const KEEPS_OVERVIEW = [
+  /^\/?profile\/layout(?:\/preview)?(?:[?#]|$)/,
+  /^\/?auth\//,
+];
 
 export const onProfileDataMutation = (listener: () => void) =>
   onHydraApiMutation((url) => {
