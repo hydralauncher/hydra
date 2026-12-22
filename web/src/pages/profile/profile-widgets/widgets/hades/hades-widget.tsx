@@ -329,6 +329,9 @@ function HadesShell({
   const hxRef = useRef<HTMLElement>(null);
   const sprites = useRef(new Map<HTMLElement, SpriteState>());
   const [seen, setSeen] = useState(false);
+  const started = useRef(false);
+  const onScreen = useRef(false);
+  const rafId = useRef(0);
   const [natW, natH] = NAT[size];
   const fit = useFitScale(outerRef, natW, natH, MAX_FIT_SCALE);
   const frame = FRAMES[type](size);
@@ -353,40 +356,15 @@ function HadesShell({
     return () => observer.disconnect();
   }, [seen]);
 
-  useLayoutEffect(() => {
-    hxRef.current?.querySelectorAll<HTMLElement>(".a").forEach((el, index) => {
-      el.style.setProperty("--i", String(Math.min(index, MAX_STAGGER)));
-    });
-  });
-
-  const register = useCallback((el: HTMLElement, config: SpriteConfig) => {
-    const state: SpriteState = {
-      ...config,
-      t0: performance.now(),
-      last: -1,
-      on: false,
-    };
-    sprites.current.set(el, state);
-    if (config.mode === "still") setFrame(el, config, config.frame);
-    else if (prefersReducedMotion()) {
-      let index = 0;
-      if (config.mode === "once") index = config.frames - 1;
-      else if (config.mode === "hover") index = Math.floor(config.frames / 4);
-      setFrame(el, config, index);
-    } else setFrame(el, config, 0);
-    return () => {
-      sprites.current.delete(el);
-    };
+  const stop = useCallback(() => {
+    cancelAnimationFrame(rafId.current);
+    rafId.current = 0;
   }, []);
 
-  useEffect(() => {
-    if (!seen || prefersReducedMotion()) return;
-    const start = performance.now();
-    for (const state of sprites.current.values()) {
-      if (state.mode !== "hover") state.t0 = start;
-    }
-    let raf = 0;
+  const wake = useCallback(() => {
+    if (rafId.current || !started.current || !onScreen.current) return;
     const tick = (now: number) => {
+      let moving = false;
       for (const [el, state] of sprites.current) {
         if (state.mode === "still") continue;
         if (state.mode === "hover" && !state.on) continue;
@@ -399,12 +377,76 @@ function HadesShell({
           state.last = index;
           setFrame(el, state, index);
         }
+        const done = state.mode === "once" && index === state.frames - 1;
+        if (state.frames > 1 && !done) moving = true;
       }
-      raf = requestAnimationFrame(tick);
+      rafId.current = moving ? requestAnimationFrame(tick) : 0;
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [seen]);
+    rafId.current = requestAnimationFrame(tick);
+  }, []);
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    if (!outer) return;
+    if (typeof IntersectionObserver === "undefined") {
+      onScreen.current = true;
+      wake();
+      return stop;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      onScreen.current = entries[entries.length - 1].isIntersecting;
+      if (onScreen.current) wake();
+      else stop();
+    });
+    observer.observe(outer);
+    return () => {
+      observer.disconnect();
+      onScreen.current = false;
+      stop();
+    };
+  }, [wake, stop]);
+
+  useLayoutEffect(() => {
+    hxRef.current?.querySelectorAll<HTMLElement>(".a").forEach((el, index) => {
+      el.style.setProperty("--i", String(Math.min(index, MAX_STAGGER)));
+    });
+  });
+
+  const register = useCallback(
+    (el: HTMLElement, config: SpriteConfig) => {
+      const state: SpriteState = {
+        ...config,
+        t0: performance.now(),
+        last: -1,
+        on: false,
+      };
+      sprites.current.set(el, state);
+      if (config.mode === "still") setFrame(el, config, config.frame);
+      else if (prefersReducedMotion()) {
+        let index = 0;
+        if (config.mode === "once") index = config.frames - 1;
+        else if (config.mode === "hover") index = Math.floor(config.frames / 4);
+        setFrame(el, config, index);
+      } else {
+        setFrame(el, config, 0);
+        wake();
+      }
+      return () => {
+        sprites.current.delete(el);
+      };
+    },
+    [wake]
+  );
+
+  useEffect(() => {
+    if (!seen || prefersReducedMotion()) return;
+    const start = performance.now();
+    for (const state of sprites.current.values()) {
+      if (state.mode !== "hover") state.t0 = start;
+    }
+    started.current = true;
+    wake();
+  }, [seen, wake]);
 
   const hoverHost = (target: EventTarget | null) =>
     target instanceof Element ? target.closest<HTMLElement>("[data-hi]") : null;
@@ -418,6 +460,7 @@ function HadesShell({
         state.t0 = performance.now();
       }
     }
+    wake();
   };
 
   const hoverOff = (target: EventTarget | null, next: EventTarget | null) => {

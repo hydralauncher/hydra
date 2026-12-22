@@ -2,9 +2,24 @@ import type { ReactNode } from "react";
 import type { WidgetProps } from "../widget-props";
 import { HadesWidget, type HadesView } from "./hades-widget";
 
-const label = ({ sample, text }: HadesView) => {
+const LOCATION_BIOMES = new Map([
+  ["Location_Tartarus", "Tartarus"],
+  ["Location_Asphodel", "Asphodel"],
+  ["Location_Elysium", "Elysium"],
+  ["Location_Styx", "Styx"],
+  ["Location_Surface", "Surface"],
+  ["Location_Secret", "Chaos"],
+]);
+
+const placeName = ({ sample, text }: HadesView) => {
+  const biome = LOCATION_BIOMES.get(sample.profile.location);
+  return biome ? text.R("biome", biome) : text.G("home");
+};
+
+const label = (view: HadesView) => {
+  const { sample, text } = view;
   const { profile } = sample;
-  return `Hades: ${text.G("home")}, ${profile.attempts} ${text.L("attempts").toLowerCase()}, ${text.N(profile.totalDarkness)} ${text.R("res", "MetaPoints").toLowerCase()}`;
+  return `Hades: ${placeName(view)}, ${profile.attempts} ${text.L("attempts").toLowerCase()}, ${text.N(profile.totalDarkness)} ${text.R("res", "MetaPoints").toLowerCase()}`;
 };
 
 function Field({
@@ -19,11 +34,12 @@ function Field({
   );
 }
 
-function render({ sample, size, text, I, U }: HadesView) {
+function render(view: HadesView) {
+  const { sample, size, text, I, U } = view;
   const { profile } = sample;
   const fields = (
     <>
-      <Field name={text.G("slotLoc")}>{text.G("home")}</Field>
+      <Field name={text.G("slotLoc")}>{placeName(view)}</Field>
       <Field name={text.G("slotRuns")}>{text.N(profile.attempts)}</Field>
       <Field name={text.G("slotDark")}>
         {text.N(profile.totalDarkness)}{" "}

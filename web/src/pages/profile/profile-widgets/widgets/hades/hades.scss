@@ -1355,8 +1355,6 @@ $hx-glow-duration: 2.4s;
     font-weight: 700;
     line-height: 1.25;
     transition: opacity $hx-highlight-duration;
-    display: flex;
-    align-items: flex-start;
   }
   .gs-text.out {
     opacity: 0;
