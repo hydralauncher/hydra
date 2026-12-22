@@ -192,6 +192,100 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["b", 8, 78, 84, 5],
     ["a", 8, 78, 30, 5],
   ],
+  g_hades_save_slot: [
+    ["b", 6, 12, 88, 76],
+    ...repeat(4, (index) => [
+      ["l", 14, 22 + index * 16, 26, 4],
+      ["p", 56, 22 + index * 16, 28, 5],
+    ]),
+  ],
+  g_hades_last_escape: [
+    ["a", 8, 10, 30, 8],
+    ["i", 8, 26, 26, 26],
+    ["l", 8, 60, 30, 4],
+    ["l", 8, 72, 24, 4],
+    ...repeat(8, (index) => [
+      ["c", 46 + (index % 4) * 12, 26 + Math.floor(index / 4) * 16, 10, 10],
+    ]),
+  ],
+  g_hades_deaths: [
+    ["b", 6, 10, 88, 22],
+    ["a", 36, 40, 28, 12],
+    ["i", 28, 62, 44, 28],
+  ],
+  g_hades_keepsakes: [
+    ...repeat(2, (row) =>
+      repeat(5, (col) => [["c", 10 + col * 11, 14 + row * 18, 9, 12]])
+    ),
+    ...repeat(4, (index) => [["c", 10 + index * 14, 56, 11, 14]]),
+    ["b", 68, 14, 24, 56],
+  ],
+  g_hades_mirror: [
+    ["l", 30, 8, 40, 6],
+    ...repeat(3, (row) =>
+      repeat(3, (col) => [["c", 22 + col * 20, 24 + row * 22, 14, 14]])
+    ),
+  ],
+  g_hades_bonds: [
+    ["b", 6, 10, 88, 8],
+    ["i", 8, 24, 20, 50],
+    ...repeat(4, (row) =>
+      repeat(4, (col) => [["c", 36 + col * 14, 26 + row * 14, 10, 10]])
+    ),
+  ],
+  g_hades_arms: [
+    ...repeat(6, (index) => [
+      ["i", 6 + index * 15, 14, 12, 50],
+      ["l", 6 + index * 15, 72, 12, 4],
+    ]),
+  ],
+  g_hades_records: [
+    ["a", 8, 8, 40, 8],
+    ...repeat(6, (index) => [
+      ["c", 8, 24 + index * 11, 7, 7],
+      ["l", 20, 25 + index * 11, 24, 4],
+      ["p", 60, 25 + index * 11, 30, 4],
+    ]),
+  ],
+  g_hades_resources: [
+    ...repeat(4, (index) => [
+      ["c", 10 + index * 22, 30, 14, 14],
+      ["l", 10 + index * 22, 56, 16, 5],
+    ]),
+  ],
+  g_hades_prophecies: [
+    ["a", 20, 6, 60, 8],
+    ["b", 10, 20, 80, 4],
+    ...repeat(7, (index) => [
+      ["c", 10, 32 + index * 9, 6, 6],
+      ["l", 22, 33 + index * 9, 56, 4],
+    ]),
+  ],
+  g_hades_escapes: [
+    ["c", 14, 24, 14, 14],
+    ["a", 32, 24, 42, 14],
+    ["l", 30, 54, 40, 5],
+    ["l", 36, 68, 28, 4],
+  ],
+  g_hades_fishing: [
+    ["a", 8, 8, 44, 8],
+    ...repeat(3, (row) =>
+      repeat(6, (col) => [["c", 8 + col * 14, 26 + row * 22, 10, 10]])
+    ),
+  ],
+  g_hades_favorite_god: [
+    ["i", 6, 10, 40, 80],
+    ["l", 54, 18, 36, 4],
+    ["a", 54, 30, 36, 10],
+    ["c", 62, 50, 20, 20],
+    ["l", 56, 80, 32, 4],
+  ],
+  g_hades_god_speaks: [
+    ["i", 6, 8, 36, 84],
+    ["b", 46, 46, 48, 44],
+    ["l", 52, 56, 36, 4],
+    ["l", 52, 68, 28, 4],
+  ],
 };
 
 interface WidgetMiniProps {

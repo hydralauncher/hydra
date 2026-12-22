@@ -75,10 +75,26 @@ import {
   BalShopWidget,
 } from "../widgets/balatro/balatro-stats-widgets";
 import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
+import { HadesSettings } from "../settings/hades-settings";
+import { normalizeHadesSettings } from "../widgets/hades/use-hades";
+import { HxSaveSlotWidget } from "../widgets/hades/hx-save-slot-widget";
+import { HxEscapesWidget } from "../widgets/hades/hx-escapes-widget";
+import { HxResourcesWidget } from "../widgets/hades/hx-resources-widget";
+import { HxDeathsWidget } from "../widgets/hades/hx-deaths-widget";
+import { HxLastEscapeWidget } from "../widgets/hades/hx-last-escape-widget";
+import { HxKeepsakesWidget } from "../widgets/hades/hx-keepsakes-widget";
+import { HxMirrorWidget } from "../widgets/hades/hx-mirror-widget";
+import { HxBondsWidget } from "../widgets/hades/hx-bonds-widget";
+import { HxArmsWidget } from "../widgets/hades/hx-arms-widget";
+import { HxRecordsWidget } from "../widgets/hades/hx-records-widget";
+import { HxPropheciesWidget } from "../widgets/hades/hx-prophecies-widget";
+import { HxFishingWidget } from "../widgets/hades/hx-fishing-widget";
+import { HxFavoriteGodWidget } from "../widgets/hades/hx-favorite-god-widget";
+import { HxGodSpeaksWidget } from "../widgets/hades/hx-god-speaks-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro";
+export type StatsGame = "balatro" | "hades";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -127,6 +143,19 @@ function balatro(
     normalizeSettings: normalizeBalatroSettings,
     Component,
     Settings: BalatroSettings,
+  });
+}
+
+function hades(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hades",
+    normalizeSettings: normalizeHadesSettings,
+    Component,
+    Settings: HadesSettings,
   });
 }
 
@@ -241,6 +270,20 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   balatro("g_bal_shop", BalShopWidget),
   balatro("g_bal_cons", BalConsumablesWidget),
   balatro("g_bal_stakes", BalStakesWidget),
+  hades("g_hades_save_slot", HxSaveSlotWidget),
+  hades("g_hades_last_escape", HxLastEscapeWidget),
+  hades("g_hades_deaths", HxDeathsWidget),
+  hades("g_hades_keepsakes", HxKeepsakesWidget),
+  hades("g_hades_mirror", HxMirrorWidget),
+  hades("g_hades_bonds", HxBondsWidget),
+  hades("g_hades_arms", HxArmsWidget),
+  hades("g_hades_records", HxRecordsWidget),
+  hades("g_hades_resources", HxResourcesWidget),
+  hades("g_hades_prophecies", HxPropheciesWidget),
+  hades("g_hades_escapes", HxEscapesWidget),
+  hades("g_hades_fishing", HxFishingWidget),
+  hades("g_hades_favorite_god", HxFavoriteGodWidget),
+  hades("g_hades_god_speaks", HxGodSpeaksWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
