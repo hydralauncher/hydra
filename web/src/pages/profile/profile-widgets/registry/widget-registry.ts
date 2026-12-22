@@ -86,10 +86,21 @@ import { CupListWidget } from "../widgets/cuphead/cuphead-list-widget";
 import { CupDeathsWidget } from "../widgets/cuphead/cuphead-deaths-widget";
 import { CupCoinsWidget } from "../widgets/cuphead/cuphead-coins-widget";
 import { CupResultsWidget } from "../widgets/cuphead/cuphead-results-widget";
+import { HollowKnightSettings } from "../settings/hollow-knight-settings";
+import { normalizeHollowKnightSettings } from "../widgets/hollow-knight/use-hollow-knight";
+import { HkSlotsWidget } from "../widgets/hollow-knight/hk-slots-widget";
+import { HkCharmsWidget } from "../widgets/hollow-knight/hk-charms-widget";
+import { HkJournalWidget } from "../widgets/hollow-knight/hk-journal-widget";
+import { HkPantheonsWidget } from "../widgets/hollow-knight/hk-pantheons-widget";
+import {
+  HkAchievementIconsWidget,
+  HkAchievementsWidget,
+} from "../widgets/hollow-knight/hk-achievements-widget";
+import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro" | "cuphead";
+export type StatsGame = "balatro" | "cuphead" | "hollow-knight";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -152,6 +163,19 @@ function cuphead(
     normalizeSettings,
     Component,
     Settings: CupheadSettings,
+  });
+}
+
+function hollowKnight(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component,
+    Settings: HollowKnightSettings,
   });
 }
 
@@ -272,6 +296,23 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   cuphead("g_cup_deaths", CupDeathsWidget, normalizeCupheadBossSettings),
   cuphead("g_cup_coins", CupCoinsWidget),
   cuphead("g_cup_results", CupResultsWidget, normalizeCupheadBossSettings),
+  hollowKnight("g_hk_slots", HkSlotsWidget),
+  hollowKnight("g_hk_charms", HkCharmsWidget),
+  hollowKnight("g_hk_journal", HkJournalWidget),
+  hollowKnight("g_hk_pantheons", HkPantheonsWidget),
+  spec("g_hk_achievements", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementsWidget,
+  }),
+  spec("g_hk_achievement_icons", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementIconsWidget,
+  }),
+  hollowKnight("g_hk_map", HkMapWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
