@@ -70,14 +70,16 @@ function GameGroup({
     if (!open || !ownerId) return;
     preloadPreviews(
       ownerId,
-      WIDGET_REGISTRY.filter((spec) => spec.statsGame === game).map((spec) => {
-        const [[w, h]] = widgetSizes(spec.id);
-        return {
-          type: spec.id,
-          size: { w, h },
-          settings: widgetDefaults(spec.id),
-        };
-      })
+      WIDGET_REGISTRY.filter((spec) => spec.statsGame === game).flatMap(
+        (spec) =>
+          widgetSizes(spec.id)
+            .slice(0, 1)
+            .map(([w, h]) => ({
+              type: spec.id,
+              size: { w, h },
+              settings: widgetDefaults(spec.id),
+            }))
+      )
     );
   }, [open, ownerId, game]);
 
