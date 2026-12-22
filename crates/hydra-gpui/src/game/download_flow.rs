@@ -318,7 +318,7 @@ impl GamePage {
         };
         let repack = serde_json::json!({
             "id": "dev-repack",
-            "title": "Sample repack",
+            "title": "Sample option",
             "fileSize": "1.2 GB",
             "uris": [uri],
             "uploadDate": null,
