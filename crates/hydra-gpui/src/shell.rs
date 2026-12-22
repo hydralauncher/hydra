@@ -950,7 +950,7 @@ impl Shell {
                 .nth(1)
                 .unwrap_or_default()
                 .to_string();
-            let params = location.query.clone();
+            let params = crate::web_profile::native_query(&location);
             page.update(cx, |p, cx| p.open(&user_id, &params, cx));
         }
         if route != RouteName::Leaderboards
