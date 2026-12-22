@@ -360,6 +360,7 @@
     "launch_options_placeholder": "Inga parametrar angivna",
     "overlay_title": "Overlay i spelet",
     "overlay_description": "Alt+H öppnar överlägget. Hydra hoppar över spel med känt anti-fusk.",
+    "overlay_close_steam": "Stäng Steam helt för att tillämpa överläggsändringen för det här spelet.",
     "overlay_enable": "Aktivera overlay i spelet för det här spelet",
     "no_download_option_info": "Ingen information tillgänglig",
     "backup_deletion_failed": "Misslyckades med att ta bort säkerhetskopian",

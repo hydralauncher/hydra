@@ -360,6 +360,7 @@
     "launch_options_placeholder": "Kein Parameter angegeben",
     "overlay_title": "Ingame-Overlay",
     "overlay_description": "Alt+H öffnet das Overlay. Hydra überspringt Spiele mit bekanntem Anti-Cheat.",
+    "overlay_close_steam": "Schließe Steam vollständig, um die Overlay-Änderung für dieses Spiel zu übernehmen.",
     "overlay_enable": "Ingame-Overlay für dieses Spiel aktivieren",
     "no_download_option_info": "Keine Informationen verfügbar",
     "backup_deletion_failed": "Sicherung konnte nicht gelöscht werden",

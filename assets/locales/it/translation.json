@@ -620,6 +620,7 @@
     "launch_options_placeholder": "Nessun parametro specificato",
     "overlay_title": "Overlay in gioco",
     "overlay_description": "Alt+H apre l'overlay. Hydra salta i giochi con anti-cheat noti.",
+    "overlay_close_steam": "Chiudi completamente Steam per applicare la modifica dell'overlay a questo gioco.",
     "overlay_enable": "Attiva l'overlay in gioco per questo gioco",
     "no_download_option_info": "Nessuna informazione disponibile",
     "backup_deletion_failed": "Impossibile eliminare il backup",

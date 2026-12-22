@@ -585,6 +585,7 @@
     "launch_options_placeholder": "Няма зададен параметър",
     "overlay_title": "Овърлей в играта",
     "overlay_description": "Alt+H отваря наслагването. Hydra пропуска игри с известен анти-чийт.",
+    "overlay_close_steam": "Затворете Steam напълно, за да се приложи промяната на наслагването за тази игра.",
     "overlay_enable": "Включи овърлея в играта за тази игра",
     "no_download_option_info": "Няма налична информация",
     "backup_deletion_failed": "Неуспешно изтриване на архив",

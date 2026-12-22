@@ -21,6 +21,8 @@ mod persist;
 mod policy;
 mod registry;
 mod snapshot;
+#[cfg(target_os = "linux")]
+pub mod steam_options;
 mod supervisor;
 
 pub use clock::tick_ms;

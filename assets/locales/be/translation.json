@@ -487,6 +487,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "Оверлэй у гульні",
     "overlay_description": "Alt+H адкрывае аверлэй. Hydra прапускае гульні з вядомым античытам.",
+    "overlay_close_steam": "Цалкам закрыйце Steam, каб прымяніць змену аверлэя для гэтай гульні.",
     "overlay_enable": "Уключыць оверлэй у гульні для гэтай гульні",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

@@ -737,6 +737,8 @@ pub fn launch_game(
                 "Steam protocol launch delegates command wrappers to Steam settings: {key} mangohud {use_mangohud} gamemode {use_gamemode}"
             );
         }
+        #[cfg(target_os = "linux")]
+        overlay::steam_options::sync(db);
         match steam_protocol::dispatch(target, steam_protocol::open_external, |prefix| {
             log::warn!(
                 "Falling back from Steam protocol launch: {key} {executable} {}",

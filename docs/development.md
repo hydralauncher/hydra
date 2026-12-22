@@ -106,8 +106,11 @@ games launch without the overlay. 32-bit games need the 32-bit builds of the
 same libraries: build them with `--target i686-pc-windows-msvc` (or
 `i686-unknown-linux-gnu`) and copy them beside `hydra` with `32` at the end of
 the name (`hydra_overlay_hook32.dll`, `libhydra_overlay_gl32.so`).
-The Linux OpenGL library goes through `LD_PRELOAD`, so games started through
-the Steam client don't get it. Emulators and recompiled ports get the overlay too,
+The Linux OpenGL library goes through `LD_PRELOAD`. Steam starts its own games,
+so for native ones with the overlay on Hydra puts it in the game's launch
+options (`localconfig.vdf`) and takes it out when the overlay is turned off or an
+anti-cheat is found. Steam rewrites that file on exit, so Hydra waits for Steam
+to close. Steam from Flatpak or Snap is left alone. Emulators and recompiled ports get the overlay too,
 except emulators installed as a Flatpak, whose sandbox can't see it. Hydra copies the layer to a versioned folder of its data directory
 (`%LOCALAPPDATA%\hydra-neo\overlay`, `~/.local/share/hydra-neo/overlay`) and
 registers it for the current user: `hydra_overlay.json` (`hydra_overlay32.json` for 32-bit games) enables the layer when

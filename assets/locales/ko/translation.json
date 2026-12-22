@@ -483,6 +483,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "게임 내 오버레이",
     "overlay_description": "Alt+H로 오버레이를 엽니다. 알려진 안티치트가 있는 게임은 건너뜁니다.",
+    "overlay_close_steam": "이 게임에 오버레이 변경 사항을 적용하려면 Steam을 완전히 종료하세요.",
     "overlay_enable": "이 게임에서 게임 내 오버레이 사용",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

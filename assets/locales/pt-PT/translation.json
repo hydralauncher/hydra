@@ -463,6 +463,7 @@
     "launch_options_placeholder": "Nenhum parâmetro especificado",
     "overlay_title": "Sobreposição no jogo",
     "overlay_description": "Alt+H abre o overlay. O Hydra ignora jogos com anti-cheat conhecido.",
+    "overlay_close_steam": "Fecha a Steam por completo para aplicar a alteração do overlay neste jogo.",
     "overlay_enable": "Ativar a sobreposição no jogo para este jogo",
     "no_download_option_info": "Sem informações disponíveis",
     "backup_deletion_failed": "Falha ao apagar o backup",

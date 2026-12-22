@@ -1026,6 +1026,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "In-game overlay",
     "overlay_description": "Alt+H opens the overlay. Hydra skips games with known anti-cheat.",
+    "overlay_close_steam": "Close Steam completely to apply the overlay change to this game.",
     "overlay_enable": "Enable the in-game overlay for this game",
     "achievement_hook_title": "Achievement hook",
     "achievement_hook_description": "Hydra loads an achievement hook into the game to record achievements as you play.",

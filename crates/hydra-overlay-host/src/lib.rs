@@ -31,7 +31,7 @@ pub use load::{PendingLoad, start_remote_load, start_remote_load_x86};
 #[cfg(windows)]
 pub use offsets::OffsetTable;
 #[cfg(unix)]
-pub use preload::gl_preload;
+pub use preload::{gl_preload, gl_preload_for_steam};
 #[cfg(windows)]
 pub use probe::{ProcessState, inspect, inspect_x86, is_x86};
 #[cfg(unix)]

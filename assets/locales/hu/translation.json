@@ -502,6 +502,7 @@
     "launch_options_placeholder": "Nincs paraméter megadva",
     "overlay_title": "Játékon belüli overlay",
     "overlay_description": "Az Alt+H megnyitja az overlayt. A Hydra kihagyja az ismert csalásvédelemmel rendelkező játékokat.",
+    "overlay_close_steam": "Zárd be teljesen a Steamet, hogy az overlay módosítása érvénybe lépjen ennél a játéknál.",
     "overlay_enable": "Játékon belüli overlay engedélyezése ehhez a játékhoz",
     "no_download_option_info": "Nincs elérhető információ",
     "backup_deletion_failed": "Biztonsági mentés törlése sikertelen",

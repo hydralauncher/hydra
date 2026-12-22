@@ -486,6 +486,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "Overlay în joc",
     "overlay_description": "Alt+H deschide overlay-ul. Hydra omite jocurile cu anti-cheat cunoscut.",
+    "overlay_close_steam": "Închide complet Steam pentru a aplica modificarea overlay-ului la acest joc.",
     "overlay_enable": "Activează overlay-ul în joc pentru acest joc",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

@@ -488,6 +488,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "Superposició al joc",
     "overlay_description": "Alt+H obre la superposició. Hydra omet els jocs amb anti-trampes conegut.",
+    "overlay_close_steam": "Tanca Steam del tot per aplicar el canvi de la superposició en aquest joc.",
     "overlay_enable": "Activa la superposició al joc per a aquest joc",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

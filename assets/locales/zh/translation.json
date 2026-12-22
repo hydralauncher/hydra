@@ -386,6 +386,7 @@
     "launch_options_placeholder": "未指定参数",
     "overlay_title": "游戏内覆盖层",
     "overlay_description": "Alt+H 打开覆盖层。Hydra 会跳过带有已知反作弊的游戏。",
+    "overlay_close_steam": "请完全关闭 Steam，以便对此游戏应用覆盖层更改。",
     "overlay_enable": "为此游戏启用游戏内覆盖层",
     "max_length_field": "此字段必须少于 {{length}} 个字符",
     "missing_wine_prefix": "在Linux上创建备份需要Wine前置",

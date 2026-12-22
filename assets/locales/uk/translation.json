@@ -362,6 +362,7 @@
     "launch_options_placeholder": "Параметри не вказано",
     "overlay_title": "Оверлей у грі",
     "overlay_description": "Alt+H відкриває оверлей. Hydra пропускає ігри з відомим античитом.",
+    "overlay_close_steam": "Повністю закрийте Steam, щоб застосувати зміну оверлея для цієї гри.",
     "overlay_enable": "Увімкнути оверлей у грі для цієї гри",
     "no_download_option_info": "Немає інформації",
     "backup_deletion_failed": "Виникла помилка при видалені резервної копії",

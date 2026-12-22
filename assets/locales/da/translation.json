@@ -489,6 +489,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "Overlay i spillet",
     "overlay_description": "Alt+H åbner overlayet. Hydra springer spil med kendt anti-cheat over.",
+    "overlay_close_steam": "Luk Steam helt for at anvende overlay-ændringen for dette spil.",
     "overlay_enable": "Aktivér overlay i spillet for dette spil",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

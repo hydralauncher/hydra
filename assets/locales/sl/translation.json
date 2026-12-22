@@ -415,6 +415,7 @@
     "launch_options_placeholder": "Ni določenega parametra",
     "overlay_title": "Prekrivni sloj v igri",
     "overlay_description": "Alt+H odpre prekrivni sloj. Hydra preskoči igre z znanim protigoljufanjem.",
+    "overlay_close_steam": "Popolnoma zaprite Steam, da se sprememba prekrivnega sloja uveljavi pri tej igri.",
     "overlay_enable": "Omogoči prekrivni sloj v igri za to igro",
     "no_download_option_info": "Ni razpoložljivih informacij",
     "backup_deletion_failed": "Brisanje varnostne kopije ni uspelo",

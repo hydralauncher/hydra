@@ -361,6 +361,7 @@
     "launch_options_placeholder": "لا توجد معلمات محددة",
     "overlay_title": "الواجهة داخل اللعبة",
     "overlay_description": "يفتح Alt+H الطبقة. يتخطى Hydra الألعاب التي تحتوي على مكافحة غش معروفة.",
+    "overlay_close_steam": "أغلق Steam تمامًا لتطبيق تغيير الطبقة على هذه اللعبة.",
     "overlay_enable": "تفعيل الواجهة داخل اللعبة لهذه اللعبة",
     "no_download_option_info": "لا توجد معلومات متاحة",
     "backup_deletion_failed": "فشل في حذف النسخة الاحتياطية",

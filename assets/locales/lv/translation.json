@@ -416,6 +416,7 @@
     "launch_options_placeholder": "Parametrs nav norādīts",
     "overlay_title": "Spēles pārklājums",
     "overlay_description": "Alt+H atver pārklājumu. Hydra izlaiž spēles ar zināmu pretkrāpšanas sistēmu.",
+    "overlay_close_steam": "Pilnībā aizveriet Steam, lai šai spēlei piemērotu pārklājuma izmaiņas.",
     "overlay_enable": "Iespējot spēles pārklājumu šai spēlei",
     "no_download_option_info": "Informācija nav pieejama",
     "backup_deletion_failed": "Neizdevās dzēst rezerves kopiju",

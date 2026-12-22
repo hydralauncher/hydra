@@ -769,6 +769,7 @@
     "launch_options_placeholder": "Nenhum parâmetro informado",
     "overlay_title": "Overlay no jogo",
     "overlay_description": "Alt+H abre o overlay. O Hydra ignora jogos com anti-cheat conhecido.",
+    "overlay_close_steam": "Feche a Steam por completo para aplicar a mudança do overlay neste jogo.",
     "overlay_enable": "Ativar o overlay no jogo para este jogo",
     "achievement_hook_title": "Hook de conquistas",
     "achievement_hook_description": "O Hydra carrega um hook de conquistas no jogo para registrar as conquistas enquanto você joga.",

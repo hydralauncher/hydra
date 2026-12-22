@@ -631,6 +631,7 @@
     "launch_options_placeholder": "Chưa có tham số nào",
     "overlay_title": "Lớp phủ trong game",
     "overlay_description": "Alt+H mở lớp phủ. Hydra bỏ qua các game có anti-cheat đã biết.",
+    "overlay_close_steam": "Hãy đóng hoàn toàn Steam để áp dụng thay đổi lớp phủ cho game này.",
     "overlay_enable": "Bật lớp phủ trong game cho game này",
     "no_download_option_info": "Không có thông tin",
     "backup_deletion_failed": "Không thể xóa bản sao lưu",

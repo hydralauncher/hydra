@@ -944,6 +944,7 @@
     "launch_options_placeholder": "Параметр не указан ",
     "overlay_title": "Оверлей в игре",
     "overlay_description": "Alt+H открывает оверлей. Hydra пропускает игры с известным античитом.",
+    "overlay_close_steam": "Полностью закройте Steam, чтобы применить изменение оверлея для этой игры.",
     "overlay_enable": "Включить оверлей в игре для этой игры",
     "achievement_hook_title": "Хук достижений",
     "achievement_hook_description": "Hydra подключает к игре хук достижений, чтобы записывать достижения во время игры.",

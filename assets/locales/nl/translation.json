@@ -486,6 +486,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "In-game overlay",
     "overlay_description": "Alt+H opent de overlay. Hydra slaat games met bekende anti-cheat over.",
+    "overlay_close_steam": "Sluit Steam volledig af om de overlaywijziging voor deze game toe te passen.",
     "overlay_enable": "In-game overlay inschakelen voor dit spel",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

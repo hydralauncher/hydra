@@ -645,6 +645,7 @@
     "launch_options_placeholder": "Aucun paramètre spécifié",
     "overlay_title": "Overlay en jeu",
     "overlay_description": "Alt+H ouvre l'overlay. Hydra ignore les jeux avec un anti-triche connu.",
+    "overlay_close_steam": "Fermez complètement Steam pour appliquer le changement de l'overlay à ce jeu.",
     "overlay_enable": "Activer l'overlay en jeu pour ce jeu",
     "no_download_option_info": "Pas d'information disponible",
     "backup_deletion_failed": "Échec de la suppression de la sauvegarde",

@@ -359,6 +359,7 @@
     "launch_options_placeholder": "Žádné parametery nebyly specifikovány",
     "overlay_title": "Overlay ve hře",
     "overlay_description": "Alt+H otevře overlay. Hydra přeskakuje hry se známým anti-cheatem.",
+    "overlay_close_steam": "Úplně zavřete Steam, aby se změna overlaye u této hry projevila.",
     "overlay_enable": "Povolit overlay ve hře pro tuto hru",
     "no_download_option_info": "Žádné informace nejsou dostupny",
     "backup_deletion_failed": "Nepovedlo se odstranit zálohu",

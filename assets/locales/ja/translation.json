@@ -500,6 +500,7 @@
     "launch_options_placeholder": "パラメーターが指定されていません",
     "overlay_title": "ゲーム内オーバーレイ",
     "overlay_description": "Alt+H でオーバーレイを開きます。既知のアンチチートがあるゲームはスキップされます。",
+    "overlay_close_steam": "このゲームのオーバーレイの変更を適用するには、Steam を完全に終了してください。",
     "overlay_enable": "このゲームでゲーム内オーバーレイを有効にする",
     "no_download_option_info": "利用可能な情報がありません",
     "backup_deletion_failed": "バックアップの削除に失敗しました",

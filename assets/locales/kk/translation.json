@@ -488,6 +488,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "Ойындағы оверлей",
     "overlay_description": "Alt+H оверлейді ашады. Hydra белгілі античиті бар ойындарды өткізіп жібереді.",
+    "overlay_close_steam": "Осы ойындағы оверлей өзгерісін қолдану үшін Steam-ді толығымен жабыңыз.",
     "overlay_enable": "Осы ойын үшін ойындағы оверлейді қосу",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

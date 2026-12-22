@@ -41,3 +41,25 @@ pub fn gl_preload() -> Result<PathBuf, StagingError> {
     prune(&root, FOLDER, &name);
     Ok(folder.join("$PLATFORM").join(GL_LIBRARY))
 }
+
+pub fn gl_preload_for_steam() -> Result<PathBuf, StagingError> {
+    let root = staging_root()?;
+    if root.to_string_lossy().contains(LIST_SEPARATORS) || root.to_string_lossy().contains('\'') {
+        return Err(StagingError::UnlistablePath(root));
+    }
+    let folder = root.join(FOLDER);
+    let refresh = |platforms: &[&str], bytes: &[u8]| {
+        for platform in platforms {
+            let target = folder.join(platform).join(GL_LIBRARY);
+            if std::fs::read(&target).is_ok_and(|staged| staged != bytes) {
+                std::fs::remove_file(&target).map_err(io_error(&target))?;
+            }
+        }
+        install(&folder, platforms, bytes)
+    };
+    refresh(&X64_PLATFORMS, &read(GL_LIBRARY)?)?;
+    if let Ok(x86) = read(GL_LIBRARY_X86) {
+        refresh(&X86_PLATFORMS, &x86)?;
+    }
+    Ok(folder.join("$PLATFORM").join(GL_LIBRARY))
+}
