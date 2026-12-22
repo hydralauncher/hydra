@@ -8,6 +8,7 @@ const BUILT_API_URL: &str = env!("HYDRA_BUILD_MAIN_VITE_API_URL");
 const STAGING_API_URL: &str = "https://api-staging.hydralauncher.gg";
 const STAGING_AUTH_URL: &str = "https://auth-staging.hydralauncher.gg";
 const STAGING_CHECKOUT_URL: &str = "https://checkout-staging.hydralauncher.gg";
+const STAGING_WEB_URL: &str = "https://staging.hydralauncher.gg";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Environment {
@@ -96,6 +97,16 @@ pub fn checkout_url() -> String {
         env!("HYDRA_BUILD_MAIN_VITE_CHECKOUT_URL"),
         STAGING_CHECKOUT_URL,
     )
+}
+
+pub fn web_url() -> String {
+    service_url(
+        "MAIN_VITE_WEB_URL",
+        env!("HYDRA_BUILD_MAIN_VITE_WEB_URL"),
+        STAGING_WEB_URL,
+    )
+    .trim_end_matches('/')
+    .to_string()
 }
 
 pub fn app_version() -> &'static str {

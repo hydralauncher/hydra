@@ -66,6 +66,7 @@ mod titlebar;
 mod ui_thread;
 mod update_callout;
 mod update_indicator;
+mod web_profile;
 mod whats_new;
 
 use std::borrow::Cow;
@@ -222,6 +223,8 @@ fn main() {
     attach_console();
     hydra_launch::remember_startup_environment();
     hydra_launch::remove_appimage_library_path();
+    #[cfg(target_os = "linux")]
+    web_profile::prepare();
     let args = parse_args();
     frames::init(started, args.frames.clone());
     hydra_store::init_tls();

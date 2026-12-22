@@ -104,7 +104,8 @@ notify-rust = "4"
 
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
-windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+webview2-com = "0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 # OS notifications: Windows toasts
 tauri-winrt-notification = "0.8"
 winreg.workspace = true
@@ -125,7 +126,7 @@ inotify = { version = "0.11", default-features = false }
 # The auth window on Linux: WebKitGTK in its own GTK window (the gtk wry uses)
 wry = "0.57"
 gtk = "0.18"
-webkit2gtk = "2.0"
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 # the Hydra Cloud page as a child of the main X window (an Xlib handle for wry)
 raw-window-handle = "0.6"
 # analytics' screen size on X11: the monitor under the window (gpui's display
