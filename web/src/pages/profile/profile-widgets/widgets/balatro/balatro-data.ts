@@ -7,13 +7,10 @@ import type {
   BalatroSection,
   BalatroSlot,
   BalatroStake,
-  BalatroState,
 } from "./balatro-types";
+import { isRecord, readSlotSection } from "../slot-game/slot-section";
 
 type Raw = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is Raw =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 export const readNumber = (source: Raw | null, key: string): number => {
   const value = source?.[key];
@@ -129,32 +126,11 @@ export const readSlots = (value: unknown): BalatroSlot[] | null => {
   });
 };
 
-const STATES = new Set<BalatroState>([
-  "ok",
-  "no-stats",
-  "unlock-all",
-  "hidden",
-]);
-
 export const readSection = (value: unknown): BalatroSection | null => {
-  if (!isRecord(value)) return null;
-  const state = value.state as BalatroState;
-  if (!STATES.has(state)) return null;
-  const slot = readNumber(value, "slot");
-  const data = isRecord(value.data) ? value.data : null;
-  return {
-    state: state === "ok" && !data ? "no-stats" : state,
-    slot: slot > 0 ? slot : null,
-    assetsBaseUrl: readString(value, "assetsBaseUrl") ?? "",
-    data: state === "ok" ? data : null,
-    slots: readSlots(value.slots),
-  };
+  const section = readSlotSection(value);
+  if (!section || !isRecord(value)) return null;
+  return { ...section, slots: readSlots(value.slots) };
 };
-
-export const readActiveSlot = (value: unknown): number | null =>
-  typeof value === "number" && Number.isInteger(value) && value >= 1
-    ? value
-    : null;
 
 export const isUsableSlot = (slot: BalatroSlot) =>
   slot.hasStats && !slot.unlockAll;
