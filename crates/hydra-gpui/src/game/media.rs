@@ -391,6 +391,8 @@ pub struct Player {
     pub waiting: bool,
     pub buffered_to: f64,
     pub ended: bool,
+    /// The stream broke: playing, seeking or another quality opens it again.
+    pub failed: bool,
     /// Played at least once (the big play button only shows before).
     pub started: bool,
     /// The rendition playing now (the quality menu's "Auto (720p)").
@@ -420,6 +422,18 @@ pub struct Player {
     pub shown: Vec<Instant>,
     /// Time spent turning frames into images on the UI thread.
     pub convert_ms: f64,
+}
+
+/// Auto's highest rendition on software rendering (about the game page's slot
+/// in a 1280px window), since every decoded pixel costs CPU there.
+const SOFTWARE_AUTO_HEIGHT: u32 = 480;
+
+fn auto_height(height: u32) -> u32 {
+    if crate::theme::software_rendering() {
+        height.min(SOFTWARE_AUTO_HEIGHT)
+    } else {
+        height
+    }
 }
 
 impl Player {
@@ -452,10 +466,11 @@ impl Player {
             waiting: false,
             buffered_to: 0.0,
             ended: false,
+            failed: false,
             started: false,
             active_height: 0,
             quality: 0,
-            auto_height: height,
+            auto_height: auto_height(height),
             looping: true,
             frame_size: (0, 0),
             fit: Default::default(),
@@ -491,9 +506,25 @@ impl Player {
         }
         session.play();
         self.session = Some(session);
+        self.sent_fit = (0, 0);
+        self.failed = false;
         self.playing = true;
         self.started = true;
         self.waiting = true;
+    }
+
+    /// Reopens a broken stream at `at`, in the same play state (a failed one
+    /// plays). False when it isn't broken.
+    fn reopen_broken(&mut self, at: f64) -> bool {
+        if !self.session.as_ref().is_some_and(video::Session::broken) {
+            return false;
+        }
+        let playing = self.failed || self.playing;
+        self.start(at);
+        if !playing {
+            self.pause();
+        }
+        true
     }
 
     pub fn toggle(&mut self) {
@@ -537,8 +568,14 @@ impl Player {
     }
 
     pub fn play(&mut self) {
+        // a paused player isn't polled: see a failure before resuming
+        self.advance();
         if self.session.is_none() {
             self.start(0.0);
+            return;
+        }
+        if self.failed {
+            self.start(self.time);
             return;
         }
         if self.ended {
@@ -569,6 +606,9 @@ impl Player {
             return;
         }
         self.quality = quality;
+        if self.reopen_broken(self.time) {
+            return;
+        }
         let height = if quality == 0 {
             self.auto_height
         } else {
@@ -589,7 +629,7 @@ impl Player {
         if self.session.is_none() {
             return;
         }
-        let (time, playing) = (self.time, self.playing && !self.ended);
+        let (time, playing) = (self.time, self.failed || self.playing && !self.ended);
         self.session = None;
         self.ended = false;
         self.start(time);
@@ -600,6 +640,7 @@ impl Player {
 
     /// "Auto" follows the view: the viewer asks for more than the carousel.
     pub fn set_auto_height(&mut self, height: u32) {
+        let height = auto_height(height);
         if self.auto_height != height {
             self.auto_height = height;
             if self.quality == 0
@@ -612,6 +653,9 @@ impl Player {
 
     pub fn seek(&mut self, seconds: f64) {
         let target = seconds.clamp(0.0, self.duration.max(0.0));
+        if self.reopen_broken(target) {
+            return;
+        }
         if let Some(session) = self.session.as_mut() {
             session.seek(target);
         }
@@ -644,9 +688,9 @@ impl Player {
     /// only the frame in the player's slot, or something the page has to
     /// render (a new image frame, buffering started or ended, the end).
     pub fn poll_change(&mut self) -> Change {
-        let before = (self.waiting, self.playing, self.ended);
+        let before = (self.waiting, self.playing, self.ended, self.failed);
         let frame = self.advance();
-        if before != (self.waiting, self.playing, self.ended) {
+        if before != (self.waiting, self.playing, self.ended, self.failed) {
             Change::Page
         } else if !frame {
             Change::None
@@ -673,6 +717,11 @@ impl Player {
         self.buffered_to = status.buffered_to;
         if status.active_height > 0 {
             self.active_height = status.active_height;
+        }
+        if status.failed && !self.failed {
+            self.failed = true;
+            self.playing = false;
+            session.pause();
         }
         if status.ended && self.playing {
             if self.looping {

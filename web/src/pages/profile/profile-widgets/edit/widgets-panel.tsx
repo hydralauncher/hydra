@@ -19,12 +19,14 @@ import { WidgetMini } from "../registry/widget-mini";
 import { TrayPanel } from "./tray-panel";
 import "./widgets-panel.scss";
 import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
-import { CloudTag } from "../settings/setting-controls";
+import { CloudTag, NoSaveTag } from "../settings/setting-controls";
+import { useBalatroSlots } from "../widgets/balatro/use-balatro";
+import { hasUsableBalatroSlot } from "../widgets/balatro/balatro-settings-model";
 
 type Filter = "all" | WidgetCategory;
 
-const FILTERS: readonly Filter[] = ["all", "profile", "stats"];
-const GROUPS: readonly WidgetCategory[] = ["profile", "stats"];
+const FILTERS: readonly Filter[] = ["all", "profile", "stats", "games"];
+const GROUPS: readonly WidgetCategory[] = ["profile", "stats", "games"];
 
 interface WidgetsPanelProps {
   placedTypes: ReadonlySet<WidgetType>;
@@ -49,6 +51,9 @@ export function WidgetsPanel({
 }: Readonly<WidgetsPanelProps>) {
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
+  const balatroSlots = useBalatroSlots();
+  const balatroKnown = balatroSlots !== null;
+  const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -79,11 +84,17 @@ export function WidgetsPanel({
   const renderTile = (spec: WidgetSpec) => {
     const added = spec.singleton && placedTypes.has(spec.id);
     const cloudOnly = isCloudOnly(spec.id);
-    const locked = cloudOnly && !hasActiveSubscription;
+    const cloudLocked = cloudOnly && !hasActiveSubscription;
+    const statsLocked = spec.statsGame === "balatro" && !hasBalatroStats;
+    const locked = cloudLocked || statsLocked;
     const disabled = added || locked;
     let tileTitle: string | undefined;
-    if (locked && !added) {
+    if (cloudLocked && !added) {
       tileTitle = t("widgets_tile_cloud_title", {
+        name: t(`widget_${spec.id}_name`),
+      });
+    } else if (statsLocked && balatroKnown && !added) {
+      tileTitle = t("widgets_tile_stats_title", {
         name: t(`widget_${spec.id}_name`),
       });
     } else if (!disabled) {
@@ -112,8 +123,11 @@ export function WidgetsPanel({
         <WidgetMini type={spec.id} />
         <span className="widget-tile__text">
           <b>
-            {t(`widget_${spec.id}_name`)}
+            <span>{t(`widget_${spec.id}_name`)}</span>
             {cloudOnly && <CloudTag label={t("widget_cloud_tag")} />}
+            {statsLocked && balatroKnown && !added && (
+              <NoSaveTag label={t("widget_no_save_tag")} />
+            )}
           </b>
           <span>{t(`widget_${spec.id}_desc`)}</span>
         </span>

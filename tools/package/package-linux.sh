@@ -20,8 +20,8 @@
 # check-package.py fails the run if the home folder or the user name is
 # still in the package.
 #
-# The desktop's own GTK/WebKitGTK/GL/audio stack stays on the system
-# (WebKit's helper processes and the GL drivers must match the host). The
+# The desktop's own GTK/GL/audio stack stays on the system
+# (the GL drivers must match the host). The
 # AppImage bundles FFmpeg, dav1d and the rest (linuxdeploy); the deb carries
 # FFmpeg privately and declares the remaining system libraries. Both need
 # the build machine's glibc or newer.
@@ -294,13 +294,30 @@ if want appimage; then
   desktop_file hydra > "$APPDIR/usr/share/applications/hydra-neo.desktop"
   cp "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
 
+  WEBKIT_LIBDIR=$(pkg-config --variable=libdir webkit2gtk-4.1)
+  WEBKIT_HELPERS="$WEBKIT_LIBDIR/webkit2gtk-4.1"
+  [[ "$WEBKIT_HELPERS" == /usr/* ]] || { echo "WebKitGTK's helpers aren't under /usr: $WEBKIT_HELPERS" >&2; exit 1; }
+  BUNDLED_HELPERS="$APPDIR/usr${WEBKIT_HELPERS#/usr}"
+  mkdir -p "$BUNDLED_HELPERS/injected-bundle"
+  cp "$WEBKIT_HELPERS/WebKitWebProcess" "$WEBKIT_HELPERS/WebKitNetworkProcess" "$BUNDLED_HELPERS/"
+  [ -e "$WEBKIT_HELPERS/WebKitGPUProcess" ] && cp "$WEBKIT_HELPERS/WebKitGPUProcess" "$BUNDLED_HELPERS/"
+  cp "$WEBKIT_HELPERS/injected-bundle/libwebkit2gtkinjectedbundle.so" "$BUNDLED_HELPERS/injected-bundle/"
+  cp -L "$WEBKIT_LIBDIR/libwebkit2gtk-4.1.so.0" "$APPDIR/usr/lib/"
+  python3 -I "$HERE/relocate-webkit.py" "$APPDIR/usr/lib/libwebkit2gtk-4.1.so.0" "$WEBKIT_HELPERS"
+  cat > "$WORK/AppRun" <<'APPRUN'
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+cd "$here/usr" || exit 1
+exec "$here/usr/bin/hydra" "$@"
+APPRUN
+  chmod 755 "$WORK/AppRun"
+
   EXCLUDES=(
-    "libgtk-3.so*" "libgdk-3.so*" "libwebkit2gtk-4.1.so*" "libjavascriptcoregtk-4.1.so*"
-    "libsoup-3.0.so*" "libglib-2.0.so*" "libgio-2.0.so*" "libgobject-2.0.so*"
+    "libgtk-3.so*" "libgdk-3.so*" "libglib-2.0.so*" "libgio-2.0.so*" "libgobject-2.0.so*"
     "libgmodule-2.0.so*" "libgthread-2.0.so*" "libgdk_pixbuf-2.0.so*" "libcairo.so*"
     "libcairo-gobject.so*" "libpango-1.0.so*" "libpangocairo-1.0.so*" "libpangoft2-1.0.so*"
     "libharfbuzz.so*" "libatk-1.0.so*" "libatk-bridge-2.0.so*" "libatspi.so*" "libepoxy.so*"
-    "libicu*.so*" "libsystemd.so*" "libdbus-1.so*" "libwayland-*.so*" "libxkbcommon*.so*"
+    "libsystemd.so*" "libdbus-1.so*" "libwayland-*.so*" "libxkbcommon*.so*"
     "libX*.so*" "libxcb*.so*" "libGL*.so*" "libEGL*.so*" "libdrm*.so*" "libgbm.so*"
     "libvulkan.so*" "libasound.so*" "libpulse*.so*" "libpipewire*.so*" "libva*.so*"
     "libvdpau.so*" "libOpenCL.so*" "libfontconfig.so*" "libfreetype.so*" "libexpat.so*"
@@ -321,11 +338,15 @@ if want appimage; then
       --appdir "$APPDIR" \
       --executable "$APPDIR/usr/bin/hydra" \
       --library "$APPDIR/usr/lib/libhydra_torrent_bridge.so" \
+      --deploy-deps-only "$BUNDLED_HELPERS" \
+      --deploy-deps-only "$BUNDLED_HELPERS/injected-bundle" \
+      --custom-apprun "$WORK/AppRun" \
       --desktop-file "$APPDIR/usr/share/applications/hydra-neo.desktop" \
       --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png" \
       "${args[@]}" \
       --output appimage
   )
+  python3 -I "$HERE/relocate-webkit.py" --check "$APPDIR/usr/lib/libwebkit2gtk-4.1.so.0" "$WEBKIT_HELPERS"
   # scan only usr/lib for libraries newly bundled by linuxdeploy ($PAYLOAD in usr/bin was already checked above)
   python3 -I "$HERE/check-package.py" "$APPDIR/usr/lib" "$HOME_DIR"
   mv "$WORK/$OUTPUT" "$OUT/"
