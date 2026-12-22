@@ -11,7 +11,7 @@ import {
 import cn from "classnames";
 import type { WidgetProps } from "../widget-props";
 import { HkView, HollowKnightWidget, hkArt } from "./hollow-knight-widget";
-import { HK_JOURNAL, HK_NOTES, HK_VSIZE } from "./hollow-knight-game-text";
+import { HK_JOURNAL, HK_VSIZE } from "./hollow-knight-game-text";
 import { readHkJournal } from "./hollow-knight-data";
 import { whole, type HkJournalRow } from "./hollow-knight-text";
 import type { HkJournal, HkJournalEntry } from "./hollow-knight-types";
@@ -21,7 +21,6 @@ const DUST_COUNT = 8;
 const FIT_MIN_FONT = 12;
 const FIT_STEP = 0.5;
 const FIT_TOLERANCE = 1;
-const NOTES_BY_ID: Record<string, string> = HK_NOTES;
 const PARAGRAPH_BREAK = /\n\s*\n/;
 
 type Entries = Map<string, HkJournalEntry>;
@@ -42,7 +41,7 @@ const killsLeft = (entry: HkJournalEntry | undefined) => {
 };
 
 const journalStart = (rows: readonly HkJournalRow[], entries: Entries) => {
-  const index = rows.findIndex((row) => entries.get(row[3])?.new);
+  const index = rows.findIndex((row) => entries.get(row[2])?.new);
   return index >= 0 ? index : rows.length - 1;
 };
 
@@ -73,12 +72,12 @@ function useJournal(view: HkView) {
     const entries: Entries = new Map(
       journal.entries.map((entry) => [entry.id, entry])
     );
-    const rows = HK_JOURNAL.filter((row) => entries.get(row[3])?.killed);
+    const rows = HK_JOURNAL.filter((row) => entries.get(row[2])?.killed);
     return { journal, entries, rows };
   }, [view.data]);
 }
 
-const portraitId = (row: HkJournalRow) => `game/journal/portraits/${row[2][0]}`;
+const portraitId = (row: HkJournalRow) => `game/journal/portraits/${row[1][0]}`;
 
 const sizeStyle = (key: keyof typeof HK_VSIZE): CSSProperties =>
   ({
@@ -129,11 +128,7 @@ function Notes({
   const { text } = view;
   if (entry?.notes) {
     return (
-      <div className="gn">
-        {paragraphs(
-          text.journalText(row[0], "notes") || NOTES_BY_ID[row[0]] || ""
-        )}
-      </div>
+      <div className="gn">{paragraphs(text.journalText(row[0], "notes"))}</div>
     );
   }
   return <p className="st no">{text.killLine(killsLeft(entry))}</p>;
@@ -143,9 +138,7 @@ function Description({
   view,
   row,
 }: Readonly<{ view: HkView; row: HkJournalRow }>) {
-  return (
-    <>{paragraphs(view.text.journalText(row[0], "description") || row[5])}</>
-  );
+  return <>{paragraphs(view.text.journalText(row[0], "description"))}</>;
 }
 
 function EmptyCopy({
@@ -309,7 +302,7 @@ function JournalFull({ view }: Readonly<{ view: HkView }>) {
                     onFocus={() => setSelected(item[0])}
                   >
                     <img
-                      src={hkArt(art, `game/journal/icons/${item[2][0]}`)}
+                      src={hkArt(art, `game/journal/icons/${item[1][0]}`)}
                       alt=""
                       draggable={false}
                     />
@@ -352,7 +345,7 @@ function JournalFull({ view }: Readonly<{ view: HkView }>) {
                 alt=""
               />
               <div className="jn-notes">
-                <Notes view={view} row={row} entry={entries.get(row[3])} />
+                <Notes view={view} row={row} entry={entries.get(row[2])} />
               </div>
             </>
           ) : (
@@ -389,11 +382,11 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
   const at = count ? ((index % count) + count) % count : 0;
   const row = rows[at];
   const portrait = usePortrait(row ? hkArt(art, portraitId(row)) : "");
-  const entry = row ? entries.get(row[3]) : undefined;
+  const entry = row ? entries.get(row[2]) : undefined;
   let notesLine = "";
   if (row) {
     notesLine = entry?.notes
-      ? text.journalText(row[0], "notes") || NOTES_BY_ID[row[0]] || ""
+      ? text.journalText(row[0], "notes")
       : text.killLine(killsLeft(entry));
   }
 
@@ -523,14 +516,12 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
                 alt=""
               />
               <div className="je-notes">
-                <Notes view={view} row={row} entry={entries.get(row[3])} />
+                <Notes view={view} row={row} entry={entries.get(row[2])} />
               </div>
               <span className="hk-tp">
                 <b>{name}</b>
                 {clipped ? (
-                  <small>
-                    {text.journalText(row[0], "description") || row[5]}
-                  </small>
+                  <small>{text.journalText(row[0], "description")}</small>
                 ) : null}
                 {notesLine ? <small>{notesLine}</small> : null}
                 <small>

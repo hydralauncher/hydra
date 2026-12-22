@@ -1,6 +1,6 @@
 import type { WidgetSettings } from "../../layout/layout-document";
 import { readSlotSection } from "../slot-game/slot-section";
-import { defaultGameSlot } from "../slot-game/slot-settings";
+import { makeSlotSettings } from "../slot-game/slot-settings";
 import {
   useGameSlots,
   useSlotSection,
@@ -19,12 +19,16 @@ import {
 
 export const HOLLOW_KNIGHT_SLOTS = [1, 2, 3, 4] as const;
 
-export { normalizeSlotSettings as normalizeHollowKnightSettings } from "../slot-game/slot-settings";
+const slotSettings = makeSlotSettings(HOLLOW_KNIGHT_SLOTS);
+
+export const normalizeHollowKnightSettings = slotSettings.normalize;
+
+export const readHollowKnightSlot = slotSettings.read;
 
 export const defaultHollowKnightSlot = (
   slots: readonly HollowKnightSlot[] | null,
   active: number | null
-) => defaultGameSlot(slots, active, isUsableHollowKnightSlot);
+) => slotSettings.defaultSlot(slots, active, isUsableHollowKnightSlot);
 
 export const hasUsableHollowKnightSlot = (
   slots: readonly HollowKnightSlot[] | null

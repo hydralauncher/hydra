@@ -322,11 +322,17 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
   if (eq[0]) initial = pickKey("eq", eq[0].id);
   else if (firstOwned) initial = pickKey("grid", firstOwned.id);
   const [picked, onPick] = usePicked(initial);
-  const selectedId = picked.key ? picked.key.split(":")[1] : null;
+  const [area, pickedId] = picked.key?.split(":") ?? [];
+  const stillThere =
+    area === "eq"
+      ? eq.some((c) => c.id === pickedId)
+      : list.some((c) => c.id === pickedId && c.owned);
+  const pickedKey = stillThere ? picked.key : initial;
+  const selectedId = pickedKey?.split(":")[1];
   const selected = list.find((c) => c.id === selectedId);
 
   useOvercharmJitter(rootRef, ".equipped.is-over .charm img", over);
-  useCharmCursor(screenRef, cursorRef, picked.key, picked.animate);
+  useCharmCursor(screenRef, cursorRef, pickedKey, picked.animate);
 
   const positions = asRecord(HK_CHARM_POS);
 
@@ -382,7 +388,7 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
                   charm={c}
                   royal={ch.royalCharmState}
                   area="eq"
-                  pressed={picked.key === pickKey("eq", c.id)}
+                  pressed={pickedKey === pickKey("eq", c.id)}
                   onPick={onPick}
                 />
               ))}
@@ -432,7 +438,7 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
                     charm={c}
                     royal={ch.royalCharmState}
                     area="grid"
-                    pressed={picked.key === pickKey("grid", c.id)}
+                    pressed={pickedKey === pickKey("grid", c.id)}
                     onPick={onPick}
                     orb={c.new}
                     style={pos}

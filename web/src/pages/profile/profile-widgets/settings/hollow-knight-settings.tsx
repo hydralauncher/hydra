@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useWidgetSeed } from "../widgets/overview-seed";
 import { readSlotSection } from "../widgets/slot-game/slot-section";
-import { readSlotSetting } from "../widgets/slot-game/slot-settings";
 import { isUsableHollowKnightSlot } from "../widgets/hollow-knight/hollow-knight-data";
 import {
   HOLLOW_KNIGHT_SLOTS,
   defaultHollowKnightSlot,
+  readHollowKnightSlot,
   useHollowKnightSlots,
 } from "../widgets/hollow-knight/use-hollow-knight";
 import { Segmented, SettingField } from "./setting-controls";
@@ -26,7 +26,7 @@ export function HollowKnightSettings({
   const slots = info?.slots ?? null;
   const rendered = readSlotSection(useWidgetSeed(widgetId, settings, type));
   const value =
-    readSlotSetting(settings) ??
+    readHollowKnightSlot(settings) ??
     rendered?.slot ??
     defaultHollowKnightSlot(slots, info?.active ?? null);
   const slotOf = (slot: number) =>
@@ -63,7 +63,7 @@ export function HollowKnightSettings({
       {current && isUsableHollowKnightSlot(current) && (
         <p className="widget-settings__hint">
           {t("widget_hk_save_summary", {
-            percent: Math.round(current.completionPercent),
+            percent: Math.floor(current.completionPercent),
             hours: Math.floor(current.playTimeSeconds / SECONDS_PER_HOUR),
             minutes: Math.floor(
               (current.playTimeSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE

@@ -49,7 +49,10 @@ export const readHollowKnightSlots = (
       {
         slot,
         hasStats: flag(item, "hasStats"),
-        completionPercent: num(item, "completionPercent"),
+        completionPercent: Math.max(
+          0,
+          Math.floor(num(item, "completionPercent"))
+        ),
         playTimeSeconds: num(item, "playTimeSeconds"),
         permadeathMode: num(item, "permadeathMode"),
       },
@@ -60,10 +63,17 @@ export const readHollowKnightSlots = (
 export const isUsableHollowKnightSlot = (slot: HollowKnightSlot) =>
   slot.hasStats;
 
+const MAX_NOTCHES = 11;
+const MAX_CHARM_COST = 5;
+const MAX_NOTCHES_USED = MAX_NOTCHES + MAX_CHARM_COST - 1;
+
+const within = (value: number, max: number) =>
+  Math.min(max, Math.max(0, Math.floor(value)));
+
 const readSlotCard = (item: Raw): HkSlotCard => ({
   slot: num(item, "slot"),
   empty: flag(item, "empty"),
-  completionPercent: num(item, "completionPercent"),
+  completionPercent: Math.max(0, Math.floor(num(item, "completionPercent"))),
   playTimeSeconds: num(item, "playTimeSeconds"),
   permadeathMode: num(item, "permadeathMode"),
   godseekerMode: flag(item, "godseekerMode"),
@@ -81,7 +91,7 @@ const readCharm = (item: Raw): HkCharm => ({
   id: id(item, "id"),
   owned: flag(item, "owned"),
   equipped: flag(item, "equipped"),
-  cost: num(item, "cost"),
+  cost: within(num(item, "cost"), MAX_CHARM_COST),
   new: flag(item, "new"),
   broken: flag(item, "broken"),
 });
@@ -89,8 +99,8 @@ const readCharm = (item: Raw): HkCharm => ({
 export const readHkCharms = (data: Raw): HkCharms => {
   const order = data.equippedOrder;
   return {
-    notches: num(data, "notches"),
-    notchesUsed: num(data, "notchesUsed"),
+    notches: within(num(data, "notches"), MAX_NOTCHES),
+    notchesUsed: within(num(data, "notchesUsed"), MAX_NOTCHES_USED),
     ownedCount: num(data, "ownedCount"),
     overcharmed: flag(data, "overcharmed"),
     royalCharmState: num(data, "royalCharmState"),

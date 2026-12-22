@@ -152,7 +152,7 @@ function LastRunTip({ g, view }: Readonly<{ g: HkGodhome; view: HkView }>) {
 
 const furthest = (byId: Map<string, HkPantheon>) => {
   let k = 0;
-  HK_PANTHEONS.forEach(([id], i) => {
+  HK_PANTHEONS.forEach((id, i) => {
     const p = byId.get(id);
     if (p && (p.unlocked || p.completed)) k = i;
   });
@@ -191,7 +191,7 @@ function PantheonMini({
   view,
   byId,
 }: Readonly<{ view: HkView; byId: Map<string, HkPantheon> }>) {
-  const id = HK_PANTHEONS[furthest(byId)][0];
+  const id = HK_PANTHEONS[furthest(byId)];
   const p = byId.get(id) ?? EMPTY_PANTHEON(id);
   const title = view.text.pantheonTitle(id);
   const state = stateLabel(p, view);
@@ -228,7 +228,7 @@ function PantheonLast({
 }>) {
   const { text } = view;
   const vkey: VKey = tall ? "pantheons~tall" : "pantheons~last";
-  const id = HK_PANTHEONS[furthest(byId)][0];
+  const id = HK_PANTHEONS[furthest(byId)];
   const p = byId.get(id) ?? EMPTY_PANTHEON(id);
   const asleep = !g.godseekerAwake && !g.pantheons.some((x) => x.unlocked);
   const crest = hkArt(view.art, "ui/header");
@@ -305,7 +305,7 @@ function PantheonsCard({ view }: Readonly<{ view: HkView }>) {
   }
   if (v === "mini") return <PantheonMini view={view} byId={byId} />;
 
-  const done = HK_PANTHEONS.filter(([id]) => byId.get(id)?.completed).length;
+  const done = HK_PANTHEONS.filter((id) => byId.get(id)?.completed).length;
   const asleep = !g.godseekerAwake && !g.pantheons.some((p) => p.unlocked);
   const doorsOnly = v === "doors";
   const lr = g.lastRun?.pantheon ? byId.get(g.lastRun.pantheon) : null;
@@ -333,7 +333,7 @@ function PantheonsCard({ view }: Readonly<{ view: HkView }>) {
           </header>
         )}
         <div className="pt-row">
-          {HK_PANTHEONS.map(([id]) => {
+          {HK_PANTHEONS.map((id) => {
             const p = byId.get(id) ?? EMPTY_PANTHEON(id);
             const feats = featsOf(p, view);
             const state = stateLabel(p, view);

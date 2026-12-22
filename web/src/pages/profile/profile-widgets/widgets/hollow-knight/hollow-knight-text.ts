@@ -1,32 +1,41 @@
 import { useTranslation } from "react-i18next";
+import { createGameText } from "../slot-game/game-text";
+import { isRecord } from "../slot-game/slot-section";
 import {
-  HK_CHARMS,
   HK_JOURNAL,
   HK_PANTHEONS,
-  HK_PT,
   HK_UI_KEYS,
-  HK_ZONES,
+  HK_ZONE_ART,
 } from "./hollow-knight-game-text";
 
 type Lang = "en" | "pt";
 
-type Entry = { name?: string; description?: string; [key: string]: unknown };
+interface HkGameText {
+  en: Record<string, unknown>;
+  pt: Record<string, unknown>;
+}
 
-const lookup = (table: unknown, key: string): Entry | null => {
-  if (!table || typeof table !== "object") return null;
-  const value = (table as Record<string, unknown>)[key];
-  return value && typeof value === "object" ? (value as Entry) : null;
-};
+const EMPTY_TEXT: HkGameText = { en: {}, pt: {} };
+
+const isGameText = (value: unknown): value is HkGameText =>
+  isRecord(value) && isRecord(value.en) && isRecord(value.pt);
+
+const useGameText = createGameText(EMPTY_TEXT, isGameText);
+
+const own = (table: unknown, key: string): unknown =>
+  isRecord(table) && Object.hasOwn(table, key) ? table[key] : null;
 
 const textOf = (table: unknown, key: string): string | null => {
-  if (!table || typeof table !== "object") return null;
-  const value = (table as Record<string, unknown>)[key];
+  const value = own(table, key);
   return typeof value === "string" && value ? value : null;
 };
+
+const EXTRA_PREFIX = /^(PANE|INV_NAME|CHARM_TXT|PROFILE|BINDING)_/;
 
 export type HkJournalRow = (typeof HK_JOURNAL)[number];
 
 export interface HollowKnightText {
+  ready: boolean;
   lang: Lang;
   game: (key: string, en: string) => string;
   extra: (key: string) => string;
@@ -51,6 +60,14 @@ const AREA_FALLBACK = "kings_pass";
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replaceAll(/\b\w/g, (c) => c.toUpperCase());
 
+const extraFallback = (key: string) => {
+  const pantheon = /^PANTHEON_(SUPER|MAIN)_(\d)$/.exec(key);
+  if (!pantheon) return titleCase(key.replace(EXTRA_PREFIX, "").toLowerCase());
+  const words = (HK_PANTHEONS[Number(pantheon[2]) - 1] ?? "").split("_");
+  const part = pantheon[1] === "MAIN" ? words.slice(-1) : words.slice(0, -1);
+  return titleCase(part.join(" "));
+};
+
 const isSpace = (char: string) => char.trim() === "";
 
 const collapseBreaks = (value: string) => {
@@ -74,29 +91,32 @@ const collapseBreaks = (value: string) => {
 export const whole = (value: number) =>
   Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
 
-export function useHollowKnightText(): HollowKnightText {
+export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
   const { t, i18n } = useTranslation("user_profile");
+  const gameText = useGameText(assetsBaseUrl);
   const lang: Lang = i18n.language?.toLowerCase().startsWith("pt")
     ? "pt"
     : "en";
   const pt = lang === "pt";
   const sentence = (value: string) =>
     value.charAt(0) + value.slice(1).toLowerCase();
-  const extra = (key: string) => {
-    const entry = lookup(HK_PT.extra, key);
-    const value = entry?.[lang];
-    return typeof value === "string" ? value : "";
-  };
+  const local = (table: string) => (pt ? own(gameText?.pt, table) : null);
+  const english = (table: string) => own(gameText?.en, table);
+  const field = (table: string, id: string, name: string) =>
+    textOf(own(local(table), id), name) ??
+    textOf(own(english(table), id), name);
+  const extra = (key: string) =>
+    textOf(own(gameText?.[lang], "extra"), key) ??
+    textOf(english("extra"), key) ??
+    extraFallback(key);
   const pantheonIndex = (id: string) =>
-    HK_PANTHEONS.findIndex((row) => row[0] === id) + 1;
-  const zoneOf = (zone: string | null) =>
-    zone
-      ? (lookup(HK_ZONES, zone) as unknown as readonly string[] | null)
-      : null;
+    HK_PANTHEONS.findIndex((pantheon) => pantheon === id) + 1;
   const formatter = new Intl.NumberFormat(pt ? "pt-BR" : "en-US");
-  const game = (key: string, en: string) => (pt && textOf(HK_PT.ui, key)) || en;
+  const game = (key: string, en: string) =>
+    textOf(local("ui"), key) ?? textOf(english("ui"), key) ?? en;
 
   return {
+    ready: gameText !== null,
     lang,
     game,
     extra,
@@ -108,28 +128,17 @@ export function useHollowKnightText(): HollowKnightText {
       return t(HK_UI_KEYS[en], values);
     },
     sentence,
-    charmName: (id) =>
-      (pt && lookup(HK_PT.charms, id)?.name) ||
-      (lookup(HK_CHARMS, id) as unknown as readonly string[] | null)?.[0] ||
-      id.replaceAll("_", " "),
-    charmDescription: (id) =>
-      (pt && lookup(HK_PT.charms, id)?.description) ||
-      (lookup(HK_CHARMS, id) as unknown as readonly string[] | null)?.[1] ||
-      "",
+    charmName: (id) => field("charms", id, "name") ?? id.replaceAll("_", " "),
+    charmDescription: (id) => field("charms", id, "description") ?? "",
     areaName: (zone) => {
-      const english =
-        zoneOf(zone)?.[0] ?? (zone ? titleCase(zone) : "Hallownest");
-      const translated =
-        pt && zone ? textOf(HK_PT.mapZones, zone.toUpperCase()) : null;
-      return translated ? collapseBreaks(translated) : english;
+      if (!zone) return "Hallownest";
+      const translated = textOf(local("areas"), zone);
+      if (translated) return collapseBreaks(translated);
+      return textOf(english("areas"), zone) ?? titleCase(zone);
     },
-    areaArt: (zone) => zoneOf(zone)?.[1] ?? AREA_FALLBACK,
-    journalName: (row) => (pt && lookup(HK_PT.journal, row[0])?.name) || row[1],
-    journalText: (id, field) => {
-      if (!pt) return "";
-      const value = lookup(HK_PT.journal, id)?.[field];
-      return typeof value === "string" ? value : "";
-    },
+    areaArt: (zone) => textOf(HK_ZONE_ART, zone ?? "") ?? AREA_FALLBACK,
+    journalName: (row) => field("journal", row[0], "name") ?? titleCase(row[0]),
+    journalText: (id, name) => field("journal", id, name) ?? "",
     pantheonIndex,
     pantheonTitle: (id) => {
       const index = pantheonIndex(id);
@@ -139,7 +148,7 @@ export function useHollowKnightText(): HollowKnightText {
       return `${superTitle} ${mainTitle}`;
     },
     killLine: (left) =>
-      `${game("KILL_COUNT_1", "Defeat")} ${left} ${game("KILL_COUNT_2", "more to decipher the Hunter’s notes.")}`,
+      `${game("KILL_COUNT_1", "")} ${left} ${game("KILL_COUNT_2", "")}`.trim(),
     int: (value) => formatter.format(whole(value)),
     time: (seconds) => {
       const total = whole(seconds);

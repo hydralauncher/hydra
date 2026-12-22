@@ -296,7 +296,7 @@ export function HollowKnightWidget({
     isEditing
   );
   const art = useGameArt(section?.assetsBaseUrl ?? "");
-  const text = useHollowKnightText();
+  const text = useHollowKnightText(section?.assetsBaseUrl ?? "");
 
   if (!section) {
     if (pending) return <div className="hk-fit" />;
@@ -318,7 +318,7 @@ export function HollowKnightWidget({
     return <WidgetEmpty label={t(`widget_${type}_name`)} text={message} />;
   }
 
-  if (!art) return <div className="hk-fit" />;
+  if (!art || !text.ready) return <div className="hk-fit" />;
 
   const layoutSize = layoutSizeFor(type, size);
   const variant = variantFor(type, layoutSize);
