@@ -33,6 +33,11 @@ import "./cuphead-list.scss";
 
 const ROW_TOP = 283;
 const ROW_STEP = 35.3;
+const FULL_PAGE_ROWS = 7;
+const LAST_ROW_TOP = ROW_TOP + ROW_STEP * (FULL_PAGE_ROWS - 1);
+
+const rowStep = (rows: number) =>
+  rows > FULL_PAGE_ROWS ? (LAST_ROW_TOP - ROW_TOP) / (rows - 1) : ROW_STEP;
 const HELL_DEVIL_TOP = 426;
 const FILL_PLACEHOLDER = ". ".repeat(40);
 const A_MINUS = gradeRank("a_minus");
@@ -213,11 +218,12 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
     const isle = CUPHEAD_ISLES[tab];
     const ids = [...isle.bosses, ...isle.runs];
     const boxed = ids.length - 2;
+    const step = rowStep(ids.length);
     body = ids.map((id, row) => (
       <ChecklistRow
         key={id}
         id={id}
-        top={ROW_TOP + ROW_STEP * row}
+        top={ROW_TOP + step * row}
         box={row < boxed}
         fin={false}
         index={row}
