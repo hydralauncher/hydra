@@ -6,7 +6,7 @@
 # Both carry the sidecars beside the executable, where Hydra looks for them
 # (current_exe's folder: usr/bin in the AppImage, /opt/hydra-neo in the deb);
 # paths below are in the repository: libhydra_torrent_bridge.so,
-# libhydra_overlay_vulkan.so, umu-run, 7zzs, legendary/ (legendary/linux/x64
+# libhydra_overlay_vulkan.so, libhydra_save_stats.so, umu-run, 7zzs, legendary/ (legendary/linux/x64
 # with resources/legendary's LICENSE and NOTICE.md) and epic/
 # (binaries/epic-prerequisite-runner/x64, and the umu-database map from
 # crates/hydra-epic/data with its license and notice). licenses/ holds the
@@ -177,6 +177,9 @@ mkdir -p "$PAYLOAD"
 cp "$BIN" "$PAYLOAD/hydra"
 cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/lib/libhydra_torrent_bridge.so" "$PAYLOAD/"
 cp "$LAYER" "$PAYLOAD/"
+# the save stats library: the version tools/save-stats.json pins, checked
+# against its hash
+python3 -I "$REPO/tools/save-stats.py" fetch --platform linux --out "$PAYLOAD"
 # umu-run and 7zzs are found beside the executable first
 cp "$REPO/binaries/umu/umu-run" "$REPO/binaries/7zzs" "$PAYLOAD/"
 # Hydra's license and notice (Apache 2.0, sections 4(a) and 4(d))

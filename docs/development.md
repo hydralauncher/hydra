@@ -69,7 +69,9 @@ executable.
 | The libtorrent bridge | `crates/hydra-torrent/bridge/prebuilt/` | committed; `bridge/prebuilt.ps1 update` rebuilds it (the "Torrent bridge prebuilts" workflow does on every platform) |
 | Legendary (Epic) | `legendary/<win32\|linux>/x64/` | `python tools/package/prepare-legendary.py [--platform win32\|linux]` (downloads the pinned release, and on Linux its private Python and glibc, and checks their hashes; `package-windows.ps1` and `package-linux.sh` run it; the Linux bundle needs a Linux host for its symlinks), or point `HYDRA_LEGENDARY_DIR` at one |
 | The Epic prerequisite runner (Linux) | `binaries/epic-prerequisite-runner/x64/` | `tools/package/build-epic-prerequisite-runner.sh` (rustup's `x86_64-pc-windows-gnu` target and mingw) |
+| The save stats library (reads game saves for profile stats) | `binaries/save-stats/` | `python tools/save-stats.py fetch` (the version `tools/save-stats.json` pins; `fetch latest` for the newest, `use <file>` for a local build). A running debug build takes a new file the next time it reads saves. `python tools/save-stats.py pin` moves packages to the newest version |
 
+Without the save stats library no save stats are sent.
 Without Legendary the app runs; Epic says what is missing.
 `HYDRA_DEV_PACKAGE_PROBE=1` logs where each sidecar resolves.
 
@@ -122,6 +124,7 @@ Optional environment:
 |---|---|
 | `HYDRA_USER_DATA` | The data folder (use a copy for tests, never someone's real data). |
 | `HYDRA_MUTE=1` | No sound. |
+| `HYDRA_SAVE_STATS_LIBRARY=<file>` | Debug builds load the save stats library from this path, and again when it changes. |
 | `HYDRA_LIBRARY_SYNC_DRY_RUN`, `HYDRA_STEAM_SYNC_DRY_RUN`, `HYDRA_EPIC_DRY_RUN` | Keep the integrations' writes local. With `HYDRA_EPIC_DRY_RUN=1` and no Legendary, Epic's Connect still opens the Epic sign-in window and stops before `auth --code` and the link. |
 | `HYDRA_CLOUD_SAVE_DRY_RUN=1` | Every cloud save network write (v2 uploads, restores, snapshot and data deletions; emulation save uploads, restores, renames and deletions) is logged and skipped. Use it in every UI test. |
 | `HYDRA_TORRENT_DRY_RUN=1` | The torrent engine never starts: torrent requests are logged and answered like an idle engine, so nothing downloads, seeds or reaches trackers and the DHT. `HYDRA_LIBRARY_SYNC_DRY_RUN` turns it on too. |
