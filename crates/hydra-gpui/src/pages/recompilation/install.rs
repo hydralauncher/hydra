@@ -213,6 +213,15 @@ pub(super) fn bar(value: f32, shown: f32, started: Instant) -> AnyElement {
         .into_any_element()
 }
 
+fn waiting_note(text: SharedString) -> AnyElement {
+    div()
+        .mt(px(4.))
+        .line_height(px(22.))
+        .text_color(hex(theme::SUBTLE))
+        .child(text)
+        .into_any_element()
+}
+
 /// A status line (`recompilation-install__status`): a box (16px padding,
 /// radius 8, a 1px rgba(255,255,255,.06) border on $background-color) with
 /// the 18px spinner (0.8s a turn) or check, the label (600) and the detail
@@ -838,6 +847,36 @@ impl RecompilationPage {
         );
     }
 
+    pub(super) fn rom_needs_line(&self) -> Option<AnyElement> {
+        let (rom_name, rom_details) = split_rom_requirement(
+            self.details
+                .as_ref()
+                .and_then(|d| d.get("romRequirement"))
+                .and_then(Value::as_str),
+        );
+        rom_name.map(|n| {
+            let lead = format!("{} ", t("rom_needs"));
+            let rest = rom_details
+                .as_ref()
+                .map(|d| format!(" ({d})"))
+                .unwrap_or_default();
+            let text = format!("{lead}{n}{rest}");
+            let strong = lead.len()..lead.len() + n.len();
+            div()
+                .line_height(px(22.))
+                .text_color(hex(theme::SUBTLE))
+                .child(gpui::StyledText::new(text).with_highlights([(
+                    strong,
+                    gpui::HighlightStyle {
+                        color: Some(theme::hsla(hex(theme::MUTED))),
+                        font_weight: Some(FontWeight::SEMIBOLD),
+                        ..Default::default()
+                    },
+                )]))
+                .into_any_element()
+        })
+    }
+
     pub(super) fn render_install_modal(
         &mut self,
         now: Instant,
@@ -922,18 +961,42 @@ impl RecompilationPage {
         let open_on_update = install.open_on_update;
         let required_version = install.required_version.clone().unwrap_or_default();
         // the port's status line
-        let installed = self.state.installed && self.progress.is_none();
+        let identifying = self.state.is_identifying_version
+            || self.progress.as_ref().is_some_and(|p| p.0 == "identifying");
+        let installed =
+            self.state.installed && self.progress.as_ref().is_none_or(|p| p.0 == "identifying");
         let (port_label, port_detail, port_value, port_done): (SharedString, String, f32, bool) =
-            if installed {
+            if installed && identifying {
                 (
                     t("install_port_installed"),
-                    super::format_version(self.state.version.as_deref()),
+                    t("version_checking").to_string(),
+                    -1.0,
+                    false,
+                )
+            } else if installed {
+                (
+                    t("install_port_installed"),
+                    match self.state.version.as_deref().filter(|v| !v.is_empty()) {
+                        Some(version) => super::format_version(Some(version)),
+                        None => t("version_unknown").to_string(),
+                    },
                     -2.0,
                     true,
                 )
             } else if let Some((phase, loaded, total)) = &self.progress {
                 if phase == "extracting" {
-                    (t("install_port_extracting"), String::new(), -1.0, false)
+                    match (loaded, total) {
+                        (Some(l), Some(tt)) if *tt > 0 => {
+                            let percent = ((*l as f64 / *tt as f64) * 100.0).round().min(100.0);
+                            (
+                                t("install_port_extracting"),
+                                format!("{percent}%"),
+                                (percent / 100.0) as f32,
+                                false,
+                            )
+                        }
+                        _ => (t("install_port_extracting"), String::new(), -1.0, false),
+                    }
                 } else {
                     let percent = match (loaded, total) {
                         (Some(l), Some(t)) if *t > 0 => {
@@ -1009,7 +1072,9 @@ impl RecompilationPage {
                 }
                 None => (SharedString::default(), String::new(), -1.0, false, false),
             };
+        let needs_port_update = self.state.installed && self.state.linked && !self.state.verified;
         let can_play = self.state.installed
+            && !needs_port_update
             && self.progress.is_none()
             && (!handles_rom
                 || self.rom.is_ready
@@ -1037,13 +1102,7 @@ impl RecompilationPage {
         if self.progress.is_some() {
             install.seen_port_progress = true;
         }
-        let rom_line = rom_downloading.then(|| {
-            if rom_download.phase == Some("extracting") {
-                -1.0
-            } else {
-                rom_download.percent() as f32 / 100.0
-            }
-        });
+        let rom_line = rom_downloading.then(|| rom_download.percent() as f32 / 100.0);
         let port_reveal =
             install.reveals[0].update((!port_label.is_empty()).then_some(port_value), now);
         let rom_reveal = install.reveals[1].update(rom_line, now);
@@ -1060,12 +1119,13 @@ impl RecompilationPage {
         // the ROM's status line
         let rom_status = rom_downloading.then(|| {
             if rom_download.phase == Some("extracting") {
+                let percent = rom_download.percent();
                 status_line(
                     t("rom_extracting"),
-                    String::new(),
+                    format!("{percent}%"),
                     false,
                     rom_reveal,
-                    -1.0,
+                    percent as f32 / 100.0,
                     started,
                 )
             } else {
@@ -1108,6 +1168,9 @@ impl RecompilationPage {
                 let mut rows: Vec<(SharedString, String)> = vec![(t("version"), version)];
                 if let Some(size) = asset_size {
                     rows.push((t("row_size"), crate::data::format_bytes(size)));
+                }
+                if self.is_proton_asset() {
+                    rows.push((t("row_build"), t("windows_via_proton").to_string()));
                 }
                 rows.push((
                     t("downloads"),
@@ -1299,27 +1362,7 @@ impl RecompilationPage {
                     .into_any_element()
             }
             "rom" => {
-                let needs: Option<AnyElement> = rom_name.as_ref().map(|n| {
-                    let lead = format!("{} ", t("rom_needs"));
-                    let rest = rom_details
-                        .as_ref()
-                        .map(|d| format!(" ({d})"))
-                        .unwrap_or_default();
-                    let text = format!("{lead}{n}{rest}");
-                    let strong = lead.len()..lead.len() + n.len();
-                    div()
-                        .line_height(px(22.))
-                        .text_color(hex(theme::SUBTLE))
-                        .child(gpui::StyledText::new(text).with_highlights([(
-                            strong,
-                            gpui::HighlightStyle {
-                                color: Some(theme::hsla(hex(theme::MUTED))),
-                                font_weight: Some(FontWeight::SEMIBOLD),
-                                ..Default::default()
-                            },
-                        )]))
-                        .into_any_element()
-                });
+                let needs = self.rom_needs_line();
                 let file = shown
                     .as_ref()
                     .and_then(|f| Path::new(f).file_name())
@@ -1459,6 +1502,9 @@ impl RecompilationPage {
                     })
                     .children(rom_status)
                     .children(status(shown_value))
+                    .when(rom_downloading, |d| {
+                        d.child(waiting_note(t("install_waiting")))
+                    })
                     .into_any_element()
             }
             // the update step: the game update a port requires, as a PKG
@@ -1580,35 +1626,12 @@ impl RecompilationPage {
                         started,
                     ))
                 })
-                // recompilation-install__prepare-footer: margin-top 4px,
-                // $muted-color at 13px, space-between
                 .when(!prepare_error, |d| {
-                    d.child(
-                        div()
-                            .mt(px(4.))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(16.))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .text_size(px(theme::HINT_SIZE))
-                                    .text_color(hex(theme::MUTED))
-                                    .child(if prepare_started {
-                                        t("prepare_can_close")
-                                    } else {
-                                        t("install_waiting")
-                                    }),
-                            )
-                            .child(
-                                button("recomp-prepare-close", ButtonTheme::Outline)
-                                    .label(t("close"))
-                                    .on_click(
-                                        cx.listener(|page, _, _, cx| page.close_install_modal(cx)),
-                                    ),
-                            ),
-                    )
+                    d.child(waiting_note(if prepare_started {
+                        t("prepare_can_close")
+                    } else {
+                        t("install_waiting")
+                    }))
                 })
                 .into_any_element(),
             _ => {
@@ -1675,6 +1698,8 @@ impl RecompilationPage {
                             .text_center()
                             .child(if can_play {
                                 tw("install_ready", &[("name", name.into())])
+                            } else if needs_port_update {
+                                t("link_folder_update_first")
                             } else {
                                 t("install_waiting")
                             }),
@@ -1701,33 +1726,14 @@ impl RecompilationPage {
                                 .children(status(shown_value)),
                         )
                     })
-                    .child(
-                        div()
-                            .flex()
-                            .justify_center()
-                            .gap(px(12.))
-                            .child(
-                                button("recomp-done-close", ButtonTheme::Outline)
-                                    .label(t("close"))
-                                    .on_click(
-                                        cx.listener(|page, _, _, cx| page.close_install_modal(cx)),
-                                    ),
-                            )
-                            .child(
-                                button("recomp-done-play", ButtonTheme::Primary)
-                                    .glyph("play", 16.)
-                                    .label(t("play"))
-                                    .disabled(!can_play)
-                                    .on_click(cx.listener(|page, _, _, cx| {
-                                        page.close_install_modal(cx);
-                                        page.run_play(cx);
-                                    })),
-                            ),
-                    )
                     .into_any_element()
             }
         };
-        // the footer: the step dashes and Continue
+        let can_close = step == "done"
+            || (step == "rom" && rom_downloading)
+            || (step == "prepare" && !prepare_error);
+        let launching = self.launching;
+        // the footer: the step dashes, Close and Continue (Play when done)
         let footer =
             div()
                 .pt(px(24.))
@@ -1777,19 +1783,44 @@ impl RecompilationPage {
                                     })
                             }),
                         ))
-                        .child(div().flex_1().flex().justify_end().when(
-                            matches!(step, "location" | "rom"),
-                            |d| {
-                                d.child(
-                                    button("recomp-continue", ButtonTheme::Primary)
-                                        .label(app::tr("settings.setup_continue"))
-                                        .disabled(!continue_enabled)
-                                        .on_click(
-                                            cx.listener(|page, _, _, cx| page.modal_continue(cx)),
-                                        ),
-                                )
-                            },
-                        )),
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .justify_end()
+                                .gap(px(8.))
+                                .when(can_close, |d| {
+                                    d.child(
+                                        button("recomp-close-modal", ButtonTheme::Outline)
+                                            .label(t("close"))
+                                            .on_click(cx.listener(|page, _, _, cx| {
+                                                page.close_install_modal(cx)
+                                            })),
+                                    )
+                                })
+                                .when(matches!(step, "location" | "rom"), |d| {
+                                    d.child(
+                                        button("recomp-continue", ButtonTheme::Primary)
+                                            .label(app::tr("settings.setup_continue"))
+                                            .disabled(!continue_enabled)
+                                            .on_click(cx.listener(|page, _, _, cx| {
+                                                page.modal_continue(cx)
+                                            })),
+                                    )
+                                })
+                                .when(step == "done", |d| {
+                                    d.child(
+                                        button("recomp-done-play", ButtonTheme::Primary)
+                                            .glyph("play", 16.)
+                                            .label(t("play"))
+                                            .disabled(!can_play || launching)
+                                            .on_click(cx.listener(|page, _, _, cx| {
+                                                page.close_install_modal(cx);
+                                                page.run_play(cx);
+                                            })),
+                                    )
+                                }),
+                        ),
                 );
         // .setup-modal.recompilation-install: 560px wide; its min-height is
         // recompilation-install's 0 (setup-modal's 480px doesn't apply)

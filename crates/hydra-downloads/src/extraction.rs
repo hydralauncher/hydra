@@ -468,9 +468,8 @@ impl Extraction {
         ) else {
             return true;
         };
-        // A PKG the download keeps (setting, or a torrent still seeding) stays.
-        let delete_pkg = self.should_delete_archives(Some(&download))
-            && download.get("shouldSeed").and_then(Value::as_bool) != Some(true);
+        let seeding = download.get("shouldSeed").and_then(Value::as_bool) == Some(true);
+        let delete_pkg = !seeding && self.should_delete_archives(Some(&download));
         // progress from the PKG workers' threads
         let throttle = std::sync::Mutex::new((self.last_update.get(), self.last_value.get()));
         let (manager, id) = (&self.manager, &self.id);
@@ -497,13 +496,24 @@ impl Extraction {
         self.last_value.set(last_value);
         match outcome {
             crate::ps4_pkg::Outcome::Nothing => true,
-            crate::ps4_pkg::Outcome::Extracted { folder_name } => {
+            crate::ps4_pkg::Outcome::Extracted {
+                folder_name,
+                kept_pkgs,
+            } => {
                 // the download was the PKG: it now points at the game folder
                 if let Some(name) = folder_name
                     && let Some(mut current) = self.download()
                 {
                     current.insert("folderName".into(), json!(name));
                     layout::put(&self.db, &current);
+                }
+                if !seeding && !delete_pkg && !kept_pkgs.is_empty() {
+                    self.manager.emit_event(Event::ArchiveDeletionPrompt(
+                        kept_pkgs
+                            .iter()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .collect(),
+                    ));
                 }
                 true
             }
@@ -747,6 +757,10 @@ fn list_archive_files(directory: &Path) -> Vec<String> {
 
 /// Removes the archive and clears the installer size of its download.
 pub fn delete_archive_file(db: &Db, file: &Path) {
+    let extracted = is_pkg_file(file)
+        .then(crate::ps4_pkg::step)
+        .flatten()
+        .and_then(|step| step.extracted_game_folder(file));
     if file.exists() {
         match std::fs::remove_file(file) {
             Ok(()) => log::info!("Deleted archive: {}", file.display()),
@@ -765,8 +779,24 @@ pub fn delete_archive_file(db: &Db, file: &Path) {
             let _ = hydra_core::library_actions::update_game_record(db, &id, |game| {
                 game.insert("installerSizeInBytes".into(), Value::Null);
             });
+            if let Some(extracted) = extracted.as_deref()
+                && let Ok(relative) = extracted.strip_prefix(&base)
+            {
+                let mut download = download.clone();
+                download.insert(
+                    "folderName".into(),
+                    Value::from(relative.to_string_lossy().into_owned()),
+                );
+                layout::put(db, &download);
+            }
+            break;
         }
     }
+}
+
+fn is_pkg_file(file: &Path) -> bool {
+    file.extension()
+        .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("pkg"))
 }
 
 pub fn directory_size(path: &Path) -> u64 {

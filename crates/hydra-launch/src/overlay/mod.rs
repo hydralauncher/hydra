@@ -143,15 +143,21 @@ pub(crate) fn preload_environment(
     Some((PRELOAD_VARIABLE, value))
 }
 
+pub fn launch_environment(overlay: Option<&Prepared>) -> Vec<(String, String)> {
+    overlay.map(Prepared::environment).unwrap_or_else(|| {
+        disabled_environment()
+            .into_iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect()
+    })
+}
+
 pub fn configure(
     command: &mut Command,
     overlay: Option<&Prepared>,
     launch: &BTreeMap<String, String>,
 ) {
-    match overlay {
-        Some(overlay) => command.envs(overlay.environment()),
-        None => command.envs(disabled_environment()),
-    };
+    command.envs(launch_environment(overlay));
     command.envs(launch).envs(preload_environment(
         overlay.and_then(Prepared::preload),
         launch,
@@ -198,6 +204,7 @@ pub fn begin_shared(
     game: Option<&Map<String, Value>>,
     install: Option<&Path>,
     companions: &[std::path::PathBuf],
+    compat_prefix: Option<&Path>,
 ) -> Option<Prepared> {
     if hydra_core::test_mode::block("overlay session (hydra-emulators)") {
         return None;
@@ -209,7 +216,7 @@ pub fn begin_shared(
     let since = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
     prepare(
         key,
-        model::Anchor::shared(executable, install, companions, since),
+        model::Anchor::shared(executable, install, companions, compat_prefix, since),
     )
 }
 

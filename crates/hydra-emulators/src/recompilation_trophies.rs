@@ -46,6 +46,12 @@ impl Source {
             .get(crate::recompilation::platform_key())
             .map(String::as_str)
     }
+
+    pub fn path_template_for(&self, slug: &str) -> Option<&str> {
+        self.path
+            .get(crate::recompilation_proton::port_platform(slug).key())
+            .map(String::as_str)
+    }
 }
 
 /// The port's trophy source, None without one.

@@ -82,6 +82,7 @@ impl Anchor {
         executable: &str,
         install: Option<&Path>,
         companions: &[PathBuf],
+        compat_prefix: Option<&Path>,
         since: u64,
     ) -> Self {
         Self {
@@ -94,6 +95,7 @@ impl Anchor {
                 .chain(companions.iter().map(PathBuf::as_path))
                 .map(normalize)
                 .collect(),
+            compat_prefix: compat_prefix.map(anchor_path),
             shared_since: Some(since),
             ..Self::default()
         }

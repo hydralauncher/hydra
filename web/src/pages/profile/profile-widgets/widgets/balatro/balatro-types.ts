@@ -1,3 +1,5 @@
+import type { SlotSection, SlotState } from "../slot-game/slot-section";
+
 export type BalatroWidgetType =
   | "g_bal_best"
   | "g_bal_jk1"
@@ -26,7 +28,7 @@ export const BALATRO_WIDGET_TYPES: readonly BalatroWidgetType[] = [
 export const isBalatroType = (type: string): type is BalatroWidgetType =>
   (BALATRO_WIDGET_TYPES as readonly string[]).includes(type);
 
-export type BalatroState = "ok" | "no-stats" | "unlock-all" | "hidden";
+export type BalatroState = SlotState;
 
 export interface BalatroSlot {
   slot: number;
@@ -36,11 +38,7 @@ export interface BalatroSlot {
   rounds: number;
 }
 
-export interface BalatroSection {
-  state: BalatroState;
-  slot: number | null;
-  assetsBaseUrl: string;
-  data: Record<string, unknown> | null;
+export interface BalatroSection extends SlotSection {
   slots: BalatroSlot[] | null;
 }
 

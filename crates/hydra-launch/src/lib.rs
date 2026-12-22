@@ -866,14 +866,7 @@ fn launch_windows_binary_on_linux(
             use_gamemode,
             status_key: Some(key.to_string()),
             preload: overlay.and_then(overlay::Prepared::preload),
-            extra_env: overlay
-                .map(overlay::Prepared::environment)
-                .unwrap_or_else(|| {
-                    overlay::disabled_environment()
-                        .into_iter()
-                        .map(|(k, v)| (k.into(), v.into()))
-                        .collect()
-                })
+            extra_env: overlay::launch_environment(overlay)
                 .into_iter()
                 .chain(helper_environment.iter().cloned())
                 .collect(),
