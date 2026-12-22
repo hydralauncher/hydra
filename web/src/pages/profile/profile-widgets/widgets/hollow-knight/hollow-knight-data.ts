@@ -1,5 +1,6 @@
 import { isRecord } from "../slot-game/slot-section";
 import type {
+  HkAchievements,
   HkCharm,
   HkCharms,
   HkGodhome,
@@ -166,3 +167,13 @@ export const readHkGodhome = (data: Raw): HkGodhome => {
         : null,
   };
 };
+
+const UPPER_ID = /^[A-Z0-9_]+$/;
+
+export const readHkAchievements = (data: Raw): HkAchievements => ({
+  unlocked: records(data, "unlocked").flatMap((item) => {
+    const value = str(item, "id");
+    if (!value || !UPPER_ID.test(value)) return [];
+    return [{ id: value, unlockedAt: num(item, "unlockedAt") }];
+  }),
+});

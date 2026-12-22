@@ -50,6 +50,9 @@ export interface HollowKnightText {
   pantheonIndex: (id: string) => number;
   pantheonTitle: (id: string) => string;
   killLine: (left: number) => string;
+  achievementName: (id: string) => string;
+  achievementDescription: (id: string) => string;
+  achievementUi: (key: "title" | "secretTitle" | "secretDesc") => string;
   int: (value: number) => string;
   time: (seconds: number) => string;
   clock: (seconds: number) => string;
@@ -115,6 +118,11 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
   const game = (key: string, en: string) =>
     textOf(local("ui"), key) ?? textOf(english("ui"), key) ?? en;
 
+  const achievementUi = (key: string) =>
+    textOf(local("achievementsUi"), key) ??
+    textOf(english("achievementsUi"), key) ??
+    "";
+
   return {
     ready: gameText !== null,
     lang,
@@ -149,6 +157,10 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
     },
     killLine: (left) =>
       `${game("KILL_COUNT_1", "")} ${left} ${game("KILL_COUNT_2", "")}`.trim(),
+    achievementName: (id) =>
+      field("achievements", id, "name") ?? titleCase(id.toLowerCase()),
+    achievementDescription: (id) => field("achievements", id, "desc") ?? "",
+    achievementUi,
     int: (value) => formatter.format(whole(value)),
     time: (seconds) => {
       const total = whole(seconds);

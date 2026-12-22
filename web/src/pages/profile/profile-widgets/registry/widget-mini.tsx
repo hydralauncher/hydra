@@ -271,6 +271,21 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ]),
     ["l", 26, 84, 48, 4],
   ],
+  g_hk_achievements: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(4, (index) => [
+      ["i", 12, 24 + index * 18, 11, 12],
+      ["l", 28, 26 + index * 18, 34, 4],
+      ["l", 28, 33 + index * 18, 52, 3],
+    ]),
+  ],
+  g_hk_achievement_icons: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(21, (index) => [
+      ["c", 10 + (index % 7) * 12, 28 + Math.floor(index / 7) * 18, 8, 12],
+    ]),
+    ["l", 38, 86, 24, 4],
+  ],
 };
 
 interface WidgetMiniProps {

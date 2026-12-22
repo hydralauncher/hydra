@@ -1,19 +1,29 @@
 import type { SlotSection } from "../slot-game/slot-section";
 
 export type HollowKnightWidgetType =
-  "g_hk_slots" | "g_hk_charms" | "g_hk_journal" | "g_hk_pantheons";
+  | "g_hk_slots"
+  | "g_hk_charms"
+  | "g_hk_journal"
+  | "g_hk_pantheons"
+  | "g_hk_achievements"
+  | "g_hk_achievement_icons";
 
 export const HOLLOW_KNIGHT_WIDGET_TYPES: readonly HollowKnightWidgetType[] = [
   "g_hk_slots",
   "g_hk_charms",
   "g_hk_journal",
   "g_hk_pantheons",
+  "g_hk_achievements",
+  "g_hk_achievement_icons",
 ];
 
 export const isHollowKnightType = (
   type: string
 ): type is HollowKnightWidgetType =>
   (HOLLOW_KNIGHT_WIDGET_TYPES as readonly string[]).includes(type);
+
+export const isHollowKnightProfileType = (type: string) =>
+  type === "g_hk_achievements" || type === "g_hk_achievement_icons";
 
 export interface HollowKnightSlot {
   slot: number;
@@ -101,4 +111,8 @@ export interface HkGodhome {
   godseekerAwake: boolean;
   pantheons: HkPantheon[];
   lastRun: HkRun | null;
+}
+
+export interface HkAchievements {
+  unlocked: { id: string; unlockedAt: number }[];
 }

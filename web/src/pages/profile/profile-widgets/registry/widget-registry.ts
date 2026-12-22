@@ -92,6 +92,10 @@ import { HkSlotsWidget } from "../widgets/hollow-knight/hk-slots-widget";
 import { HkCharmsWidget } from "../widgets/hollow-knight/hk-charms-widget";
 import { HkJournalWidget } from "../widgets/hollow-knight/hk-journal-widget";
 import { HkPantheonsWidget } from "../widgets/hollow-knight/hk-pantheons-widget";
+import {
+  HkAchievementIconsWidget,
+  HkAchievementsWidget,
+} from "../widgets/hollow-knight/hk-achievements-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
@@ -295,6 +299,18 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   hollowKnight("g_hk_charms", HkCharmsWidget),
   hollowKnight("g_hk_journal", HkJournalWidget),
   hollowKnight("g_hk_pantheons", HkPantheonsWidget),
+  spec("g_hk_achievements", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementsWidget,
+  }),
+  spec("g_hk_achievement_icons", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementIconsWidget,
+  }),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

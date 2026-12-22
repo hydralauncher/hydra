@@ -85,7 +85,7 @@ function useOvercharmJitter(
   }, [rootRef, selector, active]);
 }
 
-function useCharmCursor(
+export function useCharmCursor(
   screenRef: RefObject<HTMLDivElement | null>,
   cursorRef: RefObject<HTMLElement | null>,
   selected: string | null,
@@ -271,7 +271,7 @@ function prepare(view: HkView) {
   return { ch, list, eq, over };
 }
 
-function usePicked(initial: string | null) {
+export function usePicked(initial: string | null) {
   const [picked, setPicked] = useState<{
     key: string | null;
     animate: boolean;

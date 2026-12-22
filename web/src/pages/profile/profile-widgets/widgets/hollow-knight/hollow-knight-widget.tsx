@@ -21,7 +21,10 @@ import {
   useHollowKnightText,
   type HollowKnightText,
 } from "./hollow-knight-text";
-import type { HollowKnightWidgetType } from "./hollow-knight-types";
+import {
+  isHollowKnightProfileType,
+  type HollowKnightWidgetType,
+} from "./hollow-knight-types";
 import { useHollowKnightSection } from "./use-hollow-knight";
 import "../widget-text.scss";
 import "./hollow-knight.scss";
@@ -47,6 +50,12 @@ const CSS_ASSETS = [
   "game/ui/notch-over",
   "game/ui/notch-unlit",
   "game/ui/overcharm-backboard",
+  "game/anim/ach-fleur",
+  "game/anim/menu-fleur",
+  "game/ui/ach-backboard",
+  "game/ui/divider",
+  "game/ui/scroll-fleur",
+  "game/ui/scroll-track",
   "ui/charm-select-bl",
   "ui/charm-select-br",
   "ui/charm-select-tl",
@@ -102,6 +111,19 @@ const VARIANTS: Record<HollowKnightWidgetType, Record<string, HkVariant>> = {
     "2x1": { name: "last", width: 568 },
     "1x2": { name: "tall", width: 276 },
     "1x1": { name: "mini", width: 276 },
+  },
+  g_hk_achievements: {
+    "4x3": { name: "full", width: 1152 },
+    "4x2": { name: "short", width: 1152 },
+    "3x3": { name: "mid", width: 860 },
+    "3x2": { name: "midshort", width: 860 },
+    "2x3": { name: "tall", width: 568 },
+  },
+  g_hk_achievement_icons: {
+    "4x2": { name: "wall", width: 1152 },
+    "2x2": { name: "grid", width: 568 },
+    "2x1": { name: "popup", width: 568 },
+    "1x1": { name: "count", width: 276 },
   },
 };
 
@@ -322,9 +344,16 @@ export function HollowKnightWidget({
 
   if (section.state !== "ok" || !section.data) {
     const slot = section.slot ?? 1;
-    let message = t("widget_hk_empty_no_stats");
+    const profileWide = isHollowKnightProfileType(type);
+    let message = profileWide
+      ? t("widget_hk_empty_no_achievements")
+      : t("widget_hk_empty_no_stats");
     if (section.state === "hidden") message = t("widget_hk_empty_hidden");
-    else if (isMe) message = t("widget_hk_empty_no_stats_owner", { slot });
+    else if (isMe && profileWide) {
+      message = t("widget_hk_empty_no_achievements_owner");
+    } else if (isMe) {
+      message = t("widget_hk_empty_no_stats_owner", { slot });
+    }
     return <WidgetEmpty label={t(`widget_${type}_name`)} text={message} />;
   }
 
