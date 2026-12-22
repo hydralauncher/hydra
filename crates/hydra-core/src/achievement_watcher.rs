@@ -8,7 +8,7 @@
 //! worker. Merges are serialized by one lock.
 //!
 //! Dev switches, for tests that must never reach the real account:
-//! - `HYDRA_DEV_ACHIEVEMENT_ROOT=<dir>`: read the crack folders from a fake
+//! - `HYDRA_DEV_ACHIEVEMENT_ROOT=<dir>`: read the shared folders from a fake
 //!   Wine prefix at `<dir>` (`drive_c/users/user/AppData/Roaming/…`) instead of
 //!   this machine's, and skip Steam's library cache. Implies the next switch.
 //! - `HYDRA_DEV_NO_ACHIEVEMENT_SYNC=1`: never PUT unlocks; log them instead.
@@ -228,7 +228,7 @@ fn souvenir_request(
 
 // ---- configuration ------------------------------------------------------
 
-/// Where the crack folders are.
+/// Where the shared folders are.
 #[derive(Clone, Debug)]
 pub enum Layout {
     /// Windows: this machine's folders.
