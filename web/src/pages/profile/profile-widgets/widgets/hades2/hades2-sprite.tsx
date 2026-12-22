@@ -1,7 +1,15 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type CSSProperties,
+} from "react";
 import cn from "classnames";
 
 const MS_PER_SECOND = 1000;
+
+export const Hx2VisibleContext = createContext(false);
 
 interface Hx2SpriteProps {
   src?: string;
@@ -27,6 +35,12 @@ export function Hx2Sprite({
   className,
 }: Readonly<Hx2SpriteProps>) {
   const ref = useRef<HTMLSpanElement>(null);
+  const elapsed = useRef(0);
+  const visible = useContext(Hx2VisibleContext);
+
+  useEffect(() => {
+    elapsed.current = 0;
+  }, [src, frames, fps, once]);
 
   useEffect(() => {
     const element = ref.current;
@@ -38,12 +52,18 @@ export function Hx2Sprite({
       show(once ? frames - 1 : 0);
       return;
     }
-    const start = performance.now();
-    let last = -1;
+    const frameAt = (time: number) => {
+      const raw = Math.floor((time / MS_PER_SECOND) * fps);
+      return once ? Math.min(raw, frames - 1) : raw % frames;
+    };
+    let last = frameAt(elapsed.current);
+    show(last);
+    if (!visible) return;
+    const start = performance.now() - elapsed.current;
     let raf = 0;
     const tick = (now: number) => {
-      const raw = Math.floor(((now - start) / MS_PER_SECOND) * fps);
-      const index = once ? Math.min(raw, frames - 1) : raw % frames;
+      elapsed.current = Math.max(0, now - start);
+      const index = frameAt(elapsed.current);
       if (index !== last) {
         last = index;
         show(index);
@@ -52,7 +72,7 @@ export function Hx2Sprite({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [src, frames, cols, width, height, fps, once, reduced]);
+  }, [src, frames, cols, width, height, fps, once, reduced, visible]);
 
   if (!src) return null;
   const rows = Math.ceil(frames / cols);

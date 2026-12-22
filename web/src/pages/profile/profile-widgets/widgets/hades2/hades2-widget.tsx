@@ -28,6 +28,7 @@ import {
 } from "./hades2-constants";
 import { buildHades2Data } from "./hades2-data";
 import { LOOP_VIDEO_CLASS } from "./hades2-media";
+import { Hx2VisibleContext } from "./hades2-sprite";
 import { useHades2Text, type Hades2Text } from "./hades2-text";
 import type { Hades2Data, Hades2WidgetType } from "./hades2-types";
 import { useHades2Section } from "./use-hades2";
@@ -139,6 +140,7 @@ function Hades2Shell({
   const outerRef = useRef<HTMLDivElement>(null);
   const hxRef = useRef<HTMLElement>(null);
   const [seen, setSeen] = useState(false);
+  const [onScreen, setOnScreen] = useState(false);
   const [natW, natH] = NAT[size];
   const fit = useFitScale(outerRef, natW, natH, MAX_FIT_SCALE);
 
@@ -147,12 +149,14 @@ function Hades2Shell({
     if (!outer) return;
     if (typeof IntersectionObserver === "undefined") {
       setSeen(true);
+      setOnScreen(true);
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries.some((entry) => entry.isIntersecting);
         if (visible) setSeen(true);
+        setOnScreen(visible);
         outer
           .querySelectorAll<HTMLVideoElement>(`video.${LOOP_VIDEO_CLASS}`)
           .forEach((video) => {
@@ -200,7 +204,9 @@ function Hades2Shell({
         style={scaled}
       >
         <div className="hx2-in" style={{ width: natW, height: natH }}>
-          {children}
+          <Hx2VisibleContext.Provider value={onScreen}>
+            {children}
+          </Hx2VisibleContext.Provider>
         </div>
       </section>
       {layer}

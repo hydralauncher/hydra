@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useWidgetSeed } from "../widgets/overview-seed";
 import { readSlotSection } from "../widgets/slot-game/slot-section";
-import { readSlotSetting } from "../widgets/slot-game/slot-settings";
 import { isUsableHades2Slot } from "../widgets/hades2/hades2-data";
 import {
   HADES2_SLOTS,
   defaultHades2Slot,
+  readHades2Slot,
   useHades2Slots,
 } from "../widgets/hades2/use-hades2";
 import { Segmented, SettingField } from "./setting-controls";
@@ -23,7 +23,7 @@ export function Hades2Settings({
   const slots = info?.slots ?? null;
   const rendered = readSlotSection(useWidgetSeed(widgetId, settings, type));
   const value =
-    readSlotSetting(settings) ??
+    readHades2Slot(settings) ??
     rendered?.slot ??
     defaultHades2Slot(slots, info?.active ?? null);
   const slotOf = (slot: number) =>

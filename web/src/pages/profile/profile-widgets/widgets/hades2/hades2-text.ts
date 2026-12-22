@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useGameText } from "../slot-game/game-text";
+import { createGameText } from "../slot-game/game-text";
 import { isRecord } from "../slot-game/slot-section";
 import { DEFAULT_LOCATION } from "./hades2-constants";
 
@@ -70,6 +70,19 @@ const BRACKETED = /\[[^\]]*\]/g;
 
 const clean = (value: string) => value.replace(BRACKETED, "");
 
+interface GameText {
+  str: Record<string, Record<string, Record<string, unknown>> | undefined>;
+}
+
+const EMPTY_TEXT: GameText = { str: {} };
+
+const isGameText = (value: unknown): value is GameText =>
+  isRecord(value) && isRecord(value.str);
+
+const useGameText = createGameText<GameText>(EMPTY_TEXT, isGameText);
+
+const asString = (value: unknown) => (typeof value === "string" ? value : "");
+
 const asEntry = (value: unknown): TextEntry | null =>
   isRecord(value) ? (value as TextEntry) : null;
 
@@ -113,7 +126,7 @@ export function useHades2Text(assetsBaseUrl: string): Hades2Text {
     T: (cat, id, field = "n") => {
       const own = asEntry(table(lang, cat)?.[id]);
       const english = asEntry(table("en", cat)?.[id]);
-      const value = own?.[field] || english?.[field];
+      const value = asString(own?.[field]) || asString(english?.[field]);
       if (value) return clean(value);
       return field === "n" ? id : null;
     },

@@ -144,7 +144,9 @@ function render(view: Hades2View) {
               height: globe * 2,
               left: -globe,
               top: -globe - (ringY - cy),
-              backgroundImage: globeImage ? `url(${globeImage})` : undefined,
+              backgroundImage: globeImage
+                ? `url(${JSON.stringify(globeImage)})`
+                : undefined,
             }}
           />
           <div className="spin">

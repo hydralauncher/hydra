@@ -45,7 +45,7 @@ export function Hx2Video({
       muted
       loop
       playsInline
-      preload="auto"
+      preload={running ? "auto" : "metadata"}
       autoPlay={running}
     />
   );
