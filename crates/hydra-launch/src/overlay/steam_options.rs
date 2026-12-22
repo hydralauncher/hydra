@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -11,12 +11,19 @@ use hydra_db::{Db, keys};
 use serde_json::{Map, Value};
 
 const PREFIX: &str = "LD_PRELOAD=\"$LD_PRELOAD:\"'";
-const LIBRARY: &str = "/hydra-neo/overlay/hydra_overlay_gl/$PLATFORM/libhydra_overlay_gl.so' ";
+const LIBRARY: &str = "/hydra-neo/overlay/hydra_overlay_gl/$PLATFORM/libhydra_overlay_gl.so";
+const ADDED_COMMAND: &str = "HYDRA_ADDED_COMMAND=1 ";
 const COMMAND: &str = "%command%";
 const RETRY: Duration = Duration::from_secs(1);
 
-static RUNNING: Mutex<()> = Mutex::new(());
-static WORKER: OnceLock<mpsc::Sender<()>> = OnceLock::new();
+static APPLIED: Mutex<Option<BTreeMap<String, Value>>> = Mutex::new(None);
+static WORKER: OnceLock<mpsc::Sender<Wake>> = OnceLock::new();
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wake {
+    Check,
+    LibraryChanged,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -24,45 +31,72 @@ pub enum Outcome {
     WaitingForSteam,
 }
 
-fn without_overlay(current: &str) -> Option<&str> {
-    let (path, rest) = current.strip_prefix(PREFIX)?.split_once("' ")?;
-    LIBRARY
-        .strip_suffix("' ")
-        .is_some_and(|library| path.ends_with(library))
-        .then(|| rest.trim())
+struct Ours<'a> {
+    own: &'a str,
+}
+
+fn ours(current: &str) -> Option<Ours<'_>> {
+    let (added_command, line) = match current.strip_prefix(ADDED_COMMAND) {
+        Some(line) => (true, line),
+        None => (false, current),
+    };
+    let (path, rest) = line.strip_prefix(PREFIX)?.split_once("' ")?;
+    let own = if added_command {
+        let own = rest.strip_prefix(COMMAND)?;
+        own.strip_prefix(' ').unwrap_or(own)
+    } else {
+        rest
+    };
+    path.ends_with(LIBRARY).then_some(Ours { own })
 }
 
 fn with_overlay(library: &Path, current: &str) -> Option<String> {
-    let own = without_overlay(current).unwrap_or(current).trim();
+    let own = ours(current).map_or(current, |line| line.own);
     if own.contains("LD_PRELOAD") {
         return None;
     }
-    let command = if own.contains(COMMAND) {
-        own.to_string()
+    let library = library.display();
+    Some(if own.contains(COMMAND) {
+        format!("{PREFIX}{library}' {own}")
+    } else if own.is_empty() {
+        format!("{ADDED_COMMAND}{PREFIX}{library}' {COMMAND}")
     } else {
-        format!("{COMMAND} {own}").trim().to_string()
-    };
-    Some(format!("{PREFIX}{}' {command}", library.display()))
+        format!("{ADDED_COMMAND}{PREFIX}{library}' {COMMAND} {own}")
+    })
 }
 
-fn restored(current: &str) -> Option<&str> {
-    let own = without_overlay(current)?;
-    Some(if own == COMMAND { "" } else { own })
-}
-
-fn wanted_games(db: &Db, paths: &SteamPaths) -> BTreeSet<String> {
+fn opted_in(db: &Db) -> BTreeMap<String, Map<String, Value>> {
     let games: Vec<(String, Map<String, Value>)> = db.entries(keys::GAMES).unwrap_or_default();
     games
         .into_iter()
+        .filter(|(key, game)| {
+            key.starts_with("steam:")
+                && game.get("isDeleted").and_then(Value::as_bool) != Some(true)
+                && super::enabled_for(Some(game))
+                && game
+                    .get("executablePath")
+                    .and_then(Value::as_str)
+                    .is_some_and(|executable| {
+                        super::in_steam_library(executable)
+                            && !crate::is_windows_executable(executable)
+                    })
+        })
+        .collect()
+}
+
+fn executables(db: &Db) -> BTreeMap<String, Value> {
+    opted_in(db)
+        .into_iter()
+        .filter_map(|(key, mut game)| Some((key, game.remove("executablePath")?)))
+        .collect()
+}
+
+fn wanted_games(db: &Db, paths: &SteamPaths) -> BTreeSet<String> {
+    opted_in(db)
+        .into_iter()
         .filter_map(|(key, game)| {
             let app_id = key.strip_prefix("steam:")?;
-            if game.get("isDeleted").and_then(Value::as_bool) == Some(true) {
-                return None;
-            }
             let executable = game.get("executablePath").and_then(Value::as_str)?;
-            if crate::is_windows_executable(executable) || !super::enabled_for(Some(&game)) {
-                return None;
-            }
             let steam = crate::steam_protocol::resolve(app_id, executable, None, &paths.libraries)?;
             let roots = super::detection_roots(
                 executable,
@@ -102,7 +136,7 @@ fn edited(
     let mut text = source.to_string();
     for (app_id, value) in &current {
         if !wanted.contains(app_id)
-            && let Some(own) = restored(value)
+            && let Some(Ours { own }) = ours(value)
             && let Some(next) = options::replace(&text, app_id, own, false)?
         {
             text = next;
@@ -208,10 +242,16 @@ fn plan(db: &Db) -> Option<(PathBuf, BTreeSet<String>, Option<PathBuf>)> {
 }
 
 fn apply(db: &Db) -> Outcome {
-    let _running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+    *applied = Some(executables(db));
     plan(db).map_or(Outcome::Settled, |(steam, wanted, library)| {
         settle(&steam, &wanted, library.as_deref())
     })
+}
+
+fn changed(db: &Db) -> bool {
+    let applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+    applied.as_ref() != Some(&executables(db))
 }
 
 pub fn sync(db: &Db) -> Outcome {
@@ -219,12 +259,20 @@ pub fn sync(db: &Db) -> Outcome {
         return Outcome::Settled;
     }
     let outcome = apply(db);
-    if outcome == Outcome::WaitingForSteam
-        && let Some(worker) = WORKER.get()
-    {
-        let _ = worker.send(());
+    if outcome == Outcome::WaitingForSteam {
+        wake(Wake::Check);
     }
     outcome
+}
+
+fn wake(reason: Wake) {
+    if let Some(worker) = WORKER.get() {
+        let _ = worker.send(reason);
+    }
+}
+
+pub fn library_changed() {
+    wake(Wake::LibraryChanged);
 }
 
 pub fn start(db: Arc<Db>) {
@@ -238,8 +286,15 @@ pub fn start(db: Arc<Db>) {
     let spawned = std::thread::Builder::new()
         .name("overlay-steam-options".into())
         .spawn(move || {
-            while receiver.recv().is_ok() {
-                while receiver.try_recv().is_ok() {}
+            while let Ok(first) = receiver.recv() {
+                let check = receiver
+                    .try_iter()
+                    .fold(first == Wake::Check, |check, next| {
+                        check || next == Wake::Check
+                    });
+                if !check && !changed(&db) {
+                    continue;
+                }
                 while apply(&db) == Outcome::WaitingForSteam {
                     while steam_is_running() {
                         std::thread::sleep(RETRY);
@@ -249,7 +304,7 @@ pub fn start(db: Arc<Db>) {
         });
     match spawned {
         Ok(_) => {
-            let _ = sender.send(());
+            let _ = sender.send(Wake::Check);
         }
         Err(error) => log::warn!("The Steam launch options worker did not start: {error}"),
     }
