@@ -407,14 +407,14 @@ fn on_event(event: Event, cx: &mut App) {
     }
 }
 
-type QueuedPrompt = Box<dyn FnOnce(&mut App)>;
+pub(super) type QueuedPrompt = Box<dyn FnOnce(&mut App)>;
 
 thread_local! {
     static QUEUED_PROMPTS: RefCell<VecDeque<QueuedPrompt>> = RefCell::new(VecDeque::new());
     static PROMPTS_WAITING: Cell<bool> = const { Cell::new(false) };
 }
 
-fn enqueue_prompt(show: QueuedPrompt, cx: &mut App) {
+pub(super) fn enqueue_prompt(show: QueuedPrompt, cx: &mut App) {
     QUEUED_PROMPTS.with_borrow_mut(|queue| queue.push_back(show));
     if !PROMPTS_WAITING.replace(true) {
         crate::components::modal::when_idle(show_next_prompt, cx);

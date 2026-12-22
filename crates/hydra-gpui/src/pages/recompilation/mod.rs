@@ -254,6 +254,7 @@ pub struct RecompilationPage {
     /// The install's progress (downloading / extracting / uninstalling /
     /// identifying)
     progress: Option<(String, Option<u64>, Option<u64>)>,
+    progress_revision: u64,
     uninstall_starting: bool,
     linking: bool,
     rom_version: Option<String>,
@@ -350,6 +351,7 @@ impl RecompilationPage {
             state: Default::default(),
             rom: Default::default(),
             progress: None,
+            progress_revision: 0,
             uninstall_starting: false,
             linking: false,
             rom_version: None,
@@ -420,6 +422,8 @@ impl RecompilationPage {
             self.md_images.clear();
             self.md_requested.clear();
             self.progress = None;
+            self.uninstall_starting = false;
+            self.linking = false;
             self.running = false;
             // the install state is per slug: a new port starts without the
             // last one's state or preparation
@@ -916,6 +920,7 @@ impl RecompilationPage {
         };
         let db = app::db();
         let generation = self.generation;
+        let progress_revision = self.progress_revision;
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "recompilation-state",
@@ -945,10 +950,10 @@ impl RecompilationPage {
                                 install.seen_rom = Some(seen);
                             }
                         }
-                        if page.progress.is_none()
-                            && let Some((phase, loaded, total)) = state.progress
-                        {
-                            page.progress = Some((phase.to_string(), loaded, total));
+                        if page.progress_revision == progress_revision {
+                            page.progress = state
+                                .progress
+                                .map(|(phase, loaded, total)| (phase.to_string(), loaded, total));
                         }
                         page.state = state;
                         page.rom = rom;
@@ -971,6 +976,7 @@ impl RecompilationPage {
                 total,
                 ..
             } if s == slug => {
+                self.progress_revision += 1;
                 self.progress = match phase {
                     "downloading" | "extracting" | "uninstalling" | "identifying" => {
                         Some((phase.to_string(), loaded, total))
@@ -1041,6 +1047,7 @@ impl RecompilationPage {
         let Some(r) = self.current.clone() else {
             return;
         };
+        self.progress_revision += 1;
         self.progress = Some(("downloading".into(), Some(0), None));
         cx.notify();
         let weak = cx.entity().downgrade();
@@ -1306,6 +1313,7 @@ impl RecompilationPage {
         }
         let db = app::db();
         let weak = cx.entity().downgrade();
+        let removed = r.clone();
         ui_thread::spawn(
             "recompilation-uninstall",
             move || {
@@ -1347,6 +1355,9 @@ impl RecompilationPage {
                     );
                 }
                 let _ = weak.update(cx, |page, cx| {
+                    if page.current.as_ref() != Some(&removed) {
+                        return;
+                    }
                     page.uninstall_starting = false;
                     page.refresh_state(cx);
                 });
@@ -1358,6 +1369,11 @@ impl RecompilationPage {
         let Some(r) = self.current.clone() else {
             return;
         };
+        if self.linking {
+            return;
+        }
+        self.linking = true;
+        cx.notify();
         let parent = self.state.install_parent_path.clone();
         let title = t("link_folder_title").to_string();
         let warm = r.clone();
@@ -1379,17 +1395,23 @@ impl RecompilationPage {
                 dialog.pick_folder()
             },
             move |picked, cx| {
-                let Some(picked) = picked else {
-                    return;
-                };
-                let _ = weak.update(cx, |page, cx| page.link_folder(r, picked, false, cx));
+                let _ = weak.update(cx, |page, cx| match picked {
+                    Some(picked) => page.link_folder(r, picked, false, cx),
+                    None if page.current.as_ref() == Some(&r) => {
+                        page.linking = false;
+                        cx.notify();
+                    }
+                    None => {}
+                });
             },
         );
     }
 
     fn link_folder(&mut self, r: Ref, picked: PathBuf, force: bool, cx: &mut Context<Self>) {
-        self.linking = true;
-        cx.notify();
+        if self.current.as_ref() == Some(&r) {
+            self.linking = true;
+            cx.notify();
+        }
         let weak = cx.entity().downgrade();
         let h = handles();
         ui_thread::spawn(
@@ -1400,11 +1422,11 @@ impl RecompilationPage {
             },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    page.linking = false;
-                    page.refresh_state(cx);
                     if page.current.as_ref() != Some(&r) {
                         return;
                     }
+                    page.linking = false;
+                    page.refresh_state(cx);
                     if !result.ok && result.reason.as_deref() == Some("doesnt_look_right") {
                         page.confirm_unsure_folder(r, picked, cx);
                         return;
@@ -2007,7 +2029,11 @@ impl RecompilationPage {
             let link = button("recomp-link-folder", ButtonTheme::Outline)
                 .glyph("file-directory-16", 16.)
                 .label(t("link_folder"))
-                .disabled(self.linking || recomp::is_busy(&self.slug()))
+                .disabled(
+                    self.linking
+                        || recomp::is_linking_folder(&self.slug())
+                        || recomp::is_busy(&self.slug()),
+                )
                 .on_click(cx.listener(|page, _, _, cx| page.run_link_folder(cx)));
             actions.push(link.into_any_element());
         } else {
