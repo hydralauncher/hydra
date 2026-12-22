@@ -661,7 +661,6 @@ $hk-tip-max-width: 280px;
     opacity: 0;
     transition: opacity 0.15s;
   }
-  .ss-slot:not(.is-picked):hover .ss-fleur,
   .ss-slot:focus-visible .ss-fleur {
     opacity: 0.45;
   }
@@ -683,9 +682,7 @@ $hk-tip-max-width: 280px;
     margin: 0;
     font: inherit;
     text-align: left;
-    cursor:
-      var(--hk-game-ui-cursor) 4 1,
-      pointer;
+    cursor: default;
     outline: none;
     color: #f4f6fa;
     font-family: "HK Trajan", serif;
