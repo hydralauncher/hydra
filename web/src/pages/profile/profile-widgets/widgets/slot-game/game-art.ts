@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { safeAssetBase } from "./asset-base";
 
 const INDEX_RETRIES = 3;
 const INDEX_RETRY_DELAY_MS = 5000;
@@ -14,7 +15,7 @@ export interface AssetItem {
 
 interface AssetIndex {
   items: Record<string, AssetItem>;
-  fonts?: Record<string, { family: string; path: string }>;
+  fonts?: Record<string, { family?: string; path: string; weight?: string }>;
 }
 
 export interface GameArt {
@@ -25,14 +26,6 @@ export interface GameArt {
 const indexes = new Map<string, Promise<AssetIndex | null>>();
 const loaded = new Map<string, AssetIndex>();
 const fonts = new Set<string>();
-
-const trimBase = (base: string) => {
-  let end = base.length;
-  while (end > 0 && base[end - 1] === "/") end -= 1;
-  return base.slice(0, end);
-};
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const fontSource = (base: string, path: string) => {
   try {
@@ -47,33 +40,48 @@ const fontSource = (base: string, path: string) => {
   }
 };
 
-const isSafeBase = (base: string) => {
-  try {
-    const url = new URL(base, window.location.href);
-    if (url.protocol === "https:") return true;
-    return url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
-  } catch {
-    return false;
-  }
-};
-
 const isAssetIndex = (value: unknown): value is AssetIndex => {
   if (!value || typeof value !== "object") return false;
   const raw = value as Partial<AssetIndex>;
   return Boolean(raw.items) && typeof raw.items === "object";
 };
 
+function loadFont(
+  key: string,
+  family: string,
+  source: string,
+  weight: string | undefined,
+  tries: number
+) {
+  new FontFace(family, source, {
+    display: "swap",
+    ...(weight ? { weight } : {}),
+  })
+    .load()
+    .then((ready) => document.fonts.add(ready))
+    .catch(() => {
+      if (tries >= INDEX_RETRIES) {
+        fonts.delete(key);
+        return;
+      }
+      window.setTimeout(
+        () => loadFont(key, family, source, weight, tries + 1),
+        INDEX_RETRY_DELAY_MS * (tries + 1)
+      );
+    });
+}
+
 function loadFonts(base: string, index: AssetIndex) {
-  if (fonts.has(base) || typeof FontFace === "undefined") return;
-  fonts.add(base);
-  for (const font of Object.values(index.fonts ?? {})) {
-    if (!font?.family || !font.path) continue;
+  if (typeof FontFace === "undefined") return;
+  for (const [name, font] of Object.entries(index.fonts ?? {})) {
+    if (!font?.path) continue;
     const source = fontSource(base, font.path);
     if (!source) continue;
-    new FontFace(font.family, source, { display: "swap" })
-      .load()
-      .then((ready) => document.fonts.add(ready))
-      .catch(() => fonts.delete(base));
+    const family = font.family || name;
+    const key = `${family}|${font.weight ?? ""}|${source}`;
+    if (fonts.has(key)) continue;
+    fonts.add(key);
+    loadFont(key, family, source, font.weight, 0);
   }
 }
 
@@ -121,7 +129,7 @@ export function useGameArt(
   assetsBaseUrl: string,
   fallback?: string
 ): GameArt | null {
-  const base = isSafeBase(assetsBaseUrl) ? trimBase(assetsBaseUrl) : "";
+  const base = safeAssetBase(assetsBaseUrl);
   const [art, setArt] = useState<{ base: string; art: GameArt } | null>(() => {
     const index = base ? loaded.get(base) : undefined;
     return index ? { base, art: artOf(base, index, fallback) } : null;
@@ -131,6 +139,7 @@ export function useGameArt(
     if (!base) return;
     const index = loaded.get(base);
     if (index) {
+      loadFonts(base, index);
       setArt((current) =>
         current?.base === base
           ? current

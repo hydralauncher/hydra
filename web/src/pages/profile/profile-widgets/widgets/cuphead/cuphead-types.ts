@@ -81,7 +81,6 @@ export interface CupheadEquip {
 
 export interface CupheadList {
   mugman: boolean;
-  contracts: number;
   ingredients: number;
   levels: CupheadLevels;
 }

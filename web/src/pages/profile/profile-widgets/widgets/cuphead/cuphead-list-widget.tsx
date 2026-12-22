@@ -81,6 +81,9 @@ const clock = (ms: number | null) => {
 const allCompleted = (levels: CupheadLevels, keys: readonly string[]) =>
   keys.every((key) => levelOf(levels, key).completed);
 
+const signedContracts = (levels: CupheadLevels) =>
+  CUPHEAD_CONTRACT_BOSSES.filter((id) => isContract(levelOf(levels, id)));
+
 const unlockedTabs = (levels: CupheadLevels) => {
   if (!allCompleted(levels, CUPHEAD_ISLES[0].bosses)) return 1;
   if (!allCompleted(levels, CUPHEAD_ISLES[1].bosses)) return 2;
@@ -437,7 +440,8 @@ function BossTip({ id, levels, text, contractOnly }: Readonly<BossTipProps>) {
 function Wall({ view }: Readonly<{ view: CupheadView }>) {
   const { art, text, data } = view;
   const seen = useCupheadSeen();
-  const { levels, contracts } = readList(data);
+  const { levels } = readList(data);
+  const contracts = signedContracts(levels).length;
 
   return (
     <CupCard
@@ -508,10 +512,8 @@ function Wall({ view }: Readonly<{ view: CupheadView }>) {
 
 function Mini({ view }: Readonly<{ view: CupheadView }>) {
   const { art, text, data } = view;
-  const { levels, contracts } = readList(data);
-  const signed = CUPHEAD_CONTRACT_BOSSES.filter((id) =>
-    isContract(levelOf(levels, id))
-  );
+  const { levels } = readList(data);
+  const signed = signedContracts(levels);
   const last = signed.at(-1);
 
   return (
@@ -527,7 +529,7 @@ function Mini({ view }: Readonly<{ view: CupheadView }>) {
           {last && <span className="cup-wall-st">✓</span>}
         </span>
       }
-      value={contracts}
+      value={signed.length}
       total={CUPHEAD_CONTRACT_BOSSES.length}
       caption={text.game("contract")}
       tip={

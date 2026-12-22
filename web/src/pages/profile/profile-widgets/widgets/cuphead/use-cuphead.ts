@@ -3,11 +3,7 @@ import { userProfileContext } from "@renderer/context";
 import type { WidgetSettings } from "../../layout/layout-document";
 import { peekOverview } from "../../layout/overview-api";
 import { readSlotSection } from "../slot-game/slot-section";
-import {
-  defaultGameSlot,
-  normalizeSlotSettings,
-  readSlotSetting,
-} from "../slot-game/slot-settings";
+import { GAME_SLOTS, makeSlotSettings } from "../slot-game/slot-settings";
 import { useSeedWidget } from "../overview-seed";
 import {
   useGameSlots,
@@ -23,17 +19,20 @@ import {
   type CupheadSlot,
 } from "./cuphead-types";
 
-export {
-  GAME_SLOTS as CUPHEAD_SLOTS,
-  normalizeSlotSettings as normalizeCupheadSettings,
-} from "../slot-game/slot-settings";
+export { GAME_SLOTS as CUPHEAD_SLOTS } from "../slot-game/slot-settings";
+
+const slotSettings = makeSlotSettings(GAME_SLOTS);
+
+export const normalizeCupheadSettings = slotSettings.normalize;
+
+export const readCupheadSlot = slotSettings.read;
 
 export const normalizeCupheadBossSettings = (
   settings: WidgetSettings
 ): WidgetSettings => {
   const boss = readBossSetting(settings);
   return {
-    ...normalizeSlotSettings(settings),
+    ...normalizeCupheadSettings(settings),
     ...(boss === null ? {} : { boss }),
   };
 };
@@ -50,7 +49,7 @@ function useCupheadDataSettings(
 export const defaultCupheadSlot = (
   slots: readonly CupheadSlot[] | null,
   active: number | null
-) => defaultGameSlot(slots, active, isUsableCupheadSlot);
+) => slotSettings.defaultSlot(slots, active, isUsableCupheadSlot);
 
 export const hasUsableCupheadSlot = (slots: readonly CupheadSlot[] | null) =>
   Boolean(slots?.some(isUsableCupheadSlot));
@@ -80,7 +79,7 @@ export function useCupheadSettingsSection(
   const overview = peekOverview(userId);
   const saved = overview?.layout.widgets.find(({ id }) => id === widgetId);
   if (!overview || saved?.type !== type) return null;
-  if (readSlotSetting(saved.settings) !== readSlotSetting(settings)) {
+  if (readCupheadSlot(saved.settings) !== readCupheadSlot(settings)) {
     return null;
   }
   return readSlotSection(overview.widgets[widgetId]);

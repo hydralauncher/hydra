@@ -1,10 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { enumValues } from "../layout/layout-rules";
-import { readSlotSetting } from "../widgets/slot-game/slot-settings";
 import { isUsableCupheadSlot } from "../widgets/cuphead/cuphead-data";
 import {
   CUPHEAD_SLOTS,
   defaultCupheadSlot,
+  readCupheadSlot,
   useCupheadSettingsSection,
   useCupheadSlots,
 } from "../widgets/cuphead/use-cuphead";
@@ -29,7 +29,7 @@ export function CupheadSettings({
   const slots = info?.slots ?? null;
   const rendered = useCupheadSettingsSection(widgetId, settings, type);
   const value =
-    readSlotSetting(settings) ??
+    readCupheadSlot(settings) ??
     rendered?.slot ??
     defaultCupheadSlot(slots, info?.active ?? null);
   const slotOf = (slot: number) =>

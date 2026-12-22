@@ -113,7 +113,6 @@ export const readEquip = (data: Raw): CupheadEquip => ({
 
 export const readList = (data: Raw): CupheadList => ({
   mugman: flag(data, "mugman"),
-  contracts: num(data, "contracts"),
   ingredients: num(data, "ingredients"),
   levels: readLevels(data),
 });

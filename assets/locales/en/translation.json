@@ -3181,7 +3181,7 @@
     "widget_g_bal_stakes_desc": "The stakes you won on, from white to gold.",
     "widget_category_games": "Games",
     "widget_group_games": "Games",
-    "widgets_tile_stats_title": "{{name}} needs Balatro stats from one of your saves",
+    "widgets_tile_stats_title": "{{name}} needs stats from one of your saves",
     "widget_no_save_tag": "No save",
     "widget_setting_save": "Save",
     "widget_bal_save_hint": "The save this widget reads. It updates when your save stats sync.",
@@ -3293,7 +3293,7 @@
     "widget_cup_boss_auto_deaths": "The next boss to beat",
     "widget_cup_boss_auto_results": "Your best grade",
     "widget_cup_no_boss_beaten": "No boss beaten yet",
-    "profile_layout_stats_required": "Balatro widgets need stats from one of your saves. Play Balatro with Hydra open first.",
+    "profile_layout_stats_required": "Some widgets need stats from one of your saves. Play the game with Hydra open first.",
     "profile_layout_slot_unlock_all": "That save used Unlock All, so it can't be shown. Pick another save."
   },
   "library": {
