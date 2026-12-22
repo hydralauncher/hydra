@@ -567,7 +567,7 @@ type FilesById = HashMap<String, Vec<AchievementFile>>;
 struct FileState {
     /// the last mtime per file (None: it could not be read)
     stats: HashMap<PathBuf, Option<SystemTime>>,
-    /// the entries of each FLT folder
+    /// the entries of each file-per-unlock folder
     flt: HashMap<PathBuf, HashSet<String>>,
     retried: HashMap<PathBuf, (u32, Instant)>,
 }
@@ -592,7 +592,7 @@ impl FileState {
     /// Whether the file changed since the last look (the first sighting
     /// counts as a change)
     fn changed(&mut self, file: &AchievementFile) -> bool {
-        if file.source == AchievementSource::Flt {
+        if file.source == AchievementSource::FilePerUnlock {
             return self.flt_changed(&file.path);
         }
         match std::fs::metadata(&file.path).and_then(|m| m.modified()) {
