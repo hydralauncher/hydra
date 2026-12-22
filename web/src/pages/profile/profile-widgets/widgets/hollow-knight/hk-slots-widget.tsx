@@ -232,7 +232,10 @@ function SlotsCard({ view }: Readonly<{ view: HkView }>) {
   }
 
   return (
-    <section className="ss" aria-label={text.ui("Hollow Knight save slots")}>
+    <section
+      className={cn("ss", { "is-short": view.variant === "short" })}
+      aria-label={text.ui("Hollow Knight save slots")}
+    >
       {SLOT_NUMBERS.map((number) => {
         const slot = slots.find((s) => s.slot === number && !s.empty);
         return slot ? (

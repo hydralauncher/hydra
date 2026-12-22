@@ -895,6 +895,52 @@ $hk-tip-max-width: 280px;
   .ss-meta .time {
     font-size: calc(20 * var(--u));
   }
+  .ss.is-short {
+    height: 352px;
+    align-content: start;
+    gap: 0;
+    overflow: hidden;
+    .ss-slot {
+      --u: calc(860px / 1016);
+      height: calc(128 * var(--u));
+      aspect-ratio: auto;
+      margin-bottom: calc(-24 * var(--u));
+    }
+    .ss-slot:first-child {
+      margin-top: calc(-7 * var(--u));
+    }
+    .ss-bracket {
+      width: auto;
+      right: calc(54.1 * var(--u));
+      background: none;
+      isolation: isolate;
+    }
+    .ss-bracket::before,
+    .ss-bracket::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--hk-game-anim-slot-topline-show) 0 100% /
+        calc(662.9 * var(--u)) 1300% no-repeat;
+      mix-blend-mode: plus-lighter;
+    }
+    .ss-bracket::before {
+      mask-image: linear-gradient(
+        90deg,
+        #000 calc(157.7 * var(--u)),
+        transparent calc(173.7 * var(--u))
+      );
+    }
+    .ss-bracket::after {
+      background-position: 100% 100%;
+      background-size: calc((100% - 165.7 * var(--u)) / 0.75) 1300%;
+      mask-image: linear-gradient(
+        90deg,
+        transparent calc(157.7 * var(--u)),
+        #000 calc(173.7 * var(--u))
+      );
+    }
+  }
   @container (max-width: 520px) {
     .ss-slot {
       --u: calc(100cqw / 640);
@@ -2351,8 +2397,12 @@ $hk-tip-max-width: 280px;
     max-height: calc(var(--u) * 118);
     max-width: calc(var(--u) * 150);
   }
-  .ss-bracket.is-show {
+  .ss-bracket.is-show,
+  .ss.is-short .ss-bracket.is-show::before {
     animation: hk-ss-show 0.65s steps(13, jump-none) both;
+  }
+  .ss.is-short .ss-bracket.is-show::after {
+    animation: hk-ss-show-tail 0.65s steps(13, jump-none) both;
   }
   .ss-slot.is-picked .ss-fleur {
     animation:
@@ -2367,6 +2417,8 @@ $hk-tip-max-width: 280px;
   }
   @media (prefers-reduced-motion: reduce) {
     .ss-bracket.is-show,
+    .ss.is-short .ss-bracket.is-show::before,
+    .ss.is-short .ss-bracket.is-show::after,
     .ss-slot.is-picked .ss-fleur {
       animation: none;
     }
@@ -2520,6 +2572,14 @@ $hk-tip-max-width: 280px;
   }
   to {
     background-position: 0 100%;
+  }
+}
+@keyframes hk-ss-show-tail {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 100% 100%;
   }
 }
 @keyframes hk-ss-fleur {

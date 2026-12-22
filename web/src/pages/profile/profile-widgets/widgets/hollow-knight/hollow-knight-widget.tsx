@@ -72,6 +72,7 @@ export interface HkSize {
 export interface HkVariant {
   name: string;
   width: number;
+  minWidth?: number;
 }
 
 const FULL = 960;
@@ -79,18 +80,17 @@ const FULL = 960;
 const VARIANTS: Record<HollowKnightWidgetType, Record<string, HkVariant>> = {
   g_hk_slots: {
     "3x3": { name: "full", width: 800 },
+    "3x2": { name: "short", width: 860, minWidth: 780 },
     "3x1": { name: "wide", width: 860 },
     "2x1": { name: "one", width: 568 },
   },
   g_hk_charms: {
-    "4x3": { name: "full", width: FULL },
     "3x3": { name: "mid", width: FULL },
     "2x2": { name: "build", width: 568 },
     "2x1": { name: "strip", width: 568 },
     "1x1": { name: "mini", width: 276 },
   },
   g_hk_journal: {
-    "4x3": { name: "full", width: FULL },
     "3x3": { name: "mid", width: FULL },
     "2x2": { name: "entry", width: 568 },
     "1x1": { name: "count", width: 276 },
@@ -141,6 +141,7 @@ const variantFor = (type: HollowKnightWidgetType, size: HkSize): HkVariant => {
 };
 
 interface Fit {
+  width: number;
   k: number;
   x: number;
   y: number;
@@ -178,12 +179,14 @@ function useScrollUnlock(ref: RefObject<HTMLElement | null>): boolean {
 function HkFit({
   isEditing,
   width,
+  minWidth = width,
   type,
   style,
   children,
 }: Readonly<{
   isEditing: boolean;
   width: number;
+  minWidth?: number;
   type: HollowKnightWidgetType;
   style: CSSProperties;
   children: ReactNode;
@@ -202,10 +205,17 @@ function HkFit({
       const boxH = outer.clientHeight;
       const h = card.offsetHeight;
       if (!boxW || !boxH || !h) return;
-      const k = Math.min(boxW / width, boxH / h, MAX_SCALE);
-      const next = { k, x: (boxW - width * k) / 2, y: (boxH - h * k) / 2 };
+      const fitted = Math.min(width, Math.max(minWidth, (boxW * h) / boxH));
+      const k = Math.min(boxW / fitted, boxH / h, MAX_SCALE);
+      const next = {
+        width: fitted,
+        k,
+        x: (boxW - fitted * k) / 2,
+        y: (boxH - h * k) / 2,
+      };
       setFit((current) =>
         current &&
+        Math.abs(current.width - next.width) < POSITION_EPSILON_PX &&
         Math.abs(current.k - next.k) < SCALE_EPSILON &&
         Math.abs(current.x - next.x) < POSITION_EPSILON_PX &&
         Math.abs(current.y - next.y) < POSITION_EPSILON_PX
@@ -218,7 +228,7 @@ function HkFit({
     observer.observe(outer);
     observer.observe(card);
     return () => observer.disconnect();
-  }, [width]);
+  }, [width, minWidth]);
 
   useEffect(() => {
     const outer = outerRef.current;
@@ -261,7 +271,7 @@ function HkFit({
           "hk-seen": seen,
         })}
         style={{
-          width,
+          width: fit?.width ?? width,
           transform: fit
             ? `translate(${fit.x.toFixed(2)}px, ${fit.y.toFixed(2)}px) scale(${fit.k.toFixed(4)})`
             : undefined,
@@ -326,6 +336,7 @@ export function HollowKnightWidget({
     <HkFit
       isEditing={isEditing}
       width={variant.width}
+      minWidth={variant.minWidth}
       type={type}
       style={cssAssets(art)}
     >
