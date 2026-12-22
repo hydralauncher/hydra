@@ -1442,11 +1442,7 @@ fn install_release(
         &on_extract,
     )?;
     let linked = adopts_folder || previous.as_ref().is_some_and(Marker::is_linked);
-    let installed_files = if linked {
-        merge_installed_files(previous.as_ref(), extracted.files, &user_files)
-    } else {
-        Vec::new()
-    };
+    let installed_files = merge_installed_files(previous.as_ref(), extracted.files, &user_files);
     let icon = release
         .details
         .get("iconUrl")
@@ -1875,6 +1871,15 @@ fn relocated_executable(
         })
 }
 
+fn relinked_marker(existing: Marker, r: &Ref, executable: &Path) -> Marker {
+    Marker {
+        object_id: r.object_id.clone(),
+        executable_path: Some(executable.to_string_lossy().into_owned()),
+        linked: true,
+        ..existing
+    }
+}
+
 pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResult {
     if !picked.is_absolute() || !picked.is_dir() {
         return ActionResult::fail("invalid_folder");
@@ -1894,21 +1899,7 @@ pub fn link_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> ActionResu
             else {
                 return ActionResult::fail("no_executable");
             };
-            let installed_files = if existing.is_linked() {
-                existing.installed_files.clone()
-            } else {
-                list_release_files(&directory)
-                    .into_iter()
-                    .filter(|file| !HYDRA_TRACKING_FILES.contains(&file.as_str()))
-                    .collect()
-            };
-            Marker {
-                object_id: r.object_id.clone(),
-                executable_path: Some(executable.to_string_lossy().into_owned()),
-                linked: true,
-                installed_files,
-                ..existing
-            }
+            relinked_marker(existing, r, &executable)
         }
         None => match linked_marker(ctx, r, &directory, force) {
             Ok(marker) => marker,
@@ -5126,6 +5117,29 @@ mod tests {
         assert_eq!(process_folder(&dir.0), dir.0.join("Zelda"));
         write_marker(&dir.0, &marker(false)).unwrap();
         assert_eq!(process_folder(&dir.0), dir.0);
+    }
+
+    #[test]
+    fn relinked_install_keeps_only_the_recorded_files() {
+        let r = Ref {
+            object_id: "1".to_string(),
+            slug: "zelda".to_string(),
+        };
+        let installed = |files: &[&str]| Marker {
+            slug: "zelda".to_string(),
+            asset_name: "zelda.zip".to_string(),
+            installed_files: files.iter().map(|f| f.to_string()).collect(),
+            ..Marker::default()
+        };
+        let moved = Path::new("moved").join("zelda.exe");
+
+        let recorded = relinked_marker(installed(&["zelda.exe"]), &r, &moved);
+        assert!(recorded.is_linked());
+        assert_eq!(recorded.installed_files, vec!["zelda.exe".to_string()]);
+
+        let unrecorded = relinked_marker(installed(&[]), &r, &moved);
+        assert!(unrecorded.is_linked());
+        assert!(unrecorded.installed_files.is_empty());
     }
 
     #[test]
