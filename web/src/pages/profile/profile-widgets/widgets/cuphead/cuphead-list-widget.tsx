@@ -288,7 +288,7 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
     if (!root) return;
     fitNames(root);
     let cancelled = false;
-    document.fonts?.ready.then(() => {
+    void document.fonts?.ready.then(() => {
       if (!cancelled && ref.current) fitNames(ref.current);
     });
     return () => {

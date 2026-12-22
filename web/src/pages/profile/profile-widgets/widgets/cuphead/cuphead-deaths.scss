@@ -134,8 +134,10 @@
   }
 }
 
-.cup-death-card--seen .cup-death-front {
-  animation: cup-death-pop 0.28s 1.72s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+@media (prefers-reduced-motion: no-preference) {
+  .cup-death-card--seen .cup-death-front {
+    animation: cup-death-pop 0.28s 1.72s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+  }
 }
 
 .cup-death-menu {

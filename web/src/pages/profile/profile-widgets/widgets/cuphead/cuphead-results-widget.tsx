@@ -180,10 +180,12 @@ function Board({ id, level, mugman, seen, text, art }: Readonly<BoardProps>) {
         <div className="cup-res-row">
           <span>{text.game("skill")}</span>
           <i />
-          <b role="img" aria-label={`${stars}/3`}>
+          <b>
+            <span className="cup-res-sr">{`${stars}/3`}</span>
             {[0, 1, 2].map((index) => (
               <span
                 key={index}
+                aria-hidden="true"
                 className={cn("cup-res-st", {
                   "cup-res-st--no": index >= stars,
                 })}

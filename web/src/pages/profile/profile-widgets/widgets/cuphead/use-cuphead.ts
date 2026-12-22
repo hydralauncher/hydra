@@ -1,10 +1,6 @@
 import type { WidgetSettings } from "../../layout/layout-document";
 import { readSlotSection } from "../slot-game/slot-section";
-import {
-  GAME_SLOTS,
-  defaultGameSlot,
-  normalizeSlotSettings,
-} from "../slot-game/slot-settings";
+import { defaultGameSlot } from "../slot-game/slot-settings";
 import {
   useGameSlots,
   useSlotSection,
@@ -18,9 +14,10 @@ import {
   type CupheadSlot,
 } from "./cuphead-types";
 
-export const CUPHEAD_SLOTS = GAME_SLOTS;
-
-export const normalizeCupheadSettings = normalizeSlotSettings;
+export {
+  GAME_SLOTS as CUPHEAD_SLOTS,
+  normalizeSlotSettings as normalizeCupheadSettings,
+} from "../slot-game/slot-settings";
 
 export const defaultCupheadSlot = (
   slots: readonly CupheadSlot[] | null,

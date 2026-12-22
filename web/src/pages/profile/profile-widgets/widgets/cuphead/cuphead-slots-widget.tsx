@@ -72,6 +72,23 @@ function SlotTip({ info }: Readonly<{ info: SlotInfo }>) {
   );
 }
 
+function boxLayers(
+  flags: { lit: boolean; star: boolean; mugman: boolean },
+  url: (id: string) => string
+) {
+  const { lit, star, mugman } = flags;
+  const layers: string[] = [];
+  if (lit && star && !mugman) layers.push(url("sl_star_on"));
+  else if (!lit && star) layers.push(url("sl_star"));
+  layers.push(url(lit && !mugman ? "sl_box_on" : "sl_box"));
+  return layers;
+}
+
+function slotHeading(info: SlotInfo, lit: boolean) {
+  if (lit && info.dlc) return `${info.main} ${info.percent} - DLC ${info.dlc}`;
+  return `${info.name} - ${info.percent}`;
+}
+
 function SlotBox({
   view,
   info,
@@ -84,22 +101,15 @@ function SlotBox({
   const mugman = !empty && card.mugman;
   const star = !empty && card.devil;
   const lit = on && !empty;
-  const layers: string[] = [];
   const url = (id: string) => `url("${art.src(id) ?? ""}")`;
-  if (lit && star && !mugman) layers.push(url("sl_star_on"));
-  else if (!lit && star) layers.push(url("sl_star"));
-  layers.push(url(lit && !mugman ? "sl_box_on" : "sl_box"));
+  const layers = boxLayers({ lit, star, mugman }, url);
   const style = {
     backgroundImage: layers.join(","),
     "--cup-slots-mm": mugman && lit ? url("sl_box_on_mm") : "none",
     "--cup-slots-star": mugman && lit && star ? url("sl_star_on") : "none",
   } as CSSProperties;
 
-  const first = empty
-    ? t("widget_cup_empty_slot")
-    : lit && info.dlc
-      ? `${info.main} ${info.percent} - DLC ${info.dlc}`
-      : `${info.name} - ${info.percent}`;
+  const first = empty ? t("widget_cup_empty_slot") : slotHeading(info, lit);
 
   return (
     <button

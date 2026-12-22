@@ -29,10 +29,10 @@ interface Slot {
   none: string;
 }
 
-const iconId = (key: string, mugman: boolean) =>
-  (CUPHEAD_SUPERS as readonly string[]).includes(key)
-    ? `w/${key}_${mugman ? "m" : "c"}`
-    : `w/${key}`;
+const iconId = (key: string, mugman: boolean) => {
+  if (!(CUPHEAD_SUPERS as readonly string[]).includes(key)) return `w/${key}`;
+  return `w/${key}_${mugman ? "m" : "c"}`;
+};
 
 const body = (value: string) => value.replaceAll("\n", " ");
 

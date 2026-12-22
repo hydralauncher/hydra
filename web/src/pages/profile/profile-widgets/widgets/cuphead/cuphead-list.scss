@@ -124,8 +124,11 @@ $orange: #c14711;
   width: calc(var(--u) * 29);
   height: calc(var(--u) * 23);
   background: var(--cl-arw) 0 0 / 500% 100% no-repeat;
-  animation: cup-list-fr5 0.42s steps(5) infinite;
   transition: transform 0.15s;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: cup-list-fr5 0.42s steps(5) infinite;
+  }
 
   &--r {
     right: calc(var(--u) * 8);

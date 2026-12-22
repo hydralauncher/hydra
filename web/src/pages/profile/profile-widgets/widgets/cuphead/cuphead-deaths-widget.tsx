@@ -64,8 +64,9 @@ const progressOf = (deaths: CupheadDeaths): Progress => {
 };
 
 const bossPool = (deaths: CupheadDeaths) => {
-  const dlc = CUPHEAD_ISLES[CUPHEAD_ISLES.length - 1];
-  const hasDlc = dlc.bosses.some((key) => levelOf(deaths.levels, key).played);
+  const dlc = CUPHEAD_ISLES.at(-1);
+  const hasDlc =
+    dlc?.bosses.some((key) => levelOf(deaths.levels, key).played) ?? false;
   return (hasDlc ? CUPHEAD_ISLES : CUPHEAD_BASE_ISLES).flatMap(
     (isle) => isle.bosses
   );
@@ -141,6 +142,7 @@ function DeathCard({
   const who = deaths.mugman ? "mm" : "ch";
   const picker = isleOf(boss).bosses;
   const bg = cupheadArt(art, "dc_bg");
+  const frontArt = cupheadArt(art, `dc_front_${who}`);
 
   return (
     <div className="cup-death-wrap">
@@ -181,7 +183,7 @@ function DeathCard({
           <span
             className={cn("cup-death-front", `cup-death-front--${who}`)}
             style={{
-              backgroundImage: `url("${cupheadArt(art, `dc_front_${who}`)}")`,
+              backgroundImage: `url("${frontArt}")`,
             }}
           />
         )}
