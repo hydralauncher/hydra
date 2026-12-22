@@ -161,11 +161,11 @@ export const PET_LOOKS: Record<string, readonly string[]> = {
 };
 
 export const FAMILIAR_STATS: Record<string, readonly string[]> = {
-  cat: ["attack", "laststandheal", "uses"],
-  frog: ["damage", "healthbonus", "uses"],
-  hound: ["attack", "manabonus", "uses"],
-  polecat: ["damage", "dodgebonus", "uses"],
-  raven: ["attack", "critchancebonus", "uses"],
+  cat: ["attack", "uses", "laststandheal"],
+  frog: ["uses", "damage", "healthbonus"],
+  hound: ["attack", "uses", "manabonus"],
+  polecat: ["uses", "damage", "dodgebonus"],
+  raven: ["attack", "uses", "critchancebonus"],
 };
 
 export const FALLBACK_FAMILIAR = "FrogFamiliar";

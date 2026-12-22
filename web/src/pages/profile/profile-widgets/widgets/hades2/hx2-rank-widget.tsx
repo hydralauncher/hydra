@@ -49,7 +49,7 @@ function render(view: Hades2View) {
     return (
       <>
         {background}
-        <Hx2Img className="badge badge--small a" src={badge} />
+        <Hx2Img className="rkbadge rkbadge--small a" src={badge} />
         <div className="nm nm--small a">{name}</div>
         <Hx2Tip
           as="div"
@@ -63,7 +63,7 @@ function render(view: Hades2View) {
   return (
     <>
       {background}
-      <Hx2Img className="badge a" src={badge} />
+      <Hx2Img className="rkbadge a" src={badge} />
       <div className={badge ? "nm a" : "nm nm--plain a"}>{name}</div>
       <div className={badge ? "lb a" : "lb lb--plain a"}>
         {text.L("rankOf", { a: data.rank, b: MAX_RANK })}

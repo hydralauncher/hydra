@@ -1097,6 +1097,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
         width: 76%;
         height: 76%;
         object-fit: contain;
+        border-radius: 22%;
         filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.7));
       }
     }
@@ -1105,6 +1106,11 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     }
     .f.eq .win {
       filter: drop-shadow(0 0 10px rgba(127, 240, 199, 0.7));
+    }
+    .f.eq .pic {
+      box-shadow:
+        0 0 0 3px #66f2c4,
+        0 0 18px rgba(102, 242, 196, 0.6);
     }
     .f:hover .pic,
     .f:focus-visible .pic {
@@ -1533,7 +1539,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     .cover {
       filter: brightness(0.75);
     }
-    .badge {
+    .rkbadge {
       position: absolute;
       object-fit: contain;
       filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6));
@@ -1542,7 +1548,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       width: 180px;
       height: 144px;
     }
-    .badge--small {
+    .rkbadge--small {
       left: 63px;
       top: 4px;
       width: 150px;
