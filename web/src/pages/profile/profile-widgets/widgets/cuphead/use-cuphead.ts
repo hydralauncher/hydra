@@ -12,7 +12,11 @@ import {
   type SlotSectionState,
 } from "../slot-game/use-slot-section";
 import { readBossSetting } from "./cuphead-bosses";
-import { isUsableCupheadSlot, readCupheadSlots } from "./cuphead-data";
+import {
+  isUsableCupheadSlot,
+  readAchView,
+  readCupheadSlots,
+} from "./cuphead-data";
 import {
   isCupheadType,
   type CupheadSection,
@@ -37,13 +41,22 @@ export const normalizeCupheadBossSettings = (
   };
 };
 
+export const normalizeCupheadAchSettings = (
+  settings: WidgetSettings
+): WidgetSettings =>
+  readAchView(settings) === "newest" ? { view: "newest" } : {};
+
 function useCupheadDataSettings(
   widgetId: string,
   settings: WidgetSettings
 ): WidgetSettings {
-  const saved = useSeedWidget(widgetId)?.settings.boss;
-  const { boss: _boss, ...rest } = settings;
-  return saved === undefined ? rest : { ...rest, boss: saved };
+  const saved = useSeedWidget(widgetId)?.settings;
+  const { boss: _boss, view: _view, ...rest } = settings;
+  return {
+    ...rest,
+    ...(saved?.boss === undefined ? {} : { boss: saved.boss }),
+    ...(saved?.view === undefined ? {} : { view: saved.view }),
+  };
 }
 
 export const defaultCupheadSlot = (
