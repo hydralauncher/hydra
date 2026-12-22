@@ -401,6 +401,10 @@ fn native_command(
     };
     command
         .envs(&resolved.env)
+        .envs(overlay::preload_environment(
+            overlay.and_then(overlay::Prepared::preload),
+            &resolved.env,
+        ))
         .current_dir(
             shortcut
                 .and_then(|s| s.working_directory.as_deref())
@@ -588,6 +592,10 @@ fn launch_with_wine(
         None => command.envs(overlay::disabled_environment()),
     };
     command.envs(&resolved.env);
+    command.envs(overlay::preload_environment(
+        overlay.and_then(overlay::Prepared::preload),
+        &resolved.env,
+    ));
     command.envs(helper_environment.iter().cloned());
     match spawn_detached(command) {
         Ok(_) => true,
@@ -863,6 +871,7 @@ fn launch_windows_binary_on_linux(
             use_mangohud,
             use_gamemode,
             status_key: Some(key.to_string()),
+            preload: overlay.and_then(overlay::Prepared::preload),
             extra_env: overlay
                 .map(overlay::Prepared::environment)
                 .unwrap_or_else(|| {

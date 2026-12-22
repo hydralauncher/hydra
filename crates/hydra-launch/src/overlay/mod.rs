@@ -120,6 +120,25 @@ pub fn disabled_environment() -> [(&'static str, &'static str); 1] {
     [(ENV_DISABLE, "1")]
 }
 
+const PRELOAD_VARIABLE: &str = "LD_PRELOAD";
+
+pub(crate) fn preload_environment(
+    library: Option<String>,
+    launch: &std::collections::BTreeMap<String, String>,
+) -> Option<(&'static str, String)> {
+    let library = library?;
+    let listed = launch
+        .get(PRELOAD_VARIABLE)
+        .cloned()
+        .or_else(|| std::env::var(PRELOAD_VARIABLE).ok())
+        .filter(|listed| !listed.is_empty());
+    let value = match listed {
+        Some(listed) => format!("{listed}:{library}"),
+        None => library,
+    };
+    Some((PRELOAD_VARIABLE, value))
+}
+
 pub struct Prepared {
     key: String,
     id: String,
@@ -172,6 +191,20 @@ impl Prepared {
             (ENV_SESSION.to_string(), self.id.clone()),
         ]
     }
+    #[cfg(target_os = "linux")]
+    pub fn preload(&self) -> Option<String> {
+        match hydra_overlay_host::gl_preload() {
+            Ok(library) => Some(library.to_string_lossy().into_owned()),
+            Err(error) => {
+                log::warn!("OpenGL overlay skipped for {}: {error}", self.key);
+                None
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    pub fn preload(&self) -> Option<String> {
+        None
+    }
     pub fn started(mut self, pid: Option<u32>) {
         supervisor::send(supervisor::Command::Track {
             lease: self.lease,
@@ -210,7 +243,7 @@ fn spawn_early(prepared: &Prepared, command: Command) -> Option<u32> {
     use hydra_overlay_host::{OffsetTable, SuspendedChild, Ticket};
 
     let handle = &prepared.handle;
-    let library = match injector::library() {
+    let library = match injector::X64.staged() {
         Ok(library) => library,
         Err(error) => {
             log::warn!("Overlay early injection skipped for {key}: {error}");

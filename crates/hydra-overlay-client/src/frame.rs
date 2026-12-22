@@ -2,12 +2,12 @@ use std::sync::{Arc, Mutex};
 
 use hydra_overlay_protocol::{Placement, SessionView};
 
-pub(crate) struct StagedFrame {
-    pub(crate) seq: u32,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) placement: Placement,
-    pub(crate) pixels: Vec<u8>,
+pub struct StagedFrame {
+    pub seq: u32,
+    pub width: u32,
+    pub height: u32,
+    pub placement: Placement,
+    pub pixels: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -21,7 +21,7 @@ static STAGED: Mutex<Cache> = Mutex::new(Cache {
     scratch: Vec::new(),
 });
 
-pub(crate) fn current(view: &SessionView) -> Option<Arc<StagedFrame>> {
+pub fn current(view: &SessionView) -> Option<Arc<StagedFrame>> {
     let seq = view.frame_seq();
     if seq == 0 {
         return None;

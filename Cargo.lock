@@ -4021,9 +4021,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "hydra-overlay-client"
+version = "0.1.0"
+dependencies = [
+ "hydra-overlay-protocol",
+ "libc",
+ "parking_lot",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hydra-overlay-gl"
+version = "0.1.0"
+dependencies = [
+ "hydra-overlay-client",
+ "hydra-overlay-protocol",
+ "libc",
+]
+
+[[package]]
 name = "hydra-overlay-hook"
 version = "0.1.0"
 dependencies = [
+ "hydra-overlay-client",
  "hydra-overlay-protocol",
  "hydra-overlay-targets",
  "minhook",
@@ -4062,10 +4082,9 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "ash-layer",
+ "hydra-overlay-client",
  "hydra-overlay-protocol",
- "libc",
  "parking_lot",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

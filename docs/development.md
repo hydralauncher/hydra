@@ -95,14 +95,21 @@ The panel plots recent frame times and overlay draws per second.
 If the game cannot draw the overlay, Hydra uses its regular notification path.
 The browser cannot access the game's local rendering surface.
 
-The in-game overlay is two libraries of its own: the DirectX hook DLL
-(`hydra-overlay-hook`, Windows) and the Vulkan layer (`hydra-overlay-vulkan`,
-Windows and Linux). Run `cargo build --workspace` once so
-`hydra_overlay_hook.dll`, `hydra_overlay_vulkan.dll` (`libhydra_overlay_vulkan.so`
-on Linux) sit beside `target/debug/hydra`; without them games launch without
-the overlay. Hydra copies the layer to a versioned folder of its data directory
+The in-game overlay is three libraries of its own: the hook DLL
+(`hydra-overlay-hook`, Windows: DirectX 9 to 12 and OpenGL), the Vulkan layer
+(`hydra-overlay-vulkan`, Windows and Linux) and the preloaded OpenGL library
+(`hydra-overlay-gl`, Linux: GLX and EGL, also under Wine). Run
+`cargo build --workspace` once so `hydra_overlay_hook.dll` and
+`hydra_overlay_vulkan.dll` (`libhydra_overlay_vulkan.so` and
+`libhydra_overlay_gl.so` on Linux) sit beside `target/debug/hydra`; without them
+games launch without the overlay. 32-bit games need the 32-bit builds of the
+same libraries: build them with `--target i686-pc-windows-msvc` (or
+`i686-unknown-linux-gnu`) and copy them beside `hydra` with `32` at the end of
+the name (`hydra_overlay_hook32.dll`, `libhydra_overlay_gl32.so`).
+The Linux OpenGL library goes through `LD_PRELOAD`, so games started through
+the Steam client don't get it. Hydra copies the layer to a versioned folder of its data directory
 (`%LOCALAPPDATA%\hydra-neo\overlay`, `~/.local/share/hydra-neo/overlay`) and
-registers it for the current user: `hydra_overlay.json` enables the layer when
+registers it for the current user: `hydra_overlay.json` (`hydra_overlay32.json` for 32-bit games) enables the layer when
 `HYDRA_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`
 matches a game Hydra is launching or tracking. `HYDRA_OVERLAY_DISABLE=1` turns
 the layer off. To remove it, delete the `hydra_overlay.json` value under

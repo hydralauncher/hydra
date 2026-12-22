@@ -101,6 +101,7 @@ impl Info {
         let mut dot = 0x6f6f6f;
         if let Some(slot) = primary {
             let api = match slot.api {
+                Api::Dx9 => "DX9",
                 Api::Dx10 => "DX10",
                 Api::Dx11 => "DX11",
                 Api::Dx12 => "DX12",
@@ -141,6 +142,7 @@ impl Info {
             );
             let installed: Vec<_> = [
                 (hooks::DXGI, "DXGI"),
+                (hooks::D3D9, "D3D9"),
                 (hooks::D3D12_QUEUE, "D3D12"),
                 (hooks::VTABLE_FALLBACK, "vtable"),
                 (hooks::GL, "OpenGL"),

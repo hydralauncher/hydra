@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::Win32::Graphics::Dxgi::IDXGISwapChain;
 
 use crate::format::view_format;
-use crate::frame::StagedFrame;
+use hydra_overlay_client::frame::StagedFrame;
 
 const VERTEX_SHADER: &[u8] = include_bytes!("../shaders/overlay_vs.dxbc");
 const PIXEL_SHADER: &[u8] = include_bytes!("../shaders/overlay_ps.dxbc");

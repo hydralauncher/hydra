@@ -152,10 +152,15 @@ impl LayerRegistration {
             return;
         }
         match hydra_overlay_host::sync_layer(&steam_ids) {
-            Ok(()) => {
+            Ok(skipped) => {
                 self.applied = Some(steam_ids);
                 self.failure = None;
-                log::info!("The Vulkan layer is registered");
+                match skipped {
+                    None => log::info!("The Vulkan layer is registered"),
+                    Some(error) => {
+                        log::warn!("The Vulkan layer is registered for 64-bit games only: {error}")
+                    }
+                }
             }
             Err(error) => {
                 let message = error.to_string();
