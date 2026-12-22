@@ -1,5 +1,6 @@
 pub const MAGIC: u32 = u32::from_le_bytes(*b"HOV4");
 pub const VERSION: u32 = 4;
+pub const RELEASE: &str = env!("CARGO_PKG_VERSION");
 pub(crate) const FRAME_GENERATION_MASK: u32 = 0x7fff_ffff;
 pub const PAGE_SIZE: usize = 4096;
 pub const FRAME_SLOTS: usize = 2;

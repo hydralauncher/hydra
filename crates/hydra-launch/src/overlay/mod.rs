@@ -25,7 +25,7 @@ mod supervisor;
 
 pub use clock::tick_ms;
 pub use hydra_overlay_host::protocol::{
-    Api, Placement, SlotSnapshot, evidence as queue_evidence, hooks, reason,
+    Api, Placement, RELEASE, SlotSnapshot, evidence as queue_evidence, hooks, reason,
 };
 pub use model::Phase as SessionPhase;
 pub use registry::{

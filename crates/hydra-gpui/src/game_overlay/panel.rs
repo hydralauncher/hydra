@@ -249,7 +249,7 @@ impl Info {
                                 div()
                                     .text_size(px(12.0))
                                     .text_color(rgb(0xa8a8a8))
-                                    .child(concat!("v", env!("CARGO_PKG_VERSION"))),
+                                    .child(format!("v{}", hydra_launch::overlay::RELEASE)),
                             ),
                     ),
             )

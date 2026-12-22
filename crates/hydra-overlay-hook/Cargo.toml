@@ -1,7 +1,7 @@
 [package]
 name = "hydra-overlay-hook"
 description = "The DLL Hydra injects into a game it launches: hooks the game's Direct3D 9 and DXGI presents and OpenGL swap and draws Hydra's overlay frame on DirectX 9 to 12 and OpenGL"
-version.workspace = true
+version = "0.1.2"
 edition.workspace = true
 license-file.workspace = true
 publish.workspace = true
