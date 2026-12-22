@@ -143,6 +143,8 @@ pub fn open(authorization_url: &str, cx: &mut App) {
         cx,
         |result, cx| match result {
             Ok(host) => {
+                #[cfg(target_os = "linux")]
+                super::steam_browser::accept_cross_site_cookies(&host.webview);
                 let mut host = Some(host);
                 OPEN.with(|o| {
                     if let Some(open) = o.borrow_mut().as_mut() {

@@ -47,6 +47,9 @@ pub trait Env {
     fn mkdir(&self, _: &Path) -> Result<()>;
     fn rmdir(&self, _: &Path) -> Result<()>;
     fn rename(&self, _: &Path, _: &Path) -> Result<()>;
+    fn sync(&self, _: &Path) -> Result<()> {
+        Ok(())
+    }
 
     fn lock(&self, _: &Path) -> Result<FileLock>;
     fn unlock(&self, l: FileLock) -> Result<()>;

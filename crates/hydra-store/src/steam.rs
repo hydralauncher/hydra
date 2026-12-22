@@ -301,6 +301,9 @@ fn https(url: &str) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct Assets {
     pub hero: Option<String>,
+    /// Where the hero's visible strip sits when the art is taller than the
+    /// hero: 0 is the top, 1 the bottom, none the middle.
+    pub hero_position_y: Option<f32>,
     pub logo: Option<String>,
     pub cover: Option<String>,
     pub library: Option<String>,
@@ -330,6 +333,7 @@ pub fn hydra_assets(client: &Client, api_url: &str, shop: &str, object_id: &str)
     };
     Some(Assets {
         hero: field("libraryHeroImageUrl"),
+        hero_position_y: None,
         logo: field("logoImageUrl"),
         cover: field("coverImageUrl"),
         library: field("libraryImageUrl"),
@@ -344,6 +348,7 @@ pub fn steam_cdn_assets(app_id: u64) -> Assets {
         format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}");
     Assets {
         hero: Some(format!("{base}/library_hero.jpg")),
+        hero_position_y: None,
         logo: Some(format!("{base}/logo.png")),
         cover: Some(format!("{base}/library_600x900.jpg")),
         library: Some(format!("{base}/header.jpg")),

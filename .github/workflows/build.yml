@@ -75,7 +75,7 @@ jobs:
   # Every other run (a release, a run by hand) builds everything.
   changes:
     name: Changes
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -83,7 +83,6 @@ jobs:
     outputs:
       code: ${{ steps.files.outputs.code }}
       web: ${{ steps.files.outputs.web }}
-      save_stats: ${{ steps.files.outputs.save_stats }}
     steps:
       - name: List the changed files
         id: files
@@ -120,17 +119,11 @@ jobs:
           else
             web=true
           fi
-          if [ -n "$files" ] && ! grep -qE '^(crates/hydra-save-stats/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/build\.yml$)' <<< "$files"; then
-            save_stats=false
-          else
-            save_stats=true
-          fi
           {
             echo "code=$code"
             echo "web=$web"
-            echo "save_stats=$save_stats"
           } >> "$GITHUB_OUTPUT"
-          echo "Something to build: $code; the web app: $web; save-stats schemas: $save_stats"
+          echo "Something to build: $code; the web app: $web"
 
   # rustfmt and clippy; Hydra has no tests. A release skips it: its commit was
   # linted on main.
@@ -138,7 +131,7 @@ jobs:
     name: Lint
     needs: changes
     if: needs.changes.outputs.code == 'true' && github.workflow != 'Release (Hydra)'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 90
     permissions:
@@ -178,18 +171,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets
 
-      # On pull requests, only run the schemas pass when hydra-save-stats or
-      # dependencies changed; always run on main/manual runs to catch new
-      # warnings from floating stable Clippy releases.
-      - name: Clippy (save-stats schemas)
-        if: github.event_name != 'pull_request' || needs.changes.outputs.save_stats == 'true'
-        run: cargo clippy --locked -p hydra-save-stats --features schemas --all-targets
-
   windows:
     name: Windows zip
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 180
     permissions:
       contents: read
@@ -328,6 +314,7 @@ jobs:
           MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
           MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
           HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+          HYDRA_SAVE_STATS_PUBLIC_KEY: ${{ vars.HYDRA_SAVE_STATS_PUBLIC_KEY }}
           HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
           HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
           SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
@@ -361,7 +348,7 @@ jobs:
     name: Linux AppImage and deb
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     container: ubuntu:24.04
     timeout-minutes: 150
     permissions:
@@ -579,6 +566,7 @@ jobs:
           MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
           MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
           HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+          HYDRA_SAVE_STATS_PUBLIC_KEY: ${{ vars.HYDRA_SAVE_STATS_PUBLIC_KEY }}
           HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
           HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
           SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
@@ -625,7 +613,7 @@ jobs:
       github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -663,7 +651,7 @@ jobs:
     name: Keep only the newest packages
     needs: [changes, windows, linux]
     if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && github.workflow != 'Release (Hydra)' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: write
@@ -699,7 +687,7 @@ jobs:
     name: Web app
     needs: changes
     if: needs.changes.outputs.web == 'true' && github.workflow != 'Release (Hydra)'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -738,7 +726,7 @@ jobs:
     name: CI done
     needs: [changes, lint, windows, linux, web]
     if: ${{ !cancelled() }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:

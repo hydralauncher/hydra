@@ -77,7 +77,7 @@ impl TableCache {
         let path = Path::new(&name);
         let file_size = self.opts.env.size_of(path)?;
         if file_size == 0 {
-            return err(StatusCode::InvalidData, "file is empty");
+            return err(StatusCode::Corruption, "file is empty");
         }
         let file = Rc::new(self.opts.env.open_random_access_file(path)?);
         // No SSTable file name compatibility.

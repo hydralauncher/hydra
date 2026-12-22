@@ -5,7 +5,7 @@
     display: flex;
     gap: calc(globals.$spacing-unit * 3);
     width: 100%;
-    max-width: globals.$detail-page-max-width;
+    max-width: globals.$profile-page-max-width;
     margin-inline: auto;
     padding: globals.$page-gutter;
 
@@ -131,6 +131,56 @@
     &::-webkit-scrollbar {
       display: none;
     }
+  }
+
+  &__tab-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: globals.$spacing-unit calc(globals.$spacing-unit * 2);
+    width: 100%;
+    max-width: globals.$profile-page-max-width;
+    margin-inline: auto;
+    padding: 0 globals.$page-gutter;
+
+    .profile-content__tabs {
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-bottom: 0;
+    }
+
+    @include globals.phone {
+      padding: 0 calc(globals.$spacing-unit * 2);
+    }
+
+    &--actions-only {
+      justify-content: flex-end;
+    }
+  }
+
+  &__tabs--with-icons {
+    gap: 0;
+    box-shadow: none;
+  }
+
+  &__tabs--with-icons &__tab {
+    height: 36px;
+    gap: globals.$spacing-unit;
+    padding: 0 14px;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__tabs--with-icons &__tab-wrapper:first-child {
+    margin-left: -14px;
+  }
+
+  &__tab-actions {
+    margin-left: auto;
   }
 
   &__tab-wrapper {

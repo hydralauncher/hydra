@@ -612,6 +612,7 @@ pub fn build_remote_shop_assets(
     assets.insert("coverImageUrl".into(), remote_cover_image_url(remote));
     for key in [
         "libraryHeroImageUrl",
+        "libraryHeroImagePositionY",
         "libraryImageUrl",
         "logoImageUrl",
         "iconUrl",
@@ -654,6 +655,7 @@ fn catalogue_assets(catalogue: &Obj, assets: &Obj) -> Obj {
         "title",
         "iconUrl",
         "libraryHeroImageUrl",
+        "libraryHeroImagePositionY",
         "libraryImageUrl",
         "coverImageUrl",
         "logoImageUrl",

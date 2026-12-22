@@ -661,6 +661,8 @@
     "loading": "Laddar…"
   },
   "downloads": {
+    "eta_very_long": "om väldigt lång tid",
+    "waiting_for_seeds": "Väntar på seeds…",
     "resume": "Fortsätt",
     "pause": "Pausa",
     "eta": "Slutförs {{eta}}",

@@ -654,6 +654,8 @@
     "loading": "불러오는중..."
   },
   "downloads": {
+    "eta_very_long": "아주 오랜 시간 후",
+    "waiting_for_seeds": "시드를 기다리는 중…",
     "resume": "재개",
     "pause": "일시 정지",
     "eta": "완료까지 {{eta}}",

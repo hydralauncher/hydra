@@ -111,7 +111,21 @@ impl Env for PosixDiskEnv {
         fs::remove_dir_all(p).map_err(|e| map_err_with_name("rmdir", p, e))
     }
     fn rename(&self, old: &Path, new: &Path) -> Result<()> {
-        fs::rename(old, new).map_err(|e| map_err_with_name("rename", old, e))
+        fs::rename(old, new).map_err(|e| map_err_with_name("rename", old, e))?;
+        #[cfg(unix)]
+        if let Some(dir) = new.parent() {
+            File::open(dir)
+                .and_then(|d| d.sync_all())
+                .map_err(|e| map_err_with_name("sync", dir, e))?;
+        }
+        Ok(())
+    }
+    fn sync(&self, p: &Path) -> Result<()> {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(p)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| map_err_with_name("sync", p, e))
     }
 
     fn lock(&self, p: &Path) -> Result<FileLock> {

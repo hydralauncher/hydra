@@ -5,7 +5,7 @@ if(MSVC)
   # Match the windows-static vcpkg triplet and avoid an extra redist runtime.
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
-find_package(LibtorrentRasterbar 2.1.1 EXACT CONFIG REQUIRED)
+find_package(LibtorrentRasterbar 2.1.3 EXACT CONFIG REQUIRED)
 add_library(hydra_torrent_bridge SHARED bridge.cpp)
 target_compile_definitions(hydra_torrent_bridge PRIVATE HYDRA_TORRENT_BRIDGE_BUILD)
 target_compile_features(hydra_torrent_bridge PRIVATE cxx_std_17)

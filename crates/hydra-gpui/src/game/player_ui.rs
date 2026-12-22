@@ -235,6 +235,19 @@ pub fn drag_up(parts: Parts) -> bool {
     changed
 }
 
+/// "Couldn't play this video" (also under Big Picture's carousel play button).
+pub fn failed_label(text_size: f32) -> gpui::Div {
+    div()
+        .px(px(text_size))
+        .py(px(text_size / 2.))
+        .rounded(px(text_size / 2.))
+        .bg(black(0.7))
+        .text_center()
+        .text_size(px(text_size))
+        .text_color(white(1.0))
+        .child(crate::app::tr("game_details.video_failed"))
+}
+
 pub fn format_time(t: f64) -> String {
     let total = t.max(0.0).floor() as u64;
     format!("{}:{:02}", total / 60, total % 60)
@@ -636,7 +649,7 @@ pub fn render_parts<H: Host>(
     let (playing, ended, started) = (p.playing && !p.ended, p.ended, p.started);
     let (time, duration, buffered) = (p.time, p.duration.max(0.001), p.buffered_to);
     let level = p.level();
-    let waiting = p.waiting;
+    let (waiting, failed) = (p.waiting, p.failed);
     let quality_options = quality_options(p);
     let quality_open = page.chrome.quality_open;
     let frame_size = p.frame_size;
@@ -692,7 +705,8 @@ pub fn render_parts<H: Host>(
     } else {
         hover_ratio
     };
-    let show_big_play = !chrome.scrubbing && (!started || (variant != Variant::Inline && ended));
+    let show_big_play =
+        !chrome.scrubbing && (!started || failed || (variant != Variant::Inline && ended));
     let show_spinner = started && !show_big_play && waiting;
 
     let mut layers: Vec<AnyElement> = Vec::new();
@@ -715,7 +729,8 @@ pub fn render_parts<H: Host>(
         chrome.spinner_since = None;
     }
 
-    // ---- the big play button (before the first play, and after the end in the viewer)
+    // ---- the big play button (before the first play, after the stream broke, and after the
+    // end in the viewer)
     if show_big_play {
         let hover_t = chrome.big_play_hover.value(now);
         let size = m.big_play * (1.0 + 0.08 * hover_t);
@@ -763,6 +778,21 @@ pub fn render_parts<H: Host>(
                                 .text_color(hex(0xffffff)),
                         ),
                 )
+                .into_any_element(),
+        );
+    }
+
+    if show_big_play && failed {
+        layers.push(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(gpui::relative(0.5))
+                .mb(px(m.big_play / 2. + 12.))
+                .flex()
+                .justify_center()
+                .child(failed_label(theme::HINT_SIZE).max_w(gpui::relative(0.9)))
                 .into_any_element(),
         );
     }

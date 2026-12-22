@@ -831,6 +831,8 @@
     "loading": "Memuat…"
   },
   "downloads": {
+    "eta_very_long": "dalam waktu yang sangat lama",
+    "waiting_for_seeds": "Menunggu seed…",
     "reconnecting": "Menghubungkan kembali…",
     "recovering": "Mengunduh ulang bagian tersimpan… {{percentage}}",
     "resume": "Lanjutkan",

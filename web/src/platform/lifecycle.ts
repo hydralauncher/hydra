@@ -53,6 +53,14 @@ export const startPlatform = async ({ background = false } = {}) => {
     ipc.send("on-signout");
   });
 
+  if (!background) {
+    void downloadSources
+      .sync()
+      .catch((error) =>
+        logger.error("Failed to refresh download sources", error)
+      );
+  }
+
   const user = await restoreSession();
   // Secondary tabs (the theme editor) skip the socket and the library sync.
   if (user && !background) startSignedInServices();
