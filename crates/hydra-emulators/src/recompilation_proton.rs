@@ -92,6 +92,11 @@ fn compatibility(db: &Db, slug: &str) -> hydra_launch::Compatibility {
     )
 }
 
+fn proton_log(db: &Db) -> bool {
+    let prefs: Option<Value> = db.get(keys::USER_PREFERENCES);
+    hydra_launch::proton_log_enabled(None, prefs.as_ref().and_then(Value::as_object))
+}
+
 pub fn wine_prefix(db: &Db, slug: &str) -> Option<PathBuf> {
     compatibility(db, slug).wine_prefix
 }
@@ -114,6 +119,7 @@ pub fn prepare_prefix(
                 context.proton_path.as_deref(),
                 Some(&prefix_game_id(slug)),
                 None,
+                proton_log(&ctx.db),
             )
         },
         |prefix| {
@@ -204,6 +210,7 @@ pub fn launch(
         proton_path: context.proton_path,
         game_id: Some(prefix_game_id(slug)),
         launch_options: (!launch_options.is_empty()).then_some(launch_options),
+        proton_log: proton_log(db),
         extra_env: env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         ..Default::default()
     };
