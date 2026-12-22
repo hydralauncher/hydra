@@ -1,0 +1,142 @@
+@use "../../../../scss/globals.scss";
+
+.setting-segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: none;
+    color: #b6b8c0;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      border-color 0.15s,
+      color 0.15s,
+      background 0.15s;
+
+    &:hover {
+      border-color: rgba(240, 241, 247, 0.4);
+      color: globals.$muted-color;
+    }
+
+    &:has(.setting-glyph) {
+      height: auto;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 4px 8px;
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      text-align: center;
+    }
+  }
+
+  &--on,
+  &--on:hover {
+    border-color: globals.$muted-color !important;
+    color: globals.$muted-color !important;
+    background: rgba(240, 241, 247, 0.06) !important;
+  }
+
+  &--disabled {
+    opacity: 0.4;
+    cursor: not-allowed !important;
+  }
+}
+
+.setting-segmented__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid globals.$cloud-border;
+  background: linear-gradient(
+    133deg,
+    globals.$cloud-from 0%,
+    globals.$cloud-to 100%
+  );
+  box-shadow: inset 0 0 10px globals.$cloud-glow;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.setting-segmented__tag--plain {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  color: #b6b8c0;
+}
+
+.setting-glyph {
+  position: relative;
+  display: block;
+  width: 32px;
+  height: 22px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+  }
+}
+
+.setting-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: globals.$muted-color;
+  font-size: globals.$hint-font-size;
+  text-align: left;
+  cursor: pointer;
+
+  &__box {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: #1a1a1a;
+
+    svg {
+      fill: globals.$dark-background-color;
+      opacity: 0;
+    }
+
+    &--on {
+      background: globals.$muted-color;
+      border-color: globals.$muted-color;
+
+      svg {
+        opacity: 1;
+      }
+    }
+  }
+}

@@ -46,19 +46,11 @@ pub const CLOUD_SAVE_PENDING_DELETIONS: &str = "cloud-save-pending-deletions";
 /// Per "userId:shop:objectId": the save files and document of the last save
 /// stats run (`hydra-gpui` services::save_stats).
 pub const SAVE_STATS_SENT: &str = "save-stats-sent";
-/// Per user id: the account ids (SteamID64) that decrypted save files in
-/// earlier save stats runs, most recent first (`hydra-gpui`
-/// services::save_stats). Parser hints only; never sent anywhere.
-pub const SAVE_STATS_ACCOUNTS: &str = "save-stats-accounts";
-/// Per user id: key fingerprints of encrypted save files that no account id
-/// opened in a search of the whole account space (an Epic copy), most recent
-/// first (`hydra-gpui` services::save_stats). Parser hints that skip that
-/// search next time; never sent anywhere.
-pub const SAVE_STATS_KEYLESS: &str = "save-stats-keyless";
 pub const STEAM_SYNC_RUN: &str = "steamSyncRun";
 pub const CHAT_NOTIFICATION_CURSOR: &str = "chatNotificationCursor";
 pub const LEADERBOARD_NOTIFICATIONS_SHOWN: &str = "leaderboardNotificationsShown";
 pub const RECOMPILATION_INSTALLS: &str = "recompilationInstalls";
+pub const RECOMPILATION_LAST_PARENT: &str = "recompilationLastParent";
 pub const THEMES: &str = "themes";
 
 /// The Electron app's `localStorage` (sidebar width, filters, …), imported

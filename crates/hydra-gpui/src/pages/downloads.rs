@@ -15,6 +15,7 @@ use gpui::{
 };
 use hydra_core::repacks::Downloader;
 use hydra_db::keys;
+use hydra_downloads::eta::Eta;
 use hydra_downloads::layout::{self, Download};
 use hydra_downloads::manager::Progress;
 use serde_json::Value;
@@ -771,8 +772,13 @@ impl DownloadsPage {
             chart_color(self.colors.get(&entry.id).copied().flatten())
         };
 
+        let job_mode = state
+            .ps4_pkg_job
+            .as_ref()
+            .filter(|job| is_job && job.game_id() == entry.id)
+            .map(|job| job.mode);
         let status = match live {
-            _ if extracting => tr("downloads.extracting").to_string(),
+            _ if extracting || job_mode.is_some() => extracting_label(&entry.id, job_mode),
             Some(p) if p.is_checking_files => tr("downloads.checking_files").to_string(),
             Some(p) if p.is_recovering => {
                 let percent = format!("{}%", (p.recovery_progress * 100.0).round() as i64);
@@ -805,22 +811,25 @@ impl DownloadsPage {
             String::new()
         } else {
             let p = live.expect("downloading");
-            if p.time_remaining > 0.0 && p.time_remaining.is_finite() {
-                let now_ms = app::now_ms();
-                hydra_i18n::date::format_distance(
-                    &app::shop_language(),
-                    now_ms + p.time_remaining as i64,
-                    now_ms,
-                    true,
-                )
-            } else if p.is_downloading_metadata
-                && download.get("downloader").and_then(Value::as_i64)
-                    == Some(Downloader::Torrent as i64)
-            {
-                metadata = true;
-                tr("downloads.downloading_metadata").to_string()
-            } else {
-                tr("game_details.calculating_eta").to_string()
+            let torrent = download.get("downloader").and_then(Value::as_i64)
+                == Some(Downloader::Torrent as i64);
+            match Eta::from_ms(p.time_remaining) {
+                Eta::In(ms) => {
+                    let now_ms = app::now_ms();
+                    hydra_i18n::date::format_distance(
+                        &app::shop_language(),
+                        now_ms + ms,
+                        now_ms,
+                        true,
+                    )
+                }
+                Eta::VeryLong => tr("downloads.eta_very_long").to_string(),
+                Eta::Stalled if torrent => tr("downloads.waiting_for_seeds").to_string(),
+                _ if torrent && p.is_downloading_metadata => {
+                    metadata = true;
+                    tr("downloads.downloading_metadata").to_string()
+                }
+                _ => tr("game_details.calculating_eta").to_string(),
             }
         };
         let percentage = format_progress(progress, 2);
@@ -1317,6 +1326,7 @@ impl DownloadsPage {
         };
         let job_state = Downloads {
             extraction: Some((id.clone(), job.progress.clamp(0.0, 1.0))),
+            ps4_pkg_job: Some(job.clone()),
             revision: state.revision,
             ..Downloads::default()
         };
@@ -1418,7 +1428,7 @@ impl DownloadsPage {
         let size = match extraction {
             Some((_, p)) => format!(
                 "{} ({}%)",
-                tr("downloads.extracting"),
+                extracting_label(&entry.id, None),
                 (p * 100.0).round() as i64
             ),
             None => final_size(download, None),
@@ -2328,4 +2338,24 @@ impl Render for DownloadsPage {
         .child(body)
         .into_any_element()
     }
+}
+
+fn extracting_label(
+    game_id: &str,
+    job_mode: Option<hydra_emulators::ps4_pkg::job::Mode>,
+) -> String {
+    use hydra_emulators::ps4_pkg::job::Mode;
+    let stage = match job_mode {
+        Some(Mode::Extract) => Some("install"),
+        Some(Mode::Update) => Some("update"),
+        Some(Mode::Dlc) => Some("dlc"),
+        None => hydra_emulators::ps4_pkg::download::stage(game_id),
+    };
+    tr(match stage {
+        Some("install") => "downloads.installing",
+        Some("update") => "downloads.applying_update",
+        Some("dlc") => "downloads.applying_dlc",
+        _ => "downloads.extracting",
+    })
+    .to_string()
 }

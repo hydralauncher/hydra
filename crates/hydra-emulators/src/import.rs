@@ -739,7 +739,12 @@ pub fn run_launchbox_import(
         unmatched_files: result
             .unmatched_files
             .into_iter()
-            .filter(|f| f.reason != "unsupported_package")
+            .filter(|f| {
+                !matches!(
+                    f.reason,
+                    "unsupported_package" | "update_package" | "dlc_package"
+                )
+            })
             .collect(),
         ..result
     };
@@ -773,7 +778,7 @@ pub fn run_launchbox_import(
         }
     }
     let mut collected: Vec<Scanned> = Vec::new();
-    let mut unsupported_packages: Vec<String> = Vec::new();
+    let mut unsupported_packages: Vec<crate::scan::SkippedPackage> = Vec::new();
     let mut scan_base = 0;
     let mut kept_total = 0;
     for (index, folder) in folders.iter().enumerate() {
@@ -1047,11 +1052,11 @@ pub fn run_launchbox_import(
     let unsupported_count = unsupported_packages.len();
     unmatched_files.extend(unsupported_packages.iter().map(|pkg| {
         UnmatchedFile {
-            name: Path::new(pkg)
+            name: Path::new(&pkg.path)
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| pkg.clone()),
-            reason: "unsupported_package",
+                .unwrap_or_else(|| pkg.path.clone()),
+            reason: pkg.reason,
         }
     }));
     let result = ImportResult {

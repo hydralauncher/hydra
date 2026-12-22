@@ -1,6 +1,7 @@
 use super::ffi::Result;
 use serde_json::Value;
 use std::collections::HashSet;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
 
 const DEFAULT_METADATA_TIMEOUT_MS: i64 = 30_000;
 const MIN_METADATA_TIMEOUT_MS: i64 = 5_000;
@@ -8,6 +9,52 @@ const MAX_METADATA_TIMEOUT_MS: i64 = 120_000;
 const MAX_MAGNET_LENGTH: usize = 8192;
 const HEX_INFO_HASH_LENGTH: usize = 40;
 const BASE32_INFO_HASH_LENGTH: usize = 32;
+
+const PORTS_TO_TRY: u16 = 10;
+
+/// A port this computer lets the session listen on: `preferred`, one of the
+/// ports after it, or any free one. Windows reserves whole port ranges (for
+/// Hyper-V, WSL and Docker), and libtorrent doesn't try another port when one
+/// of those is refused: the session would then never reach a peer.
+pub fn usable_port(preferred: u16) -> u16 {
+    let usable = |port: u16| {
+        let tcp = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).ok()?;
+        let port = tcp.local_addr().ok()?.port();
+        UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).ok()?;
+        Some(port)
+    };
+    (preferred..=preferred.saturating_add(PORTS_TO_TRY))
+        .chain(std::iter::repeat_n(0, usize::from(PORTS_TO_TRY)))
+        .find_map(usable)
+        .unwrap_or(preferred)
+}
+
+/// This computer's addresses on the network that reaches the internet. Given
+/// every address, libtorrent sends each uTP connection from a random one of
+/// them: those of virtual adapters (WSL, Hyper-V, Docker) reach nobody, and
+/// next to a VPN's the plain one goes around it. Connecting a UDP socket sends
+/// nothing, it only asks the system for the route.
+pub fn internet_addresses() -> Vec<IpAddr> {
+    let routes: [(IpAddr, IpAddr); 2] = [
+        (
+            Ipv4Addr::UNSPECIFIED.into(),
+            Ipv4Addr::new(1, 1, 1, 1).into(),
+        ),
+        (
+            Ipv6Addr::UNSPECIFIED.into(),
+            Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111).into(),
+        ),
+    ];
+    routes
+        .into_iter()
+        .filter_map(|(any, internet)| {
+            let socket = UdpSocket::bind((any, 0)).ok()?;
+            socket.connect((internet, 53)).ok()?;
+            Some(socket.local_addr().ok()?.ip())
+        })
+        .filter(|address| !address.is_unspecified() && !address.is_loopback())
+        .collect()
+}
 
 pub fn additional_trackers(
     existing: &[(String, i32)],
@@ -107,10 +154,21 @@ pub fn magnet(value: &Value) -> Result<(String, String)> {
     }
     Err("invalid_magnet".into())
 }
-pub fn binding(value: &Value, port: u16) -> (String, String) {
+/// libtorrent's listen and outgoing interfaces for the user's choice, or for
+/// `own` addresses (every address without any) when there is none.
+pub fn binding(value: &Value, port: u16, own: &[IpAddr]) -> (String, String) {
     let interface = value.as_str().unwrap_or_default().trim();
     if interface.is_empty() {
-        return (format!("0.0.0.0:{port}"), String::new());
+        let listen = if own.is_empty() {
+            format!("0.0.0.0:{port},[::]:{port}")
+        } else {
+            let own: Vec<_> = own
+                .iter()
+                .map(|address| SocketAddr::new(*address, port).to_string())
+                .collect();
+            own.join(",")
+        };
+        return (listen, String::new());
     }
     let tokens: Vec<_> = interface
         .split(',')
@@ -129,4 +187,44 @@ pub fn binding(value: &Value, port: u16) -> (String, String) {
         .collect::<Vec<_>>()
         .join(",");
     (listen, tokens.join(","))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn listens_on_both_address_families() {
+        let (listen, outgoing) = binding(&Value::Null, 5881, &[]);
+        assert_eq!(listen, "0.0.0.0:5881,[::]:5881");
+        assert_eq!(outgoing, "");
+        let own = [
+            "192.168.1.2".parse().unwrap(),
+            "2001:db8::2".parse().unwrap(),
+        ];
+        let (listen, outgoing) = binding(&json!(""), 5881, &own);
+        assert_eq!(listen, "192.168.1.2:5881,[2001:db8::2]:5881");
+        assert_eq!(outgoing, "");
+        let (listen, outgoing) = binding(&json!("10.0.0.2, fd00::2"), 5881, &own);
+        assert_eq!(listen, "10.0.0.2:5881,[fd00::2]:5881");
+        assert_eq!(outgoing, "10.0.0.2,fd00::2");
+    }
+
+    #[test]
+    fn a_taken_port_is_replaced() {
+        let taken = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let usable = usable_port(port);
+        assert_ne!(usable, port);
+        assert_ne!(usable, 0);
+    }
+
+    #[test]
+    fn built_in_trackers_are_valid_and_unique() {
+        let list: Value = serde_json::from_str(include_str!("trackers.json")).unwrap();
+        let parsed = trackers(&list).unwrap();
+        let unique: HashSet<_> = parsed.iter().collect();
+        assert_eq!(unique.len(), parsed.len());
+    }
 }

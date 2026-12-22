@@ -1,0 +1,357 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+$arrive-duration: 0.2s;
+
+.widget-frame {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: #141414;
+  overflow: hidden;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+
+  &--flush {
+    padding: 0;
+  }
+
+  &--editing {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    box-shadow:
+      0 0 0 1px transparent,
+      0 0 0 1px transparent,
+      0 0 0 -8px transparent;
+    transition:
+      translate 0.3s $slab-ease,
+      box-shadow 0.3s $slab-ease,
+      border-color 0.15s ease;
+
+    &:hover {
+      --ol: rgba(240, 241, 247, 0.45);
+    }
+
+    &:focus-visible {
+      outline: none;
+      --ol: #{globals.$muted-color};
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  &--selected,
+  &--selected:hover {
+    --ol: #{globals.$muted-color};
+    z-index: 4;
+  }
+
+  &--bad,
+  &--bad:hover {
+    --ol: #{$overlap-red};
+    z-index: 5;
+  }
+
+  &--editing:hover,
+  &--editing:focus-visible,
+  &--selected,
+  &--bad {
+    border-color: var(--ol);
+    box-shadow: 0 0 0 1px var(--ol);
+  }
+
+  &--editing:hover:not(.widget-frame--lift):not(.widget-frame--sizing),
+  &--editing:focus-visible:not(.widget-frame--lift):not(.widget-frame--sizing),
+  &--selected:not(.widget-frame--lift):not(.widget-frame--sizing) {
+    translate: 0 -3px;
+    box-shadow:
+      0 0 0 1px var(--ol),
+      0 3px 0 1px var(--ol),
+      0 12px 18px -8px rgba(0, 0, 0, 0.6);
+  }
+
+  &--bad:not(.widget-frame--lift) {
+    box-shadow:
+      0 0 0 1px var(--ol),
+      0 0 0 1px transparent,
+      0 0 0 -8px transparent;
+  }
+
+  &--bad::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(229, 72, 77, 0.16);
+    pointer-events: none;
+    z-index: 2;
+    border-radius: 8px;
+  }
+
+  &.widget-frame--lift {
+    --ol: #{globals.$muted-color};
+    z-index: 7;
+    cursor: grabbing;
+    transform: translate(var(--dx, 0px), var(--dy, 0px));
+    translate: 0 -10px;
+    border-color: var(--ol);
+    box-shadow:
+      0 0 0 1px var(--ol),
+      0 10px 0 1px var(--ol),
+      0 30px 36px -10px rgba(0, 0, 0, 0.75);
+  }
+
+  &.widget-frame--sizing {
+    --ol: #{globals.$muted-color};
+    z-index: 7;
+    width: var(--rw);
+    height: var(--rh);
+    justify-self: start;
+    align-self: start;
+    border-color: var(--ol);
+    box-shadow:
+      0 0 0 1px var(--ol),
+      0 24px 56px rgba(0, 0, 0, 0.6);
+  }
+
+  &__placeholder {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+  }
+
+  &--new {
+    animation: widget-pop 0.25s ease;
+  }
+
+  &--arriving > :first-child:not(.widget-frame__bar) {
+    animation: widget-arrive $arrive-duration ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  &__bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    height: 88px;
+    padding: 8px 6px 0;
+    border-radius: 8px 8px 0 0;
+    cursor: default;
+    pointer-events: none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: linear-gradient(
+        180deg,
+        #080808 0%,
+        rgba(8, 8, 8, 0.96) 42%,
+        rgba(8, 8, 8, 0.6) 70%,
+        rgba(8, 8, 8, 0) 100%
+      );
+      transform-origin: top;
+      transform: scaleY(0.55);
+      opacity: 0;
+      transition:
+        transform 0.34s $wt-ease,
+        opacity 0.26s ease;
+    }
+
+    > * {
+      pointer-events: auto;
+      transform: translateY(-6px);
+      opacity: 0;
+      transition:
+        transform 0.32s $wt-ease,
+        opacity 0.24s ease;
+    }
+
+    > :nth-child(2) {
+      transition-delay: 0.03s;
+    }
+
+    > :nth-child(3) {
+      transition-delay: 0.06s;
+    }
+
+    > :nth-child(4) {
+      transition-delay: 0.09s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &::before,
+      > * {
+        transform: none !important;
+      }
+    }
+  }
+
+  &--editing:hover &__bar,
+  &--editing:focus-within &__bar,
+  &--selected &__bar,
+  &--bad &__bar,
+  &--lift &__bar,
+  &--sizing &__bar {
+    &::before,
+    > * {
+      transform: none;
+      opacity: 1;
+    }
+  }
+
+  &__grip {
+    width: 26px;
+    height: 28px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #a6a8b2;
+    cursor: grab;
+    border-radius: 6px;
+
+    svg {
+      fill: currentColor;
+    }
+
+    &:hover {
+      color: globals.$muted-color;
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    padding-left: 2px;
+    font:
+      600 12px/28px "Noto Sans",
+      sans-serif;
+    color: globals.$muted-color;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+
+  &__action {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: #d0d1d7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: globals.$muted-color;
+    }
+
+    &--remove:hover {
+      background: rgba(229, 72, 77, 0.2);
+      color: #ff8589;
+    }
+  }
+
+  &__bad {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 3;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: $overlap-red;
+    color: #fff;
+    font:
+      600 12px "Noto Sans",
+      sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  &__size {
+    position: absolute;
+    right: 34px;
+    bottom: 8px;
+    z-index: 3;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: globals.$muted-color;
+    color: #0d0d0d;
+    font:
+      700 12px "Noto Sans",
+      sans-serif;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  &__resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+    width: 28px;
+    height: 28px;
+    cursor: nwse-resize;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 6px;
+    opacity: 0;
+    transition: opacity 0.15s;
+    touch-action: none;
+
+    &::before {
+      content: "";
+      width: 11px;
+      height: 11px;
+      border-right: 2px solid globals.$muted-color;
+      border-bottom: 2px solid globals.$muted-color;
+      border-radius: 0 0 3px 0;
+      filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+    }
+  }
+
+  &--editing:hover &__resize,
+  &--selected &__resize,
+  &--bad &__resize,
+  &--lift &__resize,
+  &--sizing &__resize {
+    opacity: 1;
+  }
+}
+
+@keyframes widget-arrive {
+  from {
+    opacity: 0;
+  }
+}

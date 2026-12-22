@@ -65,6 +65,7 @@ pub struct InstallOptions<'a> {
     pub cancel: &'a Cancel,
     /// Only for PKGs Hydra downloaded; a PKG the user picked is kept.
     pub delete_pkg: bool,
+    pub addon_directory: Option<&'a Path>,
 }
 
 #[derive(Clone, Debug)]
@@ -437,6 +438,81 @@ fn install_update(
     result
 }
 
+fn is_entitlement_label(label: &str) -> bool {
+    (1..=16).contains(&label.len())
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+pub fn addon_target(addon_directory: &Path, info: &Info) -> Result<PathBuf, Error> {
+    let label = info.content_id.split('-').nth(2).unwrap_or_default();
+    if !is_entitlement_label(label) {
+        return Err(Error::unsupported(format!(
+            "Unexpected DLC content id {}",
+            info.content_id
+        )));
+    }
+    Ok(addon_directory.join(&info.title_id).join(label))
+}
+
+fn is_addon_present(target: &Path, info: &Info) -> bool {
+    if info.pfs_image_size == 0 {
+        target.is_dir()
+    } else {
+        std::fs::read_dir(target).is_ok_and(|mut entries| entries.next().is_some())
+    }
+}
+
+pub fn is_addon_installed(addon_directory: &Path, info: &Info) -> bool {
+    addon_target(addon_directory, info).is_ok_and(|target| is_addon_present(&target, info))
+}
+
+fn addon_staging(target: &Path) -> PathBuf {
+    let title = target.parent().unwrap_or(target);
+    let label = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    staging_beside(title, &format!("{label}.hydra-install"))
+}
+
+pub fn extracted_game_folder(pkg: &Path) -> Option<PathBuf> {
+    let info = read_info(pkg).ok()?;
+    if info.kind != Kind::Game || info.is_delta_patch {
+        return None;
+    }
+    let folder = pkg.parent()?.join(&info.title_id);
+    has_title(&folder, &info.title_id).then_some(folder)
+}
+
+fn install_addon(
+    pkg_path: &Path,
+    info: &Info,
+    target: &Path,
+    on_progress: &(dyn Fn(f64) + Sync),
+    cancel: &Cancel,
+) -> Result<(), Error> {
+    if is_addon_present(target, info) {
+        return Ok(());
+    }
+    if info.pfs_image_size == 0 {
+        std::fs::create_dir_all(target)?;
+        return Ok(());
+    }
+    let staging = addon_staging(target);
+    remove_all(&staging);
+    let result = run_workers(pkg_path, &staging, on_progress, cancel).and_then(|()| {
+        remove_all(target);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::rename(&staging, target).map_err(Error::from)
+    });
+    remove_all(&staging);
+    result
+}
+
 fn has_title(directory: &Path, title_id: &str) -> bool {
     has_game_files(directory)
         && same_title_id(
@@ -487,6 +563,7 @@ fn install_now(options: InstallOptions<'_>) -> Result<InstallResult, Error> {
         on_progress,
         cancel,
         delete_pkg,
+        addon_directory,
     } = options;
     let info = read_info(pkg_path)?;
     if info.is_delta_patch {
@@ -505,6 +582,11 @@ fn install_now(options: InstallOptions<'_>) -> Result<InstallResult, Error> {
             let target = game_directory.map_or(beside_pkg, Path::to_path_buf);
             assert_update_fits(&info, &target)?;
             install_update(pkg_path, &target, on_progress, cancel)?;
+            target
+        }
+        Kind::Addon if let Some(addon_directory) = addon_directory => {
+            let target = addon_target(addon_directory, &info)?;
+            install_addon(pkg_path, &info, &target, on_progress, cancel)?;
             target
         }
         kind => {
