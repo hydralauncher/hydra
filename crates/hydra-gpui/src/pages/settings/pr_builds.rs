@@ -26,6 +26,8 @@ use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
 
 const AVATAR: f32 = 28.0;
+const ICON_BUTTON: f32 = 28.0;
+const REFRESH_TURN_SECONDS: f32 = 0.9;
 const SEARCH_MIN_PULLS: usize = 6;
 const LOADING_ROWS: usize = 3;
 const LOADING_LIGHT: u32 = 0x444444;
@@ -54,6 +56,7 @@ pub(super) struct State {
     avatars: HashMap<String, Option<Arc<RenderImage>>>,
     search: Option<(Entity<EditableTextState>, Subscription)>,
     loading_since: Option<Instant>,
+    loaded_at: Option<Instant>,
 }
 
 fn named(source: Source, main: &str, pull: &str) -> SharedString {
@@ -87,6 +90,46 @@ fn progress(percent: u32) -> gpui::Div {
         )
 }
 
+fn icon_button(
+    id: impl Into<gpui::ElementId>,
+    glyph: &str,
+    turns: f32,
+    hint: SharedString,
+) -> gpui::Stateful<gpui::Div> {
+    let button = div()
+        .id(id)
+        .size(px(ICON_BUTTON))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .child(
+            svg()
+                .path(icon(glyph))
+                .size(px(16.))
+                .text_color(hex(theme::BODY))
+                .with_transformation(gpui::Transformation::rotate(gpui::percentage(turns))),
+        );
+    crate::components::title_tip::title(button, hint)
+}
+
+fn pressable(button: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    button.cursor_pointer().hover(|s| s.bg(white(0.08)))
+}
+
+fn github_link(number: u32) -> impl IntoElement {
+    let button = icon_button(
+        ("pr-build-github", number as usize),
+        "mark-github-16",
+        0.0,
+        tr("settings.pr_builds_github"),
+    );
+    keyboard_button(pressable(button).on_click(move |_, _, _| {
+        crate::services::checkout::open_external(&builds::pull_url(number))
+    }))
+}
+
 fn avatar(image: Option<Arc<RenderImage>>) -> gpui::Div {
     div()
         .size(px(AVATAR))
@@ -117,6 +160,7 @@ impl SettingsPage {
         }
         self.pr_builds.requested = true;
         self.pr_builds.loading_since = Some(Instant::now());
+        self.pr_builds.loaded_at = None;
         if self.pr_builds.search.is_none() {
             let state = text_state(cx);
             let changes = cx.subscribe(&state, |_, _, _: &TextChanged, cx| cx.notify());
@@ -133,6 +177,7 @@ impl SettingsPage {
             move |list, cx| {
                 let _ = page.update(cx, |page, cx| {
                     page.pr_builds.requested = false;
+                    page.pr_builds.loaded_at = Some(Instant::now());
                     page.load_pr_avatars(&list.pulls, cx);
                     page.pr_builds.list = List::Loaded(Box::new(list));
                     cx.notify();
@@ -332,6 +377,10 @@ impl SettingsPage {
                 row()
                     .child(lead)
                     .child(text_column().child(row_title(title)).child(details))
+                    .children(match source {
+                        Source::Main => None,
+                        Source::Pull(number) => Some(github_link(number)),
+                    })
                     .child(if current {
                         small_text(tr("settings.pr_builds_current")).into_any_element()
                     } else {
@@ -342,30 +391,31 @@ impl SettingsPage {
             .into_any_element()
     }
 
-    fn pr_builds_refresh(&self, cx: &mut Context<Self>) -> AnyElement {
-        let busy = self.pr_builds.requested;
-        let button = div()
-            .id("pr-builds-refresh")
-            .size(px(28.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(6.))
-            .child(
-                svg()
-                    .path(icon("sync-16"))
-                    .size(px(16.))
-                    .text_color(hex(theme::BODY)),
-            );
-        let button = crate::components::title_tip::title(button, tr("settings.pr_builds_refresh"));
-        if busy {
-            return button.opacity(theme::DISABLED_OPACITY).into_any_element();
+    fn refresh_turns(&self) -> Option<f32> {
+        let started = self.pr_builds.loading_since?;
+        let turns = started.elapsed().as_secs_f32() / REFRESH_TURN_SECONDS;
+        let spinning = self.pr_builds.requested
+            || self.pr_builds.loaded_at.is_some_and(|loaded| {
+                let loading = loaded.duration_since(started).as_secs_f32();
+                turns < (loading / REFRESH_TURN_SECONDS).ceil()
+            });
+        spinning.then_some(turns.fract())
+    }
+
+    fn pr_builds_refresh(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let turns = self.refresh_turns();
+        let button = icon_button(
+            "pr-builds-refresh",
+            "sync-clockwise-16",
+            turns.unwrap_or_default(),
+            tr("settings.pr_builds_refresh"),
+        );
+        if turns.is_some() {
+            window.request_animation_frame();
+            return button.into_any_element();
         }
         keyboard_button(
-            button
-                .cursor_pointer()
-                .hover(|s| s.bg(white(0.08)))
+            pressable(button)
                 .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| page.load_pr_builds(cx))),
         )
         .into_any_element()
@@ -400,7 +450,7 @@ impl SettingsPage {
                 .items_center()
                 .gap(px(16.))
                 .child(small_text(tr("settings.pr_builds_hint")).flex_1().min_w_0())
-                .child(self.pr_builds_refresh(cx)),
+                .child(self.pr_builds_refresh(window, cx)),
         );
         let list = match &self.pr_builds.list {
             List::Loading => return section.child(self.pr_builds_loading(window)),

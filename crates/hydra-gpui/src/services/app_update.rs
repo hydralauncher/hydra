@@ -775,6 +775,10 @@ pub fn on_exit() {
     if UPDATER_DIR.get().is_some() {
         confirm();
     }
+    if super::pr_builds::launch_on_exit() {
+        log::logger().flush();
+        return;
+    }
     if hydra_core::test_mode::block("update install on quit") {
         return;
     }
@@ -791,7 +795,7 @@ pub fn on_exit() {
     });
     let restart = RESTART.load(Ordering::SeqCst);
     let Some(pending) = pending else {
-        if !super::pr_builds::launch_on_exit() && restart {
+        if restart {
             relaunch_current();
         }
         log::logger().flush();
@@ -821,10 +825,6 @@ pub fn on_exit() {
     } else {
         Vec::new()
     };
-    if super::pr_builds::launch_on_exit() {
-        log::logger().flush();
-        return;
-    }
     if restart
         && let Some(program) = relaunch
         && let Err(e) = hydra_update::apply::relaunch_with(&program, std::process::id(), &args)

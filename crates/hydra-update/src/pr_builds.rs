@@ -13,6 +13,7 @@ const REPOSITORY: &str = "hydralauncher/hydra";
 const PULLS_URL: &str = "https://api.github.com/repos/hydralauncher/hydra/pulls?state=open&sort=updated&direction=desc&per_page=100";
 const BUILDS_URL: &str = "https://builds.hydralauncher.gg";
 const PARALLEL_READS: usize = 16;
+const SHORT_COMMIT_LENGTH: usize = 9;
 const WINDOWS_PROGRAM: &str = "Hydra Neo.exe";
 const READY_FILE: &str = ".ready";
 
@@ -111,7 +112,7 @@ impl PrBuild {
     }
 
     pub fn short_commit(&self) -> &str {
-        &self.commit[..self.commit.len().min(9)]
+        &self.commit[..self.commit.len().min(SHORT_COMMIT_LENGTH)]
     }
 
     fn folder(&self) -> String {
@@ -238,6 +239,10 @@ pub fn list(client: &Client) -> Builds {
     }
     builds.pulls.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     builds
+}
+
+pub fn pull_url(number: u32) -> String {
+    format!("https://github.com/{REPOSITORY}/pull/{number}")
 }
 
 pub fn running_commit(dir: &Path) -> Option<String> {

@@ -1360,6 +1360,7 @@
     "developer_main": "Build da main",
     "developer_pull": "Build do #{{number}}",
     "pr_builds_current": "Em uso",
+    "pr_builds_github": "Abrir no GitHub",
     "pr_builds_refresh": "Atualizar lista",
     "pr_builds_search": "Buscar por título, número ou autor",
     "pr_builds_no_results": "Nenhum pull request corresponde à busca.",

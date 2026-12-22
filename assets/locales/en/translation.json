@@ -1416,6 +1416,7 @@
     "developer_main": "Build of main",
     "developer_pull": "Build of #{{number}}",
     "pr_builds_current": "In use",
+    "pr_builds_github": "Open on GitHub",
     "pr_builds_refresh": "Refresh",
     "pr_builds_search": "Search by title, number or author",
     "pr_builds_no_results": "No pull request matches your search.",
