@@ -6,17 +6,30 @@ const SIZE = 3;
 const GAP = 15;
 const CELL = SIZE + GAP;
 const BASE_ALPHA = 0.07;
-const DURATION = 3;
-const REVEAL = 2.2;
+const REVEAL = 1.2;
 const HOST_CLASS = "pw-dots-host";
+
+const TOGGLE_SELECTOR = "[data-widgets-toggle]";
+
+/** The middle of the button that opened the editor, or of the canvas. */
+const originIn = (canvas: DOMRect) => {
+  for (const button of document.querySelectorAll(TOGGLE_SELECTOR)) {
+    const rect = button.getBoundingClientRect();
+    if (rect.width === 0) continue;
+    return {
+      x: rect.left + rect.width / 2 - canvas.left,
+      y: rect.top + rect.height / 2 - canvas.top,
+    };
+  }
+  return { x: canvas.width / 2, y: canvas.height / 2 };
+};
 
 const smootherStep = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * x * (x * (x * 6 - 15) + 10);
 };
 
-const easeInOutCubic = (t: number) =>
-  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
 function mountDots(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d");
@@ -47,8 +60,7 @@ function mountDots(canvas: HTMLCanvasElement) {
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) points.push(x0 + i * CELL, y0 + j * CELL);
     }
-    cx = width / 2;
-    cy = height / 2;
+    ({ x: cx, y: cy } = originIn(rect));
     reach =
       Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy)) || 1;
   };
@@ -58,9 +70,7 @@ function mountDots(canvas: HTMLCanvasElement) {
     const age = done ? Infinity : (now - start) / 1000;
     const band = CELL * 8;
     const front =
-      age >= REVEAL
-        ? Infinity
-        : easeInOutCubic(Math.min(1, age / REVEAL)) * (reach + band);
+      age >= REVEAL ? Infinity : band + easeOutCubic(age / REVEAL) * reach;
     for (let k = 0; k < points.length; k += 2) {
       const x = points[k];
       const y = points[k + 1];
@@ -94,7 +104,7 @@ function mountDots(canvas: HTMLCanvasElement) {
     raf = 0;
     if (!start) start = now;
     draw(now);
-    if ((now - start) / 1000 < DURATION) {
+    if ((now - start) / 1000 < REVEAL) {
       raf = requestAnimationFrame(frame);
     } else {
       done = true;

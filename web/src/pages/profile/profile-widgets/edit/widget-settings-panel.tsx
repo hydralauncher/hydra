@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import cn from "classnames";
 import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "@primer/octicons-react";
 import { Button } from "@renderer/components";
 import type { WidgetSize } from "../layout/grid-model";
@@ -17,6 +18,7 @@ interface WidgetSettingsPanelProps {
   widget: LayoutWidget;
   overlapsWith: readonly string[];
   onBack: () => void;
+  onDone: () => void;
   onClose: () => void;
   onChange: (patch: WidgetSettings) => void;
   onSay: (text: string) => void;
@@ -30,6 +32,7 @@ export function WidgetSettingsPanel({
   widget,
   overlapsWith,
   onBack,
+  onDone,
   onClose,
   onChange,
   onSay,
@@ -61,13 +64,17 @@ export function WidgetSettingsPanel({
             {t("widget_remove")}
           </Button>
           <span className="tray-panel__spacer" />
-          <Button theme="outline" size="small" onClick={onBack}>
+          <Button theme="outline" size="small" onClick={onDone}>
             {t("widgets_done")}
           </Button>
         </>
       }
     >
-      <div className="widget-settings">
+      <div
+        className={cn("widget-settings", {
+          "widget-settings--inner-scroll": spec.settingsScroll === "inner",
+        })}
+      >
         {overlapsWith.length > 0 && (
           <div className="widget-settings__warn" role="alert">
             <span>
@@ -90,6 +97,8 @@ export function WidgetSettingsPanel({
 
         {Settings && (
           <Settings
+            widgetId={widget.id}
+            type={widget.type}
             settings={widget.settings}
             size={widget.size}
             onChange={onChange}
@@ -122,7 +131,7 @@ export function WidgetSettingsPanel({
           </div>
         )}
 
-        <div className="widget-settings__field">
+        <div className="widget-settings__field widget-settings__field--size">
           <span className="widget-settings__label">{t("widget_size")}</span>
           <SizePicker
             sizes={spec.sizes}
