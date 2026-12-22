@@ -1,0 +1,229 @@
+@use "../../../../scss/globals.scss";
+@use "./edit-tokens" as *;
+
+.edit-tray {
+  position: absolute;
+  z-index: 21;
+  left: 50%;
+  bottom: 92px;
+  translate: -50% 0;
+  width: 760px;
+  max-width: calc(100% - 48px);
+  height: min(620px, calc(100% - 140px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: #141414;
+  border: 1px solid $float-border;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+  transform-origin: 50% 100%;
+  animation: edit-pop-in 0.3s $slab-ease;
+
+  &--settings:not(&--sized),
+  &--multi:not(&--sized) {
+    width: 480px;
+  }
+
+  &--sheet,
+  &--sheet.edit-tray--settings,
+  &--sheet.edit-tray--multi {
+    left: 12px;
+    right: 12px;
+    bottom: 76px;
+    translate: none;
+    width: auto;
+    max-width: none;
+    height: min(560px, 70vh);
+  }
+
+  &--sheet &__grip {
+    cursor: default;
+  }
+
+  &--moving,
+  &--moving * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+
+  &--moving,
+  &--settled {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  &__grip {
+    flex: none;
+    height: 12px;
+    cursor: grab;
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 6px;
+      width: 36px;
+      height: 4px;
+      margin-left: -18px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.18);
+      transition: background 0.15s;
+    }
+
+    &:hover::before {
+      background: rgba(255, 255, 255, 0.35);
+    }
+  }
+
+  &__resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 18px;
+    height: 18px;
+    z-index: 3;
+    cursor: nwse-resize;
+    background: linear-gradient(
+      135deg,
+      transparent 55%,
+      rgba(255, 255, 255, 0.28) 55% 62%,
+      transparent 62% 72%,
+      rgba(255, 255, 255, 0.28) 72% 79%,
+      transparent 79%
+    );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+.tray-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 8px 12px 20px 16px;
+    border-bottom: 1px solid globals.$border-color;
+    cursor: grab;
+  }
+
+  &__back + &__titles {
+    margin-left: 2px;
+  }
+
+  &:has(&__back) &__head {
+    padding-left: 8px;
+    gap: 6px;
+  }
+
+  &__titles {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
+  &--compact &__title {
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  &__subtitle {
+    margin-top: 8px;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: $soft-text;
+  }
+
+  &:has(&__back) &__subtitle {
+    max-width: 34ch;
+  }
+
+  &__icon {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: globals.$muted-color;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.2s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  &__back {
+    margin-top: -4px;
+    color: $soft-text;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 24px 16px;
+
+    &:has(> .widget-settings--inner-scroll) {
+      padding: 16px;
+    }
+
+    &::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+    }
+  }
+
+  &__foot {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 16px;
+    border-top: 1px solid globals.$border-color;
+
+    .button {
+      height: 30px;
+      min-height: 30px;
+      padding: 0 12px;
+      font-size: globals.$hint-font-size;
+    }
+  }
+
+  &__spacer {
+    flex: 1;
+  }
+
+  &__danger.button {
+    color: $overlap-text;
+    border-color: rgba(229, 72, 77, 0.35);
+
+    &:hover {
+      background: rgba(229, 72, 77, 0.14);
+    }
+  }
+}

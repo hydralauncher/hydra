@@ -878,6 +878,8 @@
     "loading": "Đang tải…"
   },
   "downloads": {
+    "eta_very_long": "sau một thời gian rất dài",
+    "waiting_for_seeds": "Đang chờ seed…",
     "reconnecting": "Đang kết nối lại…",
     "recovering": "Đang tải lại phần đã lưu… {{percentage}}",
     "resume": "Tiếp tục",

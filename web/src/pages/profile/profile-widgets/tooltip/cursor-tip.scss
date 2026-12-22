@@ -1,0 +1,250 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+@use "../widgets/ach-tier" as tier;
+
+.cursor-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 300px;
+  padding: 10px 12px;
+  border: 1px solid $float-border;
+  border-radius: 8px;
+  background: $float-bg;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color: globals.$muted-color;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+
+  &__text {
+    margin: 0;
+    font-size: globals.$hint-font-size;
+    line-height: 19px;
+    color: globals.$body-color;
+    overflow-wrap: anywhere;
+  }
+
+  &__title {
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    font-weight: 600;
+    color: globals.$muted-color;
+  }
+
+  &__game {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    img {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      object-fit: cover;
+    }
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    &--small {
+      img {
+        width: 20px;
+        height: 20px;
+        border-radius: 4px;
+      }
+
+      b {
+        font-size: globals.$hint-font-size;
+        font-weight: 500;
+        color: globals.$body-color;
+      }
+    }
+  }
+
+  &__tier {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: $soft-text;
+  }
+
+  &__chip {
+    @include tier.ach-tier-chip;
+  }
+
+  &__badge {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    img {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+    }
+
+    div {
+      display: flex;
+      flex-direction: column;
+    }
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: $soft-text;
+    }
+  }
+
+  &__plat {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    img {
+      flex: none;
+      width: 32px;
+      height: 48px;
+      border-radius: 4px;
+      object-fit: cover;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    div {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 20px;
+      font-weight: 600;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+      color: $soft-text;
+    }
+  }
+
+  &__stats {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid globals.$border-color;
+
+    div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      color: $soft-text;
+    }
+
+    svg {
+      flex: none;
+      fill: currentColor;
+    }
+
+    b {
+      margin-left: auto;
+      padding-left: 16px;
+      font-weight: 600;
+      color: globals.$muted-color;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__games {
+    img {
+      flex: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      object-fit: cover;
+    }
+
+    span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__more {
+    font-size: globals.$small-font-size;
+    color: $soft-text;
+  }
+
+  &__shelf {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    img {
+      flex: none;
+      width: 24px;
+      height: 36px;
+      border-radius: 3px;
+      object-fit: cover;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    span {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    b {
+      overflow: hidden;
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+      font-weight: 600;
+      color: globals.$muted-color;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    i {
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+      font-style: normal;
+      color: globals.$subtle-color;
+    }
+  }
+}

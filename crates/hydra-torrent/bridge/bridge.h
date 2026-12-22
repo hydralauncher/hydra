@@ -19,15 +19,26 @@ typedef struct ht_status {
   int64_t wanted, done, downloaded;
   double progress;
   int32_t download_rate, upload_rate, peers, seeds, state, metadata;
+  // known addresses it can still try to connect to
+  int32_t candidates;
 } ht_status;
 // All calls run on the owning Rust control thread. Text outputs are owned by
 // the bridge and must be freed with ht_string_free, including error messages.
 HT_API char* ht_error(void);
 HT_API void ht_string_free(char*);
-HT_API int ht_session_new(uint16_t port, ht_session**);
+// Byte outputs (session state, resume data) are freed with ht_data_free.
+HT_API void ht_data_free(char*);
+// Settings are "name=value" lines with libtorrent's setting names. `state` is
+// an earlier ht_session_state (the DHT's nodes), or null.
+HT_API int ht_session_new(const char* settings, const char* state, int64_t state_size, ht_session**);
+HT_API int ht_session_state(ht_session*, char** data, int64_t* size);
 HT_API void ht_session_free(ht_session*);
-HT_API int ht_settings(ht_session*, int32_t limit, const char* listen, const char* outgoing);
-HT_API int ht_prepare(const char* magnet, const char* path, int seed, int selective, ht_params**);
+HT_API int ht_settings(ht_session*, const char* settings);
+HT_API int ht_dht_running(ht_session*, int32_t* running);
+// `resume` is an earlier ht_resume_data of the same torrent, or null.
+// `resume_pieces` 0 keeps only its metadata and peers: the files are checked.
+HT_API int ht_prepare(const char* magnet, const char* path, int seed, int selective,
+  const char* resume, int64_t resume_size, int resume_pieces, ht_params**);
 HT_API void ht_params_free(ht_params*);
 HT_API int ht_tracker_count(ht_params*, int32_t*);
 HT_API int ht_tracker_get(ht_params*, int32_t index, char** url, int32_t* tier);
@@ -40,7 +51,9 @@ HT_API int ht_pause(ht_handle*);
 HT_API int ht_resume(ht_handle*);
 HT_API int ht_download_mode(ht_handle*, int selective);
 HT_API int ht_add_tracker(ht_handle*, const char*);
+HT_API int ht_dht_announce(ht_handle*);
 HT_API int ht_get_status(ht_handle*, ht_status*);
+HT_API int ht_resume_data(ht_handle*, char** data, int64_t* size);
 HT_API int ht_info(ht_handle*, char** name, int64_t* size, int32_t* count);
 HT_API int ht_file(ht_handle*, int32_t index, char** path, int64_t* size);
 HT_API int ht_priorities(ht_handle*, const uint8_t*, int32_t count);

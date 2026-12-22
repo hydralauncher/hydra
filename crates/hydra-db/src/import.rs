@@ -23,6 +23,17 @@ pub enum Origin {
     Fresh,
 }
 
+fn has_data(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == "ldb" || ext == "log")
+        })
+    })
+}
+
 /// Opens `<native>/<db name>`, importing from `<electron>/<db name>` first
 /// when Hydra has no database yet.
 pub fn open_or_import(
@@ -31,7 +42,7 @@ pub fn open_or_import(
     db_name: &str,
 ) -> Result<(Db, Origin)> {
     let target = native_dir.join(db_name);
-    if target.join("CURRENT").exists() {
+    if target.join("CURRENT").exists() || has_data(&target) {
         return Ok((Db::open(&target)?, Origin::Existing));
     }
 

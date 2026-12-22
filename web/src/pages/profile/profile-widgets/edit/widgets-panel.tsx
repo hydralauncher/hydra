@@ -1,0 +1,204 @@
+import {
+  useEffect,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { CheckIcon, PlusIcon, SearchIcon } from "@primer/octicons-react";
+import cn from "classnames";
+import { useUserDetails } from "@renderer/hooks";
+import type { WidgetType } from "../layout/layout-document";
+import { hasWidgetRule, isCloudOnly } from "../layout/layout-rules";
+import {
+  WIDGET_REGISTRY,
+  widgetSpec,
+  type WidgetCategory,
+  type WidgetSpec,
+} from "../registry/widget-registry";
+import { WidgetMini } from "../registry/widget-mini";
+import { TrayPanel } from "./tray-panel";
+import "./widgets-panel.scss";
+import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
+import { CloudTag, NoSaveTag } from "../settings/setting-controls";
+import { useBalatroSlots } from "../widgets/balatro/use-balatro";
+import { hasUsableBalatroSlot } from "../widgets/balatro/balatro-settings-model";
+
+type Filter = "all" | WidgetCategory;
+
+const FILTERS: readonly Filter[] = ["all", "profile", "stats", "games"];
+const GROUPS: readonly WidgetCategory[] = ["profile", "stats", "games"];
+
+interface WidgetsPanelProps {
+  placedTypes: ReadonlySet<WidgetType>;
+  target: { col: number; row: number } | null;
+  onClearTarget: () => void;
+  onAdd: (type: WidgetType) => void;
+  onDragStart: (event: ReactPointerEvent, type: WidgetType) => void;
+  isTapToAdd: boolean;
+  wasDragged: () => boolean;
+  onClose: () => void;
+}
+
+export function WidgetsPanel({
+  placedTypes,
+  target,
+  onClearTarget,
+  onAdd,
+  onDragStart,
+  isTapToAdd,
+  wasDragged,
+  onClose,
+}: Readonly<WidgetsPanelProps>) {
+  const { t } = useTranslation("user_profile");
+  const { hasActiveSubscription } = useUserDetails();
+  const balatroSlots = useBalatroSlots();
+  const balatroKnown = balatroSlots !== null;
+  const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const targetCol = target?.col;
+  const targetRow = target?.row;
+  useEffect(() => {
+    if (targetCol !== undefined) setQuery("");
+  }, [targetCol, targetRow]);
+
+  const needle = query.trim().toLowerCase();
+  const matches = (spec: WidgetSpec) =>
+    !needle ||
+    `${t(`widget_${spec.id}_name`)} ${t(`widget_${spec.id}_desc`)}`
+      .toLowerCase()
+      .includes(needle);
+
+  const groups = GROUPS.filter((group) => filter === "all" || filter === group)
+    .map((group) => ({
+      group,
+      items: WIDGET_REGISTRY.filter(
+        (spec) => spec.category === group && hasWidgetRule(spec.id)
+      )
+        .map((spec) => widgetSpec(spec.id))
+        .filter(matches),
+    }))
+    .filter(({ items }) => items.length > 0);
+
+  const renderTile = (spec: WidgetSpec) => {
+    const added = spec.singleton && placedTypes.has(spec.id);
+    const cloudOnly = isCloudOnly(spec.id);
+    const cloudLocked = cloudOnly && !hasActiveSubscription;
+    const statsLocked = spec.statsGame === "balatro" && !hasBalatroStats;
+    const locked = cloudLocked || statsLocked;
+    const disabled = added || locked;
+    let tileTitle: string | undefined;
+    if (cloudLocked && !added) {
+      tileTitle = t("widgets_tile_cloud_title", {
+        name: t(`widget_${spec.id}_name`),
+      });
+    } else if (statsLocked && balatroKnown && !added) {
+      tileTitle = t("widgets_tile_stats_title", {
+        name: t(`widget_${spec.id}_name`),
+      });
+    } else if (!disabled) {
+      tileTitle = t(
+        isTapToAdd ? "widgets_tile_tap_title" : "widgets_tile_title",
+        {
+          name: t(`widget_${spec.id}_name`),
+        }
+      );
+    }
+    return (
+      <button
+        key={spec.id}
+        type="button"
+        className={cn("widget-tile", { "widget-tile--added": disabled })}
+        aria-disabled={disabled}
+        title={tileTitle}
+        onPointerDown={(event) => {
+          if (!disabled) onDragStart(event, spec.id);
+        }}
+        onClick={() => {
+          if (disabled || wasDragged()) return;
+          onAdd(spec.id);
+        }}
+      >
+        <WidgetMini type={spec.id} />
+        <span className="widget-tile__text">
+          <b>
+            <span>{t(`widget_${spec.id}_name`)}</span>
+            {cloudOnly && <CloudTag label={t("widget_cloud_tag")} />}
+            {statsLocked && balatroKnown && !added && (
+              <NoSaveTag label={t("widget_no_save_tag")} />
+            )}
+          </b>
+          <span>{t(`widget_${spec.id}_desc`)}</span>
+        </span>
+        {added && (
+          <em className="widget-tile__tag" title={t("widgets_on_profile")}>
+            <CheckIcon size={12} />
+          </em>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <TrayPanel
+      title={t("widgets_panel_title")}
+      subtitle={t(
+        isTapToAdd ? "widgets_panel_tap_subtitle" : "widgets_panel_subtitle"
+      )}
+      onClose={onClose}
+    >
+      {target && (
+        <div className="widgets-panel__target">
+          <PlusIcon size={16} />
+          {t("widgets_target", target)}
+          <button type="button" onClick={onClearTarget}>
+            {t("widgets_target_clear")}
+          </button>
+        </div>
+      )}
+      <label className="widgets-panel__search">
+        <SearchIcon size={16} />
+        <input
+          type="text"
+          value={query}
+          placeholder={t("widgets_search")}
+          aria-label={t("widgets_search")}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <div
+        className="widgets-panel__tabs"
+        role="tablist"
+        aria-label={t("widgets_category")}
+      >
+        {FILTERS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={filter === value}
+            onClick={() => setFilter(value)}
+          >
+            {t(`widget_category_${value}`)}
+          </button>
+        ))}
+      </div>
+      {groups.map(({ group, items }) => (
+        <div key={group}>
+          <div className="widgets-panel__group">
+            <h3>{t(`widget_group_${group}`)}</h3>
+            <span>{items.length}</span>
+          </div>
+          <div className="widgets-panel__tiles">{items.map(renderTile)}</div>
+        </div>
+      ))}
+      {groups.length === 0 &&
+        (needle ? (
+          <SearchEmpty query={query} onClear={() => setQuery("")} />
+        ) : (
+          <FilterEmpty onShowAll={() => setFilter("all")} />
+        ))}
+    </TrayPanel>
+  );
+}

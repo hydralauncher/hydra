@@ -452,6 +452,22 @@ fn close(id: u64, cx: &mut App) {
 }
 
 #[cfg(target_os = "linux")]
+pub fn accept_cross_site_cookies(webview: &wry::WebView) {
+    use webkit2gtk::{CookieAcceptPolicy, CookieManagerExt, WebViewExt, WebsiteDataManagerExt};
+    use wry::WebViewExtUnix;
+    match webview
+        .webview()
+        .website_data_manager()
+        .and_then(|manager| manager.cookie_manager())
+    {
+        Some(cookies) => cookies.set_accept_policy(CookieAcceptPolicy::Always),
+        None => {
+            log::warn!(target: "steam-sync", "Steam cookie policy not set: no cookie manager")
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
 pub fn persist_session_cookies(webview: &wry::WebView) {
     use wry::cookie::time::{Duration, OffsetDateTime};
     const SESSION_COOKIE_LIFETIME: Duration = Duration::days(30);

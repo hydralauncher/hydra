@@ -15,6 +15,7 @@ use gpui::{
 };
 use hydra_core::repacks::Downloader;
 use hydra_db::keys;
+use hydra_downloads::eta::Eta;
 use hydra_downloads::layout::{self, Download};
 use hydra_downloads::manager::Progress;
 use serde_json::Value;
@@ -805,22 +806,25 @@ impl DownloadsPage {
             String::new()
         } else {
             let p = live.expect("downloading");
-            if p.time_remaining > 0.0 && p.time_remaining.is_finite() {
-                let now_ms = app::now_ms();
-                hydra_i18n::date::format_distance(
-                    &app::shop_language(),
-                    now_ms + p.time_remaining as i64,
-                    now_ms,
-                    true,
-                )
-            } else if p.is_downloading_metadata
-                && download.get("downloader").and_then(Value::as_i64)
-                    == Some(Downloader::Torrent as i64)
-            {
-                metadata = true;
-                tr("downloads.downloading_metadata").to_string()
-            } else {
-                tr("game_details.calculating_eta").to_string()
+            let torrent = download.get("downloader").and_then(Value::as_i64)
+                == Some(Downloader::Torrent as i64);
+            match Eta::from_ms(p.time_remaining) {
+                Eta::In(ms) => {
+                    let now_ms = app::now_ms();
+                    hydra_i18n::date::format_distance(
+                        &app::shop_language(),
+                        now_ms + ms,
+                        now_ms,
+                        true,
+                    )
+                }
+                Eta::VeryLong => tr("downloads.eta_very_long").to_string(),
+                Eta::Stalled if torrent => tr("downloads.waiting_for_seeds").to_string(),
+                _ if torrent && p.is_downloading_metadata => {
+                    metadata = true;
+                    tr("downloads.downloading_metadata").to_string()
+                }
+                _ => tr("game_details.calculating_eta").to_string(),
             }
         };
         let percentage = format_progress(progress, 2);

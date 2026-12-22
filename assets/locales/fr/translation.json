@@ -1122,6 +1122,8 @@
     "loading": "Chargement en cours…"
   },
   "downloads": {
+    "eta_very_long": "dans très longtemps",
+    "waiting_for_seeds": "En attente de seeds…",
     "resume": "Reprendre",
     "pause": "Pause",
     "eta": "Fin dans {{eta}}",

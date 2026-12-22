@@ -29,14 +29,15 @@ const CLOUD_ACTION_HORIZONTAL_PADDING: f32 = 18.;
 
 type HeroBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
-fn cover_rect(b: Bounds<Pixels>, aspect: f32, top_aligned: bool) -> Bounds<Pixels> {
+/// `position_y` places taller art: 0 shows its top, 1 its bottom.
+fn cover_rect(b: Bounds<Pixels>, aspect: f32, position_y: f32) -> Bounds<Pixels> {
     let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
     let (w, h) = if aspect > bw / bh {
         (bh * aspect, bh)
     } else {
         (bw, bw / aspect)
     };
-    let y = if top_aligned { 0.0 } else { (bh - h) / 2.0 };
+    let y = (bh - h) * position_y;
     Bounds {
         origin: point(b.origin.x + px((bw - w) / 2.0), b.origin.y + px(y)),
         size: size(px(w), px(h)),
@@ -45,14 +46,14 @@ fn cover_rect(b: Bounds<Pixels>, aspect: f32, top_aligned: bool) -> Bounds<Pixel
 
 #[derive(Clone, Copy)]
 enum FrostMap {
-    Cover { aspect: f32, top: bool },
+    Cover { aspect: f32, position_y: f32 },
     Classics,
 }
 
 impl FrostMap {
     fn rect(self, hero: Bounds<Pixels>) -> Bounds<Pixels> {
         match self {
-            Self::Cover { aspect, top } => cover_rect(hero, aspect, top),
+            Self::Cover { aspect, position_y } => cover_rect(hero, aspect, position_y),
             Self::Classics => super::classics_hero::backdrop_bounds(hero),
         }
     }
@@ -126,6 +127,7 @@ impl GamePage {
             .viewport
             .get()
             .is_some_and(|b| f32::from(b.size.width) >= 1000.0);
+        let position_y = if wide { self.hero_position_y() } else { 0.0 };
         let hero = self.images.get("hero").cloned();
         let logo = self.images.get("logo").cloned();
         // a classic in the regular hero layout (its cover when it has no
@@ -146,7 +148,7 @@ impl GamePage {
                             i.image.still(),
                             FrostMap::Cover {
                                 aspect: i.aspect(),
-                                top: !wide,
+                                position_y,
                             },
                         )
                     })
@@ -217,7 +219,7 @@ impl GamePage {
                         radii,
                     );
                     if let Some(hero) = hero {
-                        let rect = cover_rect(bounds, hero.aspect(), !wide);
+                        let rect = cover_rect(bounds, hero.aspect(), position_y);
                         let shown = hero.image.frame_in(bounds, window, cx);
                         let _ = window.paint_image(bounds, rect, radii, 0.0, shown, 0, false);
                     }

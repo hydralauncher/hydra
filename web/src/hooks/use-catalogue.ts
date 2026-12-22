@@ -6,7 +6,7 @@ import { useAppDispatch } from "./redux";
 import { setGenres, setTags } from "@renderer/features";
 import { logger } from "@renderer/logger";
 
-import { bridge } from "@renderer/platform";
+import { bridge, DOWNLOAD_SOURCES_UPDATED_EVENT } from "@renderer/platform";
 const SUPPORTED_STEAM_METADATA_LANGUAGES = new Set([
   "en",
   "es",
@@ -112,6 +112,15 @@ export function useCatalogue() {
       setDownloadSources(sources);
     });
   }, []);
+
+  useEffect(() => {
+    window.addEventListener(DOWNLOAD_SOURCES_UPDATED_EVENT, getDownloadSources);
+    return () =>
+      window.removeEventListener(
+        DOWNLOAD_SOURCES_UPDATED_EVENT,
+        getDownloadSources
+      );
+  }, [getDownloadSources]);
 
   useEffect(() => {
     getSteamFilters();

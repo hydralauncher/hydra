@@ -64,6 +64,7 @@ pub mod quit;
 pub mod realtime;
 pub mod rendering;
 pub mod save_stats;
+mod save_stats_library;
 pub mod social;
 pub mod steam_browser;
 pub mod steam_executable_check;

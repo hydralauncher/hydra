@@ -1,0 +1,44 @@
+@use "../../../../scss/globals.scss";
+
+.badge-order {
+  &__icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    object-fit: contain;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    b,
+    span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    b {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: globals.$muted-color;
+    }
+
+    span {
+      font-size: 13px;
+      line-height: 20px;
+      color: globals.$soft-color;
+    }
+  }
+}
+
+.sortable-list__row--hidden {
+  .badge-order__icon,
+  .badge-order__text {
+    opacity: 0.45;
+  }
+}

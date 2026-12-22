@@ -100,6 +100,7 @@ impl GamePage {
             move |result, cx| {
                 if let Err(error) = result {
                     log::error!(target: "renderer", "Failed to add game to library: {error}");
+                    toast::error(tr("game_details.failed_add_to_library"), cx);
                 }
                 shell::reload_library(cx);
                 let _ = weak.update(cx, |page, cx| {

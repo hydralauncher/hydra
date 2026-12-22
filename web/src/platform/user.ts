@@ -170,6 +170,19 @@ export const themes = {
 
 /* Download sources */
 
+/** Fired on `window` after a sync rewrites the stored sources. */
+export const DOWNLOAD_SOURCES_UPDATED_EVENT = "hydra:download-sources-updated";
+
+// Removals and sync writes run one at a time, so a sync can't restore a
+// source removed while its request ran.
+let downloadSourcesWrites: Promise<unknown> = Promise.resolve();
+
+const writeDownloadSources = <T>(write: () => Promise<T>) => {
+  const result = downloadSourcesWrites.then(write, write);
+  downloadSourcesWrites = result.catch(() => undefined);
+  return result;
+};
+
 export const downloadSources = {
   getAll: async () => {
     const sources = await downloadSourcesSublevel.values().all();
@@ -211,22 +224,29 @@ export const downloadSources = {
         () => undefined
       );
     }
-    if (removeAll) await downloadSourcesSublevel.clear();
-    else if (downloadSourceId)
-      await downloadSourcesSublevel.del(downloadSourceId);
+    await writeDownloadSources(async () => {
+      if (removeAll) await downloadSourcesSublevel.clear();
+      else if (downloadSourceId)
+        await downloadSourcesSublevel.del(downloadSourceId);
+    });
   },
 
   sync: async () => {
     const sources = await downloadSourcesSublevel.values().all();
+    if (!sources.length) return;
     const response = await HydraApi.post<DownloadSource[]>(
       "/download-sources/sync",
       { ids: sources.map((source) => source.id) },
       { needsAuth: false }
     );
-    for (const source of response) {
-      const current = sources.find((item) => item.id === source.id);
-      await downloadSourcesSublevel.put(source.id, { ...current, ...source });
-    }
+    await writeDownloadSources(async () => {
+      for (const source of response) {
+        const current = await downloadSourcesSublevel.get(source.id);
+        if (!current) continue;
+        await downloadSourcesSublevel.put(source.id, { ...current, ...source });
+      }
+    });
+    window.dispatchEvent(new Event(DOWNLOAD_SOURCES_UPDATED_EVENT));
   },
 
   /** Pulls the account's sources (Hydra Cloud) into this browser. */
