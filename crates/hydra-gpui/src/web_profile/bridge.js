@@ -3,6 +3,7 @@
   const config = __HYDRA_CONFIG__;
   const TOKEN_TTL_MS = 4 * 60 * 1000;
   const TOKEN_WAIT_MS = 30000;
+  const CONTENT_CHECK_MS = 50;
   const SIGN_OUT_PATH = "/auth/web/logout";
   const PROFILE_PATH = "/profile";
 
@@ -211,5 +212,5 @@
     if (!content || !content.textContent.trim()) return;
     clearInterval(waitForContent);
     post({ type: "rendered" });
-  }, 50);
+  }, CONTENT_CHECK_MS);
 })();
