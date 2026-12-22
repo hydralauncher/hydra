@@ -170,6 +170,10 @@ pub fn has_game_folder(db: &Db, shop: &str, object_id: &str) -> bool {
     !game_folders(db, shop, object_id).is_empty()
 }
 
+pub fn has_emulator_game_folder(db: &Db, shop: &str, object_id: &str) -> bool {
+    !emulator_game_folders(db, shop, object_id).is_empty()
+}
+
 /// The folders the update fits, else the first reason.
 fn update_targets(
     db: &Db,

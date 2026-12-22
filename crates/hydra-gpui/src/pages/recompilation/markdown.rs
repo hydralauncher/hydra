@@ -945,6 +945,8 @@ pub fn render(
     render_with(blocks, width, images, None, Look::README, prefix, window)
 }
 
+const CULLED_BLOCK_IDS: usize = 100_000;
+
 pub struct Cull {
     pub heights: Rc<RefCell<Vec<f32>>>,
     pub visible: (f32, f32),
@@ -978,6 +980,7 @@ pub fn render_culled(
     let mut prev_bottom: Option<f32> = None;
     let mut y = 0.;
     for (i, block) in blocks.iter().enumerate() {
+        ctx.next_id = i * CULLED_BLOCK_IDS;
         let (top, bottom) = margins(block, &ctx.look);
         if let Some(prev) = prev_bottom {
             let gap = prev.max(top);

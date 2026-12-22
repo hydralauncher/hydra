@@ -468,6 +468,24 @@ pub fn is_addon_installed(addon_directory: &Path, info: &Info) -> bool {
     addon_target(addon_directory, info).is_ok_and(|target| is_addon_present(&target, info))
 }
 
+fn addon_staging(target: &Path) -> PathBuf {
+    let title = target.parent().unwrap_or(target);
+    let label = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    staging_beside(title, &format!("{label}.hydra-install"))
+}
+
+pub fn extracted_game_folder(pkg: &Path) -> Option<PathBuf> {
+    let info = read_info(pkg).ok()?;
+    if info.kind != Kind::Game || info.is_delta_patch {
+        return None;
+    }
+    let folder = pkg.parent()?.join(&info.title_id);
+    has_title(&folder, &info.title_id).then_some(folder)
+}
+
 fn install_addon(
     pkg_path: &Path,
     info: &Info,
@@ -482,7 +500,7 @@ fn install_addon(
         std::fs::create_dir_all(target)?;
         return Ok(());
     }
-    let staging = staging_beside(target, "hydra-install");
+    let staging = addon_staging(target);
     remove_all(&staging);
     let result = run_workers(pkg_path, &staging, on_progress, cancel).and_then(|()| {
         remove_all(target);

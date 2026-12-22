@@ -335,14 +335,21 @@ fn items(open: &Open, cx: &App) -> Vec<Item> {
             game.object_id(),
             hydra_emulators::ps4_pkg::actions::Accept::Dlc,
         );
-        manage.push(
-            Item::new(
-                "apply-ps4-dlc",
-                tr("game_details.apply_ps4_dlc"),
-                "package-plus",
-            )
-            .disabled(deleting || picking_dlc),
-        );
+        if crate::services::ps4_pkg::has_emulator_game_folder(
+            game.shop(),
+            game.object_id(),
+            &crate::services::ps4_pkg::disc_key(&game.0),
+        ) == Some(true)
+        {
+            manage.push(
+                Item::new(
+                    "apply-ps4-dlc",
+                    tr("game_details.apply_ps4_dlc"),
+                    "package-plus",
+                )
+                .disabled(deleting || picking_dlc),
+            );
+        }
     }
     if has_executable {
         manage.push(
