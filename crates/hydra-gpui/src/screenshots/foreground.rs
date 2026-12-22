@@ -111,7 +111,32 @@ fn emulator_target(session: &hydra_emulators::session::Running, game: &Value) ->
     }
 }
 
-fn port_target(port: &hydra_emulators::recompilation::RunningPort, game: &Value) -> GameTarget {
+fn port_wine_prefix(service: &Service, slug: &str) -> Option<String> {
+    let prefix = hydra_emulators::recompilation_proton::port_wine_prefix(&service.db, slug)?;
+    let prefix = prefix.to_string_lossy().into_owned();
+    Some(match dirs::home_dir() {
+        Some(home) => hydra_launch::wine::resolve_prefix_path(&prefix, &home)
+            .to_string_lossy()
+            .into_owned(),
+        None => prefix,
+    })
+}
+
+pub fn running_port_target(service: &Service, game_key: &str, game: &Value) -> Option<GameTarget> {
+    if hydra_emulators::session::is_running(game_key) {
+        return None;
+    }
+    hydra_emulators::recompilation::running_ports()
+        .iter()
+        .find(|port| port.base_key == game_key)
+        .map(|port| port_target(service, port, game))
+}
+
+fn port_target(
+    service: &Service,
+    port: &hydra_emulators::recompilation::RunningPort,
+    game: &Value,
+) -> GameTarget {
     GameTarget {
         game_key: port.base_key.clone(),
         shop: text(game, "shop").unwrap_or_default(),
@@ -119,7 +144,7 @@ fn port_target(port: &hydra_emulators::recompilation::RunningPort, game: &Value)
         title: text(game, "title").unwrap_or_default(),
         process_id: port.process_id,
         executable_paths: hydra_emulators::recompilation::port_executables(&port.install),
-        wine_prefix_path: None,
+        wine_prefix_path: port_wine_prefix(service, &port.slug),
         is_emulator: false,
     }
 }
@@ -144,7 +169,7 @@ pub fn candidates(service: &Service) -> Vec<Candidate> {
         .filter_map(|port| {
             let game = service.game(&port.base_key)?;
             Some(Candidate {
-                target: port_target(&port, &game),
+                target: port_target(service, &port, &game),
                 game,
             })
         })
