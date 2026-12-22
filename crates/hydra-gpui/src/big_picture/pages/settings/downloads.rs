@@ -2,10 +2,7 @@
 //! sources (Sync All, Delete All, the source cards, the Delete All
 //! confirmation).
 //!
-//! Sync All posts `/download-sources/sync` (a public read) and merges the
-//! answer into this data folder's sources; Remove and Delete All also send
-//! `DELETE /profile/download-sources` for a subscribed account (never
-//! pressed in tests: it writes the account).
+//! Sync All downloads and matches the sources that changed.
 
 use std::time::{Duration, Instant};
 
@@ -15,7 +12,7 @@ use gpui::{
 };
 use hydra_bp_data::toast::{FallbackVisual, ToastOptions};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
-use hydra_db::keys;
+use hydra_core::download_sources;
 use hydra_i18n::Arg;
 use serde_json::Value;
 
@@ -116,26 +113,9 @@ fn settings_toast(message: Option<String>) -> ToastOptions<Handler> {
 
 /// The stored download sources, newest `createdAt` first (blocking).
 fn read_sources() -> Vec<Source> {
-    let mut list: Vec<Value> = crate::app::db()
-        .values(keys::DOWNLOAD_SOURCES)
-        .unwrap_or_default();
-    let created = |v: &Value| {
-        v.get("createdAt")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
-    list.sort_by_key(|v| std::cmp::Reverse(created(v)));
-    list.iter()
+    download_sources::stored(&crate::app::db())
+        .iter()
         .map(|v| {
-            let id = v
-                .get("id")
-                .map(|id| {
-                    id.as_str()
-                        .map(str::to_string)
-                        .unwrap_or_else(|| id.to_string())
-                })
-                .unwrap_or_default();
             let text = |key: &str| {
                 v.get(key)
                     .and_then(Value::as_str)
@@ -143,7 +123,7 @@ fn read_sources() -> Vec<Source> {
                     .to_string()
             };
             Source {
-                id,
+                id: download_sources::id_of(v),
                 name: text("name"),
                 url: text("url"),
                 status: text("status"),
@@ -213,10 +193,10 @@ fn sync(cx: &mut App) {
     let (db, api) = (crate::app::db(), crate::app::api());
     crate::ui_thread::spawn(
         "bp-settings-sources-sync",
-        move || match hydra_core::download_sources_changes::sync(&db, &api) {
+        move || match download_sources::sync(&db, &api) {
             Ok(()) => true,
             Err(error) => {
-                log::error!("Failed to sync download sources: {error}");
+                log::warn!("Failed to sync download sources: {error}");
                 false
             }
         },
@@ -239,46 +219,11 @@ fn sync(cx: &mut App) {
     );
 }
 
-/// Removes a source (or all): the account's copy for a subscribed user
-/// (fire and forget), then this data folder's.
-fn remove_blocking(subscribed: bool, all: bool, id: Option<&str>) -> bool {
-    if subscribed {
-        let api = crate::app::api();
-        let mut query = format!("all={all}");
-        if let Some(id) = id {
-            query.push_str(&format!("&downloadSourceId={id}"));
-        }
-        let path = format!("/profile/download-sources?{query}");
-        std::thread::spawn(move || {
-            let _ = api.delete(&path, hydra_core::api::Options::default());
-        });
-    }
-    let db = crate::app::db();
-    if all {
-        let keys: Vec<String> = db
-            .entries::<Value>(keys::DOWNLOAD_SOURCES)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(k, _)| k)
-            .collect();
-        keys.iter().all(|key| {
-            db.delete_in(keys::DOWNLOAD_SOURCES, key)
-                .map_err(|error| log::error!("Failed to remove download sources: {error}"))
-                .is_ok()
-        })
-    } else if let Some(id) = id {
-        db.delete_in(keys::DOWNLOAD_SOURCES, id)
-            .map_err(|error| log::error!("Failed to remove the download source: {error}"))
-            .is_ok()
-    } else {
-        true
-    }
-}
-
-/// Signed in with an active subscription.
-fn subscribed(cx: &App) -> bool {
-    let session = crate::app::session(cx).read(cx);
-    session.signed_in && session.has_subscription
+/// Removes a source, or all of them (None).
+fn remove_blocking(id: Option<&str>) -> bool {
+    download_sources::remove(&crate::app::db(), id)
+        .map_err(|error| log::error!("Failed to remove download sources: {error}"))
+        .is_ok()
 }
 
 /// Removes one source.
@@ -297,10 +242,9 @@ fn remove_source(id: String, cx: &mut App) {
     });
     with_state(cx, |state, _| state.removing = true);
     let worker_id = id.clone();
-    let subscribed = subscribed(cx);
     crate::ui_thread::spawn(
         "bp-settings-source-remove",
-        move || remove_blocking(subscribed, false, Some(&worker_id)),
+        move || remove_blocking(Some(&worker_id)),
         move |ok, cx| {
             with_state(cx, |state, _| state.removing = false);
             refresh(cx);
@@ -362,10 +306,9 @@ fn delete_all(cx: &mut App) {
     let count = sources.len() as f64;
     let options: f64 = sources.iter().map(|s| s.download_count).sum();
     with_state(cx, |state, _| state.removing = true);
-    let subscribed = subscribed(cx);
     crate::ui_thread::spawn(
         "bp-settings-sources-delete-all",
-        move || remove_blocking(subscribed, true, None),
+        || remove_blocking(None),
         move |ok, cx| {
             with_state(cx, |state, _| {
                 state.removing = false;

@@ -32,6 +32,7 @@ pub mod apply;
 pub mod download;
 pub mod health;
 pub mod manifest;
+pub mod pr_builds;
 pub mod releases;
 pub mod stage;
 pub mod verify;
@@ -72,7 +73,7 @@ impl Config {
             Ok(url) if url.trim() == "off" => None,
             Ok(url) if !url.trim().is_empty() => Some(url.trim().to_string()),
             _ => {
-                let api = hydra_core::config::api_url();
+                let api = hydra_core::config::release_api_url();
                 let api = api.trim().trim_end_matches('/');
                 (!api.is_empty()).then(|| format!("{api}/neo/releases"))
             }
@@ -199,6 +200,13 @@ pub fn detect_target() -> Target {
         },
         _ => manual("not running from an AppImage"),
     }
+}
+
+pub fn running_program() -> Option<PathBuf> {
+    std::env::var_os("APPIMAGE")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok())
 }
 
 /// An update the feed offers.

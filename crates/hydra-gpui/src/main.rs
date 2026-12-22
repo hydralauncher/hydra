@@ -238,6 +238,7 @@ fn main() {
     // the single-instance lock: a second launch on this data folder hands
     // its arguments (a link, --hidden) to the running app and exits
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let restarted = hydra_update::apply::restarted(&raw_args);
     // started by the updater: the old build lets go of the lock first
     services::app_update::wait_for_previous(&raw_args);
     // restarted after a page panicked: the report, once the crashed run is gone
@@ -562,6 +563,9 @@ fn main() {
             .detach();
             if !start_hidden {
                 cx.activate(true);
+                if restarted && let Ok(window) = &window {
+                    let _ = window.update(cx, |_, window, _| services::main_window::raise(window));
+                }
             }
             if launch_big_picture {
                 once_running(big_picture::open_at_startup, cx);
@@ -597,6 +601,7 @@ fn main() {
                 services::epic_launch::init();
                 // the library's account sync (upload + merge, the sources)
                 services::library_sync::init(cx);
+                services::download_sources::init();
                 // the Steam library watch (installs and uninstalls Steam makes)
                 services::steam_install_watch::watch_libraries();
                 // the screenshots (the hotkey, captures, uploads)

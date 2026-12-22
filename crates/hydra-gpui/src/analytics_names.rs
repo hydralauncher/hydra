@@ -1061,6 +1061,7 @@ pub fn settings_screen(category: &str) -> &'static str {
         "integrations" => "settings.integrations",
         "compatibility" => "settings.compatibility",
         "account_privacy" => "settings.account_privacy",
+        "developer" => "settings.developer",
         "big_picture" => "settings.big_picture",
         "emulation" => "settings.emulation",
         _ => OTHER,

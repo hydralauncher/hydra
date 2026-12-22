@@ -3,9 +3,6 @@ const HELP_CENTER_URL = "https://help.hydralauncher.gg/knowledge/article";
 // Article ids per help-center language, keyed by the `data-open-article` value.
 const ARTICLES: Record<string, Record<string, number>> = {
   pt: {
-    "cannot-write-directory": 1429,
-    seeding: 1442,
-    "peers-and-seeds": 1449,
     "steam-achievements": 1412,
     "install-duckstation": 6441,
     "install-pcsx2": 6192,
@@ -16,12 +13,8 @@ const ARTICLES: Record<string, Record<string, number>> = {
     "install-shadps4": 7859,
     "wii-saves": 7384,
     "retroachievements-emulators": 6629,
-    "downloading-metadata": 7719,
   },
   en: {
-    "cannot-write-directory": 4122,
-    seeding: 4116,
-    "peers-and-seeds": 4119,
     "steam-achievements": 4140,
     "install-duckstation": 6465,
     "install-pcsx2": 6390,
@@ -32,7 +25,6 @@ const ARTICLES: Record<string, Record<string, number>> = {
     "install-shadps4": 7871,
     "wii-saves": 7406,
     "retroachievements-emulators": 6692,
-    "downloading-metadata": 7773,
   },
   ru: {
     "install-duckstation": 6479,
@@ -44,7 +36,6 @@ const ARTICLES: Record<string, Record<string, number>> = {
     "install-shadps4": 7880,
     "wii-saves": 7422,
     "retroachievements-emulators": 6717,
-    "downloading-metadata": 7848,
   },
   es: {
     "install-duckstation": 6492,
@@ -56,7 +47,6 @@ const ARTICLES: Record<string, Record<string, number>> = {
     "install-shadps4": 7893,
     "wii-saves": 7431,
     "retroachievements-emulators": 6743,
-    "downloading-metadata": 7854,
   },
 };
 
