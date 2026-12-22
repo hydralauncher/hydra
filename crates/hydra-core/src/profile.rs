@@ -337,6 +337,9 @@ pub fn requested_tab(
     if requested == Some("souvenirs") {
         return Tab::Souvenirs;
     }
+    if requested == Some("reviews") {
+        return Tab::Reviews;
+    }
     if screenshots_enabled && (requested == Some("screenshots") || has_requested_screenshot) {
         return Tab::Screenshots;
     }

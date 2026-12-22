@@ -9,6 +9,7 @@ import type { UserGame } from "@types";
 import { PROFILE_CHANGED_EVENT } from "../widgets/use-profile-generation";
 import { isLayoutRules, type LayoutRules } from "./layout-rules";
 import { rememberGameStats } from "./game-stats";
+import { rememberWidgetPreviews } from "../registry/widget-previews";
 
 export interface WireWidget {
   id: string;
@@ -49,6 +50,7 @@ interface RawOverview {
   widgets?: Record<string, OverviewSection>;
   gameStats?: Record<string, unknown> | null;
   errors?: string[];
+  widgetPreviewsBaseUrl?: unknown;
 }
 
 interface Entry {
@@ -72,6 +74,7 @@ const normalize = (raw: RawOverview): OverviewResponse => {
   if (!raw.layout || !isLayoutRules(raw.rules)) {
     throw new Error("profile overview is missing its layout or rules");
   }
+  rememberWidgetPreviews(raw.widgetPreviewsBaseUrl);
   return {
     version: raw.version ?? 0,
     highlightColor: raw.highlightColor ?? null,
@@ -194,7 +197,10 @@ if (typeof window !== "undefined") {
   window.addEventListener(PROFILE_CHANGED_EVENT, () => invalidateOverview());
 }
 
-const KEEPS_OVERVIEW = [/^\/?profile\/layout(?:[?#]|$)/, /^\/?auth\//];
+const KEEPS_OVERVIEW = [
+  /^\/?profile\/layout(?:\/preview)?(?:[?#]|$)/,
+  /^\/?auth\//,
+];
 
 export const onProfileDataMutation = (listener: () => void) =>
   onHydraApiMutation((url) => {

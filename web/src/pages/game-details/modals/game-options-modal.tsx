@@ -33,7 +33,7 @@ export interface GameOptionsModalProps {
 /**
  * The browser keeps only the options that live in the account: the desktop
  * categories (executable, launch options, Wine/Proton, shortcuts, cloud
- * saves, downloads, artwork files, playtime edits) need the local install.
+ * saves, artwork files, playtime edits) need the local install.
  */
 export function GameOptionsModal({
   visible,

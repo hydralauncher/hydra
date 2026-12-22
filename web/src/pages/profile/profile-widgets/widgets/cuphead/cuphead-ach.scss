@@ -1,0 +1,217 @@
+.cup-ach {
+  gap: 10px;
+  justify-content: center;
+}
+
+.cup-fit button.cup-ach-toast {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  aspect-ratio: 552 / 109;
+  min-height: 0;
+  padding: 0 4% 0 2.3%;
+  background: 0 0 / 100% 100% no-repeat;
+  text-align: left;
+
+  > img,
+  > .cup-ach-blank {
+    min-height: 0;
+    height: 72%;
+    width: auto;
+    aspect-ratio: 1;
+    translate: 0 -3%;
+  }
+}
+
+.cup-fit button.cup-ach-toast--bare {
+  border: 3px solid var(--cup-ink);
+  border-radius: 8px;
+  background: var(--cup-paper2);
+}
+
+.cup-ach-toast__text {
+  min-width: 0;
+  padding-left: 6%;
+
+  > b {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font: 16px/1.05 var(--cup-voguex);
+    font-weight: normal;
+  }
+
+  > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-top: 1px;
+    font: 11.5px/1.15 var(--cup-memphis);
+    color: var(--cup-ink2);
+  }
+}
+
+.cup-ach-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 2px solid var(--cup-ink);
+  font: 22px/1 var(--cup-voguex);
+
+  b {
+    font-weight: normal;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+
+  small {
+    font-size: 15px;
+    color: var(--cup-ink2);
+  }
+}
+
+.cup-ach-grid {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  > div {
+    --medal: min((100cqw - 35px) / 8, (100cqh - 30px) / 6);
+
+    display: grid;
+    grid-template-columns: repeat(8, var(--medal));
+    gap: 6px 5px;
+  }
+}
+
+.cup-ach-medal {
+  width: 100%;
+  aspect-ratio: 1;
+
+  > img,
+  > .cup-ach-blank {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3));
+    transition: scale 0.35s cubic-bezier(0.3, 1.6, 0.5, 1)
+      calc(var(--i) * 0.015s);
+  }
+
+  &:hover > img,
+  &:focus-visible > img {
+    animation: cup-boing 0.5s;
+  }
+
+  &--off > img,
+  &--off > .cup-ach-blank {
+    filter: grayscale(1) brightness(0.45) contrast(0.9);
+    opacity: 0.5;
+  }
+}
+
+.cup-ach:not(.cup-ach--seen) .cup-ach-medal > :not(.cup-tp) {
+  scale: 0;
+}
+
+.cup-ach-blank {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cup-gold);
+  box-shadow: inset 0 0 0 3px var(--cup-ink);
+  font: 24px/1 var(--cup-voguex);
+  color: var(--cup-ink);
+}
+
+.cup-ach-none {
+  margin: 0;
+  padding: 14px;
+  border: 2px dashed var(--cup-ink2);
+  border-radius: 6px;
+  text-align: center;
+  font: 17px/1.3 var(--cup-vogue);
+  color: var(--cup-ink2);
+}
+
+.cup-ach--newest {
+  gap: 12px;
+}
+
+.cup-ach-ring {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: var(--cup-paper);
+  box-shadow:
+    inset 0 0 0 3px var(--cup-ink),
+    0 4px 0 rgba(0, 0, 0, 0.25);
+}
+
+.cup-ach-big {
+  font: 46px/1 var(--cup-voguex);
+
+  small {
+    font-size: 22px;
+    color: var(--cup-ink2);
+  }
+}
+
+.cup-ach-bar {
+  flex: 1;
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #d4c3a2;
+  box-shadow: inset 0 0 0 2px var(--cup-ink);
+
+  i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 7px;
+    background: var(--cup-gold);
+    box-shadow: inset 0 0 0 2px var(--cup-ink);
+    transform-origin: left;
+    transition: transform 1.1s cubic-bezier(0.2, 0.9, 0.3, 1.1) 0.1s;
+  }
+}
+
+.cup-ach--newest .cup-ach-toast {
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.25));
+  transition:
+    translate 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1)
+      calc(0.25s + var(--i) * 0.15s),
+    opacity 0.3s calc(0.25s + var(--i) * 0.15s);
+}
+
+.cup-ach--newest:not(.cup-ach--seen) {
+  .cup-ach-toast {
+    translate: 30px 0;
+    opacity: 0;
+  }
+
+  .cup-ach-bar i {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cup-ach * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

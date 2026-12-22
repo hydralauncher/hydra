@@ -85,6 +85,26 @@ fn game_notice(error: &LaunchError) -> Notice {
             "Add or rescan discs for this Classics game before launching.",
             false,
         ),
+        LaunchError::DiscMissing => failure(
+            "Game file not found",
+            "This game's file isn't where it used to be. If you moved it, choose its new location in Hydra.",
+            false,
+        ),
+        LaunchError::RecompilationNeedsPortUpdate { .. } => failure(
+            "Update needed",
+            "Update this game once in Hydra before playing it.",
+            false,
+        ),
+        LaunchError::RecompilationFolderMissing { .. } => failure(
+            "Game folder not found",
+            "This game's folder isn't where it used to be. If you moved it, link it again in Hydra.",
+            false,
+        ),
+        LaunchError::RecompilationProgramMissing { .. } => failure(
+            "Game program not found",
+            "This game's program is missing from its folder. Update or reinstall it in Hydra.",
+            false,
+        ),
         LaunchError::PkgInstalling => Notice {
             title: "Installing PKG",
             message: "Installing the package in RPCS3. Once it finishes, press Play again to launch the game.",
@@ -126,6 +146,22 @@ fn library_toast(error: &LaunchError) -> (&'static str, &'static str) {
         LaunchError::NoDisc => (
             "No disc found",
             "Add or rescan discs for this Classics game before launching.",
+        ),
+        LaunchError::DiscMissing => (
+            "Game file not found",
+            "This game's file isn't where it used to be. If you moved it, choose its new location in Hydra.",
+        ),
+        LaunchError::RecompilationNeedsPortUpdate { .. } => (
+            "Update needed",
+            "Update this game once in Hydra before playing it.",
+        ),
+        LaunchError::RecompilationFolderMissing { .. } => (
+            "Game folder not found",
+            "This game's folder isn't where it used to be. If you moved it, link it again in Hydra.",
+        ),
+        LaunchError::RecompilationProgramMissing { .. } => (
+            "Game program not found",
+            "This game's program is missing from its folder. Update or reinstall it in Hydra.",
         ),
         _ => (FALLBACK.title, FALLBACK.message),
     }

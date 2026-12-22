@@ -1,5 +1,4 @@
 import {
-  DownloadIcon,
   GearIcon,
   HeartFillIcon,
   HeartIcon,
@@ -21,8 +20,8 @@ import "./hero-panel-actions.scss";
 import { bridge } from "@renderer/platform";
 
 /**
- * The browser cannot install or launch games, so the main action opens the
- * download options as links. Library actions go through Hydra Cloud.
+ * The browser cannot install or launch games, so only the library actions are
+ * here. They go through Hydra Cloud.
  */
 export function HeroPanelActions() {
   const [busy, setBusy] = useState(false);
@@ -32,14 +31,12 @@ export function HeroPanelActions() {
   const {
     game,
     presentation,
-    repacks,
     shop,
     objectId,
     gameTitle,
     shopDetails,
     setShowGameOptionsModal,
     setGameOptionsInitialCategory,
-    setShowRepacksModal,
     updateGame,
   } = useContext(gameDetailsContext);
 
@@ -115,20 +112,6 @@ export function HeroPanelActions() {
     showSuccessToast(t("link_copied"));
   };
 
-  const downloadOptionsButton = (
-    <Button
-      data-track="download_options"
-      onClick={() => setShowRepacksModal(true)}
-      theme="outline"
-      className={`hero-panel-actions__action ${
-        repacks.length === 0 ? "hero-panel-actions__action--disabled" : ""
-      }`}
-    >
-      <DownloadIcon />
-      {t("open_download_options")}
-    </Button>
-  );
-
   const copyLinkButton = (
     <Button
       data-track="game_copy_link"
@@ -145,25 +128,21 @@ export function HeroPanelActions() {
 
   if (!game) {
     const canAddToLibrary = Boolean(userDetails) && shop !== "custom";
-    const hasPrimaryActions = canAddToLibrary || repacks.length > 0;
 
     return (
       <div className="hero-panel-actions__container">
-        {hasPrimaryActions && (
-          <div className="hero-panel-actions__group hero-panel-actions__group--primary">
-            {canAddToLibrary && (
-              <Button
-                data-track="add_to_library"
-                theme="outline"
-                disabled={busy}
-                onClick={addGameToLibrary}
-                className="hero-panel-actions__action"
-              >
-                <PlusCircleIcon />
-                {t("add_to_library")}
-              </Button>
-            )}
-            {repacks.length > 0 && downloadOptionsButton}
+        {canAddToLibrary && (
+          <div className="hero-panel-actions__group">
+            <Button
+              data-track="add_to_library"
+              theme="outline"
+              disabled={busy}
+              onClick={addGameToLibrary}
+              className="hero-panel-actions__action"
+            >
+              <PlusCircleIcon />
+              {t("add_to_library")}
+            </Button>
           </div>
         )}
         <div className="hero-panel-actions__group">{copyLinkButton}</div>
@@ -176,10 +155,6 @@ export function HeroPanelActions() {
 
   return (
     <div className="hero-panel-actions__container">
-      <div className="hero-panel-actions__group hero-panel-actions__group--primary">
-        {downloadOptionsButton}
-      </div>
-      <div className="hero-panel-actions__separator" />
       <div className="hero-panel-actions__group">
         <Button
           data-track="game_favorite"

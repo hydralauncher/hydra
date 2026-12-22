@@ -779,9 +779,16 @@ pub fn finish_confirm(cx: &mut App) {
     }
 }
 
+type DialogCallback = Box<dyn FnOnce(&mut Window, &mut App)>;
+type IdleWaiter = Box<dyn FnOnce(&mut App)>;
+
 pub struct Dialogs {
     current: Option<(Confirm, ModalAnim)>,
     on_closed: Option<Box<dyn FnOnce(&mut Window, &mut App)>>,
+    /// The cancel of a confirmation another one replaced before it closed.
+    replaced_cancels: Vec<DialogCallback>,
+    /// Run once no confirmation is open (`when_idle`).
+    idle_waiters: Vec<IdleWaiter>,
     checked: bool,
     /// A kept-open confirmation's action is running.
     busy: bool,
@@ -815,6 +822,8 @@ pub fn install(cx: &mut App) {
     let entity = cx.new(|cx| Dialogs {
         current: None,
         on_closed: None,
+        replaced_cancels: Vec::new(),
+        idle_waiters: Vec::new(),
         checked: false,
         busy: false,
         cancelled: false,
@@ -840,6 +849,18 @@ pub fn is_busy(cx: &App) -> bool {
     entity(cx).is_some_and(|e| e.read(cx).busy)
 }
 
+/// Runs `f` now when no confirmation is open, else once none is (another
+/// confirmation opening meanwhile doesn't drop it, unlike `on_closed`).
+pub fn when_idle(f: impl FnOnce(&mut App) + 'static, cx: &mut App) {
+    if !is_open(cx) {
+        cx.defer(f);
+        return;
+    }
+    if let Some(entity) = entity(cx) {
+        entity.update(cx, |d, _| d.idle_waiters.push(Box::new(f)));
+    }
+}
+
 /// Runs once the open confirmation is gone (confirmed or not).
 pub fn on_closed(f: impl FnOnce(&mut Window, &mut App) + 'static, cx: &mut App) {
     if let Some(entity) = entity(cx) {
@@ -857,6 +878,16 @@ pub fn confirm(confirm: Confirm, cx: &mut App) {
 pub fn confirm_checked(confirm: Confirm, checked: bool, cx: &mut App) {
     if let Some(entity) = entity(cx) {
         entity.update(cx, |d, cx| {
+            let replaced_unanswered = d
+                .current
+                .as_ref()
+                .is_some_and(|(_, anim)| !anim.closing || d.cancelled);
+            if let Some((mut replaced, _)) = d.current.take()
+                && replaced_unanswered
+                && let Some(cancel) = replaced.on_cancel.take()
+            {
+                d.replaced_cancels.push(cancel);
+            }
             d.current = Some((confirm, ModalAnim::opening()));
             d.on_closed = None;
             d.checked = checked;
@@ -906,6 +937,14 @@ impl Render for Dialogs {
             if let Some(f) = self.on_closed.take() {
                 // outside this render: the callback may open another dialog
                 window.defer(cx, f);
+            }
+        }
+        for cancel in self.replaced_cancels.drain(..) {
+            window.defer(cx, cancel);
+        }
+        if self.current.is_none() {
+            for waiter in self.idle_waiters.drain(..) {
+                window.defer(cx, move |_, cx| waiter(cx));
             }
         }
         let Some((c, anim)) = self.current.as_ref() else {

@@ -12,16 +12,26 @@ import { hasWidgetRule, isCloudOnly } from "../layout/layout-rules";
 import {
   WIDGET_REGISTRY,
   widgetSpec,
+  type StatsGame,
   type WidgetCategory,
   type WidgetSpec,
 } from "../registry/widget-registry";
 import { WidgetMini } from "../registry/widget-mini";
+import { GameGroups } from "./game-groups";
 import { TrayPanel } from "./tray-panel";
 import "./widgets-panel.scss";
 import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
 import { CloudTag, NoSaveTag } from "../settings/setting-controls";
 import { useBalatroSlots } from "../widgets/balatro/use-balatro";
 import { hasUsableBalatroSlot } from "../widgets/balatro/balatro-settings-model";
+import {
+  hasUsableCupheadSlot,
+  useCupheadSlots,
+} from "../widgets/cuphead/use-cuphead";
+import {
+  hasUsableHollowKnightSlot,
+  useHollowKnightSlots,
+} from "../widgets/hollow-knight/use-hollow-knight";
 
 type Filter = "all" | WidgetCategory;
 
@@ -37,6 +47,8 @@ interface WidgetsPanelProps {
   isTapToAdd: boolean;
   wasDragged: () => boolean;
   onClose: () => void;
+  openGames: ReadonlySet<StatsGame>;
+  onToggleGame: (game: StatsGame) => void;
 }
 
 export function WidgetsPanel({
@@ -48,12 +60,27 @@ export function WidgetsPanel({
   isTapToAdd,
   wasDragged,
   onClose,
+  openGames,
+  onToggleGame,
 }: Readonly<WidgetsPanelProps>) {
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
   const balatroSlots = useBalatroSlots();
-  const balatroKnown = balatroSlots !== null;
   const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
+  const cupheadSlots = useCupheadSlots();
+  const hollowKnightSlots = useHollowKnightSlots();
+  const statsKnown: Record<StatsGame, boolean> = {
+    balatro: balatroSlots !== null,
+    cuphead: cupheadSlots !== null,
+    "hollow-knight": hollowKnightSlots !== null,
+  };
+  const hasStats: Record<StatsGame, boolean> = {
+    balatro: hasBalatroStats,
+    cuphead: hasUsableCupheadSlot(cupheadSlots?.slots ?? null),
+    "hollow-knight": hasUsableHollowKnightSlot(
+      hollowKnightSlots?.slots ?? null
+    ),
+  };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -81,11 +108,15 @@ export function WidgetsPanel({
     }))
     .filter(({ items }) => items.length > 0);
 
-  const renderTile = (spec: WidgetSpec) => {
+  const renderTile = (
+    spec: WidgetSpec,
+    name: string = t(`widget_${spec.id}_name`)
+  ) => {
     const added = spec.singleton && placedTypes.has(spec.id);
     const cloudOnly = isCloudOnly(spec.id);
     const cloudLocked = cloudOnly && !hasActiveSubscription;
-    const statsLocked = spec.statsGame === "balatro" && !hasBalatroStats;
+    const statsLocked = spec.statsGame ? !hasStats[spec.statsGame] : false;
+    const statsShown = spec.statsGame ? statsKnown[spec.statsGame] : false;
     const locked = cloudLocked || statsLocked;
     const disabled = added || locked;
     let tileTitle: string | undefined;
@@ -93,7 +124,7 @@ export function WidgetsPanel({
       tileTitle = t("widgets_tile_cloud_title", {
         name: t(`widget_${spec.id}_name`),
       });
-    } else if (statsLocked && balatroKnown && !added) {
+    } else if (statsLocked && statsShown && !added) {
       tileTitle = t("widgets_tile_stats_title", {
         name: t(`widget_${spec.id}_name`),
       });
@@ -123,9 +154,9 @@ export function WidgetsPanel({
         <WidgetMini type={spec.id} />
         <span className="widget-tile__text">
           <b>
-            <span>{t(`widget_${spec.id}_name`)}</span>
+            <span>{name}</span>
             {cloudOnly && <CloudTag label={t("widget_cloud_tag")} />}
-            {statsLocked && balatroKnown && !added && (
+            {statsLocked && statsShown && !added && (
               <NoSaveTag label={t("widget_no_save_tag")} />
             )}
           </b>
@@ -190,7 +221,20 @@ export function WidgetsPanel({
             <h3>{t(`widget_group_${group}`)}</h3>
             <span>{items.length}</span>
           </div>
-          <div className="widgets-panel__tiles">{items.map(renderTile)}</div>
+          {group === "games" ? (
+            <GameGroups
+              items={items}
+              placedTypes={placedTypes}
+              searching={Boolean(needle)}
+              openGames={openGames}
+              onToggle={onToggleGame}
+              renderTile={renderTile}
+            />
+          ) : (
+            <div className="widgets-panel__tiles">
+              {items.map((spec) => renderTile(spec))}
+            </div>
+          )}
         </div>
       ))}
       {groups.length === 0 &&

@@ -13,7 +13,10 @@ pub enum Outcome {
     Nothing,
     /// Extracted; `folder_name` is the download's new folderName when it
     /// was the PKG itself.
-    Extracted { folder_name: Option<String> },
+    Extracted {
+        folder_name: Option<String>,
+        kept_pkgs: Vec<PathBuf>,
+    },
     /// Cancelled with the download.
     Cancelled,
     /// The extraction failed; `keys_unavailable` reports the
@@ -38,6 +41,7 @@ pub trait Step: Send + Sync {
         delete_pkg: bool,
         progress: &(dyn Fn(f64, bool) + Sync),
     ) -> Outcome;
+    fn extracted_game_folder(&self, pkg: &Path) -> Option<PathBuf>;
     /// Stops the PKG extraction of `game_id`.
     fn cancel(&self, game_id: &str);
 }
