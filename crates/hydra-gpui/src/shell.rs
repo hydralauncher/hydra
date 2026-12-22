@@ -727,8 +727,8 @@ impl Shell {
         {
             page.update(cx, |p, _| p.forget());
         }
-        if let Some(page) = &self.web_profile {
-            page.update(cx, |p, _| p.forget());
+        if !first && let Some(page) = &self.web_profile {
+            page.update(cx, |p, cx| p.account_changed(cx));
         }
         self.warmed_user = user_id.clone();
         if std::env::var("HYDRA_PREFETCH").is_ok_and(|v| v == "0") {

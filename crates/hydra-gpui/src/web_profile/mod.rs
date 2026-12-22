@@ -18,6 +18,8 @@ const BRIDGE: &str = include_str!("bridge.js");
 
 const REFRESH: &str = "window.__hydraHost && window.__hydraHost.refresh()";
 
+const BLANK_PAGE: &str = "about:blank";
+
 const HOST_CSS: &str = ".app-header, .app-footer, .bottom-nav, .chat-dock, \
 main.app-shell > :not(article.container) { display: none !important; }";
 
@@ -112,7 +114,12 @@ fn send_token() {
     let api = crate::app::api();
     crate::ui_thread::spawn(
         "web-profile-token",
-        move || api.valid_access_token(),
+        move || {
+            if hydra_core::test_mode::skip("web profile session") {
+                return None;
+            }
+            api.valid_access_token()
+        },
         |token: Option<String>, _| {
             let token = serde_json::to_string(&token).unwrap_or_else(|_| "null".into());
             backend::evaluate(&format!(
@@ -161,6 +168,15 @@ fn navigate(message: &serde_json::Value, cx: &mut App) {
     }
 }
 
+fn sign_out(cx: &mut App) {
+    if hydra_core::test_mode::block("sign out") {
+        return;
+    }
+    crate::services::auth::sign_out(cx);
+    crate::components::toast::success(crate::app::tr("user_profile.successfully_signed_out"), cx);
+    crate::shell::navigate("/", cx);
+}
+
 fn page_ready(message: &serde_json::Value, cx: &mut App) {
     let (Some(web_path), Some(page)) = (message["path"].as_str(), current_page()) else {
         return;
@@ -199,6 +215,7 @@ fn on_message(message: &str, cx: &mut App) {
         Some("token") => send_token(),
         Some("context-menu") => show_game_menu(&message, cx),
         Some("navigate") => navigate(&message, cx),
+        Some("sign-out") => sign_out(cx),
         Some("ready") => page_ready(&message, cx),
         Some("location") => location_changed(&message, cx),
         _ => {}
@@ -279,9 +296,16 @@ impl WebProfilePage {
         self.load(&format!("/profile/{user_id}"), cx);
     }
 
-    pub fn forget(&mut self) {
-        self.path = None;
+    pub fn account_changed(&mut self, cx: &mut App) {
+        let Some(path) = self.path.take() else {
+            return;
+        };
         self.ready = false;
+        if self.shown {
+            self.load(&path, cx);
+        } else {
+            backend::open(BLANK_PAGE, &bridge_script(), cx);
+        }
     }
 
     pub fn close(&mut self, cx: &mut App) {
