@@ -1,6 +1,6 @@
 //! Keeps the download sources up to date: a refresh at startup and every few
-//! hours. The startup one counts the library's new download options, so the
-//! sidebar's "+N" badges follow.
+//! hours. The first one that leaves no source pending counts the library's new
+//! download options, so the sidebar's "+N" badges follow.
 
 use std::time::Duration;
 
@@ -17,20 +17,23 @@ pub fn init() {
     let started = std::thread::Builder::new()
         .name("download-sources".into())
         .spawn(move || {
-            refresh(&db, &api);
-            if download_sources::new_options::check(&db) {
-                ui_thread::invoke(crate::shell::reload_library);
-            }
+            let mut counted = false;
             loop {
+                refresh(&db, &api);
                 let pending = download_sources::stored(&db)
                     .iter()
                     .any(download_sources::is_pending);
+                if !pending && !counted {
+                    counted = true;
+                    if download_sources::new_options::check(&db) {
+                        ui_thread::invoke(crate::shell::reload_library);
+                    }
+                }
                 std::thread::sleep(if pending {
                     RETRY_INTERVAL
                 } else {
                     REFRESH_INTERVAL
                 });
-                refresh(&db, &api);
             }
         });
     if let Err(error) = started {

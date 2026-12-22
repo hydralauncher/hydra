@@ -39,7 +39,7 @@ use index_file::IndexFile;
 use matcher::Matcher;
 
 /// Raise this when matching changes, so that every source is matched again.
-const INDEX_VERSION: u32 = 1;
+const INDEX_VERSION: u32 = 2;
 /// The titles are about 3.5 MB and change most days.
 const TITLES_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const PARALLEL_FETCHES: usize = 4;
@@ -423,7 +423,9 @@ impl Store {
         let mut games: BTreeMap<String, Vec<&Download>> = BTreeMap::new();
         for (download, matched) in feed.downloads.iter().zip(&games_of) {
             for game in matched {
-                games.entry(game.key()).or_default().push(download);
+                // a source can name an Epic id that another page shows
+                let page = self.game_key(&game.shop, &game.object_id);
+                games.entry(page).or_default().push(download);
             }
         }
         let part = self.path(id, "index.part");

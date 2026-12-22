@@ -33,9 +33,9 @@ fn baseline(raw: Option<&str>) -> Option<String> {
 }
 
 /// Counts each library game's downloads that are new since the last start and
-/// moves the baseline to now. True when a badge changed. Run it after a
-/// complete [`super::refresh`]: a source that is missing its new downloads
-/// would lose their badges.
+/// moves the baseline to now. True when a badge changed. Run it when no source
+/// is pending: the first index of a source dates its downloads by their upload,
+/// so the ones from before the new baseline would never get a badge.
 pub fn check(db: &Db) -> bool {
     let badges = db
         .get::<Value>(keys::USER_PREFERENCES)
