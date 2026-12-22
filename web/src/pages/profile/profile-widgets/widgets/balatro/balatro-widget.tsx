@@ -2,7 +2,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -20,11 +19,11 @@ import { useBalatroText, type BalatroText } from "./balatro-text";
 import type { BalatroWidgetType } from "./balatro-types";
 import { useBalatroTip } from "./balatro-tip-layer";
 import { useBalatroSection } from "./use-balatro";
+import { useFitScale } from "../slot-game/use-fit-scale";
 import "../widget-text.scss";
 import "./balatro.scss";
 
 const MAX_SCALE = 1.6;
-const SCALE_EPSILON = 0.0005;
 const ROW_PX = 168;
 const MIN_COLUMN_PX = 212;
 const GAP_PX = 16;
@@ -170,36 +169,11 @@ function BalatroFit({
 }: Readonly<{ isEditing: boolean; size: BalatroSize; children: ReactNode }>) {
   const outerRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState<{ k: number; w: number; h: number } | null>(
-    null
-  );
   const [seen, setSeen] = useState(false);
 
   const designHeight = designSpan(size.h, ROW_PX);
   const designWidth = designSpan(size.w, MIN_COLUMN_PX);
-
-  useLayoutEffect(() => {
-    const outer = outerRef.current;
-    if (!outer) return;
-    const measure = () => {
-      const width = outer.clientWidth;
-      const height = outer.clientHeight;
-      if (!width || !height) return;
-      const k = Math.min(width / designWidth, height / designHeight, MAX_SCALE);
-      setFit((current) =>
-        current &&
-        Math.abs(current.k - k) < SCALE_EPSILON &&
-        current.w === width &&
-        current.h === height
-          ? current
-          : { k, w: width, h: height }
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(outer);
-    return () => observer.disconnect();
-  }, [designWidth, designHeight]);
+  const fit = useFitScale(outerRef, designWidth, designHeight, MAX_SCALE);
 
   useEffect(() => {
     const outer = outerRef.current;
