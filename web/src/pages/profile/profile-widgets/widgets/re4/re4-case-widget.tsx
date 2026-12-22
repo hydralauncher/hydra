@@ -7,6 +7,7 @@ import type { WidgetProps } from "../widget-props";
 import { mapPoint, quadMatrix, type Point, type Quad } from "./quad";
 import { readCase } from "./re4-data";
 import type { Re4Case, Re4CaseItem, Re4CaseSize } from "./re4-types";
+import { Re4Picture } from "./re4-picture";
 import { Re4Widget, type Re4View } from "./re4-widget";
 
 interface CaseArt {
@@ -246,11 +247,12 @@ function CaseCard({
       onPointerLeave={release}
     >
       <div className="re4-case__art" style={{ left, top, width, height }}>
-        <img
+        <Re4Picture
+          view={view}
+          path={`case/case-${size}.webp`}
+          width={width}
+          height={height}
           className="re4-case__image"
-          src={art(`case/case-${size}.webp`)}
-          alt=""
-          draggable={false}
         />
         <div
           className="re4-case__grid"

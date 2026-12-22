@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { WidgetProps } from "../widget-props";
 import { readOwnedCaps } from "./re4-data";
+import { Re4Picture } from "./re4-picture";
 import { Re4Widget, type Re4View } from "./re4-widget";
 
 type Cap = readonly [
@@ -176,16 +177,18 @@ function CapsCard({ view }: Readonly<{ view: Re4View }>) {
       })}
     >
       <div className="re4-caps__board" inert={exam !== undefined}>
-        <img
+        <Re4Picture
+          view={view}
+          path="caps/board.webp"
+          width={box.w}
+          height={boardHeight}
           className="re4-caps__blur"
-          src={art("caps/board.webp")}
-          alt=""
-          draggable={false}
         />
-        <img
-          src={art("caps/board.webp")}
-          alt=""
-          draggable={false}
+        <Re4Picture
+          view={view}
+          path="caps/board.webp"
+          width={box.w}
+          height={boardHeight}
           style={{ left: 0, top: boardTop, width: box.w, height: boardHeight }}
         />
         {farthestFirst.map(

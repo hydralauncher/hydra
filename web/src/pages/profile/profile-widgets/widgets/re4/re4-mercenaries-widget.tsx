@@ -6,6 +6,7 @@ import {
   readRe4Names,
   readRe4Stage,
 } from "./re4-settings-model";
+import { Re4Cover, Re4Picture } from "./re4-picture";
 import type { Re4Character, Re4Stage, Re4StageBest } from "./re4-types";
 import { Re4Widget, type Re4View } from "./re4-widget";
 
@@ -38,6 +39,11 @@ const STAGE_DIGITS: DigitSizes = {
   small: { width: 17, height: 30, tight: -3, thousands: 3 },
   large: { width: 26, height: 46, tight: -4, thousands: 4 },
 };
+
+const CHARACTER_BOX = {
+  small: { width: 124, height: 134 },
+  large: { width: 320, height: 306 },
+} as const;
 
 const digitStyle = (view: Re4View, sizes: DigitSizes): GlyphStyle => ({
   file: (char) => view.art(`mercenaries/digit-${char}.png`),
@@ -86,11 +92,10 @@ function RunCard({
         character,
       })}
     >
-      <img
+      <Re4Cover
+        view={view}
+        path={`mercenaries/scene-${run.character}.webp`}
         className="re4-cover re4-merc__scene"
-        src={art(`mercenaries/scene-${run.character}.webp`)}
-        alt=""
-        draggable={false}
       />
       <div className="re4-merc__shade" />
       <img
@@ -137,18 +142,14 @@ function StageRunCard({
         character,
       })}
     >
-      <img
-        className="re4-cover"
-        src={art(`mercenaries/stage-${run.stage}.webp`)}
-        alt=""
-        draggable={false}
-      />
+      <Re4Cover view={view} path={`mercenaries/stage-${run.stage}.webp`} />
       <div className="re4-merc__shade" />
-      <img
+      <Re4Picture
+        view={view}
+        path={`mercenaries/character-${run.character}.webp`}
+        {...(isSmall ? CHARACTER_BOX.small : CHARACTER_BOX.large)}
+        fit="contain"
         className="re4-merc__character"
-        src={art(`mercenaries/character-${run.character}.webp`)}
-        alt=""
-        draggable={false}
       />
       <img
         className="re4-merc__wordmark"
@@ -181,12 +182,7 @@ function EmptyRunCard({
   const { art, text } = view;
   return (
     <div className={`${className(view)} re4-merc--empty`}>
-      <img
-        className="re4-cover"
-        src={art("mercenaries/empty.webp")}
-        alt=""
-        draggable={false}
-      />
+      <Re4Cover view={view} path="mercenaries/empty.webp" />
       <div className="re4-merc__dim" />
       <img
         className="re4-merc__wordmark"
