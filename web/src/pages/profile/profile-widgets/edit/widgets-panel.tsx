@@ -12,10 +12,12 @@ import { hasWidgetRule, isCloudOnly } from "../layout/layout-rules";
 import {
   WIDGET_REGISTRY,
   widgetSpec,
+  type StatsGame,
   type WidgetCategory,
   type WidgetSpec,
 } from "../registry/widget-registry";
 import { WidgetMini } from "../registry/widget-mini";
+import { GameGroups } from "./game-groups";
 import { TrayPanel } from "./tray-panel";
 import "./widgets-panel.scss";
 import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
@@ -37,6 +39,8 @@ interface WidgetsPanelProps {
   isTapToAdd: boolean;
   wasDragged: () => boolean;
   onClose: () => void;
+  openGames: ReadonlySet<StatsGame>;
+  onToggleGame: (game: StatsGame) => void;
 }
 
 export function WidgetsPanel({
@@ -48,6 +52,8 @@ export function WidgetsPanel({
   isTapToAdd,
   wasDragged,
   onClose,
+  openGames,
+  onToggleGame,
 }: Readonly<WidgetsPanelProps>) {
   const { t } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
@@ -81,7 +87,10 @@ export function WidgetsPanel({
     }))
     .filter(({ items }) => items.length > 0);
 
-  const renderTile = (spec: WidgetSpec) => {
+  const renderTile = (
+    spec: WidgetSpec,
+    name: string = t(`widget_${spec.id}_name`)
+  ) => {
     const added = spec.singleton && placedTypes.has(spec.id);
     const cloudOnly = isCloudOnly(spec.id);
     const cloudLocked = cloudOnly && !hasActiveSubscription;
@@ -123,7 +132,7 @@ export function WidgetsPanel({
         <WidgetMini type={spec.id} />
         <span className="widget-tile__text">
           <b>
-            <span>{t(`widget_${spec.id}_name`)}</span>
+            <span>{name}</span>
             {cloudOnly && <CloudTag label={t("widget_cloud_tag")} />}
             {statsLocked && balatroKnown && !added && (
               <NoSaveTag label={t("widget_no_save_tag")} />
@@ -190,7 +199,20 @@ export function WidgetsPanel({
             <h3>{t(`widget_group_${group}`)}</h3>
             <span>{items.length}</span>
           </div>
-          <div className="widgets-panel__tiles">{items.map(renderTile)}</div>
+          {group === "games" ? (
+            <GameGroups
+              items={items}
+              placedTypes={placedTypes}
+              searching={Boolean(needle)}
+              openGames={openGames}
+              onToggle={onToggleGame}
+              renderTile={renderTile}
+            />
+          ) : (
+            <div className="widgets-panel__tiles">
+              {items.map((spec) => renderTile(spec))}
+            </div>
+          )}
         </div>
       ))}
       {groups.length === 0 &&

@@ -2831,6 +2831,8 @@
     "widgets_fix_no_room": "Sem espaço para corrigir as sobreposições. Diminua ou remova um widget.",
     "widgets_no_free_spot": "Sem vaga livre para {{size}}. Tente um tamanho menor.",
     "widgets_on_profile": "No seu perfil",
+    "widgets_game_on_profile_one": "{{count}} no seu perfil",
+    "widgets_game_on_profile_other": "{{count}} no seu perfil",
     "widget_category_all": "Todos",
     "widget_category_profile": "Perfil",
     "widget_category_stats": "Estatísticas",
