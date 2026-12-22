@@ -45,6 +45,7 @@ pub enum LaunchError {
     CoreNotInstalled,
     PlatformUnknown,
     NoDisc,
+    DiscMissing,
     PkgInstalling,
     PkgUnreadable,
     EmulatorAlreadyRunning,
@@ -58,6 +59,18 @@ pub enum LaunchError {
         slug: String,
     },
     RecompilationAlreadyRunning,
+    RecompilationNeedsPortUpdate {
+        object_id: String,
+        slug: String,
+    },
+    RecompilationFolderMissing {
+        object_id: String,
+        slug: String,
+    },
+    RecompilationProgramMissing {
+        object_id: String,
+        slug: String,
+    },
     Ps4PkgJobRunning,
     Ps4PkgNeedsExtraction(String),
     Failed(String),
@@ -72,12 +85,16 @@ impl LaunchError {
             LaunchError::CoreNotInstalled => "CORE_NOT_INSTALLED",
             LaunchError::PlatformUnknown => "PLATFORM_UNKNOWN",
             LaunchError::NoDisc => "NO_DISC",
+            LaunchError::DiscMissing => "DISC_MISSING",
             LaunchError::PkgInstalling => "PKG_INSTALLING",
             LaunchError::PkgUnreadable => "PKG_UNREADABLE",
             LaunchError::EmulatorAlreadyRunning => "EMULATOR_ALREADY_RUNNING",
             LaunchError::RecompilationNeedsSetup { .. } => "RECOMPILATION_NEEDS_SETUP",
             LaunchError::RecompilationNeedsUpdate { .. } => "RECOMPILATION_NEEDS_UPDATE",
             LaunchError::RecompilationAlreadyRunning => "RECOMPILATION_ALREADY_RUNNING",
+            LaunchError::RecompilationNeedsPortUpdate { .. } => "RECOMPILATION_NEEDS_PORT_UPDATE",
+            LaunchError::RecompilationFolderMissing { .. } => "RECOMPILATION_FOLDER_MISSING",
+            LaunchError::RecompilationProgramMissing { .. } => "RECOMPILATION_PROGRAM_MISSING",
             LaunchError::Ps4PkgJobRunning => "PS4_PKG_JOB_RUNNING",
             LaunchError::Ps4PkgNeedsExtraction(_) => "PS4_PKG_NEEDS_EXTRACTION",
             LaunchError::Failed(_) => "LAUNCH_FAILED",
@@ -841,11 +858,11 @@ pub fn open_classics_game(
             Some(Value::String(s)) => Some(s.as_str()),
             _ => first_disc,
         };
-        let rom = disc_path
-            .or(selected)
-            .filter(|p| Path::new(p).exists())
-            .ok_or(LaunchError::NoDisc)?
-            .to_string();
+        let rom = disc_path.or(selected).ok_or(LaunchError::NoDisc)?;
+        if !Path::new(rom).exists() {
+            return Err(LaunchError::DiscMissing);
+        }
+        let rom = rom.to_string();
         if let Err(param) = materialize_retroarch_saves(&game, &rom) {
             return Ok(Launched::CloudSaveBlocked { param });
         }
@@ -881,9 +898,11 @@ pub fn open_classics_game(
     let disc = disc_path
         .or_else(|| str_of(&game, "selectedDiscPath"))
         .or(first_disc)
-        .filter(bootable)
-        .ok_or(LaunchError::NoDisc)?
-        .to_string();
+        .ok_or(LaunchError::NoDisc)?;
+    if !bootable(&disc) {
+        return Err(LaunchError::DiscMissing);
+    }
+    let disc = disc.to_string();
     if system == "ps3" {
         stop_running_rpcs3(force)?;
     }
