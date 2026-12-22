@@ -1,8 +1,9 @@
 (() => {
-  if (window.__hydraHost) return;
+  if (window.top !== window || window.__hydraHost) return;
   const config = __HYDRA_CONFIG__;
   const TOKEN_TTL_MS = 4 * 60 * 1000;
   const TOKEN_WAIT_MS = 5000;
+  const SIGN_OUT_PATH = "/auth/web/logout";
 
   const post = (message) => {
     const payload = JSON.stringify(message);
@@ -33,6 +34,20 @@
     post({ type: "token" });
   };
 
+  const forgetToken = () => {
+    token = null;
+    tokenAt = 0;
+  };
+
+  const signsOut = (method, url) => {
+    try {
+      const { pathname } = new URL(url, location.href);
+      return method.toUpperCase() === "POST" && pathname.endsWith(SIGN_OUT_PATH);
+    } catch {
+      return false;
+    }
+  };
+
   const needsAuth = (url) => {
     try {
       const target = new URL(url, location.href);
@@ -50,6 +65,16 @@
   xhr.open = function (method, url, ...rest) {
     this.__hydraAuth = needsAuth(String(url));
     this.__hydraHasAuth = false;
+    if (this.__hydraAuth && signsOut(String(method), String(url))) {
+      this.addEventListener(
+        "loadend",
+        () => {
+          forgetToken();
+          post({ type: "sign-out" });
+        },
+        { once: true }
+      );
+    }
     return open.call(this, method, url, ...rest);
   };
   xhr.setRequestHeader = function (name, value) {
