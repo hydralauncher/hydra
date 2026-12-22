@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { levelDBService } from "@renderer/services/leveldb.service";
-import { orderBy } from "lodash-es";
 import { Link } from "react-router";
 
 import Skeleton, { SkeletonTheme } from "react-loading-skeleton";
 
 import { GameCard, Hero } from "@renderer/components";
-import type { DownloadSource, ShopAssets } from "@types";
+import type { ShopAssets } from "@types";
 
 import flameIconAnimated from "@renderer/assets/icons/flame-animated.gif";
 
@@ -46,15 +44,9 @@ export default function Home() {
       setCurrentCatalogueCategory(category);
       setIsLoading(true);
 
-      const sources = (await levelDBService.values(
-        "downloadSources"
-      )) as DownloadSource[];
-      const downloadSources = orderBy(sources, "createdAt", "desc");
-
       const params = {
         take: 12,
         skip: 0,
-        downloadSourceIds: downloadSources.map((source) => source.id),
       };
 
       const catalogue = await bridge.hydraApi.get<ShopAssets[]>(

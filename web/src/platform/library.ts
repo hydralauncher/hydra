@@ -88,7 +88,6 @@ const toStoredGame = (remote: ProfileGame): StoredGame => ({
 const toLibraryGame = (key: string, game: StoredGame): LibraryGame => ({
   ...game,
   id: key,
-  download: null,
 });
 
 let syncing: Promise<void> | null = null;

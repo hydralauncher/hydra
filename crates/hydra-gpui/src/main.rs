@@ -594,6 +594,7 @@ fn main() {
                 services::epic_launch::init();
                 // the library's account sync (upload + merge, the sources)
                 services::library_sync::init(cx);
+                services::download_sources::init();
                 // the Steam library watch (installs and uninstalls Steam makes)
                 services::steam_install_watch::watch_libraries();
                 // the screenshots (the hotkey, captures, uploads)

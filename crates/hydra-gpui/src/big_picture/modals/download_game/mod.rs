@@ -44,7 +44,6 @@ use gpui::{
 };
 use hydra_bp_data::game_download_options::{
     DownloadOptionsState, EmptyStateReason, fetch_download_options,
-    known_game_sources_empty_state_reason,
 };
 use hydra_bp_data::helpers::download_options::DownloadOptionsSortBy;
 use hydra_bp_nav::screen_actions::{ScreenActionDefinition, ScreenActions};
@@ -70,8 +69,6 @@ pub struct DownloadGame {
     pub shop: String,
     pub title: String,
     pub library_hero_image_url: Option<String>,
-    /// the game's download sources (a known empty list skips the request)
-    pub download_sources: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -325,8 +322,7 @@ impl DownloadGameModal {
     fn load_options(&mut self, _cx: &mut Context<BigPicture>) {
         let game = &self.game;
         let should_load = game.shop != "custom";
-        let known = known_game_sources_empty_state_reason(game.download_sources.as_deref());
-        self.data = DownloadOptionsState::initial(should_load, known);
+        self.data = DownloadOptionsState::initial(should_load);
         if !should_load {
             return;
         }
@@ -336,7 +332,7 @@ impl DownloadGameModal {
         let db = crate::app::db();
         let api = crate::app::api();
         std::thread::spawn(move || {
-            fetch_download_options(&db, &api, &shop, &object_id, known, multipart, |state| {
+            fetch_download_options(&db, &api, &shop, &object_id, multipart, |state| {
                 let state = state.clone();
                 crate::ui_thread::invoke(move |cx| {
                     update(access, cx, |m| {
