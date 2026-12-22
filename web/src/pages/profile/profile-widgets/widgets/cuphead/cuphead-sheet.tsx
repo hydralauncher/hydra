@@ -23,8 +23,7 @@ export interface SheetSpec {
     seams: readonly [number, number];
     rows: readonly [number, number];
     columns: readonly [number, number];
-    busy: readonly [number, number];
-    beside: readonly [number, number];
+    iconsTop: number;
     sample: readonly [number, number, number, number];
   };
   lower?: { from: number; xs: readonly Band[] };
@@ -289,7 +288,6 @@ function paint(
 
 const PATCH: readonly [number, number] = [20, 30];
 const JITTER = 26;
-const BUSY_WIDTH = 12;
 
 function seeded(seed: number) {
   let state = seed;
@@ -388,6 +386,14 @@ function fillGrain(
   };
   const [top, bottom] = grain.rows;
 
+  const [x, y, w, h] = grain.sample;
+  const clean = (random: () => number) =>
+    [
+      x + random() * (w - PATCH[0]),
+      y + random() * (h - PATCH[1]),
+      PATCH[0],
+    ] as const;
+
   if (half > 1) {
     grain.columns.forEach((column, side) => {
       const from = side ? atX(grain.seams[1] + half) : atX(grain.frame[0]);
@@ -406,21 +412,19 @@ function fillGrain(
         unit,
         (y, random) => {
           const jitter = (random() - 0.5) * 2 * JITTER;
-          const [busyTop, busyBottom] = grain.busy;
           const at = artY(y);
-          const clamped = (value: number) =>
-            Math.min(bottom - PATCH[1], Math.max(top, value));
-          if (at + PATCH[1] / 2 > busyTop && at - PATCH[1] / 2 < busyBottom) {
-            return [grain.beside[side], clamped(at - PATCH[1] / 2), BUSY_WIDTH];
-          }
-          return [column + random() * 2, clamped(at + jitter), PATCH[0]];
+          if (at + PATCH[1] / 2 > grain.iconsTop) return clean(random);
+          const source = Math.min(
+            bottom - PATCH[1],
+            Math.max(top, at + jitter)
+          );
+          return [column + random() * 2, source, PATCH[0]];
         }
       );
     });
   }
 
   if (extraY > 1) {
-    const [x, y, w, h] = grain.sample;
     const [above, below] = [2, -1];
     quilt(
       context,
@@ -432,11 +436,7 @@ function fillGrain(
         height: atY(ys[1] + extraY + below) - atY(ys[0] - above),
       },
       unit,
-      (_, random) => [
-        x + random() * (w - PATCH[0]),
-        y + random() * (h - PATCH[1]),
-        PATCH[0],
-      ]
+      (_, random) => clean(random)
     );
   }
 }

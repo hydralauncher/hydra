@@ -29,8 +29,7 @@ const CARD_SPEC: Omit<SheetSpec, "id"> = {
     seams: [51, 532],
     rows: [44, 572],
     columns: [39, 524],
-    busy: [452, 540],
-    beside: [39, 534],
+    iconsTop: 440,
     sample: [42, 405, 90, 42],
   },
   lower: {
