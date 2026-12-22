@@ -6,7 +6,8 @@ export type CupheadWidgetType =
   | "g_cup_list"
   | "g_cup_deaths"
   | "g_cup_coins"
-  | "g_cup_results";
+  | "g_cup_results"
+  | "g_cup_ach";
 
 export const CUPHEAD_WIDGET_TYPES: readonly CupheadWidgetType[] = [
   "g_cup_slots",
@@ -15,6 +16,7 @@ export const CUPHEAD_WIDGET_TYPES: readonly CupheadWidgetType[] = [
   "g_cup_deaths",
   "g_cup_coins",
   "g_cup_results",
+  "g_cup_ach",
 ];
 
 export const isCupheadType = (type: string): type is CupheadWidgetType =>
@@ -105,6 +107,18 @@ export interface CupheadCoins {
   money: number;
   spent: number;
   levels: Readonly<Record<string, number>>;
+}
+
+export type CupheadAchView = "medals" | "newest";
+
+export interface CupheadEarned {
+  id: string;
+  earnedAtMs: number | null;
+}
+
+export interface CupheadAchievements {
+  tracked: boolean;
+  earned: CupheadEarned[];
 }
 
 export interface CupheadResults {
