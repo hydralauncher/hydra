@@ -19,6 +19,7 @@ export function SelectField({
   onChange,
   className,
   disabled,
+  "aria-label": ariaLabel,
 }: Readonly<SelectProps>) {
   const [isFocused, setIsFocused] = useState(false);
   const id = useId();
@@ -42,6 +43,7 @@ export function SelectField({
           value={value}
           className="select-field__option"
           disabled={disabled}
+          aria-label={ariaLabel}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           onChange={onChange}
