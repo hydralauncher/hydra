@@ -250,6 +250,7 @@ fn on_message(message: &str, cx: &mut App) {
         Some("context-menu") => show_game_menu(&message, cx),
         Some("navigate") => navigate(&message, cx),
         Some("sign-out") => sign_out(cx),
+        Some("profile-saved") => crate::app::reload_user(cx),
         Some("ready") => page_ready(&message, cx),
         Some("rendered") => page_rendered(cx),
         Some("location") => location_changed(&message, cx),
