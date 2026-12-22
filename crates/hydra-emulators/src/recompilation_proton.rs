@@ -96,6 +96,34 @@ pub fn wine_prefix(db: &Db, slug: &str) -> Option<PathBuf> {
     compatibility(db, slug).wine_prefix
 }
 
+pub fn prepare_prefix(
+    ctx: &hydra_cloud_save::Ctx,
+    slug: &str,
+) -> hydra_cloud_save::launch::PreparedPrefix {
+    let context = compatibility(&ctx.db, slug);
+    let prefix = context
+        .wine_prefix
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned());
+    hydra_cloud_save::launch::prepare_prefix_for_cloud_save(
+        ctx,
+        prefix.as_deref(),
+        |prefix| {
+            hydra_launch::umu::prepare_prefix(
+                Path::new(prefix),
+                context.proton_path.as_deref(),
+                Some(&prefix_game_id(slug)),
+                None,
+            )
+        },
+        |prefix| {
+            hydra_core::wine::resolve_prefix_path(prefix, &hydra_core::wine::home())
+                .to_string_lossy()
+                .into_owned()
+        },
+    )
+}
+
 pub fn port_wine_prefix(db: &Db, slug: &str) -> Option<PathBuf> {
     if is_proton_port(slug) {
         wine_prefix(db, slug)
