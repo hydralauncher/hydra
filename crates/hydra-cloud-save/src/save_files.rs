@@ -1,13 +1,13 @@
 //! A game's save files on this machine, for the save stats parsers
-//! (`hydra-save-stats`): the files a cloud snapshot of the game would hold,
-//! named the way the snapshot names them (the rule's raw path and the path
-//! below it), with their size and modification time. It needs no
+//! (hydra-gpui's `save_stats_library`): the files a cloud snapshot of the game
+//! would hold, named the way the snapshot names them (the rule's raw path and
+//! the path below it), with their size and modification time. It needs no
 //! subscription, and no file is read or hashed: the parsers read what they
 //! need themselves. Custom save paths bound for cloud saves are not included.
 //!
 //! A file under a `<storeUserId>` folder also carries that store user (the
-//! Steam `userdata` folder name, or the SteamID64), because some games derive
-//! their save key from it. It is a decryption input for the parsers only.
+//! Steam `userdata` folder name, or the SteamID64), which tells
+//! the save sets of different accounts apart.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
