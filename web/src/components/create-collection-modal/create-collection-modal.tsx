@@ -14,12 +14,14 @@ export interface CreateCollectionModalProps {
   visible: boolean;
   onClose: () => void;
   onCreated?: (collection: GameCollection) => void;
+  backdropClassName?: string;
 }
 
 export function CreateCollectionModal({
   visible,
   onClose,
   onCreated,
+  backdropClassName,
 }: Readonly<CreateCollectionModalProps>) {
   const { t } = useTranslation("sidebar");
   const { showSuccessToast, showErrorToast } = useToast();
@@ -132,6 +134,7 @@ export function CreateCollectionModal({
       title={t("create_collection")}
       description={t("create_collection_description")}
       onClose={handleClose}
+      backdropClassName={backdropClassName}
     >
       <div className="create-collection-modal__container">
         <TextField

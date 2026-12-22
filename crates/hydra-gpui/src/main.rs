@@ -19,6 +19,7 @@ mod big_picture;
 mod card;
 mod card_large;
 mod chat_window;
+mod clipboard_image;
 mod cloud_gift;
 mod cloud_mark;
 mod cloud_save;

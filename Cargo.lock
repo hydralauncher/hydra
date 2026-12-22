@@ -2826,7 +2826,7 @@ dependencies = [
 [[package]]
 name = "gpui-ce"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2962,7 +2962,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_elements"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "derive_setters",
  "gpui-ce",
@@ -3137,7 +3137,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_parley"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "anyhow",
  "fontique",
@@ -3179,7 +3179,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_render"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "gpui-ce",
  "naga 24.0.0",
@@ -3269,7 +3269,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "anyhow",
  "etagere",
@@ -3303,7 +3303,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_windows"
 version = "0.3.0"
-source = "git+https://github.com/hydralauncher/gpui-ce?rev=63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f#63a2d2dcbe3ba1e7f40fd8feefacf1f1f1f3943f"
+source = "git+https://github.com/hydralauncher/gpui-ce?rev=7600477a345018c2d60398087b76601ca559a944#7600477a345018c2d60398087b76601ca559a944"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -3923,7 +3923,6 @@ dependencies = [
  "hydra-i18n",
  "hydra-launch",
  "hydra-media",
- "hydra-save-stats",
  "hydra-store",
  "hydra-theme",
  "hydra-torrent",
@@ -3935,6 +3934,7 @@ dependencies = [
  "interprocess",
  "ksni",
  "libc",
+ "libloading 0.8.9",
  "log",
  "lyon",
  "notify-rust",
@@ -4083,17 +4083,6 @@ dependencies = [
  "ring",
  "serde_json",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "hydra-save-stats"
-version = "0.1.0"
-dependencies = [
- "miniz_oxide 0.8.9",
- "ruzstd",
- "schemars",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -7274,12 +7263,6 @@ dependencies = [
  "rand 0.8.8",
  "snap",
 ]
-
-[[package]]
-name = "ruzstd"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "ryu"

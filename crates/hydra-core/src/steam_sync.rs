@@ -421,6 +421,20 @@ fn read_id_string(value: Option<&Value>) -> Option<String> {
     }
 }
 
+const MAX_PLAY_TIME_SECONDS: u64 = i32::MAX as u64;
+
+fn plausible_play_time(seconds: u64) -> u64 {
+    if seconds > MAX_PLAY_TIME_SECONDS {
+        0
+    } else {
+        seconds
+    }
+}
+
+fn is_plausible_play_time(seconds: &u64) -> bool {
+    *seconds <= MAX_PLAY_TIME_SECONDS
+}
+
 /// A non-negative integer (numbers only).
 fn read_non_negative_int(value: Option<&Value>) -> Option<u64> {
     let f = value?.as_f64()?;
@@ -473,12 +487,14 @@ pub fn is_skipped_library_title(name: &str) -> bool {
 }
 
 fn read_steam_play_time_in_seconds(item: &Obj) -> u64 {
-    if let Some(explicit) = read_non_negative_int(item.get("playTimeInSeconds")) {
+    if let Some(explicit) =
+        read_non_negative_int(item.get("playTimeInSeconds")).filter(is_plausible_play_time)
+    {
         return explicit;
     }
     let forever = read_non_negative_int(item.get("playtime_forever")).unwrap_or(0);
     let disconnected = read_non_negative_int(item.get("playtime_disconnected")).unwrap_or(0);
-    (forever + disconnected) * 60
+    plausible_play_time(forever.saturating_add(disconnected).saturating_mul(60))
 }
 
 /// The games of an owned-games answer (`response.games`).
@@ -581,7 +597,7 @@ fn read_response(payload: &Value) -> Option<&Obj> {
 }
 
 fn minutes_to_seconds(value: Option<&Value>) -> u64 {
-    read_non_negative_int_lenient(value).map_or(0, |m| m * 60)
+    read_non_negative_int_lenient(value).map_or(0, |m| m.saturating_mul(60))
 }
 
 fn unix_to_iso_lenient(value: Option<&Value>) -> Option<String> {
@@ -634,7 +650,9 @@ pub fn parse_shared_library_apps(payload: &Value) -> Vec<FamilyApp> {
             Some(FamilyApp {
                 steam_app_id,
                 name: name.to_string(),
-                play_time_in_seconds: minutes_to_seconds(item.get("rt_playtime")),
+                play_time_in_seconds: plausible_play_time(minutes_to_seconds(
+                    item.get("rt_playtime"),
+                )),
                 last_played_at: unix_to_iso_lenient(item.get("rt_last_played")),
             })
         })
@@ -699,8 +717,16 @@ pub fn parse_family_playtime(payload: &Value, steam_id64: &str) -> PlaytimeMap {
             continue;
         }
         let seconds = read_non_negative_int_lenient(item.get("seconds"))
-            .or_else(|| read_non_negative_int_lenient(item.get("seconds_played")))
-            .or_else(|| read_non_negative_int_lenient(item.get("playtime_forever")).map(|m| m * 60))
+            .filter(is_plausible_play_time)
+            .or_else(|| {
+                read_non_negative_int_lenient(item.get("seconds_played"))
+                    .filter(is_plausible_play_time)
+            })
+            .or_else(|| {
+                read_non_negative_int_lenient(item.get("playtime_forever"))
+                    .map(|m| m.saturating_mul(60))
+                    .filter(is_plausible_play_time)
+            })
             .unwrap_or(0);
         let playtime = FamilyPlaytime {
             play_time_in_seconds: seconds,
@@ -729,8 +755,10 @@ pub fn parse_last_played_times(payload: &Value) -> PlaytimeMap {
             continue;
         }
         let playtime = FamilyPlaytime {
-            play_time_in_seconds: minutes_to_seconds(item.get("playtime_forever"))
-                + minutes_to_seconds(item.get("playtime_disconnected")),
+            play_time_in_seconds: plausible_play_time(
+                minutes_to_seconds(item.get("playtime_forever"))
+                    .saturating_add(minutes_to_seconds(item.get("playtime_disconnected"))),
+            ),
             last_played_at: unix_to_iso_lenient(item.get("last_playtime"))
                 .or_else(|| unix_to_iso_lenient(item.get("first_playtime"))),
         };
@@ -1444,4 +1472,57 @@ pub fn catalogue_from_schema(steam_app_id: &str, payload: &Value) -> Vec<Value> 
             Value::Object(entry)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn play_time_above_the_api_limit_is_dropped() {
+        assert_eq!(plausible_play_time(i32::MAX as u64), i32::MAX as u64);
+        assert_eq!(plausible_play_time(i32::MAX as u64 + 1), 0);
+    }
+
+    #[test]
+    fn owned_game_with_impossible_play_time_reports_zero() {
+        let payload = json!({
+            "response": {
+                "games": [
+                    { "appid": 1546320, "name": "Your Chronicle", "playTimeInSeconds": 257569510020u64 }
+                ]
+            }
+        });
+        let games = parse_source_library(&payload);
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].play_time_in_seconds, 0);
+    }
+
+    #[test]
+    fn owned_game_falls_back_to_minutes_when_seconds_are_impossible() {
+        let payload = json!({
+            "response": {
+                "games": [
+                    { "appid": 1546320, "playTimeInSeconds": 257569510020u64, "playtime_forever": 90 }
+                ]
+            }
+        });
+        assert_eq!(parse_source_library(&payload)[0].play_time_in_seconds, 5400);
+    }
+
+    #[test]
+    fn family_playtime_skips_an_impossible_candidate() {
+        let payload = json!({
+            "response": {
+                "entries": [
+                    { "appid": 10, "seconds": 257569510020u64, "seconds_played": 3600 }
+                ]
+            }
+        });
+        let map = parse_family_playtime(&payload, "76561198000000000");
+        assert_eq!(
+            map_get(&map, "10").map(|p| p.play_time_in_seconds),
+            Some(3600)
+        );
+    }
 }

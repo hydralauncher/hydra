@@ -659,6 +659,8 @@
     "loading": "S'està carregant…"
   },
   "downloads": {
+    "eta_very_long": "d'aquí a moltíssim temps",
+    "waiting_for_seeds": "S'estan esperant llavors…",
     "resume": "Reprèn",
     "pause": "Pausa",
     "eta": "Finalització {{eta}}",

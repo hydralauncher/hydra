@@ -26,6 +26,7 @@ const PROGRESS_EVENT_INTERVAL: Duration = Duration::from_millis(200);
 pub enum Mode {
     Update,
     Extract,
+    Dlc,
 }
 
 impl Mode {
@@ -33,6 +34,7 @@ impl Mode {
         match self {
             Mode::Update => "update",
             Mode::Extract => "extract",
+            Mode::Dlc => "dlc",
         }
     }
 }
@@ -50,6 +52,8 @@ pub enum Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     NotUpdate,
+    NotDlc,
+    DlcInstalled,
     Unsupported,
     NoGameFolder,
     OtherGame,
@@ -66,6 +70,8 @@ impl Failure {
     pub fn as_str(self) -> &'static str {
         match self {
             Failure::NotUpdate => "not_update",
+            Failure::NotDlc => "not_dlc",
+            Failure::DlcInstalled => "dlc_installed",
             Failure::Unsupported => "unsupported",
             Failure::NoGameFolder => "no_game_folder",
             Failure::OtherGame => "other_game",
@@ -83,6 +89,8 @@ impl Failure {
     pub fn message_key(self) -> &'static str {
         match self {
             Failure::NotUpdate => "game_details.ps4_update_not_update",
+            Failure::NotDlc => "game_details.ps4_dlc_not_dlc",
+            Failure::DlcInstalled => "game_details.ps4_dlc_installed",
             Failure::Unsupported => "game_details.ps4_pkg_unsupported",
             Failure::NoGameFolder => "game_details.ps4_update_no_game_folder",
             Failure::OtherGame => "game_details.ps4_update_other_game",

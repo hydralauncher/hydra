@@ -8,7 +8,6 @@
 //! ports that ask for the ROM themselves.
 
 use std::path::Path;
-use std::time::Instant;
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -157,38 +156,12 @@ impl RecompilationPage {
 
     fn play_port(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let fmt = crate::data::format_bytes;
-        let downloading = self.progress.as_ref().is_some_and(|p| p.0 == "downloading");
-        let extracting = self.progress.as_ref().is_some_and(|p| p.0 == "extracting")
-            || (self.state.is_installing && !downloading);
-        if downloading || extracting {
-            let (loaded, total) = self.progress.as_ref().map_or((None, None), |p| (p.1, p.2));
-            let percent = match (downloading, loaded, total) {
-                (true, Some(l), Some(t)) if t > 0 => {
-                    Some(((l as f64 / t as f64) * 100.0).round().min(100.0))
-                }
-                _ => None,
-            };
-            let line = match percent {
-                Some(percent) if !extracting => tw(
-                    "downloading_value",
-                    &[
-                        ("loaded", fmt(loaded.unwrap_or(0) as f64).into()),
-                        ("total", fmt(total.unwrap_or(0) as f64).into()),
-                        ("percent", percent.into()),
-                    ],
-                ),
-                _ => t("extracting"),
-            };
-            // the progress bar: the fill eased like the hero's, the sweep
-            // while extracting or without a total
-            let value = if downloading && total.is_some_and(|t| t > 0) {
-                self.progress_shown.value(Instant::now())
-            } else {
-                -1.0
-            };
+        let identifying = self.state.is_identifying_version
+            || self.progress.as_ref().is_some_and(|p| p.0 == "identifying");
+        if self.state.installed && identifying {
             return vec![
-                sub(line).into_any_element(),
-                install::bar(value, value, self.started),
+                sub(t("version_checking")).into_any_element(),
+                install::bar(-1.0, -1.0, self.started),
             ];
         }
         if self.state.installed {
@@ -206,7 +179,12 @@ impl RecompilationPage {
                         div()
                             .text_color(hex(theme::MUTED))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(super::format_version(self.state.version.as_deref())),
+                            .child(
+                                match self.state.version.as_deref().filter(|v| !v.is_empty()) {
+                                    Some(version) => super::format_version(Some(version)).into(),
+                                    None => t("version_unknown"),
+                                },
+                            ),
                     )
                     .child(" · ")
                     .child(if has_update {
@@ -222,6 +200,9 @@ impl RecompilationPage {
                     })
                     .into_any_element(),
             ];
+            if self.state.runs_through_proton {
+                body.push(sub(t("windows_via_proton")).into_any_element());
+            }
             if let Some(path) = &self.state.install_path {
                 body.push(self.location_row(
                     "recomp-port-location",
@@ -243,7 +224,11 @@ impl RecompilationPage {
             None if !self.releases_loaded => t("not_installed"),
             None => t("no_file_for_this_pc"),
         };
-        vec![sub(line).into_any_element()]
+        let mut body = vec![sub(line).into_any_element()];
+        if self.is_proton_asset() {
+            body.push(sub(t("windows_via_proton")).into_any_element());
+        }
+        body
     }
 
     fn play_rom(
@@ -252,24 +237,6 @@ impl RecompilationPage {
         rom_details: Option<&str>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let download = self.rom_download;
-        if let Some(phase) = download.phase {
-            let extracting = phase == "extracting";
-            let value = if extracting {
-                -1.0
-            } else {
-                download.percent() as f32 / 100.0
-            };
-            return vec![
-                sub(if extracting {
-                    t("rom_extracting")
-                } else {
-                    format!("{}%", download.percent()).into()
-                })
-                .into_any_element(),
-                install::bar(value, value, self.started),
-            ];
-        }
         if let Some(file) = &self.rom.rom_path {
             let name = file_name(file);
             let cover = match &self.rom_cover {
@@ -307,7 +274,13 @@ impl RecompilationPage {
                                 .text_ellipsis()
                                 .text_color(hex(theme::MUTED))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(without_extension(name).to_string()),
+                                .child(without_extension(name).to_string())
+                                .children(self.rom_version.clone().map(|version| {
+                                    div()
+                                        .font_weight(FontWeight::NORMAL)
+                                        .text_color(hex(theme::SUBTLE))
+                                        .child(format!(" · v{version}"))
+                                })),
                             name.to_string(),
                         ))
                         .children(rom_details.map(|d| div().child(d.to_string()))),

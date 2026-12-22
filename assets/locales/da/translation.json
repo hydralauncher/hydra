@@ -660,6 +660,8 @@
     "loading": "Indlæser…"
   },
   "downloads": {
+    "eta_very_long": "om rigtig lang tid",
+    "waiting_for_seeds": "Venter på seeds…",
     "resume": "Fortsæt",
     "pause": "Pause",
     "eta": "Konklusion {{eta}}",

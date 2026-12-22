@@ -1,0 +1,436 @@
+@use "../../../../scss/globals.scss";
+@use "ach-tier" as tier;
+
+@property --ach-rays {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes ach-rays {
+  to {
+    --ach-rays: 360deg;
+  }
+}
+
+.ach {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  box-sizing: border-box;
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__list {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  &__item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+    padding: 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  &__icon-wrap {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    --ach-ray-color: var(--pw-highlight);
+
+    &--hot {
+      --ach-ray-color: color-mix(in srgb, var(--pw-highlight) 75%, #ffffff);
+    }
+
+    &--rays::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 150%;
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      pointer-events: none;
+      background: repeating-conic-gradient(
+        from var(--ach-rays),
+        var(--ach-ray-color) 0deg 5deg,
+        transparent 5deg 22.5deg
+      );
+      mask:
+        linear-gradient(
+          90deg,
+          transparent 0,
+          #000 30%,
+          #000 70%,
+          transparent 100%
+        ),
+        linear-gradient(
+          180deg,
+          transparent 0,
+          #000 30%,
+          #000 70%,
+          transparent 100%
+        );
+      mask-composite: intersect;
+      opacity: 0.32;
+      filter: blur(1.5px);
+      animation: ach-rays 60s linear infinite;
+    }
+
+    &--hot::before {
+      opacity: 0.5;
+    }
+
+    &--rays::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 112%;
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      border-radius: 26%;
+      pointer-events: none;
+      background: var(--ach-ray-color);
+      filter: blur(16px);
+      opacity: 0.22;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &--rays::before {
+        animation: none;
+      }
+    }
+  }
+
+  &__icon {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 52px;
+    height: 52px;
+    flex: none;
+    object-fit: cover;
+    border-radius: 6px;
+    background: globals.$dark-background-color;
+
+    &--tier-3 {
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--pw-highlight) 70%, #141414);
+    }
+
+    &--tier-4 {
+      box-shadow:
+        0 0 0 2px var(--pw-highlight),
+        0 0 18px color-mix(in srgb, var(--pw-highlight) 65%, #141414);
+    }
+  }
+
+  &__text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+
+    b {
+      display: -webkit-box;
+      min-width: 0;
+      overflow: hidden;
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 600;
+      color: globals.$muted-color;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+  }
+
+  &__tier {
+    @include tier.ach-tier-chip;
+    position: relative;
+    display: none;
+    cursor: default;
+
+    &[data-tip]::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 6px);
+      z-index: 5;
+      padding: 5px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      background: #1a1a1a;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      white-space: nowrap;
+      color: globals.$muted-color;
+      opacity: 0;
+      pointer-events: none;
+      translate: -50% 4px;
+      transition:
+        opacity 0.15s ease,
+        translate 0.15s ease;
+    }
+
+    &:hover::after {
+      opacity: 1;
+      translate: -50% 0;
+    }
+  }
+
+  &__description {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: #a6a8b2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  &--row &__item {
+    padding: 12px;
+  }
+
+  &--row &__icon-wrap {
+    height: 100%;
+  }
+
+  &--row &__icon {
+    width: auto;
+    height: 88%;
+    max-height: 84px;
+    aspect-ratio: 1;
+  }
+
+  &--col:not(&--stack):not(&--one) &__icon-wrap,
+  &--grid &__icon-wrap {
+    height: 100%;
+    align-self: stretch;
+  }
+
+  &--col:not(&--stack):not(&--one) &__icon,
+  &--grid &__icon {
+    width: auto;
+    height: 100%;
+    max-height: 72px;
+    aspect-ratio: 1;
+  }
+
+  &--stack &__item {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 16px;
+    text-align: center;
+  }
+
+  &--stack &__icon-wrap {
+    width: min(calc(var(--ach-icon, 112px) * 0.88), 100%);
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  &--stack &__icon {
+    width: 100%;
+    height: 100%;
+    border-radius: 10px;
+  }
+
+  &--stack &__text {
+    align-items: center;
+    max-width: 100%;
+  }
+
+  &--stack &__name {
+    flex-direction: column;
+    gap: 6px;
+
+    b {
+      font-size: 18px;
+      line-height: 24px;
+      text-align: center;
+    }
+  }
+
+  &--stack &__description {
+    text-align: center;
+    -webkit-line-clamp: 3;
+  }
+
+  &--tile &__tier {
+    display: inline-block;
+    align-self: flex-start;
+  }
+
+  &--tile &__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: stretch;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  &--tile &__text {
+    display: contents;
+  }
+
+  &--tile &__icon-wrap {
+    grid-column: 1;
+    grid-row: 1;
+    height: 100%;
+    min-height: 0;
+    justify-content: flex-start;
+    align-self: stretch;
+  }
+
+  &--tile &__icon {
+    width: auto;
+    height: 88%;
+    max-height: none;
+    aspect-ratio: 1;
+  }
+
+  &--tile &__name {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+
+    b {
+      font-size: 16px;
+      line-height: 21px;
+    }
+  }
+
+  &--tile &__description {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-self: start;
+    -webkit-line-clamp: 4;
+  }
+
+  &--one &__head {
+    display: none;
+  }
+
+  &--one &__list {
+    align-content: center;
+  }
+
+  &--one &__item {
+    height: 100%;
+    row-gap: 14px;
+    padding: 6px 0 0 3px;
+    background: none;
+  }
+}
+
+.ach-shots {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 2px;
+  background: globals.$dark-background-color;
+
+  &__item {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(13, 13, 13, 0) 40%,
+        rgba(13, 13, 13, 0.88) 100%
+      );
+    }
+
+    &:hover .ach-shots__bg {
+      transform: scale(1.04);
+    }
+  }
+
+  &__bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  &__text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+
+    b {
+      min-width: 0;
+      overflow: hidden;
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 700;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: globals.$muted-color;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+    }
+  }
+
+  &__icon {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 5px;
+    object-fit: cover;
+  }
+
+  &--one &__text {
+    padding: 12px;
+  }
+}

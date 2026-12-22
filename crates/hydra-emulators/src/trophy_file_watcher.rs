@@ -58,7 +58,6 @@ pub struct Options {
     pub game_key: String,
     /// The name in the log lines.
     pub label: String,
-    pub skip_souvenir_capture: bool,
 }
 
 struct Inner<R> {
@@ -172,7 +171,7 @@ impl<R: Reader> Shared<R> {
                     unlocks,
                     inner.has_imported_existing_unlocks,
                     MergeOptions {
-                        skip_souvenir_capture: self.options.skip_souvenir_capture || is_final_read,
+                        skip_souvenir_capture: is_final_read,
                         always_update_interface: true,
                     },
                 )

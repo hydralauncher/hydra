@@ -656,6 +656,8 @@
     "loading": "در حال بارگزاری…"
   },
   "downloads": {
+    "eta_very_long": "در زمانی بسیار طولانی",
+    "waiting_for_seeds": "در انتظار سیدها…",
     "resume": "ادامه",
     "pause": "توقف",
     "eta": "اتمام {{eta}}",

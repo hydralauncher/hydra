@@ -1,6 +1,6 @@
 //! The Steam install watcher and the executable refresh around it: Steam's
 //! `steamapps` folders (and `config`) are watched for app manifests and
-//! `libraryfolders.vdf`; a changed manifest refreshes that imported game's
+//! `libraryfolders.vdf`; a changed manifest refreshes that library game's
 //! executable 3s and again 30s later, a changed library list watches the
 //! new folders, and the library reloads when a game got or lost its
 //! executable.
@@ -211,9 +211,9 @@ pub fn refresh_executable(steam_app_id: &str) {
     });
 }
 
-/// Refresh an imported game's install state; true when it changed.
+/// Refresh a library game's install state; true when it changed.
 fn refresh_installed_state(db: &Db, api: &HydraApi, paths: &SteamPaths, app_id: &str) -> bool {
-    if !steam_link::is_imported_game(db, app_id) {
+    if !steam_link::is_library_game(db, app_id) {
         return false;
     }
     let refresh = steam_link::refresh_game(db, api, paths, app_id);

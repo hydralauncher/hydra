@@ -3,7 +3,8 @@
 //! game page through the `Downloads` entity; the UI's actions run on
 //! worker threads.
 
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock};
 
 use gpui::{App, AppContext, Context, Entity, Global, SharedString};
@@ -406,45 +407,84 @@ fn on_event(event: Event, cx: &mut App) {
     }
 }
 
-/// The archive deletion modal: "Would you like to delete <first archive, 40
-/// characters>?"; Yes deletes every archive.
-fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
+pub(super) type QueuedPrompt = Box<dyn FnOnce(&mut App)>;
+
+thread_local! {
+    static QUEUED_PROMPTS: RefCell<VecDeque<QueuedPrompt>> = RefCell::new(VecDeque::new());
+    static PROMPTS_WAITING: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn enqueue_prompt(show: QueuedPrompt, cx: &mut App) {
+    QUEUED_PROMPTS.with_borrow_mut(|queue| queue.push_back(show));
+    if !PROMPTS_WAITING.replace(true) {
+        crate::components::modal::when_idle(show_next_prompt, cx);
+    }
+}
+
+fn show_next_prompt(cx: &mut App) {
+    if crate::components::modal::is_open(cx) {
+        crate::components::modal::when_idle(show_next_prompt, cx);
+        return;
+    }
+    let Some(show) = QUEUED_PROMPTS.with_borrow_mut(VecDeque::pop_front) else {
+        PROMPTS_WAITING.set(false);
+        return;
+    };
+    show(cx);
+    crate::components::modal::when_idle(show_next_prompt, cx);
+}
+
+fn short_file_name(paths: &[String]) -> String {
     let full = paths
         .first()
         .and_then(|p| p.rsplit(['/', '\\']).next())
         .unwrap_or_default()
         .to_string();
     const MAX_LENGTH: usize = 40;
-    let file_name = if full.chars().count() > MAX_LENGTH {
+    if full.chars().count() > MAX_LENGTH {
         format!("{}…", full.chars().take(MAX_LENGTH).collect::<String>())
     } else {
         full
-    };
-    let confirm = crate::components::modal::Confirm::new(
-        tr_with(
-            "downloads.delete_archive_title",
-            &[("fileName", file_name.into())],
-        ),
-        tr("downloads.delete_archive_description"),
-        tr("downloads.yes"),
-        tr("downloads.no"),
-        false,
-        move |_, _| {
-            let db = app::db();
-            std::thread::Builder::new()
-                .name("delete-archive".into())
-                .spawn(move || {
-                    for path in paths {
-                        hydra_downloads::extraction::delete_archive_file(
-                            &db,
-                            std::path::Path::new(&path),
-                        );
-                    }
-                })
-                .ok();
-        },
+    }
+}
+
+/// The archive deletion modal: "Would you like to delete <first archive, 40
+/// characters>?"; Yes deletes every archive. Each call is its own prompt,
+/// shown after the one before it closes.
+pub fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
+    let file_name = short_file_name(&paths);
+    let title = tr_with(
+        "downloads.delete_archive_title",
+        &[("fileName", file_name.into())],
     );
-    crate::components::modal::confirm(confirm, cx);
+    let description = tr("downloads.delete_archive_description");
+    enqueue_prompt(
+        Box::new(move |cx| {
+            let confirm = crate::components::modal::Confirm::new(
+                title,
+                description,
+                tr("downloads.yes"),
+                tr("downloads.no"),
+                false,
+                move |_, _| {
+                    let db = app::db();
+                    std::thread::Builder::new()
+                        .name("delete-archive".into())
+                        .spawn(move || {
+                            for path in paths {
+                                hydra_downloads::extraction::delete_archive_file(
+                                    &db,
+                                    std::path::Path::new(&path),
+                                );
+                            }
+                        })
+                        .ok();
+                },
+            );
+            crate::components::modal::confirm(confirm, cx);
+        }),
+        cx,
+    );
 }
 
 fn run<T: Send + 'static>(

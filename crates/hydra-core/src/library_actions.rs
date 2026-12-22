@@ -631,6 +631,12 @@ fn create_game_claimed(
 }
 
 /// Now as an ISO-8601 UTC string with milliseconds.
+pub const MANUAL_EXECUTABLE_PATH: &str = "manualExecutablePath";
+
+pub fn is_manual_executable(game: &Map<String, Value>, executable: &str) -> bool {
+    game.get(MANUAL_EXECUTABLE_PATH).and_then(Value::as_str) == Some(executable)
+}
+
 pub fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
@@ -717,12 +723,23 @@ pub fn add_to_library(
         };
         db.put_in(keys::GAMES, &key, &game)?;
     }
+    if let Some(hook) = ON_ADDED.get() {
+        hook(db, api, shop, object_id);
+    }
     if let Some(game) = local_game(db, &key) {
         // A failed registration is ignored.
         let _ = create_game(db, api, &game);
     }
     // TODO(achievements): sync the new game's achievement files.
     Ok(())
+}
+
+type OnAdded = Box<dyn Fn(&Db, &HydraApi, &str, &str) + Send + Sync>;
+
+static ON_ADDED: std::sync::OnceLock<OnAdded> = std::sync::OnceLock::new();
+
+pub fn set_on_added(hook: OnAdded) {
+    let _ = ON_ADDED.set(hook);
 }
 
 /// Drop a removed or finished download entry (active and seeding ones

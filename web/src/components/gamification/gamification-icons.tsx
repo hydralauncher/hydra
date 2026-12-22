@@ -56,8 +56,14 @@ export const FLAME_STAGE_ART: {
 export function FlameIcon({
   days,
   size = 12,
-}: Readonly<{ days: number; size?: number }>) {
-  const { rows, colors } = FLAME_STAGE_ART[getStreakStageIndex(days)];
+  tint,
+}: Readonly<{ days: number; size?: number; tint?: string }>) {
+  const stage = getStreakStageIndex(days);
+  const { rows, colors } = FLAME_STAGE_ART[stage];
+  const tinted =
+    tint && stage >= 2
+      ? { "#": tint, o: mixHex(tint, "#ffffff", 0.5) }
+      : colors;
 
-  return <PixelArt rows={rows} colors={colors} size={size} />;
+  return <PixelArt rows={rows} colors={tinted} size={size} />;
 }
