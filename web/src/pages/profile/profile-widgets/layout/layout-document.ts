@@ -6,6 +6,7 @@ import {
   type WidgetSize,
 } from "./grid-model";
 import { maxRows, type LayoutRules } from "./layout-rules";
+import type { BalatroWidgetType } from "../widgets/balatro/balatro-types";
 
 export const DEFAULT_HIGHLIGHT_COLOR = "#8a6cff";
 
@@ -24,7 +25,10 @@ export type WidgetType =
   | "streak"
   | "genres"
   | "note"
-  | "coll";
+  | "music"
+  | "case"
+  | "coll"
+  | BalatroWidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 
