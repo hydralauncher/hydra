@@ -307,9 +307,73 @@
     }
   }
 
-  &--empty &__wordmark {
+  &__character {
+    position: absolute;
+    bottom: 0;
+    left: 8px;
+    display: block;
+    width: 320px;
+    height: 306px;
+    object-fit: contain;
+    object-position: center bottom;
+  }
+
+  &__run {
+    position: absolute;
+    right: 24px;
+    bottom: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    text-align: right;
+  }
+
+  &__stage {
+    @include re4-hand(30px, 34px, 4px);
+  }
+
+  &--empty &__wordmark,
+  &--stage &__wordmark {
     right: auto;
     left: 18px;
+  }
+
+  &--stage &__shade {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(13, 13, 13, 0.55) 0%,
+        rgba(13, 13, 13, 0) 30%
+      ),
+      linear-gradient(
+        270deg,
+        rgba(13, 13, 13, 0.9) 0%,
+        rgba(13, 13, 13, 0.72) 38%,
+        rgba(13, 13, 13, 0) 72%
+      );
+  }
+
+  &--stage &__score {
+    top: 52px;
+    bottom: auto;
+  }
+
+  &--stage &__high {
+    height: 24px;
+  }
+
+  &--stage &__stars {
+    gap: 3px;
+
+    img {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  &--stage &__names {
+    color: #e3ddcc;
   }
 
   &--empty &__score {
@@ -368,6 +432,60 @@
   &--small#{&}--empty &__score {
     top: 36px;
     bottom: auto;
+  }
+
+  &--small#{&}--stage &__shade {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(13, 13, 13, 0.55) 0%,
+        rgba(13, 13, 13, 0) 34%
+      ),
+      linear-gradient(
+        270deg,
+        rgba(13, 13, 13, 0.92) 0%,
+        rgba(13, 13, 13, 0.76) 44%,
+        rgba(13, 13, 13, 0) 80%
+      );
+  }
+
+  &--small#{&}--stage &__character {
+    left: 0;
+    width: 124px;
+    height: 134px;
+  }
+
+  &--small#{&}--stage &__wordmark {
+    right: auto;
+    left: 12px;
+    height: 14px;
+  }
+
+  &--small#{&}--stage &__score {
+    top: 44px;
+    bottom: auto;
+  }
+
+  &--small#{&}--stage &__high {
+    height: 14px;
+  }
+
+  &--small#{&}--stage &__stars {
+    gap: 2px;
+
+    img {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &--small#{&}--stage &__run {
+    right: 14px;
+    bottom: 12px;
+  }
+
+  &--small#{&}--stage &__stage {
+    @include re4-hand(19px, 22px, 3px);
   }
 }
 
