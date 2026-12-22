@@ -103,9 +103,26 @@ import {
 } from "../widgets/hollow-knight/hk-achievements-widget";
 import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
 
+import {
+  Re4MercenariesSettings,
+  Re4SlotSettings,
+  Re4TypewriterSettings,
+} from "../settings/re4-settings";
+import {
+  normalizeRe4MercSettings,
+  normalizeRe4SlotSettings,
+  normalizeRe4TypeSettings,
+} from "../widgets/re4/re4-settings-model";
+import type { Re4WidgetType } from "../widgets/re4/re4-types";
+import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
+import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
+import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
+import { Re4StoryWidget } from "../widgets/re4/re4-story-widget";
+import { Re4TypewriterWidget } from "../widgets/re4/re4-typewriter-widget";
+
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro" | "cuphead" | "hollow-knight";
+export type StatsGame = "balatro" | "cuphead" | "hollow-knight" | "re4";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -184,6 +201,12 @@ function hollowKnight(
     Settings: HollowKnightSettings,
   });
 }
+
+const re4 = (
+  id: Re4WidgetType,
+  extra: Partial<WidgetPresentation>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "re4", ...extra });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -325,6 +348,31 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     Component: HkAchievementIconsWidget,
   }),
   hollowKnight("g_hk_map", HkMapWidget),
+  re4("g_re4_story", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4StoryWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_merc", {
+    normalizeSettings: normalizeRe4MercSettings,
+    Component: Re4MercenariesWidget,
+    Settings: Re4MercenariesSettings,
+  }),
+  re4("g_re4_case", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CaseWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_caps", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CapsWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_type", {
+    normalizeSettings: normalizeRe4TypeSettings,
+    Component: Re4TypewriterWidget,
+    Settings: Re4TypewriterSettings,
+  }),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
