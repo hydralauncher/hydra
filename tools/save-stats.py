@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -26,8 +27,9 @@ REPO = Path(__file__).resolve().parents[1]
 PIN = Path(__file__).with_name("save-stats.json")
 FOLDER = REPO / "binaries" / "save-stats"
 URL = "https://builds.hydralauncher.gg/save-stats"
+PUBLISHED = {"windows": "hydra-save-stats-windows-x64.dll", "linux": "hydra-save-stats-linux-x64.so"}
 LIBRARY = {"windows": "hydra_save_stats.dll", "linux": "libhydra_save_stats.so"}
-VERSION = re.compile(r"[0-9A-Za-z.-]+")
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?")
 TIMEOUT_SECONDS = 60
 MAX_LIBRARY_BYTES = 128 * 1024 * 1024
 MAX_RELEASE_BYTES = 64 * 1024
@@ -57,10 +59,14 @@ def download(path, most):
     return data
 
 
-def release(version):
+def folder_of(version):
     if not VERSION.fullmatch(version):
         fail(f"{version!r} isn't a version")
-    path = "latest.json" if version == "latest" else f"{version}/release.json"
+    return urllib.parse.quote(version, safe="")
+
+
+def release(version):
+    path = "latest.json" if version == "latest" else f"{folder_of(version)}/release.json"
     return json.loads(download(path, MAX_RELEASE_BYTES))
 
 
@@ -80,12 +86,13 @@ def fetch(args):
     else:
         described = release(args.version)
     system = args.platform or host()
-    file = next((file for file in described["files"] if file["os"] == system and file["arch"] == "x64"), None)
+    name = PUBLISHED[system]
+    file = next((file for file in described["files"] if file["name"] == name), None)
     if file is None:
         fail(f"version {described['version']} has no library for {system}")
-    data = download(f"{described['version']}/{file['name']}", MAX_LIBRARY_BYTES)
+    data = download(f"{folder_of(described['version'])}/{name}", MAX_LIBRARY_BYTES)
     if hashlib.sha256(data).hexdigest() != file["sha256"]:
-        fail(f"{file['name']} {described['version']} doesn't match its hash")
+        fail(f"{name} {described['version']} doesn't match its hash")
     target = put(data, args.out or FOLDER, system)
     print(f"save stats library {described['version']}: {target}")
 
