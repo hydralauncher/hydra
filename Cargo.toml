@@ -49,9 +49,6 @@ debug = "line-tables-only"
 inherits = "dev"
 debug = 2
 
-[profile.dev-full.package.hydra-save-stats]
-debug = 2
-
 [profile.dev.package."*"]
 opt-level = 1
 debug = 0
@@ -95,10 +92,6 @@ opt-level = 3
 
 [profile.dev.package.hydra-achievement-hook]
 opt-level = 3
-
-# Large pure-Rust save parsers: skip dev debuginfo to cut ~600 MB of rlib/incremental bloat and speed up dev builds.
-[profile.dev.package.hydra-save-stats]
-debug = 0
 
 # ffmpeg-sys-next's bindgen overflows the 1 MB main-thread stack of an
 # unoptimized build script on Windows. opt-level = 1 (matching dev) is enough

@@ -3923,7 +3923,6 @@ dependencies = [
  "hydra-i18n",
  "hydra-launch",
  "hydra-media",
- "hydra-save-stats",
  "hydra-store",
  "hydra-theme",
  "hydra-torrent",
@@ -3935,6 +3934,7 @@ dependencies = [
  "interprocess",
  "ksni",
  "libc",
+ "libloading 0.8.9",
  "log",
  "lyon",
  "notify-rust",
@@ -4082,17 +4082,6 @@ dependencies = [
  "ring",
  "serde_json",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "hydra-save-stats"
-version = "0.1.0"
-dependencies = [
- "miniz_oxide 0.8.9",
- "ruzstd",
- "schemars",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -7273,12 +7262,6 @@ dependencies = [
  "rand 0.8.8",
  "snap",
 ]
-
-[[package]]
-name = "ruzstd"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "ryu"

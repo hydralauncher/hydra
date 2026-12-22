@@ -24,6 +24,10 @@ import { CloudTag, NoSaveTag } from "../settings/setting-controls";
 import { useBalatroSlots } from "../widgets/balatro/use-balatro";
 import { hasUsableBalatroSlot } from "../widgets/balatro/balatro-settings-model";
 import {
+  hasUsableCupheadSlot,
+  useCupheadSlots,
+} from "../widgets/cuphead/use-cuphead";
+import {
   hasUsableHollowKnightSlot,
   useHollowKnightSlots,
 } from "../widgets/hollow-knight/use-hollow-knight";
@@ -58,13 +62,16 @@ export function WidgetsPanel({
   const { hasActiveSubscription } = useUserDetails();
   const balatroSlots = useBalatroSlots();
   const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
+  const cupheadSlots = useCupheadSlots();
   const hollowKnightSlots = useHollowKnightSlots();
   const statsKnown: Record<StatsGame, boolean> = {
     balatro: balatroSlots !== null,
+    cuphead: cupheadSlots !== null,
     "hollow-knight": hollowKnightSlots !== null,
   };
   const hasStats: Record<StatsGame, boolean> = {
     balatro: hasBalatroStats,
+    cuphead: hasUsableCupheadSlot(cupheadSlots?.slots ?? null),
     "hollow-knight": hasUsableHollowKnightSlot(
       hollowKnightSlots?.slots ?? null
     ),
