@@ -33,17 +33,20 @@ jobs:
       statuses: write
     steps:
       - name: Post the status
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUIRED_SCORE: 5
           PR: ${{ github.event.issue.number || inputs.pr }}
         run: |
           # Anyone with write access can edit Greptile's comment, so one that
           # somebody else edited last doesn't count.
-          body=$(gh api graphql -F number="$PR" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f query='
-            query($owner: String!, $name: String!, $number: Int!) {
+          body=$(gh api graphql --paginate -F number="$PR" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
               repository(owner: $owner, name: $name) {
                 pullRequest(number: $number) {
-                  comments(first: 100) {
+                  comments(first: 100, after: $endCursor) {
+                    pageInfo { hasNextPage endCursor }
                     nodes { body author { login __typename } editor { login __typename } }
                   }
                 }
@@ -54,7 +57,7 @@ jobs:
               | select(.author != null and (.author | greptile))
               | select(.editor == null or (.editor | greptile))
               | select(.body | contains("<!-- greptile_confidence_score:"))]
-            | last | .body // ""')
+            | .[].body | @base64' | tail -n 1 | base64 -d)
 
           score=$(grep -oP '<!-- greptile_confidence_score:\K[0-5](?= -->)' <<< "$body" | tail -n 1 || true)
           sha=$(grep -oP "Last reviewed commit: .*\(https://github\.com/$GITHUB_REPOSITORY/commit/\K[0-9a-f]{40}(?=\))" <<< "$body" | tail -n 1 || true)
@@ -64,7 +67,7 @@ jobs:
           fi
 
           state=failure
-          if [ "$score" = 5 ]; then state=success; fi
+          if [ "$score" -ge "$REQUIRED_SCORE" ]; then state=success; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent \
             -f state="$state" \
             -f context="Greptile 5/5" \
