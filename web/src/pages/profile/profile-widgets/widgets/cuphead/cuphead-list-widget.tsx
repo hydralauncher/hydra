@@ -239,6 +239,11 @@ function ChecklistPage({ active, tab, levels, text }: Readonly<PageProps>) {
   );
 }
 
+const FIT_MAX_STEPS = 30;
+const FIT_MIN_FONT_PX = 6;
+const FIT_STEP_PX = 0.5;
+const FIT_SPARE_PX = 4;
+
 function fitNames(root: HTMLElement) {
   const nodes = root.querySelectorAll<HTMLElement>(
     ".cup-list-pg--on .cup-list-nm b, .cup-list-pg--on .cup-list-grid span"
@@ -251,10 +256,10 @@ function fitNames(root: HTMLElement) {
     let guard = 0;
     const overflows = () =>
       isName
-        ? node.offsetWidth > box.clientWidth - 4
+        ? node.offsetWidth > box.clientWidth - FIT_SPARE_PX
         : node.scrollWidth > node.clientWidth;
-    while (guard++ < 30 && size > 6 && overflows()) {
-      size -= 0.5;
+    while (guard++ < FIT_MAX_STEPS && size > FIT_MIN_FONT_PX && overflows()) {
+      size -= FIT_STEP_PX;
       node.style.fontSize = `${size}px`;
     }
   });

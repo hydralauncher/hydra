@@ -27,6 +27,10 @@ import {
 } from "./cuphead-widget";
 import "./cuphead-results.scss";
 
+const GRADE_DELAY_S = 0.9;
+const STAR_DELAY_S = 0.7;
+const STAR_STEP_S = 0.3;
+
 const ALL_BOSSES = CUPHEAD_ISLES.flatMap((isle) => isle.bosses);
 const BASE_BOSSES = CUPHEAD_ISLES.slice(0, 4).flatMap((isle) => isle.bosses);
 const DLC_BOSSES = CUPHEAD_ISLES[4].bosses;
@@ -149,7 +153,9 @@ interface BoardProps {
 function Board({ id, level, mugman, seen, text, art }: Readonly<BoardProps>) {
   const stars = level.difficulty ? STARS[level.difficulty] : 0;
   const shown = useTally(level.timeMs ?? 0, seen, id);
-  const gradeDelay = { "--d": `${(0.9 + stars * 0.3).toFixed(2)}s` };
+  const gradeDelay = {
+    "--d": `${(GRADE_DELAY_S + stars * STAR_STEP_S).toFixed(2)}s`,
+  };
   return (
     <>
       <div className="cup-res-bn">{text.level(id)}</div>
@@ -183,7 +189,7 @@ function Board({ id, level, mugman, seen, text, art }: Readonly<BoardProps>) {
                 })}
                 style={
                   {
-                    "--d": `${(0.7 + index * 0.3).toFixed(2)}s`,
+                    "--d": `${(STAR_DELAY_S + index * STAR_STEP_S).toFixed(2)}s`,
                   } as CSSProperties
                 }
               />
