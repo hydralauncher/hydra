@@ -109,8 +109,8 @@ These need the desktop app and were removed, not stubbed with fake data:
 - Achievement detection from local files, the achievement overlay and its
   sounds. Achievements shown here come from Hydra Cloud only.
 - The downloader: torrents, HTTP and hoster downloads, debrid, progress,
-  pause/resume, seeding, extraction, installers, disk space. Download options
-  are links only: open (magnets go to the system's torrent app) or copy.
+  pause/resume, seeding, extraction, installers, disk space. Download sources
+  too: the desktop app indexes them locally.
 - Cloud saves (v2 and legacy), emulation saves and memory cards.
 - Emulators, RetroArch, RPCS3, recompilations, PS4 packages, ROM scanning.
 - Epic (Legendary) and the local Steam integration (library import,

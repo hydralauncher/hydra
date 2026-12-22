@@ -25,8 +25,8 @@ const notify = (event: string, detail: Record<string, unknown>) => {
 
 /**
  * The library actions a browser can run: favorites, pins, removal, and
- * opening the game page's download options or options modal. Playing,
- * shortcuts, folders and file removal need the desktop app.
+ * opening the options modal. Playing, shortcuts, folders and file removal
+ * need the desktop app.
  */
 export function useGameActions(requestedGame: GameContextMenuGame) {
   const { t } = useTranslation("game_details");
@@ -64,13 +64,6 @@ export function useGameActions(requestedGame: GameContextMenuGame) {
     } finally {
       await updateLibrary();
     }
-  };
-
-  const handleOpenDownloadOptions = () => {
-    navigate(buildGameDetailsPath({ ...game, objectId: game.objectId }), {
-      state: { openRepacks: true },
-    });
-    notify("hydra:openRepacks", { objectId: game.objectId });
   };
 
   const handleOpenGameOptions = (initialCategory?: GameSettingsCategoryId) => {
@@ -129,9 +122,7 @@ export function useGameActions(requestedGame: GameContextMenuGame) {
   };
 
   return {
-    hasRepacks: true,
     handleToggleFavorite,
-    handleOpenDownloadOptions,
     handleTogglePin,
     handleRemoveFromLibrary,
     handleOpenGameOptions,
