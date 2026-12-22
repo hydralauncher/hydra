@@ -13,6 +13,7 @@ type Edges = readonly [number, number, number, number];
 
 export interface SheetSpec {
   id: string;
+  size: readonly [number, number];
   crop: Edges;
   inset: Edges;
   xs: readonly Band[];
@@ -48,6 +49,7 @@ export interface SheetMetrics {
 export const CUPHEAD_SHEETS = {
   blank: {
     id: "card_blank",
+    size: [582, 663],
     crop: [10, 8, 11, 9],
     inset: [32, 32, 40, 32],
     xs: [
@@ -59,6 +61,7 @@ export const CUPHEAD_SHEETS = {
   },
   pause: {
     id: "card_pause",
+    size: [512, 296],
     crop: [5, 8, 8, 6],
     inset: [18, 24, 54, 24],
     xs: [
@@ -70,6 +73,7 @@ export const CUPHEAD_SHEETS = {
   },
   death: {
     id: "dc_bg",
+    size: [595, 668],
     crop: [13, 15, 12, 14],
     inset: [52, 56, 84, 56],
     xs: [
@@ -81,6 +85,7 @@ export const CUPHEAD_SHEETS = {
   },
   selection: {
     id: "sl_bg",
+    size: [595, 586],
     crop: [19, 16, 12, 12],
     inset: [34, 30, 74, 30],
     xs: [
@@ -484,10 +489,16 @@ export function CupSheet({
   const [ref, size] = useBoxSize();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const item = art.item(spec.id);
+  const [fallbackWidth, fallbackHeight] = spec.size;
   const src = art.src(spec.id);
   const layout =
-    item && size.width && size.height
-      ? layoutOf(spec, item, size.width, size.height)
+    size.width && size.height
+      ? layoutOf(
+          spec,
+          item ?? { w: fallbackWidth, h: fallbackHeight },
+          size.width,
+          size.height
+        )
       : null;
 
   useEffect(() => {
@@ -512,7 +523,10 @@ export function CupSheet({
   }, [src, item, spec, patch, size.width, size.height]);
 
   return (
-    <div ref={ref} className={cn("cup-sheet", className)}>
+    <div
+      ref={ref}
+      className={cn("cup-sheet", { "cup-sheet--bare": !item }, className)}
+    >
       <canvas ref={canvasRef} aria-hidden="true" />
       {layout && children(layout)}
     </div>

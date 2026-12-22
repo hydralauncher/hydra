@@ -146,6 +146,12 @@
 .cup-sheet {
   position: absolute;
   inset: 0;
+  background: #d4c3a2;
+
+  &--bare * {
+    color: var(--cup-ink) !important;
+    text-shadow: none !important;
+  }
 
   > canvas {
     position: absolute;

@@ -18,6 +18,7 @@ const CARD_SLOTS_X = [15.7, 32.8, 50.1, 66.8, 83.8] as const;
 const CARD_WIDTH = 585;
 const CARD_HEIGHT = 665;
 const CARD_SPEC: Omit<SheetSpec, "id"> = {
+  size: [585, 665],
   crop: [11, 10, 10, 8],
   inset: [0, 0, 0, 0],
   xs: [

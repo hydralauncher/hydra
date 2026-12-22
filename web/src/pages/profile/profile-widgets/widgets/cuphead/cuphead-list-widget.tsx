@@ -1,7 +1,6 @@
 import {
   Fragment,
   useLayoutEffect,
-  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -36,6 +35,7 @@ import "./cuphead-list.scss";
 const LIST_WIDTH = 574;
 const LIST_HEIGHT = 652;
 const LIST_SPEC: Omit<SheetSpec, "id"> = {
+  size: [LIST_WIDTH, LIST_HEIGHT],
   crop: [5, 3, 4, 4],
   inset: [0, 0, 0, 0],
   xs: [
@@ -293,7 +293,7 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
   const { art, text, data } = view;
   const seen = useCupheadSeen();
   const { levels } = readList(data);
-  const ref = useRef<HTMLDivElement>(null);
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
 
   const unlocked = unlockedTabs(levels);
   const hasDlc = hasDlcProgress(levels);
@@ -305,17 +305,23 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
   const visible = hasDlc && page === 1 ? [1, 2, 3, 4] : [0, 1, 2, 3];
 
   useLayoutEffect(() => {
-    const root = ref.current;
+    if (root) fitNames(root);
+  });
+
+  useLayoutEffect(() => {
     if (!root) return;
-    fitNames(root);
     let cancelled = false;
-    void document.fonts?.ready.then(() => {
-      if (!cancelled && ref.current) fitNames(ref.current);
-    });
+    const fit = () => {
+      if (!cancelled) fitNames(root);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(root);
+    void document.fonts?.ready.then(fit);
     return () => {
       cancelled = true;
+      observer.disconnect();
     };
-  });
+  }, [root]);
 
   const vars = {
     "--cl-te": cssUrl(art, "cl_te"),
@@ -342,7 +348,7 @@ function Checklist({ view }: Readonly<{ view: CupheadView }>) {
       {({ scale, extraX, extraY }) => (
         <div
           className={cn("cup-list", { "cup-list--seen": seen })}
-          ref={ref}
+          ref={setRoot}
           style={{
             ...vars,
             width: LIST_WIDTH + extraX,
