@@ -206,8 +206,12 @@ fn zip_manifest(path: &Path, name: &str) -> Option<Manifest> {
     }
     let (index, _) = best?;
     let entry = archive.by_index(index).ok()?;
+    limited_manifest(entry)
+}
+
+fn limited_manifest(source: impl Read) -> Option<Manifest> {
     let mut bytes = Vec::new();
-    entry
+    source
         .take(MANIFEST_MAX_BYTES + 1)
         .read_to_end(&mut bytes)
         .ok()?;
@@ -220,9 +224,9 @@ fn zip_manifest(path: &Path, name: &str) -> Option<Manifest> {
 fn read_manifest(path: &Path, name: Option<&str>) -> Manifest {
     let name = name.unwrap_or("mod.json");
     if path.is_dir() {
-        return fs::read(path.join(name))
+        return fs::File::open(path.join(name))
             .ok()
-            .and_then(|b| parse_manifest(&b))
+            .and_then(limited_manifest)
             .unwrap_or_default();
     }
     zip_manifest(path, name).unwrap_or_default()
@@ -2202,6 +2206,19 @@ mod tests {
         assert_eq!(off(&["a", "b"], &["a", "c"], &["a"]), names(&["a"]));
         assert_eq!(off(&["a"], &["a", "b"], &["a"]), names(&["a", "b"]));
         assert!(off(&[], &["a"], &[]).is_empty());
+    }
+
+    #[test]
+    fn an_oversized_folder_manifest_is_ignored() {
+        let dir = std::env::temp_dir().join(format!("hydra-mods-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mod.json");
+        fs::write(&path, r#"{"name": "Small"}"#).unwrap();
+        assert_eq!(read_manifest(&dir, None).name.as_deref(), Some("Small"));
+        let padding = " ".repeat(MANIFEST_MAX_BYTES as usize);
+        fs::write(&path, format!(r#"{{"name": "Large"}}{padding}"#)).unwrap();
+        assert!(read_manifest(&dir, None).name.is_none());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
