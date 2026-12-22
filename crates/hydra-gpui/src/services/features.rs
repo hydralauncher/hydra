@@ -78,6 +78,7 @@ pub fn load(_cx: &mut App) {
                 if web_profile != crate::web_profile::enabled() {
                     crate::shell::profile_page_changed(cx);
                 }
+                crate::services::gamification::features_changed(cx);
                 cx.refresh_windows();
             }
             account_changed(cx);

@@ -76,6 +76,19 @@ pub fn web_path(location: &Location) -> String {
     url.path().to_string()
 }
 
+pub fn native_query(location: &Location) -> Vec<(String, String)> {
+    let segments = location.segments();
+    let user_id = segments.first().copied().unwrap_or_default();
+    let query = match segments.get(1..).unwrap_or_default() {
+        [] => return location.query.clone(),
+        ["edit", ..] => "edit=profile".to_string(),
+        ["souvenirs", item, ..] => format!("tab=souvenirs&souvenir={item}"),
+        ["screenshots", item, ..] => format!("tab=screenshots&screenshot={item}"),
+        [tab, ..] => format!("tab={tab}"),
+    };
+    Location::parse(&format!("/profile/{user_id}?{query}")).query
+}
+
 fn page_url(pathname: &str) -> Option<String> {
     let mut url = Url::parse(&format!("{}{pathname}", hydra_core::config::web_url())).ok()?;
     let language = crate::app::i18n().language().to_string();
