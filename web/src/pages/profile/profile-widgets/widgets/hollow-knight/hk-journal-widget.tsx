@@ -386,6 +386,13 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
   const at = count ? ((index % count) + count) % count : 0;
   const row = rows[at];
   const portrait = usePortrait(row ? hkArt(art, portraitId(row)) : "");
+  const entry = row ? entries.get(row[3]) : undefined;
+  let notesLine = "";
+  if (row) {
+    notesLine = entry?.notes
+      ? text.journalText(row[0], "notes") || NOTES_BY_ID[row[0]] || ""
+      : text.killLine(killsLeft(entry));
+  }
 
   const turn = (step: number) => setIndex(at + step);
 
@@ -491,7 +498,7 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
         ) : null}
         <div
           ref={textRef}
-          className={cn("je-text", { "hk-tw": clipped })}
+          className={cn("je-text", { "hk-tw": row })}
           aria-live="polite"
         >
           <h3 className="je-name">{name}</h3>
@@ -508,14 +515,23 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
               <div className="je-notes">
                 <Notes view={view} row={row} entry={entries.get(row[3])} />
               </div>
-              {clipped ? (
-                <span className="hk-tp">
-                  <b>{name}</b>
+              <span className="hk-tp">
+                <b>{name}</b>
+                {clipped ? (
                   <small>
                     {text.journalText(row[0], "description") || row[5]}
                   </small>
-                </span>
-              ) : null}
+                ) : null}
+                {notesLine ? <small>{notesLine}</small> : null}
+                <small>
+                  {text.game("ENCOUNTERED", "Encountered")}{" "}
+                  {whole(journal.entriesCompleted)} /{" "}
+                  {whole(journal.entriesTotal)} ·{" "}
+                  {text.game("COMPLETED", "Completed")}{" "}
+                  {whole(journal.notesCompleted)} /{" "}
+                  {whole(journal.entriesTotal)}
+                </small>
+              </span>
             </>
           ) : (
             <EmptyCopy

@@ -34,8 +34,9 @@ export function HollowKnightSettings({
   const current = slotOf(value);
 
   const blockedText = (slot: number) => {
+    if (!slots) return null;
     const found = slotOf(slot);
-    if (!found || isUsableHollowKnightSlot(found)) return null;
+    if (found && isUsableHollowKnightSlot(found)) return null;
     return t("widget_hk_save_no_stats", { slot });
   };
 

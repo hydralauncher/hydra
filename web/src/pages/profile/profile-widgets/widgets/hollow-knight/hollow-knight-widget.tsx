@@ -27,6 +27,7 @@ import "./hollow-knight.scss";
 
 const MAX_SCALE = 1.2;
 const SCALE_EPSILON = 0.0005;
+const POSITION_EPSILON_PX = 1;
 const SEEN_THRESHOLD = 0.35;
 const HK_TIP = { host: "hk-tw", tip: "hk-tp", layer: "hk-tip-layer" };
 
@@ -176,8 +177,8 @@ function HkFit({
       setFit((current) =>
         current &&
         Math.abs(current.k - next.k) < SCALE_EPSILON &&
-        Math.abs(current.x - next.x) < 1 &&
-        Math.abs(current.y - next.y) < 1
+        Math.abs(current.x - next.x) < POSITION_EPSILON_PX &&
+        Math.abs(current.y - next.y) < POSITION_EPSILON_PX
           ? current
           : next
       );

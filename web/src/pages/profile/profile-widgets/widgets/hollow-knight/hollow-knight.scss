@@ -1,3 +1,7 @@
+$hk-narrow-container: 620px;
+$hk-dust-drift-duration: 18s;
+$hk-tip-max-width: 280px;
+
 .hk-fit {
   position: relative;
   width: 100%;
@@ -44,7 +48,6 @@
     top: 0;
     display: block;
     width: max-content;
-    max-width: 280px;
     padding: 10px 14px 9px;
     visibility: hidden;
     border: 1px solid rgba(238, 240, 244, 0.28);
@@ -56,6 +59,9 @@
     font-size: 15px;
     line-height: 1.3;
     text-align: center;
+    > * {
+      max-width: $hk-tip-max-width;
+    }
     b {
       display: block;
       margin-bottom: 2px;
@@ -129,7 +135,7 @@
     border-radius: 50%;
     background: rgba(220, 228, 240, 0.5);
     filter: blur(0.6px);
-    animation: hk-drift 18s linear infinite;
+    animation: hk-drift $hk-dust-drift-duration linear infinite;
     opacity: 0;
   }
   .dust i:nth-child(1) {
@@ -660,7 +666,7 @@
     color: var(--ink);
     font-weight: 600;
   }
-  @container (max-width: 620px) {
+  @container (max-width: #{$hk-narrow-container}) {
     .screen {
       --u: calc(100cqw / 520);
       aspect-ratio: auto;
@@ -1171,7 +1177,7 @@
     color: #b9ad9c;
     margin-top: calc(var(--u) * 6);
   }
-  @container (max-width: 620px) {
+  @container (max-width: #{$hk-narrow-container}) {
     .pt-screen {
       --u: calc(100cqw / 520);
       aspect-ratio: auto;
@@ -1423,7 +1429,7 @@
     width: calc(var(--u) * 300);
     transform: translateX(-50%);
   }
-  @container (max-width: 620px) {
+  @container (max-width: #{$hk-narrow-container}) {
     .jn-screen {
       display: flex;
       flex-direction: column;
