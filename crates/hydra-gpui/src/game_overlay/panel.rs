@@ -109,10 +109,14 @@ impl Info {
                 Api::OpenGL => "OpenGL",
                 Api::None => EMPTY,
             };
-            let mut rendering = format!(
-                "{api} · {}×{}",
+            let mut rendering = api.to_string();
+            if slot.pointer_bits != 0 {
+                rendering.push_str(&format!(" · {}-bit", slot.pointer_bits));
+            }
+            rendering.push_str(&format!(
+                " · {}×{}",
                 slot.backbuffer_width, slot.backbuffer_height
-            );
+            ));
             if let Some(rate) = telemetry.sample(slot) {
                 rendering.push_str(&format!(" · {rate:.0} fps · {:.1} ms", 1000.0 / rate));
             }
