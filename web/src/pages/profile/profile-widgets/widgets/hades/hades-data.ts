@@ -237,7 +237,7 @@ const readBond = (item: Raw): HadesBond | null => {
     id: bondId,
     met: flag(item, "met"),
     hearts: num(item, "hearts"),
-    max: num(item, "max", 1),
+    max: Math.max(1, num(item, "max", 1)),
     locked: num(item, "locked"),
     super: Array.isArray(sup)
       ? sup.filter((n): n is number => typeof n === "number")

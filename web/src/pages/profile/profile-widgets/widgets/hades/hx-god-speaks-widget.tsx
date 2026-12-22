@@ -59,8 +59,8 @@ function GodLine({
   const line = lines[index % lines.length] ?? "";
   return (
     <div className={out ? "gs-text out" : "gs-text"} style={style}>
-      {lineParts(line).map((part) =>
-        part.italic ? <i key={part.text}>{part.text}</i> : part.text
+      {lineParts(line).map((part, position) =>
+        part.italic ? <i key={position}>{part.text}</i> : part.text
       )}
     </div>
   );

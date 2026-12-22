@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { createGameText } from "../slot-game/game-text";
 import { isRecord } from "../slot-game/slot-section";
 import type { HadesSample } from "./hades-types";
 
@@ -50,11 +50,6 @@ export type HadesUiKey = keyof typeof HADES_UI_KEYS;
 
 export type HadesLabelVars = Partial<Record<"a" | "b" | "n", string | number>>;
 
-interface TextEntry {
-  n?: string | null;
-  d?: string | null;
-}
-
 type Category = Record<string, unknown>;
 
 interface LangTable {
@@ -68,103 +63,10 @@ export interface HadesGameText {
 
 const EMPTY_TEXT: HadesGameText = { str: {}, lines: {} };
 
-const TEXT_RETRIES = 3;
-const TEXT_RETRY_DELAY_MS = 5000;
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-const texts = new Map<string, Promise<HadesGameText | null>>();
-const loadedTexts = new Map<string, HadesGameText>();
-
-const trimBase = (base: string) => {
-  let end = base.length;
-  while (end > 0 && base[end - 1] === "/") end -= 1;
-  return base.slice(0, end);
-};
-
-const isSafeBase = (base: string) => {
-  try {
-    const url = new URL(base, window.location.href);
-    if (url.protocol === "https:") return true;
-    return url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
-  } catch {
-    return false;
-  }
-};
-
 const isGameText = (value: unknown): value is HadesGameText =>
   isRecord(value) && isRecord(value.str) && isRecord(value.lines);
 
-function loadText(base: string): Promise<HadesGameText | null> {
-  const cached = texts.get(base);
-  if (cached) return cached;
-  const promise = fetch(`${base}/text.json`)
-    .then((response) => (response.ok ? response.json() : null))
-    .then((json: unknown) => {
-      if (!isGameText(json)) return null;
-      loadedTexts.set(base, json);
-      return json;
-    })
-    .catch(() => null)
-    .then((text) => {
-      if (!text) texts.delete(base);
-      return text;
-    });
-  texts.set(base, promise);
-  return promise;
-}
-
-function useGameText(assetsBaseUrl: string): HadesGameText | null {
-  const base = isSafeBase(assetsBaseUrl) ? trimBase(assetsBaseUrl) : "";
-  const [state, setState] = useState<{
-    base: string;
-    text: HadesGameText;
-  } | null>(() => {
-    const text = base ? loadedTexts.get(base) : undefined;
-    return text ? { base, text } : null;
-  });
-
-  useEffect(() => {
-    if (!base) return;
-    const known = loadedTexts.get(base);
-    if (known) {
-      setState((current) =>
-        current?.base === base ? current : { base, text: known }
-      );
-      return;
-    }
-    let cancelled = false;
-    let timer: number | undefined;
-    const attempt = (tries: number) => {
-      loadText(base)
-        .then((next) => {
-          if (cancelled) return;
-          if (next) {
-            setState({ base, text: next });
-            return;
-          }
-          if (tries >= TEXT_RETRIES) {
-            setState((current) =>
-              current?.base === base ? current : { base, text: EMPTY_TEXT }
-            );
-            return;
-          }
-          timer = window.setTimeout(
-            () => attempt(tries + 1),
-            TEXT_RETRY_DELAY_MS * (tries + 1)
-          );
-        })
-        .catch(() => undefined);
-    };
-    attempt(0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [base]);
-
-  if (!base) return EMPTY_TEXT;
-  return state?.base === base ? state.text : null;
-}
+const useGameText = createGameText(EMPTY_TEXT, isGameText);
 
 export interface LinePart {
   text: string;
@@ -220,8 +122,11 @@ export interface HadesText {
   date: (timestamp: number) => string;
 }
 
-const asEntry = (value: unknown): TextEntry | null =>
-  isRecord(value) ? (value as TextEntry) : null;
+const stringOf = (value: unknown): string | null =>
+  typeof value === "string" && value ? value : null;
+
+const fieldOf = (entry: unknown, field: string): string | null =>
+  isRecord(entry) ? stringOf(entry[field]) : null;
 
 export function useHadesText(assetsBaseUrl: string): HadesText {
   const { t, i18n } = useTranslation("user_profile");
@@ -251,6 +156,7 @@ export function useHadesText(assetsBaseUrl: string): HadesText {
 
   const played = (timestamp: number) => {
     const moment = new Date(timestamp * MS_PER_SECOND);
+    if (timestamp <= 0 || Number.isNaN(moment.getTime())) return "—";
     if (lang === "en") {
       let hours = moment.getHours();
       const meridiem = hours < MID_DAY_HOUR ? "AM" : "PM";
@@ -271,18 +177,17 @@ export function useHadesText(assetsBaseUrl: string): HadesText {
 
   const line = (key: string) => {
     const entry = data.lines[key];
-    return entry?.[lang] ?? entry?.en ?? null;
+    return fieldOf(entry, lang) ?? fieldOf(entry, "en");
   };
 
   return {
     lang,
     ready: game !== null,
     L: (key, vars) => t(HADES_UI_KEYS[key], { ...vars }),
-    T: (cat, id, field = "n") => {
-      const own = asEntry(table(lang, cat)?.[id]);
-      const english = asEntry(table("en", cat)?.[id]);
-      return own?.[field] || english?.[field] || (field === "n" ? id : null);
-    },
+    T: (cat, id, field = "n") =>
+      fieldOf(table(lang, cat)?.[id], field) ??
+      fieldOf(table("en", cat)?.[id], field) ??
+      (field === "n" ? id : null),
     G: (key) => {
       const own = table(lang, "game")?.[key];
       const english = table("en", "game")?.[key];
