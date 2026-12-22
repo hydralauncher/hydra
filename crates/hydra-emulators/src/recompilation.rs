@@ -35,7 +35,9 @@ const ARCHIVE_EXTENSIONS: [&str; 3] = [".zip", ".7z", ".rar"];
 const ROM_SCAN_DEPTH: usize = 6;
 const ROM_SEARCH_DEPTH: usize = 4;
 const ROM_SEARCH_CACHE: Duration = Duration::from_secs(5 * 60);
-const MAX_SEARCHED_ROM_FILES: usize = 40;
+const ROM_SEARCH_RETRY: Duration = Duration::from_secs(30);
+const MAX_SEARCHED_ROM_FILES: usize = 5000;
+const INES_HEADER_BYTES: usize = 16;
 const LEGACY_INSTALL_FOLDER: &str = "recompilations";
 const EXTERNAL_LAUNCH_POLL: Duration = Duration::from_secs(5);
 const DETAILS_CACHE: Duration = Duration::from_secs(10 * 60);
@@ -181,6 +183,8 @@ pub struct RomMeta {
     pub format: Option<String>,
     #[serde(default)]
     pub sha1: Vec<String>,
+    #[serde(default)]
+    pub game_ids: Vec<String>,
     /// The game is a folder (a PS4 dump) holding these files, not a single
     /// ROM file.
     #[serde(default)]
@@ -2703,6 +2707,7 @@ fn hash_rom_file(path: &Path) -> Option<Vec<String>> {
     let mut file = fs::File::open(path).ok()?;
     let mut raw = sha1::Sha1::new(); // NOSONAR
     let mut swapped: Option<(sha1::Sha1, usize)> = None;
+    let mut headerless: Option<sha1::Sha1> = None;
     let mut checked = false;
     let mut pending: Vec<u8> = Vec::new();
     let mut buffer = vec![0u8; READ_BUFFER_BYTES];
@@ -2723,6 +2728,13 @@ fn hash_rom_file(path: &Path) -> Option<Vec<String>> {
                     _ => None,
                 };
             }
+            if chunk.starts_with(b"NES\x1a") && chunk.len() > INES_HEADER_BYTES {
+                let mut hasher = sha1::Sha1::new(); // NOSONAR
+                hasher.update(&chunk[INES_HEADER_BYTES..]);
+                headerless = Some(hasher);
+            }
+        } else if let Some(hasher) = headerless.as_mut() {
+            hasher.update(chunk);
         }
         if let Some((hasher, width)) = swapped.as_mut() {
             pending.extend_from_slice(chunk);
@@ -2739,30 +2751,141 @@ fn hash_rom_file(path: &Path) -> Option<Vec<String>> {
     if let Some((hasher, _)) = swapped {
         hashes.push(hex(&hasher.finalize()));
     }
+    if let Some(hasher) = headerless {
+        hashes.push(hex(&hasher.finalize()));
+    }
     Some(hashes)
+}
+
+type RomFileKey = (PathBuf, u64, Option<std::time::SystemTime>);
+
+fn rom_file_key(path: &Path) -> Option<RomFileKey> {
+    let meta = fs::metadata(path).ok()?;
+    Some((path.to_path_buf(), meta.len(), meta.modified().ok()))
+}
+
+type RomFileCache<T> = Mutex<Option<HashMap<RomFileKey, T>>>;
+
+fn cached_rom_file<T: Clone>(
+    cache: &RomFileCache<T>,
+    path: &Path,
+    read: impl FnOnce() -> T,
+) -> Option<T> {
+    let key = rom_file_key(path)?;
+    if let Some(known) = cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|m| m.get(&key).cloned())
+    {
+        return Some(known);
+    }
+    let value = read();
+    cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .insert(key, value.clone());
+    Some(value)
+}
+
+fn read_cartridge_id(path: &Path) -> Option<String> {
+    let mut header = vec![0u8; 0x40];
+    fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
+    let header = to_z64(&header)?;
+    String::from_utf8(header[0x3c..0x3e].to_vec()).ok()
+}
+
+fn is_dolphin_id(id: &str) -> bool {
+    id.split(':').next().is_some_and(|id| id.len() == 6)
+}
+
+fn read_dolphin_id(path: &Path) -> Option<String> {
+    let id = crate::sku::dolphin_game_id(path)?;
+    let revision = crate::sku::read_dolphin_disc_header(path)?
+        .get(7)
+        .copied()?;
+    Some(format!("{id}:{revision}"))
+}
+
+fn read_game_id(path: &Path, kind: &RomMeta) -> Option<String> {
+    static CARTRIDGES: RomFileCache<Option<String>> = Mutex::new(None);
+    static DOLPHIN_DISCS: RomFileCache<Option<String>> = Mutex::new(None);
+    static PLAYSTATION_DISCS: RomFileCache<Option<String>> = Mutex::new(None);
+    let name = path.to_string_lossy();
+    if crate::known::extension_to_platform(&name) == Some("n64") {
+        return cached_rom_file(&CARTRIDGES, path, || read_cartridge_id(path))?;
+    }
+    if kind.game_ids.iter().any(|id| is_dolphin_id(id)) {
+        return cached_rom_file(&DOLPHIN_DISCS, path, || read_dolphin_id(path))?;
+    }
+    cached_rom_file(&PLAYSTATION_DISCS, path, || {
+        crate::sku::extract_disc_sku(path, "ps2")
+    })?
+}
+
+fn game_id_matches(wanted: &str, id: &str) -> bool {
+    wanted == id || (!wanted.contains(':') && id.split(':').next() == Some(wanted))
+}
+
+fn rom_rank(path: &Path, kind: &RomMeta) -> Option<usize> {
+    let rank = if kind.game_ids.is_empty() {
+        0
+    } else {
+        let id = read_game_id(path, kind)?;
+        kind.game_ids
+            .iter()
+            .position(|wanted| game_id_matches(wanted, &id))?
+    };
+    (kind.sha1.is_empty() || matches_rom_hash(path, &kind.sha1)).then_some(rank)
+}
+
+fn find_known_rom(root: &Path, kind: &RomMeta) -> Option<PathBuf> {
+    let mut best: Option<(usize, PathBuf)> = None;
+    for file in list_rom_files(root, &kind.extensions) {
+        let Some(rank) = rom_rank(&file, kind) else {
+            continue;
+        };
+        if rank == 0 {
+            return Some(file);
+        }
+        if best.as_ref().is_none_or(|(known, _)| rank < *known) {
+            best = Some((rank, file));
+        }
+    }
+    best.map(|(_, file)| file)
+}
+
+fn rom_hashes(path: &Path) -> Option<Vec<String>> {
+    static HASHES: RomFileCache<Option<Vec<String>>> = Mutex::new(None);
+    cached_rom_file(&HASHES, path, || hash_rom_file(path))?
 }
 
 fn matches_rom_hash(path: &Path, sha1: &[String]) -> bool {
     fs::metadata(path).is_ok_and(|m| m.len() <= MAX_HASHED_ROM_BYTES)
-        && hash_rom_file(path).is_some_and(|hashes| hashes.iter().any(|h| sha1.contains(h)))
+        && rom_hashes(path).is_some_and(|hashes| hashes.iter().any(|h| sha1.contains(h)))
 }
 
 fn list_rom_files(root: &Path, extensions: &[String]) -> Vec<PathBuf> {
     let mut folders = vec![root.to_path_buf()];
     let mut files = Vec::new();
+    let mut seen = HashSet::new();
     for _ in 0..=ROM_SEARCH_DEPTH {
         if folders.is_empty() || files.len() >= MAX_SEARCHED_ROM_FILES {
             break;
         }
         let mut next = Vec::new();
         for folder in &folders {
+            if !fs::canonicalize(folder).is_ok_and(|real| seen.insert(real)) {
+                continue;
+            }
             let Ok(entries) = fs::read_dir(folder) else {
                 continue;
             };
             let mut entries: Vec<_> = entries.flatten().collect();
             entries.sort_by_key(std::fs::DirEntry::file_name);
             for entry in entries {
-                match entry.file_type() {
+                match fs::metadata(entry.path()) {
                     Ok(t) if t.is_dir() => next.push(entry.path()),
                     Ok(t)
                         if t.is_file()
@@ -2810,13 +2933,12 @@ fn search_rom_folders(db: &Db, kind: &RomMeta, downloads: &Path) -> Option<Strin
             .find_map(|root| find_game_folder_within(root, kind, 0, ROM_SEARCH_DEPTH))
             .map(|p| p.to_string_lossy().into_owned());
     }
-    if kind.sha1.is_empty() || kind.extensions.is_empty() {
+    if (kind.sha1.is_empty() && kind.game_ids.is_empty()) || kind.extensions.is_empty() {
         return None;
     }
     rom_search_roots(db, kind, downloads)
         .iter()
-        .flat_map(|root| list_rom_files(root, &kind.extensions))
-        .find(|file| matches_rom_hash(file, &kind.sha1))
+        .find_map(|root| find_known_rom(root, kind))
         .map(|p| p.to_string_lossy().into_owned())
 }
 
@@ -2831,15 +2953,26 @@ fn search_rom_folders_cached(
     downloads: &Path,
 ) -> Option<String> {
     let key = format!(
-        "{object_id}:{:?}:{:?}:{:?}:{:?}",
-        kind.extensions, kind.folder, kind.title_ids, kind.sha1
+        "{object_id}:{:?}:{:?}:{:?}:{:?}:{:?}:{:?}",
+        kind.extensions,
+        kind.folder,
+        kind.title_ids,
+        kind.sha1,
+        kind.game_ids,
+        rom_search_roots(db, kind, downloads)
     );
     if let Some((at, found)) = ROM_SEARCHES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|m| m.get(&key).cloned())
-        && at.elapsed() < ROM_SEARCH_CACHE
+        && at.elapsed()
+            < if found.is_some() {
+                ROM_SEARCH_CACHE
+            } else {
+                ROM_SEARCH_RETRY
+            }
+        && found.as_ref().is_none_or(|p| Path::new(p).exists())
     {
         return found;
     }
@@ -3068,11 +3201,6 @@ pub fn to_z64(data: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn sha1_hex(data: &[u8]) -> String {
-    use sha1::Digest;
-    hex(&sha1::Sha1::digest(data))
-}
-
 /// The dump matches a hash the port publishes (a game folder: one of the game
 /// versions it lists).
 fn is_supported_rom_version(path: &str, meta: &RomMeta) -> bool {
@@ -3088,14 +3216,7 @@ fn is_supported_rom_version(path: &str, meta: &RomMeta) -> bool {
     if m.len() > MAX_HASHED_ROM_BYTES {
         return true;
     }
-    let Ok(data) = fs::read(path) else {
-        return true;
-    };
-    if meta.sha1.contains(&sha1_hex(&data)) {
-        return true;
-    }
-    meta.extensions.iter().any(|e| e == ".z64")
-        && to_z64(&data).is_some_and(|z| meta.sha1.contains(&sha1_hex(&z)))
+    rom_hashes(Path::new(path)).is_none_or(|hashes| hashes.iter().any(|h| meta.sha1.contains(h)))
 }
 
 /// Why a choice can't be saved (None: it can).
@@ -4902,6 +5023,60 @@ mod tests {
         let resolved = resolve_installed_files(&dir.0, &["data/default.cfg".to_string()]);
         assert!(resolved.is_empty());
         assert!(shared.0.join("default.cfg").exists());
+    }
+
+    fn write_disc(path: &Path, content: &[u8]) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut data = vec![0u8; 0x100];
+        data[..content.len()].copy_from_slice(content);
+        fs::write(path, data).unwrap();
+    }
+
+    #[test]
+    fn every_rom_port_can_be_searched() {
+        for slug in meta_slugs() {
+            let Some(meta) = rom_meta(&slug) else {
+                continue;
+            };
+            assert!(
+                !meta.sha1.is_empty() || !meta.game_ids.is_empty() || !meta.title_ids.is_empty(),
+                "{slug}"
+            );
+        }
+    }
+
+    #[test]
+    fn finds_ps2_disc_by_serial_past_many_files_and_in_subfolders() {
+        let root = TempDir::new("ps2-search");
+        let boot = b"BOOT2 = cdrom0:\\SLUS_216.78;1";
+        for index in 0..60 {
+            write_disc(
+                &root.0.join(format!("A{index}.iso")),
+                b"BOOT2 = cdrom0:\\SLUS_200.02;1",
+            );
+        }
+        let meta = rom_meta("tenkaichi3decomp").unwrap();
+        assert_eq!(find_known_rom(&root.0, &meta), None);
+        let nested = root.0.join("Dragon Ball").join("USA").join("game.iso");
+        write_disc(&nested, boot);
+        assert_eq!(find_known_rom(&root.0, &meta), Some(nested));
+    }
+
+    #[test]
+    fn dolphin_discs_match_their_revision_and_order() {
+        let root = TempDir::new("dolphin-search");
+        write_disc(&root.0.join("a.iso"), b"GALE01\0\0");
+        let melee = rom_meta("melee-pc").unwrap();
+        assert_eq!(find_known_rom(&root.0, &melee), None);
+        let supported = root.0.join("b.iso");
+        write_disc(&supported, b"GALE01\0\x02");
+        assert_eq!(find_known_rom(&root.0, &melee), Some(supported));
+
+        write_disc(&root.0.join("c.iso"), b"GZ2P01\0\0");
+        let usa = root.0.join("d.iso");
+        write_disc(&usa, b"GZ2E01\0\0");
+        let dusklight = rom_meta("dusklight").unwrap();
+        assert_eq!(find_known_rom(&root.0, &dusklight), Some(usa));
     }
 
     #[test]
