@@ -4087,7 +4087,7 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
         Ok(launch) => launch,
         Err(reason) => return ActionResult::fail(&reason),
     };
-    if !crate::cloud_save_recompilation::prepare(ctx.api, r) {
+    if !crate::cloud_save_recompilation::prepare(ctx.api, r, &executable) {
         return ActionResult::fail("cloud_save_conflict");
     }
     let trophies = trophy_context(ctx);

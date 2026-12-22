@@ -83,6 +83,9 @@ pub trait Provider: Send + Sync {
         let _ = slug;
         self.resolve_path(template, base_directory)
     }
+    fn wine_prefix(&self, _slug: &str) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -270,7 +273,27 @@ pub fn cloud_save_game(ctx: &Ctx, game: &GameId) -> Option<Value> {
         .filter(|p| !p.is_empty())?;
     let base_game = ctx.game(&GameId::new(&game.shop, &object_id));
     let title = game_str(base_game.as_ref(), "title").unwrap_or(&slug);
-    Some(json!({
+    Some(port_record(
+        registered.provider.as_ref(),
+        game,
+        &slug,
+        title,
+        &executable,
+    ))
+}
+
+fn port_record(
+    provider: &dyn Provider,
+    game: &GameId,
+    slug: &str,
+    title: &str,
+    executable: &str,
+) -> Value {
+    let wine_prefix = provider
+        .runs_through_proton(executable)
+        .then(|| provider.wine_prefix(slug))
+        .flatten();
+    json!({
         "shop": game.shop,
         "objectId": game.object_id,
         "title": title,
@@ -282,5 +305,57 @@ pub fn cloud_save_game(ctx: &Ctx, game: &GameId) -> Option<Value> {
         "remoteId": null,
         "isDeleted": false,
         "executablePath": executable,
-    }))
+        "winePrefixPath": wine_prefix,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Port {
+        proton: bool,
+    }
+
+    impl Provider for Port {
+        fn save_map_json(&self) -> &str {
+            "{}"
+        }
+        fn installed_executable(&self, _object_id: &str, _slug: &str) -> Option<String> {
+            None
+        }
+        fn resolve_path(&self, template: &str, _base_directory: &Path) -> String {
+            template.to_string()
+        }
+        fn runs_through_proton(&self, _executable_path: &str) -> bool {
+            self.proton
+        }
+        fn wine_prefix(&self, slug: &str) -> Option<String> {
+            Some(format!("/prefixes/recompilation-{slug}"))
+        }
+    }
+
+    fn record(proton: bool) -> Value {
+        let game = GameId::new("launchbox", "20330:bloodborne-pc");
+        port_record(
+            &Port { proton },
+            &game,
+            "bloodborne-pc",
+            "Bloodborne",
+            "/ports/Bloodborne.exe",
+        )
+    }
+
+    #[test]
+    fn a_proton_port_syncs_in_the_prefix_it_runs_in() {
+        assert_eq!(
+            game_str(Some(&record(true)), "winePrefixPath"),
+            Some("/prefixes/recompilation-bloodborne-pc")
+        );
+    }
+
+    #[test]
+    fn a_native_port_has_no_prefix() {
+        assert_eq!(game_str(Some(&record(false)), "winePrefixPath"), None);
+    }
 }
