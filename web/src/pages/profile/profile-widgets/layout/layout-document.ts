@@ -7,6 +7,7 @@ import {
 } from "./grid-model";
 import { maxRows, type LayoutRules } from "./layout-rules";
 import type { BalatroWidgetType } from "../widgets/balatro/balatro-types";
+import type { Hades2WidgetType } from "../widgets/hades2/hades2-types";
 
 export const DEFAULT_HIGHLIGHT_COLOR = "#8a6cff";
 
@@ -28,7 +29,8 @@ export type WidgetType =
   | "music"
   | "case"
   | "coll"
-  | BalatroWidgetType;
+  | BalatroWidgetType
+  | Hades2WidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 

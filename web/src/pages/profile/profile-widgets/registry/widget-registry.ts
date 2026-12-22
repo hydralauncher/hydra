@@ -75,10 +75,26 @@ import {
   BalShopWidget,
 } from "../widgets/balatro/balatro-stats-widgets";
 import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
+import { Hades2Settings } from "../settings/hades2-settings";
+import { normalizeHades2Settings } from "../widgets/hades2/use-hades2";
+import { HxSaveSlotWidget } from "../widgets/hades2/hx2-save-slot-widget";
+import { HxArcanaWidget } from "../widgets/hades2/hx2-arcana-widget";
+import { HxGraspWidget } from "../widgets/hades2/hx2-grasp-widget";
+import { HxInsightWidget } from "../widgets/hades2/hx2-insight-widget";
+import { HxLastNightWidget } from "../widgets/hades2/hx2-last-night-widget";
+import { HxRoutesWidget } from "../widgets/hades2/hx2-routes-widget";
+import { HxFavWeaponWidget } from "../widgets/hades2/hx2-fav-weapon-widget";
+import { HxKeepsakesWidget } from "../widgets/hades2/hx2-keepsakes-widget";
+import { HxFamiliarsWidget } from "../widgets/hades2/hx2-familiars-widget";
+import { HxFavFamiliarWidget } from "../widgets/hades2/hx2-fav-familiar-widget";
+import { HxFavoriteGodWidget } from "../widgets/hades2/hx2-favorite-god-widget";
+import { HxGatheringWidget } from "../widgets/hades2/hx2-gathering-widget";
+import { HxRecordsWidget } from "../widgets/hades2/hx2-records-widget";
+import { HxRankWidget } from "../widgets/hades2/hx2-rank-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro";
+export type StatsGame = "balatro" | "hades2";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -127,6 +143,19 @@ function balatro(
     normalizeSettings: normalizeBalatroSettings,
     Component,
     Settings: BalatroSettings,
+  });
+}
+
+function hades2(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hades2",
+    normalizeSettings: normalizeHades2Settings,
+    Component,
+    Settings: Hades2Settings,
   });
 }
 
@@ -241,6 +270,20 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   balatro("g_bal_shop", BalShopWidget),
   balatro("g_bal_cons", BalConsumablesWidget),
   balatro("g_bal_stakes", BalStakesWidget),
+  hades2("g_hades2_save_slot", HxSaveSlotWidget),
+  hades2("g_hades2_arcana", HxArcanaWidget),
+  hades2("g_hades2_grasp", HxGraspWidget),
+  hades2("g_hades2_insight", HxInsightWidget),
+  hades2("g_hades2_last_night", HxLastNightWidget),
+  hades2("g_hades2_routes", HxRoutesWidget),
+  hades2("g_hades2_fav_weapon", HxFavWeaponWidget),
+  hades2("g_hades2_keepsakes", HxKeepsakesWidget),
+  hades2("g_hades2_familiars", HxFamiliarsWidget),
+  hades2("g_hades2_fav_familiar", HxFavFamiliarWidget),
+  hades2("g_hades2_favorite_god", HxFavoriteGodWidget),
+  hades2("g_hades2_gathering", HxGatheringWidget),
+  hades2("g_hades2_records", HxRecordsWidget),
+  hades2("g_hades2_rank", HxRankWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
