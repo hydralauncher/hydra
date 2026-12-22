@@ -2,7 +2,7 @@
 //! recompilation-meta.json, `{titleId}` from the chosen game folder) is read
 //! on the shared trophy file watcher; the catalogue keeps only the trophies
 //! it knows, and for Shadow of the Colossus Hydra grants the platinum the
-//! port never unlocks. Port unlocks never take a souvenir.
+//! port never unlocks.
 //!
 //! A reset while the port is open leaves its files alone (the port may hold
 //! them and keeps its trophies in memory): the watcher ignores what they
@@ -507,7 +507,6 @@ pub fn start(ctx: Context, api: Arc<HydraApi>, r: &Ref, game_key: &str) -> Optio
             api,
             game_key: game_key.to_string(),
             label: r.slug.clone(),
-            skip_souvenir_capture: true,
         },
         PortReader {
             ctx: ctx.clone(),
