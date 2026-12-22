@@ -1,5 +1,8 @@
 import cn from "classnames";
 import type { WidgetType } from "../layout/layout-document";
+import { PreviewImage } from "./preview-image";
+import { useWidgetPreviewUrl } from "./widget-previews";
+import { WIDGET_REGISTRY } from "./widget-registry";
 
 type Block = readonly [
   kind: string,
@@ -245,20 +248,28 @@ interface WidgetMiniProps {
 }
 
 export function WidgetMini({ type, className }: Readonly<WidgetMiniProps>) {
+  const game = WIDGET_REGISTRY.find((spec) => spec.id === type)?.statsGame;
+  const picture = useWidgetPreviewUrl(type, game);
+  const blocks = (MINI[type] ?? FALLBACK).map(([kind, x, y, w, h], index) => (
+    <span
+      key={index}
+      className={`mb mb--${kind}`}
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        width: `${w}%`,
+        height: `${h}%`,
+      }}
+    />
+  ));
+
   return (
     <span className={cn("mini", className)} aria-hidden="true">
-      {(MINI[type] ?? FALLBACK).map(([kind, x, y, w, h], index) => (
-        <span
-          key={index}
-          className={`mb mb--${kind}`}
-          style={{
-            left: `${x}%`,
-            top: `${y}%`,
-            width: `${w}%`,
-            height: `${h}%`,
-          }}
-        />
-      ))}
+      {picture ? (
+        <PreviewImage src={picture} className="mini__shot" fallback={blocks} />
+      ) : (
+        blocks
+      )}
     </span>
   );
 }
