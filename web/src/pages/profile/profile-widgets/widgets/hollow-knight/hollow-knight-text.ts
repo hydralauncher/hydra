@@ -34,6 +34,16 @@ const EXTRA_PREFIX = /^(PANE|INV_NAME|CHARM_TXT|PROFILE|BINDING)_/;
 
 export type HkJournalRow = (typeof HK_JOURNAL)[number];
 
+export interface HkMapAreaText {
+  name: string;
+  lines: [number, string][];
+}
+
+const isMapLine = (value: unknown): value is [number, string] =>
+  Array.isArray(value) &&
+  typeof value[0] === "number" &&
+  typeof value[1] === "string";
+
 export interface HollowKnightText {
   ready: boolean;
   lang: Lang;
@@ -47,6 +57,7 @@ export interface HollowKnightText {
   areaArt: (zone: string | null) => string;
   journalName: (row: HkJournalRow) => string;
   journalText: (id: string, field: string) => string;
+  mapArea: (id: string) => HkMapAreaText;
   pantheonIndex: (id: string) => number;
   pantheonTitle: (id: string) => string;
   killLine: (left: number) => string;
@@ -147,6 +158,13 @@ export function useHollowKnightText(assetsBaseUrl: string): HollowKnightText {
     areaArt: (zone) => textOf(HK_ZONE_ART, zone ?? "") ?? AREA_FALLBACK,
     journalName: (row) => field("journal", row[0], "name") ?? titleCase(row[0]),
     journalText: (id, name) => field("journal", id, name) ?? "",
+    mapArea: (id) => {
+      const lines = own(own(local("map") ?? english("map"), id), "lines");
+      return {
+        name: field("map", id, "name") ?? titleCase(id),
+        lines: Array.isArray(lines) ? lines.filter(isMapLine) : [],
+      };
+    },
     pantheonIndex,
     pantheonTitle: (id) => {
       const index = pantheonIndex(id);

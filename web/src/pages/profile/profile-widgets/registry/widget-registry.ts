@@ -96,6 +96,7 @@ import {
   HkAchievementIconsWidget,
   HkAchievementsWidget,
 } from "../widgets/hollow-knight/hk-achievements-widget";
+import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
@@ -311,6 +312,7 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     normalizeSettings: normalizeHollowKnightSettings,
     Component: HkAchievementIconsWidget,
   }),
+  hollowKnight("g_hk_map", HkMapWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

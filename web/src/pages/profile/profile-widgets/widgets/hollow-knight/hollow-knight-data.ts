@@ -6,6 +6,7 @@ import type {
   HkGodhome,
   HkJournal,
   HkJournalEntry,
+  HkMap,
   HkPantheon,
   HkSlotCard,
   HkSlots,
@@ -176,4 +177,24 @@ export const readHkAchievements = (data: Raw): HkAchievements => ({
     if (!value || !UPPER_ID.test(value)) return [];
     return [{ id: value, unlockedAt: num(item, "unlockedAt") }];
   }),
+});
+
+const ids = (source: Raw, key: string): string[] => {
+  const value = source[key];
+  return Array.isArray(value)
+    ? value.filter(
+        (item): item is string =>
+          typeof item === "string" && SNAKE_ID.test(item)
+      )
+    : [];
+};
+
+export const readHkMap = (data: Raw): HkMap => ({
+  hasMap: flag(data, "hasMap"),
+  areaMaps: ids(data, "areaMaps"),
+  areasVisited: ids(data, "areasVisited"),
+  mappedPercent: Math.floor(
+    Math.min(100, Math.max(0, num(data, "mappedPercent")))
+  ),
+  mapZone: id(data, "mapZone") || null,
 });

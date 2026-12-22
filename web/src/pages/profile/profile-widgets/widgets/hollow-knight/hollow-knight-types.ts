@@ -6,7 +6,8 @@ export type HollowKnightWidgetType =
   | "g_hk_journal"
   | "g_hk_pantheons"
   | "g_hk_achievements"
-  | "g_hk_achievement_icons";
+  | "g_hk_achievement_icons"
+  | "g_hk_map";
 
 export const HOLLOW_KNIGHT_WIDGET_TYPES: readonly HollowKnightWidgetType[] = [
   "g_hk_slots",
@@ -15,6 +16,7 @@ export const HOLLOW_KNIGHT_WIDGET_TYPES: readonly HollowKnightWidgetType[] = [
   "g_hk_pantheons",
   "g_hk_achievements",
   "g_hk_achievement_icons",
+  "g_hk_map",
 ];
 
 export const isHollowKnightType = (
@@ -115,4 +117,12 @@ export interface HkGodhome {
 
 export interface HkAchievements {
   unlocked: { id: string; unlockedAt: number }[];
+}
+
+export interface HkMap {
+  hasMap: boolean;
+  areaMaps: string[];
+  areasVisited: string[];
+  mappedPercent: number;
+  mapZone: string | null;
 }
