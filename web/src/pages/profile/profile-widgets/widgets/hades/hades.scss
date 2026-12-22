@@ -1,4 +1,13 @@
 $hx-tip-max-width: 280px;
+$hx-enter-duration: 0.42s;
+$hx-enter-stagger: 22ms;
+$hx-hover-duration: 0.12s;
+$hx-fade-duration: 0.2s;
+$hx-highlight-duration: 0.25s;
+$hx-tray-duration: 0.8s;
+$hx-orb-duration: 2s;
+$hx-arrow-duration: 1s;
+$hx-glow-duration: 2.4s;
 
 .hx-fit {
   position: relative;
@@ -86,8 +95,8 @@ $hx-tip-max-width: 280px;
     opacity: 1;
   }
   .hx.anim .a {
-    animation: hx-in 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-    animation-delay: calc(var(--i, 0) * 22ms);
+    animation: hx-in $hx-enter-duration cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * #{$hx-enter-stagger});
   }
   @media (prefers-reduced-motion: reduce) {
     .hx.anim .a {
@@ -977,7 +986,7 @@ $hx-tip-max-width: 280px;
   .ss .slotart.hi,
   .ss .slot9.hi {
     opacity: 0;
-    transition: opacity 0.12s;
+    transition: opacity $hx-hover-duration;
   }
   .ss:hover .slotart.hi,
   .ss:hover .slot9.hi {
@@ -1023,7 +1032,7 @@ $hx-tip-max-width: 280px;
     font-weight: 500;
     color: #c9c3b6;
     line-height: 1.05;
-    transition: color 0.12s;
+    transition: color $hx-hover-duration;
     white-space: nowrap;
   }
   .ss:hover .lb {
@@ -1089,7 +1098,8 @@ $hx-tip-max-width: 280px;
   .as:focus-visible .thi {
     opacity: 1;
     @media (prefers-reduced-motion: no-preference) {
-      animation: hx-tray 0.8s cubic-bezier(0.2, 0.7, 0.3, 1) infinite alternate;
+      animation: hx-tray $hx-tray-duration cubic-bezier(0.2, 0.7, 0.3, 1)
+        infinite alternate;
     }
   }
   .tile .thi {
@@ -1106,7 +1116,7 @@ $hx-tip-max-width: 280px;
     width: calc(100% + 24px);
     height: calc(100% + 12px);
     opacity: 0;
-    transition: opacity 0.2s;
+    transition: opacity $hx-fade-duration;
     pointer-events: none;
   }
   .mi .row:hover .shi,
@@ -1296,7 +1306,7 @@ $hx-tip-max-width: 280px;
   }
   .orbfl {
     opacity: 0.2;
-    animation: hx-orbfl 2s ease-out infinite alternate;
+    animation: hx-orbfl $hx-orb-duration ease-out infinite alternate;
   }
   @media (prefers-reduced-motion: reduce) {
     .orbfl {
@@ -1344,7 +1354,7 @@ $hx-tip-max-width: 280px;
     font-family: "Alegreya Sans", serif;
     font-weight: 700;
     line-height: 1.25;
-    transition: opacity 0.25s;
+    transition: opacity $hx-highlight-duration;
     display: flex;
     align-items: flex-start;
   }
@@ -1357,7 +1367,7 @@ $hx-tip-max-width: 280px;
   }
   .gs-arrow {
     position: absolute;
-    animation: hx-arrow 1s ease-in-out infinite alternate;
+    animation: hx-arrow $hx-arrow-duration ease-in-out infinite alternate;
   }
   @media (prefers-reduced-motion: reduce) {
     .gs-arrow {
@@ -1638,7 +1648,7 @@ $hx-tip-max-width: 280px;
     -webkit-mask: var(--glow) center/contain no-repeat;
     mask: var(--glow) center/contain no-repeat;
     mix-blend-mode: plus-lighter;
-    animation: hx-glow 2.4s ease-in-out infinite alternate;
+    animation: hx-glow $hx-glow-duration ease-in-out infinite alternate;
   }
   .runners {
     display: flex;
