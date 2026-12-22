@@ -19,6 +19,8 @@ from pathlib import Path
 from PIL import Image
 
 QUALITY = 82
+LOSSLESS_ALPHA_QUALITY = 100
+SLOWEST_SMALLEST_METHOD = 6
 
 
 def main() -> None:
@@ -40,7 +42,13 @@ def main() -> None:
             height = round(image.height * width / image.width)
             target = source.with_name(f"{source.stem}-{width}w.webp")
             copy = image.resize((width, height), Image.Resampling.LANCZOS)
-            copy.save(target, "WEBP", quality=QUALITY, alpha_quality=100, method=6)
+            copy.save(
+                target,
+                "WEBP",
+                quality=QUALITY,
+                alpha_quality=LOSSLESS_ALPHA_QUALITY,
+                method=SLOWEST_SMALLEST_METHOD,
+            )
             after += target.stat().st_size
             print(f"{target.relative_to(folder)}  {target.stat().st_size // 1024} KB")
     print(f"originals {before // 1024} KB, copies {after // 1024} KB")
