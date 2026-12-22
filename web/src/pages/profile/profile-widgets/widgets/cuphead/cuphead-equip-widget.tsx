@@ -1,8 +1,16 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import cn from "classnames";
 import type { WidgetProps } from "../widget-props";
 import { CupheadWidget, type CupheadView } from "./cuphead-widget";
 import { CupImg, CupSprite } from "./cuphead-parts";
-import { CupCard, CupSheet, type SheetSpec } from "./cuphead-sheet";
+import { CupSheet, type SheetSpec } from "./cuphead-sheet";
+import {
+  cropStyle,
+  CupFront,
+  CUPHEAD_FRONTS,
+  FRONT_EDGE,
+  type FrontMetrics,
+} from "./cuphead-front";
 import { readEquip } from "./cuphead-data";
 import { CUPHEAD_SUPERS } from "./cuphead-tables";
 import type { CupheadEquip } from "./cuphead-types";
@@ -47,6 +55,8 @@ const CARD_SPECS: Readonly<Record<"card_cup" | "card_mug", SheetSpec>> = {
   card_cup: { id: "card_cup", ...CARD_SPEC },
   card_mug: { id: "card_mug", ...CARD_SPEC },
 };
+
+type Front = (typeof CUPHEAD_FRONTS)["cuphead"];
 
 type Kind = "weapon" | "super" | "charm";
 
@@ -93,6 +103,8 @@ function useSlots(view: CupheadView, equip: CupheadEquip): Slot[] {
     },
   ];
 }
+
+const keepNumeral = (name: string) => name.replace(/ (?=[IVX]+$)/, "\u00a0");
 
 const slotName = ({ text }: CupheadView, slot: Slot) =>
   slot.key ? text.item(slot.key, "name") : slot.none;
@@ -211,34 +223,107 @@ function EquipCard(view: Readonly<CupheadView>) {
   );
 }
 
+const COMPACT_WIDTH = 440;
+const TIGHT_WIDTH = 540;
+
+function planStrip({ width, height }: FrontMetrics, front: Front) {
+  const [x0, y0, x1, y1] = front.character.box;
+  const [left, top, right, bottom] = front.title.box;
+  const compact = width < COMPACT_WIDTH;
+  const tight = !compact && width < TIGHT_WIDTH;
+  const inner = height - FRONT_EDGE * 2;
+  const tall = compact
+    ? Math.min(inner, 100)
+    : Math.min(inner, tight ? 122 : inner);
+  const wide = (tall * (x1 - x0)) / (y1 - y0);
+  const character = {
+    left: compact ? FRONT_EDGE - 30 : FRONT_EDGE,
+    top: height - FRONT_EDGE - tall,
+    width: wide,
+    height: tall,
+  };
+  const items = character.left + character.width + (compact ? 3 : 7);
+  const end = FRONT_EDGE + 2;
+  const titleHeight = compact ? 32 : 45;
+  const titleWidth = (titleHeight * (right - left)) / (bottom - top);
+  const title = {
+    left: items + (width - end - items - titleWidth) / 2,
+    top: FRONT_EDGE,
+    width: titleWidth,
+    height: titleHeight,
+  };
+  return { compact, tight, character, items, end, title };
+}
+
 function EquipStrip(view: Readonly<CupheadView>) {
   const { art } = view;
   const equip = readEquip(view.data);
   const slots = useSlots(view, equip);
+  const [selected, setSelected] = useState(0);
+  const front = CUPHEAD_FRONTS[equip.mugman ? "mugman" : "cuphead"];
+  const plan = useCallback(
+    (metrics: FrontMetrics) => planStrip(metrics, front),
+    [front]
+  );
   return (
-    <CupCard
-      art={art}
-      sheet="blank"
-      design={[420, 134]}
-      className="cup-equip-strip"
-    >
-      <div className="cup-equip-strip__row">
-        {slots.map((slot) => (
-          <button
-            key={slot.label}
-            type="button"
-            className="cup-tw cup-equip-item"
+    <CupFront art={art} front={front} plan={plan}>
+      {(metrics) => {
+        const { compact, tight, items, end, title } = plan(metrics);
+        return (
+          <div
+            className={cn("cup-equip-row", {
+              "cup-equip-row--compact": compact,
+              "cup-equip-row--tight": tight,
+            })}
+            style={{
+              left: items,
+              right: end,
+              top: title.top + title.height,
+              bottom: FRONT_EDGE,
+            }}
           >
-            <span className="cup-equip-item__icon">
-              <SlotIcon view={view} slot={slot} mugman={equip.mugman} />
-            </span>
-            <span className="cup-label">{slot.label}</span>
-            <span className="cup-equip-item__name">{slotName(view, slot)}</span>
-            <ItemTip view={view} slot={slot} />
-          </button>
-        ))}
-      </div>
-    </CupCard>
+            {slots.map((slot, index) => (
+              <button
+                key={slot.label}
+                type="button"
+                className={cn("cup-tw", "cup-equip-pick", {
+                  "cup-equip-pick--on": index === selected,
+                  "cup-equip-pick--none": !slot.key,
+                })}
+                aria-label={slotName(view, slot)}
+                onMouseEnter={() => setSelected(index)}
+                onFocus={() => setSelected(index)}
+              >
+                <span
+                  className="cup-equip-pick__disc"
+                  style={cropStyle(art, front, front.disc)}
+                >
+                  <SlotIcon view={view} slot={slot} mugman={equip.mugman} />
+                  {index === selected && (
+                    <CupSprite
+                      art={art}
+                      id="eq_sel"
+                      className="cup-equip-pick__ring"
+                    />
+                  )}
+                </span>
+                <span className="cup-equip-pick__name">
+                  {index === selected && (
+                    <span className="cup-equip-ribbon" aria-hidden="true">
+                      <i style={cropStyle(art, front, front.ribbon.left)} />
+                      <i style={cropStyle(art, front, front.ribbon.middle)} />
+                      <i style={cropStyle(art, front, front.ribbon.right)} />
+                    </span>
+                  )}
+                  <b>{keepNumeral(slotName(view, slot))}</b>
+                </span>
+                <ItemTip view={view} slot={slot} />
+              </button>
+            ))}
+          </div>
+        );
+      }}
+    </CupFront>
   );
 }
 
