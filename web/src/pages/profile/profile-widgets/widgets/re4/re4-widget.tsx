@@ -90,6 +90,7 @@ function Re4Fit({
       {fit && (
         <div
           className="re4-fit__box"
+          inert={isEditing}
           style={{ width: fit.w, height: fit.h, transform: `scale(${fit.k})` }}
         >
           {children({ w: fit.w, h: fit.h })}
