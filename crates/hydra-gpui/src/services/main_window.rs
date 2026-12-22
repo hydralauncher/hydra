@@ -141,8 +141,17 @@ pub fn on_close(window: &mut Window, cx: &mut App) -> bool {
 
 /// Quit from the tray: the main window saves its bounds first.
 pub fn quit(cx: &mut App) {
+    save_bounds(cx);
+    super::quit::request(cx, false);
+}
+
+pub fn quit_or(cx: &mut App, refused: super::quit::Refused) {
+    save_bounds(cx);
+    super::quit::request_or(cx, refused);
+}
+
+fn save_bounds(cx: &mut App) {
     if let Some(window) = crate::shell::main_window(cx) {
         let _ = window.update(cx, |_, window, _| save(window));
     }
-    super::quit::request(cx, false);
 }

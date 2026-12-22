@@ -627,12 +627,18 @@ pub fn restart(cx: &mut App) {
         log::warn!("Auto-update: restart asked with nothing staged");
         return;
     }
-    restart_app(cx);
+    restart_app(cx, |_| {});
 }
 
-pub fn restart_app(cx: &mut App) {
+pub fn restart_app(cx: &mut App, refused: impl FnOnce(&mut App) + Send + 'static) {
     RESTART.store(true, Ordering::SeqCst);
-    super::main_window::quit(cx);
+    super::main_window::quit_or(
+        cx,
+        Box::new(|cx| {
+            RESTART.store(false, Ordering::SeqCst);
+            refused(cx);
+        }),
+    );
 }
 
 /// How often a Hydra in the tray with an update waiting looks for a quiet

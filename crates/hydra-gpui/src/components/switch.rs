@@ -10,6 +10,7 @@ const WIDTH: f32 = 36.0;
 const HEIGHT: f32 = 20.0;
 const THUMB: f32 = 14.0;
 const INSET: f32 = 2.0;
+const TRANSITION_MS: u64 = 200;
 
 pub fn switch(id: impl Into<ElementId>, on: bool, disabled: bool) -> Stateful<Div> {
     let travel = WIDTH - 2.0 - THUMB - 2.0 * INSET;
@@ -30,12 +31,13 @@ pub fn switch(id: impl Into<ElementId>, on: bool, disabled: bool) -> Stateful<Di
             hex(theme::DARK_BACKGROUND)
         })
         .transitions(|t| {
-            t.bg(millis(200).with_easing(ease))
-                .border_color(millis(200).with_easing(ease))
+            t.bg(millis(TRANSITION_MS).with_easing(ease))
+                .border_color(millis(TRANSITION_MS).with_easing(ease))
         })
         .when(!disabled, |d| {
             d.cursor_pointer()
                 .tab_index(0)
+                .focus_visible(super::focus::focus_ring)
                 .hover(|s| s.border_color(white(0.5)))
         })
         .when(disabled, |d| {
@@ -48,7 +50,7 @@ pub fn switch(id: impl Into<ElementId>, on: bool, disabled: bool) -> Stateful<Di
                 .h_full()
                 .flex_none()
                 .w(px(if on { travel } else { 0.0 }))
-                .transitions(|t| t.w(millis(200).with_easing(ease))),
+                .transitions(|t| t.w(millis(TRANSITION_MS).with_easing(ease))),
         )
         .child(
             div()
@@ -61,6 +63,6 @@ pub fn switch(id: impl Into<ElementId>, on: bool, disabled: bool) -> Stateful<Di
                 } else {
                     hex(theme::BODY)
                 })
-                .transitions(|t| t.bg(millis(200).with_easing(ease))),
+                .transitions(|t| t.bg(millis(TRANSITION_MS).with_easing(ease))),
         )
 }

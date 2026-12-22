@@ -44,7 +44,15 @@ impl SettingsPage {
 
     fn apply_environment(&mut self, environment: Environment, cx: &mut Context<Self>) {
         match config::save_environment(environment) {
-            Ok(()) => crate::services::app_update::restart_app(cx),
+            Ok(()) => {
+                let page = cx.entity().downgrade();
+                crate::services::app_update::restart_app(cx, move |cx| {
+                    if let Err(error) = config::save_environment(config::environment()) {
+                        log::error!("Failed to restore the environment: {error}");
+                    }
+                    let _ = page.update(cx, |page, cx| page.revert_environment(cx));
+                });
+            }
             Err(error) => {
                 log::error!("Failed to save the environment: {error}");
                 toast::error(tr("settings.environment_switch_failed"), cx);
