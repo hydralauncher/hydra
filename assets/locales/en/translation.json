@@ -1396,6 +1396,18 @@
     "extraction_pkg_keys_unavailable_description": "Connect to the internet to extract a PKG for the first time."
   },
   "settings": {
+    "developer": "Developer",
+    "environment": "Environment",
+    "environment_use_staging": "Use staging",
+    "environment_production": "Production",
+    "environment_staging": "Staging",
+    "environment_hint": "Each environment has its own account, library and settings. Hydra restarts to switch.",
+    "environment_locked": "This build's environment is fixed, so it can't be changed here.",
+    "environment_server": "Connected to {{server}}",
+    "environment_switch_title": "Switch to {{environment}}?",
+    "environment_switch_description": "Hydra will restart in {{environment}}, with that environment's account, library and settings. Active downloads pause, and nothing is deleted from the current environment.",
+    "environment_switch_confirm": "Switch and restart",
+    "environment_switch_failed": "Couldn't switch environments. Try again.",
     "updates": "Updates",
     "update_early_access": "Get updates early",
     "update_early_access_hint": "Try new versions before everyone else. They may have more bugs.",

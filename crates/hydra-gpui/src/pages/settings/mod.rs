@@ -5,6 +5,7 @@ pub(crate) mod account;
 mod appearance;
 pub(crate) mod compat;
 mod debrid;
+mod developer;
 pub(crate) mod emulation;
 pub(crate) mod emulator_detail;
 mod emulator_setup;
@@ -70,6 +71,9 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
             "",
         ));
     }
+    if developer::available(cx) {
+        list.push(("developer", tr("settings.developer"), ""));
+    }
     list.push(("emulation", tr("settings.emulation"), "classics"));
     list
 }
@@ -85,6 +89,7 @@ fn category_icon(id: &str) -> &'static str {
         "integrations" => "cloud",
         "compatibility" => "wrench",
         "account_privacy" => "shield-check",
+        "developer" => "code-16",
         _ => "gamepad-2",
     }
 }
@@ -136,6 +141,7 @@ pub struct SettingsPage {
     souvenirs_visibility: Select,
     screenshots_visibility: Select,
     comments_policy: Select,
+    pending_environment: Option<hydra_core::config::Environment>,
     blocked: Vec<account::Blocked>,
     debrid: debrid::Forms,
     emulation: emulation::State,
@@ -232,6 +238,7 @@ impl SettingsPage {
             souvenirs_visibility: Select::default(),
             screenshots_visibility: Select::default(),
             comments_policy: Select::default(),
+            pending_environment: None,
             blocked: Vec::new(),
             debrid: Default::default(),
             emulation: Default::default(),
@@ -2170,6 +2177,7 @@ impl Render for SettingsPage {
             "content_gameplay" => Some(self.content(cx)),
             "download_sources" => Some(self.sources_panel(now, window, cx)),
             "account_privacy" => Some(self.account_panel(window, cx)),
+            "developer" => Some(self.developer_panel(cx)),
             "integrations" => Some(self.integrations_panel(now, window, cx)),
             "emulation" => Some(self.emulation_panel(window, cx)),
             "compatibility" => Some(self.compat_panel(window, cx)),

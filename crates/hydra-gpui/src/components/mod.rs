@@ -34,6 +34,7 @@ pub mod select;
 pub mod selectable_text;
 pub mod skeleton;
 pub mod smooth_wheel;
+pub mod switch;
 pub mod text_field;
 pub mod title_tip;
 pub mod toast;

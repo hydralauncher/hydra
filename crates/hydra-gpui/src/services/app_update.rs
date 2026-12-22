@@ -185,7 +185,7 @@ fn send_reports(enabled: bool) {
     if reports.is_empty() || !enabled {
         return;
     }
-    let api = hydra_core::config::api_url();
+    let api = hydra_core::config::release_api_url();
     let url = format!("{}/neo/releases/health", api.trim().trim_end_matches('/'));
     std::thread::Builder::new()
         .name("update: reports".into())
@@ -627,6 +627,10 @@ pub fn restart(cx: &mut App) {
         log::warn!("Auto-update: restart asked with nothing staged");
         return;
     }
+    restart_app(cx);
+}
+
+pub fn restart_app(cx: &mut App) {
     RESTART.store(true, Ordering::SeqCst);
     super::main_window::quit(cx);
 }
@@ -756,10 +760,17 @@ pub fn on_exit() {
             target,
         })
     });
+    let restart = RESTART.load(Ordering::SeqCst);
     let Some(pending) = pending else {
+        if restart
+            && let Some(program) = current_program()
+            && let Err(e) = hydra_update::apply::relaunch(&program, std::process::id())
+        {
+            log::error!("Could not restart {}: {e}", program.display());
+        }
+        log::logger().flush();
         return;
     };
-    let restart = RESTART.load(Ordering::SeqCst);
     log::info!(
         "Auto-update: installing {} on {}",
         pending.staged.version,

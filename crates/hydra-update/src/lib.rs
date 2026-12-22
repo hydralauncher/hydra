@@ -72,7 +72,7 @@ impl Config {
             Ok(url) if url.trim() == "off" => None,
             Ok(url) if !url.trim().is_empty() => Some(url.trim().to_string()),
             _ => {
-                let api = hydra_core::config::api_url();
+                let api = hydra_core::config::release_api_url();
                 let api = api.trim().trim_end_matches('/');
                 (!api.is_empty()).then(|| format!("{api}/neo/releases"))
             }

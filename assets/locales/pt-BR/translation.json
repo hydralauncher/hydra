@@ -1340,6 +1340,18 @@
     "extraction_pkg_keys_unavailable_description": "Conecte-se à internet para extrair um PKG pela primeira vez."
   },
   "settings": {
+    "developer": "Desenvolvedor",
+    "environment": "Ambiente",
+    "environment_use_staging": "Usar staging",
+    "environment_production": "Produção",
+    "environment_staging": "Staging",
+    "environment_hint": "Cada ambiente tem conta, biblioteca e configurações próprias. O Hydra reinicia para trocar.",
+    "environment_locked": "O ambiente desta build é fixo e não pode ser alterado aqui.",
+    "environment_server": "Conectado a {{server}}",
+    "environment_switch_title": "Trocar para {{environment}}?",
+    "environment_switch_description": "O Hydra vai reiniciar em {{environment}}, com a conta, a biblioteca e as configurações desse ambiente. Os downloads ativos serão pausados e nada do ambiente atual será apagado.",
+    "environment_switch_confirm": "Trocar e reiniciar",
+    "environment_switch_failed": "Não foi possível trocar de ambiente. Tente novamente.",
     "updates": "Atualizações",
     "update_early_access": "Receber atualizações antes",
     "update_early_access_hint": "Teste versões novas antes de todo mundo. Elas podem ter mais bugs.",
