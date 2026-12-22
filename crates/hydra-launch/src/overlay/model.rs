@@ -78,6 +78,27 @@ impl Anchor {
         }
     }
 
+    pub(crate) fn shared(
+        executable: &str,
+        install: Option<&Path>,
+        companions: &[PathBuf],
+        since: u64,
+    ) -> Self {
+        Self {
+            install_roots: install
+                .map(anchor_path)
+                .filter(|root| dedicated_root(root))
+                .into_iter()
+                .collect(),
+            executables: std::iter::once(Path::new(executable))
+                .chain(companions.iter().map(PathBuf::as_path))
+                .map(normalize)
+                .collect(),
+            shared_since: Some(since),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn shares_program_with(&self, other: &Anchor) -> bool {
         self.shared_since.is_some()
             && other.shared_since.is_some()

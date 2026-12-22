@@ -195,6 +195,7 @@ pub fn begin_shared(
     executable: &str,
     game: Option<&Map<String, Value>>,
     install: Option<&Path>,
+    companions: &[std::path::PathBuf],
 ) -> Option<Prepared> {
     if hydra_core::test_mode::block("overlay session (hydra-emulators)") {
         return None;
@@ -203,12 +204,11 @@ pub fn begin_shared(
     if !wanted(key, executable, game, &roots) {
         return None;
     }
-    let mut anchor = model::Anchor::from_game(executable, None, None, install, None, None);
-    anchor.shared_since = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|elapsed| elapsed.as_secs());
-    prepare(key, anchor)
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    prepare(
+        key,
+        model::Anchor::shared(executable, install, companions, since),
+    )
 }
 
 fn prepare(key: &str, anchor: model::Anchor) -> Option<Prepared> {

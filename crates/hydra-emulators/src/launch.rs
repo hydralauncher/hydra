@@ -474,7 +474,8 @@ fn begin_overlay(
         log::info!("Overlay skipped for {key}: the emulator runs in a Flatpak sandbox");
         return None;
     }
-    overlay::begin_shared(key, target, game, None)
+    let core = crate::shadps4::find_core_path(target).map(PathBuf::from);
+    overlay::begin_shared(key, target, game, None, core.as_slice())
 }
 
 fn spawn_with_overlay(

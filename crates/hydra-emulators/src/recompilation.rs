@@ -2783,7 +2783,7 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
     }
     let key = r.base_key();
     let game: Option<Map<String, Value>> = ctx.db.get_in(keys::GAMES, &key);
-    let overlay = overlay::begin_shared(&key, &executable, game.as_ref(), Some(&install));
+    let overlay = overlay::begin_shared(&key, &executable, game.as_ref(), Some(&install), &[]);
     match spawn_port(Path::new(&executable), &launch, overlay) {
         Ok(child) => {
             if let Some(mut hider) = hider
