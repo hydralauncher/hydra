@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import type { UserGame } from "@types";
 import type { LayoutWidget, WidgetSettings } from "../layout/layout-document";
 import {
@@ -6,6 +6,12 @@ import {
   type OverviewResponse,
   type OverviewSection,
 } from "../layout/overview-api";
+import {
+  previewGames,
+  previewKey,
+  previewSection,
+  usePreviewVersion,
+} from "./preview-store";
 import {
   profileGeneration,
   useProfileGeneration,
@@ -15,6 +21,7 @@ export interface OverviewSeedValue {
   overview: OverviewResponse;
   widgets: ReadonlyMap<string, LayoutWidget>;
   generation: number;
+  ownerId: string | null;
 }
 
 export const OverviewSeedContext = createContext<OverviewSeedValue | null>(
@@ -23,25 +30,26 @@ export const OverviewSeedContext = createContext<OverviewSeedValue | null>(
 
 export const createOverviewSeed = (
   overview: OverviewResponse | null,
-  widgets: readonly LayoutWidget[]
+  widgets: readonly LayoutWidget[],
+  ownerId: string | null = null
 ): OverviewSeedValue | null =>
   overview
     ? {
         overview,
         widgets: new Map(widgets.map((widget) => [widget.id, widget])),
         generation: profileGeneration(),
+        ownerId,
       }
     : null;
 
-export function useWidgetSeed(
-  widgetId: string | undefined,
-  settings: WidgetSettings | undefined,
+export function savedSection(
+  value: OverviewSeedValue | null,
+  generation: number,
+  widgetId: string,
+  settings: WidgetSettings,
   type: string
 ): OverviewSection | null {
-  const value = useContext(OverviewSeedContext);
-  const generation = useProfileGeneration();
-  if (!value || !widgetId || !settings) return null;
-  if (value.generation !== generation) return null;
+  if (!value || value.generation !== generation) return null;
   if (value.overview.errors.includes(widgetId)) return null;
   const section = value.overview.widgets[widgetId];
   const saved = value.widgets.get(widgetId);
@@ -50,13 +58,33 @@ export function useWidgetSeed(
   return deepEqual(saved.settings, settings) ? section : null;
 }
 
+export function useWidgetSeed(
+  widgetId: string | undefined,
+  settings: WidgetSettings | undefined,
+  type: string
+): OverviewSection | null {
+  const value = useContext(OverviewSeedContext);
+  const generation = useProfileGeneration();
+  usePreviewVersion();
+  if (!value || !widgetId || !settings) return null;
+  const saved = savedSection(value, generation, widgetId, settings, type);
+  if (saved || !value.ownerId) return saved;
+  return previewSection(previewKey(value.ownerId, type, settings));
+}
+
 export function useSeedWidget(widgetId: string | undefined) {
   const value = useContext(OverviewSeedContext);
   return widgetId ? (value?.widgets.get(widgetId) ?? null) : null;
 }
 
 export function useSeedGames(): Readonly<Record<string, UserGame>> | null {
-  return useContext(OverviewSeedContext)?.overview.games ?? null;
+  const value = useContext(OverviewSeedContext);
+  const version = usePreviewVersion();
+  return useMemo(() => {
+    if (!value) return null;
+    if (!value.ownerId || version === 0) return value.overview.games;
+    return { ...previewGames(), ...value.overview.games };
+  }, [value, version]);
 }
 
 export const seedGameOf = (
