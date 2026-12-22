@@ -155,3 +155,30 @@ fn save_bounds(cx: &mut App) {
         let _ = window.update(cx, |_, window, _| save(window));
     }
 }
+
+#[cfg(windows)]
+pub fn raise(window: &gpui::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
+        SetWindowPos,
+    };
+    let Ok(RawWindowHandle::Win32(handle)) =
+        HasWindowHandle::window_handle(window).map(|handle| handle.as_raw())
+    else {
+        return;
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    unsafe {
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+        SetForegroundWindow(hwnd);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn raise(window: &gpui::Window) {
+    window.activate();
+}

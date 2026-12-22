@@ -432,8 +432,12 @@ pub fn install_on_start(updater_dir: &Path, current: &str) -> Option<Result<Appl
     Some(apply(updater_dir, &staged, &target, true, current))
 }
 
+pub fn restarted(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == UPDATED_FROM)
+}
+
 /// Starts `command` on its own, outliving this process.
-pub fn spawn_detached(command: &mut Command) -> std::io::Result<()> {
+pub fn spawn_detached(command: &mut Command) -> std::io::Result<u32> {
     command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -456,7 +460,7 @@ pub fn spawn_detached(command: &mut Command) -> std::io::Result<()> {
             });
         }
     }
-    command.spawn().map(|_| ())
+    command.spawn().map(|child| child.id())
 }
 
 /// The argument a restarted build gets: wait for this process first.
@@ -480,7 +484,14 @@ pub fn relaunch_with(program: &Path, pid: u32, args: &[String]) -> std::io::Resu
     for var in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
         command.env_remove(var);
     }
-    spawn_detached(&mut command)
+    let child = spawn_detached(&mut command)?;
+    #[cfg(windows)]
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child);
+    }
+    #[cfg(not(windows))]
+    let _ = child;
+    Ok(())
 }
 
 /// `--updated-from <pid>`: waits (at most `timeout`) for the build that
