@@ -4,7 +4,7 @@ import type { WidgetSettings } from "../../layout/layout-document";
 import { peekOverview } from "../../layout/overview-api";
 import { readSlotSection } from "../slot-game/slot-section";
 import { GAME_SLOTS, makeSlotSettings } from "../slot-game/slot-settings";
-import { useSeedWidget } from "../overview-seed";
+import { OverviewSeedContext, useSeedWidget } from "../overview-seed";
 import {
   useGameSlots,
   useSlotSection,
@@ -83,6 +83,19 @@ export function useCupheadSettingsSection(
     return null;
   }
   return readSlotSection(overview.widgets[widgetId]);
+}
+
+export function useCupheadAssetsBase(assetsBaseUrl: string | undefined) {
+  const userId = useContext(userProfileContext).userProfile?.id;
+  const seed = useContext(OverviewSeedContext);
+  if (assetsBaseUrl) return assetsBaseUrl;
+  const overview =
+    (userId ? peekOverview(userId) : null) ?? seed?.overview ?? null;
+  if (!overview) return "";
+  const bases = overview.layout.widgets
+    .filter(({ type }) => isCupheadType(type))
+    .map(({ id }) => readSlotSection(overview.widgets[id])?.assetsBaseUrl);
+  return bases.find(Boolean) ?? "";
 }
 
 export const useCupheadSlots = (): GameSlotsInfo<CupheadSlot> | null =>

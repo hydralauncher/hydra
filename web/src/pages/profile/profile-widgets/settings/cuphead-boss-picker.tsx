@@ -16,6 +16,7 @@ import {
   levelOf,
 } from "../widgets/cuphead/cuphead-tables";
 import { useCupheadText } from "../widgets/cuphead/cuphead-text";
+import { useCupheadAssetsBase } from "../widgets/cuphead/use-cuphead";
 import { useGameArt } from "../widgets/slot-game/game-art";
 import type { SlotSection } from "../widgets/slot-game/slot-section";
 import { SearchEmpty } from "./list-empty";
@@ -41,8 +42,9 @@ export function CupheadBossPicker({
   say,
 }: Readonly<CupheadBossPickerProps>) {
   const { t } = useTranslation("user_profile");
-  const text = useCupheadText(section?.assetsBaseUrl ?? "");
-  const art = useGameArt(section?.assetsBaseUrl ?? "");
+  const assetsBaseUrl = useCupheadAssetsBase(section?.assetsBaseUrl);
+  const text = useCupheadText(assetsBaseUrl);
+  const art = useGameArt(assetsBaseUrl);
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const isResults = type === "g_cup_results";
