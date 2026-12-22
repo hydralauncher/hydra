@@ -103,6 +103,12 @@ const VARIANTS: Record<HollowKnightWidgetType, Record<string, HkVariant>> = {
     "1x2": { name: "tall", width: 276 },
     "1x1": { name: "mini", width: 276 },
   },
+  g_hk_map: {
+    "4x3": { name: "full", width: 1152 },
+    "3x3": { name: "mid", width: 860 },
+    "2x2": { name: "small", width: 568 },
+    "1x1": { name: "count", width: 276 },
+  },
 };
 
 export interface HkView {

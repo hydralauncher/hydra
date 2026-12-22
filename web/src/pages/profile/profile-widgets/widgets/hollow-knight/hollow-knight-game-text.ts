@@ -215,6 +215,12 @@ export const HK_GAME_AREAS = [
 ] as const;
 
 export const HK_UI_KEYS = {
+  Maps: "widget_hk_ui_maps",
+  "Map charted": "widget_hk_ui_map_charted",
+  "No map yet.": "widget_hk_ui_no_map_yet",
+  "Hallownest is still uncharted.": "widget_hk_ui_uncharted",
+  "Buy an area's map to see it here.": "widget_hk_ui_buy_a_map",
+  "Hollow Knight map: {0} of {1} area maps owned": "widget_hk_ui_map_label",
   Completed: "widget_hk_ui_completed",
   Unlocked: "widget_hk_ui_unlocked",
   Sealed: "widget_hk_ui_sealed",

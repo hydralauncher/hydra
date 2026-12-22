@@ -1,13 +1,14 @@
 import type { SlotSection } from "../slot-game/slot-section";
 
 export type HollowKnightWidgetType =
-  "g_hk_slots" | "g_hk_charms" | "g_hk_journal" | "g_hk_pantheons";
+  "g_hk_slots" | "g_hk_charms" | "g_hk_journal" | "g_hk_pantheons" | "g_hk_map";
 
 export const HOLLOW_KNIGHT_WIDGET_TYPES: readonly HollowKnightWidgetType[] = [
   "g_hk_slots",
   "g_hk_charms",
   "g_hk_journal",
   "g_hk_pantheons",
+  "g_hk_map",
 ];
 
 export const isHollowKnightType = (
@@ -101,4 +102,12 @@ export interface HkGodhome {
   godseekerAwake: boolean;
   pantheons: HkPantheon[];
   lastRun: HkRun | null;
+}
+
+export interface HkMap {
+  hasMap: boolean;
+  areaMaps: string[];
+  areasVisited: string[];
+  mappedPercent: number;
+  mapZone: string | null;
 }
