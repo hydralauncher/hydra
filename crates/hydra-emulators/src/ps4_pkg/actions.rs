@@ -35,11 +35,46 @@ pub fn set_port_folders(folders: Box<dyn PortFolders>) {
     let _ = PORT_FOLDERS.set(folders);
 }
 
-/// "update" only takes update PKGs; "any" also takes the game PKG.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accept {
     Update,
+    Dlc,
     Any,
+}
+
+pub fn addon_directory(db: &Db) -> PathBuf {
+    let config = crate::config::get_emulator_config(db, "ps4");
+    crate::shadps4::addon_install_dir(config.executable())
+}
+
+fn emulator_game_folders(db: &Db, shop: &str, object_id: &str) -> Vec<PathBuf> {
+    let Some(game) = ps4_game(db, shop, object_id) else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::HashSet::new();
+    discs_of(&game)
+        .into_iter()
+        .filter(|d| str_of(d, "recompilationSlug").is_none())
+        .filter_map(|d| str_of(&d, "path").map(to_game_folder))
+        .filter(|folder| is_game_folder(folder) && seen.insert(path_key(folder)))
+        .collect()
+}
+
+fn dlc_problem(db: &Db, shop: &str, object_id: &str, info: &Info) -> Option<Failure> {
+    let folders = emulator_game_folders(db, shop, object_id);
+    if folders.is_empty() {
+        return Some(Failure::NoGameFolder);
+    }
+    let fits = folders.iter().any(|folder| {
+        install::same_title_id(
+            read_folder_param(folder, "TITLE_ID").as_deref(),
+            &info.title_id,
+        )
+    });
+    if !fits {
+        return Some(Failure::OtherGame);
+    }
+    install::is_addon_installed(&addon_directory(db), info).then_some(Failure::DlcInstalled)
 }
 
 /// A PKG that passed the check.
@@ -135,6 +170,10 @@ pub fn has_game_folder(db: &Db, shop: &str, object_id: &str) -> bool {
     !game_folders(db, shop, object_id).is_empty()
 }
 
+pub fn has_emulator_game_folder(db: &Db, shop: &str, object_id: &str) -> bool {
+    !emulator_game_folders(db, shop, object_id).is_empty()
+}
+
 /// The folders the update fits, else the first reason.
 fn update_targets(
     db: &Db,
@@ -186,14 +225,27 @@ pub fn check(
     pkg: &Path,
     accept: Accept,
 ) -> Result<Checked, Failure> {
-    let wrong_kind = if accept == Accept::Update {
-        Failure::NotUpdate
-    } else {
-        Failure::Unsupported
+    let wrong_kind = match accept {
+        Accept::Update => Failure::NotUpdate,
+        Accept::Dlc => Failure::NotDlc,
+        Accept::Any => Failure::Unsupported,
     };
     let info = usable_pkg(pkg).ok_or(wrong_kind)?;
     match info.kind {
-        Kind::Patch => {
+        Kind::Addon if accept != Accept::Update => {
+            if is_game_running(shop, object_id) {
+                return Err(Failure::GameRunning);
+            }
+            if let Some(problem) = dlc_problem(db, shop, object_id, &info) {
+                return Err(problem);
+            }
+            Ok(Checked {
+                mode: Mode::Dlc,
+                version: None,
+                current_version: None,
+            })
+        }
+        Kind::Patch if accept != Accept::Dlc => {
             if is_game_running(shop, object_id) {
                 return Err(Failure::GameRunning);
             }
@@ -255,12 +307,86 @@ pub fn apply_update(
                     on_progress: &|fraction| on_progress((index as f64 + fraction) / count),
                     cancel,
                     delete_pkg: false,
+                    addon_directory: None,
                 })?;
             }
             on_progress(1.0);
             Ok(version)
         },
     )
+}
+
+pub fn apply_dlc(
+    db: &Db,
+    shop: &str,
+    object_id: &str,
+    pkg: &Path,
+) -> Result<Option<String>, Failure> {
+    let info = usable_pkg(pkg)
+        .filter(|info| info.kind == Kind::Addon)
+        .ok_or(Failure::NotDlc)?;
+    if is_game_running(shop, object_id) {
+        return Err(Failure::GameRunning);
+    }
+    if let Some(problem) = dlc_problem(db, shop, object_id, &info) {
+        return Err(problem);
+    }
+    let addons = addon_directory(db);
+    job::run(
+        db,
+        shop,
+        object_id,
+        Mode::Dlc,
+        Versions::default(),
+        |cancel, on_progress| {
+            on_progress(0.0);
+            install::install(InstallOptions {
+                pkg_path: pkg,
+                game_directory: None,
+                on_progress,
+                cancel,
+                delete_pkg: false,
+                addon_directory: Some(&addons),
+            })?;
+            on_progress(1.0);
+            Ok(None)
+        },
+    )
+}
+
+const UPDATE_OVERLAY_SUFFIXES: [&str; 2] = ["-UPDATE", "-patch"];
+const MAX_VERSIONED_DISCS: usize = 64;
+
+fn folder_version(disc: &str) -> Option<String> {
+    let folder = to_game_folder(disc);
+    if is_pkg_path(&folder) {
+        return None;
+    }
+    let text = folder.to_string_lossy().into_owned();
+    UPDATE_OVERLAY_SUFFIXES
+        .iter()
+        .map(|suffix| PathBuf::from(format!("{text}{suffix}")))
+        .chain(std::iter::once(folder.clone()))
+        .find_map(|candidate| {
+            job::format_version(read_folder_param(&candidate, "APP_VER").as_deref())
+        })
+        .map(|version| {
+            let trimmed = version.trim_start_matches('0');
+            if trimmed.starts_with(|c: char| c.is_ascii_digit()) {
+                trimmed.to_string()
+            } else {
+                format!("0{trimmed}")
+            }
+        })
+}
+
+pub fn folder_versions(discs: &[String]) -> std::collections::HashMap<String, Option<String>> {
+    discs
+        .iter()
+        .take(MAX_VERSIONED_DISCS)
+        .filter(|d| Path::new(d).is_absolute())
+        .map(|d| (d.clone(), folder_version(d)))
+        .collect()
 }
 
 /// The links between discs and an extracted folder are one at a time.
@@ -301,6 +427,19 @@ pub fn link_extracted_disc(
             ),
         );
         folder_disc.insert("sku".into(), json!(crate::sku::normalize(title_id)));
+        if let Some(region) = crate::sku::disc_region(folder, "ps4") {
+            folder_disc.insert("region".into(), json!(region));
+            if let Some(existing) = discs
+                .iter_mut()
+                .find(|d| str_of(d, "path").is_some_and(|p| same_path(p, folder)))
+                && existing.get("region").is_none_or(Value::is_null)
+            {
+                if existing.get("sku").is_none_or(Value::is_null) {
+                    existing.insert("sku".into(), json!(crate::sku::normalize(title_id)));
+                }
+                existing.insert("region".into(), json!(region));
+            }
+        }
         match (pkg_index, has_folder) {
             (Some(index), true) => {
                 discs.remove(index);
@@ -337,7 +476,7 @@ pub fn link_extracted_disc(
 }
 
 /// The PKG disc the game would play (the selected one, else the first).
-fn selected_pkg_disc(db: &Db, shop: &str, object_id: &str) -> Option<PathBuf> {
+pub fn selected_pkg_disc(db: &Db, shop: &str, object_id: &str) -> Option<PathBuf> {
     let game = ps4_game(db, shop, object_id)?;
     let selected = str_of(&game, "selectedDiscPath")
         .map(str::to_string)
@@ -392,6 +531,7 @@ pub fn extract_game_pkg(
                     on_progress,
                     cancel,
                     delete_pkg: false,
+                    addon_directory: None,
                 })?;
             }
             on_progress(1.0);

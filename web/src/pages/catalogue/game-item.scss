@@ -190,17 +190,10 @@
     color: globals.$body-color;
     font-size: globals.$small-font-size;
     text-align: left;
-    margin-bottom: 4px;
 
     &--empty {
       color: rgba(255, 255, 255, 0.35);
       font-style: italic;
     }
-  }
-
-  &__repackers {
-    display: flex;
-    gap: globals.$spacing-unit;
-    flex-wrap: wrap;
   }
 }

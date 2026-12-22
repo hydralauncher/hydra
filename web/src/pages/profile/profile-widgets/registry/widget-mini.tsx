@@ -1,5 +1,8 @@
 import cn from "classnames";
 import type { WidgetType } from "../layout/layout-document";
+import { PreviewImage } from "./preview-image";
+import { useWidgetPreviewUrl } from "./widget-previews";
+import { WIDGET_REGISTRY } from "./widget-registry";
 
 type Block = readonly [
   kind: string,
@@ -192,6 +195,117 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["b", 8, 78, 84, 5],
     ["a", 8, 78, 30, 5],
   ],
+  g_cup_slots: [
+    ["a", 22, 8, 56, 10],
+    ...repeat(3, (index) => [
+      ["b", 10, 24 + index * 23, 80, 19],
+      ["i", 13, 27 + index * 23, 12, 13],
+      ["l", 30, 29 + index * 23, 34, 5],
+      ["p", 72, 29 + index * 23, 14, 6],
+    ]),
+  ],
+  g_cup_equip: [
+    ["b", 8, 8, 84, 84],
+    ["a", 26, 14, 48, 9],
+    ...repeat(4, (index) => [["i", 13 + index * 19, 32, 16, 20]]),
+    ["l", 14, 62, 72, 5],
+    ["l", 14, 72, 52, 4],
+    ["l", 14, 80, 60, 4],
+  ],
+  g_cup_list: [
+    ["b", 8, 8, 84, 84],
+    ["a", 22, 13, 56, 8],
+    ...repeat(6, (index) => [
+      ["c", 14, 28 + index * 10, 6, 6],
+      ["l", 24, 29 + index * 10, 40, 4],
+      ["p", 72, 28 + index * 10, 12, 6],
+    ]),
+  ],
+  g_cup_deaths: [
+    ["b", 8, 8, 84, 84],
+    ["a", 24, 14, 52, 9],
+    ["l", 14, 36, 72, 3],
+    ...repeat(5, (index) => [["c", 16 + index * 16, 33, 6, 9]]),
+    ["i", 34, 52, 32, 30],
+  ],
+  g_cup_coins: [
+    ["a", 22, 8, 56, 10],
+    ["c", 14, 26, 20, 20],
+    ["l", 40, 30, 44, 8],
+    ...repeat(5, (index) => [["b", 12 + index * 16, 56, 12, 30]]),
+  ],
+  g_cup_ach: [
+    ["b", 8, 8, 84, 84],
+    ["a", 14, 14, 72, 12],
+    ["l", 14, 32, 72, 4],
+    ...repeat(4, (row) =>
+      repeat(5, (col) => [["c", 15 + col * 15, 41 + row * 12, 9, 8]])
+    ),
+  ],
+  g_cup_results: [
+    ["a", 18, 8, 64, 12],
+    ["i", 8, 28, 34, 60],
+    ...repeat(4, (index) => [["l", 48, 32 + index * 10, 40, 5]]),
+    ["c", 56, 74, 20, 16],
+  ],
+  g_hk_slots: [
+    ...repeat(4, (index) => [
+      ["b", 8, 10 + index * 21, 84, 17],
+      ["c", 12, 13 + index * 21, 10, 10],
+      ["l", 26, 14 + index * 21, 30, 4],
+      ["p", 72, 14 + index * 21, 16, 6],
+    ]),
+  ],
+  g_hk_charms: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(5, (index) => [["c", 12 + index * 16, 22, 11, 11]]),
+    ["l", 12, 38, 60, 3],
+    ...repeat(10, (index) => [
+      ["i", 12 + (index % 5) * 16, 46 + Math.floor(index / 5) * 18, 11, 11],
+    ]),
+  ],
+  g_hk_journal: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(6, (index) => [
+      ["i", 10, 22 + index * 11, 8, 8],
+      ["l", 22, 24 + index * 11, 24, 4],
+    ]),
+    ["b", 54, 22, 36, 40],
+    ["l", 54, 68, 36, 4],
+    ["l", 54, 76, 28, 4],
+  ],
+  g_hk_map: [
+    ["a", 30, 8, 40, 8],
+    ["b", 36, 22, 24, 12],
+    ["b", 10, 36, 30, 18],
+    ["b", 42, 36, 26, 24],
+    ["b", 70, 44, 20, 28],
+    ["b", 14, 58, 26, 20],
+    ["l", 34, 86, 32, 4],
+  ],
+  g_hk_pantheons: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(5, (index) => [
+      ["b", 8 + index * 17, 24, 14, 44],
+      ["p", 9 + index * 17, 72, 12, 4],
+    ]),
+    ["l", 26, 84, 48, 4],
+  ],
+  g_hk_achievements: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(4, (index) => [
+      ["i", 12, 24 + index * 18, 11, 12],
+      ["l", 28, 26 + index * 18, 34, 4],
+      ["l", 28, 33 + index * 18, 52, 3],
+    ]),
+  ],
+  g_hk_achievement_icons: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(21, (index) => [
+      ["c", 10 + (index % 7) * 12, 28 + Math.floor(index / 7) * 18, 8, 12],
+    ]),
+    ["l", 38, 86, 24, 4],
+  ],
   g_hades_save_slot: [
     ["b", 6, 12, 88, 76],
     ...repeat(4, (index) => [
@@ -294,20 +408,28 @@ interface WidgetMiniProps {
 }
 
 export function WidgetMini({ type, className }: Readonly<WidgetMiniProps>) {
+  const game = WIDGET_REGISTRY.find((spec) => spec.id === type)?.statsGame;
+  const picture = useWidgetPreviewUrl(type, game);
+  const blocks = (MINI[type] ?? FALLBACK).map(([kind, x, y, w, h], index) => (
+    <span
+      key={index}
+      className={`mb mb--${kind}`}
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        width: `${w}%`,
+        height: `${h}%`,
+      }}
+    />
+  ));
+
   return (
     <span className={cn("mini", className)} aria-hidden="true">
-      {(MINI[type] ?? FALLBACK).map(([kind, x, y, w, h], index) => (
-        <span
-          key={index}
-          className={`mb mb--${kind}`}
-          style={{
-            left: `${x}%`,
-            top: `${y}%`,
-            width: `${w}%`,
-            height: `${h}%`,
-          }}
-        />
-      ))}
+      {picture ? (
+        <PreviewImage src={picture} className="mini__shot" fallback={blocks} />
+      ) : (
+        blocks
+      )}
     </span>
   );
 }

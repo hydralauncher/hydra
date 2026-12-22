@@ -17,19 +17,11 @@ import {
   sl,
 } from "date-fns/locale";
 
-import { isArchiveOrgFileUri } from "./archive-org";
-import {
-  getUriGroupParts,
-  normalizeUriGroups,
-  withoutMultipartHosterDownloads,
-} from "./repack-uri-groups";
 import { charMap } from "./char-map";
-import { Downloader } from "./constants";
 import { format } from "date-fns";
-import { AchievementNotificationInfo, GameRepack } from "@types";
+import { AchievementNotificationInfo } from "@types";
 
 export * from "./app-paths";
-export * from "./archive-org";
 export * from "./official-chat";
 export * from "./constants";
 export {
@@ -50,19 +42,11 @@ export * from "./cloud-save-emulator-provider";
 export * from "./screenshot-input";
 export * from "./profile-friends";
 export * from "./classics-disc-label";
-export {
-  MULTIPART_DOWNLOADERS,
-  MULTIPART_HOSTER_DOWNLOADS_FEATURE,
-} from "./repack-uri-groups";
 export * from "./controller-support";
 export * from "./recompilations";
 export * from "./artwork-resolver";
 export * from "./library-catalogue";
-export * from "./finished-download-step";
-export * from "./format-bit-rate";
 export * from "./library-group-actions";
-export * from "./official-store-options";
-export * from "./download-directories";
 export * from "./comment-html-sanitizer";
 export * from "./html-sanitizer";
 export * from "./monaco";
@@ -72,7 +56,6 @@ export * from "./use-souvenir-content-warning";
 export * from "./retroarch-platform";
 export * from "./platform-to-system";
 export * from "./classics-emulator-games";
-export * from "./tracker-list";
 export * from "./souvenirs";
 export * from "./souvenir-sync";
 export * from "./screenshot-preferences";
@@ -121,31 +104,6 @@ export const formatBytes = (bytes: number): string => {
   const formatedByte = bytes / byteKBase ** base;
 
   return `${Math.trunc(formatedByte * 10) / 10} ${FORMAT[base]}`;
-};
-
-export const parseBytes = (sizeString: string | null): number | null => {
-  if (!sizeString) return null;
-
-  const regex = /^([\d.,]+)\s*([A-Za-z]+)$/;
-  const match = regex.exec(sizeString.trim());
-  if (!match) return null;
-
-  const value = Number.parseFloat(match[1].replaceAll(",", "."));
-  const unit = match[2].toUpperCase();
-
-  if (Number.isNaN(value)) return null;
-
-  const unitIndex = FORMAT.indexOf(unit);
-  if (unitIndex === -1) return null;
-
-  const byteKBase = 1024;
-  return Math.round(value * Math.pow(byteKBase, unitIndex));
-};
-
-export const formatBytesToMbps = (bytesPerSecond: number): string => {
-  const bitsPerSecond = bytesPerSecond * 8;
-  const mbps = bitsPerSecond / 1e6;
-  return `${Math.trunc(mbps * 10) / 10} Mbps`;
 };
 
 export const pipe =
@@ -201,161 +159,6 @@ export const formatName = pipe<string>(
   removeDuplicateSpaces,
   (str) => str.trim()
 );
-
-const realDebridHosts = ["https://1fichier.com", "https://mediafire.com"];
-
-export const getDownloadersForUri = (uri: string) => {
-  if (uri.startsWith("https://gofile.io")) return [Downloader.Gofile];
-
-  if (uri.startsWith("https://pixeldrain.com")) return [Downloader.PixelDrain];
-  if (uri.startsWith("https://datanodes.to")) return [Downloader.Datanodes];
-  if (uri.startsWith("https://www.mediafire.com"))
-    return [Downloader.Mediafire];
-  if (
-    uri.startsWith("https://fuckingfast.co") ||
-    uri.startsWith("https://fuckingfast.net")
-  ) {
-    return [Downloader.FuckingFast];
-  }
-  if (
-    uri.startsWith("https://vikingfile.com") ||
-    uri.startsWith("https://vik1ngfile.site")
-  ) {
-    return [Downloader.VikingFile];
-  }
-  if (uri.startsWith("https://www.rootz.so")) {
-    return [Downloader.Rootz];
-  }
-  if (uri.startsWith("https://filekeeper.net/")) {
-    return [Downloader.FileKeeper];
-  }
-  if (isArchiveOrgFileUri(uri)) {
-    return [Downloader.ArchiveOrg];
-  }
-
-  if (realDebridHosts.some((host) => uri.startsWith(host)))
-    return [Downloader.RealDebrid];
-
-  if (uri.startsWith("magnet:")) {
-    return [
-      Downloader.Torrent,
-      Downloader.Hydra,
-      Downloader.TorBox,
-      Downloader.RealDebrid,
-      Downloader.Premiumize,
-      Downloader.AllDebrid,
-    ];
-  }
-
-  return [];
-};
-
-export const getDownloadersForUris = (uris: string[]) => {
-  const downloadersSet = uris.reduce<Set<Downloader>>((prev, next) => {
-    const downloaders = getDownloadersForUri(next);
-    downloaders.forEach((downloader) => prev.add(downloader));
-
-    return prev;
-  }, new Set());
-
-  return Array.from(downloadersSet);
-};
-
-export const getRepackUriParts = getUriGroupParts;
-
-export const filterDownloadableRepacks = <
-  T extends Pick<GameRepack, "uris" | "uriGroups">,
->(
-  repacks: T[],
-  multipartHosterDownloads: boolean
-) =>
-  repacks
-    .map((repack) =>
-      multipartHosterDownloads
-        ? normalizeUriGroups(repack, getDownloadersForUri)
-        : withoutMultipartHosterDownloads(repack)
-    )
-    .filter(
-      (repack) =>
-        Array.isArray(repack.uris) &&
-        getDownloadersForUris(repack.uris).length > 0
-    );
-
-const AVAILABILITY_CHECK_DOWNLOADERS = new Set<Downloader>([
-  Downloader.VikingFile,
-]);
-
-export const HOSTER_AVAILABILITY_MAX_URLS = 50;
-
-export interface HosterAvailabilityResult {
-  url: string;
-  available: boolean;
-}
-
-export const supportsHosterAvailabilityCheck = (uri: string) =>
-  getDownloadersForUri(uri).some((downloader) =>
-    AVAILABILITY_CHECK_DOWNLOADERS.has(downloader)
-  );
-
-export const collectHosterAvailabilityUris = (
-  repacks: Pick<GameRepack, "uris">[]
-) => {
-  const uris = new Set<string>();
-
-  for (const repack of repacks) {
-    for (const uri of repack.uris) {
-      if (supportsHosterAvailabilityCheck(uri)) uris.add(uri);
-    }
-  }
-
-  return Array.from(uris).slice(0, HOSTER_AVAILABILITY_MAX_URLS);
-};
-
-export const fetchHosterAvailability = async (
-  repacks: Pick<GameRepack, "uris">[],
-  post: <T>(url: string, data: unknown) => Promise<T>
-): Promise<HosterAvailabilityResult[]> => {
-  const urls = collectHosterAvailabilityUris(repacks);
-
-  if (urls.length === 0) return [];
-
-  try {
-    const response = await post<{ results?: HosterAvailabilityResult[] }>(
-      "/hosters/availability",
-      { urls }
-    );
-
-    return Array.isArray(response?.results) ? response.results : [];
-  } catch {
-    return [];
-  }
-};
-
-export const applyHosterAvailability = <
-  T extends Pick<GameRepack, "uris" | "unavailableUris">,
->(
-  repacks: T[],
-  results: HosterAvailabilityResult[]
-): T[] => {
-  const unavailable = new Set(
-    results.filter((result) => !result.available).map((result) => result.url)
-  );
-
-  if (unavailable.size === 0) return repacks;
-
-  return repacks.map((repack) => {
-    const extra = repack.uris.filter(
-      (uri) => unavailable.has(uri) && !repack.unavailableUris?.includes(uri)
-    );
-
-    if (extra.length === 0) return repack;
-
-    return {
-      ...repack,
-      unavailableUris: [...(repack.unavailableUris ?? []), ...extra],
-    };
-  });
-};
 
 export const getDateLocale = (language: string) => {
   if (language.startsWith("pt")) return ptBR;

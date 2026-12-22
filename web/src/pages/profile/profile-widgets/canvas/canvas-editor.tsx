@@ -4,6 +4,7 @@ import cn from "classnames";
 import { readingOrder, type OverlapMap } from "../layout/grid-model";
 import type { LayoutWidget, WidgetType } from "../layout/layout-document";
 import type { useProfileLayout } from "../layout/use-profile-layout";
+import type { StatsGame } from "../registry/widget-registry";
 import { EditBar, type EditBarPopover } from "../edit/edit-bar";
 import { EditTray, type TrayBox } from "../edit/edit-tray";
 import { MultiPanel } from "../edit/multi-panel";
@@ -47,6 +48,15 @@ export function CanvasEditor({
 }: Readonly<CanvasEditorProps>) {
   const { t } = useTranslation("user_profile");
   const [box, setBox] = useState<TrayBox | null>(null);
+  const [openGames, setOpenGames] = useState<ReadonlySet<StatsGame>>(
+    () => new Set()
+  );
+  const toggleGame = (game: StatsGame) =>
+    setOpenGames((current) => {
+      const next = new Set(current);
+      if (!next.delete(game)) next.add(game);
+      return next;
+    });
   const { widgets } = layout;
   const { ids, panel } = selection;
   const chosen = ids
@@ -161,6 +171,8 @@ export function CanvasEditor({
             onDragStart={onStartNew}
             wasDragged={wasDragged}
             onClose={closeTray}
+            openGames={openGames}
+            onToggleGame={toggleGame}
           />
         </EditTray>
       );

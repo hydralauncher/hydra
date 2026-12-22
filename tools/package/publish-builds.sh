@@ -12,6 +12,8 @@
 #   BUILDS_URL      the upload; without them nothing is uploaded (exit 0)
 #   BUILD_WEBHOOK_URL   the Discord webhook; without it no message
 #   BUILD_FLAVOR    production (per-commit packages) or release (full-release)
+#   PR_NUMBER       a pull request's build: neo-pr-<number>.json lists its packages
+#                   for the app's Developer settings (neo-main.json on main)
 #   BRANCH_NAME, COMMIT, GITHUB_ACTOR, GITHUB_ACTOR_ID, RUN_URL
 #
 # Needs the AWS CLI, Python 3 and curl.
@@ -62,6 +64,50 @@ for file in "${files[@]}"; do
   echo "  $url"
   printf '%s\t%s\n' "$name" "$url" >> "$uploads"
 done
+
+build_id=
+if [ -n "${PR_NUMBER:-}" ]; then
+  build_id=pr-$PR_NUMBER
+elif [ "${GITHUB_REF:-}" = refs/heads/main ] && [ "${BUILD_FLAVOR:-production}" = production ]; then
+  build_id=main
+fi
+if [ -n "$build_id" ]; then
+  index=$(mktemp)
+  python3 - "$uploads" "$index" "${files[@]}" <<'PY'
+import base64, datetime, hashlib, json, os, sys
+
+KINDS = {
+    ".zip": ("windows", "zip"),
+    ".AppImage": ("linux", "appimage"),
+    ".deb": ("linux", "deb"),
+}
+uploads, index, *paths = sys.argv[1:]
+urls = dict(line.rstrip("\n").split("\t") for line in open(uploads, encoding="utf-8"))
+files = []
+for path in paths:
+    platform, kind = KINDS[os.path.splitext(path)[1]]
+    with open(path, "rb") as package:
+        digest = hashlib.file_digest(package, "sha512").digest()
+    files.append({
+        "platform": platform,
+        "arch": "x64",
+        "kind": kind,
+        "url": urls[os.path.basename(path)],
+        "sha512": base64.b64encode(digest).decode(),
+        "size": os.path.getsize(path),
+    })
+with open(index, "w", encoding="utf-8") as out:
+    json.dump({
+        "commit": os.environ["COMMIT"],
+        "createdAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "files": files,
+    }, out)
+PY
+  aws s3 cp "$index" "s3://$S3_BUILDS_BUCKET_NAME/neo-$build_id.json" \
+    --endpoint-url "$S3_ENDPOINT" --only-show-errors \
+    --content-type application/json --cache-control no-cache
+  echo "indexed as neo-$build_id.json"
+fi
 
 if [ -z "${BUILD_WEBHOOK_URL:-}" ]; then
   echo "BUILD_WEBHOOK_URL isn't set: no Discord message"

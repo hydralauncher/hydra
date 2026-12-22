@@ -13,14 +13,16 @@
 //! size) and has no padding; images aren't animated (a GIF shows its first
 //! frame); the text can't be selected.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, FontStyle, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
     ParentElement, RenderImage, SharedString, StatefulInteractiveElement, StrikethroughStyle,
-    Styled, StyledText, UnderlineStyle, Window, div, img, prelude::*, px,
+    Styled, StyledText, UnderlineStyle, Window, canvas, div, img, prelude::*, px,
 };
 use tl::{Node, NodeHandle, Parser};
 
@@ -941,6 +943,88 @@ pub fn render(
     window: &mut Window,
 ) -> AnyElement {
     render_with(blocks, width, images, None, Look::README, prefix, window)
+}
+
+const CULLED_BLOCK_IDS: usize = 100_000;
+
+pub struct Cull {
+    pub heights: Rc<RefCell<Vec<f32>>>,
+    pub visible: (f32, f32),
+}
+
+pub fn render_culled(
+    blocks: &[Block],
+    width: f32,
+    images: &HashMap<String, Loaded>,
+    prefix: &str,
+    cull: &Cull,
+    window: &mut Window,
+) -> AnyElement {
+    let look = Look::README;
+    let mut ctx = Ctx {
+        images,
+        media: None,
+        width,
+        look,
+        prefix: prefix.to_string().into(),
+        next_id: 0,
+    };
+    let known: Vec<f32> = {
+        let mut heights = cull.heights.borrow_mut();
+        if heights.len() != blocks.len() {
+            *heights = vec![f32::NAN; blocks.len()];
+        }
+        heights.clone()
+    };
+    let mut col = div().flex().flex_col().min_w_0();
+    let mut prev_bottom: Option<f32> = None;
+    let mut y = 0.;
+    for (i, block) in blocks.iter().enumerate() {
+        ctx.next_id = i * CULLED_BLOCK_IDS;
+        let (top, bottom) = margins(block, &ctx.look);
+        if let Some(prev) = prev_bottom {
+            let gap = prev.max(top);
+            col = col.child(div().flex_none().h(px(gap)));
+            y += gap;
+        }
+        let height = known[i];
+        let hidden = height.is_finite() && (y + height < cull.visible.0 || y > cull.visible.1);
+        if hidden {
+            col = col.child(div().flex_none().h(px(height)));
+        } else {
+            let heights = cull.heights.clone();
+            col = col.child(
+                div()
+                    .relative()
+                    .child(render_block(block, width, &mut ctx, window))
+                    .child(
+                        canvas(
+                            move |bounds, _, _| {
+                                if let Some(slot) = heights.borrow_mut().get_mut(i) {
+                                    *slot = f32::from(bounds.size.height);
+                                }
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    ),
+            );
+        }
+        if height.is_finite() {
+            y += height;
+        }
+        prev_bottom = Some(bottom);
+    }
+    div()
+        .w(px(width))
+        .flex()
+        .flex_col()
+        .text_size(px(look.text_size))
+        .line_height(px(look.line_height))
+        .text_color(hex(theme::BODY))
+        .child(col)
+        .into_any_element()
 }
 
 /// [`render`] in `look`; an image whose source is in `media` is drawn as

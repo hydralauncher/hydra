@@ -98,6 +98,8 @@ struct Tracked {
     known: HashSet<ProcessId>,
     #[cfg(windows)]
     injector: Injector,
+    #[cfg(windows)]
+    skipped: HashSet<(String, &'static str)>,
     seen: HashMap<u32, Seen>,
     #[cfg(unix)]
     roots_error: Option<String>,
@@ -113,6 +115,8 @@ impl Tracked {
             known: HashSet::new(),
             #[cfg(windows)]
             injector: Injector::default(),
+            #[cfg(windows)]
+            skipped: HashSet::new(),
             seen: HashMap::new(),
             #[cfg(unix)]
             roots_error: None,
@@ -389,7 +393,7 @@ impl Supervisor {
                     .filter(|process| {
                         #[cfg(windows)]
                         {
-                            self.policy.allows(process)
+                            self.policy.allows(process, &anchor)
                         }
                         #[cfg(not(windows))]
                         {
@@ -539,12 +543,19 @@ fn advance(
     {
         let session = tracked.handle.id();
         for id in members.strong.iter() {
-            let Some(process) = snapshot
-                .get(id.pid)
-                .filter(|process| policy.allows(process))
-            else {
+            let Some(process) = snapshot.get(id.pid) else {
                 continue;
             };
+            if let Some(reason) = policy.exclusion(process, &tracked.anchor) {
+                if tracked.skipped.insert((process.name.clone(), reason)) {
+                    log::info!(
+                        "Overlay skipped {} (pid {}) for {key}: {reason}",
+                        process.name,
+                        process.id.pid
+                    );
+                }
+                continue;
+            }
             if let Some(event) = tracked.injector.ensure(process, session, now) {
                 log_event(&key, process, &event);
             }

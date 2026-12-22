@@ -1,8 +1,7 @@
 import { useCallback } from "react";
 import {
   XIcon,
-  DownloadIcon,
-  PackageIcon,
+  BellIcon,
   SyncIcon,
   TrophyIcon,
   ClockIcon,
@@ -48,10 +47,6 @@ export function LocalNotificationItem({
 
   const getIcon = () => {
     switch (notification.type) {
-      case "DOWNLOAD_COMPLETE":
-        return <DownloadIcon size={24} />;
-      case "EXTRACTION_COMPLETE":
-        return <PackageIcon size={24} />;
       case "UPDATE_AVAILABLE":
         return <SyncIcon size={24} />;
       case "ACHIEVEMENT_UNLOCKED":
@@ -59,7 +54,7 @@ export function LocalNotificationItem({
       case "SCAN_GAMES_COMPLETE":
         return <SyncIcon size={24} />;
       default:
-        return <DownloadIcon size={24} />;
+        return <BellIcon size={24} />;
     }
   };
 

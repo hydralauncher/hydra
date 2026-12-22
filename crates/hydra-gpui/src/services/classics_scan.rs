@@ -557,7 +557,10 @@ impl Scan {
                 .gap(px(8.))
                 .children(r.unmatched.iter().map(|(name, reason)| {
                     // washed out for the wrong platform and skipped PKGs
-                    let wrong = *reason == "wrong_platform" || *reason == "unsupported_package";
+                    let wrong = matches!(
+                        *reason,
+                        "wrong_platform" | "unsupported_package" | "update_package" | "dlc_package"
+                    );
                     div()
                         .flex()
                         .items_center()
@@ -597,6 +600,8 @@ impl Scan {
                                 .child(match *reason {
                                     "wrong_platform" => t("setup_match_wrong_platform"),
                                     "unsupported_package" => t("setup_match_unsupported_package"),
+                                    "update_package" => t("setup_match_update_package"),
+                                    "dlc_package" => t("setup_match_dlc_package"),
                                     _ => t("setup_match_unmatched"),
                                 }),
                         )

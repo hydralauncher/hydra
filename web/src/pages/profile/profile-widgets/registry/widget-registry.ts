@@ -75,6 +75,34 @@ import {
   BalShopWidget,
 } from "../widgets/balatro/balatro-stats-widgets";
 import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
+import {
+  CupheadAchSettings,
+  CupheadSettings,
+} from "../settings/cuphead-settings";
+import {
+  normalizeCupheadAchSettings,
+  normalizeCupheadBossSettings,
+  normalizeCupheadSettings,
+} from "../widgets/cuphead/use-cuphead";
+import { CupSlotsWidget } from "../widgets/cuphead/cuphead-slots-widget";
+import { CupEquipWidget } from "../widgets/cuphead/cuphead-equip-widget";
+import { CupListWidget } from "../widgets/cuphead/cuphead-list-widget";
+import { CupDeathsWidget } from "../widgets/cuphead/cuphead-deaths-widget";
+import { CupCoinsWidget } from "../widgets/cuphead/cuphead-coins-widget";
+import { CupResultsWidget } from "../widgets/cuphead/cuphead-results-widget";
+import { CupAchWidget } from "../widgets/cuphead/cuphead-ach-widget";
+import { HollowKnightSettings } from "../settings/hollow-knight-settings";
+import { normalizeHollowKnightSettings } from "../widgets/hollow-knight/use-hollow-knight";
+import { HkSlotsWidget } from "../widgets/hollow-knight/hk-slots-widget";
+import { HkCharmsWidget } from "../widgets/hollow-knight/hk-charms-widget";
+import { HkJournalWidget } from "../widgets/hollow-knight/hk-journal-widget";
+import { HkPantheonsWidget } from "../widgets/hollow-knight/hk-pantheons-widget";
+import {
+  HkAchievementIconsWidget,
+  HkAchievementsWidget,
+} from "../widgets/hollow-knight/hk-achievements-widget";
+import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
+
 import { HadesSettings } from "../settings/hades-settings";
 import { normalizeHadesSettings } from "../widgets/hades/use-hades";
 import { HxSaveSlotWidget } from "../widgets/hades/hx-save-slot-widget";
@@ -94,7 +122,7 @@ import { HxGodSpeaksWidget } from "../widgets/hades/hx-god-speaks-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro" | "hades";
+export type StatsGame = "balatro" | "cuphead" | "hollow-knight" | "hades";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -146,6 +174,21 @@ function balatro(
   });
 }
 
+function cuphead(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>,
+  normalizeSettings = normalizeCupheadSettings,
+  Settings = CupheadSettings
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "cuphead",
+    normalizeSettings,
+    Component,
+    Settings,
+  });
+}
+
 function hades(
   id: WidgetType,
   Component: ComponentType<WidgetProps>
@@ -156,6 +199,19 @@ function hades(
     normalizeSettings: normalizeHadesSettings,
     Component,
     Settings: HadesSettings,
+  });
+}
+
+function hollowKnight(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component,
+    Settings: HollowKnightSettings,
   });
 }
 
@@ -270,6 +326,35 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   balatro("g_bal_shop", BalShopWidget),
   balatro("g_bal_cons", BalConsumablesWidget),
   balatro("g_bal_stakes", BalStakesWidget),
+  cuphead("g_cup_slots", CupSlotsWidget),
+  cuphead("g_cup_equip", CupEquipWidget),
+  cuphead("g_cup_list", CupListWidget),
+  cuphead("g_cup_deaths", CupDeathsWidget, normalizeCupheadBossSettings),
+  cuphead("g_cup_coins", CupCoinsWidget),
+  cuphead("g_cup_results", CupResultsWidget, normalizeCupheadBossSettings),
+  cuphead(
+    "g_cup_ach",
+    CupAchWidget,
+    normalizeCupheadAchSettings,
+    CupheadAchSettings
+  ),
+  hollowKnight("g_hk_slots", HkSlotsWidget),
+  hollowKnight("g_hk_charms", HkCharmsWidget),
+  hollowKnight("g_hk_journal", HkJournalWidget),
+  hollowKnight("g_hk_pantheons", HkPantheonsWidget),
+  spec("g_hk_achievements", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementsWidget,
+  }),
+  spec("g_hk_achievement_icons", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementIconsWidget,
+  }),
+  hollowKnight("g_hk_map", HkMapWidget),
   hades("g_hades_save_slot", HxSaveSlotWidget),
   hades("g_hades_last_escape", HxLastEscapeWidget),
   hades("g_hades_deaths", HxDeathsWidget),

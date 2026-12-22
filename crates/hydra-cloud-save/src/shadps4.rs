@@ -122,12 +122,24 @@ pub fn game_folders(game: &Value) -> Vec<(String, Option<String>)> {
         .filter(|disc| !truthy(disc, "isExecutable") && !truthy(disc, "recompilationSlug"))
         .filter_map(|disc| {
             let path = disc.get("path").and_then(Value::as_str)?;
-            (!path.trim().is_empty()).then(|| {
-                (
-                    path.to_string(),
-                    disc.get("sku").and_then(Value::as_str).map(str::to_string),
-                )
-            })
+            let file = std::path::Path::new(path);
+            let is_pkg = file
+                .extension()
+                .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("pkg"));
+            if path.trim().is_empty() || is_pkg {
+                return None;
+            }
+            let is_eboot = file
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("eboot.bin"));
+            let folder = match file.parent() {
+                Some(parent) if is_eboot => parent.to_string_lossy().into_owned(),
+                _ => path.to_string(),
+            };
+            Some((
+                folder,
+                disc.get("sku").and_then(Value::as_str).map(str::to_string),
+            ))
         })
         .collect()
 }
