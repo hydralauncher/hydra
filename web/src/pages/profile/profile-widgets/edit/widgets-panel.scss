@@ -1,6 +1,8 @@
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
+$game-row-duration: 0.2s;
+
 .widgets-panel {
   &__target {
     display: flex;
@@ -214,7 +216,7 @@
   &__chevron {
     flex: none;
     color: globals.$subtle-color;
-    transition: transform 0.2s ease;
+    transition: transform $game-row-duration ease;
   }
 
   &--open &__chevron {
@@ -241,7 +243,7 @@
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: background 0.2s ease;
+  transition: background $game-row-duration ease;
 
   &:hover {
     background: rgba(255, 255, 255, 0.06);

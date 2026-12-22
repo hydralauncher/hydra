@@ -1,6 +1,8 @@
 @use "../../../../scss/globals.scss";
 @use "../edit/edit-tokens" as *;
 
+$arrive-duration: 0.2s;
+
 .widget-frame {
   position: relative;
   min-width: 0;
@@ -131,7 +133,7 @@
   }
 
   &--arriving > :first-child:not(.widget-frame__bar) {
-    animation: widget-arrive 0.2s ease;
+    animation: widget-arrive $arrive-duration ease;
 
     @media (prefers-reduced-motion: reduce) {
       animation: none;
