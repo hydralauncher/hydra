@@ -76,6 +76,7 @@ function Toast({
 
 function Medals({ view }: Readonly<{ view: CupheadView }>) {
   const { art, text, data } = view;
+  const { t } = useTranslation("user_profile");
   const seen = useCupheadSeen();
   const earned = newestOf(readAchievements(data).earned);
   const got = new Set(earned.map(({ id }) => id));
@@ -110,6 +111,9 @@ function Medals({ view }: Readonly<{ view: CupheadView }>) {
               className={cn("cup-tw cup-ach-medal", {
                 "cup-ach-medal--off": !got.has(id),
               })}
+              aria-description={t(
+                got.has(id) ? "widget_cup_ach_earned" : "widget_cup_ach_locked"
+              )}
               style={{ "--i": index } as CSSProperties}
             >
               <Medal view={view} id={id} />

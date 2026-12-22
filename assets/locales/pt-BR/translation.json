@@ -3285,6 +3285,8 @@
     "widget_g_cup_equip_desc": "Os tiros, o super e o amuleto equipados, e o que você já tem.",
     "widget_g_cup_ach_name": "Cuphead · Conquistas",
     "widget_g_cup_ach_desc": "As conquistas que você desbloqueou.",
+    "widget_cup_ach_earned": "Desbloqueada",
+    "widget_cup_ach_locked": "Bloqueada",
     "widget_cup_ach_view": "Visão",
     "widget_cup_ach_view_medals": "Medalhas",
     "widget_cup_ach_view_newest": "Mais novas",
