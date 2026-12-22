@@ -26,6 +26,24 @@ export const RE4_STAGE_NAMES: Readonly<Record<Re4Stage, string>> = {
   waterworld: "Waterworld",
 };
 
+type DigitSize = Omit<GlyphStyle, "file">;
+type DigitSizes = Readonly<{ small: DigitSize; large: DigitSize }>;
+
+const SCENE_DIGITS: DigitSizes = {
+  small: { width: 18, height: 32, tight: -3, thousands: 3 },
+  large: { width: 30, height: 54, tight: -4, thousands: 5 },
+};
+
+const STAGE_DIGITS: DigitSizes = {
+  small: { width: 17, height: 30, tight: -3, thousands: 3 },
+  large: { width: 26, height: 46, tight: -4, thousands: 4 },
+};
+
+const digitStyle = (view: Re4View, sizes: DigitSizes): GlyphStyle => ({
+  file: (char) => view.art(`mercenaries/digit-${char}.png`),
+  ...(view.isSmall ? sizes.small : sizes.large),
+});
+
 function Stars({ view, earned }: Readonly<{ view: Re4View; earned: number }>) {
   return (
     <span className="re4-merc__stars">
@@ -54,10 +72,7 @@ function RunCard({
   hasNames,
 }: Readonly<{ view: Re4View; run: Re4StageBest; hasNames: boolean }>) {
   const { art, isSmall, text } = view;
-  const file = (char: string) => art(`mercenaries/digit-${char}.png`);
-  const digits: GlyphStyle = isSmall
-    ? { file, width: 18, height: 32, tight: -3, thousands: 3 }
-    : { file, width: 30, height: 54, tight: -4, thousands: 5 };
+  const digits = digitStyle(view, SCENE_DIGITS);
   const character = CHARACTERS[run.character];
   const stage = RE4_STAGE_NAMES[run.stage];
   return (
@@ -108,10 +123,7 @@ function StageRunCard({
   run,
 }: Readonly<{ view: Re4View; run: Re4StageBest }>) {
   const { art, isSmall, text } = view;
-  const file = (char: string) => art(`mercenaries/digit-${char}.png`);
-  const digits: GlyphStyle = isSmall
-    ? { file, width: 17, height: 30, tight: -3, thousands: 3 }
-    : { file, width: 26, height: 46, tight: -4, thousands: 4 };
+  const digits = digitStyle(view, STAGE_DIGITS);
   const character = CHARACTERS[run.character];
   const stage = RE4_STAGE_NAMES[run.stage];
   return (
