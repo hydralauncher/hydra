@@ -502,6 +502,7 @@ $hx-tip-max-width: 280px;
     color: #b39e58;
     text-align: right;
     padding: 0 0 0 12px;
+    box-sizing: content-box;
     height: 37px;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
     white-space: nowrap;
