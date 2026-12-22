@@ -13,8 +13,8 @@ export interface CupheadText {
 export function useCupheadText(): CupheadText {
   const { i18n } = useTranslation();
   const lang = i18n.language?.toLowerCase().startsWith("pt") ? "pt" : "en";
-  const table = CUPHEAD_TEXT[lang];
-  const read = (key: string) => table[key] ?? CUPHEAD_TEXT.en[key] ?? "";
+  const pick = lang === "pt" ? 1 : 0;
+  const read = (key: string) => CUPHEAD_TEXT[key]?.[pick] ?? "";
   const formatter = new Intl.NumberFormat(lang === "pt" ? "pt-BR" : "en-US");
   return {
     lang,
@@ -22,9 +22,7 @@ export function useCupheadText(): CupheadText {
     level: (key) => read(`L_${key}`) || key,
     item: (key, part) => read(`I_${key}_${part}`),
     quote: (key) => {
-      const quote = CUPHEAD_DEATH_QUOTES[key];
-      if (!quote) return null;
-      return lang === "pt" ? quote[1] : quote[0];
+      return CUPHEAD_DEATH_QUOTES[key]?.[pick] ?? null;
     },
     number: (value) => formatter.format(value),
   };
