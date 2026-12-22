@@ -13,6 +13,7 @@ import {
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { userProfileContext } from "@renderer/context";
+import { useReducedMotion } from "@renderer/hooks/use-reduced-motion";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
 import { useGameArt, type GameArt } from "../slot-game/game-art";
@@ -70,10 +71,6 @@ const CLASSES: Record<Hades2WidgetType, string> = {
   g_hades2_records: "rc",
   g_hades2_rank: "rk",
 };
-
-export const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
 const isSizeKey = (key: string): key is Hades2SizeKey => key in NAT;
 
@@ -228,6 +225,7 @@ export function Hades2Widget({
 }: Readonly<Hades2WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
+  const reduced = useReducedMotion();
   const { section, pending, unsaved } = useHades2Section(
     widgetId,
     settings,
@@ -269,7 +267,7 @@ export function Hades2Widget({
     size: sizeKey,
     art,
     text,
-    reduced: prefersReducedMotion(),
+    reduced,
     src: (...keys) => keys.map((key) => art.src(key)).find(Boolean),
     icon: (key) => art.src(`icon:${key}`),
     trait: (id) => art.src(`trait:${id}`),

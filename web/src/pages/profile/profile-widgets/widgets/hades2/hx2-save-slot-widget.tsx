@@ -51,8 +51,20 @@ function createSlotPlayer(video: RefObject<HTMLVideoElement | null>) {
     if (!element) return;
     phase = next;
     element.currentTime = START[next];
-    element.play().catch(() => undefined);
-    if (!raf) raf = requestAnimationFrame(tick);
+    element
+      .play()
+      .then(() => {
+        if (!raf) raf = requestAnimationFrame(tick);
+      })
+      .catch(() => rest(element));
+  };
+
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    hover = false;
+    const element = video.current;
+    if (element) rest(element);
   };
 
   return {
@@ -67,6 +79,7 @@ function createSlotPlayer(video: RefObject<HTMLVideoElement | null>) {
       if (phase === "in" || phase === "loop") go("out");
     },
     select: () => go("sel"),
+    stop,
     dispose: () => cancelAnimationFrame(raf),
   };
 }
@@ -88,6 +101,9 @@ function SlotMedia({ view, label, tip }: Readonly<SlotMediaProps>) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const player = useMemo(() => createSlotPlayer(videoRef), []);
   useEffect(() => player.dispose, [player]);
+  useEffect(() => {
+    if (reduced) player.stop();
+  }, [reduced, player]);
   const src = view.src(`slot/slot_${size}.webm`);
   const poster = view.src(`slot/slot_${size}.webp`);
   const live = !reduced;

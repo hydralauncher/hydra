@@ -18,6 +18,9 @@ const ICON_SIZE = 82.5;
 const ITEM_OFFSET = { x: KEEPSAKE_CELL.w / 2, y: 82 };
 const RANK_OFFSET = { x: -3, y: 66.5 };
 const LOCKED_NAME = "? ? ?";
+const HIGHLIGHT_FPS = 15;
+const EQUIP_IN_FPS = 20;
+const EQUIP_LOOP_FPS = 10;
 
 const countOwned = (items: readonly Hades2Keepsake[]) =>
   items.filter((item) => item.on).length;
@@ -109,7 +112,7 @@ function Cell({
             src={view.src("ks/highlight.webp")}
             frames={20}
             cols={10}
-            fps={15}
+            fps={HIGHLIGHT_FPS}
             reduced={view.reduced}
             {...spriteSize(125, 170)}
           />
@@ -124,7 +127,7 @@ function Cell({
             src={view.src("ks/eq_in.webp")}
             frames={9}
             cols={9}
-            fps={20}
+            fps={EQUIP_IN_FPS}
             once
             reduced={view.reduced}
             {...spriteSize(270, 272)}
@@ -133,7 +136,7 @@ function Cell({
             src={view.src("ks/eq_loop.webp")}
             frames={20}
             cols={10}
-            fps={10}
+            fps={EQUIP_LOOP_FPS}
             reduced={view.reduced}
             {...spriteSize(270, 272)}
           />

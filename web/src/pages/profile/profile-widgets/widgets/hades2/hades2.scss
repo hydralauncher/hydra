@@ -38,6 +38,10 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     z-index: 2;
   }
 
+  &--editing .hx2 {
+    pointer-events: none;
+  }
+
   .hx2 {
     position: absolute;
     left: 0;
@@ -1606,6 +1610,8 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     top: 0;
     display: block;
     width: max-content;
+    max-height: calc(100vh - 16px);
+    overflow: hidden;
     padding: 10px 14px;
     visibility: hidden;
     background: #0e0c12;

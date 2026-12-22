@@ -28,6 +28,7 @@ const SCENE_ORIGIN = 300;
 const RIBBON = { x: 310, y: 378, w: 884, textY: 452, textH: 98, timeY: 556 };
 const CODEX = { y: 310, w: 295, h: 394, anchorX: 148, anchorY: 197 };
 const MAX_BOONS = 40;
+const TIP_BOONS = 12;
 const BOON_GAP = 4;
 const BIOME_PATTERN = /^([A-Z])_/;
 
@@ -189,10 +190,10 @@ function render(view: Hades2View) {
   if (small) {
     const weapon = text.T("weapon", night.weapon) ?? night.weapon;
     const aspect = night.aspect ? text.T("boon", night.aspect) : null;
-    const picks = night.boons
-      .slice(0, MAX_BOONS)
-      .map((boon) => text.T("boon", boon.id) ?? boon.id)
-      .join(", ");
+    const shown = night.boons.slice(0, TIP_BOONS);
+    const rest = night.boons.length - shown.length;
+    const names = shown.map((boon) => text.T("boon", boon.id) ?? boon.id);
+    const picks = names.join(", ") + (rest > 0 ? ` +${rest}` : "");
     return (
       <>
         {scene}
