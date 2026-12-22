@@ -51,6 +51,26 @@ const AREA_FALLBACK = "kings_pass";
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replaceAll(/\b\w/g, (c) => c.toUpperCase());
 
+const isSpace = (char: string) => char.trim() === "";
+
+const collapseBreaks = (value: string) => {
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    if (!isSpace(value[i])) {
+      out += value[i];
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (end < value.length && isSpace(value[end])) end += 1;
+    const run = value.slice(i, end);
+    out += run.includes("\n") ? " " : run;
+    i = end;
+  }
+  return out;
+};
+
 export const whole = (value: number) =>
   Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
 
@@ -101,7 +121,7 @@ export function useHollowKnightText(): HollowKnightText {
         zoneOf(zone)?.[0] ?? (zone ? titleCase(zone) : "Hallownest");
       const translated =
         pt && zone ? textOf(HK_PT.mapZones, zone.toUpperCase()) : null;
-      return translated ? translated.replaceAll(/\s*\n\s*/g, " ") : english;
+      return translated ? collapseBreaks(translated) : english;
     },
     areaArt: (zone) => zoneOf(zone)?.[1] ?? AREA_FALLBACK,
     journalName: (row) => (pt && lookup(HK_PT.journal, row[0])?.name) || row[1],
@@ -114,7 +134,9 @@ export function useHollowKnightText(): HollowKnightText {
     pantheonTitle: (id) => {
       const index = pantheonIndex(id);
       if (!index) return "";
-      return `${sentence(extra(`PANTHEON_SUPER_${index}`))} ${sentence(extra(`PANTHEON_MAIN_${index}`))}`;
+      const superTitle = sentence(extra(`PANTHEON_SUPER_${index}`));
+      const mainTitle = sentence(extra(`PANTHEON_MAIN_${index}`));
+      return `${superTitle} ${mainTitle}`;
     },
     killLine: (left) =>
       `${game("KILL_COUNT_1", "Defeat")} ${left} ${game("KILL_COUNT_2", "more to decipher the Hunter’s notes.")}`,

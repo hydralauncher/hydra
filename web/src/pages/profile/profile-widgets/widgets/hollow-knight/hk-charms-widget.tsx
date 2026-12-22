@@ -23,7 +23,7 @@ const CURSOR_SCALE_Y = 1.5;
 const BAND_RATIO = 8.17;
 const BAND_ASPECT = 1.42;
 const MINI_WRAP_ITEMS = 5;
-const SORTED_VARIANTS = ["build", "strip", "mini"];
+const SORTED_VARIANTS = new Set(["build", "strip", "mini"]);
 
 type Area = "eq" | "grid";
 
@@ -115,7 +115,7 @@ function useCharmCursor(
       cursor.style.width = `${w * CURSOR_SCALE_X}px`;
       cursor.style.height = `${h * CURSOR_SCALE_Y}px`;
       if (!glide) {
-        void cursor.offsetWidth;
+        cursor.getBoundingClientRect();
         cursor.style.transition = "";
       }
     };
@@ -124,9 +124,12 @@ function useCharmCursor(
     const observer = new ResizeObserver(() => place(false));
     observer.observe(screen);
     let alive = true;
-    document.fonts?.ready.then(() => {
-      if (alive) place(false);
-    });
+    document.fonts?.ready.then(
+      () => {
+        if (alive) place(false);
+      },
+      () => undefined
+    );
     return () => {
       alive = false;
       observer.disconnect();
@@ -162,7 +165,13 @@ function CharmButton({
   const { text } = view;
   const name = text.charmName(charm.id);
   const noun = text.ui(charm.cost === 1 ? "notch" : "notches");
-  const label = `${name}, ${charm.cost} ${noun}${charm.equipped ? `, ${text.ui("equipped")}` : ""}${charm.broken ? `, ${text.ui("broken")}` : ""}`;
+  const label = [
+    `${name}, ${charm.cost} ${noun}`,
+    charm.equipped && text.ui("equipped"),
+    charm.broken && text.ui("broken"),
+  ]
+    .filter(Boolean)
+    .join(", ");
   const key = pickKey(area, charm.id);
   const pick = onPick ? () => onPick(key, charm.id) : undefined;
   return (
@@ -262,6 +271,44 @@ function prepare(view: HkView) {
   return { ch, list, eq, over };
 }
 
+function usePicked(initial: string | null) {
+  const [picked, setPicked] = useState<{
+    key: string | null;
+    animate: boolean;
+  }>({ key: initial, animate: false });
+  const onPick = (key: string) =>
+    setPicked((current) =>
+      current.key === key ? current : { key, animate: true }
+    );
+  return [picked, onPick] as const;
+}
+
+function useBandFit(
+  rootRef: RefObject<HTMLElement | null>,
+  over: boolean,
+  count: number,
+  variant: string
+) {
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!over || !root) return;
+    const vq = root.querySelector<HTMLElement>(".vq");
+    const bands = [...root.querySelectorAll<HTMLElement>(".vq-band")];
+    if (!vq || bands.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      bands.forEach((band) => {
+        const r = band.getBoundingClientRect();
+        const q = vq.getBoundingClientRect();
+        const end = q.right - (r.height / BAND_ASPECT) * 0.5;
+        if (r.width && r.right > end) {
+          band.style.width = `calc(var(--s) * ${((BAND_RATIO * (end - r.left)) / r.width).toFixed(3)})`;
+        }
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rootRef, over, count, variant]);
+}
+
 function FullCharms({ view }: Readonly<{ view: HkView }>) {
   const { text } = view;
   const { ch, list, eq, over } = prepare(view);
@@ -271,19 +318,10 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
   const screenRef = useRef<HTMLDivElement>(null);
   const cursorRef = useRef<HTMLElement>(null);
   const firstOwned = list.find((c) => c.owned);
-  const initial = eq[0]
-    ? pickKey("eq", eq[0].id)
-    : firstOwned
-      ? pickKey("grid", firstOwned.id)
-      : null;
-  const [picked, setPicked] = useState<{
-    key: string | null;
-    animate: boolean;
-  }>({ key: initial, animate: false });
-  const onPick = (key: string) =>
-    setPicked((current) =>
-      current.key === key ? current : { key, animate: true }
-    );
+  let initial: string | null = null;
+  if (eq[0]) initial = pickKey("eq", eq[0].id);
+  else if (firstOwned) initial = pickKey("grid", firstOwned.id);
+  const [picked, onPick] = usePicked(initial);
   const selectedId = picked.key ? picked.key.split(":")[1] : null;
   const selected = list.find((c) => c.id === selectedId);
 
@@ -296,7 +334,6 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
     <section
       ref={rootRef}
       className="hk card-charms"
-      role="group"
       aria-label={summary(view, ch, eq.length, over)}
     >
       <div className="screen has-cursor" ref={screenRef}>
@@ -434,9 +471,9 @@ function FullCharms({ view }: Readonly<{ view: HkView }>) {
             </div>
             <div className="detail-desc">
               {selected ? (
-                paragraphs(text.charmDescription(selected.id)).map(
-                  (part, i) => <p key={i}>{part}</p>
-                )
+                paragraphs(text.charmDescription(selected.id)).map((part) => (
+                  <p key={part}>{part}</p>
+                ))
               ) : (
                 <p>{text.ui("Charms found in Hallownest will rest here.")}</p>
               )}
@@ -484,14 +521,7 @@ function MiniCharms({
   const cursorRef = useRef<HTMLElement>(null);
   const hasPick = variant === "build";
   const initial = eq[0] ? pickKey("eq", eq[0].id) : null;
-  const [picked, setPicked] = useState<{
-    key: string | null;
-    animate: boolean;
-  }>({ key: initial, animate: false });
-  const onPick = (key: string) =>
-    setPicked((current) =>
-      current.key === key ? current : { key, animate: true }
-    );
+  const [picked, onPick] = usePicked(initial);
   const selectedId = picked.key ? picked.key.split(":")[1] : null;
   const selected = eq.find((c) => c.id === selectedId) ?? eq[0];
 
@@ -503,24 +533,7 @@ function MiniCharms({
     picked.animate
   );
 
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!over || !root) return;
-    const vq = root.querySelector<HTMLElement>(".vq");
-    const bands = [...root.querySelectorAll<HTMLElement>(".vq-band")];
-    if (!vq || bands.length === 0) return;
-    const frame = requestAnimationFrame(() => {
-      bands.forEach((band) => {
-        const r = band.getBoundingClientRect();
-        const q = vq.getBoundingClientRect();
-        const end = q.right - (r.height / BAND_ASPECT) * 0.5;
-        if (r.width && r.right > end) {
-          band.style.width = `calc(var(--s) * ${((BAND_RATIO * (end - r.left)) / r.width).toFixed(3)})`;
-        }
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [over, eq.length, variant]);
+  useBandFit(rootRef, over, eq.length, variant);
 
   const items = eq.length + (used < total ? 1 : 0);
   const cols =
@@ -644,7 +657,6 @@ function MiniCharms({
     <section
       ref={rootRef}
       className={cn("hk v-card", `v-charms-${variant}`)}
-      role="group"
       aria-label={summary(view, ch, eq.length, over)}
     >
       <div
@@ -669,7 +681,7 @@ function MiniCharms({
 }
 
 function Card({ view }: Readonly<{ view: HkView }>) {
-  if (SORTED_VARIANTS.includes(view.variant)) {
+  if (SORTED_VARIANTS.has(view.variant)) {
     return (
       <MiniCharms
         view={view}

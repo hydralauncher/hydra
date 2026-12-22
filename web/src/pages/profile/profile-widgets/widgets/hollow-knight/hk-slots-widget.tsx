@@ -63,12 +63,10 @@ function SlotRow({
   const mode = slot.permadeathMode;
   const time = playTime(slot.playTimeSeconds);
   const masks = Math.min(MAX_MASKS, Math.max(0, slot.maxMasks));
-  const steelNote =
-    mode === STEEL_SOUL_DEAD
-      ? `, ${text.ui("Steel Soul run ended")}`
-      : mode
-        ? `, ${text.extra("STEEL_SOUL")}`
-        : "";
+  let steelNote = "";
+  if (mode === STEEL_SOUL_DEAD)
+    steelNote = `, ${text.ui("Steel Soul run ended")}`;
+  else if (mode) steelNote = `, ${text.extra("STEEL_SOUL")}`;
   const label = `${text.ui("Save slot")} ${slot.slot}: ${area}, ${slot.completionPercent} ${text.ui("percent")}, ${time}${steelNote}`;
   const compact = variant === "one" || variant === "wide";
 
@@ -209,7 +207,6 @@ function SlotsCard({ view }: Readonly<{ view: HkView }>) {
     return (
       <section
         className="hk v-card v-save-slot-one"
-        role="group"
         aria-label={text.ui("Hollow Knight save slot")}
       >
         <div className="screen vs so-screen" style={cardStyle(view.variant)}>
@@ -235,11 +232,7 @@ function SlotsCard({ view }: Readonly<{ view: HkView }>) {
   }
 
   return (
-    <section
-      className="ss"
-      role="group"
-      aria-label={text.ui("Hollow Knight save slots")}
-    >
+    <section className="ss" aria-label={text.ui("Hollow Knight save slots")}>
       {SLOT_NUMBERS.map((number) => {
         const slot = slots.find((s) => s.slot === number && !s.empty);
         return slot ? (

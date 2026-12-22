@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import cn from "classnames";
@@ -238,18 +237,24 @@ function JournalFull({ view }: Readonly<{ view: HkView }>) {
     return () => observer.disconnect();
   }, [center]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const items = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>(".jn-item")
-    );
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    const next = items[Math.max(0, Math.min(items.length - 1, at + step))];
-    if (!next) return;
-    event.preventDefault();
-    next.focus({ preventScroll: true });
-  };
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const items = Array.from(
+        list.querySelectorAll<HTMLButtonElement>(".jn-item")
+      );
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = items[Math.max(0, Math.min(items.length - 1, at + step))];
+      if (!next) return;
+      event.preventDefault();
+      next.focus({ preventScroll: true });
+    };
+    list.addEventListener("keydown", onKeyDown);
+    return () => list.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const label = text.ui(
     "Hollow Knight Hunter's Journal: {0} recorded",
@@ -257,7 +262,7 @@ function JournalFull({ view }: Readonly<{ view: HkView }>) {
   );
 
   return (
-    <section className="hk card-journal" role="group" aria-label={label}>
+    <section className="hk card-journal" aria-label={label}>
       <div className={cn("screen jn-screen", { "is-empty": !row })}>
         <div className="haze" aria-hidden="true" />
         <Dust />
@@ -290,7 +295,7 @@ function JournalFull({ view }: Readonly<{ view: HkView }>) {
           />
         </header>
         <div className="jn-list-wrap">
-          <ul className="jn-list" ref={listRef} onKeyDown={onKeyDown}>
+          <ul className="jn-list" ref={listRef}>
             {rows.map((item) => {
               const name = text.journalName(item);
               return (
@@ -351,15 +356,13 @@ function JournalFull({ view }: Readonly<{ view: HkView }>) {
               </div>
             </>
           ) : (
-            <>
-              <EmptyCopy
-                view={view}
-                journal={journal}
-                descClass="jn-desc"
-                notesClass="jn-notes"
-                markClass="jn-mark"
-              />
-            </>
+            <EmptyCopy
+              view={view}
+              journal={journal}
+              descClass="jn-desc"
+              notesClass="jn-notes"
+              markClass="jn-mark"
+            />
           )}
         </aside>
         {journal.hasJournal ? (
@@ -419,15 +422,23 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
       setClipped(overflows());
     };
     fit();
-    document.fonts?.ready.then(fit);
+    document.fonts?.ready.then(fit, () => undefined);
   }, [row, text.lang]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (count < 2) return;
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
-    turn(event.key === "ArrowRight" ? 1 : -1);
-  };
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (count < 2) return;
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      setIndex(at + (event.key === "ArrowRight" ? 1 : -1));
+    };
+    section.addEventListener("keydown", onKeyDown);
+    return () => section.removeEventListener("keydown", onKeyDown);
+  }, [count, at]);
 
   const label = text.ui(
     "Hollow Knight Hunter's Journal: {0} recorded",
@@ -437,10 +448,9 @@ function JournalEntry({ view }: Readonly<{ view: HkView }>) {
 
   return (
     <section
+      ref={sectionRef}
       className="hk v-card v-journal-entry"
-      role="group"
       aria-label={label}
-      onKeyDown={onKeyDown}
     >
       <div
         className={cn("screen vs jn-screen je-screen", { "is-empty": !row })}
@@ -567,12 +577,9 @@ function JournalCount({ view }: Readonly<{ view: HkView }>) {
     body = <p className="jc-none">{text.ui("Not found")}</p>;
   }
   return (
-    <section
-      className="hk v-card v-journal-count hk-tw"
-      role="img"
-      aria-label={label}
-    >
+    <section className="hk v-card v-journal-count hk-tw" aria-label={label}>
       <div
+        aria-hidden="true"
         className={cn("screen vs jc-screen", {
           "is-none": !journal.hasJournal,
         })}
@@ -590,7 +597,7 @@ function JournalCount({ view }: Readonly<{ view: HkView }>) {
           {body}
         </div>
       </div>
-      <span className="hk-tp">
+      <span className="hk-tp" aria-hidden="true">
         <b>{title}</b>
         {journal.hasJournal ? (
           <>

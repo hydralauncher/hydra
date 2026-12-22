@@ -87,11 +87,15 @@ function PtName({ id, view }: Readonly<{ id: string; view: HkView }>) {
   );
 }
 
-const stateOf = (p: HkPantheon) =>
-  p.completed ? "done" : p.unlocked ? "open" : "locked";
+function stateOf(p: HkPantheon) {
+  if (p.completed) return "done";
+  return p.unlocked ? "open" : "locked";
+}
 
-const stateLabel = (p: HkPantheon, view: HkView) =>
-  view.text.ui(p.completed ? "Completed" : p.unlocked ? "Unlocked" : "Sealed");
+function stateLabel(p: HkPantheon, view: HkView) {
+  if (p.completed) return view.text.ui("Completed");
+  return view.text.ui(p.unlocked ? "Unlocked" : "Sealed");
+}
 
 const featsOf = (p: HkPantheon, view: HkView) =>
   [
@@ -101,12 +105,10 @@ const featsOf = (p: HkPantheon, view: HkView) =>
     .filter(Boolean)
     .join(", ");
 
-const gateIcon = (p: HkPantheon) =>
-  p.completed
-    ? p.allBindings
-      ? "gg-pgate-radiant"
-      : "gg-pgate-complete"
-    : "gg-pgate-unbound";
+function gateIcon(p: HkPantheon) {
+  if (!p.completed) return "gg-pgate-unbound";
+  return p.allBindings ? "gg-pgate-radiant" : "gg-pgate-complete";
+}
 
 function lastRunParts(g: HkGodhome, view: HkView) {
   const { text } = view;
@@ -316,7 +318,6 @@ function PantheonsCard({ view }: Readonly<{ view: HkView }>) {
   return (
     <section
       className={`hk card-pantheons${doorsOnly ? " v-card" : ""}`}
-      role="group"
       aria-label={text.ui("Hollow Knight Pantheons: {0} of 5 completed", done)}
     >
       <div

@@ -9,86 +9,11 @@ $hk-tip-max-width: 280px;
   overflow: hidden;
   background: #000;
   container-type: size;
-}
-.hk-fit--pantheons {
-  background:
-    radial-gradient(
-      70% 55% at 50% 48%,
-      rgba(120, 88, 48, 0.28),
-      transparent 70%
-    ),
-    radial-gradient(120% 90% at 50% 50%, transparent 55%, #000 100%), #0b0907;
-}
-.hk-fit__card {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-}
-.hk-fit__card--measuring {
-  visibility: hidden;
-}
-.hk-fit--editing .hk-tp {
-  display: none;
-}
-.hk-tw {
-  position: relative;
-}
-.hk-tp {
-  display: none;
-}
-.hk-tip-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  pointer-events: none;
-  > .hk-tp {
-    position: fixed;
-    left: 0;
-    top: 0;
-    display: block;
-    width: max-content;
-    padding: 10px 14px 9px;
-    visibility: hidden;
-    border: 1px solid rgba(238, 240, 244, 0.28);
-    border-radius: 4px;
-    background: rgba(4, 6, 10, 0.94);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
-    color: #eef0f4;
-    font-family: "HK Perpetua", "Perpetua", Georgia, serif;
-    font-size: 15px;
-    line-height: 1.3;
-    text-align: center;
-    > * {
-      max-width: $hk-tip-max-width;
-    }
-    b {
-      display: block;
-      margin-bottom: 2px;
-      font-family: "HK Trajan", "Trajan Pro", Georgia, serif;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-    }
-    small {
-      display: block;
-      margin-top: 4px;
-      color: #9ea4ad;
-      font-size: 13px;
-    }
-  }
-}
-.hk-fit .screen {
-  border-radius: 0;
-}
-.hk-fit {
-  & {
-    --void: #000;
-    --ink: #eef0f4;
-    --ink-dim: #9ea4ad;
-    --ink-faint: rgba(238, 240, 244, 0.16);
-    --haze: #101722;
-  }
+  --void: #000;
+  --ink: #eef0f4;
+  --ink-dim: #9ea4ad;
+  --ink-faint: rgba(238, 240, 244, 0.16);
+  --haze: #101722;
   *,
   *::before,
   *::after {
@@ -337,6 +262,8 @@ $hk-tip-max-width: 280px;
   .charm[aria-pressed="true"]::before,
   .charm:focus-visible::before {
     animation: hk-charm-cursor 1s linear infinite;
+    opacity: 1;
+    transform: none;
   }
   .has-cursor .charm::before {
     display: none;
@@ -385,11 +312,6 @@ $hk-tip-max-width: 280px;
     opacity: 0;
     transition: opacity 0.15s;
   }
-  .charm[aria-pressed="true"]::before,
-  .charm:focus-visible::before {
-    opacity: 1;
-    transform: none;
-  }
   .charm[aria-pressed="true"]::after,
   .charm:focus-visible::after {
     opacity: 1;
@@ -413,15 +335,6 @@ $hk-tip-max-width: 280px;
     display: inline-block;
     width: calc(var(--u) * 24.84);
     height: calc(var(--u) * 24.84);
-    border-radius: 50%;
-    background: radial-gradient(
-      circle at 50% 50%,
-      #1b1f26 0 38%,
-      #3a4049 40% 56%,
-      #0d0f12 60%
-    );
-  }
-  .notch {
     background: var(--hk-game-ui-notch-unlit) center / calc(var(--u) * 13.03)
       no-repeat !important;
     border-radius: 0;
@@ -855,6 +768,10 @@ $hk-tip-max-width: 280px;
   .ss-fleur {
     top: calc(55.7 * var(--u));
     width: calc(27.8 * var(--u));
+    display: block;
+    height: calc(23.2 * var(--u));
+    background: var(--hk-game-anim-menu-pointer-reveal) 0 100% / 100% 1100%
+      no-repeat;
   }
   .ss-fleur.l {
     left: calc(33.3 * var(--u));
@@ -869,6 +786,9 @@ $hk-tip-max-width: 280px;
     width: calc(662.9 * var(--u));
     height: calc(80.2 * var(--u));
     filter: drop-shadow(0 0 calc(var(--u) * 2) rgba(200, 215, 255, 0.35));
+    display: block;
+    background: var(--hk-game-anim-slot-topline-show) 0 100% / 100% 1300%
+      no-repeat;
   }
   .ss-num {
     left: calc((116 - var(--sx)) * var(--u));
@@ -1537,8 +1457,6 @@ $hk-tip-max-width: 280px;
   }
   .v-card .screen.vs {
     border-radius: 0;
-  }
-  .v-card .screen.vs {
     padding: 0;
   }
   .vc {
@@ -1739,8 +1657,10 @@ $hk-tip-max-width: 280px;
   .v-charms-strip .vq-notches {
     left: calc(var(--u) * 70);
     right: calc(var(--u) * 70);
-    top: calc(var(--u) * 116);
+    top: calc(var(--u) * 108);
     justify-content: center;
+    flex-direction: column;
+    gap: calc(var(--u) * 3);
   }
   .v-charms-strip .vq-notches .notch {
     width: calc(var(--u) * 22);
@@ -1919,10 +1839,10 @@ $hk-tip-max-width: 280px;
     column-gap: calc(var(--u) * 16);
   }
   .pt-screen.is-doors .pt-door .gate {
-    height: calc(var(--u) * 146);
+    height: calc(var(--u) * 172);
   }
   .pt-screen.is-doors .pt-door.is-hallownest .gate {
-    height: calc(var(--u) * 166);
+    height: calc(var(--u) * 198);
   }
   .pt-screen.is-doors .pt-base {
     bottom: calc(var(--u) * 10);
@@ -2116,12 +2036,6 @@ $hk-tip-max-width: 280px;
     color: #dfe4ec;
     text-shadow: 0 0 calc(var(--u) * 8) rgba(0, 0, 0, 0.8);
   }
-  .pt-screen.is-doors .pt-door .gate {
-    height: calc(var(--u) * 172);
-  }
-  .pt-screen.is-doors .pt-door.is-hallownest .gate {
-    height: calc(var(--u) * 198);
-  }
   .pt-screen.is-doors .pt-door.is-hallownest .gate img {
     max-width: min(100%, calc(var(--u) * 168));
   }
@@ -2133,8 +2047,6 @@ $hk-tip-max-width: 280px;
   }
   .pd-side.l {
     width: calc(var(--u) * 60);
-  }
-  .pd-side.l {
     left: 0;
   }
   .pd-side.r {
@@ -2208,6 +2120,7 @@ $hk-tip-max-width: 280px;
     aspect-ratio: 470 / 128;
     cursor: default;
     overflow: visible;
+    --hx: 12;
   }
   .so-screen .ss-slot.is-narrow .ss-fleur {
     display: none;
@@ -2215,9 +2128,6 @@ $hk-tip-max-width: 280px;
   .so-screen .ss-slot.is-narrow .ss-bracket {
     -webkit-mask-image: linear-gradient(90deg, #000 60%, transparent 69%);
     mask-image: linear-gradient(90deg, #000 60%, transparent 69%);
-  }
-  .so-screen .ss-slot.is-narrow {
-    --hx: 12;
   }
   .so-screen .ss-slot.is-narrow.is-steel {
     --hx: 4;
@@ -2353,11 +2263,6 @@ $hk-tip-max-width: 280px;
   .vq.is-empty .vq-empty {
     position: static;
   }
-  .v-charms-strip .vq-notches {
-    top: calc(var(--u) * 108);
-    flex-direction: column;
-    gap: calc(var(--u) * 3);
-  }
   .v-charms-strip .vq-notches h2 {
     order: 2;
     font-size: calc(var(--u) * 14);
@@ -2407,9 +2312,10 @@ $hk-tip-max-width: 280px;
     top: calc(var(--u) * 8);
     bottom: calc(var(--u) * 8);
     display: grid;
-    grid-template-rows: 1fr auto;
     justify-items: center;
     gap: calc(var(--u) * 6);
+    align-content: center;
+    grid-template-rows: auto auto;
   }
   .pm-door .gate {
     height: calc(var(--u) * 118);
@@ -2424,10 +2330,6 @@ $hk-tip-max-width: 280px;
     width: calc(var(--u) * 24);
     height: calc(var(--u) * 24);
   }
-  .pm-door {
-    align-content: center;
-    grid-template-rows: auto auto;
-  }
   .pm-door .gate,
   .pm-door.is-hallownest .gate {
     height: calc(var(--u) * 118);
@@ -2439,19 +2341,8 @@ $hk-tip-max-width: 280px;
     max-height: calc(var(--u) * 118);
     max-width: calc(var(--u) * 150);
   }
-  .ss-bracket {
-    display: block;
-    background: var(--hk-game-anim-slot-topline-show) 0 100% / 100% 1300%
-      no-repeat;
-  }
   .ss-bracket.is-show {
     animation: hk-ss-show 0.65s steps(13, jump-none) both;
-  }
-  .ss-fleur {
-    display: block;
-    height: calc(23.2 * var(--u));
-    background: var(--hk-game-anim-menu-pointer-reveal) 0 100% / 100% 1100%
-      no-repeat;
   }
   .ss-slot.is-picked .ss-fleur {
     animation:
@@ -2500,6 +2391,74 @@ $hk-tip-max-width: 280px;
   .hk.v-charms-mini .vq .charm,
   .hk.v-charms-strip .vq .charm {
     cursor: auto;
+  }
+}
+.hk-fit--pantheons {
+  background:
+    radial-gradient(
+      70% 55% at 50% 48%,
+      rgba(120, 88, 48, 0.28),
+      transparent 70%
+    ),
+    radial-gradient(120% 90% at 50% 50%, transparent 55%, #000 100%), #0b0907;
+}
+.hk-fit__card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.hk-fit__card--measuring {
+  visibility: hidden;
+}
+.hk-fit--editing .hk-tp {
+  display: none;
+}
+.hk-tw {
+  position: relative;
+}
+.hk-tp {
+  display: none;
+}
+.hk-tip-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+  > .hk-tp {
+    position: fixed;
+    left: 0;
+    top: 0;
+    display: block;
+    width: max-content;
+    padding: 10px 14px 9px;
+    visibility: hidden;
+    border: 1px solid rgba(238, 240, 244, 0.28);
+    border-radius: 4px;
+    background: rgba(4, 6, 10, 0.94);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+    color: #eef0f4;
+    font-family: "HK Perpetua", "Perpetua", Georgia, serif;
+    font-size: 15px;
+    line-height: 1.3;
+    text-align: center;
+    > * {
+      max-width: $hk-tip-max-width;
+    }
+    b {
+      display: block;
+      margin-bottom: 2px;
+      font-family: "HK Trajan", "Trajan Pro", Georgia, serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    small {
+      display: block;
+      margin-top: 4px;
+      color: #9ea4ad;
+      font-size: 13px;
+    }
   }
 }
 @keyframes hk-drift {
