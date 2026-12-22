@@ -29,7 +29,7 @@ pub mod debrid;
 pub mod decky;
 pub mod dominant_color;
 pub mod download_directories;
-pub mod download_sources_changes;
+pub mod download_sources;
 pub mod dry_run;
 pub mod ea_setup;
 pub mod emulation;

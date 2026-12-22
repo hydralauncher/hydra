@@ -23,6 +23,7 @@ pub mod decky;
 pub mod deeplink;
 pub mod deleting;
 pub mod download_indicator;
+pub mod download_sources;
 pub mod downloads;
 pub mod electron_cleanup;
 pub mod epic;

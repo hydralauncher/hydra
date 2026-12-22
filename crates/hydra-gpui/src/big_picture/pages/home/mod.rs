@@ -191,14 +191,6 @@ fn download_props(obj: &hydra_bp_data::Obj) -> DownloadGame {
         shop: text("shop").unwrap_or_default(),
         title: text("title").unwrap_or_default(),
         library_hero_image_url: text("libraryHeroImageUrl"),
-        download_sources: obj
-            .get("downloadSources")
-            .and_then(|v| v.as_array())
-            .map(|list| {
-                list.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            }),
     }
 }
 

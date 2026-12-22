@@ -1,5 +1,4 @@
 import { useHeroPrefetch } from "@renderer/hooks/use-hero-prefetch";
-import { Badge } from "@renderer/components/badge/badge";
 import { buildGameDetailsPath } from "@renderer/helpers";
 import { useAppSelector, useLibrary } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
@@ -148,12 +147,6 @@ export function GameItem({ game }: GameItemProps) {
               {t("no_genres", { ns: "catalogue" })}
             </span>
           )}
-
-          <div className="game-item__repackers">
-            {game.downloadSources.map((sourceName) => (
-              <Badge key={sourceName}>{sourceName}</Badge>
-            ))}
-          </div>
         </div>
       </Link>
       <button
