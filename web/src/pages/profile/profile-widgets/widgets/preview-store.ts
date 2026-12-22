@@ -122,8 +122,11 @@ async function send(batch: [string, PreviewRequest][]) {
       { data: { widgets } }
     );
   } catch (error) {
-    if (error instanceof HydraApiError && error.status === 404) {
-      unsupported = true;
+    const status = error instanceof HydraApiError ? error.status : 0;
+    if (status === 404) unsupported = true;
+    if (status === 400 && batch.length > 1) {
+      await Promise.all(batch.map((item) => send([item])));
+      return;
     }
   }
   batch.forEach(([key]) => inFlight.delete(key));
