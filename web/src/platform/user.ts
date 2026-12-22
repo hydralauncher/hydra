@@ -1,6 +1,5 @@
 import i18next from "i18next";
 import type {
-  DownloadSource,
   Theme,
   UpdateProfileRequest,
   UserPreferences,
@@ -10,11 +9,7 @@ import { buildUserScreenshotPath } from "@shared";
 import { setUsageAnalytics } from "@renderer/services/analytics";
 
 import { HydraApi, WindowManager, logger } from "@main/services";
-import {
-  downloadSourcesSublevel,
-  levelKeys,
-  themesSublevel,
-} from "@main/level";
+import { levelKeys, themesSublevel } from "@main/level";
 import { ipc } from "./ipc";
 import { leveldb } from "./level";
 import { getPickedFile, releasePickedFile } from "./files";
@@ -165,106 +160,6 @@ export const themes = {
       updatedAt: new Date(),
     });
     if (theme.isActive) ipc.broadcast("on-custom-theme-updated");
-  },
-};
-
-/* Download sources */
-
-/** Fired on `window` after a sync rewrites the stored sources. */
-export const DOWNLOAD_SOURCES_UPDATED_EVENT = "hydra:download-sources-updated";
-
-// Removals and sync writes run one at a time, so a sync can't restore a
-// source removed while its request ran.
-let downloadSourcesWrites: Promise<unknown> = Promise.resolve();
-
-const writeDownloadSources = <T>(write: () => Promise<T>) => {
-  const result = downloadSourcesWrites.then(write, write);
-  downloadSourcesWrites = result.catch(() => undefined);
-  return result;
-};
-
-export const downloadSources = {
-  getAll: async () => {
-    const sources = await downloadSourcesSublevel.values().all();
-    return sources.sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-  },
-
-  add: async (url: string) => {
-    const existing = await downloadSourcesSublevel.values().all();
-    if (existing.some((source) => source.url === url)) {
-      throw new Error("Download source with this URL already exists");
-    }
-    const source = await HydraApi.post<DownloadSource>(
-      "/download-sources",
-      { url },
-      { needsAuth: false }
-    );
-    if (HydraApi.isLoggedIn() && HydraApi.hasActiveSubscription()) {
-      await HydraApi.post("/profile/download-sources", { urls: [url] }).catch(
-        (error) =>
-          logger.error("Failed to add download source to profile", error)
-      );
-    }
-    await downloadSourcesSublevel.put(source.id, {
-      ...source,
-      isRemote: true,
-      createdAt: new Date().toISOString(),
-    });
-    return source;
-  },
-
-  remove: async (removeAll = false, downloadSourceId?: string) => {
-    const params = new URLSearchParams({ all: removeAll.toString() });
-    if (downloadSourceId) params.set("downloadSourceId", downloadSourceId);
-    if (HydraApi.isLoggedIn() && HydraApi.hasActiveSubscription()) {
-      void HydraApi.delete(`/profile/download-sources?${params}`).catch(
-        () => undefined
-      );
-    }
-    await writeDownloadSources(async () => {
-      if (removeAll) await downloadSourcesSublevel.clear();
-      else if (downloadSourceId)
-        await downloadSourcesSublevel.del(downloadSourceId);
-    });
-  },
-
-  sync: async () => {
-    const sources = await downloadSourcesSublevel.values().all();
-    if (!sources.length) return;
-    const response = await HydraApi.post<DownloadSource[]>(
-      "/download-sources/sync",
-      { ids: sources.map((source) => source.id) },
-      { needsAuth: false }
-    );
-    await writeDownloadSources(async () => {
-      for (const source of response) {
-        const current = await downloadSourcesSublevel.get(source.id);
-        if (!current) continue;
-        await downloadSourcesSublevel.put(source.id, { ...current, ...source });
-      }
-    });
-    window.dispatchEvent(new Event(DOWNLOAD_SOURCES_UPDATED_EVENT));
-  },
-
-  /** Pulls the account's sources (Hydra Cloud) into this browser. */
-  syncFromProfile: async () => {
-    if (!HydraApi.isLoggedIn() || !HydraApi.hasActiveSubscription()) return;
-    const remote = await HydraApi.get<DownloadSource[]>(
-      "/profile/download-sources"
-    ).catch(() => [] as DownloadSource[]);
-    const existing = await downloadSourcesSublevel.values().all();
-    const urls = new Set(existing.map((source) => source.url));
-    for (const source of remote) {
-      if (urls.has(source.url)) continue;
-      await downloadSourcesSublevel.put(source.id, {
-        ...source,
-        isRemote: true,
-        createdAt: new Date().toISOString(),
-      });
-    }
   },
 };
 
