@@ -20,6 +20,7 @@ TO-DO.md
 /epic-prerequisite-runner/target/
 /tools/*/target/
 /binaries/epic-prerequisite-runner/
+/binaries/save-stats/
 /binaries/wine-helpers/
 /crates/hydra-torrent/bridge/build/
 /crates/hydra-torrent/bridge/vcpkg_installed/
