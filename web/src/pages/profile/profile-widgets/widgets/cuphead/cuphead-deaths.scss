@@ -1,8 +1,15 @@
+$face-hop-duration: 0.6s;
+$run-cycle: 0.667s;
+$run-duration: 1.6s;
+$runner-hide-duration: 0.12s;
+$front-pop-duration: 0.28s;
+$front-pop-delay: $run-duration + $runner-hide-duration;
+
 .cup-death {
   color: #1f3236;
 
   &:hover .cup-death-face {
-    animation: cup-boing 0.6s;
+    animation: cup-boing $face-hop-duration;
   }
 }
 
@@ -110,13 +117,13 @@
   translate: -50% 0;
   background-repeat: no-repeat;
   background-size: 1600% 100%;
-  animation: cup-death-run 0.667s steps(16) infinite;
-  transition: left 1.6s cubic-bezier(0.3, 0.7, 0.3, 1);
+  animation: cup-death-run $run-cycle steps(16) infinite;
+  transition: left $run-duration cubic-bezier(0.3, 0.7, 0.3, 1);
 
   &--done {
     animation:
-      cup-death-run 0.667s steps(16) infinite,
-      cup-death-gone 0.12s 1.6s ease-in forwards;
+      cup-death-run $run-cycle steps(16) infinite,
+      cup-death-gone $runner-hide-duration $run-duration ease-in forwards;
   }
 }
 
@@ -127,7 +134,7 @@
   font: 3cqw/1 var(--cup-voguex);
   letter-spacing: 0.03em;
   white-space: nowrap;
-  transition: left 1.6s cubic-bezier(0.3, 0.7, 0.3, 1);
+  transition: left $run-duration cubic-bezier(0.3, 0.7, 0.3, 1);
 
   &--full {
     color: #c9522f;
@@ -158,7 +165,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .cup-death--seen .cup-death-front {
-    animation: cup-death-pop 0.28s 1.72s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+    animation: cup-death-pop $front-pop-duration $front-pop-delay
+      cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
   }
 }
 

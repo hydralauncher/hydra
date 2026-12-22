@@ -1,6 +1,11 @@
 $ink: #332f30;
 $cream: #d3c3b3;
 $orange: #c14711;
+$mug-pop-duration: 0.35s;
+$mug-stagger: 0.035s;
+$mug-hop-duration: 0.5s;
+$stamp-duration: 0.3s;
+$stamp-delay: 0.4s;
 
 .cup-list-card {
   --u: calc(460px / 574);
@@ -330,13 +335,13 @@ $orange: #c14711;
 
   .cup-mug {
     width: 100%;
-    transition: scale 0.35s cubic-bezier(0.3, 1.6, 0.5, 1)
-      calc(var(--i) * 0.035s);
+    transition: scale $mug-pop-duration cubic-bezier(0.3, 1.6, 0.5, 1)
+      calc(var(--i) * $mug-stagger);
   }
 
   &:hover .cup-mug,
   &:focus-visible .cup-mug {
-    animation: cup-boing 0.5s;
+    animation: cup-boing $mug-hop-duration;
   }
 }
 
@@ -360,8 +365,8 @@ $orange: #c14711;
   place-items: center;
   font: 11px/1 var(--cup-voguex);
   rotate: -12deg;
-  transition: scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1)
-    calc(0.4s + var(--i, 0) * 0.035s);
+  transition: scale $stamp-duration cubic-bezier(0.3, 1.6, 0.5, 1)
+    calc($stamp-delay + var(--i, 0) * $mug-stagger);
 }
 
 .cup-wall-fin {

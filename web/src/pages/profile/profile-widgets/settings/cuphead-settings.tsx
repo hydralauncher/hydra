@@ -1,13 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { enumValues } from "../layout/layout-rules";
-import { useWidgetSeed } from "../widgets/overview-seed";
-import { readSlotSection } from "../widgets/slot-game/slot-section";
 import { readSlotSetting } from "../widgets/slot-game/slot-settings";
 import { isUsableCupheadSlot } from "../widgets/cuphead/cuphead-data";
 import {
   CUPHEAD_SLOTS,
   defaultCupheadSlot,
-  useCupheadDataSettings,
+  useCupheadSettingsSection,
   useCupheadSlots,
 } from "../widgets/cuphead/use-cuphead";
 import { CupheadBossPicker } from "./cuphead-boss-picker";
@@ -29,8 +27,7 @@ export function CupheadSettings({
   const { t } = useTranslation("user_profile");
   const info = useCupheadSlots();
   const slots = info?.slots ?? null;
-  const dataSettings = useCupheadDataSettings(widgetId, settings);
-  const rendered = readSlotSection(useWidgetSeed(widgetId, dataSettings, type));
+  const rendered = useCupheadSettingsSection(widgetId, settings, type);
   const value =
     readSlotSetting(settings) ??
     rendered?.slot ??

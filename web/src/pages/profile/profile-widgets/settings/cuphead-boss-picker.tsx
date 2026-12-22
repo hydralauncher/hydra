@@ -71,6 +71,12 @@ export function CupheadBossPicker({
     return [grade, time].filter(Boolean).join(" · ");
   };
 
+  const blockedText = (boss: string) => {
+    if (!isResults) return null;
+    if (!levels) return t("widget_cup_boss_after_save");
+    return levelOf(levels, boss).completed ? null : t("widget_cup_not_beaten");
+  };
+
   return (
     <SettingField
       label={t("widget_cup_boss")}
@@ -136,10 +142,7 @@ export function CupheadBossPicker({
               </span>
               {isle.bosses.map((boss) => {
                 const isOn = boss === picked;
-                const isBlocked =
-                  isResults &&
-                  levels !== null &&
-                  !levelOf(levels, boss).completed;
+                const blocked = blockedText(boss);
                 const mug = art?.src(`m/${boss}`);
                 const status = statusOf(boss);
                 return (
@@ -148,15 +151,13 @@ export function CupheadBossPicker({
                     type="button"
                     role="option"
                     aria-selected={isOn}
-                    aria-disabled={isBlocked}
+                    aria-disabled={blocked !== null}
                     className={cn("game-picker__row", {
                       "game-picker__row--on": isOn,
-                      "cup-boss-picker__row--blocked": isBlocked,
+                      "cup-boss-picker__row--blocked": blocked !== null,
                     })}
                     onClick={() =>
-                      isBlocked
-                        ? say(t("widget_cup_not_beaten"))
-                        : onChange({ boss })
+                      blocked === null ? onChange({ boss }) : say(blocked)
                     }
                   >
                     {mug ? (

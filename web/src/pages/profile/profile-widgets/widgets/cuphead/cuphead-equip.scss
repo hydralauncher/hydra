@@ -1,3 +1,7 @@
+$hover-duration: 0.15s;
+$ring-duration: 0.12s;
+$icon-hop-duration: 0.5s;
+
 .cup-equip-card {
   position: relative;
   width: 400px;
@@ -29,7 +33,7 @@
 
   > img,
   > .cup-sprite {
-    transition: scale 0.15s;
+    transition: scale $hover-duration;
   }
 
   &:hover > img,
@@ -58,7 +62,7 @@
   width: 16.4%;
   translate: -50% -50%;
   pointer-events: none;
-  transition: left 0.12s cubic-bezier(0.3, 1.3, 0.5, 1);
+  transition: left $ring-duration cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
 .cup-equip-label {
@@ -124,7 +128,7 @@
 
   &:hover &__icon,
   &:focus-visible &__icon {
-    animation: cup-boing 0.5s;
+    animation: cup-boing $icon-hop-duration;
   }
 
   &__name {

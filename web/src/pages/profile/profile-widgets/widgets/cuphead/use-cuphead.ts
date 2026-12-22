@@ -1,8 +1,12 @@
+import { useContext } from "react";
+import { userProfileContext } from "@renderer/context";
 import type { WidgetSettings } from "../../layout/layout-document";
+import { peekOverview } from "../../layout/overview-api";
 import { readSlotSection } from "../slot-game/slot-section";
 import {
   defaultGameSlot,
   normalizeSlotSettings,
+  readSlotSetting,
 } from "../slot-game/slot-settings";
 import { useSeedWidget } from "../overview-seed";
 import {
@@ -34,7 +38,7 @@ export const normalizeCupheadBossSettings = (
   };
 };
 
-export function useCupheadDataSettings(
+function useCupheadDataSettings(
   widgetId: string,
   settings: WidgetSettings
 ): WidgetSettings {
@@ -64,6 +68,23 @@ export const useCupheadSection = (
     isEditing,
     readSlotSection
   );
+
+export function useCupheadSettingsSection(
+  widgetId: string,
+  settings: WidgetSettings,
+  type: string
+): CupheadSection | null {
+  const userId = useContext(userProfileContext).userProfile?.id;
+  const { section } = useCupheadSection(widgetId, settings, type, true);
+  if (section || !userId) return section;
+  const overview = peekOverview(userId);
+  const saved = overview?.layout.widgets.find(({ id }) => id === widgetId);
+  if (!overview || saved?.type !== type) return null;
+  if (readSlotSetting(saved.settings) !== readSlotSetting(settings)) {
+    return null;
+  }
+  return readSlotSection(overview.widgets[widgetId]);
+}
 
 export const useCupheadSlots = (): GameSlotsInfo<CupheadSlot> | null =>
   useGameSlots("cuphead", isCupheadType, readCupheadSlots);

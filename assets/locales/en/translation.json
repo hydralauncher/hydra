@@ -3284,6 +3284,7 @@
     "widget_cup_boss_hint": "The boss whose taunt shows on the card.",
     "widget_cup_boss_hint_results": "The fight whose results show here. Only bosses you beat.",
     "widget_cup_boss_search": "Search bosses",
+    "widget_cup_boss_after_save": "Save your profile first, then pick a boss.",
     "widget_cup_boss_auto": "Automatic",
     "widget_cup_boss_auto_deaths": "The next boss to beat",
     "widget_cup_boss_auto_results": "Your best grade",

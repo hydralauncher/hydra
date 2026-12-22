@@ -1,3 +1,15 @@
+$boil-cycle: 0.25s;
+$idle-cycle: 0.667s;
+$star-duration: 0.333s;
+$grade-duration: 0.21s;
+$circle-duration: 0.375s;
+$mug-pop-duration: 0.35s;
+$row-stagger: 0.12s;
+$mug-stagger: 0.03s;
+$mug-hop-duration: 0.5s;
+$hover-duration: 0.2s;
+$bar-duration: 1s;
+
 .cup-res-screen {
   position: relative;
   width: 620px;
@@ -24,7 +36,7 @@
   aspect-ratio: 604 / 118;
   translate: -50% 0;
   background: var(--rs-ti) 0 0 / 300% 100% no-repeat;
-  animation: cup-res-f3 0.25s steps(3) infinite;
+  animation: cup-res-f3 $boil-cycle steps(3) infinite;
 
   &--pt {
     width: 70%;
@@ -38,7 +50,7 @@
   left: 5%;
   bottom: 2%;
   background: var(--rs-who) 0 0 / 1600% 100% no-repeat;
-  animation: cup-res-f16 0.667s steps(16) infinite;
+  animation: cup-res-f16 $idle-cycle steps(16) infinite;
 
   &--c {
     width: 31%;
@@ -134,7 +146,7 @@
   aspect-ratio: 1;
   margin: -3cqw -2.2cqw;
   background: var(--rs-star0) 0 0 / 300% 100% no-repeat;
-  animation: cup-res-f3 0.25s steps(3) infinite;
+  animation: cup-res-f3 $boil-cycle steps(3) infinite;
 
   &:not(.cup-res-st--no)::after {
     content: "";
@@ -147,8 +159,8 @@
 
 .cup-res-screen--seen .cup-res-st:not(.cup-res-st--no)::after {
   animation:
-    cup-res-stap 0.333s steps(8) var(--d) forwards,
-    cup-res-sboil 0.25s steps(3) calc(var(--d) + 0.333s) infinite;
+    cup-res-stap $star-duration steps(8) var(--d) forwards,
+    cup-res-sboil $boil-cycle steps(3) calc(var(--d) + $star-duration) infinite;
 }
 
 .cup-res-gr {
@@ -175,7 +187,7 @@
 }
 
 .cup-res-screen--seen .cup-res-g > span {
-  animation: cup-res-gbig 0.21s var(--d) forwards;
+  animation: cup-res-gbig $grade-duration var(--d) forwards;
 }
 
 .cup-res-pl {
@@ -193,8 +205,9 @@
 
 .cup-res-screen--seen .cup-res-cir {
   animation:
-    cup-res-cin 0.375s steps(8) var(--d) forwards,
-    cup-res-cboil 0.25s steps(3) calc(var(--d) + 0.375s) infinite;
+    cup-res-cin $circle-duration steps(8) var(--d) forwards,
+    cup-res-cboil $boil-cycle steps(3) calc(var(--d) + $circle-duration)
+      infinite;
 }
 
 .cup-res-none {
@@ -310,8 +323,8 @@
 
 .cup-isles .cup-mug {
   width: 100%;
-  transition: scale 0.35s cubic-bezier(0.3, 1.6, 0.5, 1)
-    calc(var(--r, 0) * 0.12s + var(--i, 0) * 0.03s);
+  transition: scale $mug-pop-duration cubic-bezier(0.3, 1.6, 0.5, 1)
+    calc(var(--r, 0) * $row-stagger + var(--i, 0) * $mug-stagger);
 }
 
 .cup-isles:not(.cup-isles--seen) .cup-mug {
@@ -328,7 +341,7 @@
 
   &:hover .cup-mug,
   &:focus-visible .cup-mug {
-    animation: cup-boing 0.5s;
+    animation: cup-boing $mug-hop-duration;
   }
 
   &--rg .cup-mug {
@@ -339,7 +352,7 @@
 .cup-res-g2 {
   height: 14px;
   font: 14px/1 var(--cup-voguex);
-  transition: translate 0.2s;
+  transition: translate $hover-duration;
 
   &--a {
     color: var(--cup-red);
@@ -380,7 +393,7 @@
 
 .cup-isles-mb:hover .cup-mug,
 .cup-isles-mb:focus-visible .cup-mug {
-  animation: cup-boing 0.5s;
+  animation: cup-boing $mug-hop-duration;
 }
 
 .cup-isles-pb {
@@ -398,8 +411,8 @@
     background: var(--cup-red);
     box-shadow: inset 0 0 0 2px var(--cup-ink);
     transform-origin: left;
-    transition: transform 1s cubic-bezier(0.2, 0.9, 0.3, 1.1)
-      calc(var(--r, 0) * 0.12s);
+    transition: transform $bar-duration cubic-bezier(0.2, 0.9, 0.3, 1.1)
+      calc(var(--r, 0) * $row-stagger);
   }
 
   .cup-isles-full {

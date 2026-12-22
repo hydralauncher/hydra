@@ -3246,6 +3246,7 @@
     "widget_cup_boss_hint": "O chefão que te provoca na carta.",
     "widget_cup_boss_hint_results": "A luta cujo resultado aparece aqui. Só chefões que você já venceu.",
     "widget_cup_boss_search": "Buscar chefões",
+    "widget_cup_boss_after_save": "Salve o perfil primeiro, depois escolha o chefão.",
     "widget_cup_boss_auto": "Automático",
     "widget_cup_boss_auto_deaths": "O próximo chefão a vencer",
     "widget_cup_boss_auto_results": "Sua melhor nota",

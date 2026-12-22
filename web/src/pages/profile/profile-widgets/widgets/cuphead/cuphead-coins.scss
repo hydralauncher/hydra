@@ -1,3 +1,12 @@
+$flip-duration: 0.7s;
+$pip-duration: 0.3s;
+$row-stagger: 0.08s;
+$pip-stagger: 0.04s;
+$bar-duration: 1.1s;
+$hover-duration: 0.2s;
+$mug-hop-duration: 0.5s;
+$pip-hop-duration: 0.45s;
+
 .cup-coins-coin {
   display: block;
   height: auto;
@@ -11,7 +20,7 @@
 .cup-purse:hover .cup-coins-coin,
 .cup-jar:hover .cup-coins-coin,
 .cup-mini:hover .cup-coins-coin {
-  animation: cup-coins-flip 0.7s;
+  animation: cup-coins-flip $flip-duration;
 }
 
 .cup-coins-pipbox {
@@ -23,8 +32,8 @@
   width: 100%;
   height: auto;
   filter: grayscale(1) brightness(0.6) opacity(0.35);
-  transition: scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1)
-    calc(var(--cup-r, 0) * 0.08s + var(--cup-i, 0) * 0.04s);
+  transition: scale $pip-duration cubic-bezier(0.3, 1.6, 0.5, 1)
+    calc(var(--cup-r, 0) * $row-stagger + var(--cup-i, 0) * $pip-stagger);
 
   &--on {
     filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4));
@@ -90,7 +99,7 @@
       background: var(--cup-gold);
       box-shadow: inset 0 0 0 2px var(--cup-ink);
       transform-origin: left;
-      transition: transform 1.1s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+      transition: transform $bar-duration cubic-bezier(0.2, 0.9, 0.3, 1.1);
     }
   }
 
@@ -106,7 +115,7 @@
     margin: 0 -6px;
     padding: 4px 6px;
     border-radius: 6px;
-    transition: background 0.2s;
+    transition: background $hover-duration;
 
     & + & {
       border-top: 1px dashed rgba(27, 22, 17, 0.18);
@@ -117,7 +126,7 @@
     }
 
     &:hover .cup-mug {
-      animation: cup-boing 0.5s;
+      animation: cup-boing $mug-hop-duration;
     }
 
     .cup-mug {
@@ -236,7 +245,8 @@
 
     &:hover .cup-coins-pip--on,
     &:focus-visible .cup-coins-pip--on {
-      animation: cup-boing 0.45s calc(var(--cup-i) * 0.04s) backwards;
+      animation: cup-boing $pip-hop-duration calc(var(--cup-i) * $pip-stagger)
+        backwards;
     }
   }
 
