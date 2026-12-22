@@ -28,6 +28,10 @@ import {
   hasUsableCupheadSlot,
   useCupheadSlots,
 } from "../widgets/cuphead/use-cuphead";
+import {
+  hasUsableHollowKnightSlot,
+  useHollowKnightSlots,
+} from "../widgets/hollow-knight/use-hollow-knight";
 
 type Filter = "all" | WidgetCategory;
 
@@ -64,13 +68,18 @@ export function WidgetsPanel({
   const balatroSlots = useBalatroSlots();
   const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
   const cupheadSlots = useCupheadSlots();
+  const hollowKnightSlots = useHollowKnightSlots();
   const statsKnown: Record<StatsGame, boolean> = {
     balatro: balatroSlots !== null,
     cuphead: cupheadSlots !== null,
+    "hollow-knight": hollowKnightSlots !== null,
   };
   const hasStats: Record<StatsGame, boolean> = {
     balatro: hasBalatroStats,
     cuphead: hasUsableCupheadSlot(cupheadSlots?.slots ?? null),
+    "hollow-knight": hasUsableHollowKnightSlot(
+      hollowKnightSlots?.slots ?? null
+    ),
   };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
