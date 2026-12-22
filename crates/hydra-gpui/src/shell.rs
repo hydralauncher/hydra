@@ -749,11 +749,14 @@ impl Shell {
         }
         // asked ahead: behind whatever the route on screen is waiting on
         crate::ui_thread::background(|| {
-            if let Some(user_id) = user_id
-                && !crate::web_profile::enabled()
-            {
-                let page = self.profile_page(window, cx);
-                page.update(cx, |p, cx| p.prefetch(&user_id, cx));
+            if let Some(user_id) = user_id {
+                if crate::web_profile::enabled() {
+                    let page = self.web_profile_page(window, cx);
+                    page.update(cx, |p, cx| p.prefetch(&user_id, window, cx));
+                } else {
+                    let page = self.profile_page(window, cx);
+                    page.update(cx, |p, cx| p.prefetch(&user_id, cx));
+                }
             }
             crate::pages::leaderboards::prefetch(cx);
         });
@@ -896,8 +899,8 @@ impl Shell {
         }
         if route == RouteName::Profile && crate::web_profile::enabled() {
             let page = self.web_profile_page(window, cx);
-            let pathname = location.pathname.clone();
-            page.update(cx, |p, cx| p.open(&pathname, cx));
+            let path = crate::web_profile::web_path(&location);
+            page.update(cx, |p, cx| p.open(&path, cx));
         } else if route == RouteName::Profile {
             let page = self.profile_page(window, cx);
             let user_id = location

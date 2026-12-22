@@ -15,6 +15,10 @@ use wry::{WebViewBuilderExtUnix, WebViewExtUnix};
 
 use crate::services::auth_gtk;
 
+const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(8);
+const WHEEL_LINES_PER_STEP: f32 = 3.0;
+const WHEEL_PIXELS_PER_STEP: f32 = 30.0;
+
 struct Page {
     webview: wry::WebView,
     view: webkit2gtk::WebView,
@@ -208,9 +212,7 @@ fn create(url: &str, script: &str, cx: &mut App) {
     apply_size();
     cx.spawn(async move |cx| {
         loop {
-            cx.background_executor()
-                .timer(Duration::from_millis(8))
-                .await;
+            cx.background_executor().timer(EVENT_POLL_INTERVAL).await;
             if !with(|s| s.page.is_some()) {
                 break;
             }
@@ -580,8 +582,14 @@ pub fn scroll(position: (f32, f32), delta: ScrollDelta, modifiers: &Modifiers) {
         return;
     };
     let (dx, dy) = match delta {
-        ScrollDelta::Lines(lines) => (-lines.x / 3.0, -lines.y / 3.0),
-        ScrollDelta::Pixels(pixels) => (-f32::from(pixels.x) / 30.0, -f32::from(pixels.y) / 30.0),
+        ScrollDelta::Lines(lines) => (
+            -lines.x / WHEEL_LINES_PER_STEP,
+            -lines.y / WHEEL_LINES_PER_STEP,
+        ),
+        ScrollDelta::Pixels(pixels) => (
+            -f32::from(pixels.x) / WHEEL_PIXELS_PER_STEP,
+            -f32::from(pixels.y) / WHEEL_PIXELS_PER_STEP,
+        ),
     };
     if dx == 0.0 && dy == 0.0 {
         return;

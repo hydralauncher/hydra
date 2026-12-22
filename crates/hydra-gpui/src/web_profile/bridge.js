@@ -122,6 +122,14 @@
     true
   );
 
+  const nativeReplaceState = history.replaceState;
+
+  const postLocation = (replace) => {
+    if (inProfile(location.pathname)) {
+      post({ type: "location", path: location.pathname, replace });
+    }
+  };
+
   for (const name of ["pushState", "replaceState"]) {
     const original = history[name];
     history[name] = function (state, title, url) {
@@ -130,10 +138,22 @@
       if (path) {
         post({ type: "navigate", path });
         if (name === "pushState") setTimeout(() => history.back(), 0);
+      } else if (url != null) {
+        postLocation(name === "replaceState");
       }
       return result;
     };
   }
+
+  window.addEventListener("popstate", (event) => {
+    if (event.isTrusted) postLocation(true);
+  });
+
+  const openProfile = (path) => {
+    if (location.pathname === path) return;
+    nativeReplaceState.call(history, null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+  };
 
   const addStyle = () => {
     if (document.getElementById("hydra-host-style")) return;
@@ -147,5 +167,7 @@
 
   const refresh = () => window.dispatchEvent(new Event("hydra:profile-changed"));
 
-  window.__hydraHost = { token: receiveToken, refresh };
+  window.__hydraHost = { token: receiveToken, refresh, open: openProfile };
+
+  post({ type: "ready", path: location.pathname });
 })();
