@@ -1,0 +1,120 @@
+.cup-slots {
+  justify-content: space-evenly;
+  align-items: center;
+  color: #26283a;
+
+  &-row {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    aspect-ratio: 595 / 155;
+    flex: none;
+  }
+
+  &-box {
+    position: absolute !important;
+    inset: 0;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12%;
+    text-align: center;
+    background: 0 0 / 100% 100% no-repeat;
+    transition: translate 0.15s;
+    container-type: inline-size;
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 4.03%;
+      top: 5.8%;
+      width: 91.26%;
+      height: 89%;
+      background: var(--cup-slots-mm, none) 0 0 / 100% 100% no-repeat;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--cup-slots-star, none) 0 0 / 100% 100% no-repeat;
+    }
+
+    b,
+    > span:not(.cup-tp) {
+      position: relative;
+      z-index: 1;
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    b {
+      font: 6.2cqw / 1.05 var(--cup-voguex);
+      font-weight: normal;
+      letter-spacing: 0.01em;
+    }
+
+    > span:not(.cup-tp) {
+      font: 4.7cqw / 1.1 var(--cup-vogue);
+    }
+
+    &--on {
+      color: #f6ead2;
+    }
+
+    &:hover,
+    &:focus-visible {
+      translate: 0 -3px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .cup-seen &--on {
+        animation: cup-boing 0.6s;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  &--one &-row {
+    max-width: none;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  &--one &-box {
+    b {
+      font-size: 30px;
+    }
+
+    > span:not(.cup-tp) {
+      font-size: 22px;
+    }
+
+    &::after {
+      background-size: auto 100%;
+      background-position: 100% 0;
+    }
+
+    &--star {
+      background-size:
+        auto 100%,
+        100% 100%;
+      background-position:
+        100% 0,
+        0 0;
+    }
+  }
+
+  &-face {
+    display: block;
+    width: 74px;
+    height: auto;
+  }
+}
