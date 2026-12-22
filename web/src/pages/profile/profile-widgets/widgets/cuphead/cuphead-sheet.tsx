@@ -28,6 +28,13 @@ export interface SheetSpec {
     sample: readonly [number, number, number, number];
   };
   lower?: { from: number; xs: readonly Band[] };
+  frame?: Frame & { margin: number; thickness: number };
+}
+
+export interface Frame {
+  id: string;
+  from: readonly [number, number, number, number];
+  width: number;
 }
 
 export interface Area {
@@ -45,6 +52,12 @@ export interface SheetMetrics {
   extraY: number;
   area: Area;
 }
+
+export const BLUE_FRAME: Frame = {
+  id: "dc_bg",
+  from: [26, 28, 567, 640],
+  width: 13,
+};
 
 export const CUPHEAD_SHEETS = {
   blank: {
@@ -87,7 +100,8 @@ export const CUPHEAD_SHEETS = {
     id: "sl_bg",
     size: [595, 586],
     crop: [19, 16, 12, 12],
-    inset: [34, 30, 74, 30],
+    inset: [48, 44, 74, 44],
+    frame: { ...BLUE_FRAME, margin: 8, thickness: 11 },
     xs: [
       [96, 178],
       [412, 440],
@@ -104,7 +118,7 @@ export interface Patch {
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 
-function loadImage(src: string) {
+export function loadImage(src: string) {
   let image = images.get(src);
   if (!image) {
     image = new Promise<HTMLImageElement>((resolve, reject) => {
@@ -237,7 +251,8 @@ function paint(
   image: HTMLImageElement,
   spec: SheetSpec,
   layout: Layout,
-  patch?: Patch
+  patch?: Patch,
+  border?: CanvasImageSource | null
 ) {
   const ratio = window.devicePixelRatio || 1;
   canvas.width = Math.round(layout.width * ratio);
@@ -289,6 +304,84 @@ function paint(
     });
   });
   fillGrain(context, source, spec, layout, ratio);
+  const { frame } = spec;
+  if (!frame || !border) return;
+  const unit = layout.scale * ratio;
+  const margin = frame.margin * unit;
+  drawFrame(
+    context,
+    border,
+    frame,
+    {
+      left: margin,
+      top: margin,
+      width: canvas.width - margin * 2,
+      height: canvas.height - margin * 2,
+    },
+    frame.thickness * unit
+  );
+}
+
+export function drawFrame(
+  context: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  frame: Frame,
+  area: Area,
+  thickness: number
+) {
+  const [x0, y0, x1, y1] = frame.from;
+  const s = frame.width;
+  const t = Math.round(thickness);
+  const left = Math.round(area.left);
+  const top = Math.round(area.top);
+  const right = Math.round(area.left + area.width);
+  const bottom = Math.round(area.top + area.height);
+  const corner = (sx: number, sy: number, dx: number, dy: number) =>
+    context.drawImage(image, sx, sy, s, s, dx, dy, t, t);
+  const run = (
+    sx: number,
+    sy: number,
+    horizontal: boolean,
+    from: number,
+    to: number,
+    at: number
+  ) => {
+    const source = (horizontal ? x1 - x0 : y1 - y0) - s * 2;
+    const length = to - from;
+    if (length <= 0) return;
+    const count = Math.max(1, Math.round(length / ((source * t) / s)));
+    for (let index = 0; index < count; index += 1) {
+      const a = from + Math.round((length * index) / count);
+      const b = from + Math.round((length * (index + 1)) / count);
+      context.save();
+      context.translate(horizontal ? a : at, horizontal ? at : a);
+      if (index % 2 === 1) {
+        context.translate(horizontal ? b - a : 0, horizontal ? 0 : b - a);
+        context.scale(horizontal ? -1 : 1, horizontal ? 1 : -1);
+      }
+      context.drawImage(
+        image,
+        sx,
+        sy,
+        horizontal ? source : s,
+        horizontal ? s : source,
+        0,
+        0,
+        horizontal ? b - a : t,
+        horizontal ? t : b - a
+      );
+      context.restore();
+    }
+  };
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  corner(x0, y0, left, top);
+  corner(x1 - s, y0, right - t, top);
+  corner(x0, y1 - s, left, bottom - t);
+  corner(x1 - s, y1 - s, right - t, bottom - t);
+  run(x0 + s, y0, true, left + t, right - t, top);
+  run(x0 + s, y1 - s, true, left + t, right - t, bottom - t);
+  run(x0, y0 + s, false, top + t, bottom - t, left);
+  run(x1 - s, y0 + s, false, top + t, bottom - t, right - t);
 }
 
 const PATCH: readonly [number, number] = [20, 30];
@@ -322,7 +415,7 @@ type Pick = (
   random: () => number
 ) => readonly [number, number, number];
 
-function quilt(
+export function quilt(
   context: CanvasRenderingContext2D,
   image: CanvasImageSource,
   area: Area,
@@ -491,6 +584,7 @@ export function CupSheet({
   const item = art.item(spec.id);
   const [fallbackWidth, fallbackHeight] = spec.size;
   const src = art.src(spec.id);
+  const borderSrc = spec.frame ? art.src(spec.frame.id) : undefined;
   const layout =
     size.width && size.height
       ? layoutOf(
@@ -504,8 +598,11 @@ export function CupSheet({
   useEffect(() => {
     if (!src || !item || !size.width || !size.height) return;
     let cancelled = false;
-    loadImage(src)
-      .then((image) => {
+    Promise.all([
+      loadImage(src),
+      borderSrc ? loadImage(borderSrc).catch(() => null) : null,
+    ])
+      .then(([image, border]) => {
         const canvas = canvasRef.current;
         if (cancelled || !canvas) return;
         paint(
@@ -513,14 +610,15 @@ export function CupSheet({
           image,
           spec,
           layoutOf(spec, item, size.width, size.height),
-          patch
+          patch,
+          border
         );
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [src, item, spec, patch, size.width, size.height]);
+  }, [src, borderSrc, item, spec, patch, size.width, size.height]);
 
   return (
     <div
