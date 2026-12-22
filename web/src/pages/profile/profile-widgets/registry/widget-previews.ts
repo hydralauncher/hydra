@@ -4,7 +4,7 @@ import type { StatsGame } from "./widget-registry";
 
 const GAME_FOLDERS: Readonly<Record<string, string>> = {
   hades2: "hades-2",
-  re4: "resident-evil-4-2005",
+  re4: "resident-evil-4-2005/v2",
 };
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const listeners = new Set<() => void>();
