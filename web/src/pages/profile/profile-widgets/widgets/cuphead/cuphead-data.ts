@@ -126,7 +126,12 @@ export const readDeaths = (data: Raw): CupheadDeaths => {
         parries: num(item, "parries"),
       }))
     : [];
-  return { mugman: flag(data, "mugman"), players, levels: readLevels(data) };
+  return {
+    mugman: flag(data, "mugman"),
+    players,
+    parries: typeof data.parries === "number" ? data.parries : null,
+    levels: readLevels(data),
+  };
 };
 
 export const readCoins = (data: Raw): CupheadCoins => {

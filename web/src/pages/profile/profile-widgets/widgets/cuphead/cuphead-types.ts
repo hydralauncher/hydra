@@ -95,6 +95,7 @@ export interface CupheadPlayer {
 export interface CupheadDeaths {
   mugman: boolean;
   players: CupheadPlayer[];
+  parries: number | null;
   levels: CupheadLevels;
 }
 
