@@ -343,3 +343,27 @@ fn a_successful_commit_replaces_every_file() {
     assert_eq!(fs::read_to_string(&second).unwrap(), "second");
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn saved_values_are_read_from_a_one_line_lua_table() {
+    let read = |text: &str, name: &str| {
+        saved_text_value(text.to_string(), Format::LuaTable, &[name.to_string()])
+    };
+    let text = "return { textSpeed = 1, name = \"a, b\" }";
+    assert_eq!(read(text, "textSpeed"), Some(serde_json::json!(1)));
+    assert_eq!(read(text, "name"), Some(serde_json::json!("a, b")));
+    assert_eq!(
+        read("\u{feff}return {\n  textSpeed = 2,\n}\n", "textSpeed"),
+        Some(serde_json::json!(2))
+    );
+}
+
+#[test]
+fn saved_values_are_read_after_a_byte_order_mark() {
+    let key = ["Video".to_string(), "Width".to_string()];
+    let text = "\u{feff}[Video]\nWidth=1280\n".to_string();
+    assert_eq!(
+        saved_text_value(text, Format::Ini, &key),
+        Some(serde_json::json!(1280))
+    );
+}

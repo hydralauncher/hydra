@@ -660,7 +660,20 @@ fn file_value(spec: &PortSpec, file: &str, key: &[String], install: &Path) -> Op
     if format == Format::Json {
         return read_json(&path).and_then(|root| json_get(&root, key).cloned());
     }
-    read_text_value(&read_utf8(&path)?, format, key)
+    saved_text_value(read_utf8(&path)?, format, key)
+}
+
+fn saved_text_value(contents: String, format: Format, key: &[String]) -> Option<Value> {
+    let contents = strip_bom(contents);
+    if format != Format::LuaTable {
+        return read_text_value(&contents, format, key);
+    }
+    let lines = split_lines(&contents)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let contents = open_lua_table(lines).ok()?.join("\n");
+    read_text_value(&contents, format, key)
 }
 
 fn toggle_key(setting: &SettingSpec, value: &Value) -> Option<&'static str> {
