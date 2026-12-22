@@ -195,4 +195,11 @@
   window.__hydraHost = { token: receiveToken, refresh, open: openProfile };
 
   post({ type: "ready", path: location.pathname });
+
+  const waitForContent = setInterval(() => {
+    const content = document.querySelector("main.app-shell > article.container");
+    if (!content || !content.textContent.trim()) return;
+    clearInterval(waitForContent);
+    post({ type: "rendered" });
+  }, 50);
 })();
