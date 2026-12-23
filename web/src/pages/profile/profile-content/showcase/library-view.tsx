@@ -112,6 +112,8 @@ function LibraryContent({
     collections,
     hasLoaded: hasLoadedCollections,
     hasFailed: haveCollectionsFailed,
+    isRetrying: isRetryingCollections,
+    retry: retryCollections,
   } = useLibraryCollections(userId, isMe);
   useOwnLibraryRefresh(isMe);
   const { getAddition, toggleAddition } = useLibraryAdditions();
@@ -154,13 +156,16 @@ function LibraryContent({
     if (isCollectionGone) onFiltersChange({ show: "all" });
   }, [isCollectionGone, onFiltersChange]);
 
-  const areCollectionsSettled = hasLoadedCollections || haveCollectionsFailed;
+  const hasRequestFailed =
+    Boolean(requestedCollectionId) && haveCollectionsFailed;
+  const isRetryingRequest =
+    Boolean(requestedCollectionId) && isRetryingCollections;
   const isRequestedCollectionKnown = collections.some(
     (collection) => collection.id === requestedCollectionId
   );
 
   useEffect(() => {
-    if (!requestedCollectionId || !areCollectionsSettled) return undefined;
+    if (!requestedCollectionId || !hasLoadedCollections) return undefined;
     const timer = setTimeout(() => {
       onFiltersChange({
         show: isRequestedCollectionKnown
@@ -171,7 +176,7 @@ function LibraryContent({
     }, 0);
     return () => clearTimeout(timer);
   }, [
-    areCollectionsSettled,
+    hasLoadedCollections,
     isRequestedCollectionKnown,
     onFiltersChange,
     onRequestedCollectionHandled,
@@ -296,7 +301,13 @@ function LibraryContent({
     );
   }
 
-  const isToolbarDisabled = !hasLoaded || hasFailed;
+  const retryAll = () => {
+    if (hasFailed) retry();
+    if (hasRequestFailed) retryCollections();
+  };
+
+  const isToolbarDisabled =
+    !hasLoaded || hasFailed || hasRequestFailed || isRetryingRequest;
   const activeFilters: {
     key: "show" | "store" | "completed";
     label: string;
@@ -362,12 +373,15 @@ function LibraryContent({
     ? collections
     : collections.filter((collection) => counts.collections.has(collection.id));
 
+  const isFailureLine = hasLoaded && !hasRequestFailed;
+
   const renderBody = () => {
-    if (shownGames.length > 0) {
+    if (hasRequestFailed) return null;
+    if (shownGames.length > 0 && !isRetryingRequest) {
       return <LibraryGrid games={shownGames} renderGame={renderGame} />;
     }
     if (hasFailed) return null;
-    if (!isComplete) {
+    if (!isComplete || isRetryingRequest) {
       return (
         <TabSkeleton
           count={SKELETON_CARDS}
@@ -433,12 +447,12 @@ function LibraryContent({
           onChange: (value) => onFiltersChange({ search: value }),
         }}
       >
-        {!hasFailed && (
+        {!hasFailed && !hasRequestFailed && (
           <CountLabel
             kind="games"
             shown={shownGames.length}
             total={total}
-            isLoading={!isComplete}
+            isLoading={!isComplete || isRetryingRequest}
           />
         )}
         <span
@@ -507,13 +521,13 @@ function LibraryContent({
 
       {renderBody()}
 
-      {hasFailed && (
+      {(hasFailed || hasRequestFailed) && (
         <TabFailure
           title={t(
-            hasLoaded ? "library_load_more_failed" : "library_load_failed"
+            isFailureLine ? "library_load_more_failed" : "library_load_failed"
           )}
-          isLine={hasLoaded}
-          onRetry={retry}
+          isLine={isFailureLine}
+          onRetry={retryAll}
         />
       )}
 
