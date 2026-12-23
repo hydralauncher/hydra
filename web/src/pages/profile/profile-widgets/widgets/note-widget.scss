@@ -163,6 +163,6 @@
   }
 
   &--center &__text {
-    align-content: center;
+    align-content: safe center;
   }
 }
