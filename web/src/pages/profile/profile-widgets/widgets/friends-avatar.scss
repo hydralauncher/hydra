@@ -8,6 +8,10 @@
   height: var(--friends-avatar, 32px);
   border-radius: 6px;
 
+  img {
+    background: #242427;
+  }
+
   img,
   &__initial {
     display: grid;

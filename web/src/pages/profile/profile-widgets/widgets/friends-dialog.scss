@@ -1,0 +1,172 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+@keyframes friends-dialog-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.modal.friends-dialog {
+  --friends-avatar: 36px;
+  --friends-surface: #{globals.$background-color};
+  width: min(520px, 100%);
+  min-width: 0;
+  max-width: none;
+  height: min(640px, 100%);
+
+  .modal__header {
+    padding: 16px 16px 12px 24px;
+    border-bottom: 0;
+    align-items: center;
+  }
+
+  .modal__header-title h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    font-size: 20px;
+    line-height: 28px;
+    color: globals.$muted-color;
+  }
+
+  .modal__close-button {
+    align-self: center;
+  }
+
+  .modal__content {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .friends-row {
+    height: 52px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 52px;
+  }
+}
+
+.friends-dialog {
+  &__count {
+    font-size: globals.$body-font-size;
+    font-style: normal;
+    font-weight: 400;
+    color: globals.$subtle-color;
+  }
+
+  &__body {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__search {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    margin: 0 24px 12px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    background: globals.$dark-background-color;
+    color: globals.$subtle-color;
+    transition: border-color 0.2s ease;
+
+    &:hover,
+    &:focus-within {
+      border-color: rgba(240, 241, 247, 0.5);
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: 0;
+      outline: 0;
+      background: none;
+      color: globals.$muted-color;
+      font-family: inherit;
+      font-size: globals.$body-font-size;
+
+      &::placeholder {
+        color: globals.$subtle-color;
+      }
+
+      &::-webkit-search-cancel-button {
+        appearance: none;
+      }
+    }
+  }
+
+  &__list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+
+  &__group {
+    margin: 0;
+    padding: 12px 8px 6px;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    font-weight: 600;
+    color: globals.$subtle-color;
+  }
+
+  &__more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 52px;
+    font-size: globals.$hint-font-size;
+    color: globals.$subtle-color;
+  }
+
+  &__spinner {
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-top-color: globals.$body-color;
+    border-radius: 50%;
+    animation: friends-dialog-spin 0.8s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  &__error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 8px;
+    text-align: center;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: globals.$body-color;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 48px 24px;
+    text-align: center;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: $soft-text;
+  }
+}

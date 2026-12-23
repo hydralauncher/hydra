@@ -4,10 +4,10 @@ import { Link } from "react-router";
 import { buildProfilePath } from "@shared";
 import { userProfileContext } from "@renderer/context";
 import { useFormat } from "@renderer/hooks";
-import { AllFriendsModal } from "../../profile-content/all-friends-modal";
 import { useTip } from "../tooltip/use-tip";
 import type { WidgetFriend } from "./friends-api";
 import { FriendAvatar } from "./friends-avatar";
+import { FriendsDialog } from "./friends-dialog";
 import { useElementSize } from "./use-element-size";
 import { useFriendText } from "./use-friend-text";
 import { useWidgetFriends } from "./use-widget-friends";
@@ -121,12 +121,13 @@ export function FriendsWidget({
           </span>
         )}
       </div>
-      {userProfile && (
-        <AllFriendsModal
-          visible={isListOpen}
-          onClose={() => setIsListOpen(false)}
+      {isListOpen && userProfile && (
+        <FriendsDialog
           userId={userProfile.id}
           isMe={isMe}
+          total={total}
+          online={online}
+          onClose={() => setIsListOpen(false)}
         />
       )}
     </>
