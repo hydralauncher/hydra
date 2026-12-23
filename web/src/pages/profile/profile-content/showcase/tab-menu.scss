@@ -23,8 +23,14 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   z-index: globals.$backdrop-z-index;
 
-  &__trigger[data-state="open"] {
+  &__trigger[data-track="library_filters"][data-state="open"] {
     border-color: #dadbe1;
+  }
+
+  &__trigger .octicon-chevron-down {
+    width: 12px;
+    height: 12px;
+    color: globals.$subtle-color;
   }
 
   &__heading {

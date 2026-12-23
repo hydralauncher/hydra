@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import {
@@ -22,6 +22,8 @@ const PASSIVE_RULE_KEYS: Partial<Record<PassiveType, string>> = {
   friend: "passive_friend_rule",
 };
 
+const OUTLINE_FLAME_MIN_DAYS = 30;
+
 const getDayBackground = (index: number) =>
   `linear-gradient(90deg, ${rampColor(index / STREAK_DAYS_SHOWN)}, ${rampColor((index + 1) / STREAK_DAYS_SHOWN)})`;
 
@@ -36,13 +38,16 @@ export const StreakCard = memo(function StreakCard({
     timeZone: "UTC",
   });
 
+  const stageIndex = getStreakStageIndex(streak.current);
+  const flameDays =
+    streak.current > 0 ? Math.max(streak.current, OUTLINE_FLAME_MIN_DAYS) : 0;
+
   const getStageLabel = () => {
-    const index = getStreakStageIndex(streak.current);
-    if (index === 0) {
+    if (stageIndex === 0) {
       return t("streak_stage_start", { stage: t("streak_stage_spark") });
     }
-    const stage = t(`streak_stage_${STREAK_STAGES[index].key}`);
-    const next = STREAK_STAGES[index + 1];
+    const stage = t(`streak_stage_${STREAK_STAGES[stageIndex].key}`);
+    const next = STREAK_STAGES[stageIndex + 1];
     if (!next) return t("streak_stage_top", { stage });
     return t("streak_stage_next", {
       stage,
@@ -55,7 +60,7 @@ export const StreakCard = memo(function StreakCard({
     <section className="missions-card">
       <h2>{t("streak_title")}</h2>
       <div className="missions-card__streak">
-        <FlameIcon size={48} days={streak.current} tint={accent ?? undefined} />
+        <FlameIcon size={48} days={flameDays} tint={accent ?? undefined} />
         <div>
           <strong>{t("streak_in_a_row", { count: streak.current })}</strong>
           <span>{getStageLabel()}</span>
@@ -85,9 +90,17 @@ export const StreakCard = memo(function StreakCard({
   );
 });
 
-export function CoinsCard({
+interface EarnCardProps {
+  passives: PassiveProgress[] | null;
+  cloudBoostPercent: number | null;
+  children?: ReactNode;
+}
+
+export const EarnCard = memo(function EarnCard({
+  passives,
   cloudBoostPercent,
-}: Readonly<{ cloudBoostPercent: number | null }>) {
+  children,
+}: Readonly<EarnCardProps>) {
   const { t } = useTranslation("user_profile");
 
   return (
@@ -97,44 +110,38 @@ export function CoinsCard({
       {cloudBoostPercent !== null && (
         <p>{t("cloud_boost_chip", { percent: cloudBoostPercent })}</p>
       )}
-    </section>
-  );
-}
+      {passives && (
+        <>
+          <h2>{t("how_to_earn_xp")}</h2>
+          <ul>
+            {passives.map((passive) => {
+              const ruleKey = PASSIVE_RULE_KEYS[passive.type];
+              const today = t("passive_today", {
+                today: passive.today,
+                limit: passive.dailyLimit,
+              });
 
-export const XpCard = memo(function XpCard({
-  passives,
-}: Readonly<{ passives: PassiveProgress[] }>) {
-  const { t } = useTranslation("user_profile");
-
-  return (
-    <section className="missions-card">
-      <h2>{t("how_to_earn_xp")}</h2>
-      <ul>
-        {passives.map((passive) => {
-          const ruleKey = PASSIVE_RULE_KEYS[passive.type];
-          const today = t("passive_today", {
-            today: passive.today,
-            limit: passive.dailyLimit,
-          });
-
-          return (
-            <li key={passive.type}>
-              <div>
-                <strong>{t(`passive_${passive.type}`)}</strong>
-                <span>
-                  {ruleKey ? `${t(ruleKey)} · ${today}` : today}
-                  <PendingModerationBadge
-                    count={passive.pending}
-                    tooltipId={PASSIVES_PENDING_TOOLTIP_ID}
-                  />
-                </span>
-              </div>
-              <span className="missions-card__xp">+{passive.xp} XP</span>
-            </li>
-          );
-        })}
-      </ul>
-      <p>{t("xp_only_level")}</p>
+              return (
+                <li key={passive.type}>
+                  <div>
+                    <strong>{t(`passive_${passive.type}`)}</strong>
+                    <span>
+                      {ruleKey ? `${t(ruleKey)} · ${today}` : today}
+                      <PendingModerationBadge
+                        count={passive.pending}
+                        tooltipId={PASSIVES_PENDING_TOOLTIP_ID}
+                      />
+                    </span>
+                  </div>
+                  <span className="missions-card__xp">+{passive.xp} XP</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p>{t("xp_only_level")}</p>
+        </>
+      )}
+      {children}
     </section>
   );
 });

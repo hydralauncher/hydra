@@ -16,6 +16,11 @@ const RING_COLOR = rampColor(0.5);
 const ICON_SIZE = 24;
 const SELECTED_ICON_COLORS = { "#": "#f0f1f7" };
 const ICON_COLORS = { "#": "#a6a8b2" };
+const SHORT_NAME_KEYS: Partial<Record<TrailKey, string>> = {
+  achievements: "widget_achievements_title",
+  reviews: "trail_short_reviews",
+  likesReceived: "trail_short_likesReceived",
+};
 
 function TrailRing({ fraction }: Readonly<{ fraction: number }>) {
   const center = RING_SIZE / 2;
@@ -139,7 +144,9 @@ export function TrailTabs({
                 size={ICON_SIZE}
               />
             </span>
-            <strong>{t(`trail_${trail.key}`)}</strong>
+            <strong>
+              {t(SHORT_NAME_KEYS[trail.key] ?? `trail_${trail.key}`)}
+            </strong>
             <small>
               {trail.isComplete
                 ? t("trail_complete")

@@ -14,10 +14,6 @@
     min-width: 0;
   }
 
-  &__chevron {
-    color: globals.$subtle-color;
-  }
-
   &__skeleton {
     display: grid;
     gap: calc(globals.$spacing-unit * 2);

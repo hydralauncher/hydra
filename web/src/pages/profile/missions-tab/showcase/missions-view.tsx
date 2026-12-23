@@ -11,7 +11,7 @@ import {
   PASSIVES_PENDING_TOOLTIP_ID,
 } from "../pending-moderation-badge";
 import { useMissionsRefresh } from "../use-missions-refresh";
-import { CoinsCard, StreakCard, XpCard } from "./aside-cards";
+import { EarnCard, StreakCard } from "./aside-cards";
 import { DailyCard } from "./daily-card";
 import { MissionsSection } from "./missions-section";
 import { TrailsSection } from "./trails-section";
@@ -162,16 +162,14 @@ export function MissionsView() {
         ) : (
           renderProgressShape("missions-view__streak-shape")
         )}
-        <CoinsCard
+        <EarnCard
+          passives={progress?.passives ?? null}
           cloudBoostPercent={
             progress?.cloudBoostPercent ?? missions?.cloudBoostPercent ?? null
           }
-        />
-        {progress ? (
-          <XpCard passives={progress.passives} />
-        ) : (
-          renderProgressShape("missions-view__xp-shape")
-        )}
+        >
+          {!progress && renderProgressShape("missions-view__xp-shape")}
+        </EarnCard>
       </aside>
       {createPortal(
         <>

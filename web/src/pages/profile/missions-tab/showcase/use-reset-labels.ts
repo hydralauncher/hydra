@@ -28,8 +28,7 @@ export function useResetLabels() {
         reset
       ),
       time: new Intl.DateTimeFormat(i18n.language, {
-        hour: "2-digit",
-        minute: "2-digit",
+        timeStyle: "short",
       }).format(reset),
     });
   };

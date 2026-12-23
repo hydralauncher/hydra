@@ -2,7 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ChevronDownIcon,
-  CommentDiscussionIcon,
+  CommentIcon,
   FilterIcon,
   SortDescIcon,
 } from "@primer/octicons-react";
@@ -171,7 +171,7 @@ export function ReviewsView({
   if (!hasReviews && !isFirstLoad) {
     return (
       <TabEmpty
-        icon={CommentDiscussionIcon}
+        icon={CommentIcon}
         title={t("no_reviews")}
         text={
           isMe
@@ -235,7 +235,7 @@ export function ReviewsView({
             <>
               <SortDescIcon size={16} />
               <span>{sorts.find(({ value }) => value === sort)?.label}</span>
-              <ChevronDownIcon size={12} className="reviews-view__chevron" />
+              <ChevronDownIcon size={12} />
             </>
           }
         >
