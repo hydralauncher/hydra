@@ -12,7 +12,9 @@ import { sizeLabel, type GridRect } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import { usePreviewedWidget } from "../widgets/use-previewed-widget";
+import { hoverKind } from "./widget-hover";
 import "./widget-frame.scss";
+import "./widget-hover.scss";
 
 interface WidgetFrameProps {
   widget: LayoutWidget;
@@ -104,6 +106,7 @@ export const WidgetFrame = memo(function WidgetFrame({
       })}
       style={style}
       data-wid={widget.id}
+      data-hover={isEditing ? undefined : (hoverKind(widget) ?? undefined)}
       onPointerDown={isEditing ? (e) => onPointerDown(e, widget) : undefined}
       onClick={isEditing ? (e) => onSelect(widget, e.shiftKey) : undefined}
       onKeyDown={isEditing ? handleKeyDown : undefined}

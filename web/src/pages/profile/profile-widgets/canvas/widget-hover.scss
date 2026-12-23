@@ -1,0 +1,75 @@
+@use "../edit/edit-tokens" as *;
+
+$pictures: ":is(.now__bg, .fav__bg, .rev__bg, .shots__tile img, .fav__art > :is(img, video):not(.fav__logo))";
+$picture-scale: 1.035;
+
+.widget-frame[data-hover="picture"] :is(#{$pictures}, .ach-shots__bg) {
+  transition: scale 0.7s $slab-ease;
+}
+
+.widget-frame[data-hover="light"] {
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    width: 200%;
+    pointer-events: none;
+    background: radial-gradient(
+      90% 120% at 0% 100%,
+      color-mix(in srgb, var(--pw-highlight) 20%, transparent) 0%,
+      transparent 70%
+    );
+    opacity: 0;
+    transform: translateX(-50%);
+    transition:
+      opacity 0.5s ease,
+      transform 0.9s $slab-ease;
+  }
+
+  &:has(.rev--empty)::before {
+    display: none;
+  }
+}
+
+.widget-frame[data-hover="band"]:has(.level__fill)::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 260%;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.2) 50%,
+    transparent 62%
+  );
+  transform: translateX(-98.5%);
+}
+
+@media (hover: hover) {
+  .widget-frame[data-hover="picture"]:hover #{$pictures},
+  .widget-frame[data-hover="picture"] .ach-shots__item:hover .ach-shots__bg {
+    scale: $picture-scale;
+  }
+
+  .widget-frame[data-hover="light"]:hover::before {
+    opacity: 1;
+    transform: none;
+  }
+
+  .widget-frame[data-hover="band"]:hover::after {
+    transform: translateX(37%);
+    transition: transform 1.1s $slab-ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-frame[data-hover] :is(#{$pictures}, .ach-shots__bg),
+  .widget-frame[data-hover]::before,
+  .widget-frame[data-hover]::after {
+    transition: none !important;
+  }
+}
