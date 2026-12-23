@@ -2,7 +2,12 @@ import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import { LinkIcon, PencilIcon, TrashIcon } from "@primer/octicons-react";
+import {
+  LinkIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@primer/octicons-react";
 import type { GameCollection } from "@types";
 import {
   MENU_COLLISION_PADDING,
@@ -15,7 +20,8 @@ import "./library-collections.scss";
 const MENU_WIDTH = 220;
 const MENU_SIDE_OFFSET = 4;
 
-export type LibraryCollectionAction = "rename" | "copy" | "delete";
+export type LibraryCollectionAction =
+  "rename" | "show-on-overview" | "copy" | "delete";
 
 export interface OpenCollectionMenu {
   collection: GameCollection;
@@ -79,6 +85,12 @@ export function LibraryCollectionMenu({
             label={t("rename_collection", { ns: "library" })}
             track="collection_edit"
             onSelect={choose("rename")}
+          />
+          <TabMenuItem
+            icon={<PlusIcon size={16} />}
+            label={t("collection_show_on_overview")}
+            track="profile_collection_show_on_overview"
+            onSelect={choose("show-on-overview")}
           />
           <TabMenuItem
             icon={<LinkIcon size={16} />}

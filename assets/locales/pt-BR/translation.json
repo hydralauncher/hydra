@@ -2380,6 +2380,7 @@
     "filter_try_another": "Tente outro filtro.",
     "new_collection": "Nova coleção",
     "collection_copy_link": "Copiar link",
+    "collection_show_on_overview": "Mostrar na Visão geral",
     "collection_link_copied": "Link de {{name}} copiado",
     "item_options": "Opções de {{name}}",
     "game_hours": "{{amount}} h",

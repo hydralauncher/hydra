@@ -2423,6 +2423,7 @@
     "filter_try_another": "Try another filter.",
     "new_collection": "New collection",
     "collection_copy_link": "Copy link",
+    "collection_show_on_overview": "Show on Overview",
     "collection_link_copied": "Link to {{name}} copied",
     "item_options": "Options for {{name}}",
     "game_hours": "{{amount}} h",

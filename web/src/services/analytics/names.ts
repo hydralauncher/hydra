@@ -114,6 +114,7 @@ export const BUTTON_NAMES = [
   "profile_library_discover",
   "profile_collection_menu",
   "profile_collection_copy_link",
+  "profile_collection_show_on_overview",
   "profile_reviews_stars",
   "profile_sort",
   "review_expand",

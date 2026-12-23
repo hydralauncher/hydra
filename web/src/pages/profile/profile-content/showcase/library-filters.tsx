@@ -45,6 +45,7 @@ import {
 } from "./tab-menu";
 import type { LibraryFilters, LibraryShow, LibraryStore } from "./tab-state";
 import { useLibraryCollectionActions } from "./use-library-collection-actions";
+import { addWidget } from "../../profile-widgets/add/add-widget";
 import "./library-filters.scss";
 
 const MENU_WIDTH = 300;
@@ -232,7 +233,11 @@ export function LibraryFiltersMenu({
       closeMenu();
       setDeleting(collection);
     } else {
-      if (action === "copy") void copyLink(collection);
+      if (action === "copy") {
+        void copyLink(collection);
+      } else if (action === "show-on-overview") {
+        void addWidget("coll", { collectionId: collection.id });
+      }
       focusRow(collection.id);
     }
   };
