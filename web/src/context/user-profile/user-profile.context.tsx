@@ -29,7 +29,14 @@ import {
 } from "@shared";
 import { average } from "color.js";
 
-import { createContext, useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
@@ -55,6 +62,7 @@ export interface UserProfileContext {
   isMe: boolean;
   userStats: UserStats | null;
   getUserProfile: () => Promise<void>;
+  isProfileOpen: () => boolean;
   getUserStats: (
     filter?: ProfileLibraryFilter,
     onlyIfStale?: boolean
@@ -123,6 +131,7 @@ export const userProfileContext = createContext<UserProfileContext>({
   isMe: false,
   userStats: null,
   getUserProfile: async () => {},
+  isProfileOpen: () => false,
   getUserStats: async (
     _filter?: ProfileLibraryFilter,
     _onlyIfStale?: boolean
@@ -222,6 +231,7 @@ export function UserProfileContextProvider({
     null
   );
   const previousUserIdRef = useRef(userId);
+  const openUserIdRef = useRef<string | null>(null);
   const userStatsRequestIdRef = useRef(0);
   const libraryRequestIdRef = useRef(0);
   const requestedStatsUrlRef = useRef<string | null>(null);
@@ -611,7 +621,21 @@ export function UserProfileContextProvider({
     [fetchSouvenirsPage]
   );
 
+  useLayoutEffect(() => {
+    openUserIdRef.current = userId;
+    return () => {
+      openUserIdRef.current = null;
+    };
+  }, [userId]);
+
+  const isProfileOpen = useCallback(
+    () => openUserIdRef.current === userId,
+    [userId]
+  );
+
   const getUserProfile = useCallback(async () => {
+    if (!isProfileOpen()) return;
+
     const storedFilter = getProfileLibraryFilter(readStoredProfilePlatform());
 
     getUserStats(
@@ -640,7 +664,7 @@ export function UserProfileContextProvider({
       () => takePrefetchedUserProfile(userId) ?? requestUserProfile(userId)
     )
       .then(async (userProfile) => {
-        if (previousUserIdRef.current !== userId) return;
+        if (!isProfileOpen()) return;
         setUserProfile(userProfile);
 
         if (userProfile.profileImageUrl) {
@@ -650,7 +674,7 @@ export function UserProfileContextProvider({
         }
       })
       .catch((error) => {
-        if (previousUserIdRef.current !== userId) return;
+        if (!isProfileOpen()) return;
         // A 404 is a profile that doesn't exist, not a failure.
         if (error?.status !== 404) {
           logger.error("Failed to load user profile", error);
@@ -663,6 +687,7 @@ export function UserProfileContextProvider({
     getUserStats,
     getUserLibraryGames,
     getUserSouvenirs,
+    isProfileOpen,
     showErrorToast,
     userId,
     t,
@@ -716,6 +741,7 @@ export function UserProfileContextProvider({
         heroBackground,
         isMe,
         getUserProfile,
+        isProfileOpen,
         getUserStats,
         getUserLibraryGames,
         loadMoreLibraryGames,
