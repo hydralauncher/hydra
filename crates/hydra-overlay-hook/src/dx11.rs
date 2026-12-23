@@ -88,7 +88,12 @@ struct SavedState {
     sample_mask: u32,
     depth: Option<ID3D11DepthStencilState>,
     stencil_ref: u32,
-    shader_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
+    vertex_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
+    hull_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
+    domain_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
+    geometry_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
+    pixel_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
+    compute_resources: [Option<ID3D11ShaderResourceView>; RESOURCE_LIMIT],
     sampler: [Option<ID3D11SamplerState>; 1],
     constants: [Option<ID3D11Buffer>; 1],
     pixel_shader: Shader<ID3D11PixelShader>,
@@ -115,7 +120,12 @@ impl SavedState {
             sample_mask: 0,
             depth: None,
             stencil_ref: 0,
-            shader_resources: [const { None }; RESOURCE_LIMIT],
+            vertex_resources: [const { None }; RESOURCE_LIMIT],
+            hull_resources: [const { None }; RESOURCE_LIMIT],
+            domain_resources: [const { None }; RESOURCE_LIMIT],
+            geometry_resources: [const { None }; RESOURCE_LIMIT],
+            pixel_resources: [const { None }; RESOURCE_LIMIT],
+            compute_resources: [const { None }; RESOURCE_LIMIT],
             sampler: [None],
             constants: [None],
             pixel_shader: Shader::default(),
@@ -141,7 +151,12 @@ impl SavedState {
                 Some(&mut saved.sample_mask),
             );
             context.OMGetDepthStencilState(Some(&mut saved.depth), Some(&mut saved.stencil_ref));
-            context.PSGetShaderResources(0, Some(&mut saved.shader_resources));
+            context.VSGetShaderResources(0, Some(&mut saved.vertex_resources));
+            context.HSGetShaderResources(0, Some(&mut saved.hull_resources));
+            context.DSGetShaderResources(0, Some(&mut saved.domain_resources));
+            context.GSGetShaderResources(0, Some(&mut saved.geometry_resources));
+            context.PSGetShaderResources(0, Some(&mut saved.pixel_resources));
+            context.CSGetShaderResources(0, Some(&mut saved.compute_resources));
             context.PSGetSamplers(0, Some(&mut saved.sampler));
             context.PSGetConstantBuffers(0, Some(&mut saved.constants));
             let binding = &mut saved.pixel_shader;
@@ -193,7 +208,12 @@ impl SavedState {
             );
             context.OMSetDepthStencilState(self.depth.as_ref(), self.stencil_ref);
             context.OMSetRenderTargets(Some(&self.targets), self.depth_view.as_ref());
-            context.PSSetShaderResources(0, Some(&self.shader_resources));
+            context.VSSetShaderResources(0, Some(&self.vertex_resources));
+            context.HSSetShaderResources(0, Some(&self.hull_resources));
+            context.DSSetShaderResources(0, Some(&self.domain_resources));
+            context.GSSetShaderResources(0, Some(&self.geometry_resources));
+            context.PSSetShaderResources(0, Some(&self.pixel_resources));
+            context.CSSetShaderResources(0, Some(&self.compute_resources));
             context.PSSetSamplers(0, Some(&self.sampler));
             context.PSSetConstantBuffers(0, Some(&self.constants));
             context.PSSetShader(
