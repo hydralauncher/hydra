@@ -9,6 +9,7 @@ import {
   type ProfileLibraryFilter,
 } from "@renderer/helpers";
 import { useAppSelector, useToast } from "@renderer/hooks";
+import { Feature, isFeatureCached } from "@renderer/hooks/use-feature";
 import { logger } from "@renderer/logger";
 import type {
   Badge,
@@ -564,7 +565,9 @@ export function UserProfileContextProvider({
   const getUserProfile = useCallback(async () => {
     const storedFilter = getProfileLibraryFilter(readStoredProfilePlatform());
 
-    getUserStats(storedFilter);
+    getUserStats(
+      isFeatureCached(Feature.ProfileLayout) ? undefined : storedFilter
+    );
 
     getUserLibraryGames(readStoredProfileSort(), true, storedFilter);
     const lastSouvenirs = lastSouvenirsRequestRef.current;
