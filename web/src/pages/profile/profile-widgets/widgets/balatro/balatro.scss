@@ -602,6 +602,10 @@
     filter: none;
   }
 
+  &--big {
+    @include hover-hold(-12px);
+  }
+
   &--big .bal-card,
   &--big .bal-stk {
     width: 96px;
