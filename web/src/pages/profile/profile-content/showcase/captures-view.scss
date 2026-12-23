@@ -1,0 +1,127 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.captures {
+  display: contents;
+
+  &__top {
+    height: 0;
+    margin-bottom: calc(globals.$spacing-unit * -2);
+    scroll-margin-top: calc(var(--app-header-height) + globals.$page-gutter);
+
+    @include globals.phone {
+      margin-bottom: -12px;
+    }
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: calc(globals.$spacing-unit * 2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @include globals.phone {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+  }
+
+  &__shape {
+    aspect-ratio: 16 / 9;
+    border-radius: 8px;
+  }
+
+  &__groups {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$page-gutter;
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__group-toggle {
+    display: flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: globals.$spacing-unit;
+    max-width: 100%;
+    min-height: 32px;
+    color: globals.$muted-color;
+    font-size: globals.$body-font-size;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+
+    > svg {
+      flex: none;
+      color: globals.$subtle-color;
+      transition: transform ease 0.2s;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    &[aria-expanded="false"] > svg {
+      transform: rotate(-90deg);
+    }
+  }
+
+  &__group-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__group-count {
+    @include theme.count-badge;
+  }
+
+  &__trigger {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__all-games {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  &__tip {
+    max-width: 420px;
+    margin: 0;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+    line-height: 20px;
+
+    kbd {
+      padding: 2px 6px;
+      border: 1px solid globals.$border-color;
+      border-radius: 4px;
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+      font-family: inherit;
+      font-size: globals.$small-font-size;
+    }
+  }
+
+  &__cloud-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
