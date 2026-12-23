@@ -291,33 +291,39 @@ function LibraryContent({
 
   const isToolbarDisabled = !hasLoaded || hasFailed;
   const activeFilters: {
+    key: "show" | "store" | "completed";
     label: string;
     cleared: Partial<LibraryFilters>;
   }[] = [];
   if (filters.show === "favorites") {
     activeFilters.push({
+      key: "show",
       label: t("favorites", { ns: "library" }),
       cleared: { show: "all" },
     });
   } else if (filters.show === "hidden") {
     activeFilters.push({
+      key: "show",
       label: t("filter_hidden_games"),
       cleared: { show: "all" },
     });
   } else if (shownCollection) {
     activeFilters.push({
+      key: "show",
       label: shownCollection.name,
       cleared: { show: "all" },
     });
   }
   if (filters.store) {
     activeFilters.push({
+      key: "store",
       label: getStoreLabel(filters.store),
       cleared: { store: null },
     });
   }
   if (filters.onlyCompleted) {
     activeFilters.push({
+      key: "completed",
       label: t("filter_only_completed"),
       cleared: { onlyCompleted: false },
     });
@@ -437,9 +443,9 @@ function LibraryContent({
               onFocusTrigger={focusFilters}
             />
           </span>
-          {activeFilters.map(({ label, cleared }) => (
+          {activeFilters.map(({ key, label, cleared }) => (
             <TabToolbarFilter
-              key={label}
+              key={key}
               label={label}
               onRemove={() => {
                 onFiltersChange(cleared);
