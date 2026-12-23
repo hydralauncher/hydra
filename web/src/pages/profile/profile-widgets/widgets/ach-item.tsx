@@ -50,7 +50,9 @@ export function AchItem({ item }: Readonly<AchItemProps>) {
       </span>
       <div className="ach__text">
         <div className="ach__name">
-          <b {...tip(whenClamped(item.displayName))}>{item.displayName}</b>
+          <b data-under-bar {...tip(whenClamped(item.displayName))}>
+            {item.displayName}
+          </b>
           <i
             className={`ach__tier ach__tier--${tier}`}
             data-tip={percent ?? undefined}

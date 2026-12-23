@@ -47,7 +47,11 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
     >
       {note.style === "paper" && <i className="note__tape" aria-hidden />}
       {title && <span className="note__title">{title}</span>}
-      <p className="note__text" {...tip(body ? whenClamped(body) : null)}>
+      <p
+        className="note__text"
+        data-under-bar="lines"
+        {...tip(body ? whenClamped(body) : null)}
+      >
         {body || (isMe ? t("widget_note_empty") : "")}
       </p>
     </div>

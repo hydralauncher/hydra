@@ -64,7 +64,7 @@ export function NowWidget({
         })}
       >
         {art && <img className="now__bg" src={art} alt="" draggable={false} />}
-        <span className="now__pill">
+        <span className="now__pill" data-under-bar>
           {isLive && <i />}
           {isLive ? t("widget_now_playing") : t("widget_now_last_played")}
         </span>

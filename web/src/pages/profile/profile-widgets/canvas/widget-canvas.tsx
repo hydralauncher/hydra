@@ -69,6 +69,7 @@ import {
 } from "./use-open-settings";
 import { trayContent, useSelection, type TrayContent } from "./use-selection";
 import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
+import { useTitleOffset } from "./use-title-offset";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { takeThumb } from "./widget-flight";
 import { WidgetFrame } from "./widget-frame";
@@ -316,6 +317,14 @@ export function WidgetCanvas({
     openSettings.expect(id);
     arrivals.expect(id, thumb);
   };
+
+  useTitleOffset({
+    gridRef,
+    enabled: canEdit,
+    narrow,
+    widgets,
+    highlightColor,
+  });
 
   const pendingResize = useRef<PendingFlip | null>(null);
   const { resizeTo } = actions;
