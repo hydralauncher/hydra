@@ -168,7 +168,7 @@ export function ProfileShowcaseActions({
       {isStoreButtonVisible && (
         <RouterLink
           to="/shop"
-          data-track="profile_store"
+          data-track="shop_open"
           data-gamification-coins=""
           className="button button--outline profile-showcase-actions__button profile-showcase-actions__store"
           title={step >= 3 ? storeLabel : undefined}
@@ -197,7 +197,7 @@ export function ProfileShowcaseActions({
             label: storeLabel,
             icon: <ShoppingCart size={16} />,
             show: isShopEnabled && isPhone,
-            track: "profile_store",
+            track: "shop_open",
             onClick: () => navigate("/shop"),
           },
         ]}

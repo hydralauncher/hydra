@@ -17,7 +17,7 @@ export function TabFailure({
 }: Readonly<TabFailureProps>) {
   const { t } = useTranslation("user_profile");
   const retry = (
-    <Button theme="outline" onClick={onRetry}>
+    <Button data-track="profile_tab_retry" theme="outline" onClick={onRetry}>
       {t("profile_layout_retry")}
     </Button>
   );

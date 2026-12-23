@@ -139,6 +139,7 @@ export function TrailOrbits({
 
           return (
             <button
+              data-track="mission_trail"
               key={`${trailKey}-${level}`}
               type="button"
               tabIndex={-1}

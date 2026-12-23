@@ -82,6 +82,7 @@ export function TrailList({
 
           return (
             <button
+              data-track="mission_trail"
               key={level.level}
               type="button"
               role="option"
