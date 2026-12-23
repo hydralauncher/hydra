@@ -1,0 +1,424 @@
+@use "../../../../scss/globals.scss";
+
+@keyframes music-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// On the highlight color, so the text never drops below a 4.5:1 contrast.
+$music-soft-text: rgba(240, 241, 247, 0.85);
+
+.music {
+  // Capped lightness: text must stay readable on a pale highlight too.
+  --music-tone: oklch(from var(--pw-highlight) min(l, 0.45) c h);
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  background: linear-gradient(
+    to bottom right,
+    color-mix(in srgb, var(--music-tone) 38%, #141414),
+    color-mix(in srgb, var(--music-tone) 8%, #141414) 80%
+  );
+
+  &__body {
+    --music-sleeve: 134px;
+    height: 100%;
+    display: grid;
+    grid-template:
+      "deck text text" auto
+      "deck play player" auto
+      "deck store store" 1fr / auto 32px minmax(0, 1fr);
+    column-gap: 10px;
+    padding: 16px;
+  }
+
+  &__deck {
+    grid-area: deck;
+    position: relative;
+    width: calc(var(--music-sleeve) * 1.36);
+    height: var(--music-sleeve);
+    margin-right: 10px;
+  }
+
+  // Apple's cover stays whole: no crop, tint or control on top of it.
+  &__sleeve {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--music-sleeve);
+    height: var(--music-sleeve);
+    object-fit: contain;
+    background-size: cover;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.1),
+      6px 0 14px rgba(0, 0, 0, 0.5);
+  }
+
+  &__record {
+    position: absolute;
+    top: 2%;
+    left: 0;
+    width: calc(var(--music-sleeve) * 0.96);
+    height: calc(var(--music-sleeve) * 0.96);
+    translate: 12% 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(
+        circle,
+        #0b0b0c 0 4%,
+        #3a3b40 4.5% 24%,
+        transparent 24.5%
+      ),
+      conic-gradient(
+        from 20deg,
+        transparent 0deg,
+        rgba(255, 255, 255, 0.16) 28deg,
+        transparent 60deg,
+        transparent 180deg,
+        rgba(255, 255, 255, 0.16) 208deg,
+        transparent 240deg
+      ),
+      repeating-radial-gradient(circle, #0b0b0c 0 2px, #1d1d20 2px 3px);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+    animation: music-spin 1.8s linear infinite paused;
+    transition: translate 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  &--playing &__record {
+    translate: 36% 0;
+    animation-play-state: running;
+  }
+
+  &--loading &__deck {
+    opacity: 0.5;
+  }
+
+  &__text {
+    grid-area: text;
+    min-width: 0;
+  }
+
+  &__title,
+  &__byline {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__title {
+    font-size: 17px;
+    line-height: 24px;
+    font-weight: 700;
+    color: globals.$muted-color;
+    text-decoration: none;
+  }
+
+  a.music__title:hover {
+    text-decoration: underline;
+  }
+
+  &__byline {
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: globals.$body-color;
+  }
+
+  &__play {
+    grid-area: play;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: globals.$muted-color;
+    color: globals.$dark-background-color;
+    cursor: pointer;
+
+    &:hover {
+      background: #fff;
+    }
+  }
+
+  &__player {
+    grid-area: player;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__play,
+  &__player {
+    margin-top: 8px;
+  }
+
+  &__store {
+    grid-area: store;
+    align-self: end;
+    min-width: 0;
+
+    .itunes-badge__credit {
+      color: $music-soft-text;
+    }
+  }
+
+  &__icon {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: rgba(240, 241, 247, 0.85);
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+  }
+
+  &__volume {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+
+    input {
+      width: 64px;
+      height: 28px;
+      margin: 0;
+      padding: 0;
+      appearance: none;
+      background: none;
+      cursor: pointer;
+
+      &::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(
+          to right,
+          globals.$muted-color var(--music-level),
+          rgba(255, 255, 255, 0.22) var(--music-level)
+        );
+      }
+
+      &::-moz-range-track {
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.22);
+      }
+
+      &::-moz-range-progress {
+        height: 4px;
+        border-radius: 2px;
+        background: globals.$muted-color;
+      }
+
+      &::-webkit-slider-thumb {
+        width: 12px;
+        height: 12px;
+        margin-top: -4px;
+        appearance: none;
+        border-radius: 50%;
+        background: globals.$muted-color;
+      }
+
+      &::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        border: 0;
+        border-radius: 50%;
+        background: globals.$muted-color;
+      }
+
+      &:focus-visible {
+        outline: 2px solid globals.$focus-color;
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  &__title:focus-visible,
+  &__icon:focus-visible,
+  &__play:focus-visible {
+    outline: 2px solid globals.$focus-color;
+    outline-offset: 2px;
+  }
+
+  &__title:focus-visible {
+    outline-offset: -2px;
+  }
+
+  &__bar {
+    flex: 1;
+    min-width: 0;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+
+    &::before {
+      content: "";
+      display: block;
+      height: 100%;
+      background: globals.$muted-color;
+      transform: scaleX(var(--music-progress));
+      transform-origin: left;
+    }
+  }
+
+  &--playing &__bar::before {
+    transition: transform 0.25s linear;
+  }
+
+  &__time,
+  &__failed {
+    font-size: 12px;
+    line-height: 16px;
+    color: $music-soft-text;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__failed {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &--tall &__body {
+    --music-sleeve: 144px;
+    grid-template:
+      "deck deck" 1fr
+      "text text" auto
+      "play player" auto
+      "store store" auto / 32px minmax(0, 1fr);
+  }
+
+  &--tall &__deck {
+    place-self: center;
+    margin: 0;
+  }
+
+  &--tall &__store {
+    margin-top: 8px;
+  }
+
+  // The slider needs the room of a wide widget. Mute stays.
+  @container (max-width: 479px) {
+    &__volume input {
+      display: none;
+    }
+  }
+
+  // Phone rows are shorter.
+  @container (max-height: 330px) {
+    &--tall &__body {
+      --music-sleeve: 116px;
+    }
+  }
+
+  @container (max-width: 479px) {
+    &:not(.music--tall) &__body {
+      --music-sleeve: 56px;
+      grid-template:
+        "deck text play" auto
+        "player player player" 1fr
+        "store store store" auto / 56px minmax(0, 1fr) 32px;
+      column-gap: 12px;
+      padding: 10px 16px 8px;
+    }
+
+    &:not(.music--tall) &__deck {
+      width: 56px;
+      margin: 0;
+    }
+
+    &:not(.music--tall) &__record {
+      display: none;
+    }
+
+    &:not(.music--tall) &__text,
+    &:not(.music--tall) &__play {
+      align-self: center;
+      margin: 0;
+    }
+
+    &:not(.music--tall) &__player {
+      margin: 0;
+    }
+
+    &:not(.music--tall) &__title {
+      font-size: 15px;
+      line-height: 20px;
+    }
+
+    &:not(.music--tall) &__byline {
+      font-size: globals.$hint-font-size;
+      line-height: 18px;
+    }
+
+    .itunes-badge__credit {
+      font-size: globals.$tiny-font-size;
+      line-height: 14px;
+    }
+  }
+
+  // One column on a tablet: the credit goes under the badge.
+  @container (max-width: 239px) {
+    .itunes-badge {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+    }
+
+    .itunes-badge__credit {
+      font-size: 10px;
+      line-height: 12px;
+    }
+
+    &--tall &__body {
+      --music-sleeve: 90px;
+    }
+
+    &:not(.music--tall) &__body {
+      --music-sleeve: 40px;
+      grid-template:
+        "deck text text" auto
+        "play player player" 1fr
+        "store store store" auto / 40px 0 minmax(0, 1fr);
+      column-gap: 4px;
+      padding: 8px 12px;
+    }
+
+    &:not(.music--tall) &__deck {
+      width: 40px;
+    }
+
+    &:not(.music--tall) &__play {
+      width: 28px;
+      height: 28px;
+    }
+
+    &__time {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__record {
+      animation: none;
+      transition: none;
+    }
+
+    &__bar::before {
+      transition: none !important;
+    }
+  }
+}

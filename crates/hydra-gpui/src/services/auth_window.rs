@@ -52,6 +52,20 @@ impl Page {
 #[cfg(not(target_os = "linux"))]
 const REVEAL_TIMEOUT: Duration = Duration::from_secs(3);
 
+#[cfg(windows)]
+const HIDE_NATIVE_PASSWORD_REVEAL: &str = "(() => {
+  const add = () => {
+    const style = document.createElement('style');
+    style.textContent = 'input::-ms-reveal { display: none; }';
+    (document.head || document.documentElement).appendChild(style);
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', add);
+  } else {
+    add();
+  }
+})();";
+
 struct Open {
     window: AnyWindowHandle,
     #[cfg(not(target_os = "linux"))]
@@ -235,10 +249,13 @@ fn open_window(url: String, cx: &mut App) {
         let parent = Parent(raw);
         let mut context =
             wry::WebContext::new(hydra_db::paths::native_user_data().map(|d| d.join("WebView2")));
-        let built = wry::WebViewBuilder::new_with_web_context(&mut context)
+        let builder = wry::WebViewBuilder::new_with_web_context(&mut context)
             .with_url(url.as_str())
             .with_background_color((0x1c, 0x1c, 0x1c, 0xff))
-            .with_general_autofill_enabled(false)
+            .with_general_autofill_enabled(false);
+        #[cfg(windows)]
+        let builder = builder.with_initialization_script(HIDE_NATIVE_PASSWORD_REVEAL);
+        let built = builder
             .with_bounds(wry::Rect {
                 position: wry::dpi::LogicalPosition::new(0.0, 0.0).into(),
                 size: wry::dpi::LogicalSize::new(600.0, 640.0).into(),
@@ -552,8 +569,9 @@ pub fn handle_external_auth(uri: &str, cx: &mut App) {
         }
         let _ = core.db.put(keys::AUTH, &stored);
     }
-    // the library sync (the games upload, the sources)
+    // the library sync (the games upload)
     crate::services::library_sync::on_signed_in();
+    crate::services::download_sources::on_signed_in();
     // The Steam startup sync runs from library_sync::on_signed_in and the
     // Epic one from app::reload_user (epic::on_auth_maybe_changed).
     hydra_core::souvenir_worker::trigger();

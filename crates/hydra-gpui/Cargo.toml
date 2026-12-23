@@ -43,7 +43,8 @@ tl = "0.7"
 hydra-launch = { path = "../hydra-launch" }
 hydra-emulators = { path = "../hydra-emulators" }
 hydra-cloud-save = { path = "../hydra-cloud-save" }
-hydra-save-stats = { path = "../hydra-save-stats" }
+# the save stats parsers, a library loaded at run time
+libloading = "0.8"
 hydra-downloads = { path = "../hydra-downloads" }
 # torrent downloads and seeding: the libtorrent bridge
 hydra-torrent = { path = "../hydra-torrent" }
@@ -103,13 +104,14 @@ notify-rust = "4"
 
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui_ce_windows", version = "0.3.0" }
-windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+webview2-com = "0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_Globalization", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi_Common", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 # OS notifications: Windows toasts
 tauri-winrt-notification = "0.8"
 winreg.workspace = true
 # the system tray (Linux uses a StatusNotifierItem instead)
 tray-icon = "0.26"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Power", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_NetworkManagement_IpHelper", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Power", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_NetworkManagement_IpHelper", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 serde.workspace = true
@@ -124,6 +126,7 @@ inotify = { version = "0.11", default-features = false }
 # The auth window on Linux: WebKitGTK in its own GTK window (the gtk wry uses)
 wry = "0.57"
 gtk = "0.18"
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 # the Hydra Cloud page as a child of the main X window (an Xlib handle for wry)
 raw-window-handle = "0.6"
 # analytics' screen size on X11: the monitor under the window (gpui's display

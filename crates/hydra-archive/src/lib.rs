@@ -14,9 +14,6 @@ use std::path::Path;
 
 pub use in_place_extraction::{InPlaceExtractionOptions, InPlaceExtractionResult};
 
-/// Passwords tried, in order, on a protected archive.
-pub const ARCHIVE_PASSWORDS: [&str; 0] = [];
-
 /// The archive types Hydra extracts.
 pub const FILE_EXTENSIONS_TO_EXTRACT: [&str; 3] = [".rar", ".zip", ".7z"];
 
@@ -46,12 +43,8 @@ pub fn extract_archive(
     forget_start: &dyn Fn(),
     on_progress: &dyn Fn(f64),
 ) -> Result<bool, String> {
-    let passwords: Vec<String> = ARCHIVE_PASSWORDS.iter().map(|p| p.to_string()).collect();
-    let seven_zip = || {
-        seven_zip::extract(request.file, request.output, &passwords, &|p| {
-            on_progress(p / 100.0)
-        })
-    };
+    let seven_zip =
+        || seven_zip::extract(request.file, request.output, &|p| on_progress(p / 100.0));
     let allow_fresh = request.in_place && !request.resume && request.in_place_enabled;
     if !request.resume && !allow_fresh {
         return seven_zip();
@@ -72,7 +65,6 @@ pub fn extract_archive(
     let options = InPlaceExtractionOptions {
         archive_path: request.file.to_string_lossy().into_owned(),
         output_path: request.output.to_string_lossy().into_owned(),
-        passwords: passwords.clone(),
         allow_fresh,
         resume: request.resume,
     };

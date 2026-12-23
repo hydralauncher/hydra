@@ -47,8 +47,8 @@ pub fn button(id: &str) -> Found {
 }
 
 /// Counted where they act (`services::analytics::pressed`), because they act
-/// on the press or on keys of their own; and areas whose click only keeps it
-/// from what is under them.
+/// on the press or on keys of their own; areas whose click only keeps it from
+/// what is under them; and the sponsored prices, which the API counts.
 fn is_skipped(id: &str) -> bool {
     matches!(
         id,
@@ -65,6 +65,8 @@ fn is_skipped(id: &str) -> bool {
             | "viewer-state"
             | "video-controls"
             | "level-up"
+            | "price-offer"
+            | "repack-instant-gaming"
     ) || [
         "dropdown-item-",
         "tray-menu-row-",
@@ -264,7 +266,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "update-indicator" => "update_install",
         "decky" => "decky_install",
         "search-field" | "header-search-trigger" | "header-search-input" => "search_open",
-        "search-clear" | "search-clear-history" => "search_clear",
+        "search-clear" | "search-clear-history" | "sidebar-filter-clear" => "search_clear",
         "search-shop-pc" | "search-shop-classics" => "search_mode",
 
         // ---- home ----
@@ -1061,6 +1063,7 @@ pub fn settings_screen(category: &str) -> &'static str {
         "integrations" => "settings.integrations",
         "compatibility" => "settings.compatibility",
         "account_privacy" => "settings.account_privacy",
+        "developer" => "settings.developer",
         "big_picture" => "settings.big_picture",
         "emulation" => "settings.emulation",
         _ => OTHER,

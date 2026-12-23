@@ -1,8 +1,8 @@
-//! Save stats: reads the save files of a game that has a parser in
-//! `hydra-save-stats` into the game's stats document, and sends it to the API
-//! (`PUT /profile/games/:shop/:objectId/save-stats`). For every signed-in
-//! user, with or without a cloud subscription, while the API's `SAVE_STATS`
-//! feature flag is on.
+//! Save stats: reads the save files of a game that has a parser
+//! ([`super::save_stats_library`]) into the game's stats document, and sends
+//! it to the API (`PUT /profile/games/:shop/:objectId/save-stats`). For every
+//! signed-in user, with or without a cloud subscription, while the API's
+//! `SAVE_STATS` feature flag is on.
 //!
 //! It runs when such a game closes, after the cloud save post-exit sync,
 //! whose hashing has just read the changed files. A startup pass, a few
@@ -10,22 +10,15 @@
 //! games played before this shipped, or outside Hydra.
 //!
 //! What it costs the user's PC:
-//! - Any other game stops at a lookup in the parser list.
+//! - Any other game stops at a lookup in the parser list, once the parsers
+//!   are loaded.
 //! - One low-priority worker thread runs one game at a time, and nothing
 //!   while a game is running: games queued then wait until no game runs.
 //! - Save files whose paths, sizes and modification times match the last run
 //!   are not read again; a parser reads only the files it needs.
-//! - Saves encrypted with the player's account id (Resident Evil Requiem,
-//!   PRAGMATA, Onimusha) that come without one, as Steam emulator saves do,
-//!   make the parser search for it on the worker thread, which can take
-//!   minutes. The ids it finds are kept locally (keys::SAVE_STATS_ACCOUNTS,
-//!   never sent) and tried first next time, so the search runs once per
-//!   install. A save no account opens (an Epic copy of Onimusha) leaves a key
-//!   fingerprint instead (keys::SAVE_STATS_KEYLESS, never sent), so its
-//!   fruitless search is not run again after every session.
 //! - A document equal to the last one sent is not sent again.
 //! - A document the API refused is not read again until the files change or
-//!   Hydra updates.
+//!   Hydra or its parsers update.
 
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -39,9 +32,9 @@ use hydra_core::api::{ApiError, HydraApi, Options};
 use hydra_core::api_gate::{self, Priority};
 use hydra_core::config;
 use hydra_db::{Db, keys};
-use hydra_save_stats::{FileContent, SaveFile};
 use serde_json::{Value, json};
 
+use super::save_stats_library::{self, Parsers};
 use crate::app;
 
 /// The API feature flag that turns uploads on.
@@ -62,9 +55,36 @@ const NOT_FOUND: u16 = 404;
 /// The document is larger than the API takes.
 const PAYLOAD_TOO_LARGE: u16 = 413;
 
+/// Earlier versions kept account ids and key fingerprints here as parser
+/// hints. Nothing reads them now, so they are deleted.
+const RETIRED_HINTS: [&str; 2] = ["save-stats-accounts", "save-stats-keyless"];
+
 enum Job {
     Closed(GameId),
     Startup,
+}
+
+/// The library's games are only listed once the parsers are loaded.
+#[derive(Default)]
+struct Pending {
+    games: Vec<GameId>,
+    whole_library: bool,
+}
+
+impl Pending {
+    fn is_empty(&self) -> bool {
+        self.games.is_empty() && !self.whole_library
+    }
+
+    fn add(&mut self, game: GameId) {
+        if !self.games.contains(&game) {
+            self.games.push(game);
+        }
+    }
+
+    fn clear(&mut self) {
+        *self = Self::default();
+    }
 }
 
 static QUEUE: OnceLock<Sender<Job>> = OnceLock::new();
@@ -79,7 +99,8 @@ pub fn init() {
         .name("save-stats".into())
         .spawn(move || {
             lower_priority();
-            let mut pending: Vec<GameId> = Vec::new();
+            delete_retired_hints(&db);
+            let mut pending = Pending::default();
             loop {
                 let job = if pending.is_empty() {
                     receiver.recv().map_err(|_| RecvTimeoutError::Disconnected)
@@ -87,12 +108,8 @@ pub fn init() {
                     receiver.recv_timeout(RETRY_WHILE_PLAYING)
                 };
                 match job {
-                    Ok(Job::Closed(game)) => queue_game(&mut pending, game),
-                    Ok(Job::Startup) => {
-                        for game in supported_library_games(&db) {
-                            queue_game(&mut pending, game);
-                        }
-                    }
+                    Ok(Job::Closed(game)) => pending.add(game),
+                    Ok(Job::Startup) => pending.whole_library = true,
                     Err(RecvTimeoutError::Timeout) => {}
                     Err(RecvTimeoutError::Disconnected) => break,
                 }
@@ -112,24 +129,15 @@ pub fn init() {
 /// A game closed and its post-exit cloud save sync is done (called on that
 /// sync's thread).
 pub fn after_exit(game: &GameId) {
-    if hydra_save_stats::find_game(&game.shop, &game.object_id).is_none() {
-        return;
-    }
     if let Some(queue) = QUEUE.get() {
         let _ = queue.send(Job::Closed(game.clone()));
-    }
-}
-
-fn queue_game(pending: &mut Vec<GameId>, game: GameId) {
-    if !pending.contains(&game) {
-        pending.push(game);
     }
 }
 
 /// Sends the queued games in order. While a game is running they stay
 /// queued; when uploads can't run at all, the queue is dropped (the next
 /// close or startup queues them again).
-fn run(db: &Db, api: &HydraApi, pending: &mut Vec<GameId>) {
+fn run(db: &Db, api: &HydraApi, pending: &mut Pending) {
     let skipped = if hydra_core::test_mode::account_writes_blocked() {
         Some("test mode blocks account writes")
     } else if !feature_enabled(db) {
@@ -154,12 +162,22 @@ fn run(db: &Db, api: &HydraApi, pending: &mut Vec<GameId>) {
         return;
     };
     api_gate::with_priority(Priority::Background, || {
+        let Some(parsers) = save_stats_library::current() else {
+            log::debug!("Save stats skipped: no parsers");
+            pending.clear();
+            return;
+        };
+        if std::mem::take(&mut pending.whole_library) {
+            for game in supported_library_games(db, parsers) {
+                pending.add(game);
+            }
+        }
         while !pending.is_empty() {
             if game_running() || !api.is_logged_in() {
                 return;
             }
-            let game = pending.remove(0);
-            if send_if_changed(&ctx, api, &game) && !pending.is_empty() {
+            let game = pending.games.remove(0);
+            if send_if_changed(&ctx, api, parsers, &game) && !pending.is_empty() {
                 std::thread::sleep(PAUSE_BETWEEN_GAMES);
             }
         }
@@ -168,8 +186,8 @@ fn run(db: &Db, api: &HydraApi, pending: &mut Vec<GameId>) {
 
 /// Reads the game's saves when they changed since the last run, and sends
 /// the document when it changed too. Returns whether any file was read.
-fn send_if_changed(ctx: &Ctx, api: &HydraApi, game: &GameId) -> bool {
-    let Some(parser) = hydra_save_stats::find_game(&game.shop, &game.object_id) else {
+fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) -> bool {
+    let Some(contract_version) = parsers.contract_version(&game.shop, &game.object_id) else {
         return false;
     };
     // The run belongs to the account signed in now: a sign-out or account
@@ -204,8 +222,9 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, game: &GameId) -> bool {
     let record_key = format!("{user_id}:{}:{}", game.shop, game.object_id);
     // The last run, under keys::SAVE_STATS_SENT: `files`, the fingerprint
     // of the save files it read, `document`, the hash of the document the
-    // API has (if any), `neoVersion`, the build that ran it, and `refused`,
-    // whether the API refused its document.
+    // API has (if any), `neoVersion`, the Hydra version (and in a debug build
+    // the library) that ran it, and `refused`, whether the API refused its document.
+    let version = format!("{}/{}", config::app_version(), parsers.build);
     let last: Option<Value> = ctx.db.get_in(keys::SAVE_STATS_SENT, &record_key);
     let last_text = |key: &str| {
         last.as_ref()
@@ -213,17 +232,17 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, game: &GameId) -> bool {
             .and_then(Value::as_str)
             .map(str::to_string)
     };
-    let fingerprint = files_fingerprint(parser.contract_version, &files);
+    let fingerprint = files_fingerprint(contract_version, &parsers.build, &files);
     let last_version = last_text("neoVersion");
     let last_refused = last
         .as_ref()
         .and_then(|last| last.get("refused"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    // A newer build reads a refused document again: its parser may have changed.
+    // Newer parsers read a refused document again.
     // Runs from before `neoVersion` don't say whether they were refused, so
     // those without a document on the API count as refused.
-    let retry = last_version.as_deref() != Some(config::app_version())
+    let retry = last_version.as_deref() != Some(version.as_str())
         && (last_refused || (last_version.is_none() && last_text("document").is_none()));
     if last_text("files").as_deref() == Some(fingerprint.as_str()) && !retry {
         log::debug!(
@@ -241,7 +260,7 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, game: &GameId) -> bool {
         let run = json!({
             "files": fingerprint,
             "document": document,
-            "neoVersion": config::app_version(),
+            "neoVersion": version,
             "refused": refused,
         });
         if let Err(error) = ctx.db.put_in(keys::SAVE_STATS_SENT, &record_key, &run) {
@@ -254,62 +273,16 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, game: &GameId) -> bool {
     let unreadable = files
         .iter()
         .any(|file| std::fs::File::open(&file.absolute_path).is_err());
-    let save_files: Vec<SaveFile> = files
-        .into_iter()
-        .map(|file| SaveFile {
-            raw_path: file.raw_path,
-            relative_path: file.relative_path,
-            size: file.size,
-            modified_at_ms: file.modified_at_ms,
-            store_user_id: file.store_user_id,
-            content: FileContent::Path(file.absolute_path),
-        })
-        .collect();
-    let accounts_key = user_id.to_string();
-    let account_hints: Vec<u64> = ctx
-        .db
-        .get_in(keys::SAVE_STATS_ACCOUNTS, &accounts_key)
-        .unwrap_or_default();
-    let keyless_hints: Vec<u64> = ctx
-        .db
-        .get_in(keys::SAVE_STATS_KEYLESS, &accounts_key)
-        .unwrap_or_default();
-    let parsed = hydra_save_stats::parse_with_accounts(
-        &game.shop,
-        &game.object_id,
-        &save_files,
-        &account_hints,
-        &keyless_hints,
-    );
-    remember(
-        &ctx.db,
-        keys::SAVE_STATS_ACCOUNTS,
-        &accounts_key,
-        &account_hints,
-        &parsed.accounts,
-        hydra_save_stats::MAX_ACCOUNT_HINTS,
-    );
-    remember(
-        &ctx.db,
-        keys::SAVE_STATS_KEYLESS,
-        &accounts_key,
-        &keyless_hints,
-        &parsed.keyless,
-        hydra_save_stats::MAX_KEYLESS_HINTS,
-    );
-    let Some(stats) = parsed.stats else {
+    let Some(body) = parsers.parse(&game.shop, &game.object_id, &files) else {
         log::info!(
             "The save files of {}:{} gave no save stats ({} files)",
             game.shop,
             game.object_id,
-            save_files.len()
+            files.len()
         );
         if !unreadable {
             save(last_document, false);
         }
-        return true;
-    };
-    let Ok(body) = serde_json::to_value(&stats) else {
         return true;
     };
     let document = sha256_hex(&body.to_string());
@@ -333,11 +306,11 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, game: &GameId) -> bool {
                 "Sent the save stats of {}:{} ({})",
                 game.shop,
                 game.object_id,
-                stats.game
+                body["game"].as_str().unwrap_or_default()
             );
             save(Some(document), false);
         }
-        // Refused: tried again when the files change or Hydra updates.
+        // Refused: tried again when the files, Hydra or the parsers change.
         Err(ApiError::Status {
             status: status @ (BAD_REQUEST | NOT_FOUND | PAYLOAD_TOO_LARGE),
             ..
@@ -362,30 +335,17 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, game: &GameId) -> bool {
     true
 }
 
-/// Account ids kept as parser hints.
-/// Puts what the parser just found (account ids that opened a save, or key
-/// fingerprints no account opens) first in the user's hints under
-/// `sublevel`, so the next run uses them before it searches. Decryption
-/// inputs: not logged, not sent.
-fn remember(db: &Db, sublevel: &str, key: &str, hints: &[u64], found: &[u64], max: usize) {
-    if found.is_empty() {
-        return;
-    }
-    let mut kept: Vec<u64> = found.to_vec();
-    for value in hints {
-        if !kept.contains(value) {
-            kept.push(*value);
+fn delete_retired_hints(db: &Db) {
+    for sublevel in RETIRED_HINTS {
+        for (key, _) in db.entries::<Value>(sublevel).unwrap_or_default() {
+            if let Err(error) = db.delete_in(sublevel, &key) {
+                log::warn!("Could not delete old save stats hints: {error}");
+            }
         }
-    }
-    kept.truncate(max);
-    if kept != hints
-        && let Err(error) = db.put_in(sublevel, key, &kept)
-    {
-        log::warn!("Could not store the save stats parser hints: {error}");
     }
 }
 
-fn files_fingerprint(contract_version: u32, files: &[LocalSaveFile]) -> String {
+fn files_fingerprint(contract_version: u32, build: &str, files: &[LocalSaveFile]) -> String {
     let mut lines: Vec<String> = files
         .iter()
         .map(|file| {
@@ -399,7 +359,7 @@ fn files_fingerprint(contract_version: u32, files: &[LocalSaveFile]) -> String {
         })
         .collect();
     lines.sort();
-    sha256_hex(&format!("{contract_version}\n{}", lines.join("\n")))
+    sha256_hex(&format!("{contract_version}{build}\n{}", lines.join("\n")))
 }
 
 /// The flags `GET /features` returned last (features.rs keeps them in the
@@ -415,7 +375,7 @@ fn game_running() -> bool {
 }
 
 /// The library's games that have a parser.
-fn supported_library_games(db: &Db) -> Vec<GameId> {
+fn supported_library_games(db: &Db, parsers: &Parsers) -> Vec<GameId> {
     let mut games: Vec<GameId> = db
         .values::<Value>(keys::GAMES)
         .unwrap_or_default()
@@ -424,7 +384,7 @@ fn supported_library_games(db: &Db) -> Vec<GameId> {
         .filter_map(|game| {
             let shop = game.get("shop")?.as_str()?;
             let object_id = game.get("objectId")?.as_str()?;
-            hydra_save_stats::find_game(shop, object_id)?;
+            parsers.contract_version(shop, object_id)?;
             Some(GameId::new(shop, object_id))
         })
         .collect();

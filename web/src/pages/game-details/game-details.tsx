@@ -15,7 +15,7 @@ import {
   GameDetailsContextConsumer,
   GameDetailsContextProvider,
 } from "@renderer/context";
-import { GameOptionsModal, RepacksModal } from "./modals";
+import { GameOptionsModal } from "./modals";
 import { CanonicalGamePath } from "./canonical-game-path";
 import "./game-details.scss";
 import "./hero.scss";
@@ -47,12 +47,10 @@ export default function GameDetails() {
           game,
           gameTitle,
           shopDetails,
-          showRepacksModal,
           showGameOptionsModal,
           gameOptionsInitialCategory,
           hasNSFWContentBlocked,
           setHasNSFWContentBlocked,
-          setShowRepacksModal,
           setShowGameOptionsModal,
           setGameOptionsInitialCategory,
         }) => {
@@ -69,11 +67,6 @@ export default function GameDetails() {
               <GameDocumentTitle title={isLoading ? null : gameTitle || null} />
 
               {isLoading ? <GameDetailsSkeleton /> : <GameDetailsContent />}
-
-              <RepacksModal
-                visible={showRepacksModal}
-                onClose={() => setShowRepacksModal(false)}
-              />
 
               <ConfirmationModal
                 visible={hasNSFWContentBlocked}

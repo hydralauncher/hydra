@@ -39,6 +39,10 @@ impl FileDialog {
         Self(self.0.add_filter(name, extensions))
     }
 
+    pub fn set_title(self, title: impl Into<String>) -> Self {
+        Self(self.0.set_title(title))
+    }
+
     pub fn set_file_name(self, name: impl Into<String>) -> Self {
         Self(self.0.set_file_name(name))
     }

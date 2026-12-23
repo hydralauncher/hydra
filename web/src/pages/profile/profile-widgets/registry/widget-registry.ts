@@ -1,0 +1,401 @@
+import type { ComponentType } from "react";
+import type { WidgetSize } from "../layout/grid-model";
+import {
+  sanitizeLayout,
+  type LayoutDocument,
+  type WidgetSettings,
+  type WidgetShape,
+  type WidgetType,
+} from "../layout/layout-document";
+import {
+  getLayoutRules,
+  hasWidgetRule,
+  isSingleton,
+  widgetDefaults,
+  widgetSizes,
+} from "../layout/layout-rules";
+import type { WidgetProps } from "../widgets/widget-props";
+import type { WidgetSettingsProps } from "../settings/settings-props";
+import { FavgamesSettings } from "../settings/favgames-settings";
+import { normalizeFavgamesSettings } from "../widgets/favgames-settings-model";
+import { FavgamesWidget } from "../widgets/favgames-widget";
+import { NowWidget } from "../widgets/now-widget";
+import { AchWidget } from "../widgets/ach-widget";
+import { normalizeAchSettings } from "../widgets/ach-settings-model";
+import { normalizeBadgesSettings } from "../widgets/badges-settings-model";
+import { BadgesSettings } from "../settings/badges-settings";
+import { AchSettings } from "../settings/ach-settings";
+import { GenresWidget } from "../widgets/genres-widget";
+import { normalizeGenresSettings } from "../widgets/genres-settings-model";
+import { GenresSettings } from "../settings/genres-settings";
+import { CollWidget } from "../widgets/coll-widget";
+import { normalizeCollSettings } from "../widgets/coll-settings-model";
+import { CollSettings } from "../settings/coll-settings";
+import { NoteWidget } from "../widgets/note-widget";
+import { normalizeNoteSettings } from "../widgets/note-settings-model";
+import { NoteSettings } from "../settings/note-settings";
+import { MusicWidget } from "../widgets/music-widget";
+import { normalizeMusicSettings } from "../widgets/music-settings-model";
+import { MusicSettings } from "../settings/music-settings";
+import { CaseWidget } from "../widgets/case/case-widget";
+import { normalizeCaseSettings } from "../widgets/case/case-settings-model";
+import { CaseSettings } from "../settings/case-settings";
+import { ShotsWidget } from "../widgets/shots-widget";
+import { normalizeShotsSettings } from "../widgets/shots-settings-model";
+import { ShotsSettings } from "../settings/shots-settings";
+import { RevWidget } from "../widgets/rev-widget";
+import { normalizeRevSettings } from "../widgets/rev-settings-model";
+import { RevSettings } from "../settings/rev-settings";
+import { PlatWidget } from "../widgets/plat-widget";
+import { normalizePlatSettings } from "../widgets/plat-settings-model";
+import { PlatSettings } from "../settings/plat-settings";
+import { FriendsWidget } from "../widgets/friends-widget";
+import { LevelWidget } from "../widgets/level-widget";
+import { normalizeLevelSettings } from "../widgets/level-settings-model";
+import { LevelSettings } from "../settings/level-settings";
+import { BadgesWidget } from "../widgets/badges-widget";
+import { StreakWidget } from "../widgets/streak-widget";
+import { ActivityWidget } from "../widgets/activity-widget";
+import { PlaytimeWidget } from "../widgets/playtime-widget";
+import { normalizePlaytimeSettings } from "../widgets/playtime-settings-model";
+import { PlaytimeSettings } from "../settings/playtime-settings";
+import { BalatroSettings } from "../settings/balatro-settings";
+import { normalizeBalatroSettings } from "../widgets/balatro/balatro-settings-model";
+import { BalBestWidget } from "../widgets/balatro/balatro-best-widgets";
+import {
+  BalJokersWidget,
+  BalJokerWidget,
+} from "../widgets/balatro/balatro-joker-widgets";
+import { BalHandsWidget } from "../widgets/balatro/balatro-hands-widget";
+import { BalDecksWidget } from "../widgets/balatro/balatro-decks-widget";
+import {
+  BalCareerWidget,
+  BalCollectionWidget,
+  BalConsumablesWidget,
+  BalShopWidget,
+} from "../widgets/balatro/balatro-stats-widgets";
+import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
+import {
+  CupheadAchSettings,
+  CupheadSettings,
+} from "../settings/cuphead-settings";
+import {
+  normalizeCupheadAchSettings,
+  normalizeCupheadBossSettings,
+  normalizeCupheadSettings,
+} from "../widgets/cuphead/use-cuphead";
+import { CupSlotsWidget } from "../widgets/cuphead/cuphead-slots-widget";
+import { CupEquipWidget } from "../widgets/cuphead/cuphead-equip-widget";
+import { CupListWidget } from "../widgets/cuphead/cuphead-list-widget";
+import { CupDeathsWidget } from "../widgets/cuphead/cuphead-deaths-widget";
+import { CupCoinsWidget } from "../widgets/cuphead/cuphead-coins-widget";
+import { CupResultsWidget } from "../widgets/cuphead/cuphead-results-widget";
+import { CupAchWidget } from "../widgets/cuphead/cuphead-ach-widget";
+import { HollowKnightSettings } from "../settings/hollow-knight-settings";
+import { normalizeHollowKnightSettings } from "../widgets/hollow-knight/use-hollow-knight";
+import { HkSlotsWidget } from "../widgets/hollow-knight/hk-slots-widget";
+import { HkCharmsWidget } from "../widgets/hollow-knight/hk-charms-widget";
+import { HkJournalWidget } from "../widgets/hollow-knight/hk-journal-widget";
+import { HkPantheonsWidget } from "../widgets/hollow-knight/hk-pantheons-widget";
+import {
+  HkAchievementIconsWidget,
+  HkAchievementsWidget,
+} from "../widgets/hollow-knight/hk-achievements-widget";
+import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
+
+import {
+  Re4MercenariesSettings,
+  Re4SlotSettings,
+  Re4TypewriterSettings,
+} from "../settings/re4-settings";
+import {
+  normalizeRe4MercSettings,
+  normalizeRe4SlotSettings,
+  normalizeRe4TypeSettings,
+} from "../widgets/re4/re4-settings-model";
+import type { Re4WidgetType } from "../widgets/re4/re4-types";
+import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
+import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
+import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
+import { Re4StoryWidget } from "../widgets/re4/re4-story-widget";
+import { Re4TypewriterWidget } from "../widgets/re4/re4-typewriter-widget";
+
+export type WidgetCategory = "profile" | "stats" | "games";
+
+export type StatsGame = "balatro" | "cuphead" | "hollow-knight" | "re4";
+
+export interface WidgetSpec extends WidgetShape {
+  id: WidgetType;
+  category: WidgetCategory;
+  sizes: readonly WidgetSize[];
+  singleton: boolean;
+  flush: boolean;
+  usesHighlight: boolean;
+  settingsScroll: "panel" | "inner";
+  defaultSettings: WidgetSettings;
+  Component?: ComponentType<WidgetProps>;
+  Settings?: ComponentType<WidgetSettingsProps>;
+  infoKey?: string;
+  statsGame?: StatsGame;
+  useIsHidden?: () => boolean;
+}
+
+type WidgetPresentation = Omit<
+  WidgetSpec,
+  "sizes" | "singleton" | "defaultSettings"
+>;
+
+const keepSettings = (settings: WidgetSettings): WidgetSettings => settings;
+
+const spec = (
+  id: WidgetType,
+  category: WidgetCategory,
+  extra: Partial<WidgetPresentation> = {}
+): WidgetPresentation => ({
+  id,
+  category,
+  flush: false,
+  usesHighlight: false,
+  settingsScroll: "panel",
+  normalizeSettings: keepSettings,
+  ...extra,
+});
+
+function balatro(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "balatro",
+    normalizeSettings: normalizeBalatroSettings,
+    Component,
+    Settings: BalatroSettings,
+  });
+}
+
+function cuphead(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>,
+  normalizeSettings = normalizeCupheadSettings,
+  Settings = CupheadSettings
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "cuphead",
+    normalizeSettings,
+    Component,
+    Settings,
+  });
+}
+
+function hollowKnight(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component,
+    Settings: HollowKnightSettings,
+  });
+}
+
+const re4 = (
+  id: Re4WidgetType,
+  extra: Partial<WidgetPresentation>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "re4", ...extra });
+
+export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
+  spec("now", "profile", {
+    flush: true,
+    infoKey: "widget_now_info",
+    Component: NowWidget,
+  }),
+  spec("favgames", "profile", {
+    flush: true,
+    normalizeSettings: normalizeFavgamesSettings,
+    Component: FavgamesWidget,
+    Settings: FavgamesSettings,
+  }),
+  spec("shots", "profile", {
+    flush: true,
+    normalizeSettings: normalizeShotsSettings,
+    Component: ShotsWidget,
+    Settings: ShotsSettings,
+  }),
+  spec("badges", "profile", {
+    normalizeSettings: normalizeBadgesSettings,
+    Component: BadgesWidget,
+    Settings: BadgesSettings,
+  }),
+  spec("plat", "profile", {
+    usesHighlight: true,
+    normalizeSettings: normalizePlatSettings,
+    Component: PlatWidget,
+    Settings: PlatSettings,
+  }),
+  spec("rev", "profile", {
+    flush: true,
+    normalizeSettings: normalizeRevSettings,
+    Component: RevWidget,
+    Settings: RevSettings,
+  }),
+  spec("note", "profile", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeNoteSettings,
+    Component: NoteWidget,
+    Settings: NoteSettings,
+  }),
+  spec("music", "profile", {
+    flush: true,
+    usesHighlight: true,
+    settingsScroll: "inner",
+    normalizeSettings: normalizeMusicSettings,
+    Component: MusicWidget,
+    Settings: MusicSettings,
+  }),
+  spec("case", "profile", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeCaseSettings,
+    Component: CaseWidget,
+    Settings: CaseSettings,
+  }),
+  spec("coll", "profile", {
+    flush: true,
+    normalizeSettings: normalizeCollSettings,
+    Component: CollWidget,
+    Settings: CollSettings,
+  }),
+  spec("level", "stats", {
+    usesHighlight: true,
+    normalizeSettings: normalizeLevelSettings,
+    Component: LevelWidget,
+    Settings: LevelSettings,
+  }),
+  spec("playtime", "stats", {
+    usesHighlight: true,
+    infoKey: "widget_playtime_info",
+    normalizeSettings: normalizePlaytimeSettings,
+    Component: PlaytimeWidget,
+    Settings: PlaytimeSettings,
+  }),
+  spec("ach", "stats", {
+    flush: true,
+    usesHighlight: true,
+    normalizeSettings: normalizeAchSettings,
+    Component: AchWidget,
+    Settings: AchSettings,
+  }),
+  spec("activity", "stats", {
+    usesHighlight: true,
+    infoKey: "widget_activity_info",
+    Component: ActivityWidget,
+  }),
+  spec("friends", "stats", {
+    infoKey: "widget_friends_info",
+    Component: FriendsWidget,
+  }),
+  spec("streak", "stats", {
+    usesHighlight: true,
+    Component: StreakWidget,
+  }),
+  spec("genres", "stats", {
+    usesHighlight: true,
+    normalizeSettings: normalizeGenresSettings,
+    Component: GenresWidget,
+    Settings: GenresSettings,
+  }),
+  balatro("g_bal_best", BalBestWidget),
+  balatro("g_bal_jk1", BalJokerWidget),
+  balatro("g_bal_jk5", BalJokersWidget),
+  balatro("g_bal_hands", BalHandsWidget),
+  balatro("g_bal_decks", BalDecksWidget),
+  balatro("g_bal_col", BalCollectionWidget),
+  balatro("g_bal_sum", BalCareerWidget),
+  balatro("g_bal_shop", BalShopWidget),
+  balatro("g_bal_cons", BalConsumablesWidget),
+  balatro("g_bal_stakes", BalStakesWidget),
+  cuphead("g_cup_slots", CupSlotsWidget),
+  cuphead("g_cup_equip", CupEquipWidget),
+  cuphead("g_cup_list", CupListWidget),
+  cuphead("g_cup_deaths", CupDeathsWidget, normalizeCupheadBossSettings),
+  cuphead("g_cup_coins", CupCoinsWidget),
+  cuphead("g_cup_results", CupResultsWidget, normalizeCupheadBossSettings),
+  cuphead(
+    "g_cup_ach",
+    CupAchWidget,
+    normalizeCupheadAchSettings,
+    CupheadAchSettings
+  ),
+  hollowKnight("g_hk_slots", HkSlotsWidget),
+  hollowKnight("g_hk_charms", HkCharmsWidget),
+  hollowKnight("g_hk_journal", HkJournalWidget),
+  hollowKnight("g_hk_pantheons", HkPantheonsWidget),
+  spec("g_hk_achievements", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementsWidget,
+  }),
+  spec("g_hk_achievement_icons", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementIconsWidget,
+  }),
+  hollowKnight("g_hk_map", HkMapWidget),
+  re4("g_re4_story", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4StoryWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_merc", {
+    normalizeSettings: normalizeRe4MercSettings,
+    Component: Re4MercenariesWidget,
+    Settings: Re4MercenariesSettings,
+  }),
+  re4("g_re4_case", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CaseWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_caps", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CapsWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_type", {
+    normalizeSettings: normalizeRe4TypeSettings,
+    Component: Re4TypewriterWidget,
+    Settings: Re4TypewriterSettings,
+  }),
+];
+
+const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
+
+export const widgetSpec = (type: WidgetType): WidgetSpec => ({
+  ...(BY_ID.get(type) as WidgetPresentation),
+  sizes: widgetSizes(type),
+  singleton: isSingleton(type),
+  defaultSettings: widgetDefaults(type),
+});
+
+export const isWidgetType = (value: unknown): value is WidgetType =>
+  typeof value === "string" &&
+  BY_ID.has(value as WidgetType) &&
+  hasWidgetRule(value);
+
+export const parseLayout = (input: unknown): LayoutDocument | null => {
+  const rules = getLayoutRules();
+  if (!rules) return null;
+  return sanitizeLayout(
+    input,
+    rules,
+    (type) => BY_ID.get(type as WidgetType) ?? null
+  );
+};

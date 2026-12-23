@@ -104,6 +104,7 @@ fn path_with_query(path: &str, query: &[(&str, String)]) -> Result<String, ApiEr
 
 const EXPIRATION_OFFSET_MS: i64 = 5 * 60 * 1000;
 const AUTH_REFRESH_TIMEOUT: Duration = Duration::from_secs(20);
+const LARGE_DOCUMENT_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone)]
 pub enum ApiError {
@@ -321,6 +322,15 @@ impl HydraApi {
             .unwrap_or_default())
     }
 
+    pub fn valid_access_token(&self) -> Option<String> {
+        self.validate(Options::default()).ok()?;
+        self.auth
+            .lock()
+            .ok()
+            .map(|a| a.auth_token.clone())
+            .filter(|token| !token.is_empty())
+    }
+
     /// Local half of sign-out: forget the session.
     pub fn clear_session(&self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
@@ -508,11 +518,32 @@ impl HydraApi {
     /// `put` with the JSON body gzipped (`Content-Encoding: gzip`), for routes
     /// that take large documents. Falls back to plain JSON if encoding fails.
     pub fn put_gzip(&self, path: &str, body: &Value, options: Options) -> Result<Value, ApiError> {
+        self.send_gzip(
+            Call::new("put", path, Some(body)),
+            Method::PUT,
+            body,
+            options,
+        )
+    }
+
+    /// `post` with the JSON body gzipped, as [`Self::put_gzip`]. The body is
+    /// not logged.
+    pub fn post_gzip(&self, path: &str, body: &Value, options: Options) -> Result<Value, ApiError> {
+        self.send_gzip(Call::new("post", path, None), Method::POST, body, options)
+    }
+
+    fn send_gzip(
+        &self,
+        call: Call<'_>,
+        method: Method,
+        body: &Value,
+        options: Options,
+    ) -> Result<Value, ApiError> {
         self.validate(options)?;
-        if let Some(answer) = mocked("put", path, Some(body)) {
+        if let Some(answer) = mocked(call.method, call.path, Some(body)) {
             return answer;
         }
-        let builder = self.request(Method::PUT, path, options);
+        let builder = self.request(method, call.path, options);
         let builder = match gzip_json(body) {
             Some(bytes) => builder
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -520,7 +551,7 @@ impl HydraApi {
                 .body(bytes),
             None => with_body(builder, body),
         };
-        self.send(Call::new("put", path, Some(body)), builder, options)
+        self.send(call, builder, options)
     }
 
     pub fn patch(&self, path: &str, body: &Value, options: Options) -> Result<Value, ApiError> {
@@ -624,6 +655,43 @@ impl HydraApi {
         Err(error)
     }
 
+    /// A public GET of a large document: its bytes and its ETag. None when it
+    /// still has the ETag `if_none_match`.
+    pub fn get_bytes_conditional(
+        &self,
+        path: &str,
+        if_none_match: Option<&str>,
+    ) -> Result<Option<(Vec<u8>, Option<String>)>, ApiError> {
+        let options = Options {
+            needs_auth: false,
+            timeout: Some(LARGE_DOCUMENT_TIMEOUT),
+        };
+        let mut builder = self.request(Method::GET, path, options);
+        if let Some(etag) = if_none_match {
+            builder = builder.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        let call = Call::new("get", path, None);
+        let _slot = crate::api_gate::acquire();
+        call.log_request();
+        let response = builder.send().map_err(|e| call.network_error(&e))?;
+        let status = response.status().as_u16();
+        call.log_response(status, None);
+        if status == 304 {
+            return Ok(None);
+        }
+        if !(200..300).contains(&status) {
+            let body = response.json().ok();
+            return Err(ApiError::Status { status, body });
+        }
+        let etag = response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let bytes = response.bytes().map_err(|e| call.network_error(&e))?;
+        Ok(Some((bytes.to_vec(), etag)))
+    }
+
     /// The signed-in account (the API URL and the token's `userId` claim),
     /// or None when signed out.
     pub fn auth_context(&self) -> Option<AuthContext> {
@@ -705,14 +773,15 @@ impl<'a> Call<'a> {
             .unwrap_or_else(|| "null".into())
     }
 
-    /// The account library pages, the Epic connection/import calls and the
-    /// PS4 PKG keys only log their shape.
+    /// The account library pages, the Epic connection/import calls, the
+    /// PS4 PKG keys and the download sources only log their shape.
     fn summarize_body(&self) -> bool {
         let path = self.path.split('?').next().unwrap_or_default();
         path.starts_with("/profile/integrations/epic")
             || path.starts_with("/profile/games/epic/")
             || (self.method == "get" && path.starts_with("/profile/games"))
             || path == "/emulators/ps4/pkg-keys"
+            || path == "/profile/download-sources"
     }
 
     fn log_request(&self) {

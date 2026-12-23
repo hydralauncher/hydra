@@ -1,8 +1,4 @@
-import type {
-  CatalogueSearchPayload,
-  CatalogueSearchResult,
-  DownloadSource,
-} from "@types";
+import type { CatalogueSearchPayload, CatalogueSearchResult } from "@types";
 
 import {
   useAppDispatch,
@@ -71,7 +67,6 @@ type CompatibilityThreshold<Value extends string> = {
 const filterCategoryColors = {
   genres: "hsl(262deg 50% 47%)",
   tags: "hsl(95deg 50% 20%)",
-  downloadSourceFingerprints: "hsl(27deg 50% 40%)",
   developers: "hsl(340deg 50% 46%)",
   publishers: "hsl(200deg 50% 30%)",
   protondbSupportBadges: "#F50057",
@@ -91,7 +86,6 @@ const PAGE_SIZE = 30;
 const clearAllCategoryFilters = {
   genres: [],
   tags: [],
-  downloadSourceFingerprints: [],
   developers: [],
   publishers: [],
   protondbSupportBadges: [],
@@ -149,8 +143,7 @@ export default function Catalogue() {
   const shouldShowProtonFeatures = bridge.platform === "linux";
   useCatalogueUrlState({ allowProtonFilters: shouldShowProtonFeatures });
 
-  const { steamDevelopers, steamPublishers, downloadSources, loadingLists } =
-    useCatalogue();
+  const { steamDevelopers, steamPublishers, loadingLists } = useCatalogue();
 
   const { steamGenres, steamUserTags, filters, page, mode } = useAppSelector(
     (state) => state.catalogueSearch
@@ -194,7 +187,6 @@ export default function Catalogue() {
     debounce(
       async (
         filters: CatalogueSearchPayload,
-        downloadSources: DownloadSource[],
         page: number,
         requestId: number,
         mode: "modern" | "classics"
@@ -204,9 +196,6 @@ export default function Catalogue() {
           ...restFilters,
           take: PAGE_SIZE,
           skip: (page - 1) * PAGE_SIZE,
-          downloadSourceIds: downloadSources.map(
-            (downloadSource) => downloadSource.id
-          ),
         };
 
         const requestData =
@@ -266,13 +255,13 @@ export default function Catalogue() {
     setSearchFailed(false);
     setIsLoading(!hasResultsRef.current);
 
-    debouncedSearch(effectiveFilters, downloadSources, page, requestId, mode);
+    debouncedSearch(effectiveFilters, page, requestId, mode);
 
     return () => {
       requestSequenceRef.current++;
       debouncedSearch.cancel();
     };
-  }, [effectiveFilters, downloadSources, page, debouncedSearch, mode, retry]);
+  }, [effectiveFilters, page, debouncedSearch, mode, retry]);
 
   const language = i18n.language.split("-")[0];
 
@@ -351,27 +340,12 @@ export default function Catalogue() {
           checked: filters.publishers.includes(publisher),
         })),
       },
-      {
-        title: t("download_sources"),
-        key: "downloadSourceFingerprints" as const,
-        items: downloadSources
-          .filter((source) => source.fingerprint)
-          .map((source) => ({
-            label: source.name,
-            value: source.fingerprint!,
-            checked: filters.downloadSourceFingerprints.includes(
-              source.fingerprint!
-            ),
-          })),
-      },
     ];
   }, [
     launchboxFilters,
     filters.genres,
     filters.developers,
     filters.publishers,
-    filters.downloadSourceFingerprints,
-    downloadSources,
     classicsPlatforms,
     t,
   ]);
@@ -420,15 +394,6 @@ export default function Catalogue() {
         key: "publishers",
         value: publisher,
       })),
-      ...filters.downloadSourceFingerprints.map((fingerprint) => ({
-        label: downloadSources.find(
-          (source) => source.fingerprint === fingerprint
-        )?.name as string,
-        filterType: t("download_sources"),
-        orbColor: filterCategoryColors.downloadSourceFingerprints,
-        key: "downloadSourceFingerprints",
-        value: fingerprint,
-      })),
     ];
   }, [
     filters.recompilation,
@@ -436,8 +401,6 @@ export default function Catalogue() {
     filters.genres,
     filters.developers,
     filters.publishers,
-    filters.downloadSourceFingerprints,
-    downloadSources,
     launchboxFilters.platforms,
     t,
   ]);
@@ -474,16 +437,6 @@ export default function Catalogue() {
           value: tag,
         };
       }),
-
-      ...filters.downloadSourceFingerprints.map((fingerprint) => ({
-        label: downloadSources.find(
-          (source) => source.fingerprint === fingerprint
-        )?.name as string,
-        filterType: t("download_sources"),
-        orbColor: filterCategoryColors.downloadSourceFingerprints,
-        key: "downloadSourceFingerprints",
-        value: fingerprint,
-      })),
 
       ...filters.developers.map((developer) => ({
         label: developer,
@@ -542,7 +495,6 @@ export default function Catalogue() {
   }, [
     filters,
     steamUserTags,
-    downloadSources,
     steamGenresMapping,
     language,
     shouldShowProtonFeatures,
@@ -562,20 +514,6 @@ export default function Catalogue() {
         items: steamUserTagsFilterItems,
         key: "tags",
         isLoading: !steamUserTags[language],
-      },
-      {
-        title: t("download_sources"),
-        items: downloadSources
-          .filter((source) => source.fingerprint)
-          .map((source) => ({
-            label: source.name,
-            value: source.fingerprint!,
-            checked: filters.downloadSourceFingerprints.includes(
-              source.fingerprint!
-            ),
-          })),
-        key: "downloadSourceFingerprints",
-        isLoading: loadingLists.downloadSources,
       },
       {
         title: t("developers"),
@@ -601,13 +539,10 @@ export default function Catalogue() {
   }, [
     language,
     loadingLists.developers,
-    loadingLists.downloadSources,
     loadingLists.publishers,
     steamGenres,
     steamUserTags,
-    downloadSources,
     filters.developers,
-    filters.downloadSourceFingerprints,
     filters.publishers,
     steamDevelopers,
     steamGenresFilterItems,
@@ -901,7 +836,6 @@ export default function Catalogue() {
                             section.key as
                               | "genres"
                               | "tags"
-                              | "downloadSourceFingerprints"
                               | "developers"
                               | "publishers"
                               | "protondbSupportBadges"

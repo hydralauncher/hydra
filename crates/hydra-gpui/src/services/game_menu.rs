@@ -330,6 +330,26 @@ fn items(open: &Open, cx: &App) -> Vec<Item> {
             )
             .disabled(deleting || picking),
         );
+        let picking_dlc = crate::services::ps4_pkg::is_picking(
+            game.shop(),
+            game.object_id(),
+            hydra_emulators::ps4_pkg::actions::Accept::Dlc,
+        );
+        if crate::services::ps4_pkg::has_emulator_game_folder(
+            game.shop(),
+            game.object_id(),
+            &crate::services::ps4_pkg::disc_key(&game.0),
+        ) == Some(true)
+        {
+            manage.push(
+                Item::new(
+                    "apply-ps4-dlc",
+                    tr("game_details.apply_ps4_dlc"),
+                    "package-plus",
+                )
+                .disabled(deleting || picking_dlc),
+            );
+        }
     }
     if has_executable {
         manage.push(
@@ -730,6 +750,15 @@ fn activated(id: &str, window: &mut Window, cx: &mut App) {
             game.object_id(),
             hydra_emulators::ps4_pkg::actions::Accept::Update,
             |_| {},
+            None,
+            cx,
+        ),
+        "apply-ps4-dlc" => crate::services::ps4_pkg::pick(
+            game.shop(),
+            game.object_id(),
+            hydra_emulators::ps4_pkg::actions::Accept::Dlc,
+            |_| {},
+            None,
             cx,
         ),
         "open-folder" => {

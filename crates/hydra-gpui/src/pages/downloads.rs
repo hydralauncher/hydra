@@ -772,8 +772,13 @@ impl DownloadsPage {
             chart_color(self.colors.get(&entry.id).copied().flatten())
         };
 
+        let job_mode = state
+            .ps4_pkg_job
+            .as_ref()
+            .filter(|job| is_job && job.game_id() == entry.id)
+            .map(|job| job.mode);
         let status = match live {
-            _ if extracting => tr("downloads.extracting").to_string(),
+            _ if extracting || job_mode.is_some() => extracting_label(&entry.id, job_mode),
             Some(p) if p.is_checking_files => tr("downloads.checking_files").to_string(),
             Some(p) if p.is_recovering => {
                 let percent = format!("{}%", (p.recovery_progress * 100.0).round() as i64);
@@ -1321,6 +1326,7 @@ impl DownloadsPage {
         };
         let job_state = Downloads {
             extraction: Some((id.clone(), job.progress.clamp(0.0, 1.0))),
+            ps4_pkg_job: Some(job.clone()),
             revision: state.revision,
             ..Downloads::default()
         };
@@ -1422,7 +1428,7 @@ impl DownloadsPage {
         let size = match extraction {
             Some((_, p)) => format!(
                 "{} ({}%)",
-                tr("downloads.extracting"),
+                extracting_label(&entry.id, None),
                 (p * 100.0).round() as i64
             ),
             None => final_size(download, None),
@@ -2332,4 +2338,24 @@ impl Render for DownloadsPage {
         .child(body)
         .into_any_element()
     }
+}
+
+fn extracting_label(
+    game_id: &str,
+    job_mode: Option<hydra_emulators::ps4_pkg::job::Mode>,
+) -> String {
+    use hydra_emulators::ps4_pkg::job::Mode;
+    let stage = match job_mode {
+        Some(Mode::Extract) => Some("install"),
+        Some(Mode::Update) => Some("update"),
+        Some(Mode::Dlc) => Some("dlc"),
+        None => hydra_emulators::ps4_pkg::download::stage(game_id),
+    };
+    tr(match stage {
+        Some("install") => "downloads.installing",
+        Some("update") => "downloads.applying_update",
+        Some("dlc") => "downloads.applying_dlc",
+        _ => "downloads.extracting",
+    })
+    .to_string()
 }

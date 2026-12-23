@@ -1,0 +1,244 @@
+@use "../../../../scss/globals.scss";
+
+.now {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      180deg,
+      rgba(13, 13, 13, 0.25) 0%,
+      rgba(13, 13, 13, 0) 20%,
+      rgba(13, 13, 13, 0) 30%,
+      rgba(13, 13, 13, 0.8) 62%,
+      rgba(13, 13, 13, 0.96) 100%
+    );
+  }
+
+  &__bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .widget-frame:hover &__bg {
+    transform: scale(1.03);
+  }
+
+  &__pill {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px 0 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(13, 13, 13, 0.72);
+    backdrop-filter: blur(8px);
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    font-weight: 500;
+    color: globals.$muted-color;
+
+    i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #3fb950;
+      box-shadow: 0 0 0 2px rgba(63, 185, 80, 0.2);
+    }
+  }
+
+  &__panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    row-gap: 10px;
+    padding: 0 16px 16px;
+  }
+
+  &__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    object-fit: cover;
+    object-position: center 20%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+
+  &__text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    b {
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__meta {
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: #a6a8b2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: #a6a8b2;
+    white-space: nowrap;
+
+    svg {
+      fill: #a6a8b2;
+      flex: none;
+    }
+
+    em {
+      font-style: normal;
+      font-weight: 500;
+      color: globals.$muted-color;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &--big &__panel {
+    padding: 0 20px 20px;
+    row-gap: 14px;
+  }
+
+  &--big &__icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+  }
+
+  &--big &__text b {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  &--one &__panel {
+    padding: 0 12px 12px;
+    row-gap: 8px;
+  }
+
+  &--one &__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 7px;
+  }
+
+  &--one &__text b {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  &--one &__stat {
+    margin-top: 2px;
+  }
+
+  &--one &__pill {
+    top: 8px;
+    right: 8px;
+    height: 22px;
+    padding: 0 8px 0 7px;
+    font-size: globals.$small-font-size;
+  }
+}
+
+.now--play .now__panel {
+  padding-right: 64px;
+}
+
+.now--play.now--big .now__panel {
+  padding-right: 72px;
+}
+
+.now--play.now--one .now__panel {
+  padding-right: 56px;
+}
+
+.now-play {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: globals.$muted-color;
+  color: globals.$dark-background-color;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover {
+    background: #fff;
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  &--big {
+    right: 20px;
+    bottom: 20px;
+    width: 40px;
+    height: 40px;
+  }
+
+  &--one {
+    right: 12px;
+    bottom: 12px;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+}

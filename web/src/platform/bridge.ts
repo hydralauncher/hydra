@@ -33,6 +33,8 @@ import { leveldb } from "./level";
 import {
   cropImage,
   getImageMetadata,
+  pickImageFromUrl,
+  pickRasterizedImage,
   showOpenDialog,
   type CropParams,
 } from "./files";
@@ -43,7 +45,6 @@ import { noLocalState } from "./no-local-state";
 import { isUsageDataOff, track } from "@renderer/services/analytics";
 import {
   clipboard,
-  downloadSources,
   getUserPreferences,
   themes,
   updateProfile,
@@ -114,6 +115,8 @@ export const bridge = {
 
   /* Files and images */
   showOpenDialog,
+  pickImageFromUrl,
+  pickRasterizedImage,
   getProfileImageMetadata: getImageMetadata,
   processProfileImage: async (path: string) => ({
     imagePath: path,
@@ -226,12 +229,6 @@ export const bridge = {
   onRemoteLibrarySyncStateChange: listen<[boolean]>(
     "on-remote-library-sync-state"
   ),
-
-  /* Download sources */
-  addDownloadSource: downloadSources.add,
-  removeDownloadSource: downloadSources.remove,
-  getDownloadSources: downloadSources.getAll,
-  syncDownloadSources: downloadSources.sync,
 
   /* Notifications */
   getLocalNotifications: () => LocalNotificationManager.getNotifications(),

@@ -8,11 +8,11 @@ use ash::vk::{self, Handle};
 use ash_layer::{LayerFunction, get_device_chain_info};
 use parking_lot::Mutex;
 
-use crate::guard::guarded;
 use crate::registry::dispatch_key;
 use crate::renderer::Renderer;
 use crate::swapchain::Swapchain;
 use crate::{DEVICES, FALLBACK_GET_DEVICE_PROC_ADDR, FALLBACK_QUEUE_PRESENT, INSTANCES};
+use hydra_overlay_client::guard::guarded;
 
 pub(crate) struct DeviceEntry {
     pub(crate) next_get_device_proc_addr: vk::PFN_vkGetDeviceProcAddr,

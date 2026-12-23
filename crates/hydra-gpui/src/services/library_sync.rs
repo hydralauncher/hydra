@@ -6,9 +6,8 @@
 //!   time; callers that arrive mid-run wait for one follow-up run
 //! - the merge unless fresh, behind `refresh_library_assets` (the library
 //!   page, 60s)
-//! - the account's download sources (`sync_download_sources_from_api`)
 //! - the rest of sign-in (`on_signed_in`): the user's profile, then the
-//!   upload and the sources.
+//!   upload.
 //!
 //! Work runs on worker threads; results come back to the UI thread.
 //! `HYDRA_LIBRARY_SYNC_DRY_RUN=1` prints the upload instead of sending it.
@@ -66,11 +65,9 @@ fn subscription_active(user: Option<&Value>) -> bool {
         .is_some_and(|expires| expires > chrono::Utc::now().timestamp_millis())
 }
 
-/// Startup: the upload + merge and the download sources.
+/// Startup: the upload + merge.
 pub fn init(cx: &mut App) {
     upload_games_batch(cx);
-    sync_download_sources_from_api(has_active_subscription());
-    check_download_sources();
     // the Steam sync (once per session, signed in and linked)
     if app::api().is_logged_in() {
         super::steam_sync::start_on_startup();
@@ -78,7 +75,7 @@ pub fn init(cx: &mut App) {
 }
 
 /// After sign-in stored the session: the user's profile (the
-/// subscription), then the upload and the account's download sources.
+/// subscription), then the upload.
 pub fn on_signed_in() {
     let api = app::api();
     let generation = api.auth_generation();
@@ -95,16 +92,11 @@ pub fn on_signed_in() {
             if !app::api().is_generation_current(generation) {
                 return;
             }
-            let subscribed = match &me {
-                Ok(user) => subscription_active(Some(user)),
-                Err(error) => {
-                    log::error!("Failed to get logged user: {error}");
-                    has_active_subscription()
-                }
-            };
+            if let Err(error) = me {
+                log::error!("Failed to get logged user: {error}");
+            }
             super::steam_sync::start_on_startup();
             upload_games_batch(cx);
-            sync_download_sources_from_api(subscribed);
         },
     );
 }
@@ -322,78 +314,4 @@ pub fn refresh_library_assets(cx: &mut App) {
     } else {
         merge_for(generation, Box::new(|_, cx| library_batch_complete(cx)), cx);
     }
-}
-
-/// At startup: the download sources' migration, their sync, then their
-/// check for changes; a change reloads the library, so the sidebar's "+N"
-/// badges follow.
-fn check_download_sources() {
-    let (db, api) = (app::db(), app::api());
-    ui_thread::spawn(
-        "download-sources-check",
-        move || {
-            if !hydra_core::test_mode::skip("download source migration (POST /download-sources)") {
-                hydra_core::download_sources_changes::migrate(&db, &api, sync::dry_run());
-            }
-            if let Err(error) = hydra_core::download_sources_changes::sync(&db, &api) {
-                log::error!("Failed to sync download sources: {error}");
-            }
-            hydra_core::download_sources_changes::check(&db, &api)
-        },
-        |outcome, cx| {
-            if outcome.changed() {
-                crate::shell::reload_library(cx);
-            }
-        },
-    );
-}
-
-/// The account's download sources that aren't stored yet (subscribers
-/// only).
-pub fn sync_download_sources_from_api(subscribed: bool) {
-    let (db, api) = (app::db(), app::api());
-    if !api.is_logged_in() || !subscribed {
-        return;
-    }
-    std::thread::spawn(move || {
-        let profile_sources = match api.get("/profile/download-sources", &[], Options::default()) {
-            Ok(Value::Array(sources)) => sources,
-            Ok(_) => Vec::new(),
-            Err(error) => {
-                log::error!("Failed to sync download sources from API: {error}");
-                return;
-            }
-        };
-        let existing: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-        let urls: Vec<&str> = existing
-            .iter()
-            .filter_map(|s| s.get("url").and_then(Value::as_str))
-            .collect();
-        for source in &profile_sources {
-            let url = source
-                .get("url")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if urls.contains(&url) {
-                continue;
-            }
-            let Some(mut stored) = source.as_object().cloned() else {
-                continue;
-            };
-            stored.insert("isRemote".into(), json!(true));
-            stored.insert(
-                "createdAt".into(),
-                json!(hydra_core::library_actions::now_iso()),
-            );
-            let id = match source.get("id") {
-                Some(Value::String(id)) => id.clone(),
-                Some(other) => other.to_string(),
-                None => "undefined".into(),
-            };
-            match db.put_in(keys::DOWNLOAD_SOURCES, &id, &Value::Object(stored)) {
-                Ok(()) => log::info!("Synced download source from profile: {url}"),
-                Err(error) => log::error!("Failed to sync download source {url}: {error}"),
-            }
-        }
-    });
 }

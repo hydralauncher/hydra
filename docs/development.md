@@ -69,7 +69,9 @@ executable.
 | The libtorrent bridge | `crates/hydra-torrent/bridge/prebuilt/` | committed; `bridge/prebuilt.ps1 update` rebuilds it (the "Torrent bridge prebuilts" workflow does on every platform) |
 | Legendary (Epic) | `legendary/<win32\|linux>/x64/` | `python tools/package/prepare-legendary.py [--platform win32\|linux]` (downloads the pinned release, and on Linux its private Python and glibc, and checks their hashes; `package-windows.ps1` and `package-linux.sh` run it; the Linux bundle needs a Linux host for its symlinks), or point `HYDRA_LEGENDARY_DIR` at one |
 | The Epic prerequisite runner (Linux) | `binaries/epic-prerequisite-runner/x64/` | `tools/package/build-epic-prerequisite-runner.sh` (rustup's `x86_64-pc-windows-gnu` target and mingw) |
+| The save stats library (reads game saves for profile stats) | `binaries/save-stats/` | `python tools/save-stats.py fetch` (the version `tools/save-stats.json` pins; `fetch latest` for the newest, `use <file>` for a local build). A running debug build takes a new file the next time it reads saves. `python tools/save-stats.py pin` moves packages to the newest version |
 
+Without the save stats library no save stats are sent.
 Without Legendary the app runs; Epic says what is missing.
 `HYDRA_DEV_PACKAGE_PROBE=1` logs where each sidecar resolves.
 
@@ -95,14 +97,25 @@ The panel plots recent frame times and overlay draws per second.
 If the game cannot draw the overlay, Hydra uses its regular notification path.
 The browser cannot access the game's local rendering surface.
 
-The in-game overlay is two libraries of its own: the DirectX hook DLL
-(`hydra-overlay-hook`, Windows) and the Vulkan layer (`hydra-overlay-vulkan`,
-Windows and Linux). Run `cargo build --workspace` once so
-`hydra_overlay_hook.dll`, `hydra_overlay_vulkan.dll` (`libhydra_overlay_vulkan.so`
-on Linux) sit beside `target/debug/hydra`; without them games launch without
-the overlay. Hydra copies the layer to a versioned folder of its data directory
+The in-game overlay is three libraries of its own: the hook DLL
+(`hydra-overlay-hook`, Windows: DirectX 9 to 12 and OpenGL), the Vulkan layer
+(`hydra-overlay-vulkan`, Windows and Linux) and the preloaded OpenGL library
+(`hydra-overlay-gl`, Linux: GLX and EGL, also under Wine). Run
+`cargo build --workspace` once so `hydra_overlay_hook.dll` and
+`hydra_overlay_vulkan.dll` (`libhydra_overlay_vulkan.so` and
+`libhydra_overlay_gl.so` on Linux) sit beside `target/debug/hydra`; without them
+games launch without the overlay. 32-bit games need the 32-bit builds of the
+same libraries: build them with `--target i686-pc-windows-msvc` (or
+`i686-unknown-linux-gnu`) and copy them beside `hydra` with `32` at the end of
+the name (`hydra_overlay_hook32.dll`, `libhydra_overlay_gl32.so`).
+The Linux OpenGL library goes through `LD_PRELOAD`. Steam starts its own games,
+so for native ones with the overlay on Hydra puts it in the game's launch
+options (`localconfig.vdf`) and takes it out when the overlay is turned off or an
+anti-cheat is found. Steam rewrites that file on exit, so Hydra waits for Steam
+to close. Steam from Flatpak or Snap is left alone. Emulators and recompiled ports get the overlay too,
+except emulators installed as a Flatpak, whose sandbox can't see it. Hydra copies the layer to a versioned folder of its data directory
 (`%LOCALAPPDATA%\hydra-neo\overlay`, `~/.local/share/hydra-neo/overlay`) and
-registers it for the current user: `hydra_overlay.json` enables the layer when
+registers it for the current user: `hydra_overlay.json` (`hydra_overlay32.json` for 32-bit games) enables the layer when
 `HYDRA_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`
 matches a game Hydra is launching or tracking. `HYDRA_OVERLAY_DISABLE=1` turns
 the layer off. To remove it, delete the `hydra_overlay.json` value under
@@ -122,6 +135,7 @@ Optional environment:
 |---|---|
 | `HYDRA_USER_DATA` | The data folder (use a copy for tests, never someone's real data). |
 | `HYDRA_MUTE=1` | No sound. |
+| `HYDRA_SAVE_STATS_LIBRARY=<file>` | Debug builds load the save stats library from this path, and again when it changes. |
 | `HYDRA_LIBRARY_SYNC_DRY_RUN`, `HYDRA_STEAM_SYNC_DRY_RUN`, `HYDRA_EPIC_DRY_RUN` | Keep the integrations' writes local. With `HYDRA_EPIC_DRY_RUN=1` and no Legendary, Epic's Connect still opens the Epic sign-in window and stops before `auth --code` and the link. |
 | `HYDRA_CLOUD_SAVE_DRY_RUN=1` | Every cloud save network write (v2 uploads, restores, snapshot and data deletions; emulation save uploads, restores, renames and deletions) is logged and skipped. Use it in every UI test. |
 | `HYDRA_TORRENT_DRY_RUN=1` | The torrent engine never starts: torrent requests are logged and answered like an idle engine, so nothing downloads, seeds or reaches trackers and the DHT. `HYDRA_LIBRARY_SYNC_DRY_RUN` turns it on too. |

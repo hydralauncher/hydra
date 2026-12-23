@@ -16,6 +16,8 @@ export interface ToastProps {
   message?: string;
   type: "success" | "error" | "warning";
   duration?: number;
+  action?: { label: string; kind: "reload" };
+  onAction?: () => void;
   onClose: () => void;
 }
 
@@ -27,6 +29,8 @@ export function Toast({
   message,
   type,
   duration = 2500,
+  action,
+  onAction,
   onClose,
 }: Readonly<ToastProps>) {
   const { t } = useTranslation();
@@ -123,6 +127,12 @@ export function Toast({
           </div>
 
           {message && <p>{message}</p>}
+
+          {action && (
+            <button type="button" className="toast__action" onClick={onAction}>
+              {action.label}
+            </button>
+          )}
         </div>
       </div>
 

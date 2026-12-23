@@ -12,10 +12,12 @@ runs:
   using: composite
   steps:
     - name: Pin vcpkg
+      id: vcpkg
       shell: pwsh
       env:
         VCPKG_COMMIT: e847a87ca2cf996c461f2c9d58f7ed0c53872649
       run: |
+        "commit=$env:VCPKG_COMMIT" >> $env:GITHUB_OUTPUT
         git -C $env:VCPKG_INSTALLATION_ROOT fetch --quiet --depth 1 origin $env:VCPKG_COMMIT
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         git -C $env:VCPKG_INSTALLATION_ROOT checkout --quiet --force $env:VCPKG_COMMIT
@@ -43,12 +45,25 @@ runs:
         "image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
         "ports=$ports" >> $env:GITHUB_OUTPUT
 
+    # The installed FFmpeg and dav1d, kept across runner images: when an image
+    # brings another compiler, vcpkg rebuilds them, and the next release has to
+    # code-sign all 8 DLLs again (tools/package/sign-windows.ps1). So the key has
+    # what we choose (vcpkg's commit, the ports, the triplet) and not the image.
+    # Bump VCPKG_COMMIT to build them again.
+    - name: Restore the installed packages
+      id: installed
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.VCPKG_ROOT }}\installed
+        key: neo-vcpkg-installed-${{ steps.vcpkg.outputs.commit }}-${{ steps.image.outputs.ports }}-${{ hashFiles('tools/vcpkg-triplets/*') }}
+
     # vcpkg checks each package's ABI (compiler, flags, port version), so a
     # stale archive is rebuilt instead of reused, also one from another runner
     # image (GitHub updates its image often). Restore and save are
     # separate steps so a cold FFmpeg build (tens of minutes) is saved as
     # soon as it finishes, even when a later step fails.
     - name: Restore vcpkg packages
+      if: steps.installed.outputs.cache-hit != 'true'
       id: vcpkg-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -59,13 +74,21 @@ runs:
           neo-vcpkg-
 
     - name: Install FFmpeg (vcpkg)
+      if: steps.installed.outputs.cache-hit != 'true'
       shell: pwsh
       run: |
         & "$env:VCPKG_ROOT\vcpkg.exe" install --clean-after-build $env:VCPKG_PORTS.Split(" ")
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+    - name: Save the installed packages
+      if: steps.installed.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.VCPKG_ROOT }}\installed
+        key: neo-vcpkg-installed-${{ steps.vcpkg.outputs.commit }}-${{ steps.image.outputs.ports }}-${{ hashFiles('tools/vcpkg-triplets/*') }}
+
     - name: Save vcpkg packages
-      if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+      if: steps.installed.outputs.cache-hit != 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.image.outputs.cache_dir }}

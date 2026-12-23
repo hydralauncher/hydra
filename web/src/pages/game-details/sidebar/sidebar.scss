@@ -248,6 +248,137 @@
   }
 }
 
+.instant-gaming {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 2);
+  padding: calc(globals.$spacing-unit * 2);
+
+  &__mark {
+    flex-shrink: 0;
+  }
+
+  &__offers {
+    display: flex;
+    flex-direction: column;
+    gap: globals.$spacing-unit;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__offer {
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 1.5);
+    padding: calc(globals.$spacing-unit * 1.5);
+    border: solid 1px globals.$border-color;
+    border-radius: 8px;
+    color: globals.$body-color;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    text-decoration: none;
+    transition: background-color ease 0.2s;
+
+    > svg {
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    // The section clips anything outside its box.
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  &__offer--skeleton {
+    pointer-events: none;
+    // Each bar is as tall as its height says, with no line box around it.
+    line-height: 0;
+
+    .instant-gaming__prices {
+      gap: 6px;
+    }
+  }
+
+  &__store-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+
+    svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    path:not([fill="none"]) {
+      fill: currentColor !important;
+    }
+  }
+
+  &__info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__edition {
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+  }
+
+  &__saving {
+    color: globals.$success-color;
+    font-size: globals.$small-font-size;
+    font-weight: bold;
+    line-height: 16px;
+  }
+
+  &__prices {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: flex-end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__price {
+    color: globals.$muted-color;
+    font-size: 16px;
+    font-weight: bold;
+  }
+
+  &__list-price {
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+  }
+
+  &__note {
+    display: flex;
+    gap: globals.$spacing-unit;
+    margin: 0;
+    color: globals.$subtle-color;
+    font-size: globals.$small-font-size;
+    line-height: 18px;
+
+    svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+  }
+}
+
 .list {
   list-style: none;
   margin: 0;

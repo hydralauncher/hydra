@@ -432,8 +432,12 @@ pub fn install_on_start(updater_dir: &Path, current: &str) -> Option<Result<Appl
     Some(apply(updater_dir, &staged, &target, true, current))
 }
 
+pub fn restarted(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == UPDATED_FROM)
+}
+
 /// Starts `command` on its own, outliving this process.
-pub fn spawn_detached(command: &mut Command) -> std::io::Result<()> {
+pub fn spawn_detached(command: &mut Command) -> std::io::Result<u32> {
     command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -456,7 +460,7 @@ pub fn spawn_detached(command: &mut Command) -> std::io::Result<()> {
             });
         }
     }
-    command.spawn().map(|_| ())
+    command.spawn().map(|child| child.id())
 }
 
 /// The argument a restarted build gets: wait for this process first.
@@ -470,7 +474,22 @@ pub fn relaunch(program: &Path, pid: u32) -> std::io::Result<()> {
 /// [`relaunch`] with more arguments for the new start (`--hidden`, the
 /// arguments this start got).
 pub fn relaunch_with(program: &Path, pid: u32, args: &[String]) -> std::io::Result<()> {
+    relaunch_in(program, pid, args, &[])
+}
+
+pub fn relaunch_in(
+    program: &Path,
+    pid: u32,
+    args: &[String],
+    variables: &[(&str, Option<std::ffi::OsString>)],
+) -> std::io::Result<()> {
     let mut command = hydra_core::process::command(program);
+    for (name, value) in variables {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     command.arg(UPDATED_FROM).arg(pid.to_string()).args(args);
     if let Some(dir) = program.parent() {
         command.current_dir(dir);
@@ -480,7 +499,14 @@ pub fn relaunch_with(program: &Path, pid: u32, args: &[String]) -> std::io::Resu
     for var in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
         command.env_remove(var);
     }
-    spawn_detached(&mut command)
+    let child = spawn_detached(&mut command)?;
+    #[cfg(windows)]
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child);
+    }
+    #[cfg(not(windows))]
+    let _ = child;
+    Ok(())
 }
 
 /// `--updated-from <pid>`: waits (at most `timeout`) for the build that
