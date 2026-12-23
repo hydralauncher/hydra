@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDownIcon, LockIcon } from "@primer/octicons-react";
+import { ChevronDownIcon, LockIcon, TrophyIcon } from "@primer/octicons-react";
 import { ScreenshotLightbox } from "@renderer/components/screenshots";
 import { userProfileContext } from "@renderer/context";
 import { useFeature, useFormat, useUserDetails } from "@renderer/hooks";
@@ -112,7 +112,11 @@ function CaptureGroup({
   );
 }
 
-function useLoadAhead(canLoad: boolean, load: () => void) {
+function useLoadAhead(
+  canLoad: boolean,
+  isNeededNow: boolean,
+  load: () => void
+) {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -120,7 +124,9 @@ function useLoadAhead(canLoad: boolean, load: () => void) {
 
     const check = () => {
       const top = endRef.current?.getBoundingClientRect().top;
-      if (top !== undefined && top < window.innerHeight + LOAD_AHEAD_PX) load();
+      const isClose =
+        top !== undefined && top < window.innerHeight + LOAD_AHEAD_PX;
+      if (isNeededNow || isClose) load();
     };
     check();
     window.addEventListener("scroll", check, { passive: true, capture: true });
@@ -129,7 +135,7 @@ function useLoadAhead(canLoad: boolean, load: () => void) {
       window.removeEventListener("scroll", check, { capture: true });
       window.removeEventListener("resize", check);
     };
-  }, [canLoad, load]);
+  }, [canLoad, isNeededNow, load]);
 
   return endRef;
 }
@@ -250,7 +256,6 @@ function Captures({
   let viewedKey: string | null = null;
   if (viewedSouvenir) viewedKey = `souvenirs:${viewedSouvenir.id}`;
   else if (viewedShot) viewedKey = `shots:${viewedShot.id}`;
-  useCaptureFocus(viewedKey, items);
 
   const scrollToTop = useCallback(() => {
     const top = topRef.current;
@@ -333,6 +338,17 @@ function Captures({
   const isLoading =
     statuses.includes("loading") ||
     (!hasMoreFailed && (isBlocked || (items.length === 0 && next !== null)));
+  const loadedItems = useMemo(
+    () => [...shotList.items, ...souvenirList.items],
+    [shotList, souvenirList]
+  );
+  const isViewedCardComing = useCaptureFocus({
+    viewedKey,
+    items,
+    loadedItems,
+    canLoadMore: next !== null && !hasMoreFailed,
+    isLoading,
+  });
   const kindTotal = isAll
     ? (shotsTotal ?? 0) + (souvenirsTotal ?? 0)
     : (souvenirsTotal ?? 0);
@@ -350,6 +366,7 @@ function Captures({
       !statuses.includes("loading") &&
       !hasMoreFailed &&
       !isNextLoading,
+    isViewedCardComing,
     loadNext
   );
 
@@ -423,6 +440,14 @@ function Captures({
     !areSouvenirsHidden &&
     (isMe || hasCloud || souvenirsTotal !== 0) &&
     (shotsTotal !== 0 || souvenirsTotal !== 0);
+
+  const countTotal =
+    !isAll && showsChips ? (shotsTotal ?? 0) + kindTotal : kindTotal;
+  const isCountLoading =
+    statuses.includes("loading") ||
+    (isFiltered && !areGamesComplete) ||
+    (showsChips &&
+      (shots.status === "loading" || shots.gamesStatus === "loading"));
 
   const renderContent = () => {
     if (isLoading) {
@@ -529,10 +554,8 @@ function Captures({
           <CountLabel
             kind="shots"
             shown={shownTotal}
-            total={kindTotal}
-            isLoading={
-              statuses.includes("loading") || (isFiltered && !areGamesComplete)
-            }
+            total={countTotal}
+            isLoading={isCountLoading}
           />
           <CapturesGameMenu
             games={games}
@@ -572,6 +595,7 @@ function Captures({
             {
               key: "souvenirs",
               label: t("souvenirs"),
+              icon: <TrophyIcon size={14} />,
               count:
                 isMe && !hasCloud && souvenirsTotal === 0
                   ? undefined

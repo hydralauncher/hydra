@@ -1,7 +1,6 @@
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import {
-  DeviceCameraIcon,
   FilterIcon,
   ImageIcon,
   LockIcon,
@@ -63,7 +62,7 @@ export function CapturesEmpty({ isMe, name }: Readonly<CapturesEmptyProps>) {
 
   return (
     <TabEmpty
-      icon={DeviceCameraIcon}
+      icon={ImageIcon}
       title={t("no_screenshots", { ns: "screenshots" })}
       text={t("shots_empty_text")}
     >
