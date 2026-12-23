@@ -1,7 +1,7 @@
 @use "../../../../scss/globals.scss";
 @use "../edit/edit-tokens" as *;
 
-$unseen: 0.004;
+$cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='8' fill='none' stroke='%23fff' stroke-opacity='.1' stroke-width='2' stroke-dasharray='3 2'/%3E%3C/svg%3E");
 
 @keyframes widget-pop {
   from {
@@ -81,9 +81,9 @@ $unseen: 0.004;
     position: relative;
     z-index: 1;
     min-width: 0;
-    border: 1px dashed rgba(255, 255, 255, 0.1);
+    border: 1px solid transparent;
     border-radius: 8px;
-    background: none;
+    background: $cell-outline border-box;
     color: transparent;
     display: flex;
     align-items: center;
@@ -93,7 +93,7 @@ $unseen: 0.004;
       500 13px "Noto Sans",
       sans-serif;
     cursor: pointer;
-    opacity: $unseen;
+    opacity: 0;
     box-shadow:
       inset 0 0 0 0 transparent,
       inset 0 0 0 0 transparent;
@@ -116,7 +116,6 @@ $unseen: 0.004;
     &:focus-visible,
     &--target {
       opacity: 1;
-      border-style: solid;
       background: #080809;
       color: globals.$muted-color;
       box-shadow:
