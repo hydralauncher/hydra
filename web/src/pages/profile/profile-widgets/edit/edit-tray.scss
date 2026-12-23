@@ -3,17 +3,23 @@
 
 $grip-height: 12px;
 $glide: 0.42s $slab-ease;
+$tray-color: #141414;
+$glass-opacity: 0.72;
+$glass-blur: 24px;
+$glass-saturation: 1.4;
+$see-through-opacity: 0.5;
+$glass-fade-duration: 0.2s;
 $glass-fade:
-  background-color 0.2s ease,
-  backdrop-filter 0.2s ease;
+  background-color $glass-fade-duration ease,
+  backdrop-filter $glass-fade-duration ease;
 
 @mixin glass {
-  background-color: rgba(20, 20, 20, 0.72);
-  backdrop-filter: blur(24px) saturate(1.4);
+  background-color: rgba($tray-color, $glass-opacity);
+  backdrop-filter: blur($glass-blur) saturate($glass-saturation);
 }
 
 @mixin see-through {
-  background-color: rgba(20, 20, 20, 0.5);
+  background-color: rgba($tray-color, $see-through-opacity);
   backdrop-filter: blur(0) saturate(1);
 }
 
@@ -62,7 +68,7 @@ $glass-fade:
   }
 
   @media (prefers-reduced-transparency: reduce) {
-    background-color: #141414 !important;
+    background-color: $tray-color !important;
     backdrop-filter: none !important;
   }
 
