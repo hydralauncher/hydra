@@ -112,10 +112,6 @@
     opacity: 0.86;
   }
 
-  &--empty &__text {
-    color: globals.$subtle-color;
-  }
-
   &--s &__text {
     font-size: 14px;
     line-height: 20px;

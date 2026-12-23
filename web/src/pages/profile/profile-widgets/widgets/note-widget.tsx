@@ -99,7 +99,6 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
         "note--right": note.align === "right",
         "note--mono": note.font === "mono",
         "note--hand": isHand,
-        "note--empty": !body,
       })}
       style={{ ...colors, "--note-tilt": `${tilt}deg` } as CSSProperties}
     >
