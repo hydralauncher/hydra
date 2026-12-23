@@ -27,6 +27,19 @@
     }
   }
 
+  &__skeleton-chips {
+    display: flex;
+    gap: globals.$spacing-unit;
+    margin: -4px 0;
+    overflow: hidden;
+  }
+
+  &__skeleton-chip {
+    flex: none;
+    width: 96px;
+    height: 32px;
+  }
+
   &__skeleton-card {
     height: 182px;
   }

@@ -39,6 +39,7 @@ const TWO_COLUMNS_MIN_WIDTH = 720;
 const TWO_COLUMNS_MIN_REVIEWS = 3;
 const CHIPS_MIN_REVIEWS = 2;
 const SKELETON_CARDS = 4;
+const SKELETON_CHIPS = 4;
 
 export interface ReviewsViewProps {
   reviews: UserReview[];
@@ -259,11 +260,20 @@ export function ReviewsView({
       )}
 
       {isFirstLoad && (
-        <TabSkeleton
-          count={SKELETON_CARDS}
-          className="reviews-view__skeleton"
-          shapeClassName="reviews-view__skeleton-card"
-        />
+        <>
+          <div aria-hidden="true">
+            <TabSkeleton
+              count={SKELETON_CHIPS}
+              className="reviews-view__skeleton-chips"
+              shapeClassName="reviews-view__skeleton-chip"
+            />
+          </div>
+          <TabSkeleton
+            count={SKELETON_CARDS}
+            className="reviews-view__skeleton"
+            shapeClassName="reviews-view__skeleton-card"
+          />
+        </>
       )}
 
       {!isFirstLoad && shownReviews.length === 0 && (
