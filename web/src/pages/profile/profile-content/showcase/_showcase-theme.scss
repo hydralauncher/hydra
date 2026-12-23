@@ -3,6 +3,18 @@ $menu: #1c1c1c;
 $line-strong: rgba(255, 255, 255, 0.24);
 $count: #c7c9d3;
 
+@mixin tab-min-width($width) {
+  @container showcase-tab (min-width: #{$width}) {
+    @content;
+  }
+}
+
+@mixin tab-max-width($width) {
+  @container showcase-tab (max-width: #{$width}) {
+    @content;
+  }
+}
+
 @mixin count-badge {
   box-sizing: border-box;
   flex: none;

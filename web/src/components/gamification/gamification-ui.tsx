@@ -109,7 +109,13 @@ export function RewardChips({
   xp,
   coins,
   className,
-}: Readonly<{ xp: number; coins: number; className?: string }>) {
+  showBoost = true,
+}: Readonly<{
+  xp: number;
+  coins: number;
+  className?: string;
+  showBoost?: boolean;
+}>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const boostPercent = useAppSelector(
@@ -126,7 +132,7 @@ export function RewardChips({
           <CoinIcon />+{formatNumber(coins)}
         </span>
       )}
-      {boostPercent !== null && (xp > 0 || coins > 0) && (
+      {showBoost && boostPercent !== null && (xp > 0 || coins > 0) && (
         <span
           className="reward-chips__boost"
           aria-label={t("cloud_boost_chip", { percent: boostPercent })}

@@ -38,6 +38,12 @@ import {
   requestUserProfile,
   takePrefetchedUserProfile,
 } from "./profile-prefetch";
+
+export interface SouvenirsRequestOptions {
+  take?: number;
+  keepOnFailure?: boolean;
+}
+
 export interface UserProfileContext {
   userProfile: UserProfile | null;
   heroBackground: string;
@@ -67,14 +73,21 @@ export interface UserProfileContext {
   hasMoreLibraryGames: boolean;
   isLoadingLibraryGames: boolean;
   hasLoadedLibraryGames: boolean;
+  hasLibraryFailed: boolean;
   souvenirs: ProfileSouvenir[];
   souvenirsTotal: number;
   hasReachedSouvenirLimit: boolean;
   souvenirsHiddenReason: SouvenirsHiddenReason;
   hasMoreSouvenirs: boolean;
   isLoadingSouvenirs: boolean;
-  getUserSouvenirs: (sortBy?: SouvenirSort) => Promise<boolean>;
-  loadMoreSouvenirs: (sortBy?: SouvenirSort) => Promise<boolean>;
+  hasSouvenirsFailed: boolean;
+  hasMoreSouvenirsFailed: boolean;
+  loadedSouvenirsSortBy: SouvenirSort | null;
+  getUserSouvenirs: (
+    sortBy?: SouvenirSort,
+    options?: SouvenirsRequestOptions
+  ) => Promise<boolean>;
+  loadMoreSouvenirs: (sortBy?: SouvenirSort, take?: number) => Promise<boolean>;
   updateSouvenir: (
     souvenirId: string,
     update: Partial<ProfileSouvenir>
@@ -127,12 +140,16 @@ export const userProfileContext = createContext<UserProfileContext>({
   hasMoreLibraryGames: false,
   isLoadingLibraryGames: false,
   hasLoadedLibraryGames: false,
+  hasLibraryFailed: false,
   souvenirs: [],
   souvenirsTotal: 0,
   hasReachedSouvenirLimit: false,
   souvenirsHiddenReason: null,
   hasMoreSouvenirs: false,
   isLoadingSouvenirs: false,
+  hasSouvenirsFailed: false,
+  hasMoreSouvenirsFailed: false,
+  loadedSouvenirsSortBy: null,
   getUserSouvenirs: async () => false,
   loadMoreSouvenirs: async () => false,
   updateSouvenir: () => {},
@@ -171,12 +188,21 @@ export function UserProfileContextProvider({
   const [hasMoreLibraryGames, setHasMoreLibraryGames] = useState(true);
   const [isLoadingLibraryGames, setIsLoadingLibraryGames] = useState(false);
   const [hasLoadedLibraryGames, setHasLoadedLibraryGames] = useState(false);
+  const [hasLibraryFailed, setHasLibraryFailed] = useState(false);
   const [souvenirs, setSouvenirs] = useState<ProfileSouvenir[]>([]);
   const [souvenirsTotal, setSouvenirsTotal] = useState(0);
   const [hasReachedSouvenirLimit, setHasReachedSouvenirLimit] = useState(false);
   const [souvenirsHiddenReason, setSouvenirsHiddenReason] =
     useState<SouvenirsHiddenReason>(null);
   const [isLoadingSouvenirs, setIsLoadingSouvenirs] = useState(false);
+  const [hasSouvenirsFailed, setHasSouvenirsFailed] = useState(false);
+  const [hasMoreSouvenirsFailed, setHasMoreSouvenirsFailed] = useState(false);
+  const [loadedSouvenirsSortBy, setLoadedSouvenirsSortBy] =
+    useState<SouvenirSort | null>(null);
+  const lastSouvenirsRequestRef = useRef<{
+    sortBy: SouvenirSort;
+    options?: SouvenirsRequestOptions;
+  } | null>(null);
   const souvenirRequestIdRef = useRef(0);
   const [loadedLibrarySortBy, setLoadedLibrarySortBy] = useState<string | null>(
     null
@@ -262,6 +288,7 @@ export function UserProfileContextProvider({
         setLibraryPage(0);
         setHasMoreLibraryGames(true);
         setIsLoadingLibraryGames(true);
+        setHasLibraryFailed(false);
       }
 
       try {
@@ -300,6 +327,7 @@ export function UserProfileContextProvider({
         setLibraryGames([]);
         setPinnedGames([]);
         setHasMoreLibraryGames(false);
+        setHasLibraryFailed(true);
       } finally {
         if (isCurrentRequest()) {
           setIsLoadingLibraryGames(false);
@@ -367,11 +395,12 @@ export function UserProfileContextProvider({
   );
 
   const fetchSouvenirsPage = useCallback(
-    async (sortBy: SouvenirSort, skip: number) => {
+    async (sortBy: SouvenirSort, skip: number, take?: number) => {
       const language = i18n.language.split("-")[0];
       const path = buildUserSouvenirsPath({
         userId,
         skip,
+        take,
         sortBy,
         language,
       });
@@ -386,12 +415,18 @@ export function UserProfileContextProvider({
   );
 
   const getUserSouvenirs = useCallback(
-    async (sortBy: SouvenirSort = "recent") => {
+    async (
+      sortBy: SouvenirSort = "recent",
+      options?: SouvenirsRequestOptions
+    ) => {
       const requestId = ++souvenirRequestIdRef.current;
+      lastSouvenirsRequestRef.current = { sortBy, options };
       setIsLoadingSouvenirs(true);
+      setHasSouvenirsFailed(false);
+      setHasMoreSouvenirsFailed(false);
 
       try {
-        const response = await fetchSouvenirsPage(sortBy, 0);
+        const response = await fetchSouvenirsPage(sortBy, 0, options?.take);
         if (requestId !== souvenirRequestIdRef.current) return false;
 
         setSouvenirs(
@@ -400,9 +435,13 @@ export function UserProfileContextProvider({
         setSouvenirsTotal(response?.total ?? 0);
         setHasReachedSouvenirLimit(response?.hasReachedLimit ?? false);
         setSouvenirsHiddenReason(response?.hiddenReason ?? null);
+        setLoadedSouvenirsSortBy(sortBy);
         return true;
       } catch {
         if (requestId !== souvenirRequestIdRef.current) return false;
+
+        setHasSouvenirsFailed(true);
+        if (options?.keepOnFailure) return false;
 
         setSouvenirs([]);
         setSouvenirsTotal(0);
@@ -419,16 +458,21 @@ export function UserProfileContextProvider({
   );
 
   const loadMoreSouvenirs = useCallback(
-    async (sortBy: SouvenirSort = "recent") => {
+    async (sortBy: SouvenirSort = "recent", take?: number) => {
       if (isLoadingSouvenirs || souvenirs.length >= souvenirsTotal) {
         return false;
       }
 
       const requestId = souvenirRequestIdRef.current;
       setIsLoadingSouvenirs(true);
+      setHasMoreSouvenirsFailed(false);
 
       try {
-        const response = await fetchSouvenirsPage(sortBy, souvenirs.length);
+        const response = await fetchSouvenirsPage(
+          sortBy,
+          souvenirs.length,
+          take
+        );
         if (requestId !== souvenirRequestIdRef.current || !response) {
           return false;
         }
@@ -450,6 +494,9 @@ export function UserProfileContextProvider({
         setSouvenirsHiddenReason(response.hiddenReason);
         return true;
       } catch {
+        if (requestId === souvenirRequestIdRef.current) {
+          setHasMoreSouvenirsFailed(true);
+        }
         return false;
       } finally {
         if (requestId === souvenirRequestIdRef.current) {
@@ -503,7 +550,11 @@ export function UserProfileContextProvider({
     getUserStats(storedFilter);
 
     getUserLibraryGames(readStoredProfileSort(), true, storedFilter);
-    void getUserSouvenirs(readStoredSouvenirSort());
+    const lastSouvenirs = lastSouvenirsRequestRef.current;
+    void getUserSouvenirs(
+      lastSouvenirs?.sortBy ?? readStoredSouvenirSort(),
+      lastSouvenirs?.options
+    );
 
     return sharedRequest(
       `profile:${userId}`,
@@ -561,6 +612,7 @@ export function UserProfileContextProvider({
       setLibraryGames([]);
       setPinnedGames([]);
       setHasLoadedLibraryGames(false);
+      setHasLibraryFailed(false);
       setHeroBackground(DEFAULT_USER_PROFILE_BACKGROUND);
       setLibraryPage(0);
       setHasMoreLibraryGames(true);
@@ -568,6 +620,8 @@ export function UserProfileContextProvider({
       setSouvenirsTotal(0);
       setHasReachedSouvenirLimit(false);
       setSouvenirsHiddenReason(null);
+      setLoadedSouvenirsSortBy(null);
+      lastSouvenirsRequestRef.current = null;
     }
 
     prefetchOverview(userId);
@@ -594,12 +648,16 @@ export function UserProfileContextProvider({
         hasMoreLibraryGames,
         isLoadingLibraryGames,
         hasLoadedLibraryGames,
+        hasLibraryFailed,
         souvenirs,
         souvenirsTotal,
         hasReachedSouvenirLimit,
         souvenirsHiddenReason,
         hasMoreSouvenirs: souvenirs.length < souvenirsTotal,
         isLoadingSouvenirs,
+        hasSouvenirsFailed,
+        hasMoreSouvenirsFailed,
+        loadedSouvenirsSortBy,
         getUserSouvenirs,
         loadMoreSouvenirs,
         updateSouvenir,

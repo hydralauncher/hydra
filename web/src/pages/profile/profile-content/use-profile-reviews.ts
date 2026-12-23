@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { AuthPage } from "@shared";
@@ -42,6 +42,9 @@ export function useProfileReviews(userId: string | undefined) {
   const [reviews, setReviews] = useState<UserReview[]>([]);
   const [reviewsTotalCount, setReviewsTotalCount] = useState(0);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
+  const [hasLoadedReviews, setHasLoadedReviews] = useState(false);
+  const [hasReviewsFailed, setHasReviewsFailed] = useState(false);
+  const requestIdRef = useRef(0);
   const [votingReviews, setVotingReviews] = useState<Set<string>>(new Set());
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [reviewToDelete, setReviewToDelete] = useState<string | null>(null);
@@ -50,21 +53,33 @@ export function useProfileReviews(userId: string | undefined) {
     setReviews([]);
     setReviewsTotalCount(0);
     setIsLoadingReviews(false);
+    setHasLoadedReviews(false);
+    setHasReviewsFailed(false);
+    requestIdRef.current++;
   }, []);
 
   const fetchUserReviews = useCallback(async () => {
     if (!userId) return;
 
+    const requestId = ++requestIdRef.current;
+    const isCurrentRequest = () => requestId === requestIdRef.current;
+
     setIsLoadingReviews(true);
+    setHasReviewsFailed(false);
     try {
       const response = await bridge.hydraApi.get<UserReviewsResponse>(
         `/users/${userId}/reviews`,
         { needsAuth: false }
       );
+      if (!isCurrentRequest()) return;
       setReviews(response.reviews);
       setReviewsTotalCount(response.totalCount);
+      setHasLoadedReviews(true);
+    } catch (error) {
+      logger.error("Failed to load reviews", error);
+      if (isCurrentRequest()) setHasReviewsFailed(true);
     } finally {
-      setIsLoadingReviews(false);
+      if (isCurrentRequest()) setIsLoadingReviews(false);
     }
   }, [userId]);
 
@@ -212,6 +227,8 @@ export function useProfileReviews(userId: string | undefined) {
     reviews,
     reviewsTotalCount,
     isLoadingReviews,
+    hasLoadedReviews,
+    hasReviewsFailed,
     votingReviews,
     deleteModalVisible,
     resetReviews,

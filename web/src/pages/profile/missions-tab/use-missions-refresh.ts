@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useGamificationMissions,
   useGamificationProgress,
@@ -13,12 +13,30 @@ const FOCUS_REFRESH_MIN_INTERVAL_MS = 30 * 1000;
 const ROLLOVER_RETRY_MS = 30_000;
 
 export function useMissionsRefresh() {
-  const { missions, trails, refreshMissions, refreshTrails } =
-    useGamificationMissions();
+  const {
+    missions,
+    trails,
+    refreshMissions: loadMissions,
+    refreshTrails: loadTrails,
+  } = useGamificationMissions();
   const { refreshProgress } = useGamificationProgress();
   const now = useNow();
   const lastRolloverRef = useRef<string | null>(null);
   const rolloverRetryAtRef = useRef(0);
+  const [hasMissionsFailed, setHasMissionsFailed] = useState(false);
+  const [hasTrailsFailed, setHasTrailsFailed] = useState(false);
+
+  const refreshMissions = useCallback(async () => {
+    const isLoaded = await loadMissions();
+    setHasMissionsFailed(!isLoaded);
+    return isLoaded;
+  }, [loadMissions]);
+
+  const refreshTrails = useCallback(async () => {
+    const isLoaded = await loadTrails();
+    setHasTrailsFailed(!isLoaded);
+    return isLoaded;
+  }, [loadTrails]);
 
   useEffect(() => {
     void refreshMissions();
@@ -82,5 +100,13 @@ export function useMissionsRefresh() {
     }
   }, [now, missions, refreshMissions]);
 
-  return { missions, trails, now };
+  return {
+    missions,
+    trails,
+    now,
+    hasMissionsFailed,
+    hasTrailsFailed,
+    refreshMissions,
+    refreshTrails,
+  };
 }

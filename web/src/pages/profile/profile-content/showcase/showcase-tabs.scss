@@ -17,6 +17,10 @@ $cut-fade: 24px;
   background-color: rgba(13, 13, 13, 0.38);
   backdrop-filter: blur(18px);
 
+  &--actions-only {
+    justify-content: flex-end;
+  }
+
   &__nav {
     --cut-start: 0px;
     --cut-end: 0px;

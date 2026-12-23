@@ -1,0 +1,17 @@
+@use "../../profile-content/showcase/showcase-theme" as theme;
+
+.missions-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 40px;
+
+  @include theme.tab-max-width(859px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  &__side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+}
