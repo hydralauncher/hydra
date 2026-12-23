@@ -3,12 +3,16 @@ import { knock } from "./knock";
 export interface PendingFlip {
   id: string;
   from: DOMRect | null;
+  lean?: { angle: number; x: number; y: number };
 }
 
 const THUD_RADIUS = 1400;
 const THUD_DURATION = 340;
 const THUD_DELAY_DIVISOR = 4.5;
 const SLAM_DURATION = 130;
+const LEAN_DURATION = 240;
+const LEAN_EASE = "cubic-bezier(.22,1,.36,1)";
+const MIN_LEAN = 0.05;
 const GLIDE_THUD_DELAY = 195;
 const SLAM_THUD_DELAY = 130;
 const GLIDE_CLEANUP_MS = 320;
@@ -145,6 +149,23 @@ export function thud(grid: HTMLElement, id: string, delay: number) {
   }, delay);
 }
 
+function straighten(
+  el: HTMLElement,
+  lean: PendingFlip["lean"],
+  dx: number,
+  dy: number
+) {
+  if (!lean || Math.abs(lean.angle) < MIN_LEAN) return;
+  const transformOrigin = `${lean.x + dx}px ${lean.y + dy}px`;
+  el.animate(
+    [
+      { rotate: `${lean.angle}deg`, transformOrigin },
+      { rotate: "0deg", transformOrigin },
+    ],
+    { duration: LEAN_DURATION, easing: LEAN_EASE }
+  );
+}
+
 export function playDrop(grid: HTMLElement, flip: PendingFlip) {
   const el = widgetEl(grid, flip.id);
   if (!el) return;
@@ -152,6 +173,7 @@ export function playDrop(grid: HTMLElement, flip: PendingFlip) {
     const to = el.getBoundingClientRect();
     const fx = flip.from.left - to.left;
     const fy = flip.from.top - to.top;
+    straighten(el, flip.lean, fx, fy);
     if (Math.abs(fx) + Math.abs(fy) > 1) {
       el.style.transition = SETTLE;
       el.style.transform = `translate(${fx}px, ${fy}px) ${SLAM_SCALE}`;

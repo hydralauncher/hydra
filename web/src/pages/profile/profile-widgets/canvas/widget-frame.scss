@@ -97,7 +97,9 @@ $arrive-duration: 0.2s;
     --ol: #{globals.$muted-color};
     z-index: 7;
     cursor: grabbing;
-    transform: translate(var(--dx, 0px), var(--dy, 0px));
+    transform: translate(var(--dx, 0px), var(--dy, 0px))
+      rotate(var(--tilt, 0deg));
+    transform-origin: var(--ox, 50%) var(--oy, 50%);
     translate: 0 -10px;
     border-color: var(--ol);
     box-shadow:
