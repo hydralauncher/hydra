@@ -14,12 +14,22 @@ const TONES = [
 
 const toneOf = (id: string) =>
   TONES[
-    [...id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) %
+    [...id].reduce((sum, letter) => sum + (letter.codePointAt(0) ?? 0), 0) %
       TONES.length
   ];
 
+const graphemes =
+  typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
+const firstCharacter = (text: string) =>
+  graphemes
+    ? graphemes.segment(text).containing(0)?.segment
+    : Array.from(text)[0];
+
 const initialOf = (name: string) =>
-  ([...name.trim()][0] ?? "?").toLocaleUpperCase();
+  (firstCharacter(name.trim()) ?? "?").toLocaleUpperCase();
 
 interface FriendAvatarProps {
   friend: Pick<

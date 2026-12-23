@@ -85,7 +85,7 @@
       mask: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
     }
 
-    &:focus-visible {
+    &:has(+ .note__open:focus-visible) {
       outline: 2px solid currentColor;
       outline-offset: -2px;
       border-radius: 4px;
@@ -97,12 +97,19 @@
     }
   }
 
-  &--paper &__text {
-    opacity: 0.86;
+  & > &__open {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    pointer-events: none;
   }
 
-  &--empty &__text {
-    color: globals.$subtle-color;
+  &--paper &__text {
+    opacity: 0.86;
   }
 
   &--s &__text {

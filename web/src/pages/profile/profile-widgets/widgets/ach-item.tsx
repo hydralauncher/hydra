@@ -37,22 +37,13 @@ export function AchItem({ item }: Readonly<AchItemProps>) {
         })}
         {...tip(item.gameTitle ? { kind: "game", ...info } : null)}
       >
-        {item.iconUrl ? (
-          <img
-            className={`ach__icon ach__icon--tier-${tier}`}
-            src={item.iconUrl}
-            alt=""
-            loading="lazy"
-          />
-        ) : (
-          <span className={`ach__icon ach__icon--tier-${tier}`} />
-        )}
+        <span className={`ach__icon ach__icon--tier-${tier}`}>
+          {item.iconUrl && <img src={item.iconUrl} alt="" loading="lazy" />}
+        </span>
       </span>
       <div className="ach__text">
         <div className="ach__name">
-          <b data-under-bar {...tip(whenClamped(item.displayName))}>
-            {item.displayName}
-          </b>
+          <b {...tip(whenClamped(item.displayName))}>{item.displayName}</b>
           <i
             className={`ach__tier ach__tier--${tier}`}
             data-tip={percent ?? undefined}

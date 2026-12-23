@@ -118,6 +118,7 @@ export function FriendsDialog({
     <Modal
       visible
       className="friends-dialog"
+      backdropClassName="friends-dialog-backdrop"
       noContentPadding
       onClose={onClose}
       title={

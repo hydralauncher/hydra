@@ -4,7 +4,7 @@
 $travel: 0.4s $slab-ease;
 
 .widget-tour {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 55;
   overflow: hidden;
@@ -100,5 +100,12 @@ $travel: 0.4s $slab-ease;
 
   &__skip.button {
     border-color: transparent;
+    color: $soft-text;
+    font-weight: 400;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: globals.$muted-color;
+    }
   }
 }

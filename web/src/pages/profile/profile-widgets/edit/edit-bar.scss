@@ -39,7 +39,7 @@ $fit-levels: (
       opacity: 0.4;
       cursor: default;
 
-      &:hover {
+      &.button--outline:hover {
         background: transparent;
       }
     }

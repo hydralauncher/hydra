@@ -17,7 +17,7 @@ export function useIsClipped(
   const measure = useCallback(() => {
     const element = ref.current;
     if (!element) return;
-    const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+    const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
     setIsClipped(
       element.scrollHeight - element.clientHeight > lineHeight * LINE_TOLERANCE
     );

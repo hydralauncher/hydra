@@ -128,9 +128,17 @@
     width: 52px;
     height: 52px;
     flex: none;
-    object-fit: cover;
     border-radius: 6px;
     background: globals.$dark-background-color;
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      object-fit: cover;
+    }
 
     &--tier-3 {
       box-shadow: 0 0 0 1px color-mix(in srgb, var(--pw-highlight) 70%, #141414);
@@ -263,6 +271,7 @@
   &--stack &__icon {
     width: 100%;
     height: 100%;
+    max-height: none;
     border-radius: 10px;
   }
 

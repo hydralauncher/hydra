@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type RefObject,
-} from "react";
+import { useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@renderer/components";
 import { prefersReducedMotion, widgetEl } from "../canvas/drop-motion";
@@ -95,21 +88,39 @@ export function WidgetTour({
   }, [step]);
 
   useLayoutEffect(() => {
-    const layer = rootRef.current?.parentElement;
+    const root = rootRef.current;
+    const card = cardRef.current;
+    if (!root || !card) return;
+    const layer = root.parentElement;
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        latest.current.onEnd();
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        const buttons = [...card.querySelectorAll<HTMLElement>("button")];
+        const at = buttons.indexOf(document.activeElement as HTMLElement);
+        const to = at < 0 ? 0 : at + (event.shiftKey ? -1 : 1);
+        focus(buttons[(to + buttons.length) % buttons.length]);
+      }
+    };
+    const keepFocus = (event: MouseEvent) => event.preventDefault();
+    const bringBack = (event: FocusEvent) => {
+      if (!card.contains(event.target as Node)) focus(nextRef.current);
+    };
+
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", bringBack);
+    root.addEventListener("mousedown", keepFocus);
     return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", bringBack);
+      root.removeEventListener("mousedown", keepFocus);
       const name = latest.current.isAskedFor ? "tips" : "add";
       focus(layer?.querySelector<HTMLElement>(`[data-tour="${name}"]`));
     };
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      latest.current.onEnd();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useLayoutEffect(() => {
@@ -118,20 +129,24 @@ export function WidgetTour({
     const card = cardRef.current;
     const arrow = arrowRef.current;
     const grid = gridRef.current;
-    if (!root || !ring || !card || !arrow || !grid) return;
+    const layer = root?.parentElement;
+    if (!root || !layer || !ring || !card || !arrow || !grid) return;
     const widget = widgetId ? widgetEl(grid, widgetId) : null;
     const pad = step === "move" ? WIDGET_PAD : PART_PAD;
     let written = "";
     let frame = 0;
 
     const place = () => {
-      const target = findTarget(step, widget, root.parentElement);
+      const target = findTarget(step, widget, layer);
       if (!target?.isConnected) {
         latest.current.onNext();
         return;
       }
       frame = requestAnimationFrame(place);
-      const area = root.getBoundingClientRect();
+      const area = layer.getBoundingClientRect();
+      const page = root.getBoundingClientRect();
+      const left = area.left - page.left;
+      const top = area.top - page.top;
       const box = target.getBoundingClientRect();
       const around = {
         x: box.left - area.left - pad,
@@ -144,13 +159,13 @@ export function WidgetTour({
         { w: card.offsetWidth, h: card.offsetHeight },
         { w: area.width, h: area.height }
       );
-      const values = JSON.stringify([around, at]);
+      const values = JSON.stringify([around, at, left, top]);
       if (values === written) return;
       written = values;
       ring.style.width = `${around.w}px`;
       ring.style.height = `${around.h}px`;
-      ring.style.transform = `translate(${around.x.toFixed(1)}px, ${around.y.toFixed(1)}px)`;
-      card.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+      ring.style.transform = `translate(${(left + around.x).toFixed(1)}px, ${(top + around.y).toFixed(1)}px)`;
+      card.style.transform = `translate(${Math.round(left + at.x)}px, ${Math.round(top + at.y)}px)`;
       arrow.style.left = `${at.arrowX}px`;
       arrow.style.top = `${at.arrowY}px`;
       arrow.style.transform = `rotate(${at.arrowTurn}deg)`;
@@ -160,40 +175,25 @@ export function WidgetTour({
       }
     };
 
-    const part = findTarget(step, widget, root.parentElement);
+    const part = findTarget(step, widget, layer);
     if (widget && part && !BAR_PARTS[step]) {
-      showStep(grid, widget, part, root.getBoundingClientRect());
+      showStep(grid, widget, part, layer.getBoundingClientRect());
     }
     place();
     return () => cancelAnimationFrame(frame);
   }, [step, widgetId, gridRef]);
 
-  const keepInside = (event: ReactKeyboardEvent) => {
-    if (event.key !== "Tab") return;
-    const buttons = [
-      ...(cardRef.current?.querySelectorAll<HTMLElement>("button") ?? []),
-    ];
-    const at = buttons.indexOf(document.activeElement as HTMLElement);
-    const to = at + (event.shiftKey ? -1 : 1);
-    event.preventDefault();
-    focus(buttons[(to + buttons.length) % buttons.length]);
-  };
-
   return (
-    <div
-      ref={rootRef}
-      className="widget-tour"
-      onMouseDown={(event) => event.preventDefault()}
-    >
+    <div ref={rootRef} className="widget-tour">
       <div ref={ringRef} className="widget-tour__ring" />
       <div
         ref={cardRef}
         className="widget-tour__card"
         role="dialog"
+        data-hydra-dialog
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={textId}
-        onKeyDown={keepInside}
       >
         <i ref={arrowRef} className="widget-tour__arrow" aria-hidden="true" />
         <div aria-live="polite">
