@@ -171,7 +171,7 @@ $fit-levels: (
 
 @keyframes edit-pop-in {
   from {
-    opacity: 0;
+    opacity: 0.01;
     transform: translateY(16px) scale(0.96);
   }
 }

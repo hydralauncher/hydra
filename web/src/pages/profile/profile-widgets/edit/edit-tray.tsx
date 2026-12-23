@@ -9,6 +9,7 @@ import cn from "classnames";
 import type { TrayVariant } from "../canvas/use-selection";
 import type { TrayBox } from "../canvas/use-tray-placement";
 import { TRAY_WIDTH, type AreaRect } from "../canvas/tray-placement";
+import { useHeldMotion } from "./use-held-motion";
 import "./edit-tray.scss";
 
 interface EditTrayProps {
@@ -42,6 +43,7 @@ export function EditTray({
   const sheet = box === null;
   const [enterSide] = useState(box?.side ?? null);
   const [isSettled, setIsSettled] = useState(false);
+  useHeldMotion(ref, variant);
 
   const measure = () => {
     const tray = ref.current;

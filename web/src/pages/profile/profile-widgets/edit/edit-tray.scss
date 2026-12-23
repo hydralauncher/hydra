@@ -6,14 +6,14 @@ $glide: 0.42s $slab-ease;
 
 @keyframes edit-tray-in {
   from {
-    opacity: 0;
+    opacity: 0.01;
     transform: translateX(var(--enter-from, 32px));
   }
 }
 
 @keyframes edit-tray-slide {
   from {
-    opacity: 0;
+    opacity: 0.01;
     transform: translateX(20px);
   }
 }
@@ -121,14 +121,23 @@ $glide: 0.42s $slab-ease;
     height: 18px;
     z-index: 3;
     cursor: nwse-resize;
-    background: linear-gradient(
-      135deg,
-      transparent 55%,
-      rgba(255, 255, 255, 0.28) 55% 62%,
-      transparent 62% 72%,
-      rgba(255, 255, 255, 0.28) 72% 79%,
-      transparent 79%
-    );
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.28);
+      clip-path: polygon(
+        100% 10%,
+        10% 100%,
+        24% 100%,
+        100% 24%,
+        100% 44%,
+        44% 100%,
+        58% 100%,
+        100% 58%
+      );
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
