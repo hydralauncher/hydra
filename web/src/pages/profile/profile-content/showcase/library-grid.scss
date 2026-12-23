@@ -1,0 +1,54 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.library-grid {
+  &__rows {
+    position: relative;
+  }
+
+  &__row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--library-columns), minmax(0, 1fr));
+    column-gap: 16px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+
+    @include globals.phone {
+      column-gap: 12px;
+    }
+  }
+
+  &__item {
+    min-width: 0;
+    list-style: none;
+  }
+
+  &__skeleton {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px 16px;
+
+    @include theme.tab-min-width(560px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    @include theme.tab-min-width(720px) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    @include globals.phone {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 12px;
+    }
+  }
+
+  &__skeleton &__shape {
+    margin-bottom: 46px;
+    aspect-ratio: 2 / 3;
+    border-radius: 4px;
+  }
+}

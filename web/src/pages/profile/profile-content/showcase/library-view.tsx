@@ -1,12 +1,63 @@
-import { useContext, useEffect, useMemo, useState } from "react";
-import { userProfileContext } from "@renderer/context";
 import {
-  getProfileLibraryFilter,
-  readStoredProfilePlatform,
-  readStoredProfileSort,
-} from "@renderer/helpers";
-import { LibraryTab } from "../library-tab";
-import type { LibraryFilters } from "./tab-state";
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useTranslation } from "react-i18next";
+import {
+  ChevronDownIcon,
+  FilterIcon,
+  SearchIcon,
+  SortDescIcon,
+} from "@primer/octicons-react";
+import { Button, GameContextMenu } from "@renderer/components";
+import type { GameContextMenuGame } from "@renderer/components/game-context-menu/game-context-menu.types";
+import {
+  useCollectionContextMenu,
+  userProfileContext,
+} from "@renderer/context";
+import { selectLibraryPresentationIndex } from "@renderer/features/library-presentation";
+import { useAppSelector } from "@renderer/hooks";
+import { PROFILE_LIBRARY_SORT_STORAGE_KEY } from "@renderer/session-state-keys";
+import { CountLabel } from "./count-label";
+import { LibraryCard, type LibraryMenuPosition } from "./library-card";
+import { LibraryEmpty } from "./library-empty";
+import { LibraryFiltersMenu, useStoreLabel } from "./library-filters";
+import { LibraryGrid } from "./library-grid";
+import {
+  applyOwnLibrary,
+  buildSearchIndex,
+  countLibrary,
+  filterLibrary,
+  getLibraryKey,
+  getShownCollectionId,
+  readLibrarySort,
+  sortLibrary,
+  type LibrarySort,
+  type ProfileLibraryGame,
+} from "./library-model";
+import { TabEmpty } from "./tab-empty";
+import { TabFailure } from "./tab-failure";
+import {
+  TabMenu,
+  TabMenuHeading,
+  TabMenuRadioGroup,
+  TabMenuRadioItem,
+} from "./tab-menu";
+import { TabSkeleton } from "./tab-skeleton";
+import { DEFAULT_LIBRARY_FILTERS, type LibraryFilters } from "./tab-state";
+import { TabToolbar, TabToolbarFilter } from "./tab-toolbar";
+import { useLibraryAdditions } from "./use-library-additions";
+import { useLibraryCollections } from "./use-library-collections";
+import { useProfileLibrary } from "./use-profile-library";
+import "./library-view.scss";
+
+const SKELETON_CARDS = 10;
+const SORT_MENU_WIDTH = 200;
 
 export interface LibraryViewProps {
   filters: LibraryFilters;
@@ -15,62 +66,366 @@ export interface LibraryViewProps {
   onRequestedCollectionHandled: () => void;
 }
 
-export function LibraryView(_props: Readonly<LibraryViewProps>) {
-  const {
-    userProfile,
-    isMe,
-    userStats,
-    libraryGames,
-    pinnedGames,
-    hasMoreLibraryGames,
-    isLoadingLibraryGames,
-    hasLoadedLibraryGames,
-    getUserLibraryGames,
-    loadMoreLibraryGames,
-  } = useContext(userProfileContext);
-  const [storedSort, setStoredSort] = useState(readStoredProfileSort);
-  const [platform, setPlatform] = useState(readStoredProfilePlatform);
-  const hasActiveSubscription = Boolean(userProfile?.hasActiveSubscription);
-  const sortBy =
-    !hasActiveSubscription && storedSort === "achievementCount"
+interface OpenGameMenu {
+  game: ProfileLibraryGame;
+  position: LibraryMenuPosition;
+  isVisible: boolean;
+}
+
+export function LibraryView(props: Readonly<LibraryViewProps>) {
+  const { userProfile } = useContext(userProfileContext);
+  return userProfile ? (
+    <LibraryContent {...props} userId={userProfile.id} />
+  ) : null;
+}
+
+function LibraryContent({
+  userId,
+  filters,
+  onFiltersChange,
+}: Readonly<LibraryViewProps & { userId: string }>) {
+  const { t } = useTranslation(["user_profile", "library"]);
+  const { userProfile, isMe } = useContext(userProfileContext);
+  const hasAchievements = Boolean(userProfile?.hasActiveSubscription);
+
+  const [savedSort, setSavedSort] = useState(readLibrarySort);
+  const sort =
+    !hasAchievements && savedSort === "achievementCount"
       ? "playedRecently"
-      : storedSort;
-  const filter = useMemo(() => getProfileLibraryFilter(platform), [platform]);
-  const hasGames = libraryGames.length > 0 || pinnedGames.length > 0;
+      : savedSort;
+
+  const {
+    games: loadedGames,
+    hasLoaded,
+    isComplete,
+    hasFailed,
+    retry,
+  } = useProfileLibrary(userId, sort);
+  const { collections, hasLoaded: hasLoadedCollections } =
+    useLibraryCollections(userId, isMe);
+  const { getAddition, toggleAddition } = useLibraryAdditions();
+  const { openCollectionContextMenu } = useCollectionContextMenu();
+  const { owned } = useAppSelector(selectLibraryPresentationIndex);
+  const isOwnLibraryReady = useAppSelector(
+    (state) => state.library.hasLoaded && !state.library.isSyncingRemote
+  );
+  const getStoreLabel = useStoreLabel();
+
+  const games = useMemo(
+    () =>
+      (isMe && isOwnLibraryReady
+        ? applyOwnLibrary(loadedGames, owned)
+        : loadedGames
+      ).filter((game) => !game.isConcealed),
+    [isMe, isOwnLibraryReady, loadedGames, owned]
+  );
+  const counts = useMemo(() => countLibrary(games), [games]);
+  const searchIndex = useMemo(() => buildSearchIndex(games), [games]);
+  const deferredFilters = useDeferredValue(filters);
+  const shownGames = useMemo(
+    () =>
+      sortLibrary(filterLibrary(games, searchIndex, deferredFilters), sort, {
+        keepServerOrder: !isComplete,
+        pinnedFirst: !deferredFilters.search.trim(),
+      }),
+    [deferredFilters, games, isComplete, searchIndex, sort]
+  );
+
+  const shownCollectionId = getShownCollectionId(filters.show);
+  const shownCollection = collections.find(
+    (collection) => collection.id === shownCollectionId
+  );
+  const isCollectionGone =
+    Boolean(shownCollectionId) && hasLoadedCollections && !shownCollection;
 
   useEffect(() => {
-    void getUserLibraryGames(sortBy, true, filter, true);
-    const refresh = () => void getUserLibraryGames(sortBy, true, filter);
-    window.addEventListener("hydra:game-pin-toggled", refresh);
-    return () => window.removeEventListener("hydra:game-pin-toggled", refresh);
-  }, [filter, getUserLibraryGames, sortBy]);
+    if (isCollectionGone) onFiltersChange({ show: "all" });
+  }, [isCollectionGone, onFiltersChange]);
+
+  const viewRef = useRef<HTMLDivElement>(null);
+  const filtersRef = useRef<HTMLSpanElement>(null);
+  const focusFilters = useCallback(() => {
+    filtersRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, []);
+
+  const [gameMenu, setGameMenu] = useState<OpenGameMenu | null>(null);
+  const menuOpenerRef = useRef<HTMLElement | null>(null);
+
+  const openGameMenu = useCallback(
+    (
+      game: ProfileLibraryGame,
+      position: LibraryMenuPosition,
+      opener: HTMLElement,
+      isKeyboard: boolean
+    ) => {
+      menuOpenerRef.current = isKeyboard ? opener : null;
+      setGameMenu({ game, position, isVisible: true });
+    },
+    []
+  );
+
+  const closeGameMenu = useCallback(() => {
+    setGameMenu((current) => current && { ...current, isVisible: false });
+    menuOpenerRef.current?.focus({ preventScroll: true });
+    menuOpenerRef.current = null;
+  }, []);
+
+  const isGameMenuVisible = gameMenu?.isVisible ?? false;
+  useEffect(() => {
+    if (!isGameMenuVisible || !menuOpenerRef.current) return;
+    document
+      .querySelector<HTMLButtonElement>(".context-menu .context-menu__item")
+      ?.focus({ preventScroll: true });
+  }, [isGameMenuVisible]);
+
+  const contextMenuGame = useMemo<GameContextMenuGame | null>(() => {
+    if (!gameMenu) return null;
+    const { game } = gameMenu;
+    const own = owned.get(getLibraryKey(game));
+    const local = own?.members.find(
+      (member) => member.shop === game.shop && member.objectId === game.objectId
+    );
+    return {
+      ...game,
+      id: local?.id,
+      executablePath: local?.executablePath ?? null,
+      collectionIds: local?.collectionIds ?? game.collectionIds,
+      launchOptions: local?.launchOptions,
+      discs: local?.discs,
+      selectedDiscPath: local?.selectedDiscPath,
+      dontAskDiscSelection: local?.dontAskDiscSelection,
+      favorite: own?.favorite ?? game.isFavorite,
+    };
+  }, [gameMenu, owned]);
+
+  const renderGame = useCallback(
+    (game: ProfileLibraryGame) => (
+      <LibraryCard
+        game={game}
+        profileUserId={userId}
+        hasAchievements={hasAchievements}
+        isMe={isMe}
+        addition={isMe ? "none" : getAddition(game)}
+        onOpenMenu={openGameMenu}
+        onToggleAddition={toggleAddition}
+      />
+    ),
+    [getAddition, hasAchievements, isMe, openGameMenu, toggleAddition, userId]
+  );
+
+  const changeSort = (nextSort: string) => {
+    setSavedSort(nextSort as LibrarySort);
+    localStorage.setItem(PROFILE_LIBRARY_SORT_STORAGE_KEY, nextSort);
+  };
+
+  const showAll = () => {
+    onFiltersChange(DEFAULT_LIBRARY_FILTERS);
+    requestAnimationFrame(() => {
+      const target =
+        viewRef.current?.querySelector<HTMLElement>(".library-card a");
+      if (target) target.focus({ preventScroll: true });
+      else focusFilters();
+    });
+  };
+
+  const clearSearch = () => {
+    onFiltersChange({ search: "" });
+    viewRef.current?.querySelector("input")?.focus({ preventScroll: true });
+  };
+
+  if (isComplete && games.length === 0) {
+    return (
+      <LibraryEmpty isMe={isMe} displayName={userProfile?.displayName ?? ""} />
+    );
+  }
+
+  const isToolbarDisabled = !hasLoaded || hasFailed;
+  const activeFilters: {
+    label: string;
+    cleared: Partial<LibraryFilters>;
+  }[] = [];
+  if (filters.show === "favorites") {
+    activeFilters.push({
+      label: t("favorites", { ns: "library" }),
+      cleared: { show: "all" },
+    });
+  } else if (filters.show === "hidden") {
+    activeFilters.push({
+      label: t("filter_hidden_games"),
+      cleared: { show: "all" },
+    });
+  } else if (shownCollection) {
+    activeFilters.push({
+      label: shownCollection.name,
+      cleared: { show: "all" },
+    });
+  }
+  if (filters.store) {
+    activeFilters.push({
+      label: getStoreLabel(filters.store),
+      cleared: { store: null },
+    });
+  }
+  if (filters.onlyCompleted) {
+    activeFilters.push({
+      label: t("filter_only_completed"),
+      cleared: { onlyCompleted: false },
+    });
+  }
+
+  const sortOptions: { value: LibrarySort; label: string }[] = [
+    { value: "playedRecently", label: t("widget_pick_recent") },
+    { value: "playtime", label: t("sort_most_played", { ns: "library" }) },
+    ...(hasAchievements
+      ? [
+          {
+            value: "achievementCount" as const,
+            label: t("sort_achievements", { ns: "library" }),
+          },
+        ]
+      : []),
+    { value: "titleAsc", label: t("sort_title_asc", { ns: "library" }) },
+    { value: "titleDesc", label: t("sort_title_desc", { ns: "library" }) },
+  ];
+
+  const search = deferredFilters.search.trim();
+  const visibleCollections = isMe
+    ? collections
+    : collections.filter((collection) => counts.collections.has(collection.id));
+
+  const renderBody = () => {
+    if (shownGames.length > 0) {
+      return <LibraryGrid games={shownGames} renderGame={renderGame} />;
+    }
+    if (hasFailed) return null;
+    if (!isComplete) {
+      return (
+        <TabSkeleton
+          count={SKELETON_CARDS}
+          className="library-grid__skeleton"
+          shapeClassName="library-grid__shape"
+        />
+      );
+    }
+    if (search) {
+      return (
+        <TabEmpty
+          icon={SearchIcon}
+          title={t("widget_empty_search_title", { query: search })}
+          text={t("widget_empty_search_text")}
+        >
+          <Button
+            theme="outline"
+            data-track="profile_tab_clear"
+            onClick={clearSearch}
+          >
+            {t("widget_empty_search_clear")}
+          </Button>
+        </TabEmpty>
+      );
+    }
+    return (
+      <TabEmpty
+        icon={FilterIcon}
+        title={t("widget_empty_filter_title")}
+        text={t("filter_try_another")}
+      >
+        <Button
+          theme="outline"
+          data-track="profile_tab_clear"
+          onClick={showAll}
+        >
+          {t("widget_empty_filter_all")}
+        </Button>
+      </TabEmpty>
+    );
+  };
 
   return (
-    <LibraryTab
-      sortBy={sortBy}
-      onSortChange={(nextSort) => {
-        setStoredSort(nextSort);
-        localStorage.setItem("profile-sort-by", nextSort);
-      }}
-      platform={platform}
-      onPlatformChange={(nextPlatform) => {
-        setPlatform(nextPlatform);
-        localStorage.setItem("profile-platform", nextPlatform);
-      }}
-      pinnedGames={pinnedGames}
-      libraryGames={libraryGames}
-      hasMoreLibraryGames={hasMoreLibraryGames}
-      isAwaitingInitialLibrary={
-        !hasLoadedLibraryGames || (isLoadingLibraryGames && !hasGames)
-      }
-      userStats={userStats}
-      onLoadMore={() => {
-        if (hasMoreLibraryGames && !isLoadingLibraryGames) {
-          void loadMoreLibraryGames(sortBy, filter);
-        }
-      }}
-      isMe={isMe}
-      hasActiveSubscription={hasActiveSubscription}
-    />
+    <div ref={viewRef} className="library-view">
+      <TabToolbar
+        search={{
+          value: filters.search,
+          placeholder: t("widget_case_search"),
+          isDisabled: isToolbarDisabled,
+          onChange: (value) => onFiltersChange({ search: value }),
+        }}
+      >
+        {!hasFailed && (
+          <CountLabel
+            kind="games"
+            shown={shownGames.length}
+            total={filters.show === "hidden" ? undefined : counts.all}
+            isLoading={!isComplete}
+          />
+        )}
+        <span ref={filtersRef} className="library-view__menu">
+          <LibraryFiltersMenu
+            filters={filters}
+            activeCount={activeFilters.length}
+            counts={counts}
+            collections={visibleCollections}
+            isMe={isMe}
+            hasAchievements={hasAchievements}
+            isDisabled={isToolbarDisabled}
+            onFiltersChange={onFiltersChange}
+          />
+        </span>
+        {activeFilters.map(({ label, cleared }) => (
+          <TabToolbarFilter
+            key={label}
+            label={label}
+            onRemove={() => {
+              onFiltersChange(cleared);
+              focusFilters();
+            }}
+          />
+        ))}
+        <span className="library-view__sort">
+          <TabMenu
+            label={t("sort_by", { ns: "library" })}
+            track="profile_library_sort"
+            minWidth={SORT_MENU_WIDTH}
+            isDisabled={isToolbarDisabled}
+            trigger={
+              <>
+                <SortDescIcon size={16} />
+                {sortOptions.find((option) => option.value === sort)?.label}
+                <ChevronDownIcon size={16} />
+              </>
+            }
+          >
+            <TabMenuHeading>{t("sort_by", { ns: "library" })}</TabMenuHeading>
+            <TabMenuRadioGroup value={sort} onValueChange={changeSort}>
+              {sortOptions.map((option) => (
+                <TabMenuRadioItem key={option.value} mark="check" {...option} />
+              ))}
+            </TabMenuRadioGroup>
+          </TabMenu>
+        </span>
+      </TabToolbar>
+
+      {renderBody()}
+
+      {hasFailed && (
+        <TabFailure
+          title={t(
+            hasLoaded ? "library_load_more_failed" : "library_load_failed"
+          )}
+          isLine={hasLoaded}
+          onRetry={retry}
+        />
+      )}
+
+      {contextMenuGame && gameMenu && (
+        <GameContextMenu
+          game={contextMenuGame}
+          visible={gameMenu.isVisible}
+          position={gameMenu.position}
+          onClose={closeGameMenu}
+          onCollectionContextMenu={openCollectionContextMenu}
+        />
+      )}
+    </div>
   );
 }
