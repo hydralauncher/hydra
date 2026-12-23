@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::ffi::{CStr, c_char, c_void};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,6 +19,20 @@ use crate::services::auth_gtk;
 const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(8);
 const WHEEL_LINES_PER_STEP: f32 = 3.0;
 const WHEEL_PIXELS_PER_STEP: f32 = 30.0;
+const ANIMATED_IMAGE_ASYNC_DECODING: &CStr = c"AnimatedImageAsyncDecoding";
+
+unsafe extern "C" {
+    fn webkit_settings_get_all_features() -> *mut c_void;
+    fn webkit_feature_list_get_length(list: *mut c_void) -> usize;
+    fn webkit_feature_list_get(list: *mut c_void, index: usize) -> *mut c_void;
+    fn webkit_feature_list_unref(list: *mut c_void);
+    fn webkit_feature_get_identifier(feature: *mut c_void) -> *const c_char;
+    fn webkit_settings_set_feature_enabled(
+        settings: *mut c_void,
+        feature: *mut c_void,
+        enabled: glib::ffi::gboolean,
+    );
+}
 
 struct Page {
     webview: wry::WebView,
@@ -160,6 +175,24 @@ fn page_builder<'a>(
         })
 }
 
+fn disable_feature(settings: &webkit2gtk::Settings, identifier: &CStr) {
+    let settings = settings.as_ptr() as *mut c_void;
+    let found = unsafe {
+        let features = webkit_settings_get_all_features();
+        let feature = (0..webkit_feature_list_get_length(features))
+            .map(|index| webkit_feature_list_get(features, index))
+            .find(|feature| CStr::from_ptr(webkit_feature_get_identifier(*feature)) == identifier);
+        if let Some(feature) = feature {
+            webkit_settings_set_feature_enabled(settings, feature, glib::ffi::GFALSE);
+        }
+        webkit_feature_list_unref(features);
+        feature.is_some()
+    };
+    if !found {
+        log::warn!("web profile: WebKit has no {identifier:?} feature");
+    }
+}
+
 fn create(url: &str, script: &str, cx: &mut App) {
     if !auth_gtk::ensure_gtk() {
         log::error!("web profile: GTK did not start");
@@ -185,6 +218,9 @@ fn create(url: &str, script: &str, cx: &mut App) {
         }
     };
     let view = webview.webview();
+    if let Some(settings) = WebViewExt::settings(&view) {
+        disable_feature(&settings, ANIMATED_IMAGE_ASYNC_DECODING);
+    }
     view.connect_context_menu(|_, _, _, _| true);
     view.connect_mouse_target_changed(|_, hit, _| {
         let link = hit.context_is_link();

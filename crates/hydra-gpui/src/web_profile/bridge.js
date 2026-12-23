@@ -4,8 +4,11 @@
   const TOKEN_TTL_MS = 4 * 60 * 1000;
   const TOKEN_WAIT_MS = 30000;
   const CONTENT_CHECK_MS = 50;
+  const BANNER_REDRAW_MS = 500;
   const SIGN_OUT_PATH = "/auth/web/logout";
   const PROFILE_PATH = "/profile";
+  const BANNER_SELECTOR =
+    ".profile-showcase-hero__banner > img, .profile-hero__background-image";
 
   const post = (message) => {
     const payload = JSON.stringify(message);
@@ -200,6 +203,22 @@
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addStyle);
   else addStyle();
+
+  const keepBannerDecoded = () => {
+    const box = document.createElement("div");
+    box.style.cssText =
+      "position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;opacity:.01;pointer-events:none";
+    const copy = box.appendChild(new Image());
+    setInterval(() => {
+      const banner = document.querySelector(BANNER_SELECTOR);
+      if (!banner) return;
+      if (copy.src !== banner.src) copy.src = banner.src;
+      if (banner.getBoundingClientRect().bottom > 0) return;
+      document.body.appendChild(box);
+      requestAnimationFrame(() => setTimeout(() => box.remove()));
+    }, BANNER_REDRAW_MS);
+  };
+  if (config.keepBannerDecoded) keepBannerDecoded();
 
   const refresh = () => window.dispatchEvent(new Event("hydra:profile-changed"));
 
