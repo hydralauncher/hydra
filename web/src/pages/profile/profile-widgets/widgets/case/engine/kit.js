@@ -100,10 +100,12 @@ export function turn(p, m, points, segments = 192, start = 0, arc = 2 * pi) {
 /** Company marks molded into some shells. Empty until loadMolds() is done. */
 export const molds = {};
 let moldsReady = null;
+/** The longest a case waits for its marks, in milliseconds. */
+const MOLDS_TIMEOUT = 3000;
 /** A shell built without them has plain plastic there, so a failure is fine. */
 export function loadMolds(url) {
   if (!url) return Promise.resolve();
-  moldsReady ??= fetch(url)
+  moldsReady ??= fetch(url, { signal: AbortSignal.timeout(MOLDS_TIMEOUT) })
     .then((reply) => {
       if (!reply.ok) throw new Error("Could not load " + url);
       return reply.json();
