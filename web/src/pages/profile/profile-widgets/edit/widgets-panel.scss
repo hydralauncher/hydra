@@ -1,7 +1,7 @@
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
-$game-row-duration: 0.2s;
+$tile-hover-duration: 0.35s;
 $collapse-duration: 0.3s;
 $collapse-gutter: 8px;
 $collapse-end-space: 6px;
@@ -325,13 +325,14 @@ $pill-slide: 0.32s $slab-ease;
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: background $game-row-duration ease;
+  transition: background-color $tile-hover-duration ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background-color: rgba(255, 255, 255, 0.06);
   }
 
   .mini {
+    transition: box-shadow $tile-hover-duration ease;
     mask-image: linear-gradient(
       180deg,
       #000 45%,
