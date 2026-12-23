@@ -8,17 +8,21 @@ $glass-opacity: 0.72;
 $glass-blur: 24px;
 $glass-saturation: 1.4;
 $see-through-opacity: 0.5;
-$glass-fade-duration: 0.2s;
+$glass-in-duration: 0.45s;
+$glass-out-duration: 0.7s;
+$glass-ease: cubic-bezier(0.45, 0, 0.25, 1);
 $glass-fade:
-  background-color $glass-fade-duration ease,
-  backdrop-filter $glass-fade-duration ease;
+  background-color var(--glass-duration) $glass-ease,
+  backdrop-filter var(--glass-duration) $glass-ease;
 
 @mixin glass {
+  --glass-duration: #{$glass-in-duration};
   background-color: rgba($tray-color, $glass-opacity);
   backdrop-filter: blur($glass-blur) saturate($glass-saturation);
 }
 
 @mixin see-through {
+  --glass-duration: #{$glass-out-duration};
   background-color: rgba($tray-color, $see-through-opacity);
   backdrop-filter: blur(0) saturate(1);
 }
