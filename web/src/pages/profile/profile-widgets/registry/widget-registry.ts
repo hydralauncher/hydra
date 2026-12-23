@@ -114,6 +114,30 @@ import {
   normalizeRe4TypeSettings,
 } from "../widgets/re4/re4-settings-model";
 import type { Re4WidgetType } from "../widgets/re4/re4-types";
+import type { DaveWidgetType } from "../widgets/dave/dave-types";
+import {
+  DaveAliveWidget,
+  DaveArcadeWidget,
+  DaveDepthWidget,
+  DaveHaulWidget,
+  DaveLogWidget,
+  DaveLongestWidget,
+} from "../widgets/dave/dave-dive-widgets";
+import {
+  DaveBossesWidget,
+  DaveFishWidget,
+  DaveKaijuWidget,
+  DaveKillsWidget,
+  DaveStarsWidget,
+} from "../widgets/dave/dave-fish-widgets";
+import {
+  DaveDishesWidget,
+  DaveNightWidget,
+  DaveProfitWidget,
+  DaveRankWidget,
+  DaveStaffWidget,
+  DaveTasteWidget,
+} from "../widgets/dave/dave-sushi-widgets";
 import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
 import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
@@ -122,7 +146,8 @@ import { Re4TypewriterWidget } from "../widgets/re4/re4-typewriter-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro" | "cuphead" | "hollow-knight" | "re4";
+export type StatsGame =
+  "balatro" | "cuphead" | "hollow-knight" | "re4" | "dave-the-diver";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -207,6 +232,12 @@ const re4 = (
   extra: Partial<WidgetPresentation>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "re4", ...extra });
+
+const dave = (
+  id: DaveWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "dave-the-diver", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -374,6 +405,23 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
     Component: Re4TypewriterWidget,
     Settings: Re4TypewriterSettings,
   }),
+  dave("g_dave_log", DaveLogWidget),
+  dave("g_dave_rank", DaveRankWidget),
+  dave("g_dave_fish", DaveFishWidget),
+  dave("g_dave_bosses", DaveBossesWidget),
+  dave("g_dave_stars", DaveStarsWidget),
+  dave("g_dave_kills", DaveKillsWidget),
+  dave("g_dave_haul", DaveHaulWidget),
+  dave("g_dave_depth", DaveDepthWidget),
+  dave("g_dave_longest", DaveLongestWidget),
+  dave("g_dave_profit", DaveProfitWidget),
+  dave("g_dave_night", DaveNightWidget),
+  dave("g_dave_dishes", DaveDishesWidget),
+  dave("g_dave_staff", DaveStaffWidget),
+  dave("g_dave_kaiju", DaveKaijuWidget),
+  dave("g_dave_arcade", DaveArcadeWidget),
+  dave("g_dave_taste", DaveTasteWidget),
+  dave("g_dave_alive", DaveAliveWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

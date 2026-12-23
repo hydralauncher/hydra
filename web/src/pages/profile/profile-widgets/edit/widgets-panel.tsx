@@ -33,6 +33,7 @@ import {
   useHollowKnightSlots,
 } from "../widgets/hollow-knight/use-hollow-knight";
 import { hasUsableRe4Save, useRe4Saves } from "../widgets/re4/use-re4";
+import { useHasDaveSave } from "../widgets/dave/use-dave";
 
 type Filter = "all" | WidgetCategory;
 
@@ -71,11 +72,13 @@ export function WidgetsPanel({
   const cupheadSlots = useCupheadSlots();
   const hollowKnightSlots = useHollowKnightSlots();
   const re4Saves = useRe4Saves();
+  const hasDaveSave = useHasDaveSave();
   const statsKnown: Record<StatsGame, boolean> = {
     balatro: balatroSlots !== null,
     cuphead: cupheadSlots !== null,
     "hollow-knight": hollowKnightSlots !== null,
     re4: re4Saves !== null,
+    "dave-the-diver": hasDaveSave !== null,
   };
   const hasStats: Record<StatsGame, boolean> = {
     balatro: hasBalatroStats,
@@ -84,6 +87,7 @@ export function WidgetsPanel({
       hollowKnightSlots?.slots ?? null
     ),
     re4: hasUsableRe4Save(re4Saves?.slots ?? null),
+    "dave-the-diver": hasDaveSave === true,
   };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
