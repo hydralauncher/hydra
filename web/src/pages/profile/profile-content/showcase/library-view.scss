@@ -1,0 +1,39 @@
+@use "../../../../scss/globals.scss";
+
+.library-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  @include globals.phone {
+    gap: 12px;
+  }
+
+  &__menu {
+    display: contents;
+  }
+
+  &__filter-count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background-color: globals.$muted-color;
+    color: globals.$dark-background-color;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  &__sort {
+    display: contents;
+
+    @include globals.phone {
+      display: flex;
+      flex: 1 1 100%;
+      justify-content: flex-end;
+    }
+  }
+}
