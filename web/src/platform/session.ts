@@ -188,10 +188,15 @@ export const completeSignIn = async (): Promise<string> => {
   return safeReturnPath(stored.returnTo);
 };
 
+const SIGN_OUT_TIMEOUT_MS = 15_000;
+
 export const signOut = async () => {
   track("sign_out");
   await hydraApi
-    .post("/auth/web/logout", { needsAuth: false })
+    .post("/auth/web/logout", {
+      needsAuth: false,
+      timeout: SIGN_OUT_TIMEOUT_MS,
+    })
     .catch(() => undefined);
   await clearLocalSession();
 };

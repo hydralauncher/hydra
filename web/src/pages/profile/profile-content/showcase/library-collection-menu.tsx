@@ -19,6 +19,54 @@ import "./library-collections.scss";
 
 const MENU_WIDTH = 220;
 const MENU_SIDE_OFFSET = 4;
+const REPEAT_MS = 500;
+const REPEAT_REACH = 8;
+const REPEAT_TOUCH_REACH = 24;
+const PRESS_EVENTS = [
+  "pointerdown",
+  "mousedown",
+  "pointerup",
+  "mouseup",
+  "click",
+] as const;
+
+const ignoreRepeatedPress = (chosen: MouseEvent) => {
+  const guard = new AbortController();
+  let pressedAt = chosen.timeStamp;
+  let isRepeat = false;
+
+  const handlePress = (event: MouseEvent) => {
+    if (event.type === "click" && event.detail === 0) return;
+    if (event.type === "pointerdown") {
+      const isTouch = (event as PointerEvent).pointerType === "touch";
+      const distance = Math.hypot(
+        event.clientX - chosen.clientX,
+        event.clientY - chosen.clientY
+      );
+      if (distance > (isTouch ? REPEAT_TOUCH_REACH : REPEAT_REACH)) {
+        guard.abort();
+        return;
+      }
+      isRepeat = event.timeStamp - pressedAt < REPEAT_MS;
+    } else if (event.detail > 1) {
+      isRepeat = true;
+    } else if (event.type === "mousedown" && !isRepeat) {
+      guard.abort();
+      return;
+    }
+    if (!isRepeat) return;
+    if (event.type !== "pointerdown") event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "click") pressedAt = event.timeStamp;
+  };
+
+  for (const type of PRESS_EVENTS) {
+    window.addEventListener(type, handlePress, {
+      capture: true,
+      signal: guard.signal,
+    });
+  }
+};
 
 export type LibraryCollectionAction =
   "rename" | "show-on-overview" | "copy" | "delete";
@@ -42,8 +90,10 @@ export function LibraryCollectionMenu({
 }: Readonly<LibraryCollectionMenuProps>) {
   const { t } = useTranslation(["user_profile", "library"]);
   const actionRef = useRef<LibraryCollectionAction | null>(null);
+  const clickRef = useRef<MouseEvent | null>(null);
   const choose = (action: LibraryCollectionAction) => () => {
     actionRef.current = action;
+    if (clickRef.current) ignoreRepeatedPress(clickRef.current);
   };
 
   return (
@@ -72,6 +122,9 @@ export function LibraryCollectionMenu({
           aria-label={menu?.collection.name}
           className="showcase-menu"
           style={{ width: MENU_WIDTH }}
+          onClickCapture={({ nativeEvent }) => {
+            clickRef.current = nativeEvent.detail > 0 ? nativeEvent : null;
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const action = actionRef.current;

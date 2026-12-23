@@ -29,7 +29,14 @@ import {
 } from "@shared";
 import { average } from "color.js";
 
-import { createContext, useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
@@ -55,6 +62,7 @@ export interface UserProfileContext {
   isMe: boolean;
   userStats: UserStats | null;
   getUserProfile: () => Promise<void>;
+  isProfileOpen: () => boolean;
   getUserStats: (
     filter?: ProfileLibraryFilter,
     onlyIfStale?: boolean
@@ -71,6 +79,7 @@ export interface UserProfileContext {
   ) => Promise<boolean>;
   setSelectedBackgroundImage: React.Dispatch<React.SetStateAction<string>>;
   backgroundImage: string;
+  isLoadingUserStats: boolean;
   badges: Badge[];
   libraryGames: UserGame[];
   pinnedGames: UserGame[];
@@ -123,6 +132,7 @@ export const userProfileContext = createContext<UserProfileContext>({
   isMe: false,
   userStats: null,
   getUserProfile: async () => {},
+  isProfileOpen: () => false,
   getUserStats: async (
     _filter?: ProfileLibraryFilter,
     _onlyIfStale?: boolean
@@ -139,6 +149,7 @@ export const userProfileContext = createContext<UserProfileContext>({
   ) => false,
   setSelectedBackgroundImage: () => {},
   backgroundImage: "",
+  isLoadingUserStats: false,
   badges: [],
   libraryGames: [],
   pinnedGames: [],
@@ -180,6 +191,7 @@ export function UserProfileContextProvider({
   const authUserId = userDetails?.id;
 
   const [userStats, setUserStats] = useState<UserStats | null>(null);
+  const [isLoadingUserStats, setIsLoadingUserStats] = useState(true);
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [libraryGames, setLibraryGames] = useState<UserGame[]>([]);
@@ -222,6 +234,7 @@ export function UserProfileContextProvider({
     null
   );
   const previousUserIdRef = useRef(userId);
+  const openUserIdRef = useRef<string | null>(null);
   const userStatsRequestIdRef = useRef(0);
   const libraryRequestIdRef = useRef(0);
   const requestedStatsUrlRef = useRef<string | null>(null);
@@ -257,6 +270,7 @@ export function UserProfileContextProvider({
       requestedStatsUrlRef.current = url;
 
       const requestId = ++userStatsRequestIdRef.current;
+      setIsLoadingUserStats(true);
 
       sharedRequest(`stats:${url}`, () =>
         bridge.hydraApi.get<UserStats>(url, { needsAuth: false })
@@ -265,8 +279,12 @@ export function UserProfileContextProvider({
           if (requestId !== userStatsRequestIdRef.current) return;
 
           setUserStats(stats);
+          setIsLoadingUserStats(false);
         })
         .catch(() => {
+          if (requestId === userStatsRequestIdRef.current) {
+            setIsLoadingUserStats(false);
+          }
           if (requestedStatsUrlRef.current === url) {
             requestedStatsUrlRef.current = null;
           }
@@ -611,7 +629,21 @@ export function UserProfileContextProvider({
     [fetchSouvenirsPage]
   );
 
+  useLayoutEffect(() => {
+    openUserIdRef.current = userId;
+    return () => {
+      openUserIdRef.current = null;
+    };
+  }, [userId]);
+
+  const isProfileOpen = useCallback(
+    () => openUserIdRef.current === userId,
+    [userId]
+  );
+
   const getUserProfile = useCallback(async () => {
+    if (!isProfileOpen()) return;
+
     const storedFilter = getProfileLibraryFilter(readStoredProfilePlatform());
 
     getUserStats(
@@ -640,7 +672,7 @@ export function UserProfileContextProvider({
       () => takePrefetchedUserProfile(userId) ?? requestUserProfile(userId)
     )
       .then(async (userProfile) => {
-        if (previousUserIdRef.current !== userId) return;
+        if (!isProfileOpen()) return;
         setUserProfile(userProfile);
 
         if (userProfile.profileImageUrl) {
@@ -650,7 +682,7 @@ export function UserProfileContextProvider({
         }
       })
       .catch((error) => {
-        if (previousUserIdRef.current !== userId) return;
+        if (!isProfileOpen()) return;
         // A 404 is a profile that doesn't exist, not a failure.
         if (error?.status !== 404) {
           logger.error("Failed to load user profile", error);
@@ -663,6 +695,7 @@ export function UserProfileContextProvider({
     getUserStats,
     getUserLibraryGames,
     getUserSouvenirs,
+    isProfileOpen,
     showErrorToast,
     userId,
     t,
@@ -688,6 +721,7 @@ export function UserProfileContextProvider({
       requestedStatsUrlRef.current = null;
       setIsLoadingLibraryGames(false);
       setUserProfile(null);
+      setUserStats(null);
       setLibraryGames([]);
       setPinnedGames([]);
       setHasLoadedLibraryGames(false);
@@ -716,12 +750,14 @@ export function UserProfileContextProvider({
         heroBackground,
         isMe,
         getUserProfile,
+        isProfileOpen,
         getUserStats,
         getUserLibraryGames,
         loadMoreLibraryGames,
         setSelectedBackgroundImage,
         backgroundImage: getBackgroundImageUrl(),
         userStats,
+        isLoadingUserStats,
         badges,
         libraryGames,
         pinnedGames,
