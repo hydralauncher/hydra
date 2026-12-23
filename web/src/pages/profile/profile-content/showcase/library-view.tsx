@@ -54,6 +54,7 @@ import { DEFAULT_LIBRARY_FILTERS, type LibraryFilters } from "./tab-state";
 import { TabToolbar, TabToolbarFilter } from "./tab-toolbar";
 import { useLibraryAdditions } from "./use-library-additions";
 import { useLibraryCollections } from "./use-library-collections";
+import { useOwnLibraryRefresh } from "./use-library-own-refresh";
 import { useProfileLibrary } from "./use-profile-library";
 import "./library-view.scss";
 
@@ -109,6 +110,7 @@ function LibraryContent({
     hasLoaded: hasLoadedCollections,
     hasFailed: haveCollectionsFailed,
   } = useLibraryCollections(userId, isMe);
+  useOwnLibraryRefresh(isMe);
   const { getAddition, toggleAddition } = useLibraryAdditions();
   const { openCollectionContextMenu } = useCollectionContextMenu();
   const { owned } = useAppSelector(selectLibraryPresentationIndex);
