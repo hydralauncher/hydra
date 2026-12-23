@@ -73,6 +73,8 @@ import { useTitleOffset } from "./use-title-offset";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { takeThumb } from "./widget-flight";
 import { WidgetFrame } from "./widget-frame";
+import { useWidgetTour } from "../tour/use-widget-tour";
+import { WidgetTour } from "../tour/widget-tour";
 import { hideTip } from "../tooltip/cursor-tip-store";
 import { TipEnabledContext } from "../tooltip/use-tip";
 import "./widget-canvas.scss";
@@ -219,6 +221,19 @@ export function WidgetCanvas({
     setPopover(null);
   }, [canEdit, narrow, resetSelection]);
 
+  const { tour, ...tourActions } = useWidgetTour({
+    isReady: canEdit,
+    narrow,
+    widgets,
+    onStart: () => {
+      openSettings.cancel();
+      arrivals.cancelAll();
+      resetSelection();
+      setTarget(null);
+      setPopover(null);
+    },
+  });
+
   finishImpl.current = async () => {
     openSettings.cancel();
     arrivals.cancelAll();
@@ -261,7 +276,7 @@ export function WidgetCanvas({
 
   const openSettings = useOpenSettings({
     isReady: canEdit,
-    isBlocked: isSaving || Boolean(drag) || popover !== null,
+    isBlocked: isSaving || Boolean(drag) || popover !== null || tour !== null,
     narrow,
     widgets,
     selection,
@@ -344,7 +359,7 @@ export function WidgetCanvas({
   }, [widgets]);
 
   useCanvasKeys({
-    enabled: canEdit && !narrow,
+    enabled: canArrange && !tour,
     selectedIds: selection.ids,
     onUndo: () => {
       hideToast();
@@ -478,6 +493,10 @@ export function WidgetCanvas({
       fits(placed, ghost, drag?.kind === "new" ? undefined : drag?.id)
     : true;
 
+  const tourStep = tour?.steps[tour.index];
+  const tourWidgetId =
+    tour && tourStep !== "color" && tourStep !== "add" ? tour.widgetId : null;
+
   const isBare = canEdit && widgets.length === 0;
 
   let footprintLabel = "";
@@ -577,6 +596,7 @@ export function WidgetCanvas({
                   isResizing={drag?.kind === "resize" && drag.id === widget.id}
                   isBad={Boolean(badShown[widget.id])}
                   isNew={widget.id === newId}
+                  isTour={widget.id === tourWidgetId}
                   ghost={drag?.id === widget.id ? ghost : null}
                   onPointerDown={startMove}
                   onResizePointerDown={startResize}
@@ -644,7 +664,16 @@ export function WidgetCanvas({
                   startDrag(event, { kind: "new", type })
                 }
                 wasDragged={() => draggedRef.current}
+                onShowTips={tourActions.showTips}
                 onDone={() => void finish()}
+              />
+            )}
+            {tour && (
+              <WidgetTour
+                tour={tour}
+                gridRef={gridRef}
+                onNext={tourActions.next}
+                onEnd={tourActions.end}
               />
             )}
             {toast && (

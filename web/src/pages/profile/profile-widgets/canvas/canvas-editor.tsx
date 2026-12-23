@@ -43,6 +43,7 @@ interface CanvasEditorProps {
   onStartNew: (event: ReactPointerEvent, type: WidgetType) => void;
   wasDragged: () => boolean;
   narrow: boolean;
+  onShowTips: () => void;
   onDone: () => void;
 }
 
@@ -63,6 +64,7 @@ export function CanvasEditor({
   onStartNew,
   wasDragged,
   narrow,
+  onShowTips,
   onDone,
 }: Readonly<CanvasEditorProps>) {
   const { t } = useTranslation("user_profile");
@@ -255,6 +257,7 @@ export function CanvasEditor({
             selection.setIds([]);
             selection.setPanel(isLibrary ? null : "library");
           }}
+          onShowTips={onShowTips}
           onDone={onDone}
         />
       </div>

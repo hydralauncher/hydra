@@ -1,0 +1,104 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+$travel: 0.4s $slab-ease;
+
+.widget-tour {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  overflow: hidden;
+
+  &__ring,
+  &__card {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  &__ring {
+    border-radius: 10px;
+    box-shadow:
+      0 0 0 2px globals.$muted-color,
+      0 0 0 9999px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+  }
+
+  &__card {
+    width: 320px;
+    padding: 16px;
+    border-radius: 8px;
+    border: 1px solid $float-border;
+    background: $float-bg;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
+
+    h3 {
+      font:
+        600 16px/24px "Noto Sans",
+        sans-serif;
+      color: globals.$muted-color;
+    }
+
+    p {
+      margin: 4px 0 16px;
+      font:
+        400 14px/20px "Noto Sans",
+        sans-serif;
+      color: #b6b8c0;
+    }
+  }
+
+  &[data-placed] &__ring {
+    transition:
+      transform $travel,
+      width $travel,
+      height $travel;
+  }
+
+  &[data-placed] &__card {
+    transition: transform $travel;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-placed] &__ring,
+    &[data-placed] &__card {
+      transition: none;
+    }
+  }
+
+  &__arrow {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: $float-bg;
+    border: solid $float-border;
+    border-width: 1px 0 0 1px;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .button {
+      height: 30px;
+      min-height: 30px;
+      padding: 0 12px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+  }
+
+  &__count {
+    flex: 1;
+    font:
+      400 13px/18px "Noto Sans",
+      sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: #8e919b;
+  }
+
+  &__skip.button {
+    border-color: transparent;
+  }
+}

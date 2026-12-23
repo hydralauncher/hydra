@@ -11,7 +11,7 @@ $arrive-duration: 0.2s;
 $bar-fade: 0.26s;
 $title-slide: 0.36s;
 $own-title: ":is(.widget-text__label, .note__title, .fav__tag)";
-$bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visible, .widget-frame--editing:has(:focus-visible), .widget-frame--selected, .widget-frame--bad, .widget-frame--lift, .widget-frame--sizing)";
+$bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visible, .widget-frame--editing:has(:focus-visible), .widget-frame--selected, .widget-frame--bad, .widget-frame--lift, .widget-frame--sizing, .widget-frame--tour)";
 
 .widget-frame {
   position: relative;
@@ -439,7 +439,8 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
   &--selected &__resize,
   &--bad &__resize,
   &--lift &__resize,
-  &--sizing &__resize {
+  &--sizing &__resize,
+  &--tour &__resize {
     opacity: 1;
   }
 }

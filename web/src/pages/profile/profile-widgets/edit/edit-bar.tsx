@@ -1,6 +1,6 @@
 import { useCallback, useRef, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, PlusIcon } from "@primer/octicons-react";
+import { CheckIcon, PlusIcon, QuestionIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { Button } from "@renderer/components";
 import { maxRows } from "../layout/layout-rules";
@@ -31,6 +31,7 @@ interface EditBarProps {
   onHighlight: (color: string) => void;
   onClearAll: () => void;
   onToggleLibrary: () => void;
+  onShowTips: () => void;
   onDone: () => void;
 }
 
@@ -66,6 +67,7 @@ export function EditBar({
   onHighlight,
   onClearAll,
   onToggleLibrary,
+  onShowTips,
   onDone,
 }: Readonly<EditBarProps>) {
   const { t, i18n } = useTranslation("user_profile");
@@ -167,6 +169,7 @@ export function EditBar({
       <div className="edit-bar__anchor" ref={highlightRef}>
         <Button
           theme="outline"
+          data-tour="highlight"
           className={cn({ "edit-bar__on": isHighlightOpen })}
           aria-expanded={isHighlightOpen}
           aria-haspopup="dialog"
@@ -192,8 +195,21 @@ export function EditBar({
         onOpenChange={(open) => onPopoverChange(open ? "clear" : null)}
         onConfirm={onClearAll}
       />
+      {!compact && (
+        <Button
+          theme="outline"
+          data-tour="tips"
+          className="edit-bar__icon edit-bar__ghost"
+          aria-label={t("widgets_tips")}
+          title={t("widgets_tips")}
+          onClick={onShowTips}
+        >
+          <QuestionIcon size={16} />
+        </Button>
+      )}
       <Button
         ref={addRef}
+        data-tour="add"
         theme="outline"
         className={cn({ "edit-bar__on": isLibraryOpen })}
         aria-expanded={isLibraryOpen}

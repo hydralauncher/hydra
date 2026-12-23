@@ -24,6 +24,7 @@ interface WidgetFrameProps {
   isResizing: boolean;
   isBad: boolean;
   isNew: boolean;
+  isTour: boolean;
   ghost: GridRect | null;
   onPointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
   onResizePointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
@@ -53,6 +54,7 @@ export const WidgetFrame = memo(function WidgetFrame({
   isResizing,
   isBad,
   isNew,
+  isTour,
   ghost,
   onPointerDown,
   onResizePointerDown,
@@ -101,6 +103,7 @@ export const WidgetFrame = memo(function WidgetFrame({
         "widget-frame--lift": isDragging,
         "widget-frame--sizing": isResizing,
         "widget-frame--new": isNew,
+        "widget-frame--tour": isTour,
         "widget-frame--arriving": waited,
         "widget-frame--highlight": spec.usesHighlight,
       })}
