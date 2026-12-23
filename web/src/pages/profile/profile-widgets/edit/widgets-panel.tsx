@@ -38,6 +38,7 @@ type Filter = "all" | WidgetCategory;
 
 const FILTERS: readonly Filter[] = ["all", "profile", "stats", "games"];
 const GROUPS: readonly WidgetCategory[] = ["profile", "stats", "games"];
+const PLACED_ORDER = { missing: 0, repeatable: 1, used: 2 } as const;
 
 interface WidgetsPanelProps {
   placedTypes: ReadonlySet<WidgetType>;
@@ -101,6 +102,11 @@ export function WidgetsPanel({
       .toLowerCase()
       .includes(needle);
 
+  const placedOrder = (spec: WidgetSpec) =>
+    placedTypes.has(spec.id)
+      ? PLACED_ORDER[spec.singleton ? "used" : "repeatable"]
+      : PLACED_ORDER.missing;
+
   const groups = GROUPS.filter((group) => filter === "all" || filter === group)
     .map((group) => ({
       group,
@@ -108,7 +114,8 @@ export function WidgetsPanel({
         (spec) => spec.category === group && hasWidgetRule(spec.id)
       )
         .map((spec) => widgetSpec(spec.id))
-        .filter(matches),
+        .filter(matches)
+        .sort((a, b) => placedOrder(a) - placedOrder(b)),
     }))
     .filter(({ items }) => items.length > 0);
 
