@@ -1,5 +1,4 @@
 import type { ScreenshotCommentsPolicy } from "./screenshot.types";
-import type { AchievementSource } from "@shared";
 import type { SteamAppDetails } from "./steam.types";
 import type {
   AchievementCustomNotificationPosition,
@@ -793,15 +792,6 @@ export interface UpdatedUnlockedAchievements {
     id: string;
   }>;
 }
-
-export interface AchievementFile {
-  type: AchievementSource;
-  filePath: string;
-}
-
-export type GameAchievementFiles = {
-  [id: string]: AchievementFile[];
-};
 
 export interface AchievementMetadataEntry {
   description: string;

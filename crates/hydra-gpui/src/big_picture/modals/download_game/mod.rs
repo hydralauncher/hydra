@@ -615,7 +615,7 @@ impl DownloadGameModal {
                         .text_size(px(14.))
                         .line_height(theme::normal_line_height(14.))
                         .child(crate::big_picture::components::exact(
-                            "Pick a repack from your download sources",
+                            "Pick an option from your download sources",
                         )),
                 )
                 .child(close);
