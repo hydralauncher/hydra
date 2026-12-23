@@ -23,3 +23,15 @@
 body:has(.profile__wrapper--showcase) > .backdrop {
   position: fixed;
 }
+
+body:has(.profile__wrapper--showcase) .toast {
+  position: fixed;
+
+  @include globals.phone {
+    bottom: calc(
+      var(--app-bottom-nav-height) + env(safe-area-inset-bottom) +
+        #{globals.$spacing-unit * 2}
+    );
+    max-width: min(420px, calc(100vw - #{globals.$spacing-unit * 4}));
+  }
+}

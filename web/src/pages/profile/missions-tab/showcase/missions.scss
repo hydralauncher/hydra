@@ -347,8 +347,14 @@ $pop: cubic-bezier(0.2, 1.6, 0.4, 1);
     padding: 18px 12px;
     border-radius: 6px;
 
-    & + & {
-      box-shadow: 0 -1px 0 globals.$border-color;
+    & + &::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      right: 0;
+      left: 0;
+      height: 1px;
+      background-color: globals.$border-color;
     }
 
     &--ready {
