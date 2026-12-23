@@ -1,8 +1,9 @@
 import {
-  useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import cn from "classnames";
 import type { TrayVariant } from "../canvas/use-selection";
@@ -11,10 +12,13 @@ import { TRAY_WIDTH, type AreaRect } from "../canvas/tray-placement";
 import "./edit-tray.scss";
 
 interface EditTrayProps {
+  ref: RefObject<HTMLDivElement | null>;
   label: string;
   variant: TrayVariant;
   box: TrayBox | null;
   onBoxChange: (box: AreaRect) => void;
+  onFocus: (event: ReactFocusEvent<HTMLElement>) => void;
+  onBlur: (event: ReactFocusEvent<HTMLElement>) => void;
   children: ReactNode;
 }
 
@@ -26,14 +30,16 @@ const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value));
 
 export function EditTray({
+  ref,
   label,
   variant,
   box,
   onBoxChange,
+  onFocus,
+  onBlur,
   children,
 }: Readonly<EditTrayProps>) {
   const sheet = box === null;
-  const ref = useRef<HTMLDivElement>(null);
   const [enterSide] = useState(box?.side ?? null);
   const [isSettled, setIsSettled] = useState(false);
 
@@ -164,6 +170,9 @@ export function EditTray({
       style={style}
       role="dialog"
       aria-label={label}
+      tabIndex={-1}
+      onFocus={onFocus}
+      onBlur={onBlur}
       onPointerDown={handleMoveStart}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) setIsSettled(true);

@@ -206,7 +206,8 @@ $arrive-duration: 0.2s;
   }
 
   &--editing:hover &__bar,
-  &--editing:focus-within &__bar,
+  &--editing:focus-visible &__bar,
+  &--editing:has(:focus-visible) &__bar,
   &--selected &__bar,
   &--bad &__bar,
   &--lift &__bar,

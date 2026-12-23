@@ -28,6 +28,7 @@ $glide: 0.42s $slab-ease;
   border: 1px solid $float-border;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
   overflow: hidden;
+  outline: none;
   animation: edit-tray-in 0.3s $slab-ease;
 
   &--left {

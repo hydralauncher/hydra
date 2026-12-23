@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, PlusIcon } from "@primer/octicons-react";
 import cn from "classnames";
@@ -13,6 +13,7 @@ import "./edit-bar.scss";
 export type EditBarPopover = "highlight" | "clear" | null;
 
 interface EditBarProps {
+  addRef: Ref<HTMLButtonElement>;
   compact: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -47,6 +48,7 @@ function HistoryIcon({ redo = false }: Readonly<{ redo?: boolean }>) {
 }
 
 export function EditBar({
+  addRef,
   compact,
   canUndo,
   canRedo,
@@ -191,6 +193,7 @@ export function EditBar({
         onConfirm={onClearAll}
       />
       <Button
+        ref={addRef}
         theme="outline"
         className={cn({ "edit-bar__on": isLibraryOpen })}
         aria-expanded={isLibraryOpen}

@@ -13,6 +13,7 @@ import type { StatsGame } from "../registry/widget-registry";
 import { EditBar, type EditBarPopover } from "../edit/edit-bar";
 import { EditTray } from "../edit/edit-tray";
 import { MultiPanel } from "../edit/multi-panel";
+import { useTrayFocus } from "../edit/use-tray-focus";
 import { WidgetSettingsPanel } from "../edit/widget-settings-panel";
 import { WidgetsPanel } from "../edit/widgets-panel";
 import type { TrayContent, TrayVariant, useSelection } from "./use-selection";
@@ -79,6 +80,11 @@ export function CanvasEditor({
   const isLibrary = variant === "library";
   const hasList = isLibrary || behind === "library";
   const listRef = useRef<ReactNode>(null);
+  const shownVariant = narrow || tray.box ? variant : null;
+  const { trayRef, addRef, onFocus, onBlur } = useTrayFocus(
+    shownVariant,
+    variant === "settings" && single ? single.id : null
+  );
 
   const undo = () => {
     onHideToast();
@@ -170,12 +176,15 @@ export function CanvasEditor({
 
   return (
     <>
-      {variant && (narrow || tray.box) && (
+      {shownVariant && (
         <EditTray
-          label={t(TRAY_LABELS[variant])}
-          variant={variant}
+          ref={trayRef}
+          label={t(TRAY_LABELS[shownVariant])}
+          variant={shownVariant}
           box={narrow ? null : tray.box}
           onBoxChange={tray.setByHand}
+          onFocus={onFocus}
+          onBlur={onBlur}
         >
           {hasList && (
             <div
@@ -204,6 +213,7 @@ export function CanvasEditor({
         })}
       >
         <EditBar
+          addRef={addRef}
           compact={narrow}
           canUndo={layout.canUndo}
           canRedo={layout.canRedo}
