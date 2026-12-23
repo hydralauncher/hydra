@@ -2395,6 +2395,8 @@
     "shots_search": "Buscar capturas",
     "shots_empty_text": "As capturas que você faz nos jogos aparecem aqui. As lembranças de conquistas também.",
     "shots_empty_visitor_text": "{{name}} ainda não compartilhou capturas de tela.",
+    "shots_under_review": "Em análise",
+    "shots_not_approved": "Não passou na moderação",
     "souvenirs_empty_title": "Nenhuma lembrança ainda",
     "souvenirs_empty_text": "Quando você desbloqueia uma conquista, o Hydra guarda uma captura do momento.",
     "souvenirs_load_failed": "Não foi possível carregar as lembranças",
