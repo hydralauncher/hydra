@@ -6,7 +6,8 @@
 # Both carry the sidecars beside the executable, where Hydra looks for them
 # (current_exe's folder: usr/bin in the AppImage, /opt/hydra-neo in the deb);
 # paths below are in the repository: libhydra_torrent_bridge.so,
-# libhydra_overlay_vulkan.so, libhydra_save_stats.so, umu-run, 7zzs, legendary/ (legendary/linux/x64
+# libhydra_overlay_vulkan.so and libhydra_overlay_gl.so (and their 32-bit
+# copies, *32.so), libhydra_save_stats.so, umu-run, 7zzs, legendary/ (legendary/linux/x64
 # with resources/legendary's LICENSE and NOTICE.md) and epic/
 # (binaries/epic-prerequisite-runner/x64, and the umu-database map from
 # crates/hydra-epic/data with its license and notice). licenses/ holds the
@@ -41,7 +42,7 @@
 # each is skipped with a warning when missing.
 #
 # Usage: tools/package/package-linux.sh [--out <dir>] [--target <dir>]
-#          [--skip-build] [--skip-vulkan-layer] [--skip-legendary] [--debug] [--formats appimage,deb]
+#          [--skip-build] [--skip-overlay-libraries] [--skip-legendary] [--debug] [--formats appimage,deb]
 #          [--deb-level <0-9>] [--licenses-html <path>]
 #   --debug packages target/debug/hydra (build or not): for checking the
 #   packaging itself, never for sharing.
@@ -52,20 +53,21 @@ REPO=$(cd "$HERE/../.." && pwd)
 OUT="$REPO/target/package"
 TARGET="${CARGO_TARGET_DIR:-$REPO/target}"
 SKIP_BUILD=0
-SKIP_VULKAN_LAYER=0
+SKIP_OVERLAY_LIBRARIES=0
 SKIP_LEGENDARY=0
 PROFILE=release
 FORMATS=appimage,deb
 DEB_LEVEL=9
 LICENSES_HTML=""
-LAYER_TARGET=x86_64-unknown-linux-gnu
-LAYER_GLIBC=2.31
+OVERLAY_TARGETS=(x86_64-unknown-linux-gnu i686-unknown-linux-gnu)
+OVERLAY_LIBRARIES=(libhydra_overlay_vulkan libhydra_overlay_gl)
+OVERLAY_GLIBC=2.31
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT=$2; shift 2 ;;
     --target) TARGET=$2; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
-    --skip-vulkan-layer) SKIP_VULKAN_LAYER=1; shift ;;
+    --skip-overlay-libraries) SKIP_OVERLAY_LIBRARIES=1; shift ;;
     --skip-legendary) SKIP_LEGENDARY=1; shift ;;
     --debug) PROFILE=debug; shift ;;
     --formats) FORMATS=$2; shift 2 ;;
@@ -149,8 +151,11 @@ if [ "$SKIP_BUILD" = 0 ]; then
   [ "$PROFILE" = debug ] && profile_args=()
   start=$(date +%s)
   (cd "$REPO" && cargo build --locked -p hydra-gpui "${profile_args[@]}")
-  if [ "$SKIP_VULKAN_LAYER" = 0 ]; then
-    (cd "$REPO" && cargo zigbuild --locked --target "$LAYER_TARGET.$LAYER_GLIBC" -p hydra-overlay-vulkan "${profile_args[@]}")
+  if [[ "$SKIP_OVERLAY_LIBRARIES" = 0 ]]; then
+    rustup target add "${OVERLAY_TARGETS[@]}"
+    for target in "${OVERLAY_TARGETS[@]}"; do
+      (cd "$REPO" && cargo zigbuild --locked --target "$target.$OVERLAY_GLIBC" -p hydra-overlay-vulkan -p hydra-overlay-gl "${profile_args[@]}")
+    done
   fi
   echo "build took $(( ($(date +%s) - start) / 60 )) min"
 fi
@@ -158,9 +163,13 @@ fi
 BIN="$TARGET/$PROFILE/hydra"
 [ -x "$BIN" ] || { echo "no $PROFILE build at $BIN" >&2; exit 1; }
 
-LAYER="$TARGET/$LAYER_TARGET/$PROFILE/libhydra_overlay_vulkan.so"
-[ -f "$LAYER" ] || { echo "no overlay Vulkan layer at $LAYER" >&2; exit 1; }
-bash "$HERE/check-glibc.sh" "$LAYER" "$LAYER_GLIBC"
+for target in "${OVERLAY_TARGETS[@]}"; do
+  for name in "${OVERLAY_LIBRARIES[@]}"; do
+    library="$TARGET/$target/$PROFILE/$name.so"
+    [[ -f "$library" ]] || { echo "no overlay library at $library" >&2; exit 1; }
+    bash "$HERE/check-glibc.sh" "$library" "$OVERLAY_GLIBC"
+  done
+done
 
 # the app's version: root VERSION file
 VERSION=$(tr -d '[:space:]' < "$REPO/VERSION")
@@ -176,7 +185,10 @@ PAYLOAD="$WORK/payload"
 mkdir -p "$PAYLOAD"
 cp "$BIN" "$PAYLOAD/hydra"
 cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/lib/libhydra_torrent_bridge.so" "$PAYLOAD/"
-cp "$LAYER" "$PAYLOAD/"
+for name in "${OVERLAY_LIBRARIES[@]}"; do
+  cp "$TARGET/${OVERLAY_TARGETS[0]}/$PROFILE/$name.so" "$PAYLOAD/$name.so"
+  cp "$TARGET/${OVERLAY_TARGETS[1]}/$PROFILE/$name.so" "$PAYLOAD/${name}32.so"
+done
 # the save stats library: the version tools/save-stats.json pins, checked
 # against its hash
 python3 -I "$REPO/tools/save-stats.py" fetch --platform linux --out "$PAYLOAD"

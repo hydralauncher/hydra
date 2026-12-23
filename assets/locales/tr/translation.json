@@ -366,6 +366,7 @@
     "launch_options_placeholder": "Parametre belirtilmedi",
     "overlay_title": "Oyun içi kaplama",
     "overlay_description": "Alt+H katmanı açar. Hydra bilinen hile korumasına sahip oyunları atlar.",
+    "overlay_close_steam": "Bu oyunda katman değişikliğini uygulamak için Steam'i tamamen kapatın.",
     "overlay_enable": "Bu oyun için oyun içi kaplamayı etkinleştir",
     "no_download_option_info": "Bilgi mevcut değil",
     "backup_deletion_failed": "Yedek silme işlemi başarısız oldu",

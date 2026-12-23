@@ -603,6 +603,7 @@
     "launch_options_placeholder": "Tidak ada parameter yang ditentukan",
     "overlay_title": "Overlay dalam game",
     "overlay_description": "Alt+H membuka overlay. Hydra melewati game dengan anti-cheat yang dikenal.",
+    "overlay_close_steam": "Tutup Steam sepenuhnya untuk menerapkan perubahan overlay pada game ini.",
     "overlay_enable": "Aktifkan overlay dalam game untuk game ini",
     "no_download_option_info": "Tidak ada informasi yang tersedia",
     "backup_deletion_failed": "Gagal menghapus cadangan",

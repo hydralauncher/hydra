@@ -491,6 +491,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "اورلی درون بازی",
     "overlay_description": "Alt+H اورلی را باز می‌کند. Hydra بازی‌های دارای ضدتقلب شناخته‌شده را رد می‌کند.",
+    "overlay_close_steam": "برای اعمال تغییر اورلی در این بازی، Steam را کاملاً ببندید.",
     "overlay_enable": "فعال کردن اورلی درون بازی برای این بازی",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

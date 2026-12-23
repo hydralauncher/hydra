@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use hydra_db::{Db, keys};
+use hydra_launch::overlay;
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -181,6 +182,7 @@ pub fn launch(
     executable: &Path,
     args: &[String],
     env: &std::collections::BTreeMap<String, String>,
+    overlay: Option<overlay::Prepared>,
 ) -> Result<ProtonLaunch, String> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -204,7 +206,11 @@ pub fn launch(
         proton_path: context.proton_path,
         game_id: Some(prefix_game_id(slug)),
         launch_options: (!launch_options.is_empty()).then_some(launch_options),
-        extra_env: env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        preload: overlay.as_ref().and_then(overlay::Prepared::preload),
+        extra_env: overlay::launch_environment(overlay.as_ref())
+            .into_iter()
+            .chain(env.iter().map(|(k, v)| (k.clone(), v.clone())))
+            .collect(),
         ..Default::default()
     };
     let exited = Arc::new(AtomicBool::new(false));
@@ -215,6 +221,9 @@ pub fn launch(
         Some(Box::new(move |_| flag.store(true, Ordering::SeqCst))),
     )
     .map_err(|e| e.message)?;
+    if let Some(overlay) = overlay {
+        overlay.started(Some(pid));
+    }
     Ok(ProtonLaunch { pid, exited })
 }
 
@@ -225,6 +234,7 @@ pub fn launch(
     _executable: &Path,
     _args: &[String],
     _env: &std::collections::BTreeMap<String, String>,
+    _overlay: Option<overlay::Prepared>,
 ) -> Result<ProtonLaunch, String> {
     Err("Proton runs on Linux only".into())
 }

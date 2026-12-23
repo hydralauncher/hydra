@@ -4024,9 +4024,29 @@ dependencies = [
 ]
 
 [[package]]
-name = "hydra-overlay-hook"
-version = "0.1.0"
+name = "hydra-overlay-client"
+version = "0.1.2"
 dependencies = [
+ "hydra-overlay-protocol",
+ "libc",
+ "parking_lot",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hydra-overlay-gl"
+version = "0.1.2"
+dependencies = [
+ "hydra-overlay-client",
+ "hydra-overlay-protocol",
+ "libc",
+]
+
+[[package]]
+name = "hydra-overlay-hook"
+version = "0.1.2"
+dependencies = [
+ "hydra-overlay-client",
  "hydra-overlay-protocol",
  "hydra-overlay-targets",
  "minhook",
@@ -4035,7 +4055,7 @@ dependencies = [
 
 [[package]]
 name = "hydra-overlay-host"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "hydra-overlay-protocol",
  "hydra-overlay-targets",
@@ -4048,11 +4068,11 @@ dependencies = [
 
 [[package]]
 name = "hydra-overlay-protocol"
-version = "0.1.0"
+version = "0.1.2"
 
 [[package]]
 name = "hydra-overlay-targets"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "hydra-overlay-protocol",
  "thiserror 2.0.21",
@@ -4061,14 +4081,13 @@ dependencies = [
 
 [[package]]
 name = "hydra-overlay-vulkan"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "ash",
  "ash-layer",
+ "hydra-overlay-client",
  "hydra-overlay-protocol",
- "libc",
  "parking_lot",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

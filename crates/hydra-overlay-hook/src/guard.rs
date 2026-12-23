@@ -1,6 +1,10 @@
 use std::cell::Cell;
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
+
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::core::{s, w};
 
 use crate::clock::now_ms;
 
@@ -12,6 +16,7 @@ pub(crate) enum Family {
     Present = 1,
     Queue = 2,
     Gl = 4,
+    Release = 8,
 }
 
 thread_local! {
@@ -101,7 +106,32 @@ pub(crate) fn submitting() -> bool {
     SUBMITTING.try_with(Cell::get).unwrap_or(false)
 }
 
+type ShutdownInProgress = unsafe extern "system" fn() -> u8;
+
+static SHUTDOWN: OnceLock<Option<ShutdownInProgress>> = OnceLock::new();
+
+pub(crate) fn prepare() {
+    SHUTDOWN.get_or_init(|| {
+        let ntdll = unsafe { GetModuleHandleW(w!("ntdll.dll")) }.ok()?;
+        let routine = unsafe { GetProcAddress(ntdll, s!("RtlDllShutdownInProgress")) }?;
+        Some(unsafe {
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, ShutdownInProgress>(routine)
+        })
+    });
+}
+
+fn exiting() -> bool {
+    SHUTDOWN
+        .get()
+        .copied()
+        .flatten()
+        .is_some_and(|routine| unsafe { routine() } != 0)
+}
+
 pub(crate) fn running() -> bool {
+    if exiting() {
+        return false;
+    }
     PAUSED.load(Ordering::Acquire) == 0
         || now_ms().wrapping_sub(PAUSED_UNTIL.load(Ordering::Acquire)) < u32::MAX / 2
 }

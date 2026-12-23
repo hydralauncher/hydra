@@ -639,6 +639,7 @@
     "launch_options_placeholder": "Nie podano parametrów",
     "overlay_title": "Nakładka w grze",
     "overlay_description": "Alt+H otwiera nakładkę. Hydra pomija gry ze znanym anty-cheatem.",
+    "overlay_close_steam": "Zamknij całkowicie Steam, aby zastosować zmianę nakładki w tej grze.",
     "overlay_enable": "Włącz nakładkę w grze dla tej gry",
     "no_download_option_info": "Brak dostępnych informacji",
     "backup_deletion_failed": "Nie udało się usunąć kopii zapasowej",

@@ -13,14 +13,15 @@ use windows::Win32::Graphics::Dxgi::{
 };
 use windows::core::{HRESULT, IUnknown, Interface};
 
-use crate::backoff::Backoff;
 use crate::clock::now_ms;
+use crate::dx10::Dx10Renderer;
 use crate::dx11::Dx11Renderer;
 use crate::dx12::Dx12Renderer;
-use crate::frame;
 use crate::hooks;
 use crate::link::{Link, link};
 use crate::queue::{self, Resolved};
+use hydra_overlay_client::backoff::Backoff;
+use hydra_overlay_client::frame;
 
 const IDLE_PRUNE_MS: u32 = 5000;
 const RESIZE_WAIT_MS: u32 = 1000;
@@ -47,6 +48,7 @@ struct Snapshot {
 
 enum Renderer {
     Pending,
+    Dx10(Dx10Renderer),
     Dx11(Dx11Renderer),
     Dx12(Dx12Renderer),
     Passthrough,
@@ -125,6 +127,11 @@ impl Entry {
         }
         let region = self.source.unwrap_or((snapshot.width, snapshot.height));
         let result = match &mut self.renderer {
+            Renderer::Dx10(renderer) => frame::current(link.view()).map_or(Ok(None), |frame| {
+                renderer
+                    .draw(swap_chain, &frame, region)
+                    .map(|size| Some((Api::Dx10, size, frame.seq)))
+            }),
             Renderer::Dx11(renderer) => frame::current(link.view()).map_or(Ok(None), |frame| {
                 renderer
                     .draw(swap_chain, &frame, region)
@@ -159,6 +166,19 @@ impl Entry {
         link: &Link,
     ) -> Renderer {
         match self.kind {
+            Kind::Dx10 => {
+                let format = DXGI_FORMAT(snapshot.format);
+                match unsafe { swap_chain.GetDevice::<ID3D10Device>() }
+                    .and_then(|device| Dx10Renderer::new(device, format))
+                {
+                    Ok(renderer) => Renderer::Dx10(renderer),
+                    Err(_) => {
+                        self.backoff.fail(now_ms());
+                        link.note_error(reason::RENDERER_FAILED);
+                        Renderer::Pending
+                    }
+                }
+            }
             Kind::Dx11 => {
                 let format = DXGI_FORMAT(snapshot.format);
                 match unsafe { swap_chain.GetDevice::<ID3D11Device>() }
@@ -185,7 +205,7 @@ impl Entry {
                     }
                 }
             }
-            Kind::Dx10 | Kind::Unknown => Renderer::Passthrough,
+            Kind::Unknown => Renderer::Passthrough,
         }
     }
 
@@ -242,10 +262,10 @@ impl Kind {
     fn detect(swap_chain: &IDXGISwapChain) -> Self {
         if unsafe { swap_chain.GetDevice::<ID3D12Device>() }.is_ok() {
             Self::Dx12
-        } else if unsafe { swap_chain.GetDevice::<ID3D11Device>() }.is_ok() {
-            Self::Dx11
         } else if unsafe { swap_chain.GetDevice::<ID3D10Device>() }.is_ok() {
             Self::Dx10
+        } else if unsafe { swap_chain.GetDevice::<ID3D11Device>() }.is_ok() {
+            Self::Dx11
         } else {
             Self::Unknown
         }
@@ -262,9 +282,8 @@ impl Kind {
 
     fn passthrough_reason(self) -> Option<u32> {
         match self {
-            Self::Dx10 => Some(reason::DX10_PASSTHROUGH),
             Self::Unknown => Some(reason::UNSUPPORTED_SWAP_CHAIN),
-            Self::Dx11 | Self::Dx12 => None,
+            Self::Dx10 | Self::Dx11 | Self::Dx12 => None,
         }
     }
 }

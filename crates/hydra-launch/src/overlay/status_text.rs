@@ -7,7 +7,6 @@ pub fn reason_text(code: u32) -> &'static str {
         reason::QUEUE_PENDING => "waiting for the Direct3D 12 command queue",
         reason::RENDERER_FAILED => "the renderer failed and will retry",
         reason::DEVICE_REMOVED => "the device was removed or reset",
-        reason::DX10_PASSTHROUGH => "Direct3D 10 is not drawn yet",
         reason::UPLOAD_FAILED => "the frame upload failed and will retry",
         reason::NO_SESSION => "no session found yet",
         reason::UNSUPPORTED_SWAP_CHAIN => "an unsupported swap chain",

@@ -331,6 +331,8 @@ pub fn reload_library(cx: &mut gpui::App) {
 /// [`reload_library`], returning the load's ticket (see
 /// [`library_load_shown`]).
 pub fn reload_library_ticket(_cx: &mut gpui::App) -> u64 {
+    #[cfg(target_os = "linux")]
+    hydra_launch::overlay::steam_options::library_changed();
     let db = crate::app::db();
     let asked = LOADS_ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     crate::ui_thread::spawn(

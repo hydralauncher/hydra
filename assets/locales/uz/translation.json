@@ -334,6 +334,7 @@
     "launch_options_placeholder": "Parametr ko'rsatilmagan",
     "overlay_title": "O‘yin ichidagi overlay",
     "overlay_description": "Alt+H overleyni ochadi. Hydra ma'lum antichitli o'yinlarni o'tkazib yuboradi.",
+    "overlay_close_steam": "Bu o'yinda overley o'zgarishini qo'llash uchun Steam'ni butunlay yoping.",
     "overlay_enable": "Ushbu o‘yin uchun o‘yin ichidagi overlayni yoqish",
     "no_download_option_info": "Ma'lumot mavjud emas",
     "backup_deletion_failed": "Zaxira nusxani o'chirib bo'lmadi",

@@ -1,11 +1,15 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StagingError {
     #[error("the overlay library is missing: {0}")]
     LibraryMissing(PathBuf),
+    #[cfg(unix)]
+    #[error("{0} cannot be written in a preload list")]
+    UnlistablePath(PathBuf),
     #[error("the local data folder is unknown")]
     NoDataFolder,
     #[error("could not stage {path}: {source}")]
@@ -19,9 +23,21 @@ pub enum StagingError {
 #[cfg(windows)]
 pub const HOOK_LIBRARY: &str = "hydra_overlay_hook.dll";
 #[cfg(windows)]
+pub const HOOK_LIBRARY_X86: &str = "hydra_overlay_hook32.dll";
+#[cfg(windows)]
 pub const VULKAN_LIBRARY: &str = "hydra_overlay_vulkan.dll";
+#[cfg(windows)]
+pub const VULKAN_LIBRARY_X86: &str = "hydra_overlay_vulkan32.dll";
 #[cfg(unix)]
 pub const VULKAN_LIBRARY: &str = "libhydra_overlay_vulkan.so";
+#[cfg(unix)]
+pub(crate) const GL_LIBRARY: &str = "libhydra_overlay_gl.so";
+#[cfg(unix)]
+pub(crate) const GL_LIBRARY_X86: &str = "libhydra_overlay_gl32.so";
+#[cfg(unix)]
+pub const VULKAN_LIBRARY_X86: &str = "libhydra_overlay_vulkan32.so";
+
+static WRITES: AtomicU32 = AtomicU32::new(0);
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -56,15 +72,28 @@ pub fn stage_file(source: &Path) -> Result<PathBuf, StagingError> {
     let folder = format!("{stem}-{:08x}", fingerprint(&bytes));
     let root = staging_root()?;
     let directory = root.join(&folder);
+    let target = place(&directory, file_name, &bytes)?;
+    prune(&root, &stem, &folder);
+    Ok(target)
+}
+
+pub(crate) fn place(
+    directory: &Path,
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<PathBuf, StagingError> {
     let target = directory.join(file_name);
     let staged = fs::metadata(&target).is_ok_and(|meta| meta.len() == bytes.len() as u64);
     if !staged {
-        fs::create_dir_all(&directory).map_err(io_error(&directory))?;
-        let partial = directory.join(format!("{file_name}.partial"));
-        fs::write(&partial, &bytes).map_err(io_error(&partial))?;
+        fs::create_dir_all(directory).map_err(io_error(directory))?;
+        let partial = directory.join(format!(
+            "{file_name}.{}-{}.partial",
+            std::process::id(),
+            WRITES.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::write(&partial, bytes).map_err(io_error(&partial))?;
         fs::rename(&partial, &target).map_err(io_error(&target))?;
     }
-    prune(&root, &stem, &folder);
     Ok(target)
 }
 
@@ -88,11 +117,11 @@ pub(crate) fn data_home() -> Result<PathBuf, StagingError> {
     }
 }
 
-fn staging_root() -> Result<PathBuf, StagingError> {
+pub(crate) fn staging_root() -> Result<PathBuf, StagingError> {
     Ok(data_home()?.join("hydra-neo").join("overlay"))
 }
 
-fn prune(root: &Path, stem: &str, current: &str) {
+pub(crate) fn prune(root: &Path, stem: &str, current: &str) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -105,7 +134,7 @@ fn prune(root: &Path, stem: &str, current: &str) {
     }
 }
 
-fn fingerprint(bytes: &[u8]) -> u32 {
+pub(crate) fn fingerprint(bytes: &[u8]) -> u32 {
     let mut hash = FNV_OFFSET;
     for byte in bytes {
         hash ^= u64::from(*byte);
@@ -114,7 +143,7 @@ fn fingerprint(bytes: &[u8]) -> u32 {
     (hash ^ (hash >> 32)) as u32
 }
 
-fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> StagingError {
+pub(crate) fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> StagingError {
     let path = path.to_path_buf();
     move |source| StagingError::Io { path, source }
 }

@@ -38,35 +38,37 @@ impl Drop for Mapping {
     }
 }
 
-pub(crate) struct Link {
+pub struct Link {
     mapping: Mapping,
     pid: u32,
+    kind: ProcessKind,
     watch: Mutex<HostWatch>,
     slot: Mutex<Option<usize>>,
 }
 
 impl Link {
-    fn new(mapping: Mapping) -> Self {
+    fn new(mapping: Mapping, kind: ProcessKind) -> Self {
         Self {
             mapping,
             pid: std::process::id(),
+            kind,
             watch: Mutex::new(HostWatch::new()),
             slot: Mutex::new(None),
         }
     }
 
-    pub(crate) fn view(&self) -> &SessionView {
+    pub fn view(&self) -> &SessionView {
         &self.mapping.view
     }
 
-    pub(crate) fn host_alive(&self, now: u32) -> bool {
+    pub fn host_alive(&self, now: u32) -> bool {
         match self.watch.try_lock() {
             Some(mut watch) => watch.is_alive(self.view(), now),
             None => true,
         }
     }
 
-    pub(crate) fn drawable(&self, now: u32) -> bool {
+    pub fn drawable(&self, now: u32) -> bool {
         self.view().visible() && self.view().frame_seq() != 0 && self.host_alive(now)
     }
 
@@ -78,42 +80,45 @@ impl Link {
         {
             return Some(slot);
         }
-        let claimed = self.view().claim_process_slot(
-            self.pid,
-            now_ms() ^ self.pid,
-            ProcessKind::Vulkan,
-            VERSION,
-        );
+        let claimed =
+            self.view()
+                .claim_process_slot(self.pid, now_ms() ^ self.pid, self.kind, VERSION);
         *held = claimed.map(|(index, _)| index);
         claimed.map(|(_, slot)| slot)
     }
 
-    pub(crate) fn yields_to_gl(&self, now: u32) -> bool {
+    pub fn yields_to_gl(&self, now: u32) -> bool {
         self.slot().is_some_and(|slot| {
             let last = slot.gl_draw();
             last != 0 && now.wrapping_sub(last) < GL_YIELD_MS
         })
     }
 
-    pub(crate) fn note_present(&self, now: u32) {
+    pub fn note_hooks(&self, bits: u32) {
+        if let Some(slot) = self.slot() {
+            slot.set_hooks(bits);
+        }
+    }
+
+    pub fn note_present(&self, now: u32) {
         if let Some(slot) = self.slot() {
             slot.record_present(now);
         }
     }
 
-    pub(crate) fn note_extent(&self, width: u32, height: u32) {
+    pub fn note_extent(&self, width: u32, height: u32) {
         if let Some(slot) = self.slot() {
             slot.set_api(Api::Vulkan, width, height);
         }
     }
 
-    pub(crate) fn note_composite(&self, now: u32) {
+    pub fn note_composite(&self, now: u32) {
         if let Some(slot) = self.slot() {
             slot.set_vulkan_present(now.max(1));
         }
     }
 
-    pub(crate) fn note_draw(&self, now: u32, width: u32, height: u32, seq: u32) {
+    pub fn note_draw(&self, now: u32, width: u32, height: u32, seq: u32) {
         if let Some(slot) = self.slot() {
             slot.record_draw(now, Api::Vulkan, width, height, seq);
             if slot.last_error() != reason::NONE {
@@ -122,13 +127,29 @@ impl Link {
         }
     }
 
-    pub(crate) fn note_swap_chains(&self, count: u32) {
+    pub fn note_api(&self, api: Api, width: u32, height: u32) {
+        if let Some(slot) = self.slot() {
+            slot.set_api(api, width, height);
+        }
+    }
+
+    pub fn note_gl_draw(&self, now: u32, width: u32, height: u32, seq: u32) {
+        if let Some(slot) = self.slot() {
+            slot.set_gl_draw(now.max(1));
+            slot.record_draw(now, Api::OpenGL, width, height, seq);
+            if slot.last_error() != reason::NONE {
+                slot.set_error(reason::NONE);
+            }
+        }
+    }
+
+    pub fn note_swap_chains(&self, count: u32) {
         if let Some(slot) = self.slot() {
             slot.set_swap_chains(count);
         }
     }
 
-    pub(crate) fn note_error(&self, code: u32) {
+    pub fn note_error(&self, code: u32) {
         if let Some(slot) = self.slot() {
             slot.set_error(code);
         }
@@ -140,7 +161,7 @@ fn due(now: u32) -> bool {
     last == 0 || now.max(1).wrapping_sub(last) >= RETRY_MS
 }
 
-pub(crate) fn current() -> Option<Arc<Link>> {
+pub fn current(kind: ProcessKind) -> Option<Arc<Link>> {
     if std::env::var_os(hydra_overlay_protocol::ENV_DISABLE).is_some() {
         return None;
     }
@@ -151,10 +172,10 @@ pub(crate) fn current() -> Option<Arc<Link>> {
         _ if !due(now) => return held,
         _ => {}
     }
-    refresh(held, now)
+    refresh(held, kind, now)
 }
 
-fn refresh(held: Option<Arc<Link>>, now: u32) -> Option<Arc<Link>> {
+fn refresh(held: Option<Arc<Link>>, kind: ProcessKind, now: u32) -> Option<Arc<Link>> {
     let Some(mut searching) = LOOKUP.try_lock() else {
         return held;
     };
@@ -178,7 +199,7 @@ fn refresh(held: Option<Arc<Link>>, now: u32) -> Option<Arc<Link>> {
     }
     *searching = false;
     diag::note(format_args!("session found through {source}"));
-    let link = Arc::new(Link::new(view));
+    let link = Arc::new(Link::new(view, kind));
     *CURRENT.write() = Some(link.clone());
     Some(link)
 }

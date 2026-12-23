@@ -1,12 +1,14 @@
-use std::ffi::{CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::api::{Functions, gl};
 use super::profile::Profile;
 use crate::frame::StagedFrame;
 
-const VERTEX_BODY: &str = "in vec2 position;
-out vec2 uv;
+static NEXT_MARK: AtomicU64 = AtomicU64::new(0);
+
+const VERTEX_BODY: &str = "out vec2 uv;
 void main() {
     uv = vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5);
     gl_Position = vec4(position, 0.0, 1.0);
@@ -23,7 +25,35 @@ void main() {
 
 const TRIANGLE: [f32; 6] = [-1.0, -1.0, 3.0, -1.0, -1.0, 3.0];
 
+pub struct Orphan {
+    mark: CString,
+    program: u32,
+    buffer: u32,
+    texture: u32,
+}
+
+impl Orphan {
+    pub(crate) unsafe fn release(&self, functions: &Functions) -> bool {
+        unsafe {
+            if (functions.is_program)(self.program) == 0 {
+                return false;
+            }
+            let mut linked = 0;
+            (functions.get_programiv)(self.program, gl::LINK_STATUS, &mut linked);
+            if linked == 0 || (functions.get_attrib_location)(self.program, self.mark.as_ptr()) != 0
+            {
+                return false;
+            }
+            (functions.delete_program)(self.program);
+            (functions.delete_buffers)(1, &self.buffer);
+            (functions.delete_textures)(1, &self.texture);
+        }
+        true
+    }
+}
+
 pub(crate) struct Renderer {
+    mark: CString,
     program: u32,
     vertex_array: u32,
     buffer: u32,
@@ -52,13 +82,14 @@ unsafe fn compile(functions: &Functions, kind: u32, source: &str) -> Option<u32>
     Some(shader)
 }
 
-unsafe fn link(functions: &Functions, profile: &Profile) -> Option<u32> {
+unsafe fn link(functions: &Functions, profile: &Profile, mark: &CStr) -> Option<u32> {
     let header = profile.shader_header();
+    let position = mark.to_str().ok()?;
     let vertex = unsafe {
         compile(
             functions,
             gl::VERTEX_SHADER,
-            &format!("{header}{VERTEX_BODY}"),
+            &format!("{header}#define position {position}\nin vec2 position;\n{VERTEX_BODY}"),
         )
     }?;
     let Some(fragment) = (unsafe {
@@ -77,7 +108,7 @@ unsafe fn link(functions: &Functions, profile: &Profile) -> Option<u32> {
         unsafe {
             (functions.attach_shader)(program, vertex);
             (functions.attach_shader)(program, fragment);
-            (functions.bind_attrib_location)(program, 0, c"position".as_ptr());
+            (functions.bind_attrib_location)(program, 0, mark.as_ptr());
             (functions.bind_frag_data_location)(program, 0, c"color".as_ptr());
             (functions.link_program)(program);
             (functions.get_programiv)(program, gl::LINK_STATUS, &mut status);
@@ -98,8 +129,11 @@ unsafe fn link(functions: &Functions, profile: &Profile) -> Option<u32> {
 
 impl Renderer {
     pub(crate) unsafe fn build(functions: &Functions, profile: &Profile) -> Option<Self> {
-        let program = unsafe { link(functions, profile) }?;
+        let mark = NEXT_MARK.fetch_add(1, Ordering::Relaxed);
+        let mark = CString::new(format!("hydra_overlay_position_{mark}")).ok()?;
+        let program = unsafe { link(functions, profile, &mark) }?;
         let mut renderer = Self {
+            mark,
             program,
             vertex_array: 0,
             buffer: 0,
@@ -132,6 +166,15 @@ impl Renderer {
             return None;
         }
         Some(renderer)
+    }
+
+    pub(crate) fn orphan(self) -> Orphan {
+        Orphan {
+            mark: self.mark,
+            program: self.program,
+            buffer: self.buffer,
+            texture: self.texture,
+        }
     }
 
     pub(crate) unsafe fn release(&self, functions: &Functions) {

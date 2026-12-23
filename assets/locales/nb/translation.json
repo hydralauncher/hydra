@@ -495,6 +495,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "Overlay i spillet",
     "overlay_description": "Alt+H åpner overlegget. Hydra hopper over spill med kjent anti-juks.",
+    "overlay_close_steam": "Lukk Steam helt for å ta i bruk overleggsendringen for dette spillet.",
     "overlay_enable": "Aktiver overlay i spillet for dette spillet",
     "no_download_option_info": "No information available",
     "backup_deletion_failed": "Failed to delete backup",

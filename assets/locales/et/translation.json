@@ -503,6 +503,7 @@
     "launch_options_placeholder": "No parameter specified",
     "overlay_title": "Mängusisene ülekate",
     "overlay_description": "Alt+H avab ülekatte. Hydra jätab vahele teadaoleva petuvastasega mängud.",
+    "overlay_close_steam": "Selle mängu ülekatte muudatuse rakendamiseks sulge Steam täielikult.",
     "overlay_enable": "Luba selle mängu jaoks mängusisene ülekate",
     "automatic_backup_from": "Automatic backup from {{date}}",
     "enable_automatic_cloud_sync": "Enable automatic cloud sync",

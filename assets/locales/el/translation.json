@@ -630,6 +630,7 @@
     "launch_options_placeholder": "Δεν έχει καθοριστεί καμία παράμετρος",
     "overlay_title": "Overlay μέσα στο παιχνίδι",
     "overlay_description": "Το Alt+H ανοίγει το overlay. Το Hydra παραλείπει παιχνίδια με γνωστό anti-cheat.",
+    "overlay_close_steam": "Κλείσε εντελώς το Steam για να εφαρμοστεί η αλλαγή του overlay σε αυτό το παιχνίδι.",
     "overlay_enable": "Ενεργοποίηση overlay μέσα στο παιχνίδι για αυτό το παιχνίδι",
     "no_download_option_info": "Δεν υπάρχουν διαθέσιμες πληροφορίες",
     "backup_deletion_failed": "Δεν κατέστη δυνατή η διαγραφή του αντιγράφου ασφαλείας",

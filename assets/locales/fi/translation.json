@@ -421,6 +421,7 @@
     "launch_options_placeholder": "Valintaa ei määritetty",
     "overlay_title": "Pelinsisäinen overlay",
     "overlay_description": "Alt+H avaa overlayn. Hydra ohittaa pelit, joissa on tunnettu huijauksenesto.",
+    "overlay_close_steam": "Sulje Steam kokonaan, jotta overlayn muutos tulee voimaan tässä pelissä.",
     "overlay_enable": "Ota pelinsisäinen overlay käyttöön tässä pelissä",
     "no_download_option_info": "Tietoja ei saatavilla",
     "backup_deletion_failed": "Varmuuskopion poisto epäonnistui",
