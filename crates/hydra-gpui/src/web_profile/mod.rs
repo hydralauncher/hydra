@@ -52,7 +52,7 @@ fn bridge_script() -> String {
     let config = serde_json::json!({
         "apiBase": hydra_core::config::api_url().trim_end_matches('/'),
         "css": HOST_CSS,
-        "keepBannerDecoded": cfg!(target_os = "linux"),
+        "limitImageMemory": cfg!(target_os = "linux"),
     });
     BRIDGE.replace("__HYDRA_CONFIG__", &config.to_string())
 }

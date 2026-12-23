@@ -205,6 +205,13 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addStyle);
   else addStyle();
 
+  const ignoreAsyncDecoding = () => {
+    const { setAttribute } = Element.prototype;
+    HTMLImageElement.prototype.setAttribute = function (name, value) {
+      if (name !== "decoding") setAttribute.call(this, name, value);
+    };
+  };
+
   const keepBannerDecoded = () => {
     const box = document.createElement("div");
     box.style.cssText =
@@ -220,7 +227,10 @@
       requestAnimationFrame(() => setTimeout(() => box.remove()));
     }, BANNER_REDRAW_MS);
   };
-  if (config.keepBannerDecoded) keepBannerDecoded();
+  if (config.limitImageMemory) {
+    ignoreAsyncDecoding();
+    keepBannerDecoded();
+  }
 
   const refresh = () => window.dispatchEvent(new Event("hydra:profile-changed"));
 

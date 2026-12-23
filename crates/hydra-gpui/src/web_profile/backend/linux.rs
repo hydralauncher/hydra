@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::{CStr, c_char, c_uint, c_void};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,8 +20,11 @@ const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(8);
 const WHEEL_LINES_PER_STEP: f32 = 3.0;
 const WHEEL_PIXELS_PER_STEP: f32 = 30.0;
 const ANIMATED_IMAGE_ASYNC_DECODING: &CStr = c"AnimatedImageAsyncDecoding";
+const SMOOTH_ANIMATED_WEBP_VERSION: (c_uint, c_uint) = (2, 50);
 
 unsafe extern "C" {
+    fn webkit_get_major_version() -> c_uint;
+    fn webkit_get_minor_version() -> c_uint;
     fn webkit_settings_get_all_features() -> *mut c_void;
     fn webkit_feature_list_get_length(list: *mut c_void) -> usize;
     fn webkit_feature_list_get(list: *mut c_void, index: usize) -> *mut c_void;
@@ -175,6 +178,10 @@ fn page_builder<'a>(
         })
 }
 
+fn webkit_version() -> (c_uint, c_uint) {
+    unsafe { (webkit_get_major_version(), webkit_get_minor_version()) }
+}
+
 fn disable_feature(settings: &webkit2gtk::Settings, identifier: &CStr) {
     let settings = settings.as_ptr() as *mut c_void;
     let found = unsafe {
@@ -218,7 +225,14 @@ fn create(url: &str, script: &str, cx: &mut App) {
         }
     };
     let view = webview.webview();
-    if let Some(settings) = WebViewExt::settings(&view) {
+    let version = webkit_version();
+    if version < SMOOTH_ANIMATED_WEBP_VERSION {
+        log::warn!(
+            "web profile: animated images can use a lot of memory on WebKitGTK {}.{}",
+            version.0,
+            version.1
+        );
+    } else if let Some(settings) = WebViewExt::settings(&view) {
         disable_feature(&settings, ANIMATED_IMAGE_ASYNC_DECODING);
     }
     view.connect_context_menu(|_, _, _, _| true);
