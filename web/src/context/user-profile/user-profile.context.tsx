@@ -21,6 +21,7 @@ import type {
   UserGame,
 } from "@types";
 import {
+  SOUVENIRS_PAGE_SIZE,
   buildUserSouvenirsPath,
   getSouvenirKey,
   normalizeProfileSouvenir,
@@ -40,6 +41,7 @@ import {
 } from "./profile-prefetch";
 
 export interface SouvenirsRequestOptions {
+  keepLoaded?: boolean;
   take?: number;
   keepOnFailure?: boolean;
 }
@@ -100,6 +102,7 @@ export const DEFAULT_USER_PROFILE_BACKGROUND = "#151515B3";
 
 const LIBRARY_REQUEST_TIMEOUT_MS = 15_000;
 const PROFILE_LIBRARY_PAGE_SIZE = 48;
+const SOUVENIRS_MAX_TAKE = 100;
 
 const requestLibraryPage = (url: string) =>
   sharedRequest(`library:${url}`, () =>
@@ -199,6 +202,8 @@ export function UserProfileContextProvider({
   const [hasMoreSouvenirsFailed, setHasMoreSouvenirsFailed] = useState(false);
   const [loadedSouvenirsSortBy, setLoadedSouvenirsSortBy] =
     useState<SouvenirSort | null>(null);
+  const loadedSouvenirsCountRef = useRef(0);
+  loadedSouvenirsCountRef.current = souvenirs.length;
   const lastSouvenirsRequestRef = useRef<{
     sortBy: SouvenirSort;
     options?: SouvenirsRequestOptions;
@@ -429,9 +434,21 @@ export function UserProfileContextProvider({
         const response = await fetchSouvenirsPage(sortBy, 0, options?.take);
         if (requestId !== souvenirRequestIdRef.current) return false;
 
-        setSouvenirs(
-          (response?.items ?? []).map((item) => normalizeProfileSouvenir(item))
+        const items = (response?.items ?? []).map((item) =>
+          normalizeProfileSouvenir(item)
         );
+        setSouvenirs((current) => {
+          if (!options?.keepLoaded) return items;
+          const refreshedKeys = new Set(
+            items.map((souvenir) => getSouvenirKey(souvenir.id))
+          );
+          const rest = current
+            .slice(items.length)
+            .filter(
+              (souvenir) => !refreshedKeys.has(getSouvenirKey(souvenir.id))
+            );
+          return [...items, ...rest].slice(0, response?.total ?? 0);
+        });
         setSouvenirsTotal(response?.total ?? 0);
         setHasReachedSouvenirLimit(response?.hasReachedLimit ?? false);
         setSouvenirsHiddenReason(response?.hiddenReason ?? null);
@@ -553,7 +570,17 @@ export function UserProfileContextProvider({
     const lastSouvenirs = lastSouvenirsRequestRef.current;
     void getUserSouvenirs(
       lastSouvenirs?.sortBy ?? readStoredSouvenirSort(),
-      lastSouvenirs?.options
+      lastSouvenirs?.options && {
+        ...lastSouvenirs.options,
+        keepLoaded: true,
+        take: Math.min(
+          SOUVENIRS_MAX_TAKE,
+          Math.max(
+            lastSouvenirs.options.take ?? SOUVENIRS_PAGE_SIZE,
+            loadedSouvenirsCountRef.current
+          )
+        ),
+      }
     );
 
     return sharedRequest(

@@ -16,6 +16,7 @@ import { getRatingText } from "../rating-text";
 import type { UserReview } from "../use-profile-reviews";
 import { LONG_REVIEW_LENGTH, reviewPlainText } from "./reviews-model";
 import type { ReviewArtSource } from "./use-review-art";
+import { useIsTextCut } from "./use-is-text-cut";
 import { usePlaytimeLabel } from "./use-playtime-label";
 import "./review-card.scss";
 
@@ -108,6 +109,8 @@ export function ReviewCard({
   const { t: tGameDetails } = useTranslation("game_details");
   const formatPlaytime = usePlaytimeLabel();
   const cardRef = useRef<HTMLElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isOriginalShown, setIsOriginalShown] = useState(false);
   const { game } = review;
@@ -133,6 +136,12 @@ export function ReviewCard({
   });
   const content = translation ?? review.reviewHtml;
   const isLong = reviewPlainText(content).length > LONG_REVIEW_LENGTH;
+  const { isCut, measure } = useIsTextCut(
+    textRef,
+    moreRef,
+    content,
+    isLong && !isExpanded
+  );
   const createdAt = new Date(review.createdAt);
   const formatCreatedAt = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(i18n.language, options).format(createdAt);
@@ -180,18 +189,24 @@ export function ReviewCard({
       </header>
 
       <div
+        ref={textRef}
         className={cn("review-card__text", {
           "review-card__text--cut": isLong && !isExpanded,
         })}
         dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
       />
-      {isLong && (
+      {isLong && (isExpanded || isCut) && (
         <button
+          ref={moreRef}
           type="button"
           data-track="review_expand"
           className="review-card__more"
           aria-expanded={isExpanded}
           onClick={() => setIsExpanded((current) => !current)}
+          onBlur={(event) => {
+            const isWindowLeft = document.activeElement === event.currentTarget;
+            if (!isExpanded && !isWindowLeft) measure();
+          }}
         >
           {isExpanded ? tGameDetails("show_less") : t("review_read_more")}
         </button>
