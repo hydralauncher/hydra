@@ -17,11 +17,7 @@ $picture-scale: 1.035;
     z-index: -1;
     width: 200%;
     pointer-events: none;
-    background: radial-gradient(
-      90% 120% at 0% 100%,
-      color-mix(in srgb, var(--pw-highlight) 20%, transparent) 0%,
-      transparent 70%
-    );
+    background: var(--pw-light, none) 0 0 / 100% 100% no-repeat;
     opacity: 0;
     transform: translateX(-50%);
     transition:

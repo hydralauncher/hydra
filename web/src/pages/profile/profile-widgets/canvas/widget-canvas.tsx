@@ -61,6 +61,7 @@ import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
 import { scrollToWidget } from "./page-scroll";
 import { useMarquee } from "./use-marquee";
+import { hoverLight } from "./hover-light";
 import { useNarrow } from "./use-narrow";
 import {
   OPEN_AFTER_DROP_MS,
@@ -160,6 +161,10 @@ export function WidgetCanvas({
   useEffect(() => {
     if (isLoaded && !hasLoadFailed) onHighlightChange(highlightColor);
   }, [isLoaded, hasLoadFailed, highlightColor, onHighlightChange]);
+  const light = useMemo(
+    () => (isLoaded && !canEdit ? hoverLight(highlightColor) : undefined),
+    [isLoaded, canEdit, highlightColor]
+  );
   const [target, setTarget] = useState<CellTarget | null>(null);
   const [newId, setNewId] = useState<string | null>(null);
   const [popover, setPopover] = useState<EditBarPopover>(null);
@@ -509,7 +514,8 @@ export function WidgetCanvas({
   }
 
   const gridStyle = {
-    "--pw-highlight": layout.highlightColor,
+    "--pw-highlight": highlightColor,
+    "--pw-light": light,
     gridTemplateColumns: `repeat(${narrow ? 1 : GRID_COLUMNS}, minmax(0, 1fr))`,
     gridTemplateRows: `repeat(${rows}, ${narrow ? NARROW_ROW_HEIGHT : ROW_HEIGHT}px)`,
     gap: narrow ? NARROW_ROW_GAP : ROW_GAP,
