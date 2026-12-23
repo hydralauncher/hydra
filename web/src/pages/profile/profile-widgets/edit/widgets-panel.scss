@@ -67,9 +67,9 @@ $game-row-duration: 0.2s;
     gap: 2px;
     margin-top: 12px;
     padding: 3px;
-    border: 1px solid globals.$border-color;
+    border: 1px solid $inset-border;
     border-radius: 8px;
-    background: globals.$dark-background-color;
+    background: $inset-bg;
 
     button {
       flex: 1;
@@ -90,7 +90,7 @@ $game-row-duration: 0.2s;
       }
 
       &[aria-selected="true"] {
-        background: #1f1f1f;
+        background: $inset-bg-active;
       }
     }
   }
