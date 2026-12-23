@@ -204,6 +204,7 @@ $profile-showcase-inline-padding: max(
 
   .profile-gamification-pills {
     row-gap: calc(globals.$spacing-unit * 2.5);
+    max-width: 100%;
     margin-top: calc(globals.$spacing-unit * 0.75);
 
     &__pill {
@@ -265,6 +266,7 @@ $profile-showcase-inline-padding: max(
     }
 
     &__bar {
+      min-width: globals.$spacing-unit * 2;
       height: 6px;
       border-radius: 2px;
       overflow: hidden;
