@@ -141,7 +141,7 @@ export function DotGrid({ isShown }: Readonly<DotGridProps>) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [isRevealed, setIsRevealed] = useState(false);
   const [host] = useState(() =>
-    document.querySelector<HTMLElement>(".container__content")
+    document.querySelector<HTMLElement>(".profile__wrapper")
   );
 
   useEffect(() => {
