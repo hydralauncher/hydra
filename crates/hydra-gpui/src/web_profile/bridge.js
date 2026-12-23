@@ -6,6 +6,7 @@
   const TOKEN_TTL_MS = 4 * 60 * 1000;
   const TOKEN_WAIT_MS = 30000;
   const CONTENT_CHECK_MS = 50;
+  const WRITE_GAP_MS = 300;
   const SIGN_OUT_PATH = "/auth/web/logout";
   const PROFILE_PATH = "/profile";
 
@@ -24,10 +25,22 @@
   }
 
   let writes = 0;
+  let lastWriteAt = -WRITE_GAP_MS;
   let leaving = false;
 
   const postIdle = () => {
-    if (leaving && writes === 0) post({ type: "idle" });
+    if (!leaving || writes > 0) return;
+    const remaining = lastWriteAt + WRITE_GAP_MS - performance.now();
+    if (remaining > 0) setTimeout(postIdle, remaining);
+    else post({ type: "idle" });
+  };
+
+  const isWrite = (method) => !READ_METHODS.includes(String(method).toUpperCase());
+
+  const finishWrite = () => {
+    writes -= 1;
+    lastWriteAt = performance.now();
+    postIdle();
   };
 
   const leave = () => {
@@ -89,7 +102,7 @@
   xhr.open = function (method, url, ...rest) {
     this.__hydraAuth = needsAuth(String(url));
     this.__hydraHasAuth = false;
-    this.__hydraWrites = !READ_METHODS.includes(String(method).toUpperCase());
+    this.__hydraWrites = isWrite(method);
     if (this.__hydraAuth && requests("POST", SIGN_OUT_PATH, String(method), String(url))) {
       this.addEventListener(
         "loadend",
@@ -118,14 +131,7 @@
   xhr.send = function (body) {
     if (this.__hydraWrites) {
       writes += 1;
-      this.addEventListener(
-        "loadend",
-        () => {
-          writes -= 1;
-          postIdle();
-        },
-        { once: true }
-      );
+      this.addEventListener("loadend", finishWrite, { once: true });
     }
     if (!this.__hydraAuth || this.__hydraHasAuth) return send.call(this, body);
     withToken((value) => {
@@ -135,7 +141,7 @@
   };
 
   const nativeFetch = window.fetch.bind(window);
-  window.fetch = (input, init) => {
+  const sendFetch = (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (!needsAuth(url)) return nativeFetch(input, init);
     return new Promise((resolve) => withToken(resolve)).then((value) => {
@@ -145,6 +151,15 @@
       }
       return nativeFetch(request);
     });
+  };
+  window.fetch = (input, init) => {
+    const method = (init && init.method) || (input instanceof Request ? input.method : "GET");
+    const response = sendFetch(input, init);
+    if (isWrite(method)) {
+      writes += 1;
+      response.then(finishWrite, finishWrite);
+    }
+    return response;
   };
 
   const appPath = (url) => {

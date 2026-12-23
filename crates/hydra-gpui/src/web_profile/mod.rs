@@ -28,6 +28,11 @@ const LEAVE: &str = "window.__hydraHost && window.__hydraHost.leave()";
 
 const SKELETON_LIMIT: Duration = Duration::from_secs(10);
 
+const SAVE_LIMIT: Duration = Duration::from_secs(8);
+
+const ERROR_GAP: f32 = 8.;
+const ERROR_BUTTON_OFFSET: f32 = 8.;
+
 const BLANK_PAGE: &str = "about:blank";
 
 const HOST_CSS: &str = ".app-header, .app-footer, .bottom-nav, .chat-dock, \
@@ -227,7 +232,7 @@ fn page_rendered(cx: &mut App) {
     if let Some(page) = current_page() {
         page.update(cx, |page, cx| {
             if !page.shown {
-                page.leave();
+                page.unload(cx);
             } else if page.ready {
                 page.loading = None;
                 cx.notify();
@@ -237,10 +242,9 @@ fn page_rendered(cx: &mut App) {
 }
 
 fn page_idle(cx: &mut App) {
-    if let Some(page) = current_page()
-        && !page.read(cx).shown
-    {
-        backend::open(BLANK_PAGE, &bridge_script(), cx);
+    match current_page() {
+        Some(page) => page.update(cx, |page, cx| page.finish_leaving(cx)),
+        None => backend::open(BLANK_PAGE, &bridge_script(), cx),
     }
 }
 
@@ -254,6 +258,7 @@ fn load_failed(cx: &mut App) {
     if let Some(page) = current_page() {
         page.update(cx, |page, cx| {
             page.ready = false;
+            page.leaving = None;
             page.loading = None;
             if page.shown {
                 page.failed = true;
@@ -316,6 +321,7 @@ pub struct WebProfilePage {
     ready: bool,
     shown: bool,
     failed: bool,
+    leaving: Option<Instant>,
     loading: Option<Instant>,
     focus: FocusHandle,
     origin: Rc<Cell<Point<Pixels>>>,
@@ -333,6 +339,7 @@ impl WebProfilePage {
             ready: false,
             shown: false,
             failed: false,
+            leaving: None,
             loading: None,
             focus: cx.focus_handle(),
             origin: Rc::new(Cell::new(Point::default())),
@@ -358,24 +365,25 @@ impl WebProfilePage {
     }
 
     fn load(&mut self, pathname: &str, cx: &mut Context<Self>) {
-        if let Some(url) = page_url(pathname) {
-            backend::open(&url, &bridge_script(), cx);
-            self.path = Some(pathname.to_string());
-            self.ready = false;
-            self.failed = false;
-            let started = Instant::now();
-            self.loading = Some(started);
-            cx.spawn(async move |page, cx| {
-                cx.background_executor().timer(SKELETON_LIMIT).await;
-                let _ = page.update(cx, |page, cx| {
-                    if page.loading == Some(started) {
-                        page.loading = None;
-                        cx.notify();
-                    }
-                });
-            })
-            .detach();
-        }
+        self.path = Some(pathname.to_string());
+        self.failed = false;
+        self.start_loading(cx);
+        self.leave(cx);
+    }
+
+    fn start_loading(&mut self, cx: &mut Context<Self>) {
+        let started = Instant::now();
+        self.loading = Some(started);
+        cx.spawn(async move |page, cx| {
+            cx.background_executor().timer(SKELETON_LIMIT).await;
+            let _ = page.update(cx, |page, cx| {
+                if page.loading == Some(started) {
+                    page.loading = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -387,12 +395,45 @@ impl WebProfilePage {
         }
     }
 
-    fn leave(&mut self) {
+    fn unload(&mut self, cx: &mut Context<Self>) {
         self.path = None;
-        self.ready = false;
         self.failed = false;
         self.loading = None;
+        self.leave(cx);
+    }
+
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.leaving.is_some() {
+            return;
+        }
+        let started = Instant::now();
+        self.leaving = Some(started);
+        if !std::mem::take(&mut self.ready) {
+            self.finish_leaving(cx);
+            return;
+        }
         backend::evaluate(LEAVE);
+        cx.spawn(async move |page, cx| {
+            cx.background_executor().timer(SAVE_LIMIT).await;
+            let _ = page.update(cx, |page, cx| {
+                if page.leaving == Some(started) {
+                    page.finish_leaving(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn finish_leaving(&mut self, cx: &mut Context<Self>) {
+        if self.leaving.take().is_none() {
+            return;
+        }
+        let url = self.path.as_deref().and_then(page_url);
+        if url.is_some() {
+            self.start_loading(cx);
+        }
+        backend::open(url.as_deref().unwrap_or(BLANK_PAGE), &bridge_script(), cx);
+        cx.notify();
     }
 
     pub fn prefetch(&mut self, user_id: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -412,6 +453,7 @@ impl WebProfilePage {
             return;
         };
         self.ready = false;
+        self.leaving = None;
         if self.shown {
             self.load(&path, cx);
         } else {
@@ -419,9 +461,9 @@ impl WebProfilePage {
         }
     }
 
-    pub fn close(&mut self, cx: &mut App) {
+    pub fn close(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.shown) {
-            self.leave();
+            self.unload(cx);
         }
         backend::hide(cx);
     }
@@ -529,7 +571,7 @@ fn load_error(cx: &mut Context<WebProfilePage>) -> impl IntoElement {
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(px(8.))
+        .gap(px(ERROR_GAP))
         .child(
             div()
                 .text_size(px(theme::HINT_SIZE))
@@ -544,7 +586,7 @@ fn load_error(cx: &mut Context<WebProfilePage>) -> impl IntoElement {
                 .child(tr("leaderboards.error_description")),
         )
         .child(
-            div().pt(px(8.)).child(
+            div().pt(px(ERROR_BUTTON_OFFSET)).child(
                 button("web-profile-retry", ButtonTheme::Outline)
                     .small(true)
                     .label(tr("leaderboards.retry"))
