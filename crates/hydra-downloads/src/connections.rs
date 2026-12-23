@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 
 use hydra_core::repacks::Downloader;
 
-/// A download starts with half of what its server allows, up to this.
+/// A download starts with its server's limit divided by this.
+const START_DIVISOR: usize = 2;
+/// It never starts with more than this.
 const MOST_AT_FIRST: usize = 4;
 /// Connections to a server whose limit is not known.
 pub const MOST_BY_DEFAULT: usize = 4;
@@ -22,11 +24,15 @@ const MOST_FOR_GENEROUS_HOSTS: usize = 8;
 /// A new connection takes a moment to reach its speed.
 const SETTLE: Duration = Duration::from_millis(1500);
 const MEASURE: Duration = Duration::from_millis(1500);
+/// How many times as many connections each step up tries.
+const GROWTH: usize = 2;
 /// More connections stay only when the download gets this much faster.
 const WORTH_IT: f64 = 1.15;
 /// The line or the server may have more to give later.
 const TRY_AGAIN: Duration = Duration::from_secs(60);
 const MAX_TRIES: u32 = 3;
+/// The end of a host name that all servers of a hoster share: `example.com`.
+const SHARED_HOST_LABELS: usize = 2;
 /// How long a server's refusal counts.
 const REFUSAL_LASTS: Duration = Duration::from_secs(10 * 60);
 
@@ -75,7 +81,7 @@ pub fn server_of(url: &str) -> String {
         return host;
     }
     let labels: Vec<&str> = host.split('.').collect();
-    labels[labels.len().saturating_sub(2)..].join(".")
+    labels[labels.len().saturating_sub(SHARED_HOST_LABELS)..].join(".")
 }
 
 fn limit_of(server: &str) -> Option<usize> {
@@ -131,7 +137,9 @@ impl Connections {
             server,
             allowed,
             most,
-            wanted: best.unwrap_or((most / 2).min(MOST_AT_FIRST)).clamp(1, most),
+            wanted: best
+                .unwrap_or((most / START_DIVISOR).min(MOST_AT_FIRST))
+                .clamp(1, most),
             since: now,
             from: None,
             previous: None,
@@ -200,7 +208,7 @@ impl Connections {
             connections: self.wanted,
             speed,
         });
-        self.set((self.wanted * 2).min(self.most), now);
+        self.set((self.wanted * GROWTH).min(self.most), now);
     }
 
     /// The server refused a connection while `others` went on. It gets no

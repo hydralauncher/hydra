@@ -14,6 +14,14 @@ const LONGEST: u64 = 256 * 1024 * 1024;
 const LONGEST_IN_ORDER: u64 = 32 * 1024 * 1024;
 /// Less than this is not worth another request.
 const SMALLEST_SPLIT: u64 = 2 * 1024 * 1024;
+/// Both halves of a split range are worth a request.
+const SMALLEST_TO_SPLIT: u64 = 2 * SMALLEST_SPLIT;
+/// Ranges are planned for the requests left divided by this; the others are
+/// for splits and retries.
+const REQUEST_RESERVE_DIVISOR: u64 = 2;
+/// Bytes per second while a speed is unknown, so that range counts as the
+/// slowest.
+const UNKNOWN_SPEED: f64 = 1.0;
 /// A new range should last this many seconds, or asking for it costs more
 /// than it brings.
 const WORTH_ASKING: f64 = 3.0;
@@ -97,7 +105,7 @@ impl Segments {
         let left: u64 = self.free.iter().map(|gap| gap[1] - gap[0]).sum();
         let share = left / (self.active.len() as u64 + 1);
         // or the requests run out before the file is complete
-        let budget = left / (self.requests as u64 / 2).max(1);
+        let budget = left / (self.requests as u64 / REQUEST_RESERVE_DIVISOR).max(1);
         let worth_asking = (speed.unwrap_or_default() * WORTH_ASKING) as u64;
         let length = share
             .max(worth_asking)
@@ -125,7 +133,7 @@ impl Segments {
         let longest = self
             .active
             .values_mut()
-            .filter(|a| a.end - a.next >= 2 * SMALLEST_SPLIT)
+            .filter(|a| a.end - a.next >= SMALLEST_TO_SPLIT)
             .max_by(|a, b| seconds_left(a).total_cmp(&seconds_left(b)))?;
         if seconds_left(longest) < WORTH_ASKING {
             return None;
@@ -144,7 +152,7 @@ impl Segments {
                 || self
                     .active
                     .values()
-                    .any(|a| a.end - a.next >= 2 * SMALLEST_SPLIT))
+                    .any(|a| a.end - a.next >= SMALLEST_TO_SPLIT))
     }
 
     /// `connection` received the next `bytes` of its range. Returns how many of
@@ -175,9 +183,9 @@ impl Segments {
     }
 }
 
-/// At one byte per second while the speed is unknown: longer than any other.
 fn seconds_left(active: &Active) -> f64 {
-    (active.end - active.next) as f64 / active.speed.unwrap_or(1.0).max(1.0)
+    let speed = active.speed.unwrap_or(UNKNOWN_SPEED).max(UNKNOWN_SPEED);
+    (active.end - active.next) as f64 / speed
 }
 
 #[cfg(test)]

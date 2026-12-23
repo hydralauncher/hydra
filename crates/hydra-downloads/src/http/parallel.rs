@@ -33,6 +33,10 @@ const BLOCK: usize = 4 * 1024 * 1024;
 const BLOCK_AGE: Duration = Duration::from_secs(10);
 /// A connection's speed is the one of this long ago until now.
 const SPEED_WINDOW: Duration = Duration::from_secs(2);
+/// Seconds a speed is measured over at least, so a tiny range gives no huge one.
+const SHORTEST_MEASURE: f64 = 0.001;
+/// HTTP statuses that mean too many connections or too much traffic.
+const LIMIT_STATUSES: [u16; 3] = [429, 503, 509];
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(1);
 /// New connections start this far apart.
 const TICK: Duration = Duration::from_millis(250);
@@ -522,7 +526,7 @@ impl HttpDownloader {
                     log::info!(
                         "[JsHttpDownloader] Connection refused (HTTP {code}); going on with {others}"
                     );
-                    let is_limit = matches!(code, 429 | 503 | 509);
+                    let is_limit = LIMIT_STATUSES.contains(code);
                     let mut crew = shared.crew.lock().unwrap();
                     crew.connections.refused(others, is_limit, now);
                 }
@@ -625,7 +629,9 @@ impl HttpDownloader {
                 if offset == end {
                     request.finished = true;
                     if window.0 == began {
-                        *speed = Some(*received as f64 / began.elapsed().as_secs_f64().max(0.001));
+                        *speed = Some(
+                            *received as f64 / began.elapsed().as_secs_f64().max(SHORTEST_MEASURE),
+                        );
                     }
                     return Ok(Ended::Range);
                 }
