@@ -18,10 +18,12 @@ import {
   overlaps,
   sizeLabel,
   usedRows,
+  type GridRect,
   type WidgetSize,
 } from "../layout/grid-model";
 import {
   deriveMobileLayout,
+  toPlaced,
   type LayoutWidget,
 } from "../layout/layout-document";
 import { maxRows } from "../layout/layout-rules";
@@ -51,7 +53,8 @@ import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
 import { useMarquee } from "./use-marquee";
 import { useNarrow } from "./use-narrow";
-import { useSelection } from "./use-selection";
+import { trayContent, useSelection, type TrayContent } from "./use-selection";
+import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { WidgetFrame } from "./widget-frame";
 import { hideTip } from "../tooltip/cursor-tip-store";
@@ -60,6 +63,28 @@ import "./widget-canvas.scss";
 
 const NEW_MS = 700;
 const CLICK_BLOCK_MS = 80;
+
+const TOAST_BOTTOM = 64;
+
+const freeMiddle = (width: number, box: TrayBox) => {
+  if (box.y > TOAST_BOTTOM) return undefined;
+  const after = width - box.x - box.w;
+  return box.x >= after ? box.x / 2 : width - after / 2;
+};
+
+const trayTarget = (
+  content: TrayContent | null,
+  target: CellTarget | null
+): { content: string | null; keep: GridRect | null } => {
+  if (!content?.variant) return { content: null, keep: null };
+  const { variant, chosen } = content;
+  if (variant === "settings") {
+    return { content: chosen[0].id, keep: toPlaced(chosen[0]) };
+  }
+  const keep =
+    variant === "library" && target ? { ...target, w: 1, h: 1 } : null;
+  return { content: variant, keep };
+};
 
 interface WidgetCanvasProps {
   userId: string;
@@ -112,6 +137,7 @@ export function WidgetCanvas({
   const [newId, setNewId] = useState<string | null>(null);
   const [popover, setPopover] = useState<EditBarPopover>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
   const clickBlocked = useRef(false);
 
   const { select, toggle, setIds } = selection;
@@ -196,6 +222,16 @@ export function WidgetCanvas({
         if (info.kind !== "new" && info.id) selection.setIds([info.id]);
       },
     });
+
+  const content = trayContent(selection, widgets);
+  const isTrayOpen = canEdit && content.variant !== null;
+  const tray = useTrayPlacement({
+    gridRef,
+    layerRef,
+    placed,
+    isDragging: Boolean(drag),
+    ...trayTarget(canArrange ? content : null, target),
+  });
 
   useLayoutEffect(() => {
     if (drag) return;
@@ -348,8 +384,6 @@ export function WidgetCanvas({
     ? ghost.row + ghost.h - 1 <= maxRows() &&
       fits(placed, ghost, drag?.kind === "new" ? undefined : drag?.id)
     : true;
-  const isTrayOpen =
-    canEdit && (selection.panel !== null || selection.ids.length > 1);
 
   const isBare = canEdit && widgets.length === 0;
 
@@ -368,6 +402,11 @@ export function WidgetCanvas({
     gridTemplateRows: `repeat(${rows}, ${narrow ? NARROW_ROW_HEIGHT : ROW_HEIGHT}px)`,
     gap: narrow ? NARROW_ROW_GAP : ROW_GAP,
   } as CSSProperties;
+
+  const toastLeft =
+    isTrayOpen && tray.box && layerRef.current
+      ? freeMiddle(layerRef.current.clientWidth, tray.box)
+      : undefined;
 
   const undoFromToast = () => {
     hideToast();
@@ -491,12 +530,14 @@ export function WidgetCanvas({
 
       {(canEdit || toast) && (
         <OverviewSeedContext.Provider value={seed}>
-          <EditLayer>
+          <EditLayer ref={layerRef}>
             {canEdit && (
               <CanvasEditor
                 layout={layout}
                 actions={editorActions}
                 selection={selection}
+                content={content}
+                tray={tray}
                 usedRows={used}
                 overlaps={bad}
                 target={target}
@@ -517,6 +558,7 @@ export function WidgetCanvas({
                 className={cn("edit-layer__toast", {
                   "edit-layer__toast--top": isTrayOpen,
                 })}
+                style={{ left: toastLeft }}
               >
                 <CanvasToast
                   toast={toast}

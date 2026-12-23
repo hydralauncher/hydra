@@ -7,15 +7,16 @@ import {
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { readingOrder, type OverlapMap } from "../layout/grid-model";
-import type { LayoutWidget, WidgetType } from "../layout/layout-document";
+import type { WidgetType } from "../layout/layout-document";
 import type { useProfileLayout } from "../layout/use-profile-layout";
 import type { StatsGame } from "../registry/widget-registry";
 import { EditBar, type EditBarPopover } from "../edit/edit-bar";
-import { EditTray, type TrayBox, type TrayVariant } from "../edit/edit-tray";
+import { EditTray } from "../edit/edit-tray";
 import { MultiPanel } from "../edit/multi-panel";
 import { WidgetSettingsPanel } from "../edit/widget-settings-panel";
 import { WidgetsPanel } from "../edit/widgets-panel";
-import type { useSelection } from "./use-selection";
+import type { TrayContent, TrayVariant, useSelection } from "./use-selection";
+import type { useTrayPlacement } from "./use-tray-placement";
 import type { CellTarget, useWidgetActions } from "./use-widget-actions";
 
 const TRAY_LABELS: Record<TrayVariant, string> = {
@@ -28,6 +29,8 @@ interface CanvasEditorProps {
   layout: ReturnType<typeof useProfileLayout>;
   actions: ReturnType<typeof useWidgetActions>;
   selection: ReturnType<typeof useSelection>;
+  content: TrayContent;
+  tray: ReturnType<typeof useTrayPlacement>;
   usedRows: number;
   overlaps: OverlapMap;
   target: CellTarget | null;
@@ -45,6 +48,8 @@ export function CanvasEditor({
   layout,
   actions,
   selection,
+  content,
+  tray,
   usedRows,
   overlaps,
   target,
@@ -58,7 +63,6 @@ export function CanvasEditor({
   onDone,
 }: Readonly<CanvasEditorProps>) {
   const { t } = useTranslation("user_profile");
-  const [box, setBox] = useState<TrayBox | null>(null);
   const [openGames, setOpenGames] = useState<ReadonlySet<StatsGame>>(
     () => new Set()
   );
@@ -69,15 +73,10 @@ export function CanvasEditor({
       return next;
     });
   const { widgets } = layout;
-  const { ids, panel, behind } = selection;
-  const chosen = ids
-    .map((id) => widgets.find((w) => w.id === id))
-    .filter((w): w is LayoutWidget => Boolean(w));
+  const { ids, behind } = selection;
+  const { variant, chosen } = content;
   const single = chosen.length === 1 ? chosen[0] : null;
-  const isMulti = chosen.length > 1;
-  const isSettings = !isMulti && panel === "widget" && Boolean(single);
-  const isLibrary = !isMulti && !isSettings && panel === "library";
-  const isOpen = isMulti || isSettings || isLibrary;
+  const isLibrary = variant === "library";
   const hasList = isLibrary || behind === "library";
   const listRef = useRef<ReactNode>(null);
 
@@ -95,10 +94,8 @@ export function CanvasEditor({
   const order = readingOrder(actions.placed);
   const position = single ? order.findIndex((p) => p.id === single.id) : -1;
 
-  const variant = isMulti ? "multi" : isSettings ? "settings" : "library";
-
   const renderSelected = () => {
-    if (isMulti) {
+    if (variant === "multi") {
       return (
         <MultiPanel
           widgets={chosen}
@@ -111,7 +108,7 @@ export function CanvasEditor({
         />
       );
     }
-    if (!isSettings || !single) return null;
+    if (variant !== "settings" || !single) return null;
     return (
       <WidgetSettingsPanel
         key={single.id}
@@ -173,13 +170,12 @@ export function CanvasEditor({
 
   return (
     <>
-      {isOpen && (
+      {variant && (narrow || tray.box) && (
         <EditTray
           label={t(TRAY_LABELS[variant])}
           variant={variant}
-          box={box}
-          sheet={narrow}
-          onBoxChange={setBox}
+          box={narrow ? null : tray.box}
+          onBoxChange={tray.setByHand}
         >
           {hasList && (
             <div
@@ -192,7 +188,13 @@ export function CanvasEditor({
             </div>
           )}
           {!isLibrary && (
-            <div className="edit-tray__view">{renderSelected()}</div>
+            <div
+              className={cn("edit-tray__view", {
+                "edit-tray__view--slide": hasList && variant === "settings",
+              })}
+            >
+              {renderSelected()}
+            </div>
           )}
         </EditTray>
       )}

@@ -2,16 +2,25 @@
 @use "./edit-tokens" as *;
 
 $grip-height: 12px;
+$glide: 0.42s $slab-ease;
+
+@keyframes edit-tray-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--enter-from, 32px));
+  }
+}
+
+@keyframes edit-tray-slide {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
 
 .edit-tray {
   position: absolute;
   z-index: 21;
-  left: 50%;
-  bottom: 92px;
-  translate: -50% 0;
-  width: 760px;
-  max-width: calc(100% - 48px);
-  height: min(620px, calc(100% - 140px));
   display: flex;
   flex-direction: column;
   border-radius: 14px;
@@ -19,24 +28,27 @@ $grip-height: 12px;
   border: 1px solid $float-border;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
   overflow: hidden;
-  transform-origin: 50% 100%;
-  animation: edit-pop-in 0.3s $slab-ease;
+  animation: edit-tray-in 0.3s $slab-ease;
 
-  &--settings:not(&--sized),
-  &--multi:not(&--sized) {
-    width: 480px;
+  &--left {
+    --enter-from: -32px;
   }
 
-  &--sheet,
-  &--sheet.edit-tray--settings,
-  &--sheet.edit-tray--multi {
+  &--glide {
+    transition:
+      left $glide,
+      top $glide,
+      width $glide,
+      height $glide;
+  }
+
+  &--sheet {
     left: 12px;
     right: 12px;
     bottom: 76px;
-    translate: none;
-    width: auto;
-    max-width: none;
     height: min(560px, 70vh);
+    transform-origin: 50% 100%;
+    animation-name: edit-pop-in;
   }
 
   &--sheet &__grip {
@@ -49,10 +61,13 @@ $grip-height: 12px;
     user-select: none;
   }
 
+  &--moving {
+    transition: none;
+  }
+
   &--moving,
   &--settled {
-    transition: none !important;
-    animation: none !important;
+    animation: none;
   }
 
   &__grip {
@@ -90,6 +105,10 @@ $grip-height: 12px;
       inset: $grip-height 0 0;
       visibility: hidden;
     }
+
+    &--slide {
+      animation: edit-tray-slide 0.28s $slab-ease;
+    }
   }
 
   &__resize {
@@ -112,6 +131,11 @@ $grip-height: 12px;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+    transition: none;
+
+    &__view--slide {
+      animation: none;
+    }
   }
 }
 
