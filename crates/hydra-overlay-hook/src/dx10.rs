@@ -49,7 +49,9 @@ struct SavedState {
     sample_mask: u32,
     depth: Option<ID3D10DepthStencilState>,
     stencil_ref: u32,
-    shader_resources: [Option<ID3D10ShaderResourceView>; RESOURCE_LIMIT],
+    vertex_resources: [Option<ID3D10ShaderResourceView>; RESOURCE_LIMIT],
+    geometry_resources: [Option<ID3D10ShaderResourceView>; RESOURCE_LIMIT],
+    pixel_resources: [Option<ID3D10ShaderResourceView>; RESOURCE_LIMIT],
     sampler: [Option<ID3D10SamplerState>; 1],
     constants: [Option<ID3D10Buffer>; 1],
     pixel_shader: Option<ID3D10PixelShader>,
@@ -74,7 +76,9 @@ impl SavedState {
             sample_mask: 0,
             depth: None,
             stencil_ref: 0,
-            shader_resources: [const { None }; RESOURCE_LIMIT],
+            vertex_resources: [const { None }; RESOURCE_LIMIT],
+            geometry_resources: [const { None }; RESOURCE_LIMIT],
+            pixel_resources: [const { None }; RESOURCE_LIMIT],
             sampler: [None],
             constants: [None],
             pixel_shader: None,
@@ -99,7 +103,9 @@ impl SavedState {
                 Some(&mut saved.sample_mask),
             );
             device.OMGetDepthStencilState(Some(&mut saved.depth), Some(&mut saved.stencil_ref));
-            device.PSGetShaderResources(0, Some(&mut saved.shader_resources));
+            device.VSGetShaderResources(0, Some(&mut saved.vertex_resources));
+            device.GSGetShaderResources(0, Some(&mut saved.geometry_resources));
+            device.PSGetShaderResources(0, Some(&mut saved.pixel_resources));
             device.PSGetSamplers(0, Some(&mut saved.sampler));
             device.PSGetConstantBuffers(0, Some(&mut saved.constants));
             saved.pixel_shader = device.PSGetShader().ok();
@@ -121,7 +127,9 @@ impl SavedState {
             device.OMSetBlendState(self.blend.as_ref(), &self.blend_factor, self.sample_mask);
             device.OMSetDepthStencilState(self.depth.as_ref(), self.stencil_ref);
             device.OMSetRenderTargets(Some(&self.targets), self.depth_view.as_ref());
-            device.PSSetShaderResources(0, Some(&self.shader_resources));
+            device.VSSetShaderResources(0, Some(&self.vertex_resources));
+            device.GSSetShaderResources(0, Some(&self.geometry_resources));
+            device.PSSetShaderResources(0, Some(&self.pixel_resources));
             device.PSSetSamplers(0, Some(&self.sampler));
             device.PSSetConstantBuffers(0, Some(&self.constants));
             device.PSSetShader(self.pixel_shader.as_ref());
