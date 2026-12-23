@@ -131,6 +131,12 @@ function StageRunCard({
   const digits = digitStyle(view, STAGE_DIGITS);
   const character = CHARACTERS[run.character];
   const stage = RE4_STAGE_NAMES[run.stage];
+  const cutout = {
+    view,
+    path: `mercenaries/character-${run.character}.webp`,
+    ...(isSmall ? CHARACTER_BOX.small : CHARACTER_BOX.large),
+    fit: "contain",
+  } as const;
   return (
     <div
       className={`${className(view)} re4-merc--stage`}
@@ -145,12 +151,10 @@ function StageRunCard({
       <Re4Cover view={view} path={`mercenaries/stage-${run.stage}.webp`} />
       <div className="re4-merc__shade" />
       <Re4Picture
-        view={view}
-        path={`mercenaries/character-${run.character}.webp`}
-        {...(isSmall ? CHARACTER_BOX.small : CHARACTER_BOX.large)}
-        fit="contain"
-        className="re4-merc__character"
+        {...cutout}
+        className="re4-merc__character re4-merc__character--silhouette"
       />
+      <Re4Picture {...cutout} className="re4-merc__character" />
       <img
         className="re4-merc__wordmark"
         src={art("mercenaries/wordmark.png")}

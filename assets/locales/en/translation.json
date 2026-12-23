@@ -3492,6 +3492,8 @@
     "widget_re4_kind_grenade": "Grenade",
     "widget_re4_kind_recovery": "Recovery",
     "widget_re4_kind_weapon_part": "Weapon part",
+    "widget_re4_quantity": "Quantity: {{value}}",
+    "widget_re4_unlimited_ammo": "Unlimited ammo",
     "widget_re4_rounds_one": "{{value}} round",
     "widget_re4_rounds_other": "{{value}} rounds",
     "widget_re4_rounds_loaded_one": "{{value}} round loaded",

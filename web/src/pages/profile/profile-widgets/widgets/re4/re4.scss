@@ -316,6 +316,21 @@
     height: 306px;
     object-fit: contain;
     object-position: center bottom;
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    &--silhouette {
+      filter: brightness(0);
+    }
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover &__character {
+      transform: translateX(-0.5%);
+
+      &--silhouette {
+        transform: translateX(2%);
+      }
+    }
   }
 
   &__run {
@@ -493,8 +508,20 @@
   position: absolute;
   inset: 0;
 
+  &__shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
   &__art {
     position: absolute;
+  }
+
+  &__lining {
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 26, 24, 0.5);
   }
 
   &__image {
@@ -505,16 +532,12 @@
     height: 100%;
   }
 
-  &__grid {
+  &__item {
+    all: unset;
     position: absolute;
     top: 0;
     left: 0;
     transform-origin: 0 0;
-  }
-
-  &__item {
-    all: unset;
-    position: absolute;
     box-sizing: border-box;
 
     &:focus-visible {
@@ -533,9 +556,9 @@
 
   &__cursor {
     position: absolute;
-    inset: 1px;
-    background: rgba(255, 255, 255, 0.1);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+    inset: 0;
+    background: rgba(219, 229, 174, 0.42);
+    box-shadow: inset 0 0 0 1px rgb(242, 250, 201);
   }
 
   &__equipped {

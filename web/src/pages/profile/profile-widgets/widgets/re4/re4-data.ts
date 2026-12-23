@@ -49,6 +49,16 @@ const CASE_SIZES: readonly Re4CaseSize[] = ["s", "m", "l", "xl"];
 const CHAPTER = /^(?:[1-5]-[1-4]|sw-[1-5])$/;
 const MAX_STARS = 5;
 const ORIENTATIONS = 8;
+const CHICAGO_TYPEWRITER = 52;
+const HANDCANNON = 55;
+const PRL_412 = 65;
+const INFINITE_LAUNCHER = 109;
+const UNLIMITED_WEAPONS: readonly number[] = [
+  CHICAGO_TYPEWRITER,
+  PRL_412,
+  INFINITE_LAUNCHER,
+];
+const EXCLUSIVE_CAPACITY_LEVEL = 7;
 
 const number = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -141,13 +151,19 @@ const readLevels = (value: unknown): Re4Levels | null =>
       }
     : null;
 
+const hasUnlimitedAmmo = (id: number, levels: Re4Levels | null) =>
+  UNLIMITED_WEAPONS.includes(id) ||
+  (id === HANDCANNON && levels?.capacity === EXCLUSIVE_CAPACITY_LEVEL);
+
 const readItem = (item: Raw): Re4CaseItem | null => {
   const columns = number(item.columns);
   const rows = number(item.rows);
   const orientation = number(item.orientation);
   if (!columns || !rows || orientation >= ORIENTATIONS) return null;
+  const id = number(item.id);
+  const levels = readLevels(item.levels);
   return {
-    id: number(item.id),
+    id,
     name: typeof item.name === "string" ? item.name : "",
     kind: oneOf(ITEM_KINDS, item.category),
     column: number(item.column),
@@ -156,7 +172,8 @@ const readItem = (item: Raw): Re4CaseItem | null => {
     rows,
     orientation,
     count: typeof item.count === "number" ? number(item.count) : null,
-    levels: readLevels(item.levels),
+    hasUnlimitedAmmo: hasUnlimitedAmmo(id, levels),
+    levels,
     equipped: item.equipped === true,
   };
 };
