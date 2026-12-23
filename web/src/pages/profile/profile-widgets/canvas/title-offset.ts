@@ -88,9 +88,7 @@ function readTitle(frame: HTMLElement, canSlide: boolean): TitleFit | null {
     } else {
       covered.push({ el, shift: Math.ceil(textTop - start) });
     }
-    if (isShown(el) && start < TINT_BOTTOM) {
-      isLow ||= isLines || start >= NAME_BOTTOM;
-    }
+    isLow ||= isLines && isShown(el) && start < TINT_BOTTOM;
   }
   return { frame, own, left, top, isBare, isLow, covered, clear };
 }

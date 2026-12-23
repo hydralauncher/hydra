@@ -84,7 +84,7 @@ export function RevWidget({
     >
       {background && <img className="rev__bg" src={background} alt="" />}
       <div ref={innerRef} className="rev__inner">
-        <div className="rev__head" data-under-bar>
+        <div className="rev__head">
           {cover && <img className="rev__cover" src={cover} alt="" />}
           <div className="rev__title">
             <b>{review.game.title}</b>
