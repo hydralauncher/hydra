@@ -58,6 +58,7 @@ const loadedFrom = (overview: OverviewResponse): LoadedOverview | null => {
 interface ProfileLayoutOptions {
   owner: boolean;
   onForbidden: () => void;
+  onProblem: (text: string, problem: "error" | "conflict") => void;
 }
 
 const REASON_MESSAGES: Readonly<Record<string, string>> = {
@@ -68,7 +69,7 @@ const REASON_MESSAGES: Readonly<Record<string, string>> = {
 export function useProfileLayout(
   userId: string,
   isEditing: boolean,
-  { owner, onForbidden }: Readonly<ProfileLayoutOptions>
+  { owner, onForbidden, onProblem }: Readonly<ProfileLayoutOptions>
 ) {
   const { t } = useTranslation("user_profile");
   const { showErrorToast, showConflictToast } = useToast();
@@ -84,6 +85,7 @@ export function useProfileLayout(
   const [hasLoadFailed, setHasLoadFailed] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const isOpenRef = useRef(true);
   const inFlightRef = useRef<Promise<boolean> | null>(null);
   const versionRef = useRef(initial?.overview.version ?? 0);
   const savedRef = useRef<LayoutSnapshot>(initial?.snapshot ?? state);
@@ -169,14 +171,23 @@ export function useProfileLayout(
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
+  const showProblem = useCallback(
+    (text: string, problem: "error" | "conflict" = "error") => {
+      if (isOpenRef.current) onProblem(text, problem);
+      else if (problem === "conflict") showConflictToast(text, t("reload"));
+      else showErrorToast(text);
+    },
+    [onProblem, showConflictToast, showErrorToast, t]
+  );
+
   const reportFailure = useCallback(
     (error: unknown) => {
       if (error instanceof VersionConflictError) {
-        showConflictToast(t("profile_layout_conflict"), t("reload"));
+        showProblem(t("profile_layout_conflict"), "conflict");
         return;
       }
       if (error instanceof LayoutForbiddenError) {
-        showErrorToast(t("profile_layout_forbidden"));
+        showProblem(t("profile_layout_forbidden"));
         dispatch({ type: "reset", snapshot: savedRef.current });
         onForbidden();
         return;
@@ -184,7 +195,7 @@ export function useProfileLayout(
       if (error instanceof LayoutInvalidError) {
         const reasonKey = REASON_MESSAGES[error.reason];
         if (reasonKey) {
-          showErrorToast(t(reasonKey));
+          showProblem(t(reasonKey));
           return;
         }
         if (import.meta.env.DEV) {
@@ -196,9 +207,9 @@ export function useProfileLayout(
       } else {
         logger.error(error);
       }
-      showErrorToast(t("profile_layout_save_failed"));
+      showProblem(t("profile_layout_save_failed"));
     },
-    [onForbidden, showConflictToast, showErrorToast, t]
+    [onForbidden, showProblem, t]
   );
 
   const save = useCallback(
@@ -211,7 +222,7 @@ export function useProfileLayout(
       }
       const repaired = repairLayout(override ?? stateRef.current.widgets);
       if (!repaired) {
-        showErrorToast(t("widgets_fix_no_room"));
+        showProblem(t("widgets_fix_no_room"));
         return Promise.resolve(false);
       }
       const current = {
@@ -257,7 +268,7 @@ export function useProfileLayout(
       inFlightRef.current = request;
       return request;
     },
-    [owner, reportFailure, showErrorToast, t, userId]
+    [owner, reportFailure, showProblem, t, userId]
   );
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -271,8 +282,10 @@ export function useProfileLayout(
 
   useEffect(() => {
     if (!owner) return undefined;
+    isOpenRef.current = true;
     const flush = saveRef.current;
     return () => {
+      isOpenRef.current = false;
       void flush();
     };
   }, [userId, owner]);

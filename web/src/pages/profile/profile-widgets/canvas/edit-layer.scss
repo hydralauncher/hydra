@@ -43,6 +43,8 @@
     position: absolute;
     left: 50%;
     bottom: 84px;
+    width: max-content;
+    max-width: calc(100% - 24px);
     transform: translateX(-50%);
     z-index: 21;
 
@@ -66,9 +68,9 @@
   font-size: globals.$hint-font-size;
   font-weight: 500;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-  white-space: nowrap;
 
   button {
+    flex: none;
     height: 28px;
     padding: 0 10px;
     border: 0;

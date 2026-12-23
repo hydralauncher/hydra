@@ -80,10 +80,16 @@ const CLICK_BLOCK_MS = 80;
 
 const TOAST_BOTTOM = 64;
 
-const freeMiddle = (width: number, box: TrayBox) => {
+const TOAST_MARGIN = 12;
+
+const besideBox = (width: number, box: TrayBox): CSSProperties | undefined => {
   if (box.y > TOAST_BOTTOM) return undefined;
   const after = width - box.x - box.w;
-  return box.x >= after ? box.x / 2 : width - after / 2;
+  const free = Math.max(box.x, after);
+  return {
+    left: box.x >= after ? free / 2 : width - free / 2,
+    maxWidth: free - TOAST_MARGIN * 2,
+  };
 };
 
 const trayTarget = (
@@ -123,9 +129,11 @@ export function WidgetCanvas({
 }: Readonly<WidgetCanvasProps>) {
   const { t } = useTranslation("user_profile");
   const narrow = useNarrow();
+  const { toast, say, sayProblem, hide: hideToast } = useCanvasToast();
   const layout = useProfileLayout(userId, editing, {
     owner,
     onForbidden,
+    onProblem: sayProblem,
   });
   const canEdit = owner && editing && layout.isLoaded && !layout.hasLoadFailed;
   const canArrange = canEdit && !narrow;
@@ -137,7 +145,6 @@ export function WidgetCanvas({
     [overview, seedWidgets, owner, userId]
   );
   const selection = useSelection();
-  const { toast, say, hide: hideToast } = useCanvasToast();
 
   useEffect(() => {
     if (!editing) return;
@@ -461,9 +468,9 @@ export function WidgetCanvas({
     gap: narrow ? NARROW_ROW_GAP : ROW_GAP,
   } as CSSProperties;
 
-  const toastLeft =
+  const toastStyle =
     isTrayOpen && tray.box && layerRef.current
-      ? freeMiddle(layerRef.current.clientWidth, tray.box)
+      ? besideBox(layerRef.current.clientWidth, tray.box)
       : undefined;
 
   const undoFromToast = () => {
@@ -617,7 +624,7 @@ export function WidgetCanvas({
                 className={cn("edit-layer__toast", {
                   "edit-layer__toast--top": isTrayOpen,
                 })}
-                style={{ left: toastLeft }}
+                style={toastStyle}
               >
                 <CanvasToast
                   toast={toast}
