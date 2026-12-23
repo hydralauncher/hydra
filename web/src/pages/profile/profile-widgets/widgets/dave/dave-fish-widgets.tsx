@@ -15,6 +15,11 @@ import {
 } from "./dave-parts";
 import { daveWidget } from "./dave-widget";
 
+const WEAPON_STAGGER_SECONDS = 0.12;
+const FIGURE_STAGGER_SECONDS = 0.15;
+const CARD_STAGGER_SECONDS = 0.12;
+const AREA_STAGGER_SECONDS = 0.05;
+const TOKEN_SPIN_SECONDS = 1.6;
 const TOP_WEAPONS = 4;
 const AREAS = [1, 2, 3, 7, 4, 5, 9, 6, 10, 8] as const;
 const STARS = [0, 1, 2];
@@ -104,7 +109,7 @@ export const DaveKillsWidget = daveWidget({
                 </Line>
                 <Meter
                   share={weapon.count / weapons[0].count}
-                  wait={index * 0.12}
+                  wait={index * WEAPON_STAGGER_SECONDS}
                 />
               </span>
               <Line
@@ -131,6 +136,7 @@ const ownedOf = (value: unknown, order: readonly number[]) => {
 
 export const DaveBossesWidget = daveWidget({
   type: "g_dave_bosses",
+  needsNames: true,
   read: (data, names) => ownedOf(data.ids, names.bosses),
   summary: ({ owned, total }, { t }) =>
     t("widget_dave_bosses_summary", { total, all: owned.length }),
@@ -179,6 +185,7 @@ export const DaveBossesWidget = daveWidget({
 
 export const DaveKaijuWidget = daveWidget({
   type: "g_dave_kaiju",
+  needsNames: true,
   read: (data, names) => ownedOf(data.ids, names.figures),
   summary: ({ owned, total }, { t }) =>
     t("widget_dave_kaiju_summary", { total, all: owned.length }),
@@ -218,7 +225,9 @@ export const DaveKaijuWidget = daveWidget({
                 column={column}
                 isLit={isLit}
                 scale={scale}
-                style={isLit ? delay(column * 0.15) : undefined}
+                style={
+                  isLit ? delay(column * FIGURE_STAGGER_SECONDS) : undefined
+                }
               />
             </span>
           ))}
@@ -232,6 +241,7 @@ const totalFish = (names: DaveNames) => Object.keys(names.fish).length;
 
 export const DaveStarsWidget = daveWidget({
   type: "g_dave_stars",
+  needsNames: true,
   read: (data, names) => {
     const ids = [...readIds(data.ids)].filter((id) => id in names.fish);
     if (!ids.length) return null;
@@ -285,7 +295,7 @@ export const DaveStarsWidget = daveWidget({
                 ))}
               </span>
               <PixelIcon view={view} id={`fish/${id}`} width={88} height={78} />
-              <i style={delay((index % columns) * 0.12)} />
+              <i style={delay((index % columns) * CARD_STAGGER_SECONDS)} />
             </span>
           ))}
         </div>
@@ -296,6 +306,7 @@ export const DaveStarsWidget = daveWidget({
 
 export const DaveFishWidget = daveWidget({
   type: "g_dave_fish",
+  needsNames: true,
   read: (data, names) => {
     const ids = readIds(data.ids);
     const areas = new Map(AREAS.map((area) => [area as number, [0, 0]]));
@@ -330,7 +341,7 @@ export const DaveFishWidget = daveWidget({
             id="sheet/token"
             count={5}
             scale={4}
-            seconds={1.6}
+            seconds={TOKEN_SPIN_SECONDS}
           />
           <div>
             <Line width={140} size={58} className="dave-hero">
@@ -377,7 +388,7 @@ export const DaveFishWidget = daveWidget({
                   {t(`widget_dave_area_${area}`)}
                 </Line>
               </span>
-              <Meter share={found / size} wait={index * 0.05} />
+              <Meter share={found / size} wait={index * AREA_STAGGER_SECONDS} />
               <span className="dave-line dave-areas__count">
                 {found}/{size}
               </span>

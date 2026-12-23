@@ -1,3 +1,10 @@
+$dave-grow-duration: 1s;
+$dave-dive-duration: 2.4s;
+$dave-tick-duration: 1.8s;
+$dave-swim-in-duration: 0.7s;
+$dave-hop-duration: 5s;
+$dave-sheen-duration: 5s;
+$dave-hat-duration: 6s;
 $gold: #ffd409;
 
 @mixin outline($width, $color) {
@@ -174,7 +181,8 @@ $gold: #ffd409;
     height: 100%;
     border-radius: inherit;
     transform-origin: 0 0;
-    animation: dave-grow 1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: dave-grow $dave-grow-duration cubic-bezier(0.2, 0.8, 0.2, 1)
+      backwards;
   }
 }
 
@@ -292,7 +300,8 @@ $gold: #ffd409;
     align-items: center;
     margin-left: -32px;
     translate: 0 -50%;
-    animation: dave-dive 2.4s cubic-bezier(0.3, 0.1, 0.3, 1) backwards;
+    animation: dave-dive $dave-dive-duration cubic-bezier(0.3, 0.1, 0.3, 1)
+      backwards;
   }
 
   &__record {
@@ -341,7 +350,8 @@ $gold: #ffd409;
     top: 39px;
     left: 103px;
     transform-origin: 50% 100%;
-    animation: dave-tick 1.8s cubic-bezier(0.3, 0, 0.2, 1) backwards;
+    animation: dave-tick $dave-tick-duration cubic-bezier(0.3, 0, 0.2, 1)
+      backwards;
   }
 
   &__label {
@@ -377,7 +387,8 @@ $gold: #ffd409;
     gap: 8px;
 
     img {
-      animation: dave-swim-in 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+      animation: dave-swim-in $dave-swim-in-duration
+        cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
     }
   }
 }
@@ -540,7 +551,7 @@ $gold: #ffd409;
     background: #6b2413;
 
     .dave-cell {
-      animation: dave-hop 5s ease-out infinite;
+      animation: dave-hop $dave-hop-duration ease-out infinite;
     }
   }
 }
@@ -599,7 +610,7 @@ $gold: #ffd409;
         transparent
       );
       transform: translateX(-220%) rotate(18deg);
-      animation: dave-sheen 5s ease-in-out infinite;
+      animation: dave-sheen $dave-sheen-duration ease-in-out infinite;
     }
   }
 
@@ -806,7 +817,7 @@ $gold: #ffd409;
   &__hat img {
     transform-origin: 50% 100%;
     image-rendering: auto;
-    animation: dave-hat 6s ease-in-out infinite;
+    animation: dave-hat $dave-hat-duration ease-in-out infinite;
   }
 
   &__text {

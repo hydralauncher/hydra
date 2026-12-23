@@ -3639,6 +3639,7 @@
     "widget_dave_empty_no_stats": "Ainda não há estatísticas de Dave the Diver.",
     "widget_dave_empty_no_stats_owner": "Ainda não há estatísticas de Dave the Diver. Jogue com o Hydra aberto e elas aparecem aqui.",
     "widget_dave_empty_hidden": "Este jogo está oculto neste perfil.",
+    "widget_dave_empty_not_loaded": "Não foi possível carregar este widget. Tente novamente mais tarde.",
     "widget_dave_empty_record": "Nada para mostrar ainda. Continue mergulhando.",
     "widget_dave_dives": "Mergulhos",
     "widget_dave_deepest": "Mais fundo",

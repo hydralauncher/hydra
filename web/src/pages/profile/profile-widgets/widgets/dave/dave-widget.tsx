@@ -51,6 +51,8 @@ export interface DaveView {
 
 interface DaveWidgetSpec<T> {
   type: DaveWidgetType;
+  /** The card cannot be drawn without the game's tables. */
+  needsNames?: boolean;
   /** What the card shows, or null when the player has nothing to show yet. */
   read: (data: Record<string, unknown>, names: DaveNames) => T | null;
   /** The card in one sentence, for screen readers. */
@@ -137,8 +139,15 @@ function DaveCard<T>({
   const art = useGameArt(section.assetsBaseUrl);
   const names = useDaveNames(section.assetsBaseUrl);
   const className = `dave-fit--${spec.type.slice("g_dave_".length)}`;
-  if (!art || !names || !hasNames(names))
-    return <div className={cn("dave-fit", className)} />;
+  if (!art || !names) return <div className={cn("dave-fit", className)} />;
+  if (spec.needsNames && !hasNames(names)) {
+    return (
+      <WidgetEmpty
+        label={text.t(`widget_${spec.type}_name`)}
+        text={text.t("widget_dave_empty_not_loaded")}
+      />
+    );
+  }
 
   const value = spec.read(section.data, names);
   if (value === null) {

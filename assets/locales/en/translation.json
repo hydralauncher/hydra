@@ -3677,6 +3677,7 @@
     "widget_dave_empty_no_stats": "No Dave the Diver stats yet.",
     "widget_dave_empty_no_stats_owner": "No Dave the Diver stats yet. Play with Hydra open and they show up here.",
     "widget_dave_empty_hidden": "This game is hidden on this profile.",
+    "widget_dave_empty_not_loaded": "This widget could not load. Try again later.",
     "widget_dave_empty_record": "Nothing to show yet. Keep diving.",
     "widget_dave_dives": "Dives",
     "widget_dave_deepest": "Deepest",

@@ -3,6 +3,7 @@ import { fitGrid } from "./dave-layout";
 import { Backdrop, delay, Label, Line, Picture, PixelIcon } from "./dave-parts";
 import { daveWidget } from "./dave-widget";
 
+const SHOAL_ENTRY_SECONDS = 1.5;
 const DEPTH_SCALES = [50, 100, 200, 300, 400, 500, 600, 800, 1000];
 const DEPTH_STEP = 500;
 const SURFACE_PX = 20;
@@ -243,7 +244,7 @@ export const DaveHaulWidget = daveWidget({
               style={{
                 width: cell.w * scale,
                 height: cell.h * scale,
-                ...delay((index * 1.5) / shown),
+                ...delay((index * SHOAL_ENTRY_SECONDS) / shown),
               }}
             />
           ))}

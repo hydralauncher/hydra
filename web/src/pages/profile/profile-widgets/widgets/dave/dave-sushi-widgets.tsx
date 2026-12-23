@@ -14,6 +14,8 @@ import {
 } from "./dave-parts";
 import { daveWidget } from "./dave-widget";
 
+const EXPENSES_DELAY_SECONDS = 0.2;
+const BANCHO_LOOP_SECONDS = 1.2;
 const TOP_GRADE = 5;
 const STAFF_CELL = { w: 96, h: 91 };
 const STAFF_HEAD_PX = 108;
@@ -78,7 +80,7 @@ export const DaveProfitWidget = daveWidget({
             <Line width={width * 0.45} size={28}>
               {number(expenses)}
             </Line>
-            <Meter share={expenses / most} wait={0.2} />
+            <Meter share={expenses / most} wait={EXPENSES_DELAY_SECONDS} />
           </div>
           <div className="dave-profit__night">
             <Picture
@@ -138,7 +140,7 @@ export const DaveNightWidget = daveWidget({
           id="sheet/bancho"
           count={3}
           scale={isWide ? 2 : 1.5}
-          seconds={1.2}
+          seconds={BANCHO_LOOP_SECONDS}
           className="dave-night__bancho"
         />
       </>
@@ -211,6 +213,7 @@ export const DaveRankWidget = daveWidget({
 
 export const DaveStaffWidget = daveWidget({
   type: "g_dave_staff",
+  needsNames: true,
   read: (data, names) => {
     const ids = readIds(data.ids);
     const staff = names.staff.map((id, column) => ({
@@ -279,6 +282,7 @@ export const DaveStaffWidget = daveWidget({
 
 export const DaveDishesWidget = daveWidget({
   type: "g_dave_dishes",
+  needsNames: true,
   read: (data, names) => {
     const ids = [...readIds(data.ids)];
     if (!ids.length) return null;
@@ -335,6 +339,7 @@ export const DaveDishesWidget = daveWidget({
 
 export const DaveTasteWidget = daveWidget({
   type: "g_dave_taste",
+  needsNames: true,
   read: (data, names) => {
     const taste = count(data.taste);
     const id = count(data.recipeId);
