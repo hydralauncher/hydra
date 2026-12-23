@@ -3326,7 +3326,7 @@
     "widget_g_bal_stakes_name": "Balatro · Stakes",
     "widget_g_bal_stakes_desc": "The stakes you won on, from white to gold.",
     "widget_category_games": "Games",
-    "widget_group_games": "Games",
+    "widget_group_games": "Games · from your saves",
     "widgets_tile_stats_title": "{{name}} needs stats from one of your saves",
     "widget_no_save_tag": "No save",
     "widget_setting_save": "Save",

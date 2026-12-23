@@ -3288,7 +3288,7 @@
     "widget_g_bal_stakes_name": "Balatro · Apostas",
     "widget_g_bal_stakes_desc": "As apostas em que você venceu, da branca à dourada.",
     "widget_category_games": "Jogos",
-    "widget_group_games": "Jogos",
+    "widget_group_games": "Jogos · dos seus saves",
     "widgets_tile_stats_title": "{{name}} precisa de estatísticas de um dos seus saves",
     "widget_no_save_tag": "Sem save",
     "widget_setting_save": "Save",
