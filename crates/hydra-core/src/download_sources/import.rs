@@ -11,24 +11,24 @@ use crate::library_actions::now_iso;
 
 /// Stores the account's sources that are not on this computer yet; the next
 /// refresh downloads and matches them. Does nothing when signed out or when the
-/// account was imported before. Returns how many it stored. Blocking.
-pub fn from_account(db: &Db, api: &HydraApi) -> Result<usize, ApiError> {
+/// account was imported before. Returns the ids it stored. Blocking.
+pub fn from_account(db: &Db, api: &HydraApi) -> Result<Vec<String>, ApiError> {
     let generation = api.auth_generation();
     let Some(account) = api.auth_context() else {
-        return Ok(0);
+        return Ok(Vec::new());
     };
     let account = format!("{}:{}", account.environment, account.user_id);
     if db.get_in::<bool>(keys::DOWNLOAD_SOURCES_IMPORTED, &account) == Some(true) {
-        return Ok(0);
+        return Ok(Vec::new());
     }
     let answer = api.get("/profile/download-sources", &[], Options::default())?;
     // another account's answer must not count for this one
     if !api.is_generation_current(generation) {
-        return Ok(0);
+        return Ok(Vec::new());
     }
     let Value::Array(remote) = answer else {
         log::warn!("[download-sources] the account's sources are not a list");
-        return Ok(0);
+        return Ok(Vec::new());
     };
     let _adding = lock_new_sources();
     let sources = missing(&remote, &stored(db));
@@ -44,11 +44,11 @@ pub fn from_account(db: &Db, api: &HydraApi) -> Result<usize, ApiError> {
                 "[download-sources] imported {} from the account",
                 sources.len()
             );
-            Ok(sources.len())
+            Ok(sources.iter().map(super::id_of).collect())
         }
         Err(error) => {
             log::error!("[download-sources] store the account's sources: {error}");
-            Ok(0)
+            Ok(Vec::new())
         }
     }
 }
@@ -100,7 +100,7 @@ mod tests {
         let api = HydraApi::new(db.clone(), reqwest::blocking::Client::new());
 
         // signed out: nothing is imported, and it is not counted as done
-        assert_eq!(from_account(&db, &api).unwrap(), 0);
+        assert!(from_account(&db, &api).unwrap().is_empty());
         assert!(stored(&db).is_empty());
 
         // the token's payload is {"userId":"u1"}
@@ -109,14 +109,15 @@ mod tests {
             "refresh",
             TOKEN_LIFETIME_SECONDS,
         );
-        assert_eq!(from_account(&db, &api).unwrap(), 1);
+        let imported = from_account(&db, &api).unwrap();
         let sources = stored(&db);
         assert_eq!(sources.len(), 1);
+        assert_eq!(imported, [text(&sources[0], "id")]);
         assert_eq!(text(&sources[0], "url"), "https://a.example/list.json");
 
         db.delete_in(keys::DOWNLOAD_SOURCES, text(&sources[0], "id"))
             .unwrap();
-        assert_eq!(from_account(&db, &api).unwrap(), 0);
+        assert!(from_account(&db, &api).unwrap().is_empty());
         assert!(stored(&db).is_empty());
 
         drop((api, db));

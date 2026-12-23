@@ -1,8 +1,8 @@
 //! Keeps the download sources up to date: a refresh at startup and every few
 //! hours. The first one that leaves no source pending counts the library's new
 //! download options, so the sidebar's "+N" badges follow. Signing in refreshes
-//! at once, for the sources that the account still has on the API; the badges
-//! are then counted again.
+//! at once, for the sources that the account still has on the API; their
+//! downloads are then added to the badges.
 
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -36,20 +36,24 @@ pub fn init() {
     let started = std::thread::Builder::new()
         .name("download-sources".into())
         .spawn(move || {
-            let (mut counted, mut recount) = (false, false);
+            let mut counted = false;
+            let mut uncounted = Vec::new();
             loop {
                 let imported = import(&db, &api);
-                recount |= matches!(imported, Ok(1..));
+                if let Ok(ids) = &imported {
+                    uncounted.extend_from_slice(ids);
+                }
                 refresh(&db, &api);
                 let sources = download_sources::stored(&db);
                 let pending = sources.iter().any(download_sources::is_pending);
-                if !pending && !sources.is_empty() && (!counted || recount) {
+                if !pending && !sources.is_empty() && (!counted || !uncounted.is_empty()) {
                     let changed = if counted {
-                        new_options::recount(&db)
+                        new_options::add_sources(&db, &uncounted)
                     } else {
                         new_options::check(&db)
                     };
-                    (counted, recount) = (true, false);
+                    counted = true;
+                    uncounted.clear();
                     if changed {
                         ui_thread::invoke(crate::shell::reload_library);
                     }
@@ -69,7 +73,7 @@ pub fn init() {
     }
 }
 
-fn import(db: &hydra_db::Db, api: &hydra_core::api::HydraApi) -> Result<usize, ApiError> {
+fn import(db: &hydra_db::Db, api: &hydra_core::api::HydraApi) -> Result<Vec<String>, ApiError> {
     download_sources::import::from_account(db, api)
         .inspect_err(|error| log::warn!("[download-sources] import from the account: {error}"))
 }
