@@ -1,4 +1,4 @@
-import { useContext, type CSSProperties } from "react";
+import { useContext, useEffect, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
@@ -22,6 +22,11 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   const body = note.text.trim();
   const title = note.title.trim();
   const paper = paperOf(note.paper);
+  const isHand = note.font === "hand";
+
+  useEffect(() => {
+    if (isHand) import("@fontsource/caveat/500.css").catch(() => {});
+  }, [isHand]);
 
   const colors: Record<string, string> = {};
   if (note.style === "paper") {
@@ -42,7 +47,9 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
       className={cn("note", `note--${note.style}`, `note--${note.size}`, {
         "note--one": size.w === 1 && size.h === 1,
         "note--center": note.align === "center",
+        "note--right": note.align === "right",
         "note--mono": note.font === "mono",
+        "note--hand": isHand,
         "note--empty": !body,
       })}
       style={{ ...colors, "--note-tilt": `${tilt}deg` } as CSSProperties}

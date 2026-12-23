@@ -438,6 +438,11 @@
   resolved "https://registry.yarnpkg.com/@floating-ui/utils/-/utils-0.2.12.tgz#afefe785949f16ac4cdd1e695935a321572dd56a"
   integrity sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==
 
+"@fontsource/caveat@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/caveat/-/caveat-5.3.1.tgz#6f9d51150fe63fdb3c7806cee5cf2fd9d12c99f6"
+  integrity sha512-iLWolDy4/kxYfQBOOfiTDNqTCKuGon5sU29GDXPyYJbR3FZABOpjQf+FTnEFhv7yCIY6klQZ1ex6oBi3umnSsQ==
+
 "@fontsource/courier-prime@5.3.1":
   version "5.3.1"
   resolved "https://registry.yarnpkg.com/@fontsource/courier-prime/-/courier-prime-5.3.1.tgz#6214e2c289aedf183af796e43a0f37fd6d3c5929"

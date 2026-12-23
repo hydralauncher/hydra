@@ -72,7 +72,8 @@
   &__text {
     flex: 1;
     min-height: 0;
-    margin: 0;
+    margin: 0 -6px;
+    padding: 0 6px;
     overflow: hidden;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -129,6 +130,32 @@
   &--mono#{&}--s &__text {
     font-size: 12px;
     line-height: 18px;
+  }
+
+  &--hand &__text,
+  &--hand &__title {
+    font-family: "Caveat", cursive;
+    letter-spacing: 0;
+  }
+
+  &--hand &__text {
+    font-size: 24px;
+    line-height: 28px;
+    font-weight: 500;
+  }
+
+  &--hand#{&}--l &__text {
+    font-size: 34px;
+    line-height: 36px;
+  }
+
+  &--hand#{&}--s &__text {
+    font-size: 19px;
+    line-height: 23px;
+  }
+
+  &--right {
+    text-align: right;
   }
 
   &--center {
