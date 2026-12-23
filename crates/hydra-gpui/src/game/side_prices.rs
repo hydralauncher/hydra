@@ -2,7 +2,8 @@
 //! per store, a link to the API's redirect (`/instant-gaming/products/:id`),
 //! which counts the click. Steam games only, behind the `INSTANT_GAMING` flag
 //! and the `showInstantGamingPrices` preference. The section is a skeleton
-//! while the request runs and is left out without offers.
+//! while the request runs and is left out without offers. The download options
+//! show the Steam key too.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -16,6 +17,7 @@ use gpui::{
 use reqwest::Url;
 use serde_json::{Map, Value};
 
+use super::download_flow::{repack_row, repack_text};
 use super::side::HeaderExtras;
 use super::widgets::skeleton;
 use super::{GamePage, data};
@@ -58,6 +60,7 @@ fn enabled() -> bool {
 }
 
 struct Store {
+    id: &'static str,
     name: &'static str,
     icon: &'static str,
     /// The icon's height at 20px wide.
@@ -66,20 +69,25 @@ struct Store {
 
 /// `None`: a store this version doesn't know.
 fn store(id: &str) -> Option<Store> {
-    let (name, icon, height) = match id {
-        "steam" => ("Steam", "bi-steam", 20.),
-        "xbox" => ("Xbox", "xbox", 20.),
-        "playstation" => ("PlayStation", "playstation", 16.4),
-        "nintendo" => ("Nintendo Switch", "nintendo-switch", 20.),
-        "epic" => ("Epic Games", "epic-integration-logo", 20.),
-        "gog" => ("GOG", "gog", 20.),
-        "ubisoft" => ("Ubisoft", "ubisoft", 20.),
-        "ea" => ("EA", "ea", 20.),
-        "rockstar" => ("Rockstar", "rockstar-games", 20.),
-        "battlenet" => ("Battle.net", "battle-net", 20.),
+    let (id, name, icon, height) = match id {
+        "steam" => ("steam", "Steam", "bi-steam", 20.),
+        "xbox" => ("xbox", "Xbox", "xbox", 20.),
+        "playstation" => ("playstation", "PlayStation", "playstation", 16.4),
+        "nintendo" => ("nintendo", "Nintendo Switch", "nintendo-switch", 20.),
+        "epic" => ("epic", "Epic Games", "epic-integration-logo", 20.),
+        "gog" => ("gog", "GOG", "gog", 20.),
+        "ubisoft" => ("ubisoft", "Ubisoft", "ubisoft", 20.),
+        "ea" => ("ea", "EA", "ea", 20.),
+        "rockstar" => ("rockstar", "Rockstar", "rockstar-games", 20.),
+        "battlenet" => ("battlenet", "Battle.net", "battle-net", 20.),
         _ => return None,
     };
-    Some(Store { name, icon, height })
+    Some(Store {
+        id,
+        name,
+        icon,
+        height,
+    })
 }
 
 struct Offer {
@@ -407,5 +415,76 @@ impl GamePage {
             chip: Some(sponsored_chip()),
         };
         Some(self.section_with("prices", "Instant Gaming".into(), extras, now, content, cx))
+    }
+
+    /// The Steam key in the download options, for a game that isn't in the
+    /// user's Steam library. `term` filters it like the Steam option.
+    pub(super) fn render_steam_key_option(&self, term: &str) -> Option<AnyElement> {
+        let State::Done(Some(answer)) = &self.prices.state else {
+            return None;
+        };
+        let offer = answer.offers.iter().find(|o| o.store.id == "steam")?;
+        let owned = self.entry.as_ref().is_some_and(|entry| {
+            entry.members.iter().any(|g| {
+                g.shop() == "steam" && !g.flag("isDeleted") && g.flag("hasActiveSteamImport")
+            })
+        });
+        let title = self
+            .details
+            .as_ref()
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| self.route.title.clone());
+        let matches = ["steam", "instant gaming", title.to_lowercase().as_str()]
+            .iter()
+            .any(|text| text.contains(term));
+        if owned || !matches {
+            return None;
+        }
+        let url = offer.url.clone();
+        Some(
+            div()
+                .id("repack-instant-gaming")
+                .map(repack_row)
+                .flex_row()
+                .items_center()
+                .gap(px(16.))
+                .pr(px(16.))
+                .on_click(move |_, _, _| crate::services::checkout::open_external(&url))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(mark())
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .min_h(px(20.))
+                                        .text_size(px(theme::BUTTON_SIZE))
+                                        .text_color(hex(theme::BODY))
+                                        .map(|d| repack_text(d, false))
+                                        .child(title),
+                                )
+                                .child(sponsored_chip()),
+                        )
+                        .child(
+                            div()
+                                .min_h(px(20.))
+                                .text_size(px(theme::SMALL_SIZE))
+                                .text_color(hex(theme::BODY))
+                                .map(|d| repack_text(d, true))
+                                .child(tr("game_details.instant_gaming_buy_steam_key")),
+                        ),
+                )
+                .child(price_column(offer, &answer.currency))
+                .into_any_element(),
+        )
     }
 }
