@@ -393,6 +393,7 @@ export function WidgetCanvas({
                   rows={rows}
                   target={selection.panel === "library" ? target : null}
                   onPick={(cell) => {
+                    if (clickBlocked.current) return;
                     setTarget(cell);
                     setPopover(null);
                     selection.setIds([]);
