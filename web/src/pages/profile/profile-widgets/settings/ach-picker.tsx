@@ -103,8 +103,9 @@ function AchGroup({
     (ref) => ref.shop === game.shop && ref.objectId === game.objectId
   ).length;
   const isFull = picked.length >= achMax();
-  const hasNoRows = Boolean(query && list && rows.length === 0 && !titleHit);
-  const isMiss = hasNoRows && (!needsEnglish || english !== null);
+  const hasNoRows = Boolean(query && rows.length === 0 && !titleHit);
+  const isMiss =
+    hasNoRows && list !== null && (!needsEnglish || english !== null);
   const key = gameKey(game);
 
   useEffect(() => {
