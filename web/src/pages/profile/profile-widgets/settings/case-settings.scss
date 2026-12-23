@@ -6,11 +6,6 @@
   }
 }
 
-.case-options .setting-segmented:has(> :nth-child(4)) {
-  grid-auto-flow: row;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .case-current {
   width: 100%;
   display: flex;

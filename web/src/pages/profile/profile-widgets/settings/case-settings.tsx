@@ -67,38 +67,34 @@ function CaseOptions({
     <>
       {found.regions.length > 1 && (
         <SettingField label={t("widget_case_region")}>
-          <div className="case-options">
-            <Segmented
-              label={t("widget_case_region")}
-              value={scans.region}
-              onChange={(region) => onChange({ region })}
-              options={allowedOptions(
-                TYPE,
-                "region",
-                found.regions.map(({ region }) => ({
-                  value: region,
-                  label: t(regionKey(region) ?? region),
-                }))
-              )}
-            />
-          </div>
+          <Segmented
+            label={t("widget_case_region")}
+            value={scans.region}
+            onChange={(region) => onChange({ region })}
+            options={allowedOptions(
+              TYPE,
+              "region",
+              found.regions.map(({ region }) => ({
+                value: region,
+                label: t(regionKey(region) ?? region),
+              }))
+            )}
+          />
         </SettingField>
       )}
 
       <SettingField label={t("widget_case_angle")}>
-        <div className="case-options">
-          <Segmented
-            label={t("widget_case_angle")}
-            value={config.angle}
-            onChange={(angle) => onChange({ angle })}
-            options={allowedOptions(TYPE, "angle", [
-              { value: "front", label: t("widget_case_angle_front") },
-              { value: "quarter", label: t("widget_case_angle_quarter") },
-              { value: "spine", label: t("widget_case_angle_spine") },
-              { value: "back", label: t("widget_case_angle_back") },
-            ])}
-          />
-        </div>
+        <Segmented
+          label={t("widget_case_angle")}
+          value={config.angle}
+          onChange={(angle) => onChange({ angle })}
+          options={allowedOptions(TYPE, "angle", [
+            { value: "front", label: t("widget_case_angle_front") },
+            { value: "quarter", label: t("widget_case_angle_quarter") },
+            { value: "spine", label: t("widget_case_angle_spine") },
+            { value: "back", label: t("widget_case_angle_back") },
+          ])}
+        />
       </SettingField>
 
       <SettingField label={t("widget_case_motion")}>

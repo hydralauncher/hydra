@@ -141,6 +141,10 @@
   }
 }
 
+.widget-settings--inner-scroll:has(> .music-picker) {
+  min-height: 360px;
+}
+
 .widget-settings--inner-scroll > .music-picker {
   flex: 1 1 0;
 }

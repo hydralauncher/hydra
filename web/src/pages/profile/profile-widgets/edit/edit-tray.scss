@@ -173,6 +173,9 @@ $glide: 0.42s $slab-ease;
     line-height: 24px;
     font-weight: 600;
     color: globals.$muted-color;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &--compact &__title {

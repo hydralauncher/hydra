@@ -55,8 +55,10 @@
   }
 
   &__tab {
-    flex: 1;
+    flex: 1 1 auto;
     height: 30px;
+    padding: 0 4px;
+    white-space: nowrap;
     border: 0;
     border-radius: 6px;
     background: none;
