@@ -74,7 +74,9 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   };
 
   useEffect(() => {
-    if (isHand) import("@fontsource/caveat/500.css").catch(() => {});
+    if (!isHand) return;
+    import("@fontsource/caveat/500.css").catch(() => {});
+    import("@fontsource/caveat/700.css").catch(() => {});
   }, [isHand]);
 
   const colors: Record<string, string> = {};
