@@ -47,8 +47,8 @@ pub fn button(id: &str) -> Found {
 }
 
 /// Counted where they act (`services::analytics::pressed`), because they act
-/// on the press or on keys of their own; and areas whose click only keeps it
-/// from what is under them.
+/// on the press or on keys of their own; areas whose click only keeps it from
+/// what is under them; and the sponsored prices, which the API counts.
 fn is_skipped(id: &str) -> bool {
     matches!(
         id,
@@ -65,6 +65,7 @@ fn is_skipped(id: &str) -> bool {
             | "viewer-state"
             | "video-controls"
             | "level-up"
+            | "price-offer"
     ) || [
         "dropdown-item-",
         "tray-menu-row-",

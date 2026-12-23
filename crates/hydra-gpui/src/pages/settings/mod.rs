@@ -1808,7 +1808,17 @@ impl SettingsPage {
             .and_then(Value::as_str)
             .is_some_and(|s| !s.is_empty());
         let can_change = subscribed && souvenirs;
-        let content_rows = rows(self, &content, cx);
+        let mut content_rows = rows(self, &content, cx);
+        if crate::services::features::enabled(crate::game::side_prices::FEATURE) {
+            content_rows.push(self.hinted(
+                crate::game::side_prices::PREF,
+                tr("settings.show_instant_gaming_prices"),
+                tr("settings.show_instant_gaming_prices_hint"),
+                pref_bool(&p, crate::game::side_prices::PREF),
+                true,
+                cx,
+            ));
+        }
         // enableSteamAchievements has a guide link (question mark)
         let metadata = div()
             .flex()
