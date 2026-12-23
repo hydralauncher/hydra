@@ -191,13 +191,14 @@ impl RecompilationPage {
         let title = tw("settings_title", &[("name", self.detail("/name").into())]);
         let weak = cx.entity().downgrade();
         let worker_install = install.clone();
+        let db = crate::app::db();
         let worker_slug = slug.clone();
         let generation = self.generation;
         ui_thread::spawn(
             "recompilation-settings-load",
             move || {
                 (
-                    settings::load(&worker_slug, &worker_install),
+                    settings::load(&db, &worker_slug, &worker_install),
                     RecompilationPage::load_manage_mods(&worker_slug, &worker_install),
                 )
             },
@@ -433,6 +434,7 @@ impl RecompilationPage {
         let slug = modal.slug.clone();
         let install = modal.install.clone();
         self.set_saving(true, cx);
+        let db = crate::app::db();
         let generation = self.generation;
         let weak = cx.entity().downgrade();
         let worker_slug = slug.clone();
@@ -450,7 +452,7 @@ impl RecompilationPage {
                     Ok(())
                 } else {
                     hydra_emulators::recompilation_mods::locked(|| {
-                        settings::save(&worker_slug, &install, &changes)
+                        settings::save(&db, &worker_slug, &install, &changes)
                     })
                 }
             },
