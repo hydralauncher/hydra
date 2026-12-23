@@ -1,0 +1,82 @@
+@use "../../../scss/globals.scss";
+
+$hit-width: 12px;
+$bar-width: 4px;
+$bar-width-active: 6px;
+$bar-color: rgba(255, 255, 255, 0.22);
+$bar-color-active: rgba(255, 255, 255, 0.42);
+
+.profile-scrollbar {
+  position: fixed;
+  top: calc(var(--app-header-height) + 4px);
+  right: 0;
+  bottom: 4px;
+  z-index: calc(globals.$title-bar-z-index - 1);
+  width: $hit-width;
+  pointer-events: none;
+
+  @media (hover: none) {
+    display: none;
+  }
+
+  &__thumb {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 100%;
+    pointer-events: auto;
+    touch-action: none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 3px 0 auto;
+      width: $bar-width;
+      border-radius: 999px;
+      background-color: $bar-color;
+      transition:
+        width 0.15s ease,
+        background-color 0.15s ease;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    &:hover::before,
+    &--dragging::before {
+      width: $bar-width-active;
+      background-color: $bar-color-active;
+    }
+  }
+}
+
+html:has(.profile__wrapper--showcase) {
+  @media (hover: hover) {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  body ::-webkit-scrollbar {
+    width: $bar-width-active;
+    height: $bar-width-active;
+    background-color: transparent;
+  }
+
+  body ::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  body ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background-color: $bar-color;
+
+    &:hover {
+      background-color: $bar-color-active;
+    }
+  }
+}

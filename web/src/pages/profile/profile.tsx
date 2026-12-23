@@ -7,6 +7,7 @@ import cn from "classnames";
 import { buildProfilePath } from "@shared";
 import { useFeature } from "@renderer/hooks";
 import { getCurrentUser } from "@renderer/platform";
+import { ProfileScrollbar } from "./profile-scrollbar/profile-scrollbar";
 import "./profile.scss";
 
 /** `/profile/me/...` points at the signed-in viewer's own profile. */
@@ -48,6 +49,7 @@ export default function Profile() {
           onDragStart={isShowcase ? preventNativeDrag : undefined}
         >
           <ProfileContent />
+          {isShowcase && <ProfileScrollbar />}
         </div>
       </SkeletonTheme>
     </UserProfileContextProvider>
