@@ -250,7 +250,7 @@ impl RecompilationPage {
         }
         let catalog: BTreeMap<String, (Option<String>, Option<String>)> = self
             .mods
-            .catalog
+            .owned
             .iter()
             .map(|c| {
                 (
@@ -320,7 +320,7 @@ impl RecompilationPage {
             .as_ref()
             .is_some_and(|catalog| self.mods.is_busy(catalog));
         let key = item.key.clone();
-        let square = mods::square_pictures(&self.slug());
+        let square = self.mods.square;
         let id = |part: &str| SharedString::from(format!("recomp-manage-{part}-{key}"));
         let mut meta: Vec<String> = Vec::new();
         if let Some(version) = &item.version {
