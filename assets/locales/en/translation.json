@@ -2822,6 +2822,7 @@
     "widget_move_down": "Move down",
     "widget_one_size": "This widget comes in one size.",
     "widget_friends_info": "Shows the friends who are online first. Nothing to set up.",
+    "widget_friends_info_sizes": "Shows the friends who are online first. Bigger sizes list more of them. Nothing to set up.",
     "widget_level_style_hint": "All three use your highlight colour.",
     "widget_level_plain": "Plain",
     "widget_level_color": "Color",

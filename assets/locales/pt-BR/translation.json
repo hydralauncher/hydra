@@ -2784,6 +2784,7 @@
     "widget_move_down": "Mover para baixo",
     "widget_one_size": "Este widget tem um tamanho só.",
     "widget_friends_info": "Mostra primeiro os amigos que estão online. Nada para configurar.",
+    "widget_friends_info_sizes": "Mostra primeiro os amigos que estão online. Tamanhos maiores mostram mais amigos. Nada para configurar.",
     "widget_level_style_hint": "Os três usam a cor de destaque do perfil.",
     "widget_level_plain": "Simples",
     "widget_level_color": "Cor",
