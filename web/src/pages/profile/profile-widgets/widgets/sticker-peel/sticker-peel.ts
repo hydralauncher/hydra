@@ -23,6 +23,7 @@ const SETTLE_EPSILON = 0.0005;
 const LIGHT_EPSILON = 0.5;
 const MS_PER_SECOND = 1000;
 const WARM_TIMEOUT_MS = 200;
+const WARM_RETRY_MS = 200;
 
 interface PointerLike {
   clientX: number;
@@ -41,6 +42,7 @@ const live = new WeakMap<HTMLElement, PeelState>();
 const loading = new WeakSet<HTMLElement>();
 const hovered = new WeakSet<HTMLElement>();
 const active = new Set<PeelState>();
+const running = new Set<PeelState>();
 
 const prefersReducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -114,6 +116,7 @@ function startPeel(
     if (current) current.style.visibility = "";
     live.delete(host);
     active.delete(state);
+    running.delete(state);
   };
 
   const frame = (now: number) => {
@@ -175,6 +178,7 @@ function startPeel(
   }
   host.appendChild(canvas);
   image.style.visibility = "hidden";
+  running.add(state);
   return state;
 }
 
@@ -208,23 +212,39 @@ function begin(
   engage(state, at);
 }
 
-export function peelWarm(image: HTMLImageElement) {
-  if (prefersReducedMotion() || !image.naturalWidth) return;
-  const url = sourceUrl(image);
-  const warm = () => {
-    void loadPeelSource(url).then((source) => {
-      if (source) peelRenderer()?.prepare(source);
-    });
+const isPressing = () => document.documentElement.matches(":active");
+
+const isBusy = (image: HTMLImageElement) =>
+  isPressing() || image.closest("[data-wait]") !== null;
+
+function whenFree(image: HTMLImageElement, run: () => void) {
+  const attempt = () => {
+    if (!image.isConnected) return;
+    if (isBusy(image)) {
+      setTimeout(() => whenFree(image, run), WARM_RETRY_MS);
+    } else {
+      run();
+    }
   };
   if (window.requestIdleCallback) {
-    window.requestIdleCallback(warm, { timeout: WARM_TIMEOUT_MS });
+    window.requestIdleCallback(attempt, { timeout: WARM_TIMEOUT_MS });
   } else {
-    setTimeout(warm, 0);
+    setTimeout(attempt, 0);
   }
 }
 
+export function peelWarm(image: HTMLImageElement) {
+  if (prefersReducedMotion() || !image.naturalWidth) return;
+  const url = sourceUrl(image);
+  whenFree(image, () => {
+    void loadPeelSource(url).then((source) => {
+      if (source) whenFree(image, () => peelRenderer()?.prepare(source));
+    });
+  });
+}
+
 export function peelReset() {
-  [...active].forEach((state) => state.dispose());
+  [...running].forEach((state) => state.dispose());
 }
 
 export function peelHover(host: Element, isOn: boolean, at?: PointerLike) {
@@ -243,7 +263,8 @@ export function peelHover(host: Element, isOn: boolean, at?: PointerLike) {
     engage(existing, at);
     return;
   }
-  const ready = readyPeelSource(sourceUrl(image));
+  const url = sourceUrl(image);
+  const ready = readyPeelSource(url);
   if (ready) {
     begin(owner, image, ready, at);
     return;
@@ -251,17 +272,28 @@ export function peelHover(host: Element, isOn: boolean, at?: PointerLike) {
   if (loading.has(owner)) return;
   loading.add(owner);
   const point = at ? { clientX: at.clientX, clientY: at.clientY } : undefined;
-  void loadPeelSource(sourceUrl(image)).then((source) => {
+  void loadPeelSource(url).then((source) => {
     loading.delete(owner);
     if (!source || !hovered.has(owner) || !owner.isConnected) return;
+    if (live.has(owner) || sourceUrl(image) !== url || isPressing()) return;
     begin(owner, image, source, point);
   });
 }
 
-export function peelMove(host: Element, at: PointerLike) {
+export function isPeeled(host: Element) {
   const owner = host.querySelector("img")?.parentElement;
-  const state = owner ? live.get(owner) : undefined;
-  if (!state) return;
+  return Boolean(owner && live.get(owner)?.hover);
+}
+
+export function peelMove(host: Element, at: PointerLike) {
+  const image = host.querySelector("img");
+  const owner = image?.parentElement;
+  if (!image || !owner) return;
+  const state = live.get(owner);
+  if (!state?.hover) {
+    if (readyPeelSource(sourceUrl(image))) peelHover(host, true, at);
+    return;
+  }
   state.pointer(at);
   state.wake();
 }

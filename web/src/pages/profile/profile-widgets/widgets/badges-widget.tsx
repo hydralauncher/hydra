@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo } from "react";
+import { useContext, useLayoutEffect, useMemo } from "react";
 import type { PointerEvent as ReactPointerEvent, SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
@@ -9,6 +9,7 @@ import { formatMonthYear } from "../tooltip/use-completion";
 import { useTip } from "../tooltip/use-tip";
 import { fitBadges, pileSpots } from "./badges-layout";
 import {
+  isPeeled,
   peelHover,
   peelMove,
   peelReset,
@@ -24,14 +25,22 @@ import "./badges-widget.scss";
 const warmOnLoad = (event: SyntheticEvent<HTMLImageElement>) =>
   peelWarm(event.currentTarget);
 
+let held: Element | null = null;
+
+const letGo = () => {
+  held = null;
+};
+
+function holdPeel(event: ReactPointerEvent<Element>) {
+  if (!isPeeled(event.currentTarget)) return;
+  held = event.currentTarget;
+  window.addEventListener("pointerdown", letGo, { capture: true, once: true });
+}
+
 function useBadgeTip(isEditing: boolean) {
   const { i18n } = useTranslation();
   const { userProfile } = useContext(userProfileContext);
   const tip = useTip();
-
-  useEffect(() => {
-    if (isEditing) peelReset();
-  }, [isEditing]);
 
   const earnedAt = useMemo(
     () =>
@@ -43,6 +52,9 @@ function useBadgeTip(isEditing: boolean) {
       ),
     [userProfile?.badgesDetails]
   );
+
+  const isPressing = (event: ReactPointerEvent<Element>) =>
+    isEditing && event.buttons !== 0;
 
   return (badge: Badge, withPeel: boolean) => {
     const date = earnedAt.get(badge.name);
@@ -57,13 +69,16 @@ function useBadgeTip(isEditing: boolean) {
     return {
       ...props,
       onPointerEnter: (event: ReactPointerEvent<Element>) => {
-        if (!isEditing) peelHover(event.currentTarget, true, event);
+        if (!isPressing(event) || held === event.currentTarget) {
+          peelHover(event.currentTarget, true, event);
+        }
         props.onPointerEnter(event);
       },
       onPointerMove: (event: ReactPointerEvent<Element>) => {
         props.onPointerMove(event);
-        if (!isEditing) peelMove(event.currentTarget, event);
+        if (!isPressing(event)) peelMove(event.currentTarget, event);
       },
+      onPointerDown: isEditing ? holdPeel : undefined,
       onPointerLeave: (event: ReactPointerEvent<Element>) => {
         peelHover(event.currentTarget, false);
         props.onPointerLeave();
@@ -83,6 +98,12 @@ export function BadgesWidget({
   const badgeTip = useBadgeTip(isEditing);
   const isNarrow = useNarrow();
   const label = t("widget_badges_name");
+  const order = earned.map((badge) => badge.name).join();
+
+  useLayoutEffect(
+    () => peelReset,
+    [isEditing, isNarrow, order, box.width, box.height, size.w, size.h]
+  );
 
   if (earned.length === 0) {
     return <WidgetEmpty label={label} text={t("widget_badges_empty")} />;
