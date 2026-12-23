@@ -189,10 +189,11 @@ impl RecompilationPage {
         let generation = r.generation;
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
+        let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
             let downloads = download_sources::downloads(&db, "launchbox", &object_id);
-            let options = repacks::filter_downloadable(downloads, multipart);
+            let options = repacks::filter_downloadable(downloads, multipart, &enabled);
             let rows: Vec<(String, String)> = download_sources::stored(&db)
                 .iter()
                 .map(|source| {
@@ -382,14 +383,13 @@ impl RecompilationPage {
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
             subscription: app::session(cx).read(cx).has_subscription,
-            premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
-            all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };
-        let available: Vec<Downloader> = repacks::download_options(&map, &ctx)
-            .iter()
-            .filter(|o| o.available)
-            .map(|o| o.downloader)
-            .collect();
+        let available: Vec<Downloader> =
+            repacks::download_options(&map, &ctx, &features::enabled_downloaders())
+                .iter()
+                .filter(|o| o.available)
+                .map(|o| o.downloader)
+                .collect();
         let downloader = repacks::default_downloader(&available);
         let unavailable: Vec<String> = map
             .get("unavailableUris")

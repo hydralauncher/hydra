@@ -329,10 +329,11 @@ impl DownloadGameModal {
         let (access, session) = (self.access, self.session);
         let (shop, object_id) = (game.shop.clone(), game.object_id.clone());
         let multipart = crate::services::features::enabled("MULTIPART_HOSTER_DOWNLOADS");
+        let enabled = crate::services::features::enabled_downloaders();
         let db = crate::app::db();
         let api = crate::app::api();
         std::thread::spawn(move || {
-            fetch_download_options(&db, &api, &shop, &object_id, multipart, |state| {
+            fetch_download_options(&db, &api, &shop, &object_id, multipart, &enabled, |state| {
                 let state = state.clone();
                 crate::ui_thread::invoke(move |cx| {
                     update(access, cx, |m| {

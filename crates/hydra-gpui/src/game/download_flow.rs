@@ -31,6 +31,8 @@ use crate::ui_thread;
 /// The repacks modal's state (one per game page).
 pub struct Repacks {
     pub generation: u64,
+    /// `features::revision()` the list was filtered with.
+    pub features: u64,
     pub loaded: bool,
     pub list: Vec<Value>,
     /// Download sources, newest first: (name, id).
@@ -69,6 +71,7 @@ impl Repacks {
         );
         Repacks {
             generation: 0,
+            features: features::revision(),
             loaded: false,
             list: Vec::new(),
             sources: Vec::new(),
@@ -188,6 +191,7 @@ impl GamePage {
         let object_id = self.route.object_id.clone();
         let r = self.flow();
         r.generation += 1;
+        r.features = features::revision();
         r.list.clear();
         r.loaded = false;
         r.viewed.clear();
@@ -198,10 +202,11 @@ impl GamePage {
         }
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
+        let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
             let downloads = download_sources::downloads(&db, &shop, &object_id);
-            let options = repacks::filter_downloadable(downloads, multipart);
+            let options = repacks::filter_downloadable(downloads, multipart, &enabled);
             let source_rows: Vec<(String, String)> = download_sources::stored(&db)
                 .iter()
                 .map(|source| {
@@ -248,6 +253,19 @@ impl GamePage {
                 }
             }
         });
+    }
+
+    /// Asks again once the feature flags changed: they decide which hosters
+    /// and debrid services the list has.
+    pub(crate) fn refresh_download_options(&mut self, cx: &mut Context<Self>) {
+        if self
+            .download
+            .repacks_state
+            .as_ref()
+            .is_some_and(|r| r.features != features::revision())
+        {
+            self.fetch_download_options(cx);
+        }
     }
 
     /// The hero's "Open download options".
@@ -343,12 +361,10 @@ impl GamePage {
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
             subscription: app::session(cx).read(cx).has_subscription,
-            premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
-            all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };
         let options = repack
             .as_object()
-            .map(|r| repacks::download_options(r, &ctx))
+            .map(|r| repacks::download_options(r, &ctx, &features::enabled_downloaders()))
             .unwrap_or_default();
         let available: Vec<Downloader> = options
             .iter()

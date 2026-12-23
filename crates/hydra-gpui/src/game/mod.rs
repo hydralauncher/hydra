@@ -1967,6 +1967,7 @@ impl Render for GamePage {
             return self.render_context_options(window, cx);
         }
         crate::shell::set_window_title(Some(&self.title), window);
+        self.refresh_download_options(cx);
         let now = Instant::now();
         if std::mem::take(&mut self.want_focus) {
             self.focus.focus(window, cx);

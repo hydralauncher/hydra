@@ -2043,7 +2043,8 @@ fn show_row_menu(
             Some(Downloader::AllDebrid) => !token("allDebridApiToken"),
             Some(Downloader::TorBox) => !token("torBoxApiToken"),
             _ => false,
-        };
+        } || downloader
+            .is_some_and(|d| !crate::services::features::downloader_enabled(d));
         let all = layout::all(&db);
         let queued_ids: Vec<String> = layout::normalized(&db, &all)
             .queue_order
