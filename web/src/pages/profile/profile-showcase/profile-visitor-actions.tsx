@@ -1,6 +1,7 @@
 import {
   BlockedIcon,
   CheckCircleFillIcon,
+  CheckIcon,
   CommentIcon,
   PersonAddIcon,
   ReportIcon,
@@ -19,6 +20,7 @@ interface ProfileVisitorActionsProps {
   userProfile: UserProfile;
   isLocked: boolean;
   isPerformingAction: boolean;
+  isMessageLabelHidden: boolean;
   onFriendAction: (userId: string, action: FriendAction) => void;
 }
 
@@ -26,6 +28,7 @@ export function ProfileVisitorActions({
   userProfile,
   isLocked,
   isPerformingAction,
+  isMessageLabelHidden,
   onFriendAction,
 }: Readonly<ProfileVisitorActionsProps>) {
   const { t } = useTranslation("user_profile");
@@ -69,9 +72,11 @@ export function ProfileVisitorActions({
           className="profile-showcase-actions__button"
           onClick={() => onFriendAction(relation.BId, "CANCEL")}
           disabled={isPerformingAction}
+          title={t("cancel_request")}
+          aria-label={t("cancel_request")}
         >
-          <XCircleFillIcon />
-          {t("cancel_request")}
+          <CheckIcon />
+          {t("request_sent")}
         </Button>
       )}
 
@@ -92,9 +97,13 @@ export function ProfileVisitorActions({
           theme="outline"
           className="profile-showcase-actions__button"
           onClick={openChat}
+          title={isMessageLabelHidden ? t("send_message") : undefined}
+          aria-label={t("send_message")}
         >
           <CommentIcon />
-          {t("send_message")}
+          <span className="profile-showcase-actions__label profile-showcase-actions__label--until-1">
+            {t("send_message")}
+          </span>
         </Button>
       )}
 

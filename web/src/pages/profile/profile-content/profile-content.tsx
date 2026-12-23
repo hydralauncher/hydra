@@ -559,6 +559,7 @@ export function ProfileContent() {
                 isEditing={isEditingWidgets}
                 isSaving={isSavingWidgets}
                 canCustomize={!isLayoutForbidden}
+                isOverview={activeTab === "overview"}
                 onToggleEditing={handleToggleEditingWidgets}
               />
             }

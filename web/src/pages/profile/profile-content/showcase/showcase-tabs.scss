@@ -19,6 +19,10 @@ $cut-fade: 24px;
 
   &--actions-only {
     justify-content: flex-end;
+
+    @include globals.phone {
+      padding-bottom: 12px;
+    }
   }
 
   &__nav {
@@ -54,6 +58,7 @@ $cut-fade: 24px;
   &__list {
     display: flex;
     width: max-content;
+    overflow: clip;
   }
 
   &__tab {
@@ -102,20 +107,30 @@ $cut-fade: 24px;
     background-color: globals.$muted-color;
   }
 
+  &__tab:first-child &__underline {
+    left: 14px;
+
+    @include globals.phone {
+      left: 0;
+    }
+  }
+
   @include globals.phone {
-    flex-direction: column-reverse;
+    flex-direction: column;
     align-items: stretch;
     gap: 0;
     height: auto;
-    padding-inline: calc(globals.$spacing-unit * 2);
+    padding-inline: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 
     &__nav {
-      margin-inline: -10px 0;
+      margin: 0;
+      padding-inline: globals.$spacing-unit;
     }
 
     &__tab {
       height: 48px;
-      padding: 0 10px;
+      padding: 0 10px 2px;
     }
   }
 }

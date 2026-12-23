@@ -1,0 +1,262 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: calc(globals.$spacing-unit * 2);
+  border-radius: 8px;
+  background-color: theme.$card;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__art {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 104px;
+    aspect-ratio: 460 / 215;
+    overflow: hidden;
+    border-radius: 4px;
+    background-color: #1a1a1a;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .review-card__icon {
+      position: static;
+      width: 32px;
+      height: 32px;
+      border-radius: 4px;
+    }
+
+    b {
+      color: globals.$body-color;
+      font-size: 16px;
+      font-weight: 700;
+    }
+  }
+
+  &__heading {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__game {
+    display: -webkit-box;
+    max-width: 100%;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    border-radius: 2px;
+    color: globals.$muted-color;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+    line-height: 16px;
+  }
+
+  &__stars {
+    display: inline-flex;
+    gap: 2px;
+    color: var(--profile-accent, #{globals.$muted-color});
+  }
+
+  &__star-off {
+    color: rgba(255, 255, 255, 0.22);
+  }
+
+  &__text {
+    color: globals.$body-color;
+    font-size: globals.$body-font-size;
+    line-height: 22px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    cursor: text;
+    user-select: text;
+
+    p,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      font-size: inherit;
+      line-height: inherit;
+    }
+
+    ul,
+    ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    blockquote {
+      margin: 0;
+      padding-left: 12px;
+      border-left: 2px solid theme.$line-strong;
+    }
+
+    hr {
+      margin: globals.$spacing-unit 0;
+      border: none;
+      border-top: 1px solid globals.$border-color;
+    }
+
+    &--cut {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 6;
+    }
+
+    &--original {
+      opacity: 0.6;
+    }
+  }
+
+  &__more {
+    align-self: flex-start;
+    margin-top: -6px;
+    border-radius: 2px;
+    color: globals.$muted-color;
+    font-size: globals.$hint-font-size;
+    font-weight: 600;
+    line-height: 18px;
+    text-decoration: underline;
+    text-decoration-color: rgba(240, 241, 247, 0.35);
+    text-underline-offset: 3px;
+    cursor: pointer;
+    transition: text-decoration-color ease 0.2s;
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+  }
+
+  &__translation {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    border-radius: 2px;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    text-align: left;
+    cursor: pointer;
+    transition: color ease 0.2s;
+
+    > svg {
+      flex: none;
+    }
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+  }
+
+  &__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+    line-height: 20px;
+  }
+
+  &__actions {
+    display: flex;
+    margin: -5px -6px;
+  }
+
+  &__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 6px;
+    border-radius: 6px;
+    color: globals.$subtle-color;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition:
+      color ease 0.2s,
+      opacity ease 0.2s;
+
+    &:hover,
+    &--active {
+      color: globals.$muted-color;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+
+    &[aria-disabled="true"] {
+      opacity: globals.$disabled-opacity;
+      cursor: default;
+    }
+
+    &--down > svg {
+      transform: scaleY(-1);
+    }
+  }
+}

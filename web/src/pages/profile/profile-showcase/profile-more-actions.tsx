@@ -26,6 +26,7 @@ type OpenWindow = "friends" | "add-friend" | "badges" | "stats";
 interface ProfileMoreActionsProps {
   isLocked: boolean;
   disabled?: boolean;
+  isRewardAnchor?: boolean;
   leadingItems?: DropdownMenuItem[];
   trailingItems?: DropdownMenuItem[];
 }
@@ -33,6 +34,7 @@ interface ProfileMoreActionsProps {
 export function ProfileMoreActions({
   isLocked,
   disabled,
+  isRewardAnchor = false,
   leadingItems = [],
   trailingItems = [],
 }: Readonly<ProfileMoreActionsProps>) {
@@ -100,6 +102,7 @@ export function ProfileMoreActions({
           ref={buttonRef}
           theme="outline"
           data-track="profile_more"
+          data-gamification-coins={isRewardAnchor ? "" : undefined}
           className="profile-showcase-actions__button profile-showcase-actions__more"
           title={t("profile_more_actions")}
           aria-label={t("profile_more_actions")}

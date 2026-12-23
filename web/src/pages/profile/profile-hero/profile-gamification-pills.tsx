@@ -28,12 +28,16 @@ const LEVEL_PILL_HALO_ALPHA = 0.07;
 interface ProfileGamificationPillsProps {
   showCoins?: boolean;
   accent?: string | null;
+  barHeight?: number;
+  hideEmptyStreak?: boolean;
 }
 
 /** The profile hero pills, fed by the viewed profile. */
 export function ProfileGamificationPills({
   showCoins = true,
   accent = null,
+  barHeight,
+  hideEmptyStreak = false,
 }: Readonly<ProfileGamificationPillsProps>) {
   const { level, loginStreak, coins, isMe } = useProfileGamification();
   const { userProfile } = useContext(userProfileContext);
@@ -49,7 +53,9 @@ export function ProfileGamificationPills({
   return (
     <GamificationPills
       level={level}
-      loginStreak={loginStreak}
+      loginStreak={
+        hideEmptyStreak && loginStreak?.current === 0 ? null : loginStreak
+      }
       coins={showCoins ? coins : null}
       levelTo={
         isMe && profileUserId
@@ -58,6 +64,7 @@ export function ProfileGamificationPills({
       }
       coinsTo={isShopEnabled ? "/shop" : undefined}
       accent={accent}
+      barHeight={barHeight}
     />
   );
 }
@@ -70,6 +77,7 @@ interface GamificationPillsProps {
   levelTo?: To;
   coinsTo?: To;
   accent?: string | null;
+  barHeight?: number;
 }
 
 /** Level, streak and coins pills. Pills without data are left out. */
@@ -80,6 +88,7 @@ export function GamificationPills({
   levelTo,
   coinsTo,
   accent = null,
+  barHeight,
 }: Readonly<GamificationPillsProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
@@ -127,6 +136,7 @@ export function GamificationPills({
         xpToNextLevel={level.xpToNextLevel}
         trail={halo.intensity}
         color={accent}
+        height={barHeight}
         className="profile-gamification-pills__bar"
       />
       <span>

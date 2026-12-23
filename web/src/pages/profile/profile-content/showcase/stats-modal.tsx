@@ -22,7 +22,7 @@ export function StatsModal({ visible, onClose }: Readonly<StatsModalProps>) {
   return (
     <Modal visible={visible} title={t("stats_and_activity")} onClose={onClose}>
       <div className="stats-modal">
-        <UserStatsBox />
+        <UserStatsBox hasGroupedAchievements />
         <h3 className="stats-modal__title">{t("activity")}</h3>
         {userProfile?.recentGames.length ? (
           <RecentGamesBox />

@@ -10,6 +10,12 @@
     &--showcase {
       flex: 1 0 auto;
       background-color: globals.$dark-background-color;
+
+      .locked-profile__container {
+        box-sizing: border-box;
+        height: auto;
+        padding: 80px globals.$page-gutter;
+      }
     }
   }
 }
