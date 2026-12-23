@@ -336,6 +336,8 @@ export function WidgetCanvas({
   const isTrayOpen =
     canEdit && (selection.panel !== null || selection.ids.length > 1);
 
+  const isBare = canEdit && widgets.length === 0;
+
   let footprintLabel = "";
   if (ghost && !(dragWidget && drag?.kind === "resize")) {
     const size = sizeLabel(ghost.w, ghost.h);
@@ -372,12 +374,13 @@ export function WidgetCanvas({
         "widget-canvas--editing": canEdit,
         "widget-canvas--tray": isTrayOpen,
         "widget-canvas--narrow": narrow,
+        "widget-canvas--bare": isBare,
         "widget-canvas--dragging": Boolean(drag) && drag?.kind !== "resize",
         "widget-canvas--resizing": drag?.kind === "resize",
       })}
       data-loaded={layout.isLoaded}
     >
-      {canArrange && <DotGrid />}
+      {canArrange && <DotGrid isShown={isBare || Boolean(drag)} />}
       <TipEnabledContext.Provider value={!editing}>
         <HighlightContext.Provider value={layout.highlightColor}>
           <OverviewSeedContext.Provider value={seed}>

@@ -54,6 +54,15 @@
     width: calc(100vw - var(--pw-area-left, 0px) - var(--pw-area-right, 0px));
     height: calc(100vh - var(--pw-area-top, 0px));
     pointer-events: none;
+    transition: opacity 0.25s ease;
+
+    &--idle {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   &__marquee {
@@ -81,10 +90,12 @@
       500 13px "Noto Sans",
       sans-serif;
     cursor: pointer;
+    opacity: 0;
     box-shadow:
       inset 0 0 0 0 transparent,
       inset 0 0 0 0 transparent;
     transition:
+      opacity 0.2s ease,
       border-color 0.2s ease,
       background 0.3s $slab-ease,
       box-shadow 0.3s $slab-ease,
@@ -99,7 +110,9 @@
     }
 
     &:hover,
+    &:focus-visible,
     &--target {
+      opacity: 1;
       border-style: solid;
       background: #080809;
       color: globals.$muted-color;
@@ -112,7 +125,8 @@
       }
     }
 
-    &:hover {
+    &:hover,
+    &:focus-visible {
       border-color: rgba(240, 241, 247, 0.5);
     }
 
@@ -126,6 +140,12 @@
         transition: none;
       }
     }
+  }
+
+  &--dragging &__cell,
+  &--resizing &__cell,
+  &--bare &__cell {
+    opacity: 1;
   }
 
   &__footprint {
