@@ -7,6 +7,8 @@ $tray-color: #141414;
 $see-through-opacity: 0.85;
 $glass-opacity: 0.47;
 $solid-glass-opacity: 0.92;
+$see-through-blur: 3px;
+$border-width: 1px;
 $glass-blur: 24px;
 $glass-saturation: 2;
 $glass-in-duration: 0.45s;
@@ -21,7 +23,8 @@ $glass-ease: cubic-bezier(0.45, 0, 0.25, 1);
 @mixin always-glass {
   @include glass($solid-glass-opacity);
 
-  &::before {
+  &::before,
+  &::after {
     display: none;
   }
 }
@@ -46,21 +49,33 @@ $glass-ease: cubic-bezier(0.45, 0, 0.25, 1);
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  background-color: rgba($tray-color, $see-through-opacity);
-  border: 1px solid $float-border;
+  border: $border-width solid $float-border;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: border-box;
   outline: none;
   animation: edit-tray-in 0.3s $slab-ease;
 
-  &::before {
+  &::before,
+  &::after {
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
     border-radius: inherit;
-    opacity: 0;
     pointer-events: none;
+  }
+
+  &::after {
+    inset: -$border-width;
+    z-index: -2;
+    border: $border-width solid $float-border;
+    background-color: rgba($tray-color, $see-through-opacity);
+    backdrop-filter: blur($see-through-blur);
+  }
+
+  &::before {
+    z-index: -1;
+    opacity: 0;
     transition: opacity $glass-out-duration $glass-ease;
     @include glass($glass-opacity);
   }
@@ -86,7 +101,8 @@ $glass-ease: cubic-bezier(0.45, 0, 0.25, 1);
     background-color: $tray-color !important;
     backdrop-filter: none !important;
 
-    &::before {
+    &::before,
+    &::after {
       display: none;
     }
   }
