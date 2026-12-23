@@ -6,7 +6,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
 } from "react";
+import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import {
   ChevronDownIcon,
@@ -130,6 +132,7 @@ function LibraryContent({
   const counts = useMemo(() => countLibrary(games), [games]);
   const searchIndex = useMemo(() => buildSearchIndex(games), [games]);
   const deferredFilters = useDeferredValue(filters);
+  const listedCollectionId = getShownCollectionId(deferredFilters.show);
   const shownGames = useMemo(
     () =>
       sortLibrary(filterLibrary(games, searchIndex, deferredFilters), sort, {
@@ -179,6 +182,13 @@ function LibraryContent({
   const focusFilters = useCallback(() => {
     filtersRef.current?.querySelector("button")?.focus({ preventScroll: true });
   }, []);
+
+  const [isPointerFocus, setIsPointerFocus] = useState(false);
+  const handleControlsBlur = (event: FocusEvent<HTMLElement>) => {
+    if (event.target.classList.contains("showcase-menu__trigger")) {
+      setIsPointerFocus(false);
+    }
+  };
 
   const shouldFocusCardRef = useRef(false);
   useEffect(() => {
@@ -324,9 +334,15 @@ function LibraryContent({
           },
         ]
       : []),
-    { value: "titleAsc", label: t("sort_title_asc", { ns: "library" }) },
-    { value: "titleDesc", label: t("sort_title_desc", { ns: "library" }) },
+    { value: "titleAsc", label: t("library_sort_title_asc") },
+    { value: "titleDesc", label: t("library_sort_title_desc") },
   ];
+
+  let total: number | undefined = counts.all;
+  if (deferredFilters.show === "hidden") total = undefined;
+  else if (listedCollectionId) {
+    total = counts.collections.get(listedCollectionId) ?? 0;
+  }
 
   const search = deferredFilters.search.trim();
   const visibleCollections = isMe
@@ -395,55 +411,71 @@ function LibraryContent({
           <CountLabel
             kind="games"
             shown={shownGames.length}
-            total={filters.show === "hidden" ? undefined : counts.all}
+            total={total}
             isLoading={!isComplete}
           />
         )}
-        <span ref={filtersRef} className="library-view__menu">
-          <LibraryFiltersMenu
-            userId={userId}
-            filters={filters}
-            activeCount={activeFilters.length}
-            counts={counts}
-            collections={visibleCollections}
-            isMe={isMe}
-            hasAchievements={hasAchievements}
-            isDisabled={isToolbarDisabled}
-            onFiltersChange={onFiltersChange}
-            onFocusTrigger={focusFilters}
-          />
-        </span>
-        {activeFilters.map(({ label, cleared }) => (
-          <TabToolbarFilter
-            key={label}
-            label={label}
-            onRemove={() => {
-              onFiltersChange(cleared);
-              focusFilters();
-            }}
-          />
-        ))}
-        <span className="library-view__sort">
-          <TabMenu
-            label={t("sort_by", { ns: "library" })}
-            track="profile_sort"
-            minWidth={SORT_MENU_WIDTH}
-            isDisabled={isToolbarDisabled}
-            trigger={
-              <>
-                <SortDescIcon size={16} />
-                {sortOptions.find((option) => option.value === sort)?.label}
-                <ChevronDownIcon size={16} />
-              </>
-            }
-          >
-            <TabMenuHeading>{t("sort_by", { ns: "library" })}</TabMenuHeading>
-            <TabMenuRadioGroup value={sort} onValueChange={changeSort}>
-              {sortOptions.map((option) => (
-                <TabMenuRadioItem key={option.value} mark="check" {...option} />
-              ))}
-            </TabMenuRadioGroup>
-          </TabMenu>
+        <span
+          className={cn("library-view__controls", {
+            "library-view__controls--pointer": isPointerFocus,
+          })}
+          onPointerDownCapture={() => setIsPointerFocus(true)}
+          onKeyDownCapture={() => setIsPointerFocus(false)}
+          onBlur={handleControlsBlur}
+        >
+          <span ref={filtersRef} className="library-view__menu">
+            <LibraryFiltersMenu
+              userId={userId}
+              filters={filters}
+              activeCount={activeFilters.length}
+              counts={counts}
+              collections={visibleCollections}
+              isMe={isMe}
+              hasAchievements={hasAchievements}
+              isDisabled={isToolbarDisabled}
+              onFiltersChange={onFiltersChange}
+              onFocusTrigger={focusFilters}
+            />
+          </span>
+          {activeFilters.map(({ label, cleared }) => (
+            <TabToolbarFilter
+              key={label}
+              label={label}
+              onRemove={() => {
+                onFiltersChange(cleared);
+                focusFilters();
+              }}
+            />
+          ))}
+          <span className="library-view__sort">
+            <TabMenu
+              label={t("sort_by", { ns: "library" })}
+              track="profile_sort"
+              minWidth={SORT_MENU_WIDTH}
+              isDisabled={isToolbarDisabled}
+              trigger={
+                <>
+                  <SortDescIcon size={16} />
+                  {sortOptions.find((option) => option.value === sort)?.label}
+                  <ChevronDownIcon
+                    size={12}
+                    className="library-view__sort-arrow"
+                  />
+                </>
+              }
+            >
+              <TabMenuHeading>{t("sort_by", { ns: "library" })}</TabMenuHeading>
+              <TabMenuRadioGroup value={sort} onValueChange={changeSort}>
+                {sortOptions.map((option) => (
+                  <TabMenuRadioItem
+                    key={option.value}
+                    mark="check"
+                    {...option}
+                  />
+                ))}
+              </TabMenuRadioGroup>
+            </TabMenu>
+          </span>
         </span>
       </TabToolbar>
 

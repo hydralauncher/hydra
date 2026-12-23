@@ -10,6 +10,9 @@ const GHOST_COVERS = [
   292030,
 ];
 const CLEARER_COVERS = new Set([1, 4, 7]);
+const CHIP_WIDTHS = [96, 110, 92, 104];
+const TITLE_WIDTHS = [72, 58, 80, 64, 70, 54, 76, 62, 68, 60];
+const STATS_WIDTHS = [40, 46, 34, 42, 38, 48, 36, 44, 30, 40];
 const PULSE_STEP_SECONDS = 0.12;
 
 const getCoverUrl = (steamId: number) =>
@@ -35,6 +38,15 @@ export function LibraryEmpty({
           <span className="library-empty__shape library-empty__shape--filters" />
           <span className="library-empty__shape library-empty__shape--sort" />
         </div>
+        <div className="library-empty__chips">
+          {CHIP_WIDTHS.map((width) => (
+            <span
+              key={width}
+              className="library-empty__chip"
+              style={{ width }}
+            />
+          ))}
+        </div>
         <div className="library-empty__covers">
           {GHOST_COVERS.map((steamId, index) => (
             <div key={steamId} className="library-empty__item">
@@ -46,9 +58,20 @@ export function LibraryEmpty({
                   backgroundImage: `url("${getCoverUrl(steamId)}")`,
                   animationDelay: `${index * PULSE_STEP_SECONDS}s`,
                 }}
+              >
+                <span className="library-empty__progress">
+                  <span className="library-empty__bar" />
+                  <span className="library-empty__percent" />
+                </span>
+              </span>
+              <span
+                className="library-empty__line"
+                style={{ width: `${TITLE_WIDTHS[index]}%` }}
               />
-              <span className="library-empty__line" />
-              <span className="library-empty__line library-empty__line--short" />
+              <span
+                className="library-empty__line library-empty__line--short"
+                style={{ width: `${STATS_WIDTHS[index]}%` }}
+              />
             </div>
           ))}
         </div>
