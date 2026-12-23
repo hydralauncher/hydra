@@ -199,6 +199,7 @@ $profile-showcase-inline-padding: max(
   }
 
   .profile-gamification-pills {
+    row-gap: calc(globals.$spacing-unit * 2.5);
     margin-top: calc(globals.$spacing-unit * 0.75);
 
     &__pill {
@@ -216,6 +217,17 @@ $profile-showcase-inline-padding: max(
         color: globals.$muted-color;
       }
 
+      &--level {
+        z-index: 1;
+
+        > strong::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          z-index: 3;
+        }
+      }
+
       &--level > span {
         color: globals.$soft-color;
         font-variant-numeric: tabular-nums;
@@ -223,6 +235,10 @@ $profile-showcase-inline-padding: max(
 
       &--clickable:hover {
         background-color: rgba(255, 255, 255, 0.1);
+      }
+
+      &--clickable:focus-visible {
+        outline-color: globals.$focus-color;
       }
 
       &--streak {
@@ -246,6 +262,7 @@ $profile-showcase-inline-padding: max(
     }
 
     .streak-fire {
+      bottom: auto;
       z-index: -1;
       filter: none;
     }

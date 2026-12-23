@@ -6,12 +6,20 @@ export function useFittingStep(lastStep: number) {
 
   const fit = useCallback(() => {
     const actions = actionsRef.current;
-    if (!actions) return;
-    const nav = actions.parentElement?.querySelector("nav");
+    const row = actions?.parentElement;
+    if (!actions || !row) return;
+    const nav = row.querySelector("nav");
+    const isCut = () => nav !== null && nav.scrollWidth > nav.clientWidth;
 
     let nextStep = 0;
     actions.dataset.step = "0";
-    while (nav && nextStep < lastStep && nav.scrollWidth > nav.clientWidth) {
+    row.removeAttribute("data-tight");
+
+    while (isCut()) {
+      row.setAttribute("data-tight", "");
+      if (!isCut()) break;
+      row.removeAttribute("data-tight");
+      if (nextStep === lastStep) break;
       nextStep++;
       actions.dataset.step = String(nextStep);
     }

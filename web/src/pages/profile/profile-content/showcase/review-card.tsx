@@ -199,7 +199,7 @@ export function ReviewCard({
         <button
           ref={moreRef}
           type="button"
-          data-track="review_read_more"
+          data-track="review_expand"
           className="review-card__more"
           aria-expanded={isExpanded}
           onClick={() => setIsExpanded((current) => !current)}
@@ -215,7 +215,7 @@ export function ReviewCard({
       {translation && (
         <button
           type="button"
-          data-track="review_translation"
+          data-track="review_expand"
           className="review-card__translation"
           aria-expanded={isOriginalShown}
           onClick={() => setIsOriginalShown((current) => !current)}

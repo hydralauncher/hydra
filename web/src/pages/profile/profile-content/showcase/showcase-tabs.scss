@@ -1,8 +1,11 @@
 @use "../../../../scss/globals.scss";
 
 $cut-fade: 24px;
+$tab-padding: 14px;
+$tab-padding-tight: 11px;
 
 .showcase-tabs {
+  --tab-padding: #{$tab-padding};
   position: relative;
   display: flex;
   align-items: center;
@@ -17,6 +20,10 @@ $cut-fade: 24px;
   background-color: rgba(13, 13, 13, 0.38);
   backdrop-filter: blur(18px);
 
+  &[data-tight] {
+    --tab-padding: #{$tab-padding-tight};
+  }
+
   &--actions-only {
     justify-content: flex-end;
 
@@ -30,7 +37,7 @@ $cut-fade: 24px;
     --cut-end: 0px;
     flex: 0 1 auto;
     min-width: 0;
-    margin-left: -14px;
+    margin-left: calc(var(--tab-padding) * -1);
     margin-right: auto;
     overflow-x: auto;
     scrollbar-width: none;
@@ -69,7 +76,7 @@ $cut-fade: 24px;
     gap: globals.$spacing-unit;
     box-sizing: border-box;
     height: 36px;
-    padding: 0 14px 2px;
+    padding: 0 var(--tab-padding) 2px;
     color: globals.$subtle-color;
     font-size: globals.$body-font-size;
     font-weight: 500;
@@ -108,7 +115,7 @@ $cut-fade: 24px;
   }
 
   &__tab:first-child &__underline {
-    left: 14px;
+    left: var(--tab-padding);
 
     @include globals.phone {
       left: 0;

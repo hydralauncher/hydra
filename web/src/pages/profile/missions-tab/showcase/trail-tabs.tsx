@@ -117,6 +117,7 @@ export function TrailTabs({
 
         return (
           <button
+            data-track="mission_trail"
             key={trail.key}
             id={getTabId(trail.key)}
             type="button"
