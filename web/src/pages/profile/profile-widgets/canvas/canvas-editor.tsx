@@ -35,6 +35,7 @@ interface CanvasEditorProps {
   usedRows: number;
   overlaps: OverlapMap;
   target: CellTarget | null;
+  onAdd: (type: WidgetType) => void;
   popover: EditBarPopover;
   onPopoverChange: (popover: EditBarPopover) => void;
   onTargetChange: (target: CellTarget | null) => void;
@@ -54,6 +55,7 @@ export function CanvasEditor({
   usedRows,
   overlaps,
   target,
+  onAdd,
   popover,
   onPopoverChange,
   onTargetChange,
@@ -162,7 +164,7 @@ export function CanvasEditor({
         onClearTarget={() => onTargetChange(null)}
         isTapToAdd={narrow}
         onAdd={(type) => {
-          actions.add(type, target);
+          onAdd(type);
           if (narrow) closeTray();
         }}
         onDragStart={onStartNew}

@@ -41,7 +41,7 @@ export const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const widgetEl = (grid: HTMLElement, id: string) =>
+export const widgetEl = (grid: HTMLElement, id: string) =>
   grid.querySelector<HTMLElement>(`[data-wid="${CSS.escape(id)}"]`);
 
 export function slam(el: HTMLElement) {

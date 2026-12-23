@@ -25,6 +25,7 @@ import {
   SCROLL_SPEED_DIVISOR,
 } from "./canvas-constants";
 import type { PendingFlip } from "./drop-motion";
+import { scrollParent } from "./page-scroll";
 
 export type DragKind = "move" | "resize" | "new";
 
@@ -65,21 +66,6 @@ function viewport(scroller: HTMLElement | null): DOMRect {
     return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
   }
   return scroller.getBoundingClientRect();
-}
-
-function scrollParent(el: HTMLElement | null): HTMLElement {
-  let node = el?.parentElement ?? null;
-  while (node) {
-    const { overflowY } = getComputedStyle(node);
-    if (
-      (overflowY === "auto" || overflowY === "scroll") &&
-      node.scrollHeight > node.clientHeight
-    ) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return (document.scrollingElement as HTMLElement) ?? document.body;
 }
 
 const clamp = (value: number, min: number, max: number) =>

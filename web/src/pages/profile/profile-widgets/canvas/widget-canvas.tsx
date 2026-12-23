@@ -25,6 +25,7 @@ import {
   deriveMobileLayout,
   toPlaced,
   type LayoutWidget,
+  type WidgetType,
 } from "../layout/layout-document";
 import { maxRows } from "../layout/layout-rules";
 import { useProfileLayout } from "../layout/use-profile-layout";
@@ -47,12 +48,25 @@ import { DotGrid } from "./dot-grid";
 import { EditLayer } from "./edit-layer";
 import { LayoutLoadError } from "./layout-load-error";
 import { CanvasToast } from "./canvas-toast";
-import { playDrop, playResize, rectOf, type PendingFlip } from "./drop-motion";
+import {
+  playDrop,
+  playResize,
+  prefersReducedMotion,
+  rectOf,
+  widgetEl,
+  type PendingFlip,
+} from "./drop-motion";
 import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
 import { useMarquee } from "./use-marquee";
 import { useNarrow } from "./use-narrow";
+import {
+  OPEN_AFTER_DROP_MS,
+  OPEN_AFTER_LANDING_MS,
+  useOpenSettings,
+} from "./use-open-settings";
+import { revealScroll, scrollParent, slotRect } from "./page-scroll";
 import { trayContent, useSelection, type TrayContent } from "./use-selection";
 import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
@@ -196,6 +210,7 @@ export function WidgetCanvas({
   }, [canEdit, narrow, resetSelection]);
 
   finishImpl.current = async () => {
+    openSettings.cancel();
     const resolved = actions.resolve();
     if (!resolved) return false;
     const saved = await save(resolved.widgets);
@@ -216,12 +231,28 @@ export function WidgetCanvas({
       placed,
       onMove: actions.updateRect,
       onResize: actions.updateRect,
-      onDrop: actions.add,
+      onDrop: (type, rect) => {
+        const id = actions.add(type, rect);
+        if (id) {
+          openSettings.expect(id);
+          openSettings.openAfter(id, OPEN_AFTER_DROP_MS);
+        }
+        return id;
+      },
       onDragStart: (info: DragInfo) => {
+        openSettings.cancel();
         setNewId(null);
         if (info.kind !== "new" && info.id) selection.setIds([info.id]);
       },
     });
+
+  const openSettings = useOpenSettings({
+    isReady: canEdit,
+    isBlocked: isSaving || Boolean(drag) || popover !== null,
+    narrow,
+    widgets,
+    selection,
+  });
 
   const content = trayContent(selection, widgets);
   const isTrayOpen = canEdit && content.variant !== null;
@@ -238,6 +269,34 @@ export function WidgetCanvas({
     const flip = consumeFlip();
     if (flip && gridRef.current) playDrop(gridRef.current, flip);
   });
+
+  const pendingReveal = useRef<string | null>(null);
+  const addFromList = (type: WidgetType) => {
+    const id = actions.add(type, target);
+    if (!id) return;
+    openSettings.expect(id);
+    pendingReveal.current = id;
+  };
+
+  const { keepOff } = tray;
+  const { openAfter } = openSettings;
+  useLayoutEffect(() => {
+    const id = pendingReveal.current;
+    pendingReveal.current = null;
+    const widget = widgets.find((item) => item.id === id);
+    const grid = gridRef.current;
+    const area = layerRef.current?.getBoundingClientRect();
+    const el = widget && grid && widgetEl(grid, widget.id);
+    if (!el || !area) return;
+    const scroller = scrollParent(grid);
+    const top = revealScroll(scroller, area, slotRect(grid, el));
+    keepOff(toPlaced(widget), top - scroller.scrollTop);
+    scroller.scrollTo({
+      top,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+    openAfter(widget.id, OPEN_AFTER_LANDING_MS);
+  }, [widgets, keepOff, openAfter]);
 
   const pendingResize = useRef<PendingFlip | null>(null);
   const { resizeTo } = actions;
@@ -541,6 +600,7 @@ export function WidgetCanvas({
                 usedRows={used}
                 overlaps={bad}
                 target={target}
+                onAdd={addFromList}
                 popover={popover}
                 onPopoverChange={setPopover}
                 onTargetChange={setTarget}
