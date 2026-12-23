@@ -7,10 +7,10 @@ use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::core::{PCSTR, PCWSTR, w};
 
 use super::{before_swap, forget};
-use crate::backoff::Backoff;
 use crate::guard::{Family, Reentry, guarded};
 use crate::hooks::HookSlot;
 use crate::link::link;
+use hydra_overlay_client::backoff::Backoff;
 
 const VARIANTS: usize = 4;
 const KINDS: usize = 3;

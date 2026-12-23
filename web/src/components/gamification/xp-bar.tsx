@@ -8,10 +8,11 @@ export interface XpBarProps {
   /** 0..1: dotted trail after the fill, driven by the hover halo. */
   trail?: number;
   color?: string | null;
+  height?: number;
   className?: string;
 }
 
-const BAR_HEIGHT = 4;
+const DEFAULT_BAR_HEIGHT = 4;
 const TRAIL_CELL = 2;
 
 export function XpBar({
@@ -19,6 +20,7 @@ export function XpBar({
   xpToNextLevel,
   trail = 0,
   color = null,
+  height = DEFAULT_BAR_HEIGHT,
   className,
 }: Readonly<XpBarProps>) {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -34,15 +36,15 @@ export function XpBar({
       const width = wrapper.clientWidth;
       const pixelRatio = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * pixelRatio);
-      canvas.height = Math.round(BAR_HEIGHT * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
       canvas.style.width = `${width}px`;
-      canvas.style.height = `${BAR_HEIGHT}px`;
+      canvas.style.height = `${height}px`;
 
       const context = canvas.getContext("2d");
       if (!context) return;
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       context.fillStyle = BAR_TRACK_COLOR;
-      context.fillRect(0, 0, width, BAR_HEIGHT);
+      context.fillRect(0, 0, width, height);
 
       const filled = width * fraction;
       if (color) {
@@ -59,7 +61,7 @@ export function XpBar({
         gradient.addColorStop(1, rampColor(1));
         context.fillStyle = gradient;
       }
-      context.fillRect(0, 0, filled, BAR_HEIGHT);
+      context.fillRect(0, 0, filled, height);
 
       if (trail > 0 && fraction < 1) {
         const reach = Math.max(24, width * 0.22) * trail;
@@ -68,7 +70,7 @@ export function XpBar({
           x < Math.min(width, filled + reach);
           x += TRAIL_CELL
         ) {
-          for (let y = 0; y < BAR_HEIGHT; y += TRAIL_CELL) {
+          for (let y = 0; y < height; y += TRAIL_CELL) {
             const threshold =
               BAYER_4X4[(y / TRAIL_CELL) % 4][Math.floor(x / TRAIL_CELL) % 4];
             if (threshold < (1 - (x - filled) / reach) * 16 * 0.9) {
@@ -83,7 +85,7 @@ export function XpBar({
     const observer = new ResizeObserver(draw);
     observer.observe(wrapper);
     return () => observer.disconnect();
-  }, [fraction, trail, color]);
+  }, [fraction, trail, color, height]);
 
   return (
     <div

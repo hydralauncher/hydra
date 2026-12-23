@@ -203,6 +203,38 @@ pub fn list_files(archive: &Path) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// How many entries an archive has and their total unpacked size, as 7-Zip
+/// lists them.
+pub fn list_stats(archive: &Path) -> Result<(usize, u64), String> {
+    let output = command()
+        .arg("l")
+        .arg("-slt")
+        .arg("-ba")
+        .arg("-spd")
+        .arg("-p")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("Failed to start 7-Zip: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "7-Zip could not list {}: {}",
+            archive.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let entries = text
+        .lines()
+        .filter(|line| line.starts_with("Path = "))
+        .count();
+    let size = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("Size = "))
+        .filter_map(|n| n.trim().parse::<u64>().ok())
+        .fold(0u64, u64::saturating_add);
+    Ok((entries, size))
+}
+
 /// The repository root in debug builds (the sidecars' dev location);
 /// release builds look beside the executable only, and carry no source path.
 fn dev_root() -> PathBuf {

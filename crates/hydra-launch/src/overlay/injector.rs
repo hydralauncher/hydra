@@ -1,11 +1,13 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use hydra_overlay_host::protocol::SessionId;
 use hydra_overlay_host::{
-    HOOK_LIBRARY, InjectError, OffsetTable, PendingLoad, Ticket, inspect, stage, start_remote_load,
+    HOOK_LIBRARY, HOOK_LIBRARY_X86, InjectError, OffsetTable, PendingLoad, ProcessState,
+    StagingError, Ticket, inspect, inspect_x86, is_x86, stage, start_remote_load,
+    start_remote_load_x86,
 };
 
 use super::model::ProcessId;
@@ -19,16 +21,48 @@ const MAX_BACKOFF_EXPONENT: u32 = 10;
 const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
 const EARLY_GRACE: Duration = Duration::from_secs(5);
 
-static STAGED: Mutex<Option<PathBuf>> = Mutex::new(None);
+pub(crate) struct Flavor {
+    library: &'static str,
+    inspect: fn(u32, &str) -> Result<ProcessState, InjectError>,
+    start: fn(u32, &Path) -> Result<PendingLoad, InjectError>,
+    staged: Mutex<Option<PathBuf>>,
+}
 
-pub(crate) fn library() -> Result<PathBuf, hydra_overlay_host::StagingError> {
-    let mut staged = STAGED.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(path) = staged.as_ref().filter(|path| path.is_file()) {
-        return Ok(path.clone());
+pub(crate) static X64: Flavor = Flavor {
+    library: HOOK_LIBRARY,
+    inspect,
+    start: start_remote_load,
+    staged: Mutex::new(None),
+};
+static X86: Flavor = Flavor {
+    library: HOOK_LIBRARY_X86,
+    inspect: inspect_x86,
+    start: start_remote_load_x86,
+    staged: Mutex::new(None),
+};
+
+impl Flavor {
+    fn of(pid: u32) -> Result<&'static Self, InjectError> {
+        Ok(if is_x86(pid)? { &X86 } else { &X64 })
     }
-    let path = stage(HOOK_LIBRARY)?;
-    *staged = Some(path.clone());
-    Ok(path)
+
+    pub(crate) fn staged(&self) -> Result<PathBuf, StagingError> {
+        let mut staged = self.staged.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(path) = staged.as_ref().filter(|path| path.is_file()) {
+            return Ok(path.clone());
+        }
+        let path = stage(self.library)?;
+        *staged = Some(path.clone());
+        Ok(path)
+    }
+
+    fn state(&self, pid: u32) -> Result<ProcessState, InjectError> {
+        (self.inspect)(pid, self.library)
+    }
+
+    fn load(&self, pid: u32) -> Result<PendingLoad, InjectError> {
+        (self.start)(pid, &self.staged()?)
+    }
 }
 
 pub(crate) enum Event {
@@ -141,7 +175,7 @@ impl Injector {
 }
 
 fn finish_load(tracked: &mut Tracked, now: Instant) -> Option<Event> {
-    match inspect(tracked.id.pid, HOOK_LIBRARY) {
+    match Flavor::of(tracked.id.pid).and_then(|flavor| flavor.state(tracked.id.pid)) {
         Ok(state) if state.loaded => {
             tracked.state = State::Loaded;
             tracked.last_failure = None;
@@ -178,7 +212,11 @@ fn advance(tracked: &mut Tracked, has_ticket: bool, now: Instant) -> Option<Even
         _ => None,
     };
     let pid = tracked.id.pid;
-    let inspected = inspect(pid, HOOK_LIBRARY);
+    let flavor = match Flavor::of(pid) {
+        Ok(flavor) => flavor,
+        Err(error) => return fail(tracked, error, now),
+    };
+    let inspected = flavor.state(pid);
     let state = match inspected {
         Ok(state) if state.loaded => {
             let first = !matches!(tracked.state, State::Loaded);
@@ -196,10 +234,7 @@ fn advance(tracked: &mut Tracked, has_ticket: bool, now: Instant) -> Option<Even
     if !has_ticket {
         return fail(tracked, InjectError::NotReady, now);
     }
-    let started = library()
-        .map_err(InjectError::from)
-        .and_then(|library| start_remote_load(pid, &library));
-    match started {
+    match flavor.load(pid) {
         Ok(load) => {
             tracked.state = State::Pending {
                 load,

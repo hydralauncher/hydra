@@ -1,0 +1,380 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+$accent: var(--profile-accent, globals.$muted-color);
+$lift: 0.25s cubic-bezier(0.33, 1, 0.68, 1);
+
+@function accent-tone($color, $amount) {
+  @return color-mix(in srgb, #{$accent}, #{$color} #{$amount});
+}
+
+.library-card {
+  position: relative;
+  min-width: 0;
+
+  &__top {
+    position: relative;
+  }
+
+  & &__cover {
+    background-color: #1a1a1a;
+    box-shadow: none;
+    isolation: isolate;
+    transition:
+      transform $lift,
+      box-shadow $lift;
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      pointer-events: none;
+    }
+
+    .vertical-cover-card__placeholder {
+      background: none;
+
+      svg {
+        display: none;
+      }
+    }
+
+    &--completed::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      padding: 3px;
+      border-radius: inherit;
+      background: linear-gradient(0deg, #{$accent} 0%, transparent 60%);
+      mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+      pointer-events: none;
+    }
+  }
+
+  &:hover &__cover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  & &__cover:active {
+    transform: none;
+  }
+
+  &__missing {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: none;
+    place-items: center;
+    padding: 12px;
+    color: globals.$muted-color;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    text-align: center;
+
+    > span {
+      display: -webkit-box;
+      max-width: 100%;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+      line-clamp: 4;
+    }
+  }
+
+  &__cover:has(.vertical-cover-card__placeholder svg) &__missing {
+    display: grid;
+  }
+
+  &__badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background-color: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(8px);
+    color: globals.$muted-color;
+  }
+
+  &__progress {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 28px 10px 10px;
+    background: linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.82) 0%,
+      rgba(0, 0, 0, 0.5) 45%,
+      rgba(0, 0, 0, 0) 100%
+    );
+  }
+
+  &__track {
+    flex: 1;
+    min-width: 0;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.15);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  &:hover &__track,
+  &:focus-within &__track {
+    opacity: 1;
+  }
+
+  &__bar {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background-color: globals.$muted-color;
+  }
+
+  &__percent {
+    color: theme.$count;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__plate {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    height: 20px;
+    margin-left: auto;
+    padding: 0 6px 0 5px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: linear-gradient(
+      118deg,
+      accent-tone(#fff, 12%) 0.6%,
+      accent-tone(#000, 12%) 11.31%,
+      accent-tone(#fff, 14%) 16.44%,
+      accent-tone(#fff, 6%) 29.24%,
+      accent-tone(#000, 30%) 34.32%,
+      accent-tone(#000, 32%) 40.3%,
+      accent-tone(#fff, 20%) 45.31%,
+      accent-tone(#fff, 12%) 50.2%,
+      accent-tone(#000, 42%) 55.81%,
+      accent-tone(#000, 72%) 82.04%,
+      accent-tone(#000, 50%) 85.71%,
+      accent-tone(#000, 56%) 87.27%,
+      accent-tone(#000, 80%) 93.47%,
+      accent-tone(#000, 85%) 96.6%
+    );
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    color: #141414;
+    color: color(
+      from #{accent-tone(#000, 10%)} xyz-d65
+        clamp(0.007, (0.45 - y) * 1000, 0.95) clamp(0.007, (0.45 - y) * 1000, 1)
+        clamp(0.007, (0.45 - y) * 1000, 1.089)
+    );
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 20px;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.18);
+    isolation: isolate;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      padding: 1px;
+      border-radius: inherit;
+      background: linear-gradient(
+        189.6deg,
+        rgba(255, 255, 255, 0.48) 0%,
+        rgba(255, 255, 255, 0.48) 50%,
+        rgba(255, 255, 255, 0) 82%
+      );
+      mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+      pointer-events: none;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(
+        195deg,
+        transparent 40%,
+        globals.$metal-shine-warm 46%,
+        rgba(255, 255, 255, 0.7) 50%,
+        globals.$metal-shine-warm 54%,
+        transparent 60%
+      );
+      background-repeat: no-repeat;
+      background-size: 100% 300%;
+      opacity: 0.7;
+      mix-blend-mode: screen;
+      pointer-events: none;
+      animation: library-plate-shine 3.6s ease-in-out infinite;
+    }
+
+    > * {
+      position: relative;
+      z-index: 2;
+    }
+
+    svg {
+      flex: none;
+      fill: currentColor;
+    }
+  }
+
+  &__action {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background-color: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(10px);
+    color: globals.$muted-color;
+    opacity: 0;
+    cursor: pointer;
+    transition:
+      opacity 0.2s ease,
+      background-color 0.2s ease;
+
+    &:hover {
+      background-color: rgba(0, 0, 0, 0.8);
+    }
+
+    &--on,
+    &--on:hover {
+      background-color: globals.$muted-color;
+      color: globals.$dark-background-color;
+    }
+
+    &--owned {
+      cursor: default;
+    }
+  }
+
+  &:hover &__action,
+  &:focus-within &__action,
+  &__action--added {
+    opacity: 1;
+  }
+
+  &__action:not(&__action--owned):active {
+    opacity: globals.$active-opacity;
+  }
+
+  @media (hover: none) {
+    &__action {
+      opacity: 1;
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px 2px 0;
+  }
+
+  &__title {
+    overflow: hidden;
+    color: globals.$muted-color;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__stats {
+    display: flex;
+    gap: 10px;
+    height: 16px;
+    overflow: hidden;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 12px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &__stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+
+    svg {
+      flex: none;
+      opacity: 0.8;
+    }
+  }
+
+  &__manual {
+    display: inline-flex;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & &__cover,
+    &:hover &__cover {
+      transform: none;
+      transition: none;
+    }
+
+    &:hover &__cover {
+      box-shadow: none;
+    }
+
+    &__plate::after {
+      background-position: 0 50%;
+      opacity: 0.35;
+      animation: none;
+    }
+  }
+}
+
+@keyframes library-plate-shine {
+  0% {
+    background-position: 0 160%;
+  }
+
+  55%,
+  100% {
+    background-position: 0 -70%;
+  }
+}

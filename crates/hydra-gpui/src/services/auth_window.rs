@@ -569,8 +569,9 @@ pub fn handle_external_auth(uri: &str, cx: &mut App) {
         }
         let _ = core.db.put(keys::AUTH, &stored);
     }
-    // the library sync (the games upload, the sources)
+    // the library sync (the games upload)
     crate::services::library_sync::on_signed_in();
+    crate::services::download_sources::on_signed_in();
     // The Steam startup sync runs from library_sync::on_signed_in and the
     // Epic one from app::reload_user (epic::on_auth_maybe_changed).
     hydra_core::souvenir_worker::trigger();

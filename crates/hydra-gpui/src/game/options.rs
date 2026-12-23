@@ -199,6 +199,19 @@ fn categories(shop: &str, object_id: &str) -> Vec<(&'static str, &'static str, S
     list
 }
 
+#[cfg(target_os = "linux")]
+fn sync_steam_overlay(cx: &mut Context<GamePage>) {
+    use hydra_launch::overlay::steam_options::{Outcome, sync};
+    let db = app::db();
+    let outcome = cx.background_spawn(async move { sync(&db) });
+    cx.spawn(async move |_, cx| {
+        if outcome.await == Outcome::WaitingForSteam {
+            cx.update(|cx| toast::warning(tr("game_details.overlay_close_steam"), cx));
+        }
+    })
+    .detach();
+}
+
 impl GamePage {
     /// The hero's Options (or the edit button on "general").
     pub(crate) fn open_options(
@@ -519,6 +532,8 @@ impl GamePage {
         let _ = library_actions::update_game_record(&app::db(), &k, |game| {
             game.insert("overlayEnabled".into(), json!(enabled));
         });
+        #[cfg(target_os = "linux")]
+        sync_steam_overlay(cx);
         cx.notify();
     }
 

@@ -1,0 +1,6 @@
+@use "./showcase-theme" as theme;
+
+.showcase-skeleton__shape {
+  @include theme.skeleton;
+  border-radius: 8px;
+}

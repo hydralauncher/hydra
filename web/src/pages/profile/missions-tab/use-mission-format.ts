@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "@renderer/hooks";
-import type { Mission } from "@types";
+import type { Mission, TrailKey } from "@types";
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -96,4 +96,17 @@ export function useMissionFormat() {
   );
 
   return { formatProgress, formatCountdown, formatResetLabel };
+}
+
+export function useTrailAmount() {
+  const { t } = useTranslation("user_profile");
+  const { formatNumber } = useFormat();
+  return useCallback(
+    (trail: TrailKey, amount: number) =>
+      t(`trail_amount_${trail}`, {
+        count: amount,
+        amount: formatNumber(amount),
+      }),
+    [t, formatNumber]
+  );
 }

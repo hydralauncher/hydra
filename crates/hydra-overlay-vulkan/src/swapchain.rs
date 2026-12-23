@@ -6,10 +6,11 @@ use parking_lot::Mutex;
 
 use crate::DEVICES;
 use crate::device::{DeviceEntry, DeviceOverlay, next_function};
-use crate::guard::guarded;
-use crate::link;
 use crate::registry::dispatch_key;
 use crate::target::Target;
+use hydra_overlay_client::guard::guarded;
+use hydra_overlay_client::link;
+use hydra_overlay_protocol::ProcessKind;
 
 const RETRY_FIRST_MS: u32 = 1000;
 const RETRY_EXPONENT_LIMIT: u32 = 8;
@@ -124,7 +125,7 @@ pub(crate) unsafe extern "system" fn create_swapchain(
     let overlay = entry
         .as_ref()
         .and_then(|entry| entry.overlay.as_ref())
-        .filter(|_| guarded(|| link::current().is_some()).unwrap_or(false));
+        .filter(|_| guarded(|| link::current(ProcessKind::Vulkan).is_some()).unwrap_or(false));
     let color = vk::ImageUsageFlags::COLOR_ATTACHMENT;
     let mut patched = *original;
     if !original.image_usage.contains(color)
@@ -149,7 +150,7 @@ pub(crate) unsafe extern "system" fn create_swapchain(
                 );
                 swapchains.len() as u32
             };
-            if let Some(link) = link::current() {
+            if let Some(link) = link::current(ProcessKind::Vulkan) {
                 link.note_swap_chains(count);
             }
         });
@@ -167,7 +168,7 @@ pub(crate) unsafe extern "system" fn destroy_swapchain(
         let removed = overlay.swapchains.lock().remove(&swapchain);
         guarded(|| {
             drop(removed);
-            if let Some(link) = link::current() {
+            if let Some(link) = link::current(ProcessKind::Vulkan) {
                 link.note_swap_chains(overlay.swapchains.lock().len() as u32);
             }
         });

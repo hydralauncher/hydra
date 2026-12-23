@@ -26,6 +26,7 @@ use crate::library_actions::now_iso;
 mod catalogue;
 mod feed;
 mod fetch;
+pub mod import;
 mod index_file;
 mod matcher;
 pub mod new_options;
@@ -92,6 +93,19 @@ pub fn id_of(source: &Value) -> String {
 
 fn text<'a>(source: &'a Value, key: &str) -> &'a str {
     source.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// A source's URL in the form two sources are compared by.
+fn url_of(source: &Value) -> String {
+    let url = text(source, "url");
+    fetch::normalize_url(url).unwrap_or_else(|| url.to_string())
+}
+
+/// Held from the check for a known URL until the new source is stored, so that
+/// two threads cannot store one source twice.
+fn lock_new_sources() -> MutexGuard<'static, ()> {
+    static NEW_SOURCES: Mutex<()> = Mutex::new(());
+    NEW_SOURCES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Whether a source is waiting for its first or next index.
@@ -515,11 +529,8 @@ pub fn sync(db: &Db, api: &HydraApi) -> Result<(), String> {
 pub fn add(db: &Db, api: &HydraApi, url: &str) -> Result<(), AddError> {
     let url = fetch::normalize_url(url)
         .ok_or_else(|| AddError::Failed("the URL cannot be a source".into()))?;
-    let known = |source: &Value| {
-        let stored = text(source, "url");
-        fetch::normalize_url(stored).as_deref().unwrap_or(stored) == url
-    };
-    if stored(db).iter().any(known) {
+    let adding = lock_new_sources();
+    if stored(db).iter().any(|source| url_of(source) == url) {
         return Err(AddError::AlreadyAdded);
     }
     let id = new_id();
@@ -533,6 +544,7 @@ pub fn add(db: &Db, api: &HydraApi, url: &str) -> Result<(), AddError> {
     });
     db.put_in(keys::DOWNLOAD_SOURCES, &id, &source)
         .map_err(|error| AddError::Failed(error.to_string()))?;
+    drop(adding);
     Store::of(db)
         .refresh(db, api, Some(&id), TITLES_MAX_AGE)
         .map_err(|error| {

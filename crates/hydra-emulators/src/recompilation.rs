@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use hydra_core::api::{HydraApi, Options};
 use hydra_core::library_actions;
 use hydra_db::{Db, keys};
-use hydra_launch::watcher;
+use hydra_launch::{overlay, watcher};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -71,7 +71,7 @@ impl Ref {
         })
     }
 
-    fn api_path(&self) -> String {
+    pub(crate) fn api_path(&self) -> String {
         format!(
             "/games/launchbox/{}/recompilations/{}",
             self.object_id, self.slug
@@ -3183,20 +3183,20 @@ pub struct RomState {
     pub extensions: Vec<String>,
 }
 
-struct Runtime {
-    key: &'static str,
-    prefix: Option<PathBuf>,
+pub(crate) struct Runtime {
+    pub(crate) key: &'static str,
+    pub(crate) prefix: Option<PathBuf>,
 }
 
 impl Runtime {
-    fn of(db: &Db, slug: &str) -> Runtime {
+    pub(crate) fn of(db: &Db, slug: &str) -> Runtime {
         Runtime {
             key: proton::port_platform(slug).key(),
             prefix: proton::port_wine_prefix(db, slug),
         }
     }
 
-    fn resolve(&self, template: &str, base: &Path, rom_name: &str) -> PathBuf {
+    pub(crate) fn resolve(&self, template: &str, base: &Path, rom_name: &str) -> PathBuf {
         resolve_path_in(template, base, rom_name, self.prefix.as_deref())
     }
 }
@@ -4194,7 +4194,11 @@ fn is_dev_stand_in(executable: &Path) -> bool {
 }
 
 /// Detached, in the executable's folder, without Hydra's AppImage env.
-fn spawn_port(executable: &Path, launch: &Launch) -> std::io::Result<Child> {
+fn spawn_port(
+    executable: &Path,
+    launch: &Launch,
+    overlay: Option<overlay::Prepared>,
+) -> std::io::Result<Child> {
     let stand_in = is_dev_stand_in(executable);
     if !stand_in && hydra_core::test_mode::block("recompilation port launch") {
         return Err(std::io::Error::other("Big Picture test run: no launch"));
@@ -4204,8 +4208,8 @@ fn spawn_port(executable: &Path, launch: &Launch) -> std::io::Result<Child> {
     } else {
         hydra_core::process::command(executable)
     };
+    overlay::configure(&mut cmd, overlay.as_ref(), &launch.env);
     cmd.args(&launch.args)
-        .envs(&launch.env)
         .current_dir(executable.parent().unwrap_or(Path::new(".")))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -4223,7 +4227,11 @@ fn spawn_port(executable: &Path, launch: &Launch) -> std::io::Result<Child> {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    cmd.spawn()
+    let child = cmd.spawn()?;
+    if let Some(overlay) = overlay {
+        overlay.started(Some(child.id()));
+    }
+    Ok(child)
 }
 
 /// A newly declared entry replaces the recorded executable.
@@ -4299,10 +4307,11 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
             &PrepareStep::default(),
         );
     }
-    let launch = match launch {
+    let mut launch = match launch {
         Ok(launch) => launch,
         Err(reason) => return ActionResult::fail(&reason),
     };
+    crate::recompilation_settings::apply_launch(ctx.db, &r.slug, &install, &mut launch);
     if !crate::cloud_save_recompilation::prepare(ctx.api, r, &executable) {
         return ActionResult::fail("cloud_save_conflict");
     }
@@ -4310,13 +4319,28 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
     if let Err(error) = crate::recompilation_trophy_watcher::apply_pending_reset(&trophies, r) {
         log::error!("Failed to apply a saved trophy reset: {error}");
     }
-    if proton::runs_through_proton(Some(&executable)) {
+    let key = r.base_key();
+    let game: Option<Map<String, Value>> = ctx.db.get_in(keys::GAMES, &key);
+    let through_proton = proton::runs_through_proton(Some(&executable));
+    let prefix = through_proton
+        .then(|| proton::wine_prefix(ctx.db, &r.slug))
+        .flatten();
+    let overlay = overlay::begin_shared(
+        &key,
+        &executable,
+        game.as_ref(),
+        Some(&install),
+        &[],
+        prefix.as_deref(),
+    );
+    if through_proton {
         return match proton::launch(
             ctx.db,
             &r.slug,
             Path::new(&executable),
             &launch.args,
             &launch.env,
+            overlay,
         ) {
             Ok(launched) => {
                 mark_launched(&install);
@@ -4341,7 +4365,7 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
         };
     }
     let hider = hides_console(&r.slug).then(start_console_hider).flatten();
-    match spawn_port(Path::new(&executable), &launch) {
+    match spawn_port(Path::new(&executable), &launch, overlay) {
         Ok(child) => {
             if let Some(mut hider) = hider
                 && let Some(mut stdin) = hider.stdin.take()

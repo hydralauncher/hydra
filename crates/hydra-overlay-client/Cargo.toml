@@ -1,0 +1,17 @@
+[package]
+name = "hydra-overlay-client"
+description = "What Hydra's in-game overlay libraries share: finding the session, staging its frames and painting them with OpenGL"
+version = "0.1.2"
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-overlay-protocol = { path = "../hydra-overlay-protocol" }
+parking_lot = "0.12"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_System_Threading"] }

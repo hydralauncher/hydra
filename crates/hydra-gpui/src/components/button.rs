@@ -23,6 +23,7 @@ pub enum ButtonTheme {
     Outline,
     Dark,
     Danger,
+    Warning,
     Cloud,
 }
 
@@ -62,7 +63,7 @@ impl Button {
             ButtonTheme::Outline => Some(slot::BUTTON_OUTLINE),
             ButtonTheme::Dark => Some(slot::BUTTON_DARK),
             ButtonTheme::Danger => Some(slot::BUTTON_DANGER),
-            ButtonTheme::Cloud => None,
+            ButtonTheme::Warning | ButtonTheme::Cloud => None,
         }
     }
 
@@ -109,6 +110,7 @@ impl Button {
         match theme {
             ButtonTheme::Primary if disabled => rgba8(16, 16, 16, 0.3),
             ButtonTheme::Primary => hex(0x000000),
+            ButtonTheme::Warning => hex(theme::WARNING),
             _ => hex(theme::MUTED),
         }
     }
@@ -304,6 +306,10 @@ impl Button {
                 .border_color(white(0.0))
                 .bg(hex(theme::DANGER))
                 .hover(move |s| apply::hover(s.bg(hex(0xb3203f)), own_slot.unwrap_or_default())),
+            ButtonTheme::Warning => base
+                .border_color(rgba8(255, 193, 7, 0.3))
+                .bg(rgba8(255, 193, 7, 0.1))
+                .when(!disabled, |d| d.hover(|s| s.bg(rgba8(255, 193, 7, 0.18)))),
             // linear-gradient(133deg, #14b9bb, #0a86d9), an inner glow and,
             // on hover, brightness(1.12) plus an outer glow.
             ButtonTheme::Cloud => base

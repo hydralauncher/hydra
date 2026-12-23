@@ -9,6 +9,7 @@ import {
   type ProfileLibraryFilter,
 } from "@renderer/helpers";
 import { useAppSelector, useToast } from "@renderer/hooks";
+import { Feature, isFeatureCached } from "@renderer/hooks/use-feature";
 import { logger } from "@renderer/logger";
 import type {
   Badge,
@@ -21,6 +22,7 @@ import type {
   UserGame,
 } from "@types";
 import {
+  SOUVENIRS_PAGE_SIZE,
   buildUserSouvenirsPath,
   getSouvenirKey,
   normalizeProfileSouvenir,
@@ -34,10 +36,18 @@ import { useNavigate } from "react-router";
 import { bridge } from "@renderer/platform";
 import { sharedRequest } from "@renderer/helpers/shared-request";
 import { prefetchOverview } from "@renderer/pages/profile/profile-widgets/layout/overview-api";
+import { mergeSouvenirsPage, refreshSouvenirs } from "./merge-souvenirs";
 import {
   requestUserProfile,
   takePrefetchedUserProfile,
 } from "./profile-prefetch";
+
+export interface SouvenirsRequestOptions {
+  keepLoaded?: boolean;
+  take?: number;
+  keepOnFailure?: boolean;
+}
+
 export interface UserProfileContext {
   userProfile: UserProfile | null;
   heroBackground: string;
@@ -67,14 +77,21 @@ export interface UserProfileContext {
   hasMoreLibraryGames: boolean;
   isLoadingLibraryGames: boolean;
   hasLoadedLibraryGames: boolean;
+  hasLibraryFailed: boolean;
   souvenirs: ProfileSouvenir[];
   souvenirsTotal: number;
   hasReachedSouvenirLimit: boolean;
   souvenirsHiddenReason: SouvenirsHiddenReason;
   hasMoreSouvenirs: boolean;
   isLoadingSouvenirs: boolean;
-  getUserSouvenirs: (sortBy?: SouvenirSort) => Promise<boolean>;
-  loadMoreSouvenirs: (sortBy?: SouvenirSort) => Promise<boolean>;
+  hasSouvenirsFailed: boolean;
+  hasMoreSouvenirsFailed: boolean;
+  loadedSouvenirsSortBy: SouvenirSort | null;
+  getUserSouvenirs: (
+    sortBy?: SouvenirSort,
+    options?: SouvenirsRequestOptions
+  ) => Promise<boolean>;
+  loadMoreSouvenirs: (sortBy?: SouvenirSort, take?: number) => Promise<boolean>;
   updateSouvenir: (
     souvenirId: string,
     update: Partial<ProfileSouvenir>
@@ -87,6 +104,7 @@ export const DEFAULT_USER_PROFILE_BACKGROUND = "#151515B3";
 
 const LIBRARY_REQUEST_TIMEOUT_MS = 15_000;
 const PROFILE_LIBRARY_PAGE_SIZE = 48;
+const SOUVENIRS_MAX_TAKE = 100;
 
 const requestLibraryPage = (url: string) =>
   sharedRequest(`library:${url}`, () =>
@@ -127,12 +145,16 @@ export const userProfileContext = createContext<UserProfileContext>({
   hasMoreLibraryGames: false,
   isLoadingLibraryGames: false,
   hasLoadedLibraryGames: false,
+  hasLibraryFailed: false,
   souvenirs: [],
   souvenirsTotal: 0,
   hasReachedSouvenirLimit: false,
   souvenirsHiddenReason: null,
   hasMoreSouvenirs: false,
   isLoadingSouvenirs: false,
+  hasSouvenirsFailed: false,
+  hasMoreSouvenirsFailed: false,
+  loadedSouvenirsSortBy: null,
   getUserSouvenirs: async () => false,
   loadMoreSouvenirs: async () => false,
   updateSouvenir: () => {},
@@ -171,12 +193,30 @@ export function UserProfileContextProvider({
   const [hasMoreLibraryGames, setHasMoreLibraryGames] = useState(true);
   const [isLoadingLibraryGames, setIsLoadingLibraryGames] = useState(false);
   const [hasLoadedLibraryGames, setHasLoadedLibraryGames] = useState(false);
+  const [hasLibraryFailed, setHasLibraryFailed] = useState(false);
   const [souvenirs, setSouvenirs] = useState<ProfileSouvenir[]>([]);
   const [souvenirsTotal, setSouvenirsTotal] = useState(0);
   const [hasReachedSouvenirLimit, setHasReachedSouvenirLimit] = useState(false);
   const [souvenirsHiddenReason, setSouvenirsHiddenReason] =
     useState<SouvenirsHiddenReason>(null);
   const [isLoadingSouvenirs, setIsLoadingSouvenirs] = useState(false);
+  const [hasSouvenirsFailed, setHasSouvenirsFailed] = useState(false);
+  const [hasMoreSouvenirsFailed, setHasMoreSouvenirsFailed] = useState(false);
+  const [loadedSouvenirsSortBy, setLoadedSouvenirsSortBy] =
+    useState<SouvenirSort | null>(null);
+  const [unconfirmedSouvenirsCount, setUnconfirmedSouvenirsCount] = useState(0);
+  const loadedSouvenirs = {
+    souvenirs,
+    total: souvenirsTotal,
+    unconfirmedCount: unconfirmedSouvenirsCount,
+    sortBy: loadedSouvenirsSortBy,
+  };
+  const loadedSouvenirsRef = useRef(loadedSouvenirs);
+  loadedSouvenirsRef.current = loadedSouvenirs;
+  const lastSouvenirsRequestRef = useRef<{
+    sortBy: SouvenirSort;
+    options?: SouvenirsRequestOptions;
+  } | null>(null);
   const souvenirRequestIdRef = useRef(0);
   const [loadedLibrarySortBy, setLoadedLibrarySortBy] = useState<string | null>(
     null
@@ -262,6 +302,7 @@ export function UserProfileContextProvider({
         setLibraryPage(0);
         setHasMoreLibraryGames(true);
         setIsLoadingLibraryGames(true);
+        setHasLibraryFailed(false);
       }
 
       try {
@@ -300,6 +341,7 @@ export function UserProfileContextProvider({
         setLibraryGames([]);
         setPinnedGames([]);
         setHasMoreLibraryGames(false);
+        setHasLibraryFailed(true);
       } finally {
         if (isCurrentRequest()) {
           setIsLoadingLibraryGames(false);
@@ -367,11 +409,12 @@ export function UserProfileContextProvider({
   );
 
   const fetchSouvenirsPage = useCallback(
-    async (sortBy: SouvenirSort, skip: number) => {
+    async (sortBy: SouvenirSort, skip: number, take?: number) => {
       const language = i18n.language.split("-")[0];
       const path = buildUserSouvenirsPath({
         userId,
         skip,
+        take,
         sortBy,
         language,
       });
@@ -386,25 +429,44 @@ export function UserProfileContextProvider({
   );
 
   const getUserSouvenirs = useCallback(
-    async (sortBy: SouvenirSort = "recent") => {
+    async (
+      sortBy: SouvenirSort = "recent",
+      options?: SouvenirsRequestOptions
+    ) => {
       const requestId = ++souvenirRequestIdRef.current;
+      lastSouvenirsRequestRef.current = { sortBy, options };
       setIsLoadingSouvenirs(true);
+      setHasSouvenirsFailed(false);
+      setHasMoreSouvenirsFailed(false);
 
       try {
-        const response = await fetchSouvenirsPage(sortBy, 0);
+        const response = await fetchSouvenirsPage(sortBy, 0, options?.take);
         if (requestId !== souvenirRequestIdRef.current) return false;
 
-        setSouvenirs(
-          (response?.items ?? []).map((item) => normalizeProfileSouvenir(item))
+        const items = (response?.items ?? []).map((item) =>
+          normalizeProfileSouvenir(item)
         );
-        setSouvenirsTotal(response?.total ?? 0);
+        const total = response?.total ?? 0;
+        const loaded = loadedSouvenirsRef.current;
+        const refreshed =
+          options?.keepLoaded && loaded.sortBy === sortBy
+            ? refreshSouvenirs(loaded, items, total)
+            : { souvenirs: items, unconfirmedCount: 0 };
+        setSouvenirs(refreshed.souvenirs);
+        setUnconfirmedSouvenirsCount(refreshed.unconfirmedCount);
+        setSouvenirsTotal(total);
         setHasReachedSouvenirLimit(response?.hasReachedLimit ?? false);
         setSouvenirsHiddenReason(response?.hiddenReason ?? null);
+        setLoadedSouvenirsSortBy(sortBy);
         return true;
       } catch {
         if (requestId !== souvenirRequestIdRef.current) return false;
 
+        setHasSouvenirsFailed(true);
+        if (options?.keepOnFailure) return false;
+
         setSouvenirs([]);
+        setUnconfirmedSouvenirsCount(0);
         setSouvenirsTotal(0);
         setHasReachedSouvenirLimit(false);
         setSouvenirsHiddenReason(null);
@@ -418,38 +480,84 @@ export function UserProfileContextProvider({
     [fetchSouvenirsPage]
   );
 
+  const hasMoreSouvenirs =
+    souvenirs.length - unconfirmedSouvenirsCount < souvenirsTotal;
+
   const loadMoreSouvenirs = useCallback(
-    async (sortBy: SouvenirSort = "recent") => {
-      if (isLoadingSouvenirs || souvenirs.length >= souvenirsTotal) {
+    async (sortBy: SouvenirSort = "recent", take?: number) => {
+      if (isLoadingSouvenirs || !hasMoreSouvenirs) {
         return false;
       }
 
       const requestId = souvenirRequestIdRef.current;
       setIsLoadingSouvenirs(true);
+      setHasMoreSouvenirsFailed(false);
 
       try {
-        const response = await fetchSouvenirsPage(sortBy, souvenirs.length);
-        if (requestId !== souvenirRequestIdRef.current || !response) {
-          return false;
-        }
+        const isConfirming = unconfirmedSouvenirsCount > 0;
+        const knownKeys = new Set(
+          souvenirs.map((souvenir) => getSouvenirKey(souvenir.id))
+        );
+        const pages: {
+          skip: number;
+          items: ProfileSouvenir[];
+          total: number;
+        }[] = [];
+        let loaded = {
+          souvenirs,
+          unconfirmedCount: unconfirmedSouvenirsCount,
+        };
+        let response: SouvenirsResponse | null;
+        let canContinue: boolean;
 
-        setSouvenirs((current) => {
-          const existingKeys = new Set(
-            current.map((souvenir) => getSouvenirKey(souvenir.id))
+        do {
+          const skip = loaded.souvenirs.length - loaded.unconfirmedCount;
+          response = await fetchSouvenirsPage(
+            sortBy,
+            skip,
+            isConfirming ? SOUVENIRS_MAX_TAKE : take
           );
-          const nextItems = response.items
-            .map((item) => normalizeProfileSouvenir(item))
-            .filter(
-              (souvenir) => !existingKeys.has(getSouvenirKey(souvenir.id))
-            );
+          if (requestId !== souvenirRequestIdRef.current || !response) {
+            return false;
+          }
 
-          return [...current, ...nextItems];
-        });
+          const items = response.items.map((item) =>
+            normalizeProfileSouvenir(item)
+          );
+          pages.push({ skip, items, total: response.total });
+          loaded = mergeSouvenirsPage(
+            loaded.souvenirs,
+            skip,
+            items,
+            response.total
+          );
+
+          const nextSkip = loaded.souvenirs.length - loaded.unconfirmedCount;
+          canContinue =
+            isConfirming &&
+            nextSkip > skip &&
+            nextSkip < response.total &&
+            items.every((souvenir) =>
+              knownKeys.has(getSouvenirKey(souvenir.id))
+            );
+        } while (canContinue);
+
+        setSouvenirs((current) =>
+          pages.reduce(
+            (merged, { skip, items, total }) =>
+              mergeSouvenirsPage(merged, skip, items, total).souvenirs,
+            current
+          )
+        );
+        setUnconfirmedSouvenirsCount(loaded.unconfirmedCount);
         setSouvenirsTotal(response.total);
         setHasReachedSouvenirLimit(response.hasReachedLimit);
         setSouvenirsHiddenReason(response.hiddenReason);
         return true;
       } catch {
+        if (requestId === souvenirRequestIdRef.current) {
+          setHasMoreSouvenirsFailed(true);
+        }
         return false;
       } finally {
         if (requestId === souvenirRequestIdRef.current) {
@@ -457,7 +565,13 @@ export function UserProfileContextProvider({
         }
       }
     },
-    [fetchSouvenirsPage, isLoadingSouvenirs, souvenirs, souvenirsTotal]
+    [
+      fetchSouvenirsPage,
+      hasMoreSouvenirs,
+      isLoadingSouvenirs,
+      souvenirs,
+      unconfirmedSouvenirsCount,
+    ]
   );
 
   const updateSouvenir = useCallback(
@@ -500,10 +614,26 @@ export function UserProfileContextProvider({
   const getUserProfile = useCallback(async () => {
     const storedFilter = getProfileLibraryFilter(readStoredProfilePlatform());
 
-    getUserStats(storedFilter);
+    getUserStats(
+      isFeatureCached(Feature.ProfileLayout) ? undefined : storedFilter
+    );
 
     getUserLibraryGames(readStoredProfileSort(), true, storedFilter);
-    void getUserSouvenirs(readStoredSouvenirSort());
+    const lastSouvenirs = lastSouvenirsRequestRef.current;
+    void getUserSouvenirs(
+      lastSouvenirs?.sortBy ?? readStoredSouvenirSort(),
+      lastSouvenirs?.options && {
+        ...lastSouvenirs.options,
+        keepLoaded: true,
+        take: Math.min(
+          SOUVENIRS_MAX_TAKE,
+          Math.max(
+            lastSouvenirs.options.take ?? SOUVENIRS_PAGE_SIZE,
+            loadedSouvenirsRef.current.souvenirs.length
+          )
+        ),
+      }
+    );
 
     return sharedRequest(
       `profile:${userId}`,
@@ -561,13 +691,17 @@ export function UserProfileContextProvider({
       setLibraryGames([]);
       setPinnedGames([]);
       setHasLoadedLibraryGames(false);
+      setHasLibraryFailed(false);
       setHeroBackground(DEFAULT_USER_PROFILE_BACKGROUND);
       setLibraryPage(0);
       setHasMoreLibraryGames(true);
       setSouvenirs([]);
+      setUnconfirmedSouvenirsCount(0);
       setSouvenirsTotal(0);
       setHasReachedSouvenirLimit(false);
       setSouvenirsHiddenReason(null);
+      setLoadedSouvenirsSortBy(null);
+      lastSouvenirsRequestRef.current = null;
     }
 
     prefetchOverview(userId);
@@ -594,12 +728,16 @@ export function UserProfileContextProvider({
         hasMoreLibraryGames,
         isLoadingLibraryGames,
         hasLoadedLibraryGames,
+        hasLibraryFailed,
         souvenirs,
         souvenirsTotal,
         hasReachedSouvenirLimit,
         souvenirsHiddenReason,
-        hasMoreSouvenirs: souvenirs.length < souvenirsTotal,
+        hasMoreSouvenirs,
         isLoadingSouvenirs,
+        hasSouvenirsFailed,
+        hasMoreSouvenirsFailed,
+        loadedSouvenirsSortBy,
         getUserSouvenirs,
         loadMoreSouvenirs,
         updateSouvenir,
