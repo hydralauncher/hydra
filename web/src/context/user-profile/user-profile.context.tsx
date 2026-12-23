@@ -21,6 +21,7 @@ import type {
   UserGame,
 } from "@types";
 import {
+  SOUVENIRS_PAGE_SIZE,
   buildUserSouvenirsPath,
   getSouvenirKey,
   normalizeProfileSouvenir,
@@ -575,7 +576,7 @@ export function UserProfileContextProvider({
         take: Math.min(
           SOUVENIRS_MAX_TAKE,
           Math.max(
-            lastSouvenirs.options.take ?? 0,
+            lastSouvenirs.options.take ?? SOUVENIRS_PAGE_SIZE,
             loadedSouvenirsCountRef.current
           )
         ),
