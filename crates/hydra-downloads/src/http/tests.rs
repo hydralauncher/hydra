@@ -1,9 +1,11 @@
 //! Downloads from a small server that limits and drops connections.
 
 use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -36,13 +38,17 @@ struct Server {
     url: String,
     data: Arc<Vec<u8>>,
     seen: Arc<Mutex<Seen>>,
+    address: SocketAddr,
+    stopping: Arc<AtomicBool>,
+    listening: Option<JoinHandle<()>>,
 }
 
 impl Server {
     /// Each test has its own `address`: downloads remember a server's limits.
     fn start(address: &str, size: usize, rules: Rules) -> Server {
         let listener = TcpListener::bind((address, 0)).unwrap();
-        let url = format!("http://{}/file.bin", listener.local_addr().unwrap());
+        let address = listener.local_addr().unwrap();
+        let url = format!("http://{address}/file.bin");
         let data: Arc<Vec<u8>> = Arc::new(
             (0..size as u32)
                 .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
@@ -50,20 +56,55 @@ impl Server {
         );
         let seen = Arc::new(Mutex::new(Seen::default()));
         let (served, counts) = (data.clone(), seen.clone());
-        std::thread::spawn(move || {
+        let stopping = Arc::new(AtomicBool::new(false));
+        let stop = stopping.clone();
+        let listening = std::thread::spawn(move || {
+            let mut connections = Vec::new();
             for stream in listener.incoming().flatten() {
+                if stop.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(handle) = stream.try_clone() else {
+                    continue;
+                };
                 let (data, seen) = (served.clone(), counts.clone());
-                std::thread::spawn(move || {
-                    let _ = serve(stream, &data, &seen, rules);
+                let serving = std::thread::spawn(move || {
+                    let _ = serve(&stream, &data, &seen, rules);
+                    // the handle kept for stopping would hold it open
+                    let _ = stream.shutdown(Shutdown::Both);
                 });
+                connections.push((handle, serving));
+            }
+            for (stream, serving) in connections {
+                let _ = stream.shutdown(Shutdown::Both);
+                let _ = serving.join();
             }
         });
-        Server { url, data, seen }
+        Server {
+            url,
+            data,
+            seen,
+            address,
+            stopping,
+            listening: Some(listening),
+        }
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stopping.store(true, Ordering::SeqCst);
+        // a last connection wakes the listener
+        if TcpStream::connect(self.address).is_ok()
+            && let Some(listening) = self.listening.take()
+        {
+            let _ = listening.join();
+        }
     }
 }
 
 fn serve(
-    mut stream: TcpStream,
+    mut stream: &TcpStream,
     data: &[u8],
     seen: &Mutex<Seen>,
     rules: Rules,
@@ -89,7 +130,7 @@ fn serve(
             seen.requests += 1;
             let refused = rules.most.is_some_and(|most| seen.active >= most)
                 || rules.requests.is_some_and(|allowed| {
-                    let quiet = seen.refused.first().map(|at| at.elapsed());
+                    let quiet = seen.refused.first().map(Instant::elapsed);
                     seen.requests > allowed && quiet.is_none_or(|quiet| quiet < rules.quiet)
                 });
             if refused {

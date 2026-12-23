@@ -32,6 +32,8 @@ use crate::torbox_batch::TorBoxBatch;
 const TORBOX_MAX_PARALLEL_RANGES: u64 = 256;
 /// The next part's link is resolved this long before the current part ends.
 const NEXT_LINK_AHEAD: Duration = Duration::from_secs(10);
+/// How often a transfer is checked for being that close to its end.
+const NEAR_END_POLL: Duration = Duration::from_millis(500);
 const MIN_BATCH_COMPLETION_RATIO: f64 = 0.95;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,7 +181,7 @@ impl BatchState {
 /// Returns when the running transfer has little left.
 async fn near_the_end(downloader: &HttpDownloader) {
     loop {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(NEAR_END_POLL).await;
         if let Some(status) = downloader.status()
             && status.phase == Phase::Active
             && status.download_speed > 0.0
@@ -928,7 +930,20 @@ impl Manager {
                 transferred = &mut transfer => transferred,
                 _ = near_the_end(downloader), if next.is_some() => {
                     let next = next.unwrap_or_default();
-                    tokio::join!(transfer, self.prepare_link(batch, next)).0
+                    let mut prepared = Box::pin(self.prepare_link(batch, next));
+                    tokio::select! {
+                        transferred = &mut transfer => {
+                            // a transfer that failed or paused needs no next link
+                            let complete = downloader
+                                .status()
+                                .is_some_and(|status| status.phase == Phase::Complete);
+                            if transferred.is_ok() && complete {
+                                prepared.await;
+                            }
+                            transferred
+                        }
+                        _ = &mut prepared => transfer.await,
+                    }
                 }
             };
             transferred.map_err(DlError::msg)?;

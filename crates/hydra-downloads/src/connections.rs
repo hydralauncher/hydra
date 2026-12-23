@@ -17,6 +17,8 @@ const MOST_AT_FIRST: usize = 4;
 /// Connections to a server whose limit is not known.
 pub const MOST_BY_DEFAULT: usize = 4;
 const MOST_FOR_DEBRID: usize = 12;
+/// Services known to take more connections than the default.
+const MOST_FOR_GENEROUS_HOSTS: usize = 8;
 /// A new connection takes a moment to reach its speed.
 const SETTLE: Duration = Duration::from_millis(1500);
 const MEASURE: Duration = Duration::from_millis(1500);
@@ -37,7 +39,9 @@ pub fn most_for(downloader: Downloader) -> usize {
         Downloader::TorBox => MOST_FOR_DEBRID,
         // 16 per file, 32 per address
         Downloader::AllDebrid => MOST_FOR_DEBRID,
-        Downloader::Premiumize | Downloader::Mediafire | Downloader::Datanodes => 8,
+        Downloader::Premiumize | Downloader::Mediafire | Downloader::Datanodes => {
+            MOST_FOR_GENEROUS_HOSTS
+        }
         _ => MOST_BY_DEFAULT,
     }
 }
