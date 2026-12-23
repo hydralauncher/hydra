@@ -2,7 +2,7 @@
 // type, then swap pictures.
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { T, pi, V, collect, group } from "./kit.js";
+import { T, pi, V, collect, group, loadMolds } from "./kit.js";
 import { PLATFORMS } from "./platforms.js";
 import {
   loadImage,
@@ -127,13 +127,15 @@ export class CaseStage {
    * canvas   draw straight into this canvas. Leave it out to share one stage
    *          between many pictures: render() then returns where it drew.
    * detail   pixels per millimetre of printed art
+   * stock    gives the URL of a file by name: a spine mark, a cartridge label
+   *          or "molds"; null leaves it out
    * keep     how many games stay ready to show without repainting
    */
   constructor({
     canvas,
     detail = 6,
     shadows = true,
-    stock = {},
+    stock = () => null,
     keep = 24,
   } = {}) {
     const renderer = new T.WebGLRenderer({
@@ -282,6 +284,7 @@ export class CaseStage {
         get(art.front),
         get(art.back),
         ...[art.spine, art.media, art.logo, art.booklet].map(optional),
+        loadMolds(this.stock("molds")),
       ]);
 
     const shell = this.#caseFor(platform, game, front, spine),
@@ -296,7 +299,7 @@ export class CaseStage {
     const spineMm = shell.prints.find((p) => p.slot === "spine").mm;
     let mark = null;
     if (!spine && platform.spine.mark) {
-      const url = this.stock[platform.spine.mark[0]];
+      const url = this.stock(platform.spine.mark[0]);
       mark = url ? await loadImage(url).catch(() => null) : null;
     }
     const spinePicture = spine
@@ -350,7 +353,7 @@ export class CaseStage {
           );
           fill(p, turned);
         } else {
-          const url = this.stock[p.slot];
+          const url = this.stock(p.slot);
           const image = url ? await loadImage(url).catch(() => null) : null;
           if (image) fill(p, image);
           else p.material.color.set(0xd8d6d0);

@@ -53,7 +53,10 @@ export interface CaseHandlers {
 export const ANGLES: Record<"front" | "quarter" | "spine" | "back", CasePose>;
 
 export class CasePlayer {
-  constructor(options: { stock: Record<string, string>; ratio?: number });
+  constructor(options: {
+    stock: (name: string) => string | null;
+    ratio?: number;
+  });
   view(id: string, options: CaseViewOptions): unknown;
   attach(id: string, canvas: HTMLCanvasElement | null): void;
   show(

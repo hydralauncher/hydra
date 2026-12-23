@@ -13,6 +13,7 @@ import {
   plastic,
   clear,
   print,
+  molds,
 } from "../kit.js";
 
 export default function wiiCase({ name }) {
@@ -62,30 +63,15 @@ export default function wiiCase({ name }) {
     }
   }
   // Molded mark on the tray, above the 120 mm disc.
-  const brand = group(tray, "Wii embossing", 0, 78, 0.04);
-  const resin = plastic("Mold polish", 0.33, 0xd7d8d6);
-  const wMark = new T.Shape();
-  wMark.moveTo(-12, 5.1);
-  for (let [x, y] of [
-    [-9.6, 5.1],
-    [-7.7, -2.16],
-    [-5.65, 5.1],
-    [-3.4, 5.1],
-    [-1.42, -2.16],
-    [0.58, 5.1],
-    [2.99, 5.1],
-    [0.02, -5.1],
-    [-2.65, -5.1],
-    [-4.55, 1.9],
-    [-6.48, -5.1],
-    [-9.1, -5.1],
-  ])
-    wMark.lineTo(x, y);
-  wMark.closePath();
-  plate(brand, resin, 0, 0, 0, wMark, 0.13, 0.048);
-  for (let x of [5.04, 9.17]) {
-    plate(brand, resin, x, -1.47, 0, rect(2.22, 7.17, 0.17), 0.13, 0.048);
-    plate(brand, resin, x, 4.14, 0, rect(2.55, 2.55, 1.27), 0.13, 0.048);
+  if (molds.trayMark) {
+    const { outline, pills } = molds.trayMark,
+      brand = group(tray, "Tray mark", 0, 78, 0.04),
+      resin = plastic("Mold polish", 0.33, 0xd7d8d6),
+      shape = new T.Shape(outline.map((v) => new T.Vector2(...v)));
+    shape.closePath();
+    plate(brand, resin, 0, 0, 0, shape, 0.13, 0.048);
+    for (const [x, y, w, h, r] of pills)
+      plate(brand, resin, x, y, 0, rect(w, h, r), 0.13, 0.048);
   }
   // Stapled booklet, folded spine and exposed page edges
   const booklet = group(lid, "Booklet", 0, 0, 1.52);

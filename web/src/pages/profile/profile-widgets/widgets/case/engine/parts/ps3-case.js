@@ -61,17 +61,7 @@ export default function ps3Case({ name }) {
   badge.rotation.y = pi;
 
   word(badge, ink, "Blu-ray Disc", 51, -3.3, 0.13, 16, 1.94, 0.21);
-  word(
-    badge,
-    ink,
-    "M2 0 L6 0 L4 4 C13 0 16 10 5 10 Q-1 10 0 6 Z M3 7 C3 10 10 8 9 6 C9 4 3 5 3 7 Z M8 0 C32 -2 28 12 13 10 Q30 5 8 1 Z",
-    51,
-    1.4,
-    0.13,
-    16,
-    5.2,
-    0.21
-  );
+  word(badge, ink, "discMark", 51, 1.4, 0.13, 16, 5.2, 0.21);
   for (let panel of [lid, tray]) {
     for (let side of [-1, 1]) {
       box(panel, rim, 0, side * 82.74, 4.7, 126, 0.36, 0.78);
