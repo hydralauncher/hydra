@@ -154,6 +154,14 @@ export function WidgetCanvas({
     return () => window.clearTimeout(timer);
   }, [newId]);
 
+  const { ids: selectedIds, deselect } = selection;
+  const isSelectionGone =
+    selectedIds.length > 0 &&
+    !widgets.some((widget) => selectedIds.includes(widget.id));
+  useEffect(() => {
+    if (isSelectionGone) deselect();
+  }, [isSelectionGone, deselect]);
+
   const { reset: resetSelection } = selection;
   useEffect(() => {
     resetSelection();

@@ -1,6 +1,8 @@
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
+$grip-height: 12px;
+
 .edit-tray {
   position: absolute;
   z-index: 21;
@@ -55,7 +57,7 @@
 
   &__grip {
     flex: none;
-    height: 12px;
+    height: $grip-height;
     cursor: grab;
     position: relative;
 
@@ -74,6 +76,19 @@
 
     &:hover::before {
       background: rgba(255, 255, 255, 0.35);
+    }
+  }
+
+  &__view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    &--behind {
+      position: absolute;
+      inset: $grip-height 0 0;
+      visibility: hidden;
     }
   }
 

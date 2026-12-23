@@ -65,6 +65,7 @@ export function useSelection() {
   return {
     ids,
     panel: tray.panel,
+    behind: tray.behind,
     setPanel,
     setIds,
     select,
