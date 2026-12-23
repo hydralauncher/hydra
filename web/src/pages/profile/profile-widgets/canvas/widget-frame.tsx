@@ -111,6 +111,7 @@ export const WidgetFrame = memo(function WidgetFrame({
       data-wid={widget.id}
       data-hover={isEditing ? undefined : (hoverKind(widget) ?? undefined)}
       onPointerDown={isEditing ? (e) => onPointerDown(e, widget) : undefined}
+      onDragStart={isEditing ? (e) => e.preventDefault() : undefined}
       onClick={isEditing ? (e) => onSelect(widget, e.shiftKey) : undefined}
       onKeyDown={isEditing ? handleKeyDown : undefined}
       tabIndex={isEditing ? 0 : undefined}

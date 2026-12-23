@@ -305,8 +305,10 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           y: d.y0 - d.r0.top,
         },
       };
-      if (rect && d.kind === "move") onMove(d.id, rect);
-      else if (rect && d.kind === "resize") onResize(d.id, rect);
+      const widget = optionsRef.current.placed.find((p) => p.id === d.id);
+      const isElsewhere = rect && widget && !sameRect(widget, rect);
+      if (isElsewhere && isMove) onMove(d.id, rect);
+      else if (isElsewhere) onResize(d.id, rect);
     }
     setDrag(null);
     setGhost(null);
