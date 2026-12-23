@@ -80,6 +80,7 @@ export const BUTTON_NAMES = [
   "library_display",
   "library_filters",
   "library_new_collection",
+  "collection_edit",
 
   // Game page
   "game_copy_link",
@@ -113,12 +114,8 @@ export const BUTTON_NAMES = [
   "profile_library_discover",
   "profile_collection_menu",
   "profile_collection_copy_link",
-  "profile_captures_kind",
-  "profile_captures_game",
-  "profile_captures_sort",
-  "profile_captures_grouping",
   "profile_reviews_stars",
-  "profile_reviews_sort",
+  "profile_sort",
   "review_expand",
   "review_delete",
   "mission_claim",

@@ -69,7 +69,7 @@ export function CapturesGameMenu({
   return (
     <TabMenu
       label={t("game")}
-      track="profile_captures_game"
+      track="profile_sort"
       minWidth={GAME_MENU_MIN_WIDTH}
       maxHeight={GAME_MENU_MAX_HEIGHT}
       isDisabled={isDisabled}
@@ -161,7 +161,7 @@ export function CapturesSortMenu({
   return (
     <TabMenu
       label={t("sort_by", { ns: "screenshots" })}
-      track="profile_captures_sort"
+      track="profile_sort"
       minWidth={SORT_MENU_MIN_WIDTH}
       trigger={
         <>

@@ -229,7 +229,7 @@ export function ReviewsView({
         )}
         <TabMenu
           label={tLibrary("sort_by")}
-          track="profile_reviews_sort"
+          track="profile_sort"
           isDisabled={isFirstLoad}
           trigger={
             <>
