@@ -167,10 +167,7 @@ fn prepare_linux_compatibility(ctx: &Ctx, id: &GameId, executable: &str) -> Prep
                 compat.proton_path.as_deref(),
                 Some(&id.object_id),
                 Some(&status_key),
-                hydra_launch::proton_log_enabled(
-                    game.as_ref().and_then(Value::as_object),
-                    prefs.as_ref().and_then(Value::as_object),
-                ),
+                compat.proton_log,
             )
         },
         |prefix| {

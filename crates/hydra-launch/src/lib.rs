@@ -433,11 +433,12 @@ fn ensure_owner_execute(executable: &str) {
     let _ = executable;
 }
 
-/// The Proton and the prefix a Windows executable runs with on Linux.
+/// What a Windows executable runs with on Linux.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Compatibility {
     pub proton_path: Option<PathBuf>,
     pub wine_prefix: Option<PathBuf>,
+    pub proton_log: bool,
 }
 
 fn text<'a>(map: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a str> {
@@ -455,8 +456,8 @@ pub fn proton_log_enabled(
     flag(prefs, "protonLogEnabled") || flag(game, "protonLogEnabled")
 }
 
-/// The game's Proton (its own, else the default one, when valid) and its
-/// effective Wine prefix.
+/// The game's Proton (its own, else the default one, when valid), its
+/// effective Wine prefix and whether Proton writes its log.
 pub fn compatibility_context(
     game: Option<&Map<String, Value>>,
     prefs: Option<&Map<String, Value>>,
@@ -475,6 +476,7 @@ pub fn compatibility_context(
     Compatibility {
         proton_path,
         wine_prefix,
+        proton_log: proton_log_enabled(game, prefs),
     }
 }
 
@@ -774,6 +776,7 @@ pub fn launch_game(
             Some(steam) => Compatibility {
                 proton_path: None,
                 wine_prefix: Some(steam.compatibility_prefix_path.clone()),
+                proton_log: proton_log_enabled(game, prefs),
             },
             None => compatibility_context(game, prefs, object_id),
         };
@@ -798,7 +801,6 @@ pub fn launch_game(
             &LinuxExtras {
                 use_mangohud,
                 use_gamemode,
-                proton_log: proton_log_enabled(game, prefs),
                 overlay: overlay.as_ref(),
                 helper_environment: helper
                     .as_ref()
@@ -837,7 +839,6 @@ pub fn launch_game(
 struct LinuxExtras<'a> {
     use_mangohud: bool,
     use_gamemode: bool,
-    proton_log: bool,
     overlay: Option<&'a overlay::Prepared>,
     helper_environment: &'a [(String, String)],
 }
@@ -856,7 +857,6 @@ fn launch_windows_binary_on_linux(
     let LinuxExtras {
         use_mangohud,
         use_gamemode,
-        proton_log,
         overlay,
         helper_environment,
     } = *extras;
@@ -872,7 +872,7 @@ fn launch_windows_binary_on_linux(
             launch_options: launch_options.map(str::to_string),
             use_mangohud,
             use_gamemode,
-            proton_log,
+            proton_log: context.proton_log,
             status_key: Some(key.to_string()),
             extra_env: overlay
                 .map(overlay::Prepared::environment)
