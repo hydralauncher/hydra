@@ -106,18 +106,7 @@ export function PlatWidget({
         } as React.CSSProperties
       }
     >
-      <div className="plat__head">
-        <span className="widget-text__label">{label}</span>
-        {box.width > 0 && rest.length > 0 && (
-          <span
-            className="plat__more"
-            data-under-bar
-            {...tip({ kind: "shelf", userId, games: rest })}
-          >
-            +{rest.length}
-          </span>
-        )}
-      </div>
+      <span className="widget-text__label">{label}</span>
       <div className="plat__shelves">
         {box.width > 0 &&
           Array.from({ length: size.h }, (_, row) => (
@@ -125,19 +114,25 @@ export function PlatWidget({
               {shown
                 .slice(row * layout.perRow, (row + 1) * layout.perRow)
                 .map((game) => (
-                  <div
-                    key={gameKey(game)}
-                    className="plat__slot"
-                    style={cover}
-                    {...tip({ kind: "plat", userId, game })}
-                  >
+                  <div key={gameKey(game)} className="plat__slot" style={cover}>
                     <div className="plat__box">
-                      <div className="plat__item">
+                      <div
+                        className="plat__item"
+                        {...tip({ kind: "plat", userId, game })}
+                      >
                         {gameCover(game) && (
                           <img src={gameCover(game) ?? ""} alt={game.title} />
                         )}
                         <CompleteMark />
                       </div>
+                      {rest.length > 0 && game === shown.at(-1) && (
+                        <span
+                          className="plat__more"
+                          {...tip({ kind: "shelf", userId, games: rest })}
+                        >
+                          +{rest.length}
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}

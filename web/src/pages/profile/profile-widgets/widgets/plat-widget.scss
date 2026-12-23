@@ -20,22 +20,24 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
   flex-direction: column;
   gap: 12px;
 
-  &__head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 20px;
-  }
-
   &__more {
-    flex: none;
-    padding: 0 8px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.08);
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    z-index: 2;
+    min-width: 28px;
+    box-sizing: border-box;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: #2f2f34;
+    box-shadow:
+      0 0 0 2px #141414,
+      0 3px 6px rgba(0, 0, 0, 0.5);
     font-size: 12px;
     line-height: 20px;
-    font-weight: 600;
-    color: globals.$body-color;
+    font-weight: 700;
+    text-align: center;
+    color: #fff;
     cursor: default;
   }
 
