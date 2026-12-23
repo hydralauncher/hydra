@@ -407,6 +407,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         if (d.ended) return;
         d.ended = true;
         window.removeEventListener("pointermove", move);
+        window.removeEventListener("scroll", apply, true);
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", up);
         window.removeEventListener("blur", up);
@@ -425,6 +426,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       };
 
       window.addEventListener("pointermove", move);
+      window.addEventListener("scroll", apply, true);
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
       window.addEventListener("blur", up);
