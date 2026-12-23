@@ -2362,6 +2362,8 @@
     "tab_reviews_count_other": "{{count}} avaliações",
     "tab_reviews_count_filtered": "{{shown}} de {{total}} avaliações",
     "filters_show": "Mostrar",
+    "library_sort_title_asc": "Título A–Z",
+    "library_sort_title_desc": "Título Z–A",
     "filter_hidden_games": "Jogos ocultos",
     "filter_hidden_games_tip": "Só você vê os jogos ocultos.",
     "filter_only_completed": "Só jogos com 100%",

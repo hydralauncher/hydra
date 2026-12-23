@@ -1,0 +1,7 @@
+@use "../../../../scss/globals.scss";
+
+.library-filters-shield {
+  position: fixed;
+  inset: 0;
+  z-index: globals.$backdrop-z-index;
+}
