@@ -85,6 +85,13 @@
       mask: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
     }
 
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+      border-radius: 4px;
+      mask: none;
+    }
+
     strong {
       font-weight: 700;
     }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
@@ -8,11 +8,14 @@ import { withoutMarks } from "./note-marks";
 import { paperOf, readNoteSettings } from "./note-settings-model";
 import { NoteText } from "./note-text";
 import type { WidgetProps } from "./widget-props";
-import { useTip, whenClamped } from "../tooltip/use-tip";
-import { useClippedMark } from "./use-clipped-mark";
+import { showTip } from "../tooltip/cursor-tip-store";
+import type { TipContent } from "../tooltip/tip-content";
+import { TipEnabledContext, useTip } from "../tooltip/use-tip";
+import { useIsClipped } from "./use-is-clipped";
 import "./note-widget.scss";
 
 const TILT_STEP = 0.8;
+const TIP_SPACE = 322;
 
 export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
@@ -24,9 +27,28 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   const title = note.title.trim();
   const paper = paperOf(note.paper);
   const isHand = note.font === "hand";
-  const textRef = useClippedMark<HTMLParagraphElement>(
-    [body, note.size, note.font].join()
-  );
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const isClipped = useIsClipped(textRef, [body, note.size, note.font].join());
+  const isTipEnabled = useContext(TipEnabledContext);
+  const canOpen = isClipped && isTipEnabled;
+  const wholeText: TipContent | null = isClipped
+    ? { kind: "text", text: withoutMarks(body) }
+    : null;
+
+  const showWholeText = () => {
+    if (!textRef.current || !wholeText) return;
+    const { left, bottom } = textRef.current.getBoundingClientRect();
+    showTip(wholeText, {
+      clientX: Math.min(left, window.innerWidth - TIP_SPACE),
+      clientY: Math.min(bottom, window.innerHeight),
+    });
+  };
+
+  const showOnFocus = () => {
+    requestAnimationFrame(() => {
+      if (textRef.current?.matches(":focus-visible")) showWholeText();
+    });
+  };
 
   useEffect(() => {
     if (isHand) import("@fontsource/caveat/500.css").catch(() => {});
@@ -64,7 +86,11 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
         ref={textRef}
         className="note__text"
         data-under-bar="lines"
-        {...tip(body ? whenClamped(withoutMarks(body)) : null)}
+        data-clipped={isClipped || undefined}
+        tabIndex={canOpen ? 0 : undefined}
+        {...tip(wholeText)}
+        onClick={canOpen ? showWholeText : undefined}
+        onFocus={canOpen ? showOnFocus : undefined}
       >
         {body ? <NoteText text={body} /> : isMe && t("widget_note_empty")}
       </p>
