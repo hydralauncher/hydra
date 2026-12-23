@@ -58,9 +58,18 @@
     }
 
     &:focus-visible {
-      outline: 2px solid globals.$focus-color;
-      outline-offset: -2px;
+      outline: none;
     }
+  }
+
+  &:has(> &__media:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 2px solid globals.$focus-color;
+    border-radius: inherit;
+    pointer-events: none;
   }
 
   &__image {
