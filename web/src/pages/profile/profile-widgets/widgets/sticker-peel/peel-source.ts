@@ -59,7 +59,10 @@ const frameDelay = (frame: Frame) =>
     ? frame.duration / MICROSECONDS_PER_MS
     : FALLBACK_FRAME_MS;
 
-async function buildSource(url: string): Promise<PeelSource | null> {
+async function buildSource(
+  url: string,
+  corner: number
+): Promise<PeelSource | null> {
   const blob = await fetchBlob(url);
   if (!blob) return null;
   const animation = await openAnimation(blob).catch(() => null);
@@ -84,6 +87,11 @@ async function buildSource(url: string): Promise<PeelSource | null> {
     first.close();
     animation?.decoder.close();
     return null;
+  }
+  if (corner > 0) {
+    context.beginPath();
+    context.roundRect(px, py, w0, h0, corner * Math.min(w0, h0));
+    context.clip();
   }
   const paint = (frame: Frame) => {
     context.clearRect(0, 0, canvas.width, canvas.height);
@@ -131,19 +139,23 @@ async function buildSource(url: string): Promise<PeelSource | null> {
   return source;
 }
 
-export function loadPeelSource(url: string) {
-  let source = sources.get(url);
+const sourceKey = (url: string, corner: number) => `${corner} ${url}`;
+
+export function loadPeelSource(url: string, corner: number) {
+  const key = sourceKey(url, corner);
+  let source = sources.get(key);
   if (!source) {
-    source = buildSource(url)
+    source = buildSource(url, corner)
       .catch(() => null)
       .then((built) => {
-        if (built) ready.set(url, built);
-        else sources.delete(url);
+        if (built) ready.set(key, built);
+        else sources.delete(key);
         return built;
       });
-    sources.set(url, source);
+    sources.set(key, source);
   }
   return source;
 }
 
-export const readyPeelSource = (url: string) => ready.get(url);
+export const readyPeelSource = (url: string, corner: number) =>
+  ready.get(sourceKey(url, corner));

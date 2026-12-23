@@ -21,6 +21,7 @@ const REST_LIGHT_Y = 0.9;
 const REST_LIGHT_Z = 1.6;
 const SETTLE_EPSILON = 0.0005;
 const LIGHT_EPSILON = 0.5;
+const CORNER_STEPS = 100;
 const MS_PER_SECOND = 1000;
 const WARM_TIMEOUT_MS = 200;
 const WARM_RETRY_MS = 200;
@@ -48,6 +49,13 @@ const prefersReducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 const sourceUrl = (image: HTMLImageElement) => image.currentSrc || image.src;
+
+function cornerOf(image: HTMLImageElement) {
+  const side = Math.min(image.clientWidth, image.clientHeight);
+  if (!side) return 0;
+  const radius = parseFloat(getComputedStyle(image).borderTopLeftRadius) || 0;
+  return Math.round((radius / side) * CORNER_STEPS) / CORNER_STEPS;
+}
 
 function startPeel(
   image: HTMLImageElement,
@@ -237,7 +245,7 @@ export function peelWarm(image: HTMLImageElement) {
   if (prefersReducedMotion() || !image.naturalWidth) return;
   const url = sourceUrl(image);
   whenFree(image, () => {
-    void loadPeelSource(url).then((source) => {
+    void loadPeelSource(url, cornerOf(image)).then((source) => {
       if (source) whenFree(image, () => peelRenderer()?.prepare(source));
     });
   });
@@ -264,7 +272,8 @@ export function peelHover(host: Element, isOn: boolean, at?: PointerLike) {
     return;
   }
   const url = sourceUrl(image);
-  const ready = readyPeelSource(url);
+  const corner = cornerOf(image);
+  const ready = readyPeelSource(url, corner);
   if (ready) {
     begin(owner, image, ready, at);
     return;
@@ -272,7 +281,7 @@ export function peelHover(host: Element, isOn: boolean, at?: PointerLike) {
   if (loading.has(owner)) return;
   loading.add(owner);
   const point = at ? { clientX: at.clientX, clientY: at.clientY } : undefined;
-  void loadPeelSource(url).then((source) => {
+  void loadPeelSource(url, corner).then((source) => {
     loading.delete(owner);
     if (!source || !hovered.has(owner) || !owner.isConnected) return;
     if (live.has(owner) || sourceUrl(image) !== url || isPressing()) return;
@@ -291,7 +300,9 @@ export function peelMove(host: Element, at: PointerLike) {
   if (!image || !owner) return;
   const state = live.get(owner);
   if (!state?.hover) {
-    if (readyPeelSource(sourceUrl(image))) peelHover(host, true, at);
+    if (readyPeelSource(sourceUrl(image), cornerOf(image))) {
+      peelHover(host, true, at);
+    }
     return;
   }
   state.pointer(at);

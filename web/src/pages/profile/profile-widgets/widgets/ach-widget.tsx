@@ -1,7 +1,8 @@
-import { useContext, type CSSProperties } from "react";
+import { useContext, useLayoutEffect, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
+import { useNarrow } from "../canvas/use-narrow";
 import { AchItem } from "./ach-item";
 import { useHighlight } from "./highlight-context";
 import { useTip } from "../tooltip/use-tip";
@@ -12,12 +13,18 @@ import {
   formatAchPercent,
   readAchSettings,
 } from "./ach-settings-model";
+import { peelReset } from "./sticker-peel/sticker-peel";
 import { useShowcaseAchievements } from "./use-showcase-achievements";
 import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./ach-widget.scss";
 
-export function AchWidget({ widgetId, settings, size }: Readonly<WidgetProps>) {
+export function AchWidget({
+  widgetId,
+  settings,
+  size,
+  isEditing,
+}: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
   const config = readAchSettings(settings);
@@ -29,6 +36,13 @@ export function AchWidget({ widgetId, settings, size }: Readonly<WidgetProps>) {
   const label = t("widget_ach_name");
   const highlight = useHighlight();
   const tip = useTip();
+  const isNarrow = useNarrow();
+  const order = items?.map((item) => item.key).join();
+
+  useLayoutEffect(
+    () => peelReset,
+    [isEditing, isNarrow, order, size.w, size.h]
+  );
 
   if (items === null) return null;
 
@@ -110,7 +124,7 @@ export function AchWidget({ widgetId, settings, size }: Readonly<WidgetProps>) {
       ) : (
         <div className="ach__list" style={layout.list}>
           {shown.map((item) => (
-            <AchItem key={item.key} item={item} />
+            <AchItem key={item.key} item={item} isEditing={isEditing} />
           ))}
         </div>
       )}
