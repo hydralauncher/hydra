@@ -329,6 +329,13 @@ export function WidgetCanvas({
     drag && drag.kind !== "new"
       ? placed.find((p) => p.id === drag.id)
       : undefined;
+  const badShown =
+    canEdit && drag && ghost
+      ? overlaps([
+          ...placed.filter((p) => p.id !== dragWidget?.id),
+          { ...ghost, id: drag.id ?? "", type: drag.type ?? "" },
+        ])
+      : bad;
   const ghostValid = ghost
     ? ghost.row + ghost.h - 1 <= maxRows() &&
       fits(placed, ghost, drag?.kind === "new" ? undefined : drag?.id)
@@ -428,7 +435,7 @@ export function WidgetCanvas({
                   isSelected={canEdit && selection.ids.includes(widget.id)}
                   isDragging={drag?.kind === "move" && drag.id === widget.id}
                   isResizing={drag?.kind === "resize" && drag.id === widget.id}
-                  isBad={Boolean(bad[widget.id])}
+                  isBad={Boolean(badShown[widget.id])}
                   isNew={widget.id === newId}
                   ghost={drag?.id === widget.id ? ghost : null}
                   onPointerDown={startMove}
