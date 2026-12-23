@@ -37,6 +37,7 @@ import {
   getShownCollectionId,
   readLibrarySort,
   sortLibrary,
+  toCollectionShow,
   type LibrarySort,
   type ProfileLibraryGame,
 } from "./library-model";
@@ -82,7 +83,9 @@ export function LibraryView(props: Readonly<LibraryViewProps>) {
 function LibraryContent({
   userId,
   filters,
+  requestedCollectionId,
   onFiltersChange,
+  onRequestedCollectionHandled,
 }: Readonly<LibraryViewProps & { userId: string }>) {
   const { t } = useTranslation(["user_profile", "library"]);
   const { userProfile, isMe } = useContext(userProfileContext);
@@ -101,8 +104,11 @@ function LibraryContent({
     hasFailed,
     retry,
   } = useProfileLibrary(userId, sort);
-  const { collections, hasLoaded: hasLoadedCollections } =
-    useLibraryCollections(userId, isMe);
+  const {
+    collections,
+    hasLoaded: hasLoadedCollections,
+    hasFailed: haveCollectionsFailed,
+  } = useLibraryCollections(userId, isMe);
   const { getAddition, toggleAddition } = useLibraryAdditions();
   const { openCollectionContextMenu } = useCollectionContextMenu();
   const { owned } = useAppSelector(selectLibraryPresentationIndex);
@@ -142,11 +148,48 @@ function LibraryContent({
     if (isCollectionGone) onFiltersChange({ show: "all" });
   }, [isCollectionGone, onFiltersChange]);
 
+  const areCollectionsSettled = hasLoadedCollections || haveCollectionsFailed;
+  const isRequestedCollectionKnown = collections.some(
+    (collection) => collection.id === requestedCollectionId
+  );
+
+  useEffect(() => {
+    if (!requestedCollectionId || !areCollectionsSettled) return undefined;
+    const timer = setTimeout(() => {
+      onFiltersChange({
+        show: isRequestedCollectionKnown
+          ? toCollectionShow(requestedCollectionId)
+          : "all",
+      });
+      onRequestedCollectionHandled();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [
+    areCollectionsSettled,
+    isRequestedCollectionKnown,
+    onFiltersChange,
+    onRequestedCollectionHandled,
+    requestedCollectionId,
+  ]);
+
   const viewRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLSpanElement>(null);
   const focusFilters = useCallback(() => {
     filtersRef.current?.querySelector("button")?.focus({ preventScroll: true });
   }, []);
+
+  const shouldFocusCardRef = useRef(false);
+  useEffect(() => {
+    if (!shouldFocusCardRef.current || shownGames.length === 0)
+      return undefined;
+    const frame = requestAnimationFrame(() => {
+      shouldFocusCardRef.current = false;
+      viewRef.current
+        ?.querySelector<HTMLElement>(".library-card a")
+        ?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shownGames]);
 
   const [gameMenu, setGameMenu] = useState<OpenGameMenu | null>(null);
   const menuOpenerRef = useRef<HTMLElement | null>(null);
@@ -219,13 +262,8 @@ function LibraryContent({
   };
 
   const showAll = () => {
+    shouldFocusCardRef.current = true;
     onFiltersChange(DEFAULT_LIBRARY_FILTERS);
-    requestAnimationFrame(() => {
-      const target =
-        viewRef.current?.querySelector<HTMLElement>(".library-card a");
-      if (target) target.focus({ preventScroll: true });
-      else focusFilters();
-    });
   };
 
   const clearSearch = () => {
@@ -361,6 +399,7 @@ function LibraryContent({
         )}
         <span ref={filtersRef} className="library-view__menu">
           <LibraryFiltersMenu
+            userId={userId}
             filters={filters}
             activeCount={activeFilters.length}
             counts={counts}
@@ -369,6 +408,7 @@ function LibraryContent({
             hasAchievements={hasAchievements}
             isDisabled={isToolbarDisabled}
             onFiltersChange={onFiltersChange}
+            onFocusTrigger={focusFilters}
           />
         </span>
         {activeFilters.map(({ label, cleared }) => (
