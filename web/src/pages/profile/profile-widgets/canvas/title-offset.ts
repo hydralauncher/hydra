@@ -7,7 +7,9 @@ const NAME_PADDING = 2;
 const MAX_LEFT = 120;
 const MAX_TOP = 24;
 const TINT_BOTTOM = 56;
-const NAME_BOTTOM = 34;
+
+const TEXT_TOP = 40;
+const TEXT_TOP_TINTED = 46;
 
 interface TitleFit {
   frame: HTMLElement;
@@ -15,7 +17,8 @@ interface TitleFit {
   left: number;
   top: number;
   isBare: boolean;
-  covered: { el: HTMLElement; cut: number | null }[];
+  isLow: boolean;
+  covered: { el: HTMLElement; shift: number }[];
   clear: HTMLElement[];
 }
 
@@ -25,6 +28,17 @@ const textRange = (el: Element) => {
   const range = document.createRange();
   range.selectNodeContents(el);
   return range;
+};
+
+const shiftNow = (el: Element) => {
+  const [, down = "0"] = getComputedStyle(el).translate.split(" ");
+  return parseFloat(down);
+};
+
+const firstLineTop = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  const line = textRange(el).getClientRects()[0] ?? box;
+  return Math.max(box.top, line.top) - shiftNow(el);
 };
 
 export const titleName = (frame: Element) =>
@@ -61,24 +75,25 @@ function readTitle(frame: HTMLElement, canSlide: boolean): TitleFit | null {
     own = canSlide && isSame && isNear ? "slide" : "fade";
   }
 
-  const bottom = isBare ? NAME_BOTTOM : TINT_BOTTOM;
   const covered: TitleFit["covered"] = [];
   const clear: HTMLElement[] = [];
+  const textTop = isBare ? TEXT_TOP : TEXT_TOP_TINTED;
+  let isLow = false;
   for (const el of frame.querySelectorAll<HTMLElement>(UNDER_BAR)) {
-    const rect = el.getBoundingClientRect();
-    if (!isShown(el) || y(rect.top) >= bottom) {
+    const isLines = el === lines;
+    const start = y(
+      isLines ? firstLineTop(el) : el.getBoundingClientRect().top
+    );
+    if (!isShown(el) || start >= (isLines ? textTop : TINT_BOTTOM)) {
       clear.push(el);
-    } else if (el !== lines) {
-      covered.push({ el, cut: null });
     } else {
-      const last = [...textRange(el).getClientRects()]
-        .filter((line) => y(line.top) < bottom)
-        .reduce((max, line) => Math.max(max, line.bottom), 0);
-      if (last) covered.push({ el, cut: (last - rect.top) / scale });
-      else clear.push(el);
+      covered.push({ el, shift: Math.ceil(textTop - start) });
+    }
+    if (isShown(el) && start < TINT_BOTTOM) {
+      isLow ||= isLines;
     }
   }
-  return { frame, own, left, top, isBare, covered, clear };
+  return { frame, own, left, top, isBare, isLow, covered, clear };
 }
 
 function writeTitle({
@@ -87,18 +102,20 @@ function writeTitle({
   left,
   top,
   isBare,
+  isLow,
   covered,
   clear,
 }: TitleFit) {
   if (own) frame.dataset.ownTitle = own;
   else delete frame.dataset.ownTitle;
   frame.toggleAttribute("data-bare", isBare);
+  frame.toggleAttribute("data-low", isLow);
   frame.style.setProperty("--lx", `${left.toFixed(1)}px`);
   frame.style.setProperty("--ly", `${top.toFixed(1)}px`);
   for (const el of clear) el.removeAttribute("data-covered");
-  for (const { el, cut } of covered) {
+  for (const { el, shift } of covered) {
     el.setAttribute("data-covered", "");
-    if (cut !== null) el.style.setProperty("--bar-cut", `${Math.ceil(cut)}px`);
+    el.style.setProperty("--bar-shift", `${shift}px`);
   }
 }
 

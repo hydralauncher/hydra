@@ -1,10 +1,10 @@
 @use "../../../../scss/globals.scss";
 @use "../edit/edit-tokens" as *;
 
-@property --line-ink {
-  syntax: "<number>";
+@property --line-shift {
+  syntax: "<length>";
   inherits: false;
-  initial-value: 1;
+  initial-value: 0px;
 }
 
 $arrive-duration: 0.2s;
@@ -255,6 +255,17 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     display: none;
   }
 
+  &[data-low] &__bar::before {
+    bottom: 26px;
+    background: linear-gradient(
+      180deg,
+      rgba(8, 8, 8, 0.82) 0%,
+      rgba(8, 8, 8, 0.66) 65%,
+      rgba(8, 8, 8, 0) 100%
+    );
+    mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
+  }
+
   &--editing #{$own-title},
   &--editing [data-covered] {
     transition: opacity 0.2s ease;
@@ -266,19 +277,17 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
   }
 
   &--editing [data-under-bar="lines"][data-covered] {
-    mask:
-      linear-gradient(180deg, #000 calc(100% - 22px), transparent),
-      linear-gradient(
-        180deg,
-        rgba(0, 0, 0, var(--line-ink)) var(--bar-cut),
-        #000 var(--bar-cut)
-      );
-    mask-composite: intersect;
-    transition: --line-ink 0.2s ease;
+    translate: 0 var(--line-shift);
+    mask: linear-gradient(
+      180deg,
+      #000 calc(100% - 22px - var(--line-shift)),
+      transparent calc(100% - var(--line-shift))
+    );
+    transition: --line-shift 0.26s $slab-ease;
   }
 
   &#{$bar-shown} [data-under-bar="lines"][data-covered] {
-    --line-ink: 0;
+    --line-shift: var(--bar-shift);
   }
 
   &[data-own-title="slide"] {
