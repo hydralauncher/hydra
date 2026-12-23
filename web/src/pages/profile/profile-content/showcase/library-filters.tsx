@@ -6,7 +6,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import {
@@ -255,7 +255,7 @@ export function LibraryFiltersMenu({
     const error = await rename(collection, name);
     if (error) return error;
     isLeavingRef.current = true;
-    setEditing(null);
+    flushSync(() => setEditing(null));
     focusRow(collection.id);
     return null;
   };
