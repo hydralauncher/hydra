@@ -13,8 +13,10 @@ import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import {
+  applyScreenshotPatch,
   buildUserScreenshotGamesPath,
   buildUserScreenshotsPath,
+  createScreenshotWriteBus,
   mergeScreenshotPages,
   SCREENSHOTS_PAGE_SIZE,
 } from "@shared";
@@ -26,6 +28,7 @@ import type {
   ScreenshotsResponse,
 } from "@types";
 import {
+  ALL_GAMES,
   getListedGameValue,
   getScreenshotGameValue,
   parseGameValue,
@@ -36,7 +39,13 @@ const MAX_PAGE_SIZE = 100;
 const MAX_KEPT_FEEDS = 12;
 const NO_GAMES: ScreenshotGameFilterItem[] = [];
 
-const keptFeeds = new Map<string, ScreenshotFeedPage>();
+interface KeptFeed {
+  userId: string;
+  game: string;
+  page: ScreenshotFeedPage;
+}
+
+const keptFeeds = new Map<string, KeptFeed>();
 const keptGames = new Map<string, ScreenshotGameFilterItem[]>();
 
 let session = 0;
@@ -65,12 +74,46 @@ const subscribeToSession = (listener: () => void) => {
 };
 const getSession = () => session;
 
-const keepFeed = (key: string, page: ScreenshotFeedPage) => {
+const keepFeed = (key: string, feed: KeptFeed) => {
   keptFeeds.delete(key);
-  keptFeeds.set(key, page);
+  keptFeeds.set(key, feed);
   const [oldestKey] = keptFeeds.keys();
   if (keptFeeds.size > MAX_KEPT_FEEDS) keptFeeds.delete(oldestKey);
 };
+
+const removeFromKeptFeeds = (removed: ProfileScreenshot) => {
+  const removedGame = getScreenshotGameValue(removed);
+  for (const [key, feed] of keptFeeds) {
+    const { userId, game, page } = feed;
+    if (userId !== removed.owner.id) continue;
+    if (game !== ALL_GAMES && game !== removedGame) continue;
+    keptFeeds.set(key, {
+      ...feed,
+      page: {
+        ...page,
+        items: page.items.filter((item) => item.id !== removed.id),
+        total: Math.max(0, (page.total ?? 0) - 1),
+      },
+    });
+  }
+};
+
+const writeBus = createScreenshotWriteBus();
+
+writeBus.subscribe(({ screenshotId, patch }) => {
+  if (patch === null) return;
+  for (const [key, feed] of keptFeeds) {
+    keptFeeds.set(key, {
+      ...feed,
+      page: {
+        ...feed.page,
+        items: feed.page.items.map((item) =>
+          item.id === screenshotId ? applyScreenshotPatch(item, patch) : item
+        ),
+      },
+    });
+  }
+});
 
 interface CaptureScreenshotsOptions {
   userId: string;
@@ -222,7 +265,7 @@ export function useCaptureScreenshots({
   const fetchPage = useCallback(
     async (cursor: string | null) => {
       let page: ScreenshotFeedPage | null;
-      const kept = keptFeeds.get(feedKey);
+      const kept = keptFeeds.get(feedKey)?.page;
 
       if (cursor) {
         page = await requestPage(cursor, SCREENSHOTS_PAGE_SIZE);
@@ -249,11 +292,20 @@ export function useCaptureScreenshots({
     [feedKey, requestFirstPages, requestPage]
   );
 
+  const onItemRemoved = useCallback(
+    (removed: ProfileScreenshot) => {
+      removeFromKeptFeeds(removed);
+      removeOne(removed);
+    },
+    [removeOne]
+  );
+
   const collection = useScreenshotCollection({
     feedKey: isEnabled ? feedKey : null,
     refreshKey,
     fetchPage,
-    onItemRemoved: removeOne,
+    onItemRemoved,
+    writeBus,
   });
   const { feed } = collection;
   const {
@@ -289,16 +341,24 @@ export function useCaptureScreenshots({
       ? cursorsRef.current.get(`${feedKey}:${lastItem?.id}`)
       : null;
     if (nextCursor === undefined) keptFeeds.delete(feedKey);
-    else keepFeed(feedKey, { items, total, hiddenReason, nextCursor });
+    else {
+      keepFeed(feedKey, {
+        userId,
+        game,
+        page: { items, total, hiddenReason, nextCursor },
+      });
+    }
   }, [
     currentSession,
     feedKey,
+    game,
     hasFailed,
     hasLoaded,
     hasMore,
     hiddenReason,
     items,
     total,
+    userId,
   ]);
 
   const retry = useCallback(() => {
