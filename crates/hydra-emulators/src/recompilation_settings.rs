@@ -3,11 +3,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use hydra_db::Db;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::recompilation::{Launch, PortPath, base_directory, platform_key, resolve_path};
+use crate::recompilation::{Launch, PortPath, Runtime, base_directory};
 use crate::recompilation_port_settings::read_utf8;
+use crate::recompilation_proton::port_platform;
 
 const STORE_FILE: &str = ".hydra-recompilation-settings.json";
 const INTEGER_SNAP_TOLERANCE: f64 = 0.5;
@@ -123,14 +125,14 @@ fn specs() -> &'static BTreeMap<String, PortSpec> {
     })
 }
 
-fn on_this_os(os: &Option<Vec<String>>) -> bool {
+fn runs_on(os: &Option<Vec<String>>, platform: &str) -> bool {
     os.as_ref()
-        .is_none_or(|list| list.iter().any(|o| o == platform_key()))
+        .is_none_or(|list| list.iter().any(|o| o == platform))
 }
 
-fn default_value(setting: &SettingSpec) -> Value {
+fn default_value(setting: &SettingSpec, platform: &str) -> Value {
     match &setting.default {
-        Value::Object(per_os) => per_os.get(platform_key()).cloned().unwrap_or(Value::Null),
+        Value::Object(per_os) => per_os.get(platform).cloned().unwrap_or(Value::Null),
         other => other.clone(),
     }
 }
@@ -139,21 +141,24 @@ fn port(slug: &str) -> Option<&'static PortSpec> {
     specs().get(slug)
 }
 
-fn visible(spec: &PortSpec) -> impl Iterator<Item = &SettingSpec> {
-    spec.settings.iter().filter(|s| {
-        on_this_os(&s.os)
+fn visible<'a>(
+    spec: &'a PortSpec,
+    platform: &'static str,
+) -> impl Iterator<Item = &'a SettingSpec> {
+    spec.settings.iter().filter(move |s| {
+        runs_on(&s.os, platform)
             && match &s.target {
                 Target::File { file, .. } => spec
                     .files
                     .get(file)
-                    .is_some_and(|f| f.path.pick().is_some()),
+                    .is_some_and(|f| f.path.pick_for(platform).is_some()),
                 _ => true,
             }
     })
 }
 
 pub fn has_settings(slug: &str) -> bool {
-    port(slug).is_some_and(|spec| visible(spec).next().is_some())
+    port(slug).is_some_and(|spec| visible(spec, port_platform(slug).key()).next().is_some())
 }
 
 pub fn value_key(value: &Value) -> String {
@@ -269,11 +274,16 @@ fn read_store(install: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-fn file_path(spec: &PortSpec, file: &str, install: &Path) -> Option<(PathBuf, Format)> {
+fn file_path(
+    spec: &PortSpec,
+    file: &str,
+    install: &Path,
+    runtime: &Runtime,
+) -> Option<(PathBuf, Format)> {
     let file = spec.files.get(file)?;
-    let template = file.path.pick()?;
+    let template = file.path.pick_for(runtime.key)?;
     Some((
-        resolve_path(template, &base_directory(install), ""),
+        runtime.resolve(template, &base_directory(install), ""),
         file.format,
     ))
 }
@@ -437,7 +447,8 @@ fn read_text_value(contents: &str, format: Format, key: &[String]) -> Option<Val
     let (index, value_start) = find_line(&lines, format, key)?;
     let raw = &lines[index][value_start..];
     let raw = if format == Format::LuaTable {
-        raw.trim_end().strip_suffix(',').unwrap_or(raw)
+        let code = lua_code(raw);
+        code.strip_suffix([',', ';']).unwrap_or(code)
     } else {
         raw
     };
@@ -462,6 +473,36 @@ fn separator(format: Format) -> &'static str {
         Format::Toml | Format::LuaTable => " = ",
         Format::KvSpace => " ",
         _ => "=",
+    }
+}
+
+fn lua_code(line: &str) -> &str {
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, c) in line.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '-' if !quoted && line[index..].starts_with("--") => return line[..index].trim_end(),
+            _ => {}
+        }
+    }
+    line.trim_end()
+}
+
+fn close_lua_entry(lines: &mut [String]) {
+    let Some(line) = lines
+        .iter_mut()
+        .rev()
+        .find(|line| !lua_code(line).trim().is_empty())
+    else {
+        return;
+    };
+    let code = lua_code(line);
+    if !code.ends_with([',', ';', '{']) {
+        let at = code.len();
+        line.insert(at, ',');
     }
 }
 
@@ -583,6 +624,7 @@ fn set_text_value(
             .iter()
             .rposition(|l| l.trim() == "}")
             .ok_or_else(|| "the Lua config's table doesn't end on its own line".to_string())?;
+        close_lua_entry(&mut lines[..close]);
         lines.insert(close, format!("  {name} = {text},"));
         return Ok(lines.join(newline) + newline);
     }
@@ -655,8 +697,14 @@ fn json_set(root: &mut Value, key: &[String], value: Value) {
     }
 }
 
-fn file_value(spec: &PortSpec, file: &str, key: &[String], install: &Path) -> Option<Value> {
-    let (path, format) = file_path(spec, file, install)?;
+fn file_value(
+    spec: &PortSpec,
+    file: &str,
+    key: &[String],
+    install: &Path,
+    runtime: &Runtime,
+) -> Option<Value> {
+    let (path, format) = file_path(spec, file, install, runtime)?;
     if format == Format::Json {
         return read_json(&path).and_then(|root| json_get(&root, key).cloned());
     }
@@ -690,15 +738,16 @@ fn entry_for(
     spec: &PortSpec,
     setting: &SettingSpec,
     install: &Path,
+    runtime: &Runtime,
     store: &Map<String, Value>,
 ) -> Entry {
     let current = match &setting.target {
-        Target::File { file, key } => file_value(spec, file, key, install),
+        Target::File { file, key } => file_value(spec, file, key, install, runtime),
         _ => store.get(&setting.id).cloned(),
     };
     let is_toggle = setting.kind == "toggle";
     let (control, value, default) = if let Some(slider) = &setting.slider {
-        let default = slider_display(slider, &default_value(setting))
+        let default = slider_display(slider, &default_value(setting, runtime.key))
             .map(slider_key)
             .unwrap_or_default();
         let value = current
@@ -717,7 +766,8 @@ fn entry_for(
             default,
         )
     } else if is_toggle {
-        let default = toggle_key(setting, &default_value(setting)).unwrap_or(TOGGLE_OFF);
+        let default =
+            toggle_key(setting, &default_value(setting, runtime.key)).unwrap_or(TOGGLE_OFF);
         let value = current
             .as_ref()
             .and_then(|v| toggle_key(setting, v))
@@ -727,14 +777,14 @@ fn entry_for(
         let mut options: Vec<ChoiceOption> = setting
             .options
             .iter()
-            .filter(|o| on_this_os(&o.os))
+            .filter(|o| runs_on(&o.os, runtime.key))
             .map(|o| ChoiceOption {
                 key: value_key(&o.value),
                 label: o.label.clone(),
                 custom: false,
             })
             .collect();
-        let default = value_key(&default_value(setting));
+        let default = value_key(&default_value(setting, runtime.key));
         let value = match current {
             Some(current) => {
                 let key = value_key(&current);
@@ -761,13 +811,14 @@ fn entry_for(
     }
 }
 
-pub fn load(slug: &str, install: &Path) -> Vec<Entry> {
+pub fn load(db: &Db, slug: &str, install: &Path) -> Vec<Entry> {
     let Some(spec) = port(slug) else {
         return Vec::new();
     };
+    let runtime = Runtime::of(db, slug);
     let store = read_store(install);
-    visible(spec)
-        .map(|setting| entry_for(spec, setting, install, &store))
+    visible(spec, runtime.key)
+        .map(|setting| entry_for(spec, setting, install, &runtime, &store))
         .collect()
 }
 
@@ -789,14 +840,20 @@ fn chosen_value(setting: &SettingSpec, key: &str) -> Option<Value> {
         .map(|o| o.value.clone())
 }
 
-pub fn save(slug: &str, install: &Path, changes: &BTreeMap<String, String>) -> Result<(), String> {
+pub fn save(
+    db: &Db,
+    slug: &str,
+    install: &Path,
+    changes: &BTreeMap<String, String>,
+) -> Result<(), String> {
     let Some(spec) = port(slug) else {
         return Ok(());
     };
+    let runtime = Runtime::of(db, slug);
     let mut store = read_store(install);
     let mut store_changed = false;
     let mut by_file: BTreeMap<String, Vec<(Vec<String>, Value)>> = BTreeMap::new();
-    for setting in visible(spec) {
+    for setting in visible(spec, runtime.key) {
         let Some(key) = changes.get(&setting.id) else {
             continue;
         };
@@ -816,7 +873,7 @@ pub fn save(slug: &str, install: &Path, changes: &BTreeMap<String, String>) -> R
     }
     let mut writes = Vec::new();
     for (file, values) in by_file {
-        let Some((path, format)) = file_path(spec, &file, install) else {
+        let Some((path, format)) = file_path(spec, &file, install, &runtime) else {
             continue;
         };
         let seed = file_seed(spec, &file).cloned().unwrap_or_default();
@@ -953,12 +1010,13 @@ fn fill_args(template: &[String], value: &Value) -> Vec<String> {
         .collect()
 }
 
-pub fn apply_launch(slug: &str, install: &Path, launch: &mut Launch) {
+pub fn apply_launch(db: &Db, slug: &str, install: &Path, launch: &mut Launch) {
     let Some(spec) = port(slug) else {
         return;
     };
+    let runtime = Runtime::of(db, slug);
     let store = read_store(install);
-    for setting in visible(spec) {
+    for setting in visible(spec, runtime.key) {
         let Some(value) = store.get(&setting.id) else {
             continue;
         };
