@@ -630,6 +630,7 @@ export function ProfileContent() {
                     }
                     hasFailed={hasReviewsFailed}
                     votingReviews={votingReviews}
+                    isDeleteOpen={deleteModalVisible}
                     stars={reviewStars}
                     onStarsChange={setReviewStars}
                     onRetry={fetchUserReviews}
