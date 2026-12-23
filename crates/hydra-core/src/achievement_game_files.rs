@@ -493,7 +493,7 @@ fn relative_locations() -> [(AchievementSource, Vec<Segment>); 4] {
             vec![Name("SteamData"), Name("user_stats.ini")],
         ),
         (
-            AchievementSource::ThreeDm,
+            AchievementSource::IniStateAndTime,
             vec![
                 Name("3DMGAME"),
                 AnyProfile,
@@ -502,7 +502,7 @@ fn relative_locations() -> [(AchievementSource, Vec<Segment>); 4] {
             ],
         ),
         (
-            AchievementSource::Ali213,
+            AchievementSource::IniHaveAchieved,
             vec![
                 Name("Profile"),
                 AnyProfile,
