@@ -108,7 +108,7 @@ export function useProfileReviews(userId: string | undefined) {
 
   const handleDeleteConfirm = () => {
     if (reviewToDelete) {
-      handleDeleteReview(reviewToDelete);
+      void handleDeleteReview(reviewToDelete);
       setReviewToDelete(null);
     }
   };
@@ -120,7 +120,9 @@ export function useProfileReviews(userId: string | undefined) {
 
   const handleVoteReview = async (reviewId: string, isUpvote: boolean) => {
     if (!userDetails) {
-      bridge.openAuthWindow(AuthPage.SignIn);
+      bridge.openAuthWindow(AuthPage.SignIn).catch((error) => {
+        logger.error("Failed to open the sign-in page", error);
+      });
       return;
     }
 
