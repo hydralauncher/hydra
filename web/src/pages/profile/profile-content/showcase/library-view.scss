@@ -9,8 +9,29 @@
     gap: 12px;
   }
 
+  > .showcase-empty {
+    margin-top: 16px;
+
+    @include globals.phone {
+      margin-top: 12px;
+    }
+  }
+
+  .showcase-toolbar__search {
+    gap: 10px;
+  }
+
+  &__controls,
   &__menu {
     display: contents;
+  }
+
+  &__controls#{&}__controls--pointer .showcase-menu__trigger:focus-visible {
+    outline: none;
+  }
+
+  &__sort-arrow {
+    color: globals.$subtle-color;
   }
 
   &__filter-count {

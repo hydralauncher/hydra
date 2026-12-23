@@ -1,17 +1,17 @@
 import {
   useRef,
   useState,
+  type ComponentProps,
   type FocusEvent,
   type MouseEvent,
   type PointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import {
   AppsIcon,
   FileDirectoryIcon,
-  FilterIcon,
-  HeartIcon,
   KebabHorizontalIcon,
   LockIcon,
   PlusIcon,
@@ -28,6 +28,7 @@ import {
   type LibraryCollectionAction,
   type OpenCollectionMenu,
 } from "./library-collection-menu";
+import { LibraryFiltersIcon, LibraryHeartIcon } from "./library-icons";
 import {
   LIBRARY_STORES,
   toCollectionShow,
@@ -44,10 +45,15 @@ import {
 } from "./tab-menu";
 import type { LibraryFilters, LibraryShow, LibraryStore } from "./tab-state";
 import { useLibraryCollectionActions } from "./use-library-collection-actions";
+import "./library-filters.scss";
 
 const MENU_WIDTH = 300;
 const MENU_MAX_HEIGHT = "min(560px, 70vh)";
 const DRAFT = "draft";
+
+type InteractOutsideEvent = Parameters<
+  NonNullable<ComponentProps<typeof TabMenu>["onInteractOutside"]>
+>[0];
 
 interface LibraryFiltersMenuProps {
   userId: string;
@@ -106,6 +112,9 @@ export function LibraryFiltersMenu({
   const [isDeleting, setIsDeleting] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const shieldRef = useRef<HTMLDivElement>(null);
+  const isShieldPressedRef = useRef(false);
+  const draftNameRef = useRef("");
   const menuCollectionRef = useRef<GameCollection | null>(null);
   const isLeavingRef = useRef(false);
   const isOutsideRef = useRef(false);
@@ -141,7 +150,18 @@ export function LibraryFiltersMenu({
 
   const startEditing = (key: string) => {
     isLeavingRef.current = false;
+    draftNameRef.current = "";
     setEditing(key);
+  };
+
+  const closeMenu = () => {
+    const draftName = editing === DRAFT ? (inputRef.current?.value ?? "") : "";
+    const isKept = draftName.trim() !== "";
+    draftNameRef.current = isKept ? draftName : "";
+    isLeavingRef.current = true;
+    if (!isKept) setEditing(null);
+    setCollectionMenu(null);
+    setIsOpen(false);
   };
 
   const handleOpenChange = (open: boolean) => {
@@ -151,12 +171,21 @@ export function LibraryFiltersMenu({
       cancelEditor();
       return;
     }
-    if (!open) {
-      isLeavingRef.current = true;
-      setEditing(null);
-      setCollectionMenu(null);
+    if (open) {
+      isLeavingRef.current = false;
+      isShieldPressedRef.current = false;
+      setIsOpen(true);
+    } else {
+      closeMenu();
     }
-    setIsOpen(open);
+  };
+
+  const handleInteractOutside = (event: InteractOutsideEvent) => {
+    if (event.detail.originalEvent.target === shieldRef.current) {
+      event.preventDefault();
+    } else {
+      isOutsideRef.current = true;
+    }
   };
 
   const handlePointerDown = (event: PointerEvent) => {
@@ -200,7 +229,7 @@ export function LibraryFiltersMenu({
     if (action === "rename") {
       startEditing(collection.id);
     } else if (action === "delete") {
-      setIsOpen(false);
+      closeMenu();
       setDeleting(collection);
     } else {
       if (action === "copy") void copyLink(collection);
@@ -249,12 +278,30 @@ export function LibraryFiltersMenu({
 
   return (
     <>
+      {isOpen &&
+        createPortal(
+          <div
+            ref={shieldRef}
+            aria-hidden="true"
+            className="library-filters-shield"
+            onMouseDown={(event) => event.preventDefault()}
+            onPointerDown={() => {
+              isShieldPressedRef.current = true;
+            }}
+            onClick={() => {
+              if (isShieldPressedRef.current) closeMenu();
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              closeMenu();
+            }}
+          />,
+          document.body
+        )}
       <TabMenu
         open={isOpen}
         onOpenChange={handleOpenChange}
-        onInteractOutside={() => {
-          isOutsideRef.current = true;
-        }}
+        onInteractOutside={handleInteractOutside}
         label={t("filters", { ns: "library" })}
         track="library_filters"
         width={MENU_WIDTH}
@@ -262,7 +309,7 @@ export function LibraryFiltersMenu({
         isDisabled={isDisabled}
         trigger={
           <>
-            <FilterIcon size={16} />
+            <LibraryFiltersIcon size={16} />
             {t("filters", { ns: "library" })}
             {activeCount > 0 && (
               <span className="library-view__filter-count">
@@ -297,7 +344,7 @@ export function LibraryFiltersMenu({
             />
             <TabMenuRadioItem
               value="favorites"
-              icon={<HeartIcon size={16} />}
+              icon={<LibraryHeartIcon size={16} />}
               label={t("favorites", { ns: "library" })}
               count={counts.favorites}
             />
@@ -368,7 +415,8 @@ export function LibraryFiltersMenu({
           {isMe && editing === DRAFT && (
             <LibraryCollectionEditor
               inputRef={inputRef}
-              initialName=""
+              initialName={draftNameRef.current}
+              isDraft
               onSubmit={submitDraft}
               onLeave={cancelEditor}
             />

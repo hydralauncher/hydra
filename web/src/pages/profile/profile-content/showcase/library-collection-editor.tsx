@@ -14,6 +14,7 @@ const NAME_MAX_LENGTH = 60;
 interface LibraryCollectionEditorProps {
   inputRef: RefObject<HTMLInputElement | null>;
   initialName: string;
+  isDraft?: boolean;
   onSubmit: (name: string) => Promise<string | null>;
   onLeave: () => void;
 }
@@ -21,6 +22,7 @@ interface LibraryCollectionEditorProps {
 export function LibraryCollectionEditor({
   inputRef,
   initialName,
+  isDraft = false,
   onSubmit,
   onLeave,
 }: Readonly<LibraryCollectionEditorProps>) {
@@ -32,12 +34,15 @@ export function LibraryCollectionEditor({
 
   useEffect(() => {
     isMounted.current = true;
-    inputRef.current?.focus();
-    inputRef.current?.select();
+    const input = inputRef.current;
+    input?.focus();
+    if (isDraft)
+      input?.setSelectionRange(input.value.length, input.value.length);
+    else input?.select();
     return () => {
       isMounted.current = false;
     };
-  }, [inputRef]);
+  }, [inputRef, isDraft]);
 
   useEffect(() => {
     if (error && !isSaving) inputRef.current?.focus();
