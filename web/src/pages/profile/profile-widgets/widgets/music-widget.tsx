@@ -88,7 +88,7 @@ export function MusicWidget({
         </div>
         {track && (
           <>
-            <div className="music__text">
+            <div className="music__text" data-under-bar>
               {isEditing ? (
                 <span className="music__title" {...titleTip}>
                   <MarqueeText isRunning={player.isPlaying}>

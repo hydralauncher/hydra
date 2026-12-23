@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   GRID_COLUMNS,
+  offeredRows,
   type GridRect,
   type PlacedWidget,
 } from "../layout/grid-model";
@@ -16,15 +17,20 @@ import { widgetSpec } from "../registry/widget-registry";
 import {
   DRAG_THRESHOLD,
   DROP_EXTENSION,
+  MAX_SCROLL_ELAPSED_MS,
   MAX_SCROLL_SPEED,
   MIN_RESIZE_HEIGHT_RATIO,
   MIN_RESIZE_WIDTH_RATIO,
   ROW_GAP,
   ROW_HEIGHT,
   SCROLL_EDGE,
+  SCROLL_FRAME_MS,
   SCROLL_SPEED_DIVISOR,
 } from "./canvas-constants";
-import type { PendingFlip } from "./drop-motion";
+import { prefersReducedMotion, type PendingFlip } from "./drop-motion";
+import { wakeKnock } from "./knock";
+import { createLean } from "./lean";
+import { scrollParent } from "./page-scroll";
 
 export type DragKind = "move" | "resize" | "new";
 
@@ -44,6 +50,9 @@ interface DragState extends DragInfo {
   scroll0: number;
   speed: number;
   raf: number;
+  frame: number;
+  leanRaf: number;
+  tilt: number;
   r0?: DOMRect;
   el?: HTMLElement;
   ghost?: GridRect;
@@ -59,26 +68,23 @@ export interface CanvasDragOptions {
   onDragStart: (info: DragInfo) => void;
 }
 
+const DRAG_VARS = [
+  "--dx",
+  "--dy",
+  "--rw",
+  "--rh",
+  "--tilt",
+  "--ox",
+  "--oy",
+] as const;
+
+type DragVar = (typeof DRAG_VARS)[number];
+
 function viewport(scroller: HTMLElement | null): DOMRect {
   if (!scroller || scroller === document.scrollingElement) {
     return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
   }
   return scroller.getBoundingClientRect();
-}
-
-function scrollParent(el: HTMLElement | null): HTMLElement {
-  let node = el?.parentElement ?? null;
-  while (node) {
-    const { overflowY } = getComputedStyle(node);
-    if (
-      (overflowY === "auto" || overflowY === "scroll") &&
-      node.scrollHeight > node.clientHeight
-    ) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return (document.scrollingElement as HTMLElement) ?? document.body;
 }
 
 const clamp = (value: number, min: number, max: number) =>
@@ -97,29 +103,25 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
   const scrollerRef = useRef<HTMLElement | null>(null);
   const draggedRef = useRef(false);
   const flipRef = useRef<PendingFlip | null>(null);
+  const varsRef = useRef<HTMLElement | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
   const setVars = useCallback(
-    (dx: number, dy: number, w?: number, h?: number) => {
-      const grid = optionsRef.current.gridRef.current;
-      if (!grid) return;
-      grid.style.setProperty("--dx", `${dx}px`);
-      grid.style.setProperty("--dy", `${dy}px`);
-      if (w !== undefined && h !== undefined) {
-        grid.style.setProperty("--rw", `${w}px`);
-        grid.style.setProperty("--rh", `${h}px`);
+    (el: HTMLElement, vars: Partial<Record<DragVar, string>>) => {
+      varsRef.current = el;
+      for (const [name, value] of Object.entries(vars)) {
+        el.style.setProperty(name, value);
       }
     },
     []
   );
 
   const clearVars = useCallback(() => {
-    const grid = optionsRef.current.gridRef.current;
-    if (!grid) return;
-    for (const name of ["--dx", "--dy", "--rw", "--rh"]) {
-      grid.style.removeProperty(name);
-    }
+    const el = varsRef.current;
+    varsRef.current = null;
+    if (!el) return;
+    for (const name of DRAG_VARS) el.style.removeProperty(name);
   }, []);
 
   const apply = useCallback(() => {
@@ -130,6 +132,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
     const cellWidth =
       (rect.width - (GRID_COLUMNS - 1) * ROW_GAP) / GRID_COLUMNS;
     let next: GridRect | null = null;
+    const lastRow = offeredRows(optionsRef.current.placed, maxRows());
 
     if (d.kind === "new") {
       const spec = d.type ? widgetSpec(d.type) : null;
@@ -150,19 +153,19 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
             1,
             GRID_COLUMNS - w + 1
           ),
-          row: clamp(Math.floor(fy) + 1, 1, maxRows() - h + 1),
+          row: clamp(Math.floor(fy) + 1, 1, lastRow - h + 1),
           w,
           h,
         };
       }
     } else {
       const widget = optionsRef.current.placed.find((p) => p.id === d.id);
-      if (!widget || !d.r0) return;
+      if (!widget || !d.r0 || !d.el) return;
       const px = d.x - d.x0;
       const py = d.y - d.y0;
       const scrolled = (scrollerRef.current?.scrollTop ?? 0) - d.scroll0;
       if (d.kind === "move") {
-        setVars(px, py + scrolled);
+        setVars(d.el, { "--dx": `${px}px`, "--dy": `${py + scrolled}px` });
         next = {
           w: widget.w,
           h: widget.h,
@@ -175,7 +178,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           row: clamp(
             Math.round((d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP)) + 1,
             1,
-            maxRows() - widget.h + 1
+            lastRow - widget.h + 1
           ),
         };
       } else {
@@ -187,7 +190,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           ROW_HEIGHT * MIN_RESIZE_HEIGHT_RATIO,
           d.r0.height + py + scrolled
         );
-        setVars(0, 0, width, height);
+        setVars(d.el, { "--rw": `${width}px`, "--rh": `${height}px` });
         const fw = (width + ROW_GAP) / (cellWidth + ROW_GAP);
         const fh = (height + ROW_GAP) / (ROW_HEIGHT + ROW_GAP);
         let best: readonly [number, number] | null = null;
@@ -236,18 +239,50 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
     }
     d.speed = Math.max(-MAX_SCROLL_SPEED, Math.min(MAX_SCROLL_SPEED, speed));
     if (d.speed && !d.raf) {
-      const step = () => {
+      let last: number | null = null;
+      let rest = 0;
+      const step = (now: number) => {
         if (dragRef.current !== d || !d.speed) {
           d.raf = 0;
           return;
         }
-        scroller.scrollTop += d.speed;
+        const elapsed =
+          last === null
+            ? SCROLL_FRAME_MS
+            : clamp(now - last, 0, MAX_SCROLL_ELAPSED_MS);
+        last = now;
+        const before = scroller.scrollTop;
+        const wanted = (d.speed * elapsed) / SCROLL_FRAME_MS + rest;
+        scroller.scrollTop = before + wanted;
+        rest = clamp(before + wanted - scroller.scrollTop, -1, 1);
         apply();
         d.raf = requestAnimationFrame(step);
       };
       d.raf = requestAnimationFrame(step);
     }
   }, [apply]);
+
+  const lean = useCallback(
+    (d: DragState) => {
+      const { el, r0 } = d;
+      if (!el || !r0 || prefersReducedMotion()) return;
+      setVars(el, {
+        "--ox": `${d.x0 - r0.left}px`,
+        "--oy": `${d.y0 - r0.top}px`,
+      });
+      const next = createLean(d.x);
+      let last: number | null = null;
+      const step = (now: number) => {
+        if (dragRef.current !== d) return;
+        d.tilt = next(d.x, last === null ? 0 : Math.max(0, now - last));
+        last = now;
+        setVars(el, { "--tilt": `${d.tilt.toFixed(2)}deg` });
+        d.leanRaf = requestAnimationFrame(step);
+      };
+      d.leanRaf = requestAnimationFrame(step);
+    },
+    [setVars]
+  );
 
   const finish = useCallback((d: DragState) => {
     dragRef.current = null;
@@ -261,12 +296,21 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       const id = rect && d.type ? onDrop(d.type, rect) : null;
       flipRef.current = id ? { id, from: null } : null;
     } else if (d.id) {
+      const isMove = d.kind === "move";
+      if (isMove) d.el?.style.setProperty("--tilt", "0deg");
       flipRef.current = {
         id: d.id,
-        from: d.kind === "move" && d.el ? d.el.getBoundingClientRect() : null,
+        from: isMove && d.el ? d.el.getBoundingClientRect() : null,
+        lean: d.r0 && {
+          angle: d.tilt,
+          x: d.x0 - d.r0.left,
+          y: d.y0 - d.r0.top,
+        },
       };
-      if (rect && d.kind === "move") onMove(d.id, rect);
-      else if (rect && d.kind === "resize") onResize(d.id, rect);
+      const widget = optionsRef.current.placed.find((p) => p.id === d.id);
+      const isElsewhere = rect && widget && !sameRect(widget, rect);
+      if (isElsewhere && isMove) onMove(d.id, rect);
+      else if (isElsewhere) onResize(d.id, rect);
     }
     setDrag(null);
     setGhost(null);
@@ -296,6 +340,9 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         scroll0: scroller.scrollTop,
         speed: 0,
         raf: 0,
+        frame: 0,
+        leanRaf: 0,
+        tilt: 0,
       };
       if (info.kind !== "new") {
         const el = gridRef.current?.querySelector<HTMLElement>(
@@ -321,9 +368,15 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           }
           d.started = true;
           draggedRef.current = true;
+          wakeKnock();
           const widget = optionsRef.current.placed.find((p) => p.id === d.id);
-          if (info.kind !== "new" && d.r0) {
-            setVars(0, 0, d.r0.width, d.r0.height);
+          if (info.kind !== "new" && d.r0 && d.el) {
+            setVars(d.el, {
+              "--dx": "0px",
+              "--dy": "0px",
+              "--rw": `${d.r0.width}px`,
+              "--rh": `${d.r0.height}px`,
+            });
           }
           if (info.kind !== "new" && widget) {
             d.ghost = {
@@ -334,20 +387,27 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
             };
             setGhost(d.ghost);
           }
+          if (info.kind === "move") lean(d);
           setDrag(info);
           onDragStart(info);
         }
         if (chipRef.current) {
           chipRef.current.style.transform = `translate(${d.x + 14}px, ${d.y + 12}px)`;
         }
-        apply();
-        autoScroll();
+        if (d.frame) return;
+        d.frame = requestAnimationFrame(() => {
+          d.frame = 0;
+          if (dragRef.current !== d) return;
+          apply();
+          autoScroll();
+        });
       };
 
       const up = () => {
         if (d.ended) return;
         d.ended = true;
         window.removeEventListener("pointermove", move);
+        window.removeEventListener("scroll", apply, true);
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", up);
         window.removeEventListener("blur", up);
@@ -355,11 +415,18 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         window.removeEventListener("pointerdown", up, true);
         if (d.raf) cancelAnimationFrame(d.raf);
         d.raf = 0;
+        cancelAnimationFrame(d.leanRaf);
+        if (d.frame) {
+          cancelAnimationFrame(d.frame);
+          d.frame = 0;
+          apply();
+        }
         d.speed = 0;
         finish(d);
       };
 
       window.addEventListener("pointermove", move);
+      window.addEventListener("scroll", apply, true);
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
       window.addEventListener("blur", up);
@@ -368,7 +435,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         if (!d.ended) window.addEventListener("pointerdown", up, true);
       }, 0);
     },
-    [apply, autoScroll, finish, setVars]
+    [apply, autoScroll, finish, lean, setVars]
   );
 
   return { drag, ghost, chipRef, draggedRef, startDrag, consumeFlip };

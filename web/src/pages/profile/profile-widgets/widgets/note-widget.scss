@@ -72,13 +72,33 @@
   &__text {
     flex: 1;
     min-height: 0;
-    margin: 0;
+    margin: 0 -6px;
+    padding: 0 6px;
     overflow: hidden;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-size: 18px;
     line-height: 26px;
-    mask: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+
+    &[data-clipped] {
+      --text-fade: 22px;
+      mask: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+      border-radius: 4px;
+      mask: none;
+    }
+
+    strong {
+      font-weight: 700;
+    }
+  }
+
+  &--paper &__text {
+    opacity: 0.86;
   }
 
   &--empty &__text {
@@ -123,13 +143,37 @@
     line-height: 18px;
   }
 
+  &--hand &__text,
+  &--hand &__title {
+    font-family: "Caveat", cursive;
+    letter-spacing: 0;
+  }
+
+  &--hand &__text {
+    font-size: 24px;
+    line-height: 28px;
+    font-weight: 500;
+  }
+
+  &--hand#{&}--l &__text {
+    font-size: 34px;
+    line-height: 36px;
+  }
+
+  &--hand#{&}--s &__text {
+    font-size: 19px;
+    line-height: 23px;
+  }
+
+  &--right {
+    text-align: right;
+  }
+
   &--center {
     text-align: center;
   }
 
   &--center &__text {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    align-content: safe center;
   }
 }

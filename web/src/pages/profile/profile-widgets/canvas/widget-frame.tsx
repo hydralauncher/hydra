@@ -1,8 +1,9 @@
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
+import {
+  memo,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
@@ -11,16 +12,20 @@ import { sizeLabel, type GridRect } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import { usePreviewedWidget } from "../widgets/use-previewed-widget";
+import { hoverKind } from "./widget-hover";
 import "./widget-frame.scss";
+import "./widget-hover.scss";
 
 interface WidgetFrameProps {
   widget: LayoutWidget;
+  savedWidth: number;
   isEditing: boolean;
   isSelected: boolean;
   isDragging: boolean;
   isResizing: boolean;
   isBad: boolean;
   isNew: boolean;
+  isTour: boolean;
   ghost: GridRect | null;
   onPointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
   onResizePointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
@@ -42,14 +47,16 @@ function GripIcon() {
   );
 }
 
-export function WidgetFrame({
+export const WidgetFrame = memo(function WidgetFrame({
   widget,
+  savedWidth,
   isEditing,
   isSelected,
   isDragging,
   isResizing,
   isBad,
   isNew,
+  isTour,
   ghost,
   onPointerDown,
   onResizePointerDown,
@@ -98,12 +105,15 @@ export function WidgetFrame({
         "widget-frame--lift": isDragging,
         "widget-frame--sizing": isResizing,
         "widget-frame--new": isNew,
+        "widget-frame--tour": isTour,
         "widget-frame--arriving": waited,
         "widget-frame--highlight": spec.usesHighlight,
       })}
       style={style}
       data-wid={widget.id}
+      data-hover={isEditing ? undefined : (hoverKind(widget) ?? undefined)}
       onPointerDown={isEditing ? (e) => onPointerDown(e, widget) : undefined}
+      onDragStart={isEditing ? (e) => e.preventDefault() : undefined}
       onClick={isEditing ? (e) => onSelect(widget, e.shiftKey) : undefined}
       onKeyDown={isEditing ? handleKeyDown : undefined}
       tabIndex={isEditing ? 0 : undefined}
@@ -115,6 +125,7 @@ export function WidgetFrame({
           widgetId={shown.id}
           settings={shown.settings}
           size={shown.size}
+          savedWidth={savedWidth}
           isEditing={isEditing}
         />
       )}
@@ -128,7 +139,9 @@ export function WidgetFrame({
             >
               <GripIcon />
             </span>
-            <span className="widget-frame__name">{name}</span>
+            <span className="widget-frame__name" title={name}>
+              {name}
+            </span>
             <button
               type="button"
               className="widget-frame__action"
@@ -169,4 +182,4 @@ export function WidgetFrame({
       )}
     </article>
   );
-}
+});

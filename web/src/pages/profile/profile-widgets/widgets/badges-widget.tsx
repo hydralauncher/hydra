@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import type { Badge } from "@types";
+import { useNarrow } from "../canvas/use-narrow";
 import { formatMonthYear } from "../tooltip/use-completion";
 import { useTip } from "../tooltip/use-tip";
 import { fitBadges, pileSpots } from "./badges-layout";
@@ -80,6 +81,7 @@ export function BadgesWidget({
   const { shown: earned } = useEarnedBadges(settings);
   const [ref, box] = useElementSize<HTMLDivElement>();
   const badgeTip = useBadgeTip(isEditing);
+  const isNarrow = useNarrow();
   const label = t("widget_badges_name");
 
   if (earned.length === 0) {
@@ -90,7 +92,8 @@ export function BadgesWidget({
     box.width + 32,
     box.height + 32,
     size,
-    earned.length
+    earned.length,
+    isNarrow
   );
   const overflow =
     earned.length > layout.slots ? earned.length - layout.slots + 1 : 0;

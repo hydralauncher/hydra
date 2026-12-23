@@ -1,15 +1,26 @@
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
+$grip-height: 12px;
+$glide: 0.42s $slab-ease;
+
+@keyframes edit-tray-in {
+  from {
+    opacity: 0.01;
+    transform: translateX(var(--enter-from, 32px));
+  }
+}
+
+@keyframes edit-tray-slide {
+  from {
+    opacity: 0.01;
+    transform: translateX(20px);
+  }
+}
+
 .edit-tray {
   position: absolute;
   z-index: 21;
-  left: 50%;
-  bottom: 92px;
-  translate: -50% 0;
-  width: 760px;
-  max-width: calc(100% - 48px);
-  height: min(620px, calc(100% - 140px));
   display: flex;
   flex-direction: column;
   border-radius: 14px;
@@ -17,24 +28,28 @@
   border: 1px solid $float-border;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
   overflow: hidden;
-  transform-origin: 50% 100%;
-  animation: edit-pop-in 0.3s $slab-ease;
+  outline: none;
+  animation: edit-tray-in 0.3s $slab-ease;
 
-  &--settings:not(&--sized),
-  &--multi:not(&--sized) {
-    width: 480px;
+  &--left {
+    --enter-from: -32px;
   }
 
-  &--sheet,
-  &--sheet.edit-tray--settings,
-  &--sheet.edit-tray--multi {
+  &--glide {
+    transition:
+      left $glide,
+      top $glide,
+      width $glide,
+      height $glide;
+  }
+
+  &--sheet {
     left: 12px;
     right: 12px;
     bottom: 76px;
-    translate: none;
-    width: auto;
-    max-width: none;
     height: min(560px, 70vh);
+    transform-origin: 50% 100%;
+    animation-name: edit-pop-in;
   }
 
   &--sheet &__grip {
@@ -47,15 +62,18 @@
     user-select: none;
   }
 
+  &--moving {
+    transition: none;
+  }
+
   &--moving,
   &--settled {
-    transition: none !important;
-    animation: none !important;
+    animation: none;
   }
 
   &__grip {
     flex: none;
-    height: 12px;
+    height: $grip-height;
     cursor: grab;
     position: relative;
 
@@ -77,6 +95,24 @@
     }
   }
 
+  &__view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    &--behind {
+      position: absolute;
+      inset: $grip-height 0 0;
+      opacity: 0;
+      content-visibility: hidden;
+    }
+
+    &--slide {
+      animation: edit-tray-slide 0.28s $slab-ease;
+    }
+  }
+
   &__resize {
     position: absolute;
     right: 0;
@@ -85,18 +121,32 @@
     height: 18px;
     z-index: 3;
     cursor: nwse-resize;
-    background: linear-gradient(
-      135deg,
-      transparent 55%,
-      rgba(255, 255, 255, 0.28) 55% 62%,
-      transparent 62% 72%,
-      rgba(255, 255, 255, 0.28) 72% 79%,
-      transparent 79%
-    );
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.28);
+      clip-path: polygon(
+        100% 10%,
+        10% 100%,
+        24% 100%,
+        100% 24%,
+        100% 44%,
+        44% 100%,
+        58% 100%,
+        100% 58%
+      );
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+    transition: none;
+
+    &__view--slide {
+      animation: none;
+    }
   }
 }
 
@@ -134,6 +184,9 @@
     line-height: 24px;
     font-weight: 600;
     color: globals.$muted-color;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &--compact &__title {

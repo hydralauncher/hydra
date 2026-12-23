@@ -1,6 +1,8 @@
 @use "../../../../scss/globals.scss";
 @use "../edit/edit-tokens" as *;
 
+$cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='8' fill='none' stroke='%23fff' stroke-opacity='.1' stroke-width='2' stroke-dasharray='3 2'/%3E%3C/svg%3E");
+
 @keyframes widget-pop {
   from {
     transform: scale(0.96);
@@ -28,10 +30,11 @@
 
   &--editing &__grid {
     padding-bottom: 120px;
+    overflow-anchor: none;
   }
 
   &--tray &__grid {
-    padding-bottom: 720px;
+    padding-bottom: 160px;
   }
 
   &__error {
@@ -51,9 +54,18 @@
     right: var(--pw-area-right, 0);
     bottom: 0;
     z-index: 0;
-    width: calc(100vw - var(--pw-area-left, 0px) - var(--pw-area-right, 0px));
+    width: calc(100% - var(--pw-area-left, 0px) - var(--pw-area-right, 0px));
     height: calc(100vh - var(--pw-area-top, 0px));
     pointer-events: none;
+    transition: opacity 0.25s ease;
+
+    &--idle {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   &__marquee {
@@ -69,9 +81,9 @@
     position: relative;
     z-index: 1;
     min-width: 0;
-    border: 1px dashed rgba(255, 255, 255, 0.1);
+    border: 1px solid transparent;
     border-radius: 8px;
-    background: none;
+    background: $cell-outline border-box;
     color: transparent;
     display: flex;
     align-items: center;
@@ -81,10 +93,12 @@
       500 13px "Noto Sans",
       sans-serif;
     cursor: pointer;
+    opacity: 0;
     box-shadow:
       inset 0 0 0 0 transparent,
       inset 0 0 0 0 transparent;
     transition:
+      opacity 0.2s ease,
       border-color 0.2s ease,
       background 0.3s $slab-ease,
       box-shadow 0.3s $slab-ease,
@@ -99,8 +113,9 @@
     }
 
     &:hover,
+    &:focus-visible,
     &--target {
-      border-style: solid;
+      opacity: 1;
       background: #080809;
       color: globals.$muted-color;
       box-shadow:
@@ -112,7 +127,8 @@
       }
     }
 
-    &:hover {
+    &:hover,
+    &:focus-visible {
       border-color: rgba(240, 241, 247, 0.5);
     }
 
@@ -126,6 +142,12 @@
         transition: none;
       }
     }
+  }
+
+  &--dragging &__cell,
+  &--resizing &__cell,
+  &--bare &__cell {
+    opacity: 1;
   }
 
   &__footprint {
@@ -218,6 +240,14 @@
     cursor: nwse-resize !important;
     user-select: none !important;
   }
+}
+
+.app-shell:has(.widget-canvas--editing) {
+  overflow: clip;
+}
+
+.widget-canvas:not(.widget-canvas--editing) .widget-canvas__dust {
+  display: none;
 }
 
 .pw-dots-host > :not(.widget-canvas__dots) {

@@ -1,15 +1,21 @@
-import { useContext, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import { useHighlight } from "./highlight-context";
 import { needsInk } from "./level-gradient";
+import { withoutMarks } from "./note-marks";
 import { paperOf, readNoteSettings } from "./note-settings-model";
+import { NoteText } from "./note-text";
 import type { WidgetProps } from "./widget-props";
-import { useTip, whenClamped } from "../tooltip/use-tip";
+import { showTip } from "../tooltip/cursor-tip-store";
+import type { TipContent } from "../tooltip/tip-content";
+import { TipEnabledContext, useTip } from "../tooltip/use-tip";
+import { useIsClipped } from "./use-is-clipped";
 import "./note-widget.scss";
 
 const TILT_STEP = 0.8;
+const TIP_SPACE = 322;
 
 export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
@@ -20,6 +26,33 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   const body = note.text.trim();
   const title = note.title.trim();
   const paper = paperOf(note.paper);
+  const isHand = note.font === "hand";
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const isClipped = useIsClipped(textRef, [body, note.size, note.font].join());
+  const isTipEnabled = useContext(TipEnabledContext);
+  const canOpen = isClipped && isTipEnabled;
+  const wholeText: TipContent | null = isClipped
+    ? { kind: "text", text: withoutMarks(body) }
+    : null;
+
+  const showWholeText = () => {
+    if (!textRef.current || !wholeText) return;
+    const { left, bottom } = textRef.current.getBoundingClientRect();
+    showTip(wholeText, {
+      clientX: Math.min(left, window.innerWidth - TIP_SPACE),
+      clientY: Math.min(bottom, window.innerHeight),
+    });
+  };
+
+  const showOnFocus = () => {
+    requestAnimationFrame(() => {
+      if (textRef.current?.matches(":focus-visible")) showWholeText();
+    });
+  };
+
+  useEffect(() => {
+    if (isHand) import("@fontsource/caveat/500.css").catch(() => {});
+  }, [isHand]);
 
   const colors: Record<string, string> = {};
   if (note.style === "paper") {
@@ -40,15 +73,26 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
       className={cn("note", `note--${note.style}`, `note--${note.size}`, {
         "note--one": size.w === 1 && size.h === 1,
         "note--center": note.align === "center",
+        "note--right": note.align === "right",
         "note--mono": note.font === "mono",
+        "note--hand": isHand,
         "note--empty": !body,
       })}
       style={{ ...colors, "--note-tilt": `${tilt}deg` } as CSSProperties}
     >
       {note.style === "paper" && <i className="note__tape" aria-hidden />}
       {title && <span className="note__title">{title}</span>}
-      <p className="note__text" {...tip(body ? whenClamped(body) : null)}>
-        {body || (isMe ? t("widget_note_empty") : "")}
+      <p
+        ref={textRef}
+        className="note__text"
+        data-under-bar="lines"
+        data-clipped={isClipped || undefined}
+        tabIndex={canOpen ? 0 : undefined}
+        {...tip(wholeText)}
+        onClick={canOpen ? showWholeText : undefined}
+        onFocus={canOpen ? showOnFocus : undefined}
+      >
+        {body ? <NoteText text={body} /> : isMe && t("widget_note_empty")}
       </p>
     </div>
   );

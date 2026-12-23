@@ -1,48 +1,49 @@
 import {
-  useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import cn from "classnames";
+import type { TrayVariant } from "../canvas/use-selection";
+import type { TrayBox } from "../canvas/use-tray-placement";
+import { TRAY_WIDTH, type AreaRect } from "../canvas/tray-placement";
+import { useHeldMotion } from "./use-held-motion";
 import "./edit-tray.scss";
 
-export interface TrayBox {
-  x: number;
-  y: number;
-  w?: number;
-  h?: number;
-}
-
-export type TrayVariant = "library" | "settings" | "multi";
-
 interface EditTrayProps {
+  ref: RefObject<HTMLDivElement | null>;
   label: string;
   variant: TrayVariant;
   box: TrayBox | null;
-  sheet: boolean;
-  onBoxChange: (box: TrayBox) => void;
+  onBoxChange: (box: AreaRect) => void;
+  onFocus: (event: ReactFocusEvent<HTMLElement>) => void;
+  onBlur: (event: ReactFocusEvent<HTMLElement>) => void;
   children: ReactNode;
 }
 
-const MIN_WIDTH = 380;
 const MIN_HEIGHT = 320;
+const MOVE_THRESHOLD = 6;
 const NO_DRAG = 'button, input, textarea, a, [role="radio"], [role="tab"]';
 
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value));
 
 export function EditTray({
+  ref,
   label,
   variant,
-  box: savedBox,
-  sheet,
+  box,
   onBoxChange,
+  onFocus,
+  onBlur,
   children,
 }: Readonly<EditTrayProps>) {
-  const box = sheet ? null : savedBox;
-  const ref = useRef<HTMLDivElement>(null);
+  const sheet = box === null;
+  const [enterSide] = useState(box?.side ?? null);
   const [isSettled, setIsSettled] = useState(false);
+  useHeldMotion(ref, variant);
 
   const measure = () => {
     const tray = ref.current;
@@ -58,27 +59,34 @@ export function EditTray({
     };
   };
 
-  const pin = (tray: HTMLElement, x: number, y: number) => {
-    tray.style.left = `${x}px`;
-    tray.style.top = `${y}px`;
-    tray.style.bottom = "auto";
-    tray.style.translate = "none";
-  };
-
   const track = (
     tray: HTMLElement,
+    start: ReactPointerEvent,
+    threshold: number,
     onMove: (event: PointerEvent) => void,
-    onEnd: (event: PointerEvent) => void
+    onEnd: () => void
   ) => {
-    tray.classList.add("edit-tray--moving");
-    const up = (event: PointerEvent) => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", up);
-      tray.classList.remove("edit-tray--moving");
-      onEnd(event);
+    let active = false;
+    const move = (event: PointerEvent) => {
+      const distance =
+        Math.abs(event.clientX - start.clientX) +
+        Math.abs(event.clientY - start.clientY);
+      if (!active && distance < threshold) return;
+      if (!active) tray.classList.add("edit-tray--moving");
+      active = true;
+      onMove(event);
     };
-    window.addEventListener("pointermove", onMove);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (!active) return;
+      tray.classList.remove("edit-tray--moving");
+      onEnd();
+    };
+    window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   const handleMoveStart = (event: ReactPointerEvent) => {
@@ -92,21 +100,27 @@ export function EditTray({
     const { tray, area, rect } = start;
     const ox = event.clientX - rect.left;
     const oy = event.clientY - rect.top;
-    const place = (e: PointerEvent) => ({
-      x: Math.round(
-        clamp(e.clientX - area.left - ox, 0, area.width - rect.width)
-      ),
-      y: Math.round(
-        clamp(e.clientY - area.top - oy, 0, area.height - rect.height)
-      ),
-    });
+    const next = {
+      x: start.x,
+      y: start.y,
+      w: Math.round(rect.width),
+      h: Math.round(rect.height),
+    };
     track(
       tray,
+      event,
+      MOVE_THRESHOLD,
       (e) => {
-        const next = place(e);
-        pin(tray, next.x, next.y);
+        next.x = Math.round(
+          clamp(e.clientX - area.left - ox, 0, area.width - rect.width)
+        );
+        next.y = Math.round(
+          clamp(e.clientY - area.top - oy, 0, area.height - rect.height)
+        );
+        tray.style.left = `${next.x}px`;
+        tray.style.top = `${next.y}px`;
       },
-      (e) => onBoxChange({ ...box, ...place(e) })
+      () => onBoxChange(next)
     );
   };
 
@@ -117,53 +131,50 @@ export function EditTray({
     const start = measure();
     if (!start) return;
     const { tray, area, rect, x, y } = start;
-    pin(tray, x, y);
-    const size = (e: PointerEvent) => ({
-      w: Math.round(
-        Math.max(
-          MIN_WIDTH,
-          Math.min(area.width - x, rect.width + e.clientX - event.clientX)
-        )
-      ),
-      h: Math.round(
-        Math.max(
-          MIN_HEIGHT,
-          Math.min(area.height - y, rect.height + e.clientY - event.clientY)
-        )
-      ),
-    });
+    const next = { x, y, w: rect.width, h: rect.height };
     track(
       tray,
+      event,
+      1,
       (e) => {
-        const next = size(e);
+        next.w = Math.round(
+          Math.max(
+            TRAY_WIDTH,
+            Math.min(area.width - x, rect.width + e.clientX - event.clientX)
+          )
+        );
+        next.h = Math.round(
+          Math.max(
+            MIN_HEIGHT,
+            Math.min(area.height - y, rect.height + e.clientY - event.clientY)
+          )
+        );
         tray.style.width = `${next.w}px`;
         tray.style.height = `${next.h}px`;
       },
-      (e) => onBoxChange({ x, y, ...size(e) })
+      () => onBoxChange(next)
     );
   };
 
   const style = box
-    ? {
-        left: box.x,
-        top: box.y,
-        bottom: "auto",
-        translate: "none",
-        ...(box.w ? { width: box.w, height: box.h } : {}),
-      }
+    ? { left: box.x, top: box.y, width: box.w, height: box.h }
     : undefined;
 
   return (
     <div
       ref={ref}
       className={cn("edit-tray", `edit-tray--${variant}`, {
-        "edit-tray--sized": Boolean(box?.w),
+        "edit-tray--left": enterSide === "left",
+        "edit-tray--glide": box?.glide,
         "edit-tray--settled": isSettled,
         "edit-tray--sheet": sheet,
       })}
       style={style}
       role="dialog"
       aria-label={label}
+      tabIndex={-1}
+      onFocus={onFocus}
+      onBlur={onBlur}
       onPointerDown={handleMoveStart}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) setIsSettled(true);

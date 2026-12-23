@@ -23,6 +23,15 @@
   }
 }
 
+.note-fonts .setting-segmented:has(> :nth-child(3)) {
+  grid-auto-columns: auto;
+
+  button {
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+}
+
 .note-papers {
   display: flex;
   flex-wrap: wrap;

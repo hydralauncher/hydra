@@ -66,7 +66,7 @@ export function useMarquee(
         })
         .map((el) => el.dataset.wid as string);
       setBox(null);
-      onSelect(ids, additive);
+      if (ids.length) onSelect(ids, additive);
     };
 
     window.addEventListener("pointermove", move);

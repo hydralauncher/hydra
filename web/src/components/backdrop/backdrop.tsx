@@ -2,6 +2,8 @@ import "./backdrop.scss";
 import cn from "classnames";
 
 import { bridge } from "@renderer/platform";
+import { useScrollLock } from "./use-scroll-lock";
+
 export interface BackdropProps {
   isClosing?: boolean;
   className?: string;
@@ -13,6 +15,8 @@ export function Backdrop({
   className,
   children,
 }: Readonly<BackdropProps>) {
+  useScrollLock();
+
   return (
     <div
       className={cn("backdrop", className, {

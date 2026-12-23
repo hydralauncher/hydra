@@ -6,13 +6,18 @@
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 
+  &:has(> :nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   button {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     height: 36px;
-    padding: 0 12px;
+    padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 8px;
     background: none;
