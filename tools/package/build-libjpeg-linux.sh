@@ -15,7 +15,7 @@ DOWNLOAD_RETRIES=3
 mkdir -p "$OUT"
 BUILD=$(mktemp -d)
 trap 'rm -rf "$BUILD"' EXIT
-curl -fsSL --retry "$DOWNLOAD_RETRIES" -o "$BUILD/source.tar.gz" \
+curl --proto '=https' -fsSL --retry "$DOWNLOAD_RETRIES" -o "$BUILD/source.tar.gz" \
   "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$VERSION/libjpeg-turbo-$VERSION.tar.gz"
 printf '%s  %s\n' "$SHA256" "$BUILD/source.tar.gz" | sha256sum -c -
 mkdir "$BUILD/source"
