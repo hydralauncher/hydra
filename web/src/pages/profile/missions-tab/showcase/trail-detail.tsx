@@ -31,7 +31,7 @@ export function TrailDetail({
   const getStatus = () => {
     switch (state) {
       case "claimable":
-        return t("trail_status_claimable");
+        return t("trail_note_claimable");
       case "claimed":
         return t("trail_status_claimed");
       case "current": {
@@ -46,7 +46,7 @@ export function TrailDetail({
         const previous = trail.levels.find(
           (candidate) => candidate.level === level.level - 1
         );
-        return t("trail_status_locked", {
+        return t("trail_note_locked", {
           previous: formatAmount(trail.key, previous?.threshold ?? 0),
         });
       }
