@@ -77,7 +77,7 @@
   &--grid &__list {
     display: grid;
     align-items: start;
-    align-content: start;
+    align-content: space-evenly;
     gap: 8px;
   }
 

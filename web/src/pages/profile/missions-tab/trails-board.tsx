@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import {
@@ -10,16 +10,24 @@ import {
 import { useAppSelector, useFormat, useToast } from "@renderer/hooks";
 import type { Trail, TrailKey, TrailLevel } from "@types";
 import { TRAIL_ICONS } from "./mission-catalog";
-import {
-  TrailLevelWheel,
-  getAmountAt,
-  type TrailLevelState,
-} from "./trail-level-wheel";
+import { TrailLevelWheel, getAmountAt } from "./trail-level-wheel";
 import {
   MISSIONS_TAB_PENDING_TOOLTIP_ID,
   PendingModerationBadge,
 } from "./pending-moderation-badge";
+import {
+  SEEN_STORAGE_PREFIX,
+  countReached,
+  getDefaultLevel,
+  getDefaultTrail,
+  getLevelFraction,
+  getRealState,
+  readSeen,
+  writeSeen,
+  type TrailLevelState,
+} from "./trail-model";
 import { useMissionActions } from "./use-mission-actions";
+import { useTrailAmount } from "./use-mission-format";
 
 const ORBIT_SIZE = 300;
 const ORBIT_CENTER = ORBIT_SIZE / 2;
@@ -36,7 +44,6 @@ const INTRO_RING_MS = 600;
 const INTRO_STAGGER_MS = 80;
 // With reduced motion the phases still run in order, just without the wait.
 const REDUCED_MOTION_PHASE_MS = 50;
-const SEEN_STORAGE_PREFIX = "hydra:gamification:trails-seen:";
 
 interface Celebration {
   trail: TrailKey;
@@ -44,51 +51,6 @@ interface Celebration {
   fromFraction: number;
   phase: "fill" | "done";
 }
-
-type SeenTrails = Record<string, { reached: number; current: number }>;
-
-const countReached = (trail: Trail) =>
-  trail.levels.filter((level) => level.isReached).length;
-
-const getLevelFraction = (
-  trail: Trail,
-  level: TrailLevel,
-  current = trail.current
-) => {
-  const previous = trail.levels.find(
-    (candidate) => candidate.level === level.level - 1
-  );
-  const start = previous?.threshold ?? 0;
-  return Math.max(
-    0,
-    Math.min(1, (current - start) / (level.threshold - start))
-  );
-};
-
-const getRealState = (trail: Trail, level: TrailLevel): TrailLevelState => {
-  if (level.isClaimed) return "claimed";
-  if (level.isReached) return "claimable";
-  const firstLocked = trail.levels.find((candidate) => !candidate.isReached);
-  return firstLocked?.level === level.level ? "current" : "locked";
-};
-
-const getDefaultLevel = (trail: Trail) =>
-  trail.levels.find((level) => level.isReached && !level.isClaimed)?.level ??
-  trail.levels.find((level) => !level.isReached)?.level ??
-  trail.levels.length;
-
-const getDefaultTrail = (trails: Trail[]) => {
-  const claimable = trails.find((trail) =>
-    trail.levels.some((level) => level.isReached && !level.isClaimed)
-  );
-  if (claimable) return claimable.key;
-
-  const fraction = (trail: Trail) => {
-    const current = trail.levels.find((level) => !level.isReached);
-    return current ? getLevelFraction(trail, current) : -1;
-  };
-  return [...trails].sort((a, b) => fraction(b) - fraction(a))[0]?.key ?? null;
-};
 
 const ringRadius = (index: number, total: number) =>
   FIRST_RADIUS +
@@ -98,43 +60,6 @@ const pointOn = (radius: number, angle: number) => ({
   x: ORBIT_CENTER + radius * Math.cos(angle),
   y: ORBIT_CENTER + radius * Math.sin(angle),
 });
-
-const readSeen = (key: string): SeenTrails | null => {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as SeenTrails) : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeSeen = (key: string, trails: Trail[]) => {
-  try {
-    const seen: SeenTrails = {};
-    for (const trail of trails) {
-      seen[trail.key] = {
-        reached: countReached(trail),
-        current: trail.current,
-      };
-    }
-    window.localStorage.setItem(key, JSON.stringify(seen));
-  } catch {
-    // Storage can be unavailable; the animation just won't replay.
-  }
-};
-
-function useTrailAmount() {
-  const { t } = useTranslation("user_profile");
-  const { formatNumber } = useFormat();
-  return useCallback(
-    (trail: TrailKey, amount: number) =>
-      t(`trail_amount_${trail}`, {
-        count: amount,
-        amount: formatNumber(amount),
-      }),
-    [t, formatNumber]
-  );
-}
 
 function SelectorRing({ trail }: Readonly<{ trail: Trail }>) {
   const size = 72;

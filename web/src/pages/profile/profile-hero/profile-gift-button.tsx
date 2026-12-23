@@ -10,12 +10,16 @@ interface ProfileGiftButtonProps {
   userProfile: UserProfile;
   disabled?: boolean;
   iconClassName?: string;
+  labelClassName?: string;
+  title?: string;
 }
 
 export function ProfileGiftButton({
   userProfile,
   disabled,
   iconClassName,
+  labelClassName,
+  title,
 }: Readonly<ProfileGiftButtonProps>) {
   const { t } = useTranslation("user_profile");
   const { userDetails } = useUserDetails();
@@ -36,9 +40,15 @@ export function ProfileGiftButton({
         });
       }}
       disabled={disabled}
+      title={title}
+      aria-label={labelClassName ? t("gift_cloud") : undefined}
     >
       <GiftIcon size={16} className={iconClassName} />
-      {t("gift_cloud")}
+      {labelClassName ? (
+        <span className={labelClassName}>{t("gift_cloud")}</span>
+      ) : (
+        t("gift_cloud")
+      )}
     </Button>
   );
 }

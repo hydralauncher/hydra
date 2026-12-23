@@ -4,17 +4,16 @@
   animation-name: backdrop-fade-in;
   animation-duration: 0.4s;
   background-color: rgba(0, 0, 0, 0.7);
-  position: absolute;
-  width: 100%;
-  height: 100%;
+  position: fixed;
+  inset: 0;
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: globals.$backdrop-z-index;
-  top: 0;
   padding: calc(globals.$spacing-unit * 3);
   backdrop-filter: blur(2px);
   transition: all ease 0.2s;
+  overscroll-behavior: contain;
 
   &--closing {
     animation-name: backdrop-fade-out;

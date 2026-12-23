@@ -72,7 +72,10 @@ export function MusicWidget({
       })}
       aria-busy={!track}
     >
-      <div className="music__body">
+      <div
+        className="music__body"
+        data-under-bar={size.h > 1 ? undefined : "room"}
+      >
         <div className="music__deck">
           <div className="music__record" aria-hidden />
           {track?.artworkUrl && (

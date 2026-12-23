@@ -23,6 +23,7 @@ interface DropdownMenuProps {
   align?: "start" | "center" | "end";
   alignOffset?: number;
   collisionPadding?: number;
+  focusOnClose?: React.RefObject<HTMLElement | null>;
 }
 
 export function DropdownMenu({
@@ -35,6 +36,7 @@ export function DropdownMenu({
   align = "center",
   alignOffset = 0,
   collisionPadding = 16,
+  focusOnClose,
 }: Readonly<DropdownMenuProps>) {
   return (
     <DropdownMenuPrimitive.Root>
@@ -50,6 +52,14 @@ export function DropdownMenu({
           align={align}
           alignOffset={alignOffset}
           collisionPadding={collisionPadding}
+          onCloseAutoFocus={
+            focusOnClose
+              ? (event) => {
+                  event.preventDefault();
+                  focusOnClose.current?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
           className="dropdown-menu__content"
         >
           {title && (

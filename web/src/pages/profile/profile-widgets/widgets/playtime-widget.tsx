@@ -66,10 +66,11 @@ function PlaytimeDial({ label, hours, size }: Readonly<DialProps>) {
 export function PlaytimeWidget({ settings, size }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
-  const { userStats } = useContext(userProfileContext);
+  const { userStats, isLoadingUserStats } = useContext(userProfileContext);
   const label = t("widget_playtime_name");
 
   if (!userStats) {
+    if (isLoadingUserStats) return null;
     return <WidgetEmpty label={label} text={t("widget_playtime_empty")} />;
   }
 

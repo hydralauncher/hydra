@@ -1,0 +1,31 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+.saved-layout-toast {
+  position: fixed;
+  bottom: 84px;
+  z-index: $edit-layer-z-index;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: none;
+
+  @include globals.phone {
+    bottom: calc(
+      84px + var(--app-bottom-nav-height) + env(safe-area-inset-bottom)
+    );
+  }
+
+  > * {
+    pointer-events: auto;
+  }
+
+  button[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+
+    &:hover {
+      background: rgba(13, 13, 13, 0.1);
+    }
+  }
+}

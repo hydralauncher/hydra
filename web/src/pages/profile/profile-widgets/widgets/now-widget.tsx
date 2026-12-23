@@ -64,13 +64,19 @@ export function NowWidget({
         })}
       >
         {art && <img className="now__bg" src={art} alt="" draggable={false} />}
-        <span className="now__pill">
+        <span className="now__pill" data-under-bar>
           {isLive && <i />}
           {isLive ? t("widget_now_playing") : t("widget_now_last_played")}
         </span>
         <div className="now__panel">
           {icon && (
-            <img className="now__icon" src={icon} alt="" draggable={false} />
+            <img
+              className="now__icon"
+              data-under-bar
+              src={icon}
+              alt=""
+              draggable={false}
+            />
           )}
           <div className="now__text">
             <b>{game.title}</b>

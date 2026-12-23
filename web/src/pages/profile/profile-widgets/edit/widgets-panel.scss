@@ -47,10 +47,17 @@ $game-row-duration: 0.2s;
       border: 0;
       outline: 0;
       color: globals.$muted-color;
+      font: inherit;
       font-size: 15px;
+      line-height: 20px;
 
       &::placeholder {
         color: globals.$subtle-color;
+      }
+
+      &:focus-visible {
+        outline: 2px solid globals.$muted-color;
+        outline-offset: 2px;
       }
     }
   }
@@ -85,6 +92,24 @@ $game-row-duration: 0.2s;
       &[aria-selected="true"] {
         background: #1f1f1f;
       }
+    }
+  }
+
+  &__tabs ~ .list-empty {
+    gap: 12px;
+    padding: 32px 8px 24px;
+    border: 0;
+    background: none;
+
+    .list-empty__icon,
+    .list-empty__text {
+      display: none;
+    }
+
+    .list-empty__title {
+      font-size: globals.$body-font-size;
+      font-weight: 400;
+      color: $soft-text;
     }
   }
 
@@ -258,7 +283,7 @@ $game-row-duration: 0.2s;
     );
   }
 
-  &:hover .mini {
+  &:not(&--added):hover .mini {
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
 
@@ -267,13 +292,19 @@ $game-row-duration: 0.2s;
     cursor: default;
 
     &:hover {
-      opacity: 0.4;
       background: none;
+    }
+
+    &:focus-visible {
+      opacity: 1;
+
+      > * {
+        opacity: 0.25;
+      }
     }
   }
 
   &__text {
-    position: relative;
     margin-top: -4px;
     display: flex;
     flex-direction: column;
@@ -298,7 +329,18 @@ $game-row-duration: 0.2s;
       }
 
       > em {
-        flex: none;
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        height: 20px;
+        gap: 4px;
+        font-size: globals.$small-font-size;
+        font-weight: 500;
+
+        svg {
+          width: 12px;
+          height: 12px;
+        }
       }
     }
 
@@ -311,6 +353,10 @@ $game-row-duration: 0.2s;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+  }
+
+  &:has(&__tag) &__text em {
+    display: none;
   }
 
   &__tag {
@@ -601,6 +647,10 @@ $game-row-duration: 0.2s;
       background: currentColor;
     }
   }
+}
+
+body:has(> .widget-canvas__chip:not([hidden])) .widget-tile:focus-visible {
+  outline: none;
 }
 
 .edit-tray--sheet .widgets-panel__tiles {

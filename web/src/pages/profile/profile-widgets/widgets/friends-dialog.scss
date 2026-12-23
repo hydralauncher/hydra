@@ -1,0 +1,226 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+@keyframes friends-dialog-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes friends-dialog-backdrop-in {
+  from {
+    background-color: rgba(0, 0, 0, 0);
+  }
+}
+
+@keyframes friends-dialog-backdrop-out {
+  from {
+    background-color: rgba(0, 0, 0, 0.6);
+  }
+}
+
+.backdrop.friends-dialog-backdrop {
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: none;
+  animation-name: friends-dialog-backdrop-in;
+
+  &.backdrop--closing {
+    background-color: rgba(0, 0, 0, 0);
+    animation-name: friends-dialog-backdrop-out;
+  }
+}
+
+.modal.friends-dialog {
+  --friends-avatar: 36px;
+  --friends-surface: #151515;
+  width: min(520px, 100%);
+  min-width: 0;
+  max-width: none;
+  height: min(640px, 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: #151515;
+  box-shadow: 0 32px 64px -16px #000;
+
+  .modal__header {
+    padding: 16px 12px 12px 24px;
+    border-bottom: 0;
+    align-items: center;
+  }
+
+  .modal__header-title h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    font-size: 20px;
+    line-height: 28px;
+    color: globals.$muted-color;
+  }
+
+  .modal__close-button {
+    flex: none;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    color: globals.$soft-color;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: globals.$muted-color;
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$muted-color;
+      outline-offset: 1px;
+    }
+  }
+
+  .modal__close-button-icon {
+    width: 16px;
+    height: 16px;
+    color: inherit;
+  }
+
+  .modal__content {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .friends-row {
+    height: 52px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 52px;
+  }
+}
+
+.friends-dialog {
+  &__count {
+    font-size: globals.$body-font-size;
+    font-style: normal;
+    font-weight: 400;
+    color: globals.$subtle-color;
+  }
+
+  &__body {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__search {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    margin: 0 24px 12px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    background: globals.$dark-background-color;
+    color: globals.$subtle-color;
+    transition: border-color 0.2s ease;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    &:focus-within {
+      border-color: #dadbe1;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: 0;
+      outline: 0;
+      background: none;
+      color: #dadbe1;
+      font-family: inherit;
+      font-size: globals.$body-font-size;
+
+      &::placeholder {
+        color: globals.$faint-color;
+      }
+
+      &::-webkit-search-cancel-button {
+        appearance: none;
+      }
+    }
+  }
+
+  &__list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+
+  &__group {
+    margin: 0;
+    padding: 12px 8px 6px;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    font-weight: 600;
+    color: globals.$subtle-color;
+  }
+
+  &__more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 52px;
+    font-size: globals.$hint-font-size;
+    color: globals.$subtle-color;
+  }
+
+  &__spinner {
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-top-color: globals.$body-color;
+    border-radius: 50%;
+    animation: friends-dialog-spin 0.8s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  &__error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 8px;
+    text-align: center;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: globals.$body-color;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 48px 24px;
+    text-align: center;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+    color: $soft-text;
+  }
+}

@@ -1,4 +1,6 @@
 export const GRID_COLUMNS = 4;
+const MIN_ROWS = 4;
+const SPARE_ROWS = 2;
 
 export type WidgetSize = readonly [columns: number, rows: number];
 
@@ -36,6 +38,9 @@ export function occupied(widgets: readonly PlacedWidget[], except?: string) {
 export function usedRows(widgets: readonly PlacedWidget[]) {
   return widgets.reduce((rows, w) => Math.max(rows, w.row + w.h - 1), 0);
 }
+
+export const offeredRows = (widgets: readonly PlacedWidget[], limit: number) =>
+  Math.min(limit, Math.max(usedRows(widgets) + SPARE_ROWS, MIN_ROWS));
 
 export function fits(
   widgets: readonly PlacedWidget[],

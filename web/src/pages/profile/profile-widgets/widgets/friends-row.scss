@@ -1,0 +1,86 @@
+@use "../../../../scss/globals.scss";
+@use "../edit/edit-tokens" as *;
+
+@keyframes friends-row-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.friends-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid globals.$muted-color;
+    outline-offset: -2px;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    b {
+      overflow: hidden;
+      font-size: globals.$body-font-size;
+      line-height: 18px;
+      font-weight: 600;
+      color: globals.$muted-color;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  &__line {
+    overflow: hidden;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    color: globals.$subtle-color;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    &--playing {
+      color: #c0c1c7;
+    }
+  }
+
+  &--waiting {
+    pointer-events: none;
+    animation: friends-row-pulse 1.4s ease-in-out infinite;
+
+    .friends-avatar,
+    i {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    i {
+      width: 45%;
+      height: 10px;
+      margin: 4px 0;
+      border-radius: 4px;
+
+      & + i {
+        width: 30%;
+        height: 8px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
