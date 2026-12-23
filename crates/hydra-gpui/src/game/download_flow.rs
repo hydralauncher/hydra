@@ -229,6 +229,7 @@ impl GamePage {
                             r.list = options;
                             r.sources = rows;
                             r.loaded = true;
+                            page.refresh_settings_options(cx);
                             cx.notify();
                         }
                     });
@@ -347,7 +348,8 @@ impl GamePage {
         true
     }
 
-    fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
+    /// The repack's download methods with the tokens and feature flags of now.
+    fn settings_options(repack: &Value, cx: &gpui::App) -> Vec<DownloadOption> {
         let prefs = app::preferences();
         let token = |key: &str| {
             prefs
@@ -362,10 +364,52 @@ impl GamePage {
             torbox_token: token("torBoxApiToken"),
             subscription: app::session(cx).read(cx).has_subscription,
         };
-        let options = repack
+        repack
             .as_object()
             .map(|r| repacks::download_options(r, &ctx, &features::enabled_downloaders()))
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    /// The open settings modal after the list was read again: its option from
+    /// the new list and the methods of now. The picked method stays while it is
+    /// available.
+    fn refresh_settings_options(&mut self, cx: &mut Context<Self>) {
+        let list = self.download.repacks_state.as_ref().map(|r| &r.list);
+        let Some(s) = self
+            .download
+            .settings
+            .as_mut()
+            .filter(|s| !s.starting && !s.anim.closing)
+        else {
+            return;
+        };
+        if let Some(id) = s.repack.get("id")
+            && let Some(repack) = list
+                .into_iter()
+                .flatten()
+                .find(|repack| repack.get("id") == Some(id))
+        {
+            s.repack = repack.clone();
+        }
+        s.options = Self::settings_options(&s.repack, cx);
+        let available: Vec<Downloader> = s
+            .options
+            .iter()
+            .filter(|o| o.available)
+            .map(|o| o.downloader)
+            .collect();
+        if s.selected.is_none_or(|d| !available.contains(&d)) {
+            let before = s.selected;
+            s.selected = repacks::default_downloader(&available);
+            if s.selected != before {
+                self.reset_torrent_step(cx);
+            }
+        }
+    }
+
+    fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
+        let prefs = app::preferences();
+        let options = Self::settings_options(&repack, cx);
         let available: Vec<Downloader> = options
             .iter()
             .filter(|o| o.available)

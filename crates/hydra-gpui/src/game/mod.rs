@@ -1963,11 +1963,11 @@ impl GamePage {
 
 impl Render for GamePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.refresh_download_options(cx);
         if self.options_opener.is_some() {
             return self.render_context_options(window, cx);
         }
         crate::shell::set_window_title(Some(&self.title), window);
-        self.refresh_download_options(cx);
         let now = Instant::now();
         if std::mem::take(&mut self.want_focus) {
             self.focus.focus(window, cx);
