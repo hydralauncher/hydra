@@ -43,6 +43,10 @@ const subscribe = (listener: () => void) => {
 
 const useBaseUrl = () => useSyncExternalStore(subscribe, () => baseUrl);
 
+/** Art beside the previews folder, or null before the first overview. */
+export const widgetArtUrl = (path: string) =>
+  baseUrl ? new URL(`../${path}`, `${baseUrl}/`).href : null;
+
 const gameFolderUrl = (base: string, game: StatsGame) =>
   `${base}/${GAME_FOLDERS[game] ?? game}`;
 
