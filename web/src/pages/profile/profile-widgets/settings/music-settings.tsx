@@ -7,7 +7,7 @@ import {
   XIcon,
 } from "@primer/octicons-react";
 import cn from "classnames";
-import type { MusicTrack } from "../widgets/itunes-api";
+import { itunesStoreUrl, type MusicTrack } from "../widgets/itunes-api";
 import { ItunesBadge } from "../widgets/itunes-badge";
 import { readMusicSettings } from "../widgets/music-settings-model";
 import { PlayGlyph } from "../widgets/play-glyph";
@@ -225,7 +225,16 @@ export function MusicSettings({
       {promoted && (
         <div className="music-picker__store">
           {hasWidgetBadge ? (
-            <p className="music-picker__credit">{t("widget_music_credit")}</p>
+            <p className="music-picker__credit">
+              {t("widget_music_credit")}
+              <a
+                href={itunesStoreUrl(promoted)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("widget_music_get_on_itunes", { title: promoted.title })}
+              </a>
+            </p>
           ) : (
             <ItunesBadge track={promoted} credit={t("widget_music_credit")} />
           )}

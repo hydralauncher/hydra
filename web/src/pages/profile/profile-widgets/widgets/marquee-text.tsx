@@ -9,6 +9,7 @@ import "./marquee-text.scss";
 
 const PIXELS_PER_SECOND = 32;
 const GAP = 40;
+const CLIP_TOLERANCE_PX = 1;
 /** The share of each pass that holds still, as in the keyframes. */
 const HOLD = 0.2;
 
@@ -38,7 +39,7 @@ export function MarqueeText({
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const measure = () => {
       const full = text.getBoundingClientRect().width;
-      const isClipped = full > box.clientWidth + 1;
+      const isClipped = full > box.clientWidth + CLIP_TOLERANCE_PX;
       setWidth(isClipped && !motion.matches ? full : 0);
     };
     measure();

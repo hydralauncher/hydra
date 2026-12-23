@@ -217,5 +217,14 @@
     font-size: globals.$small-font-size;
     line-height: 16px;
     color: globals.$subtle-color;
+
+    a {
+      display: block;
+      overflow: hidden;
+      color: globals.$soft-color;
+      text-decoration: underline;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 }
