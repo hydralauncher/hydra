@@ -1,6 +1,18 @@
 // All marks are in millimetres. Keep the centre of the art legible.
 import { pi, random } from "./kit.js";
 
+// How finely each mark is drawn. Higher numbers look denser and paint slower.
+/** Millimetres between two strokes along a worn edge or a crease. */
+const EDGE_STEP = 0.16;
+const CREASE_STEP = 0.15;
+/** Soft layers that shade the dark side of a crease. */
+const CREASE_SHADE_LAYERS = 5;
+const FLAKE_CHIPS = 145;
+const WIPE_HAIRLINES = 27;
+const HINGE_FLECKS = 85;
+const LABEL_TEAR_STEPS = 30;
+const DISC_SCRATCHES = 56;
+
 function wash(x, u, v, w, h, color, angle = 0) {
   x.save();
   x.translate(u, v);
@@ -15,12 +27,13 @@ function wash(x, u, v, w, h, color, angle = 0) {
 }
 
 // A patch of parallel, skipping strokes along the direction of contact.
-function rub(x, rand, u, v, angle, length, width, n, strength) {
+/** A rubbed patch, made of this many small marks. */
+function rub(x, rand, u, v, angle, length, width, marks, strength) {
   x.save();
   x.translate(u, v);
   x.rotate(angle);
   wash(x, 0, 0, length * 0.64, width, "#e0e1d51a");
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < marks; i++) {
     const a = (rand() + rand() - 1) * length * 0.5,
       b = (rand() + rand() - 1) * width,
       l = length * (0.009 + 0.32 * rand() ** 4);
@@ -44,7 +57,7 @@ function rub(x, rand, u, v, angle, length, width, n, strength) {
 // Long worn stretches interrupted by islands of ink and exposed paper fibres.
 function rawEdge(x, rand, len, depth, shelf) {
   const phase = rand() * 20;
-  for (let i = 0; i < len; i += 0.16) {
+  for (let i = 0; i < len; i += EDGE_STEP) {
     const corner = Math.exp(-Math.min(i, len - i) / 5),
       wave =
         Math.sin(i * 0.32 + phase) +
@@ -73,7 +86,7 @@ function flake(x, rand, u, v, angle, size) {
   x.rotate(angle);
   x.scale(size, size);
   wash(x, 0, 0, 8, 3, "#e1dbcc7f");
-  for (let i = 0; i < 145; i++) {
+  for (let i = 0; i < FLAKE_CHIPS; i++) {
     const a = (rand() + rand() - 1) * 6,
       b = (rand() + rand() - 1) * 2.1 + 0.26 * Math.sin(a * 2),
       l = 0.05 + rand() ** 3 * 1.15;
@@ -97,7 +110,7 @@ function crease(x, rand, u, v, dx, dy, arc, scale) {
       0.19 * Math.sin(12 * t) +
       0.066 * Math.cos(37 * t);
   let skip = 0.4;
-  for (let i = 0; i < len; i += 0.15) {
+  for (let i = 0; i < len; i += CREASE_STEP) {
     if (rand() < 0.12) skip = rand();
     const t = i / len,
       k = Math.sin(pi * t) ** 0.48 * scale,
@@ -107,7 +120,7 @@ function crease(x, rand, u, v, dx, dy, arc, scale) {
       [1, "#fff9e6"],
     ]) {
       x.fillStyle = color;
-      for (let j = 0; j < 5; j++) {
+      for (let j = 0; j < CREASE_SHADE_LAYERS; j++) {
         x.globalAlpha = k * (0.033 + 0.036 * skip);
         x.fillRect(i, y, 0.17, offset * (0.23 + j * 0.46) * k);
       }
@@ -199,7 +212,7 @@ function wipe(x, rand, u, v, angle, radius, length, strength) {
   x.save();
   x.translate(u, v);
   x.rotate(angle);
-  for (let i = 0; i < 27; i++) {
+  for (let i = 0; i < WIPE_HAIRLINES; i++) {
     const r = radius + (rand() - 0.5) * 5,
       l = length * (0.1 + 0.77 * rand()),
       a = (rand() - 0.5) * length * 0.56,
@@ -240,7 +253,7 @@ function sleeve(x, w, h, rand, heavy, slot, acrylic) {
     for (const u of spine ? [0, w] : [edge]) {
       const dir = u ? -1 : 1;
       wash(x, u, h * 0.18, heavy ? 5 : 2.4, h * 0.83, "#dce9f583");
-      for (let i = 0; i < 85; i++) {
+      for (let i = 0; i < HINGE_FLECKS; i++) {
         const y = rand() * h;
         x.fillStyle = i % 4 ? "#eff7fe40" : "#1721303d";
         x.fillRect(
@@ -304,8 +317,8 @@ function label(x, w, h, rand, heavy) {
     x.fillStyle = color;
     x.beginPath();
     x.moveTo(0, 0);
-    for (let i = 0; i <= 30; i++) {
-      const t = i / 30;
+    for (let i = 0; i <= LABEL_TEAR_STEPS; i++) {
+      const t = i / LABEL_TEAR_STEPS;
       x.lineTo(-a * t * 1.18, -a * (1 - t) + shift + rand() * 0.85);
     }
     x.fill();
@@ -319,7 +332,7 @@ function disc(x, w, rand, heavy) {
   // The retainer polishes a band around the hub. Fingers catch the rim.
   for (const radius of [8.8, r - 1.6, ...(heavy ? [r - 4.4, 10.1] : [])]) {
     const start = rand() * 6;
-    for (let i = 0; i < 56; i++) {
+    for (let i = 0; i < DISC_SCRATCHES; i++) {
       const a = start + rand() * 4;
       x.strokeStyle = i % 4 ? "#eef6ff74" : "#42354046";
       x.lineWidth = 0.06 + rand() * 0.17;

@@ -1,5 +1,9 @@
 import { T, mesh, clear, V } from "./kit.js";
 
+// Grid of a loose sleeve. A finer grid ripples more smoothly and costs triangles.
+const SLEEVE_COLUMNS = 48;
+const SLEEVE_ROWS = 28;
+
 // Positions are relative to the moving part after the stage bakes the meshes.
 function surface(material, key, uniforms, code) {
   const prior = material.onBeforeCompile,
@@ -248,7 +252,7 @@ function nick(part, x, y, seed) {
 function sleeve(part, front, heavy, seed) {
   const m = part.material,
     { width: w, height: h } = part.geometry.parameters,
-    g = new T.PlaneGeometry(w, h, 48, 28),
+    g = new T.PlaneGeometry(w, h, SLEEVE_COLUMNS, SLEEVE_ROWS),
     { uv, position } = g.attributes;
   part.geometry.dispose();
   part.geometry = g;
