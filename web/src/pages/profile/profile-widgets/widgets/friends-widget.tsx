@@ -160,13 +160,14 @@ export function FriendsWidget({
   widgetId,
   settings,
   size,
+  savedWidth = size.w,
   isEditing,
 }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { userProfile, isMe } = useContext(userProfileContext);
   const [isListOpen, setIsListOpen] = useState(false);
   const isNarrow = useNarrow();
-  const isSmall = size.w === 1 && size.h === 1;
+  const isSmall = savedWidth === 1 && size.h === 1;
   const columns = size.w > 1 && !isNarrow ? 2 : 1;
   const rows = rowsIn(size.h, isNarrow);
   const { total, online, friends, pending } = useWidgetFriends(

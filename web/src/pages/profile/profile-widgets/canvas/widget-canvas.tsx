@@ -475,6 +475,11 @@ export function WidgetCanvas({
     [layout.isLoaded, layout.hasLoadFailed, narrow, widgets]
   );
 
+  const savedWidths = useMemo(
+    () => new Map(widgets.map(({ id, size }) => [id, size.w])),
+    [widgets]
+  );
+
   const used = usedRows(placed);
   const rows = narrow
     ? Math.max(
@@ -598,6 +603,7 @@ export function WidgetCanvas({
                 <WidgetFrame
                   key={widget.id}
                   widget={widget}
+                  savedWidth={savedWidths.get(widget.id) ?? widget.size.w}
                   isEditing={canEdit}
                   isSelected={canEdit && selection.ids.includes(widget.id)}
                   isDragging={drag?.kind === "move" && drag.id === widget.id}

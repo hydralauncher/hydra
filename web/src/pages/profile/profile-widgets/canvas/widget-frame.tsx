@@ -18,6 +18,7 @@ import "./widget-hover.scss";
 
 interface WidgetFrameProps {
   widget: LayoutWidget;
+  savedWidth: number;
   isEditing: boolean;
   isSelected: boolean;
   isDragging: boolean;
@@ -48,6 +49,7 @@ function GripIcon() {
 
 export const WidgetFrame = memo(function WidgetFrame({
   widget,
+  savedWidth,
   isEditing,
   isSelected,
   isDragging,
@@ -123,6 +125,7 @@ export const WidgetFrame = memo(function WidgetFrame({
           widgetId={shown.id}
           settings={shown.settings}
           size={shown.size}
+          savedWidth={savedWidth}
           isEditing={isEditing}
         />
       )}
