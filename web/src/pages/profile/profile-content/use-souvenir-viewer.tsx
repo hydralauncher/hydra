@@ -162,7 +162,9 @@ export function useSouvenirViewer({
 
   return {
     viewer,
+    openSouvenirKey,
     openSouvenirIndex,
+    closeSouvenir,
     disableNsfwAlert,
     likingKeys,
     likeSouvenir,

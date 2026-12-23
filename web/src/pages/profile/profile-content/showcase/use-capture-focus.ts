@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Capture } from "./capture-model";
 
 const GIVE_UP_AFTER_MS = 5000;
 const USER_ACTIONS = ["keydown", "pointerdown", "wheel"] as const;
+const PASSIVE_KEYS = ["Escape", "Shift", "Control", "Alt", "Meta"];
 
 const getCards = () => [
   ...document.querySelectorAll<HTMLElement>("[data-capture]"),
@@ -22,6 +23,22 @@ const findClosestCard = (key: string, order: string[]) => {
     .find(Boolean);
 };
 
+interface ViewedPlace {
+  key: string;
+  order: string[];
+}
+
+const focusViewedCard = (closedKey: string, place: ViewedPlace) => {
+  const target =
+    findCard(closedKey) ??
+    findClosestCard(place.key, place.order) ??
+    document.querySelector<HTMLElement>(
+      ".captures :is(.showcase-toolbar, .showcase-chips) :is(button, a)"
+    ) ??
+    document.querySelector<HTMLElement>(".showcase-tabs__tab--active");
+  target?.focus();
+};
+
 interface CaptureFocusOptions {
   viewedKey: string | null;
   items: Capture[];
@@ -38,7 +55,7 @@ export function useCaptureFocus({
   isLoading,
 }: CaptureFocusOptions) {
   const viewedRef = useRef<string | null>(null);
-  const placeRef = useRef<{ key: string; order: string[] } | null>(null);
+  const placeRef = useRef<ViewedPlace | null>(null);
   const [closedKey, setClosedKey] = useState<string | null>(null);
   const [hasGivenUp, setHasGivenUp] = useState(false);
   const isKeyIn = (list: Capture[]) =>
@@ -57,7 +74,7 @@ export function useCaptureFocus({
     if (order.includes(viewedKey)) placeRef.current = { key: viewedKey, order };
   }, [items, viewedKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (viewedKey) {
       viewedRef.current = viewedKey;
       setClosedKey(null);
@@ -67,11 +84,20 @@ export function useCaptureFocus({
     }
   }, [viewedKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!closedKey) return;
 
     setHasGivenUp(false);
-    const cancel = () => setClosedKey(null);
+    const cancel = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        if (PASSIVE_KEYS.includes(event.key)) return;
+        if (event.key === "Tab" && placeRef.current) {
+          focusViewedCard(closedKey, placeRef.current);
+        }
+      }
+      placeRef.current = null;
+      setClosedKey(null);
+    };
     const timeout = setTimeout(() => setHasGivenUp(true), GIVE_UP_AFTER_MS);
     for (const action of USER_ACTIONS) window.addEventListener(action, cancel);
     return () => {
@@ -89,16 +115,7 @@ export function useCaptureFocus({
       const place = placeRef.current;
       placeRef.current = null;
       setClosedKey(null);
-      if (!place) return;
-
-      const target =
-        findCard(closedKey) ??
-        findClosestCard(place.key, place.order) ??
-        document.querySelector<HTMLElement>(
-          ".captures :is(.showcase-toolbar, .showcase-chips) :is(button, a)"
-        ) ??
-        document.querySelector<HTMLElement>(".showcase-tabs__tab--active");
-      target?.focus();
+      if (place) focusViewedCard(closedKey, place);
     });
     return () => cancelAnimationFrame(frame);
   }, [closedKey, isWaiting]);

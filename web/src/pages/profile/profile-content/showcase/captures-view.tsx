@@ -214,12 +214,17 @@ function Captures({
     return isGroupedView ? groupSouvenirsByGame(listed) : [listed];
   }, [isGroupedView, souvenirList]);
   const viewerSouvenirs = useMemo(
-    () => (requestedSouvenirId ? souvenirs.items : groups.flat()),
-    [groups, requestedSouvenirId, souvenirs.items]
+    () =>
+      requestedSouvenirId && souvenirs.status === "ready"
+        ? souvenirs.items
+        : groups.flat(),
+    [groups, requestedSouvenirId, souvenirs.items, souvenirs.status]
   );
   const {
     viewer,
+    openSouvenirKey,
     openSouvenirIndex,
+    closeSouvenir,
     disableNsfwAlert,
     likingKeys,
     likeSouvenir,
@@ -232,6 +237,14 @@ function Captures({
     onLoadMore: loadLargePage,
     onRequestedSouvenirHandled,
   });
+
+  const isOpenSouvenirGone =
+    openSouvenirKey !== null &&
+    openSouvenirIndex < 0 &&
+    requestedSouvenirId === null;
+  useEffect(() => {
+    if (isOpenSouvenirGone) closeSouvenir();
+  }, [closeSouvenir, isOpenSouvenirGone]);
 
   useEffect(() => {
     if (requestedSouvenirId) setGame(ALL_GAMES);
