@@ -26,6 +26,7 @@ use crate::library_actions::now_iso;
 mod catalogue;
 mod feed;
 mod fetch;
+pub mod import;
 mod index_file;
 mod matcher;
 pub mod new_options;
@@ -92,6 +93,12 @@ pub fn id_of(source: &Value) -> String {
 
 fn text<'a>(source: &'a Value, key: &str) -> &'a str {
     source.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// A source's URL in the form two sources are compared by.
+fn url_of(source: &Value) -> String {
+    let url = text(source, "url");
+    fetch::normalize_url(url).unwrap_or_else(|| url.to_string())
 }
 
 /// Whether a source is waiting for its first or next index.
@@ -515,11 +522,7 @@ pub fn sync(db: &Db, api: &HydraApi) -> Result<(), String> {
 pub fn add(db: &Db, api: &HydraApi, url: &str) -> Result<(), AddError> {
     let url = fetch::normalize_url(url)
         .ok_or_else(|| AddError::Failed("the URL cannot be a source".into()))?;
-    let known = |source: &Value| {
-        let stored = text(source, "url");
-        fetch::normalize_url(stored).as_deref().unwrap_or(stored) == url
-    };
-    if stored(db).iter().any(known) {
+    if stored(db).iter().any(|source| url_of(source) == url) {
         return Err(AddError::AlreadyAdded);
     }
     let id = new_id();

@@ -17,6 +17,9 @@ pub const SCREEN_STATE: &str = "screenState";
 pub const DOWNLOAD_SOURCES: &str = "downloadSources";
 pub const DOWNLOAD_SOURCES_CHECK_BASELINE: &str = "downloadSourcesCheckBaseline";
 pub const DOWNLOAD_SOURCES_SINCE_VALUE: &str = "downloadSourcesSinceValue";
+/// Per "apiUrl:userId": the account's download sources were copied to this
+/// computer.
+pub const DOWNLOAD_SOURCES_IMPORTED: &str = "downloadSourcesImported";
 pub const LOCAL_NOTIFICATIONS: &str = "localNotifications";
 pub const COMMON_REDIST_PASSED: &str = "commonRedistPassed";
 /// The app version that last installed the WebView2 runtime on its own
