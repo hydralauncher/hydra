@@ -1963,6 +1963,7 @@ impl GamePage {
 
 impl Render for GamePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.refresh_download_options(cx);
         if self.options_opener.is_some() {
             return self.render_context_options(window, cx);
         }

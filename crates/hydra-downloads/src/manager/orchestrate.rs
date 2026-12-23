@@ -227,6 +227,9 @@ impl Manager {
             return Ok(true);
         }
         let downloader = downloader_of(download);
+        if let Some(downloader) = downloader {
+            self.assert_downloader_enabled(downloader)?;
+        }
         let result = if Self::prepares_real_debrid_in_background(download) {
             self.runtime
                 .block_on(self.prepare_real_debrid_download(download, signal))

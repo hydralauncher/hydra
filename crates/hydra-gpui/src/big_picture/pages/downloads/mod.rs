@@ -741,9 +741,17 @@ impl DownloadsPage {
         let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
         let pause_resume = {
             let game = game.clone();
-            menu::page_handler(&self.this, move |page, _, _| {
+            menu::page_handler(&self.this, move |page, _, cx| {
                 let (shop, object_id) = (game.shop(), game.object_id());
                 if paused {
+                    if let Some(reason) = crate::services::downloads::turned_off(shop, object_id) {
+                        crate::big_picture::components::toast::show_error(
+                            reason,
+                            Default::default(),
+                            cx,
+                        );
+                        return;
+                    }
                     crate::services::downloads::resume(shop, object_id, "resume");
                 } else if crate::services::downloads::requires_pause_confirmation(shop, object_id) {
                     // Pause: the generated-ZIP warning first

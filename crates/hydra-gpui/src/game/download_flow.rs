@@ -31,6 +31,8 @@ use crate::ui_thread;
 /// The repacks modal's state (one per game page).
 pub struct Repacks {
     pub generation: u64,
+    /// `features::revision()` the list was filtered with.
+    pub features: u64,
     pub loaded: bool,
     pub list: Vec<Value>,
     /// Download sources, newest first: (name, id).
@@ -69,6 +71,7 @@ impl Repacks {
         );
         Repacks {
             generation: 0,
+            features: features::revision(),
             loaded: false,
             list: Vec::new(),
             sources: Vec::new(),
@@ -188,6 +191,7 @@ impl GamePage {
         let object_id = self.route.object_id.clone();
         let r = self.flow();
         r.generation += 1;
+        r.features = features::revision();
         r.list.clear();
         r.loaded = false;
         r.viewed.clear();
@@ -198,10 +202,11 @@ impl GamePage {
         }
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
+        let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
             let downloads = download_sources::downloads(&db, &shop, &object_id);
-            let options = repacks::filter_downloadable(downloads, multipart);
+            let options = repacks::filter_downloadable(downloads, multipart, &enabled);
             let source_rows: Vec<(String, String)> = download_sources::stored(&db)
                 .iter()
                 .map(|source| {
@@ -224,6 +229,7 @@ impl GamePage {
                             r.list = options;
                             r.sources = rows;
                             r.loaded = true;
+                            page.refresh_settings_options(cx);
                             cx.notify();
                         }
                     });
@@ -248,6 +254,19 @@ impl GamePage {
                 }
             }
         });
+    }
+
+    /// Asks again once the feature flags changed: they decide which hosters
+    /// and debrid services the list has.
+    pub(crate) fn refresh_download_options(&mut self, cx: &mut Context<Self>) {
+        if self
+            .download
+            .repacks_state
+            .as_ref()
+            .is_some_and(|r| r.features != features::revision())
+        {
+            self.fetch_download_options(cx);
+        }
     }
 
     /// The hero's "Open download options".
@@ -329,7 +348,8 @@ impl GamePage {
         true
     }
 
-    fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
+    /// The repack's download methods with the tokens and feature flags of now.
+    fn settings_options(repack: &Value, cx: &gpui::App) -> Vec<DownloadOption> {
         let prefs = app::preferences();
         let token = |key: &str| {
             prefs
@@ -343,13 +363,53 @@ impl GamePage {
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
             subscription: app::session(cx).read(cx).has_subscription,
-            premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
-            all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };
-        let options = repack
+        repack
             .as_object()
-            .map(|r| repacks::download_options(r, &ctx))
-            .unwrap_or_default();
+            .map(|r| repacks::download_options(r, &ctx, &features::enabled_downloaders()))
+            .unwrap_or_default()
+    }
+
+    /// The open settings modal after the list was read again: its option from
+    /// the new list and the methods of now. The picked method stays while it is
+    /// available.
+    fn refresh_settings_options(&mut self, cx: &mut Context<Self>) {
+        let list = self.download.repacks_state.as_ref().map(|r| &r.list);
+        let Some(s) = self
+            .download
+            .settings
+            .as_mut()
+            .filter(|s| !s.starting && !s.anim.closing)
+        else {
+            return;
+        };
+        if let Some(id) = s.repack.get("id")
+            && let Some(repack) = list
+                .into_iter()
+                .flatten()
+                .find(|repack| repack.get("id") == Some(id))
+        {
+            s.repack = repack.clone();
+        }
+        s.options = Self::settings_options(&s.repack, cx);
+        let available: Vec<Downloader> = s
+            .options
+            .iter()
+            .filter(|o| o.available)
+            .map(|o| o.downloader)
+            .collect();
+        if s.selected.is_none_or(|d| !available.contains(&d)) {
+            let before = s.selected;
+            s.selected = repacks::default_downloader(&available);
+            if s.selected != before {
+                self.reset_torrent_step(cx);
+            }
+        }
+    }
+
+    fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
+        let prefs = app::preferences();
+        let options = Self::settings_options(&repack, cx);
         let available: Vec<Downloader> = options
             .iter()
             .filter(|o| o.available)

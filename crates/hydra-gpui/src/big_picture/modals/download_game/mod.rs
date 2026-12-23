@@ -160,6 +160,11 @@ pub struct DownloadGameModal {
     game: DownloadGame,
     /// Bumped on every open: late answers of an older session are dropped.
     session: u64,
+    /// Bumped on every load of the options: an older load's answers are
+    /// dropped.
+    load: u64,
+    /// `features::revision()` the options were filtered with.
+    features: u64,
     data: DownloadOptionsState,
     // the source list
     search: Option<InputState>,
@@ -235,6 +240,8 @@ impl DownloadGameModal {
             motion: crate::big_picture::components::modal::ModalMotion::new(),
             game: DownloadGame::default(),
             session: 0,
+            load: 0,
+            features: 0,
             data: DownloadOptionsState::default(),
             search: None,
             _search_changed: None,
@@ -320,23 +327,26 @@ impl DownloadGameModal {
 
     /// Loads the game's download options.
     fn load_options(&mut self, _cx: &mut Context<BigPicture>) {
+        self.load += 1;
+        self.features = crate::services::features::revision();
         let game = &self.game;
         let should_load = game.shop != "custom";
         self.data = DownloadOptionsState::initial(should_load);
         if !should_load {
             return;
         }
-        let (access, session) = (self.access, self.session);
+        let (access, session, load) = (self.access, self.session, self.load);
         let (shop, object_id) = (game.shop.clone(), game.object_id.clone());
         let multipart = crate::services::features::enabled("MULTIPART_HOSTER_DOWNLOADS");
+        let enabled = crate::services::features::enabled_downloaders();
         let db = crate::app::db();
         let api = crate::app::api();
         std::thread::spawn(move || {
-            fetch_download_options(&db, &api, &shop, &object_id, multipart, |state| {
+            fetch_download_options(&db, &api, &shop, &object_id, multipart, &enabled, |state| {
                 let state = state.clone();
                 crate::ui_thread::invoke(move |cx| {
                     update(access, cx, |m| {
-                        if m.session == session {
+                        if m.session == session && m.load == load {
                             m.data = state;
                         }
                     })
@@ -503,6 +513,10 @@ impl DownloadGameModal {
         }
         if !self.motion.mounted(now) {
             return None;
+        }
+        // the feature flags decide which hosters the options have
+        if self.visible() && self.features != crate::services::features::revision() {
+            self.load_options(cx);
         }
         self.advance_steps(now);
         if self.motion.running(now)

@@ -553,6 +553,17 @@ pub fn requires_pause_confirmation(shop: &str, object_id: &str) -> bool {
     manager().is_some_and(|m| m.requires_pause_confirmation(&format!("{shop}:{object_id}")))
 }
 
+/// Why the download can't resume: its hoster or debrid service is turned off.
+pub fn turned_off(shop: &str, object_id: &str) -> Option<String> {
+    let download = layout::get(&app::db(), &format!("{shop}:{object_id}"))?;
+    let downloader = download
+        .get("downloader")
+        .and_then(Value::as_i64)
+        .and_then(Downloader::from_i64)?;
+    (super::features::loaded() && !super::features::downloader_enabled(downloader))
+        .then(|| format!("{} downloads are turned off.", downloader.name()))
+}
+
 pub fn resume(shop: &str, object_id: &str, strategy: &'static str) {
     resume_then(shop, object_id, strategy, |_, _| {});
 }
@@ -560,6 +571,10 @@ pub fn resume(shop: &str, object_id: &str, strategy: &'static str) {
 /// The Downloads page's Resume (`interruptActive`): the download shows as
 /// downloading from the click on ([`Downloads::resuming`]).
 pub fn resume_now(shop: &str, object_id: &str, cx: &mut App) {
+    if let Some(reason) = turned_off(shop, object_id) {
+        toast::error(reason, cx);
+        return;
+    }
     let id = format!("{shop}:{object_id}");
     update(cx, |d, _| {
         d.resuming.insert(id.clone(), false);

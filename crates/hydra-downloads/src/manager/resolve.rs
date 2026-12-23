@@ -736,6 +736,7 @@ impl Manager {
         }
         let tokens = self.tokens();
         let result = self.runtime.block_on(async {
+            self.assert_downloader_enabled(downloader)?;
             match downloader {
                 Downloader::TorBox => {
                     let token = need(tokens.torbox, key::TORBOX_ACCOUNT_NOT_AUTHORIZED)?;
