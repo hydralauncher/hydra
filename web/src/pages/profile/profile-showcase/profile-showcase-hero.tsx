@@ -18,6 +18,7 @@ import {
 import "./profile-showcase.scss";
 
 const COPIED_FEEDBACK_MS = 1200;
+const LEVEL_BAR_HEIGHT_PX = 6;
 
 interface ProfileShowcaseHeroProps {
   accent: string | null;
@@ -111,7 +112,15 @@ function ProfileShowcaseHeroContent({
         <div className="profile-showcase-hero__text">
           {userProfile ? (
             <div className="profile-showcase-hero__name-row">
-              <h1 className="profile-showcase-hero__name">
+              <h1
+                className="profile-showcase-hero__name"
+                onMouseEnter={({ currentTarget }) => {
+                  currentTarget.title =
+                    currentTarget.scrollWidth > currentTarget.clientWidth
+                      ? userProfile.displayName
+                      : "";
+                }}
+              >
                 {userProfile.displayName}
               </h1>
 
@@ -123,7 +132,7 @@ function ProfileShowcaseHeroContent({
                 title={isCopied ? t("copied") : t("copy_friend_code")}
                 aria-label={t("copy_friend_code")}
               >
-                {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                {isCopied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
               </button>
             </div>
           ) : (
@@ -164,7 +173,12 @@ function ProfileShowcaseHeroContent({
             </div>
           )}
 
-          <ProfileGamificationPills showCoins={false} accent={accent} />
+          <ProfileGamificationPills
+            showCoins={false}
+            accent={accent}
+            barHeight={LEVEL_BAR_HEIGHT_PX}
+            hideEmptyStreak
+          />
         </div>
       </div>
     </section>

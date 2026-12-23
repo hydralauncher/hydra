@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { Fragment, useCallback, useLayoutEffect, useRef } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
@@ -11,6 +11,10 @@ import {
   ImageIcon,
 } from "@primer/octicons-react";
 import { Target } from "lucide-react";
+import {
+  PHONE_LAYOUT_QUERY,
+  useMediaQuery,
+} from "@renderer/components/sidebar/sidebar-state";
 import { useReducedMotion } from "@renderer/hooks/use-reduced-motion";
 import {
   buildProfilePath,
@@ -56,6 +60,7 @@ export function ShowcaseTabs({
 }: Readonly<ShowcaseTabsProps>) {
   const { t, i18n } = useTranslation(["user_profile", "screenshots"]);
   const isMotionReduced = useReducedMotion();
+  const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const hasReward = useRewardDot(showMissions, activeTab !== "missions");
   const navRef = useRef<HTMLElement>(null);
   const capturesTab = showScreenshots ? "screenshots" : "souvenirs";
@@ -144,54 +149,63 @@ export function ShowcaseTabs({
     showMissions,
   ]);
 
+  const nav = (
+    <nav
+      key="tabs"
+      ref={navRef}
+      className="showcase-tabs__nav"
+      onScroll={markCutEdges}
+    >
+      <div className="showcase-tabs__list">
+        {tabs.map((tab) => {
+          const TabIcon = tab.icon;
+          const isRewardWaiting = tab.id === "missions" && hasReward;
+
+          return (
+            <Link
+              key={tab.path ?? tab.id}
+              data-track="profile_tab"
+              to={buildProfilePath(userId, tab.path)}
+              replace
+              state={KEEP_SCROLL_STATE}
+              className={cn("showcase-tabs__tab", {
+                "showcase-tabs__tab--active": tab.isActive,
+              })}
+              aria-current={tab.isActive ? "page" : undefined}
+              onClick={(event) => {
+                if (isPlainLeftClick(event)) onTabChange(tab.id);
+              }}
+            >
+              <TabIcon size={16} />
+              {tab.label}
+              {isRewardWaiting && (
+                <span
+                  className="showcase-tabs__dot"
+                  role="img"
+                  title={t("rewards_ready")}
+                  aria-label={t("rewards_ready")}
+                />
+              )}
+              {tab.isActive && (
+                <motion.span
+                  className="showcase-tabs__underline"
+                  layoutId={
+                    isMotionReduced ? undefined : "showcase-tab-underline"
+                  }
+                  transition={INDICATOR_SPRING}
+                />
+              )}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+  const actionsGroup = <Fragment key="actions">{actions}</Fragment>;
+
   return (
     <div className="showcase-tabs">
-      <nav ref={navRef} className="showcase-tabs__nav" onScroll={markCutEdges}>
-        <div className="showcase-tabs__list">
-          {tabs.map((tab) => {
-            const TabIcon = tab.icon;
-            const isRewardWaiting = tab.id === "missions" && hasReward;
-
-            return (
-              <Link
-                key={tab.path ?? tab.id}
-                data-track="profile_tab"
-                to={buildProfilePath(userId, tab.path)}
-                replace
-                state={KEEP_SCROLL_STATE}
-                className={cn("showcase-tabs__tab", {
-                  "showcase-tabs__tab--active": tab.isActive,
-                })}
-                aria-current={tab.isActive ? "page" : undefined}
-                onClick={(event) => {
-                  if (isPlainLeftClick(event)) onTabChange(tab.id);
-                }}
-              >
-                <TabIcon size={16} />
-                {tab.label}
-                {isRewardWaiting && (
-                  <span
-                    className="showcase-tabs__dot"
-                    role="img"
-                    title={t("rewards_ready")}
-                    aria-label={t("rewards_ready")}
-                  />
-                )}
-                {tab.isActive && (
-                  <motion.span
-                    className="showcase-tabs__underline"
-                    layoutId={
-                      isMotionReduced ? undefined : "showcase-tab-underline"
-                    }
-                    transition={INDICATOR_SPRING}
-                  />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
-      {actions}
+      {isPhone ? [actionsGroup, nav] : [nav, actionsGroup]}
     </div>
   );
 }
