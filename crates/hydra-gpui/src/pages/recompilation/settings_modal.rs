@@ -181,11 +181,12 @@ impl RecompilationPage {
         let title = tw("settings_title", &[("name", self.detail("/name").into())]);
         let weak = cx.entity().downgrade();
         let worker_install = install.clone();
+        let db = crate::app::db();
         let worker_slug = slug.clone();
         let generation = self.generation;
         ui_thread::spawn(
             "recompilation-settings-load",
-            move || settings::load(&worker_slug, &worker_install),
+            move || settings::load(&db, &worker_slug, &worker_install),
             move |entries, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.generation != generation
@@ -403,12 +404,13 @@ impl RecompilationPage {
         let slug = modal.slug.clone();
         let install = modal.install.clone();
         self.set_saving(true, cx);
+        let db = crate::app::db();
         let generation = self.generation;
         let weak = cx.entity().downgrade();
         let worker_slug = slug.clone();
         ui_thread::spawn(
             "recompilation-settings-save",
-            move || settings::save(&worker_slug, &install, &changes),
+            move || settings::save(&db, &worker_slug, &install, &changes),
             move |result, cx| {
                 let saved = result.is_ok();
                 match result {
