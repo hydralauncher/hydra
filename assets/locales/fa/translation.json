@@ -366,7 +366,7 @@
     "stats": "Stats",
     "instant_gaming_sponsored": "حمایت‌شده",
     "instant_gaming_key": "کلید {{store}}",
-    "instant_gaming_buy_steam_key": "خرید کلید Steam از Instant Gaming",
+    "instant_gaming_buy_key": "خرید کلید {{store}} از Instant Gaming",
     "instant_gaming_save": "{{amount}} صرفه‌جویی",
     "instant_gaming_partner": "Hydra شریک رسمی Instant Gaming است.",
     "instant_gaming_support": "خرید از اینجا از پروژه حمایت می‌کند.",

@@ -326,7 +326,7 @@
     "stats": "Tilastot",
     "instant_gaming_sponsored": "Sponsoroitu",
     "instant_gaming_key": "{{store}}-avain",
-    "instant_gaming_buy_steam_key": "Osta Steam-avain Instant Gamingista",
+    "instant_gaming_buy_key": "Osta {{store}}-avain Instant Gamingista",
     "instant_gaming_save": "Säästä {{amount}}",
     "instant_gaming_partner": "Hydra on Instant Gamingin virallinen kumppani.",
     "instant_gaming_support": "Ostamalla täältä tuet projektia.",

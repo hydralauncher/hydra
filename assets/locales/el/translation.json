@@ -486,7 +486,7 @@
     "stats": "Στατιστικά",
     "instant_gaming_sponsored": "Χορηγούμενο",
     "instant_gaming_key": "Κλειδί {{store}}",
-    "instant_gaming_buy_steam_key": "Αγορά κλειδιού Steam στο Instant Gaming",
+    "instant_gaming_buy_key": "Αγορά κλειδιού {{store}} στο Instant Gaming",
     "instant_gaming_save": "Κερδίζετε {{amount}}",
     "instant_gaming_partner": "Το Hydra είναι επίσημος συνεργάτης της Instant Gaming.",
     "instant_gaming_support": "Αγοράζοντας εδώ υποστηρίζετε το έργο.",

@@ -327,7 +327,7 @@
     "stats": "Statistika",
     "instant_gaming_sponsored": "Sponsorēts",
     "instant_gaming_key": "{{store}} atslēga",
-    "instant_gaming_buy_steam_key": "Pirkt Steam atslēgu vietnē Instant Gaming",
+    "instant_gaming_buy_key": "Pirkt {{store}} atslēgu vietnē Instant Gaming",
     "instant_gaming_save": "Ietaupi {{amount}}",
     "instant_gaming_partner": "Hydra ir oficiāls Instant Gaming partneris.",
     "instant_gaming_support": "Pērkot šeit, tu atbalsti projektu.",

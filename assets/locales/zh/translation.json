@@ -310,7 +310,7 @@
     "stats": "统计数据",
     "instant_gaming_sponsored": "赞助",
     "instant_gaming_key": "{{store}} 密钥",
-    "instant_gaming_buy_steam_key": "在 Instant Gaming 购买 Steam 密钥",
+    "instant_gaming_buy_key": "在 Instant Gaming 购买 {{store}} 密钥",
     "instant_gaming_save": "节省 {{amount}}",
     "instant_gaming_partner": "Hydra 是 Instant Gaming 的官方合作伙伴。",
     "instant_gaming_support": "在此购买即可支持本项目。",

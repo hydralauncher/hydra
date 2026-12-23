@@ -452,7 +452,7 @@
     "stats": "Statistik",
     "instant_gaming_sponsored": "Bersponsor",
     "instant_gaming_key": "Kunci {{store}}",
-    "instant_gaming_buy_steam_key": "Beli kunci Steam di Instant Gaming",
+    "instant_gaming_buy_key": "Beli kunci {{store}} di Instant Gaming",
     "instant_gaming_save": "Hemat {{amount}}",
     "instant_gaming_partner": "Hydra adalah mitra resmi Instant Gaming.",
     "instant_gaming_support": "Membeli di sini mendukung proyek ini.",

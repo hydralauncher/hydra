@@ -382,7 +382,7 @@
     "stats": "統計",
     "instant_gaming_sponsored": "スポンサー",
     "instant_gaming_key": "{{store}}キー",
-    "instant_gaming_buy_steam_key": "Instant GamingでSteamキーを購入",
+    "instant_gaming_buy_key": "Instant Gamingで{{store}}キーを購入",
     "instant_gaming_save": "{{amount}}お得",
     "instant_gaming_partner": "HydraはInstant Gamingの公式パートナーです。",
     "instant_gaming_support": "ここでの購入はプロジェクトの支援になります。",

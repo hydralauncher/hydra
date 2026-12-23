@@ -96,8 +96,21 @@ struct Offer {
     /// Minor units: cents.
     price: i64,
     list_price: Option<i64>,
+    /// The key's own name when it is for another edition than the page's.
+    edition: Option<String>,
     url: String,
 }
+
+/// The stores with PC keys.
+const PC_STORES: [&str; 7] = [
+    "steam",
+    "epic",
+    "gog",
+    "ubisoft",
+    "ea",
+    "rockstar",
+    "battlenet",
+];
 
 /// The offers to show; never empty.
 pub(crate) struct Answer {
@@ -122,6 +135,10 @@ impl Answer {
                         .get("listPrice")
                         .and_then(minor)
                         .filter(|list| *list > price),
+                    edition: offer
+                        .get("edition")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
                     url: offer_url(offer.get("url")?.as_str()?, base.as_ref())?,
                 })
             })
@@ -313,6 +330,13 @@ fn offer_card(index: usize, offer: &Offer, currency: &str, compact: bool) -> Any
                         .text_color(hex(theme::BODY))
                         .child(name),
                 )
+                .children(offer.edition.clone().map(|edition| {
+                    div()
+                        .text_size(px(theme::SMALL_SIZE))
+                        .line_height(px(16.))
+                        .text_color(hex(theme::BODY))
+                        .child(edition)
+                }))
                 .children(saving.map(|saving| {
                     div()
                         .text_size(px(theme::SMALL_SIZE))
@@ -418,26 +442,31 @@ impl GamePage {
         Some(self.section_with("prices", "Instant Gaming".into(), extras, now, content, cx))
     }
 
-    /// The Steam key in the download options, for a game that isn't in the
-    /// user's Steam library. `term` filters it like the Steam option.
-    pub(super) fn render_steam_key_option(&self, term: &str) -> Option<AnyElement> {
+    /// A PC key in the download options, for a game that isn't in the user's
+    /// Steam library: the Steam key, else the cheapest. `term` filters it like
+    /// the Steam option.
+    pub(super) fn render_key_option(&self, term: &str) -> Option<AnyElement> {
         let State::Done(Some(answer)) = &self.prices.state else {
             return None;
         };
-        let offer = answer.offers.iter().find(|o| o.store.id == "steam")?;
+        let offer = answer
+            .offers
+            .iter()
+            .filter(|o| PC_STORES.contains(&o.store.id))
+            .min_by_key(|o| (o.store.id != "steam", o.price))?;
         let owned = self.entry.as_ref().is_some_and(|entry| {
             entry.members.iter().any(|g| {
                 g.shop() == "steam" && !g.flag("isDeleted") && g.flag("hasActiveSteamImport")
             })
         });
-        let title = self
-            .details
-            .as_ref()
-            .map(|d| d.name.clone())
+        let title = offer
+            .edition
+            .clone()
+            .or_else(|| self.details.as_ref().map(|d| d.name.clone()))
             .unwrap_or_else(|| self.route.title.clone());
-        let matches = ["steam", "instant gaming", title.to_lowercase().as_str()]
+        let matches = [offer.store.name, "Instant Gaming", title.as_str()]
             .iter()
-            .any(|text| text.contains(term));
+            .any(|text| text.to_lowercase().contains(term));
         if owned || !matches {
             return None;
         }
@@ -482,7 +511,10 @@ impl GamePage {
                                 .text_size(px(theme::SMALL_SIZE))
                                 .text_color(hex(theme::BODY))
                                 .map(|d| repack_text(d, true))
-                                .child(tr("game_details.instant_gaming_buy_steam_key")),
+                                .child(crate::app::i18n().t_with(
+                                    "game_details.instant_gaming_buy_key",
+                                    &[("store", offer.store.name.into())],
+                                )),
                         ),
                 )
                 .child(price_column(offer, &answer.currency))

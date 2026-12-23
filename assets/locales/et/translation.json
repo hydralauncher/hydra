@@ -311,7 +311,7 @@
     "stats": "Statistika",
     "instant_gaming_sponsored": "Sponsoreeritud",
     "instant_gaming_key": "{{store}}i võti",
-    "instant_gaming_buy_steam_key": "Osta Steami võti Instant Gamingust",
+    "instant_gaming_buy_key": "Osta {{store}}i võti Instant Gamingust",
     "instant_gaming_save": "Säästa {{amount}}",
     "instant_gaming_partner": "Hydra on Instant Gamingu ametlik partner.",
     "instant_gaming_support": "Siit ostes toetad projekti.",

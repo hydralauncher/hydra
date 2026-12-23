@@ -488,7 +488,7 @@
     "stats": "Statystyki",
     "instant_gaming_sponsored": "Sponsorowane",
     "instant_gaming_key": "Klucz {{store}}",
-    "instant_gaming_buy_steam_key": "Kup klucz Steam na Instant Gaming",
+    "instant_gaming_buy_key": "Kup klucz {{store}} na Instant Gaming",
     "instant_gaming_save": "Oszczędzasz {{amount}}",
     "instant_gaming_partner": "Hydra jest oficjalnym partnerem Instant Gaming.",
     "instant_gaming_support": "Kupując tutaj, wspierasz projekt.",
