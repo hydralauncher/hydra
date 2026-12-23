@@ -8,7 +8,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 
-import { Badge } from "@renderer/components/badge/badge";
 import { Link } from "@renderer/components/link/link";
 import { buildGameDetailsPath } from "@renderer/helpers";
 import { useAppSelector, useLibrary } from "@renderer/hooks";
@@ -20,26 +19,8 @@ import { platformLabel } from "./platform-label";
 import "./game-item-classics.scss";
 
 import { bridge } from "@renderer/platform";
-// The first three sources, then "+N"; the row wraps instead of clipping.
-const MAX_SOURCE_BADGES = 3;
 // The Recomp line's icon, at its text's size ($small-font-size).
 const RECOMPILATION_ICON_SIZE = 12;
-
-function SourceBadges({ sources }: Readonly<{ sources: string[] }>) {
-  if (sources.length === 0) return null;
-
-  const visible = sources.slice(0, MAX_SOURCE_BADGES);
-  const hidden = sources.length - visible.length;
-
-  return (
-    <div className="game-item-classics__repackers">
-      {visible.map((sourceName) => (
-        <Badge key={sourceName}>{sourceName}</Badge>
-      ))}
-      {hidden > 0 && <Badge>+{hidden}</Badge>}
-    </div>
-  );
-}
 
 export interface GameItemClassicsProps {
   game: CatalogueSearchResult;
@@ -170,8 +151,6 @@ export function GameItemClassics({
               {t("recompilation_badge", { ns: "catalogue" })}
             </span>
           )}
-
-          <SourceBadges sources={game.downloadSources} />
         </div>
       </Link>
 

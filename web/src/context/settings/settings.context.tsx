@@ -20,9 +20,7 @@ export type { SettingsCategoryId };
 export interface SettingsContext {
   updateUserPreferences: (values: Partial<UserPreferences>) => Promise<void>;
   setCurrentCategoryId: (categoryId: SettingsCategoryId) => void;
-  clearSourceUrl: () => void;
   clearTheme: () => void;
-  sourceUrl: string | null;
   currentCategoryId: SettingsCategoryId;
   blockedUsers: UserBlocks["blocks"];
   fetchBlockedUsers: () => Promise<void>;
@@ -36,9 +34,7 @@ export interface SettingsContext {
 export const settingsContext = createContext<SettingsContext>({
   updateUserPreferences: async () => {},
   setCurrentCategoryId: () => {},
-  clearSourceUrl: () => {},
   clearTheme: () => {},
-  sourceUrl: null,
   currentCategoryId: "general",
   blockedUsers: [],
   fetchBlockedUsers: async () => {},
@@ -60,7 +56,6 @@ export function SettingsContextProvider({
   children,
 }: Readonly<SettingsContextProviderProps>) {
   const dispatch = useAppDispatch();
-  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [appearance, setAppearance] = useState<{
     theme: string | null;
     authorId: string | null;
@@ -86,7 +81,6 @@ export function SettingsContextProvider({
   }, []);
 
   const [searchParams] = useSearchParams();
-  const defaultSourceUrl = searchParams.get("urls");
   const defaultAppearanceTheme = searchParams.get("theme");
   const defaultAppearanceAuthorId = searchParams.get("authorId");
   const defaultAppearanceAuthorName = searchParams.get("authorName");
@@ -94,16 +88,6 @@ export function SettingsContextProvider({
   useEffect(() => {
     localStorage.setItem(SETTINGS_CATEGORY_STORAGE_KEY, currentCategoryId);
   }, [currentCategoryId]);
-
-  useEffect(() => {
-    if (sourceUrl) setCurrentCategoryId("download_sources");
-  }, [sourceUrl, setCurrentCategoryId]);
-
-  useEffect(() => {
-    if (defaultSourceUrl) {
-      setSourceUrl(defaultSourceUrl);
-    }
-  }, [defaultSourceUrl]);
 
   useEffect(() => {
     if (appearance.theme) setCurrentCategoryId("general");
@@ -150,8 +134,6 @@ export function SettingsContextProvider({
     fetchBlockedUsers();
   }, [fetchBlockedUsers]);
 
-  const clearSourceUrl = () => setSourceUrl(null);
-
   const updateUserPreferences = async (values: Partial<UserPreferences>) => {
     await bridge.updateUserPreferences(values);
     levelDBService
@@ -166,11 +148,9 @@ export function SettingsContextProvider({
       value={{
         updateUserPreferences,
         setCurrentCategoryId,
-        clearSourceUrl,
         fetchBlockedUsers,
         clearTheme,
         currentCategoryId,
-        sourceUrl,
         blockedUsers,
         appearance,
       }}

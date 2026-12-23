@@ -293,7 +293,7 @@ fn relaunch(report: &Path) -> std::io::Result<()> {
     for var in ["APPDIR", "APPIMAGE", "ARGV0", "OWD", DEV_PANIC] {
         command.env_remove(var);
     }
-    hydra_update::apply::spawn_detached(&mut command)
+    hydra_update::apply::spawn_detached(&mut command).map(|_| ())
 }
 
 /// The path from `src/` on, else the file name.

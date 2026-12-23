@@ -1,13 +1,14 @@
 //! Achievement files the watcher finds next to a game, in Goldberg's
 //! steam_settings folders, in emulator save folders and in the Steam client's
-//! library cache, on top of the shared crack folders in `achievement_files`.
+//! library cache, on top of the shared folders in `achievement_files`.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::achievement_files::{
-    AchievementFile, AchievementSource, Folders, alternative_object_ids, emulator_save_folders, find_for_game,
+    AchievementFile, AchievementSource, Folders, alternative_object_ids, emulator_save_folders,
+    find_for_game,
 };
 
 pub const STEAM_SETTINGS_DIR_NAME: &str = "steam_settings";
@@ -482,7 +483,7 @@ enum Segment {
     AnyProfile,
 }
 
-/// The files some cracks write next to the game, under each base folder.
+/// The files some sources write next to the game, under each base folder.
 fn relative_locations() -> [(AchievementSource, Vec<Segment>); 4] {
     use Segment::*;
     [
@@ -492,7 +493,7 @@ fn relative_locations() -> [(AchievementSource, Vec<Segment>); 4] {
             vec![Name("SteamData"), Name("user_stats.ini")],
         ),
         (
-            AchievementSource::ThreeDm,
+            AchievementSource::IniStateAndTime,
             vec![
                 Name("3DMGAME"),
                 AnyProfile,
@@ -501,7 +502,7 @@ fn relative_locations() -> [(AchievementSource, Vec<Segment>); 4] {
             ],
         ),
         (
-            AchievementSource::Ali213,
+            AchievementSource::IniHaveAchieved,
             vec![
                 Name("Profile"),
                 AnyProfile,

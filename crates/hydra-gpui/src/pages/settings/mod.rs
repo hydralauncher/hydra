@@ -5,11 +5,13 @@ pub(crate) mod account;
 mod appearance;
 pub(crate) mod compat;
 mod debrid;
+mod developer;
 pub(crate) mod emulation;
 pub(crate) mod emulator_detail;
 mod emulator_setup;
 pub(crate) mod integrations;
 mod logic;
+mod pr_builds;
 pub(crate) mod replacement;
 pub(crate) mod screenshots;
 mod sources;
@@ -70,6 +72,9 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
             "",
         ));
     }
+    if developer::available(cx) {
+        list.push(("developer", tr("settings.developer"), ""));
+    }
     list.push(("emulation", tr("settings.emulation"), "classics"));
     list
 }
@@ -85,6 +90,7 @@ fn category_icon(id: &str) -> &'static str {
         "integrations" => "cloud",
         "compatibility" => "wrench",
         "account_privacy" => "shield-check",
+        "developer" => "code-16",
         _ => "gamepad-2",
     }
 }
@@ -136,6 +142,8 @@ pub struct SettingsPage {
     souvenirs_visibility: Select,
     screenshots_visibility: Select,
     comments_policy: Select,
+    pending_environment: Option<hydra_core::config::Environment>,
+    pr_builds: pr_builds::State,
     blocked: Vec<account::Blocked>,
     debrid: debrid::Forms,
     emulation: emulation::State,
@@ -232,6 +240,8 @@ impl SettingsPage {
             souvenirs_visibility: Select::default(),
             screenshots_visibility: Select::default(),
             comments_policy: Select::default(),
+            pending_environment: None,
+            pr_builds: Default::default(),
             blocked: Vec::new(),
             debrid: Default::default(),
             emulation: Default::default(),
@@ -348,6 +358,9 @@ impl SettingsPage {
         }
         if id == "account_privacy" {
             self.fetch_blocked(cx);
+        }
+        if id == "developer" {
+            self.load_pr_builds(cx);
         }
         if id == "emulation" {
             self.refresh_emulation(cx);
@@ -1795,7 +1808,17 @@ impl SettingsPage {
             .and_then(Value::as_str)
             .is_some_and(|s| !s.is_empty());
         let can_change = subscribed && souvenirs;
-        let content_rows = rows(self, &content, cx);
+        let mut content_rows = rows(self, &content, cx);
+        if crate::services::features::enabled(crate::game::side_prices::FEATURE) {
+            content_rows.push(self.hinted(
+                crate::game::side_prices::PREF,
+                tr("settings.show_instant_gaming_prices"),
+                tr("settings.show_instant_gaming_prices_hint"),
+                pref_bool(&p, crate::game::side_prices::PREF),
+                true,
+                cx,
+            ));
+        }
         // enableSteamAchievements has a guide link (question mark)
         let metadata = div()
             .flex()
@@ -2170,6 +2193,7 @@ impl Render for SettingsPage {
             "content_gameplay" => Some(self.content(cx)),
             "download_sources" => Some(self.sources_panel(now, window, cx)),
             "account_privacy" => Some(self.account_panel(window, cx)),
+            "developer" => Some(self.developer_panel(window, cx)),
             "integrations" => Some(self.integrations_panel(now, window, cx)),
             "emulation" => Some(self.emulation_panel(window, cx)),
             "compatibility" => Some(self.compat_panel(window, cx)),

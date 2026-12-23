@@ -1,16 +1,11 @@
-import type { Downloader } from "@shared";
 import type { GameShop } from "./game.types";
-import type { DownloadStatus } from "./download.types";
 import type { ClassicsDisc } from "./emulator.types";
 import type {
   ScreenshotGamepadButton,
   ScreenshotHotkeyBinding,
 } from "./screenshot.types";
 import type { ProfileVisibility } from "./index";
-import type {
-  EpicDownloadMetadata,
-  EpicInstallation,
-} from "./epic-managed.types";
+import type { EpicInstallation } from "./epic-managed.types";
 
 export type SubscriptionStatus = "active" | "pending" | "cancelled";
 
@@ -105,7 +100,6 @@ export interface Game extends LibraryCatalogueMetadata {
   pinnedDate?: Date | null;
   automaticCloudSync?: boolean;
   hasManuallyUpdatedPlaytime?: boolean;
-  newDownloadOptionsCount?: number;
   installedSizeInBytes?: number | null;
   installerSizeInBytes?: number | null;
   steamShortcutAppId?: number;
@@ -114,64 +108,6 @@ export interface Game extends LibraryCatalogueMetadata {
   selectedDiscPath?: string | null;
   dontAskDiscSelection?: boolean;
   romSizeBytes?: number | null;
-}
-
-export interface DownloadFile {
-  index: number;
-  path: string;
-  size: number;
-  bytesDownloaded: number;
-  completed: boolean;
-}
-
-export interface Download {
-  epic?: EpicDownloadMetadata;
-  shop: GameShop;
-  objectId: string;
-  uri: string;
-  /** Ordered part URIs of a multi-part hoster download. `uri` is the first part. */
-  parts?: string[];
-  folderName: string | null;
-  downloadPath: string;
-  progress: number;
-  downloader: Downloader;
-  bytesDownloaded: number;
-  fileSize: number | null;
-  shouldSeed: boolean;
-  status: DownloadStatus | null;
-  queued: boolean;
-  pinnedToHero?: boolean;
-  timestamp: number;
-  extracting: boolean;
-  extractionProgress?: number;
-  installerLaunched?: boolean;
-  installerRunning?: boolean;
-  installerStartedAt?: number;
-  installerPath?: string;
-  hasInstaller?: boolean;
-  sourceArchiveName?: string;
-  // Archives Hydra started extracting in place, kept until the whole download
-  // is extracted. Only these are resumed, since a progress file next to an
-  // archive may have come with the download.
-  inPlaceArchives?: string[];
-  automaticallyExtract: boolean;
-  automaticallyDeleteArchiveFiles: boolean;
-  fileIndices?: number[];
-  files?: DownloadFile[];
-  selectedFilesSize?: number | null;
-  realDebridTorrentId?: string;
-  awaitingDebrid?: boolean;
-  debridAutoResume?: boolean;
-  debridQueueOnly?: boolean;
-  debridQueuePosition?: number;
-  debridPreparationDeadline?: number;
-  customTrackers?: string[];
-}
-
-export interface DownloadLayoutState {
-  version: 1;
-  queueOrder: string[];
-  pausedOrder: string[];
 }
 
 export type AchievementCustomNotificationPosition =
@@ -190,23 +126,10 @@ export type BigPictureDiagnosticsPosition =
   | "bottom-center"
   | "bottom-right";
 
-export interface DownloadDirectoryPreference {
-  path: string;
-  createdAt: string;
-  source: "manual" | "auto";
-}
-
 export interface UserPreferences {
-  downloadsPath?: string | null;
   defaultWinePrefixPath?: string | null;
-  downloadDirectories?: DownloadDirectoryPreference[];
-  optionalDownloadsPaths?: string[];
   ggDealsApiKey?: string | null;
   language?: string;
-  realDebridApiToken?: string | null;
-  premiumizeApiToken?: string | null;
-  allDebridApiToken?: string | null;
-  torBoxApiToken?: string | null;
   retroAchievementsWebApiKey?: string | null;
   retroAchievementsUsername?: string | null;
   preferQuitInsteadOfHiding?: boolean;
@@ -220,11 +143,9 @@ export interface UserPreferences {
   launchInBigPicture?: boolean;
   disableNsfwAlert?: boolean;
   enableAutoInstall?: boolean;
-  seedAfterDownloadComplete?: boolean;
   showHiddenAchievementsDescription?: boolean;
-  showDownloadSpeedInMegabits?: boolean;
-  downloadNotificationsEnabled?: boolean;
-  repackUpdatesNotificationsEnabled?: boolean;
+  /** Missing means on. */
+  showInstantGamingPrices?: boolean;
   achievementNotificationsEnabled?: boolean;
   achievementCustomNotificationsEnabled?: boolean;
   achievementCustomNotificationPosition?: AchievementCustomNotificationPosition;
@@ -234,27 +155,17 @@ export interface UserPreferences {
   chatMessageNotificationsEnabled?: boolean;
   leaderboardSlamEnabled?: boolean;
   leaderboardDropNotificationsEnabled?: boolean;
-  showDownloadSpeedInMegabytes?: boolean;
-  extractFilesByDefault?: boolean;
-  deleteArchiveFilesAfterExtractionByDefault?: boolean;
   enableSteamAchievements?: boolean;
   enableAchievementSouvenirs?: boolean;
   achievementScreenshotsPath?: string;
   autoplayGameTrailers?: boolean;
   hideToTrayOnGameStart?: boolean;
   useNativeWindowDecorations?: boolean;
-  enableNewDownloadOptionsBadges?: boolean;
   createStartMenuShortcut?: boolean;
   bigPictureSoundsEnabled?: boolean;
   bigPictureVirtualKeyboardEnabled?: boolean;
   bigPictureDiagnosticsEnabled?: boolean;
   bigPictureDiagnosticsPosition?: BigPictureDiagnosticsPosition;
-  maxDownloadSpeedBytesPerSecond?: number | null;
-  torrentNetworkInterface?: string | null;
-  globalTrackers?: string[];
-  appendGlobalTrackers?: boolean;
-  globalTrackersUrl?: string;
-  appendGlobalTrackersUrl?: boolean;
   defaultProtonPath?: string | null;
   autoRunMangohud?: boolean;
   autoRunGamemode?: boolean;

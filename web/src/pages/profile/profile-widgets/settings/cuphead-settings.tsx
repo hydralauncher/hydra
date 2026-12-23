@@ -1,6 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { enumValues } from "../layout/layout-rules";
-import { isUsableCupheadSlot } from "../widgets/cuphead/cuphead-data";
+import {
+  isUsableCupheadSlot,
+  readAchView,
+} from "../widgets/cuphead/cuphead-data";
 import {
   CUPHEAD_SLOTS,
   defaultCupheadSlot,
@@ -13,6 +16,27 @@ import { Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 
 const BOSS_MAX_ROWS = 3;
+const ACH_VIEWS = ["medals", "newest"] as const;
+
+export function CupheadAchSettings({
+  settings,
+  onChange,
+}: Readonly<WidgetSettingsProps>) {
+  const { t } = useTranslation("user_profile");
+  return (
+    <SettingField label={t("widget_cup_ach_view")}>
+      <Segmented
+        label={t("widget_cup_ach_view")}
+        value={readAchView(settings)}
+        onChange={(view) => onChange({ view })}
+        options={ACH_VIEWS.map((value) => ({
+          value,
+          label: t(`widget_cup_ach_view_${value}`),
+        }))}
+      />
+    </SettingField>
+  );
+}
 
 const letterOf = (slot: number) => String.fromCodePoint(64 + slot);
 

@@ -1,12 +1,15 @@
 import { ChevronDownIcon, LinkExternalIcon } from "@primer/octicons-react";
 import { useState } from "react";
 import cn from "classnames";
+import { Badge } from "@renderer/components/badge/badge";
 import "./sidebar-section.scss";
 
 export interface SidebarSectionProps {
   title: string;
   subtitle?: string;
   subtitleHref?: string;
+  icon?: React.ReactNode;
+  badge?: string;
   children: React.ReactNode;
 }
 
@@ -14,6 +17,8 @@ export function SidebarSection({
   title,
   subtitle,
   subtitleHref,
+  icon,
+  badge,
   children,
 }: SidebarSectionProps) {
   const [isOpen, setIsOpen] = useState(true);
@@ -34,7 +39,13 @@ export function SidebarSection({
               isOpen ? "sidebar-section__chevron--open" : ""
             }`}
           />
+          {icon}
           <span>{title}</span>
+          {badge && (
+            <span className="sidebar-section__badge">
+              <Badge>{badge}</Badge>
+            </span>
+          )}
         </span>
 
         {subtitle && subtitleHref && (

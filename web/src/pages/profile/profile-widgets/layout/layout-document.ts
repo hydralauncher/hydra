@@ -8,6 +8,8 @@ import {
 import { maxRows, type LayoutRules } from "./layout-rules";
 import type { BalatroWidgetType } from "../widgets/balatro/balatro-types";
 import type { CupheadWidgetType } from "../widgets/cuphead/cuphead-types";
+import type { HollowKnightWidgetType } from "../widgets/hollow-knight/hollow-knight-types";
+import type { Re4WidgetType } from "../widgets/re4/re4-types";
 
 export const DEFAULT_HIGHLIGHT_COLOR = "#8a6cff";
 
@@ -30,7 +32,9 @@ export type WidgetType =
   | "case"
   | "coll"
   | BalatroWidgetType
-  | CupheadWidgetType;
+  | CupheadWidgetType
+  | HollowKnightWidgetType
+  | Re4WidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 
