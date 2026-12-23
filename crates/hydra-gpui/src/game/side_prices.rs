@@ -449,6 +449,7 @@ impl GamePage {
                 .items_center()
                 .gap(px(16.))
                 .pr(px(16.))
+                .map(crate::components::focus::keyboard_link)
                 .on_click(move |_, _, _| crate::services::checkout::open_external(&url))
                 .child(
                     div()
