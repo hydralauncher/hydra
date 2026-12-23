@@ -4,6 +4,7 @@ import { readStory } from "./re4-data";
 import { glyphName, Glyphs, type GlyphStyle } from "./re4-glyphs";
 import { chapterLabel, clock, isSeparateWays } from "./re4-text";
 import type { Re4Story } from "./re4-types";
+import { Re4Cover } from "./re4-picture";
 import { Re4Widget, type Re4View } from "./re4-widget";
 
 const ART_POSITION: Readonly<Record<string, string>> = {
@@ -62,13 +63,7 @@ function StoryCard({
       role="img"
       aria-label={summary}
     >
-      <img
-        className="re4-cover"
-        src={view.art(image)}
-        alt=""
-        draggable={false}
-        style={{ objectPosition: position }}
-      />
+      <Re4Cover view={view} path={image} style={{ objectPosition: position }} />
       <div className="re4-story__shade" />
       <div className="re4-story__head">{head}</div>
       <div className="re4-story__stats">{stats}</div>
@@ -255,13 +250,11 @@ function EmptyCard({ view, story }: Readonly<StoryProps>) {
   const { t } = view.text;
   return (
     <div className="re4-story">
-      <img
-        className="re4-cover"
-        src={view.art(
+      <Re4Cover
+        view={view}
+        path={
           story.separateWays ? "story/art-sw-1.webp" : "story/art-main-1.webp"
-        )}
-        alt=""
-        draggable={false}
+        }
         style={{ objectPosition: FRAME_EDGE }}
       />
       <div className="re4-story__dim" />
