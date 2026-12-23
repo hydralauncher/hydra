@@ -192,6 +192,7 @@ export function ShowcaseTabs({
                   layoutId={
                     isMotionReduced ? undefined : "showcase-tab-underline"
                   }
+                  layoutDependency={activeTab}
                   transition={INDICATOR_SPRING}
                 />
               )}
