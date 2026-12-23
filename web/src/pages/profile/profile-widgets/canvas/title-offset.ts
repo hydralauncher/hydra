@@ -32,7 +32,7 @@ const textRange = (el: Element) => {
 
 const shiftNow = (el: Element) => {
   const [, down = "0"] = getComputedStyle(el).translate.split(" ");
-  return parseFloat(down);
+  return Number.parseFloat(down);
 };
 
 const firstLineTop = (el: Element) => {

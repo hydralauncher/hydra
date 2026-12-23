@@ -8,6 +8,7 @@ import { ClearAllButton } from "./clear-all-button";
 import { HighlightPopover } from "./highlight-popover";
 import { useBarFit } from "./use-bar-fit";
 import { useDismiss } from "./use-dismiss";
+import { useSavingLook } from "./use-saving-look";
 import "./edit-bar.scss";
 
 export type EditBarPopover = "highlight" | "clear" | null;
@@ -53,9 +54,9 @@ export function EditBar({
   compact,
   canUndo,
   canRedo,
-  usedRows,
+  usedRows: rowsNow,
   widgetCount,
-  overlapCount,
+  overlapCount: overlapsNow,
   highlightColor,
   popover,
   isLibraryOpen,
@@ -79,6 +80,10 @@ export function EditBar({
   );
   useDismiss(isHighlightOpen, highlightRef, closePopover);
 
+  const { usedRows, overlapCount, isShownSaving } = useSavingLook(isSaving, {
+    usedRows: rowsNow,
+    overlapCount: overlapsNow,
+  });
   const rowsShown = Math.max(usedRows, 1);
   const rowsText = t("widgets_rows_meter", {
     used: rowsShown,
@@ -87,7 +92,7 @@ export function EditBar({
   const overlapsText = t("widgets_overlaps", { count: overlapCount });
   const { ref: barRef, fit } = useBarFit(
     compact,
-    [i18n.language, overlapCount, isSaving, rowsText].join("|")
+    [i18n.language, overlapCount, isShownSaving, rowsText].join("|")
   );
   const titleFrom = (level: number, text: string) =>
     fit >= level ? text : undefined;
@@ -223,10 +228,10 @@ export function EditBar({
       {compact && <span className="edit-bar__spacer" />}
       <Button
         theme="primary"
-        aria-disabled={isSaving}
+        aria-disabled={isShownSaving}
         onClick={() => !isSaving && onDone()}
       >
-        {isSaving ? t("widgets_saving") : t("widgets_done")}
+        {isShownSaving ? t("widgets_saving") : t("widgets_done")}
       </Button>
     </div>
   );

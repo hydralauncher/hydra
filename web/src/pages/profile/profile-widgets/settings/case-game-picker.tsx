@@ -51,31 +51,33 @@ export function CaseGamePicker({
         </span>
       </div>
 
-      <label className="game-picker__search">
-        <SearchIcon size={16} />
-        <input
-          type="search"
-          value={query}
-          maxLength={100}
-          placeholder={t("widget_case_search")}
-          aria-label={t("widget_case_search")}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
+      <div className="case-picker__filters">
+        <label className="game-picker__search">
+          <SearchIcon size={16} />
+          <input
+            type="search"
+            value={query}
+            maxLength={100}
+            placeholder={t("widget_case_search_classics")}
+            aria-label={t("widget_case_search")}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
 
-      <select
-        className="case-picker__console"
-        aria-label={t("widget_case_console")}
-        value={platform}
-        onChange={(event) => setPlatform(event.target.value)}
-      >
-        <option value="">{t("widget_case_all_consoles")}</option>
-        {CASE_PLATFORMS.map((item) => (
-          <option key={item.key} value={item.key}>
-            {item.label}
-          </option>
-        ))}
-      </select>
+        <select
+          className="case-picker__console"
+          aria-label={t("widget_case_console")}
+          value={platform}
+          onChange={(event) => setPlatform(event.target.value)}
+        >
+          <option value="">{t("widget_case_all_consoles")}</option>
+          {CASE_PLATFORMS.map((item) => (
+            <option key={item.key} value={item.key}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {search.status === "loading" && (
         <div

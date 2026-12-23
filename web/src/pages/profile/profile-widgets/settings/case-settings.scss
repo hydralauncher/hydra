@@ -105,15 +105,27 @@
     }
   }
 
+  &__filters {
+    display: flex;
+    gap: 8px;
+
+    .game-picker__search {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
   &__console {
+    flex: none;
+    width: 132px;
     height: 40px;
-    padding: 0 10px;
+    padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
     background: globals.$dark-background-color;
     color: globals.$muted-color;
     color-scheme: dark;
-    font-size: globals.$body-font-size;
+    font-size: globals.$hint-font-size;
 
     &:hover {
       border-color: rgba(255, 255, 255, 0.5);
