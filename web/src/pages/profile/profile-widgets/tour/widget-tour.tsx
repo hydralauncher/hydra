@@ -1,9 +1,7 @@
 import {
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
-  type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -95,21 +93,34 @@ export function WidgetTour({
   }, [step]);
 
   useLayoutEffect(() => {
-    const layer = rootRef.current?.parentElement;
+    const root = rootRef.current;
+    const card = cardRef.current;
+    if (!root || !card) return;
+    const layer = root.parentElement;
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        latest.current.onEnd();
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        const buttons = [...card.querySelectorAll<HTMLElement>("button")];
+        const at = buttons.indexOf(document.activeElement as HTMLElement);
+        const to = at < 0 ? 0 : at + (event.shiftKey ? -1 : 1);
+        focus(buttons[(to + buttons.length) % buttons.length]);
+      }
+    };
+    const keepFocus = (event: MouseEvent) => event.preventDefault();
+
+    window.addEventListener("keydown", onKey);
+    root.addEventListener("mousedown", keepFocus);
     return () => {
+      window.removeEventListener("keydown", onKey);
+      root.removeEventListener("mousedown", keepFocus);
       const name = latest.current.isAskedFor ? "tips" : "add";
       focus(layer?.querySelector<HTMLElement>(`[data-tour="${name}"]`));
     };
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      latest.current.onEnd();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useLayoutEffect(() => {
@@ -172,23 +183,8 @@ export function WidgetTour({
     return () => cancelAnimationFrame(frame);
   }, [step, widgetId, gridRef]);
 
-  const keepInside = (event: ReactKeyboardEvent) => {
-    if (event.key !== "Tab") return;
-    const buttons = [
-      ...(cardRef.current?.querySelectorAll<HTMLElement>("button") ?? []),
-    ];
-    const at = buttons.indexOf(document.activeElement as HTMLElement);
-    const to = at + (event.shiftKey ? -1 : 1);
-    event.preventDefault();
-    focus(buttons[(to + buttons.length) % buttons.length]);
-  };
-
   return (
-    <div
-      ref={rootRef}
-      className="widget-tour"
-      onMouseDown={(event) => event.preventDefault()}
-    >
+    <div ref={rootRef} className="widget-tour">
       <div ref={ringRef} className="widget-tour__ring" />
       <div
         ref={cardRef}
@@ -197,7 +193,6 @@ export function WidgetTour({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={textId}
-        onKeyDown={keepInside}
       >
         <i ref={arrowRef} className="widget-tour__arrow" aria-hidden="true" />
         <div aria-live="polite">
