@@ -68,11 +68,7 @@
   padding: 0 6px;
   border-radius: 4px;
   border: 1px solid globals.$cloud-border;
-  background: linear-gradient(
-    133deg,
-    globals.$cloud-from 0%,
-    globals.$cloud-to 100%
-  );
+  background: globals.$cloud-to url("./cloud-tag.png") 0 0 / 100% 100%;
   box-shadow: inset 0 0 10px globals.$cloud-glow;
   color: #fff;
   font-size: 11px;
