@@ -153,15 +153,11 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
   }
 
   &[data-wait] {
-    background: color-mix(
-      in srgb,
-      var(--pw-highlight) 10%,
-      transparent
-    ) !important;
+    background: var(--pw-highlight) !important;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='8' fill-opacity='.1' stroke='%23000' stroke-width='4' stroke-dasharray='6 4'/%3E%3C/svg%3E")
+      border-box;
     border-color: transparent !important;
     box-shadow: none !important;
-    outline: 2px dashed var(--pw-highlight) !important;
-    outline-offset: -2px;
     animation: none !important;
     transition: none !important;
 

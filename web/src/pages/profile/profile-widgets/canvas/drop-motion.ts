@@ -109,7 +109,7 @@ export function dust(grid: HTMLElement, el: HTMLElement) {
 export function thud(grid: HTMLElement, id: string, delay: number) {
   if (prefersReducedMotion() || !grid.animate) return;
   window.setTimeout(() => {
-    knock();
+    void knock();
     const me = widgetEl(grid, id);
     if (!me?.animate) return;
     const r = me.getBoundingClientRect();

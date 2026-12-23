@@ -1,4 +1,5 @@
 import { slam, thud, widgetEl } from "./drop-motion";
+import { wakeKnock } from "./knock";
 import { maxScroll, revealScroll, scrollParent, slotRect } from "./page-scroll";
 import "./widget-flight.scss";
 
@@ -29,7 +30,7 @@ interface Flight {
   start: number;
   duration: number;
   timer: number;
-  hasLanded: boolean;
+  landedAt: number | null;
   onLand: () => void;
   scroll: PageScroll | null;
   pageX: number;
@@ -49,7 +50,9 @@ const ARC_PX = 36;
 const ARC_SCALE = 0.08;
 const ARC_TURN = -4;
 const THUD_DELAY = 110;
-const SAFETY_MS = 600;
+const SAFETY_MS = 1500;
+const MAX_STEP_MS = 40;
+const FADE_FROM = 0.7;
 const LOST_FADE_MS = 120;
 const GLOW_MS = 900;
 const SCROLL_TOLERANCE = 1;
@@ -120,6 +123,8 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
   let scroll: PageScroll | null = null;
   let released = 0;
   let raf = 0;
+  let clock = 0;
+  let last = Number.NaN;
 
   const releaseScroll = () => {
     if (!scroll) return;
@@ -134,9 +139,9 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
     flight.thumb.remove();
   };
 
-  const land = (flight: Flight) => {
-    if (flight.hasLanded) return;
-    flight.hasLanded = true;
+  const land = (flight: Flight, at: number) => {
+    if (flight.landedAt !== null) return;
+    flight.landedAt = at;
     flight.el.removeAttribute("data-wait");
     slam(flight.el);
     thud(grid, flight.id, THUD_DELAY);
@@ -164,7 +169,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
     }
     if (scroll) scroller.scrollTop = scroll.to;
     releaseScroll();
-    land(flight);
+    land(flight, performance.now());
     remove(flight);
   };
 
@@ -182,7 +187,10 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
     return scroll.written;
   };
 
-  const step = (time: number) => {
+  const step = (now: number) => {
+    clock += Number.isNaN(last) ? 0 : Math.min(MAX_STEP_MS, now - last);
+    last = now;
+    const time = clock;
     const area = layer.getBoundingClientRect();
     const before = scroller.scrollTop;
     const slots = new Map<Flight, DOMRect>();
@@ -191,7 +199,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
       else lose(flight);
     }
     if (scroll && Number.isNaN(scroll.start)) scroll.start = time;
-    const now = moveScroll(time);
+    const scrolled = moveScroll(time);
 
     for (const [flight, slot] of slots) {
       if (Number.isNaN(flight.start)) flight.start = time;
@@ -202,7 +210,8 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
       const pageX = slot.left + slot.width / 2;
       const pageY = slot.top + slot.height / 2 + before;
       const landsAt = start + duration * LANDING;
-      const aimScroll = scroll && t < LANDING ? scrollAt(scroll, landsAt) : now;
+      const aimScroll =
+        scroll && t < LANDING ? scrollAt(scroll, landsAt) : scrolled;
 
       const left = clamp01(
         (LANDING - t) / Math.max(LANDING - flight.offsetFrom, 0.01)
@@ -246,10 +255,14 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
       flight.thumb.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)}) rotate(${(ARC_TURN * up).toFixed(2)}deg)`;
 
       if (t >= LANDING) {
-        land(flight);
-        flight.thumb.style.opacity = ((1 - t) / (1 - LANDING)).toFixed(2);
+        land(flight, now);
+        const faded =
+          (now - (flight.landedAt ?? now)) / (duration * (1 - LANDING));
+        flight.thumb.style.opacity = (
+          FADE_FROM * Math.max(0, 1 - faded)
+        ).toFixed(2);
+        if (faded >= 1) remove(flight);
       }
-      if (t >= 1) remove(flight);
     }
 
     if (flights.size) {
@@ -257,6 +270,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
       return;
     }
     raf = 0;
+    last = Number.NaN;
     scroll = null;
   };
 
@@ -282,6 +296,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
   const fly = ({ id, thumb: { node, rect }, onLand }: FlightRequest) => {
     const el = widgetEl(grid, id);
     if (!el) return;
+    wakeKnock();
     const now = scroller.scrollTop;
     const to = planScroll(el);
     const slot = slotRect(grid, el);
@@ -311,7 +326,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
         () => forceLanding(flight),
         duration + SAFETY_MS
       ),
-      hasLanded: false,
+      landedAt: null,
       onLand,
       scroll,
       pageX: slot.left + slot.width / 2,
@@ -328,6 +343,7 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
   const cancelAll = () => {
     cancelAnimationFrame(raf);
     raf = 0;
+    last = Number.NaN;
     scroll = null;
     for (const flight of flights) remove(flight);
   };

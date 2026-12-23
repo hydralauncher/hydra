@@ -27,6 +27,7 @@ import {
   SCROLL_SPEED_DIVISOR,
 } from "./canvas-constants";
 import { prefersReducedMotion, type PendingFlip } from "./drop-motion";
+import { wakeKnock } from "./knock";
 import { createLean } from "./lean";
 import { scrollParent } from "./page-scroll";
 
@@ -363,6 +364,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           }
           d.started = true;
           draggedRef.current = true;
+          wakeKnock();
           const widget = optionsRef.current.placed.find((p) => p.id === d.id);
           if (info.kind !== "new" && d.r0 && d.el) {
             setVars(d.el, {

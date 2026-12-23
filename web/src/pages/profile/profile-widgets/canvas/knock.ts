@@ -6,14 +6,33 @@ const PEAK_GAIN = 0.12;
 const ATTACK_S = 0.006;
 const DECAY_S = 0.17;
 const STOP_S = 0.2;
+const MAX_LATE_MS = 120;
+const SILENT = { sinkId: { type: "none" } } as AudioContextOptions;
 
-let context: AudioContext | null = null;
+type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
 
-export function knock() {
+let context: SinkContext | null = null;
+let ready: Promise<void> | undefined;
+
+export function wakeKnock() {
   if (typeof window.AudioContext !== "function") return;
   try {
-    context ??= new window.AudioContext();
+    if (!context) {
+      context = new window.AudioContext(SILENT);
+      ready = context.setSinkId?.("").catch(() => undefined);
+    }
     if (context.state === "suspended") void context.resume();
+  } catch {
+    context = null;
+  }
+}
+
+export async function knock() {
+  wakeKnock();
+  const asked = performance.now();
+  await ready;
+  if (!context || performance.now() - asked > MAX_LATE_MS) return;
+  try {
     const at = context.currentTime;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
