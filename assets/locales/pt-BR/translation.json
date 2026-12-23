@@ -2836,6 +2836,8 @@
     "widgets_overview_already": "Já está na sua Visão geral",
     "widgets_overview_removed": "Removido da sua Visão geral",
     "widgets_overview_undo_failed": "Não foi possível desfazer. Remova o widget na sua Visão geral.",
+    "widgets_overview_add_conflict": "Widget não adicionado. Seu perfil mudou em outra aba.",
+    "widgets_overview_undo_conflict": "Widget não removido. Seu perfil mudou em outra aba.",
     "widgets_overview_editing": "Conclua a personalização do perfil primeiro.",
     "widgets_fixed_one": "{{count}} widget foi para o espaço livre mais próximo",
     "widgets_fixed_other": "{{count}} widgets foram para o espaço livre mais próximo",

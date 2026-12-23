@@ -111,12 +111,13 @@ const planAdd =
 
 const describeFailure = (
   error: unknown,
-  fallback: string
+  fallback: string,
+  conflict: string
 ): { status: AddWidgetStatus; notice: SavedLayoutNotice } => {
   if (error instanceof VersionConflictError) {
     return {
       status: "conflict",
-      notice: { text: say("profile_layout_conflict"), problem: "conflict" },
+      notice: { text: conflict, problem: "conflict" },
     };
   }
   if (error instanceof LayoutForbiddenError) {
@@ -152,7 +153,11 @@ async function undoAdd(userId: string, widgetId: string) {
     showSavedLayoutNotice({ text: say("widgets_overview_removed") });
   } catch (error) {
     showSavedLayoutNotice(
-      describeFailure(error, say("widgets_overview_undo_failed")).notice
+      describeFailure(
+        error,
+        say("widgets_overview_undo_failed"),
+        say("widgets_overview_undo_conflict")
+      ).notice
     );
   }
 }
@@ -211,7 +216,8 @@ async function addToSaved(
         error instanceof SavedLayoutLoadError
           ? "profile_layout_load_failed"
           : "profile_layout_save_failed"
-      )
+      ),
+      say("widgets_overview_add_conflict")
     );
     showSavedLayoutNotice(notice);
     return { status, widgetId: null };

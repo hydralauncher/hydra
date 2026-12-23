@@ -2874,6 +2874,8 @@
     "widgets_overview_already": "Already on your Overview",
     "widgets_overview_removed": "Removed from your Overview",
     "widgets_overview_undo_failed": "Could not undo. Remove the widget on your Overview.",
+    "widgets_overview_add_conflict": "Widget not added. Your profile changed in another tab.",
+    "widgets_overview_undo_conflict": "Widget not removed. Your profile changed in another tab.",
     "widgets_overview_editing": "Finish customizing your profile first.",
     "widgets_fixed_one": "Moved {{count}} widget to the nearest free spot",
     "widgets_fixed_other": "Moved {{count}} widgets to the nearest free spot",
