@@ -30,6 +30,7 @@ $unseen: 0.004;
 
   &--editing &__grid {
     padding-bottom: 120px;
+    overflow-anchor: none;
   }
 
   &--tray &__grid {
