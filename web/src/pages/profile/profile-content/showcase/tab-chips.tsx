@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import cn from "classnames";
 import { useFormat } from "@renderer/hooks";
+import { KEEP_SCROLL_STATE } from "@shared";
 import "./tab-chips.scss";
 
 interface TabChip {
@@ -45,6 +46,8 @@ export function TabChips({ label, chips }: Readonly<TabChipsProps>) {
           <Link
             key={chip.key}
             to={chip.to}
+            replace
+            state={KEEP_SCROLL_STATE}
             className={className}
             aria-current={chip.isSelected ? "page" : undefined}
             onClick={chip.onSelect}

@@ -2,7 +2,6 @@ import {
   BlockedIcon,
   CheckCircleFillIcon,
   CommentIcon,
-  KebabHorizontalIcon,
   PersonAddIcon,
   ReportIcon,
   XCircleFillIcon,
@@ -10,20 +9,22 @@ import {
 } from "@primer/octicons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@renderer/components";
-import { DropdownMenu } from "@renderer/components/dropdown-menu/dropdown-menu";
 import { bridge } from "@renderer/platform";
 import type { UserProfile } from "@types";
 import type { FriendAction } from "../profile-hero/use-friend-actions";
 import { useReportProfile } from "../report-profile/report-profile";
+import { ProfileMoreActions } from "./profile-more-actions";
 
 interface ProfileVisitorActionsProps {
   userProfile: UserProfile;
+  isLocked: boolean;
   isPerformingAction: boolean;
   onFriendAction: (userId: string, action: FriendAction) => void;
 }
 
 export function ProfileVisitorActions({
   userProfile,
+  isLocked,
   isPerformingAction,
   onFriendAction,
 }: Readonly<ProfileVisitorActionsProps>) {
@@ -97,10 +98,10 @@ export function ProfileVisitorActions({
         </Button>
       )}
 
-      <DropdownMenu
-        align="end"
-        title={t("profile_more_actions")}
-        items={[
+      <ProfileMoreActions
+        isLocked={isLocked}
+        disabled={isPerformingAction}
+        trailingItems={[
           {
             label: t("undo_friendship"),
             icon: <XCircleIcon />,
@@ -129,16 +130,7 @@ export function ProfileVisitorActions({
             onClick: openReport,
           },
         ]}
-      >
-        <Button
-          theme="outline"
-          className="profile-showcase-actions__button profile-showcase-actions__more"
-          aria-label={t("profile_more_actions")}
-          disabled={isPerformingAction}
-        >
-          <KebabHorizontalIcon />
-        </Button>
-      </DropdownMenu>
+      />
     </>
   );
 }

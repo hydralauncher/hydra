@@ -48,6 +48,8 @@ import { LevelBox } from "./level-box";
 import { DeleteReviewModal } from "@renderer/pages/game-details/modals/delete-review-modal";
 import { MAX_MINUTES_TO_SHOW_IN_PLAYTIME } from "@renderer/constants";
 import { ProfileTabs, type ProfileTabType } from "./profile-tabs";
+import { ShowcaseTabs } from "./showcase/showcase-tabs";
+import { TabChips } from "./showcase/tab-chips";
 import { LibraryTab } from "./library-tab";
 import { ReviewsTab } from "./reviews-tab";
 import { SouvenirsTab } from "./souvenirs-tab";
@@ -94,6 +96,7 @@ const getRequestedProfileTab = (
   ) {
     return "screenshots";
   }
+  if (requestedTab === "screenshots" && hasOverview) return "souvenirs";
   if (requestedTab === "missions" && canShowMissions) return "missions";
   return hasOverview ? "overview" : "library";
 };
@@ -256,7 +259,7 @@ export function ProfileContent() {
   const { level } = useProfileGamification();
   const { progress: ownProgress } = useGamificationProgress();
 
-  const { t } = useTranslation("user_profile");
+  const { t } = useTranslation(["user_profile", "screenshots"]);
   const { numberFormatter } = useFormat();
   const {
     likingKeys,
@@ -487,7 +490,7 @@ export function ProfileContent() {
 
   useEffect(() => {
     if (!isScreenshotsEnabled && activeTab === "screenshots") {
-      setActiveTab(isProfileLayoutEnabled ? "overview" : "library");
+      setActiveTab(isProfileLayoutEnabled ? "souvenirs" : "library");
     }
   }, [activeTab, isScreenshotsEnabled, isProfileLayoutEnabled]);
 
@@ -539,6 +542,7 @@ export function ProfileContent() {
           <div className="profile-content__tab-row profile-content__tab-row--actions-only">
             <ProfileShowcaseActions
               isEditing={false}
+              isLocked
               onToggleEditing={handleToggleEditingWidgets}
             />
           </div>
@@ -555,8 +559,27 @@ export function ProfileContent() {
       hasAnyGames || userProfile.friends.length > 0 || isMe || level !== null;
 
     const isOverviewActive = isProfileLayoutEnabled && activeTab === "overview";
+    const isCapturesActive =
+      isProfileLayoutEnabled &&
+      (activeTab === "screenshots" || activeTab === "souvenirs");
 
-    const profileTabs = (
+    const profileTabs = isProfileLayoutEnabled ? (
+      <ShowcaseTabs
+        userId={routeUserId ?? userProfile.id}
+        activeTab={activeTab}
+        showScreenshots={isScreenshotsEnabled}
+        showMissions={canShowMissions}
+        actions={
+          <ProfileShowcaseActions
+            isEditing={isEditingWidgets}
+            isSaving={isSavingWidgets}
+            canCustomize={!isLayoutForbidden}
+            onToggleEditing={handleToggleEditingWidgets}
+          />
+        }
+        onTabChange={handleTabChange}
+      />
+    ) : (
       <ProfileTabs
         userId={routeUserId ?? userProfile.id}
         activeTab={activeTab}
@@ -565,17 +588,6 @@ export function ProfileContent() {
         showMissions={canShowMissions}
         screenshotsCount={screenshotsTotal ?? userProfile.screenshotCount ?? 0}
         showScreenshots={isScreenshotsEnabled}
-        showOverview={isProfileLayoutEnabled}
-        actions={
-          isProfileLayoutEnabled ? (
-            <ProfileShowcaseActions
-              isEditing={isEditingWidgets}
-              isSaving={isSavingWidgets}
-              canCustomize={!isLayoutForbidden}
-              onToggleEditing={handleToggleEditingWidgets}
-            />
-          ) : undefined
-        }
         onTabChange={handleTabChange}
       />
     );
@@ -588,6 +600,25 @@ export function ProfileContent() {
             {!isProfileLayoutEnabled && profileTabs}
 
             <div className="profile-content__tab-panels">
+              {isCapturesActive && isScreenshotsEnabled && (
+                <TabChips
+                  label={t("tab_title", { ns: "screenshots" })}
+                  chips={[
+                    {
+                      key: "all",
+                      label: t("shots_all"),
+                      isSelected: activeTab === "screenshots",
+                      to: buildProfilePath(userProfile.id, "screenshots"),
+                    },
+                    {
+                      key: "souvenirs",
+                      label: t("souvenirs"),
+                      isSelected: activeTab === "souvenirs",
+                      to: buildProfilePath(userProfile.id, "souvenirs"),
+                    },
+                  ]}
+                />
+              )}
               <AnimatePresence mode="wait">
                 {isOverviewActive && (
                   <ProfileOverview
@@ -693,7 +724,7 @@ export function ProfileContent() {
 
           {shouldShowRightContent &&
             activeTab !== "missions" &&
-            !isOverviewActive && (
+            !isProfileLayoutEnabled && (
               <div className="profile-content__right-content">
                 {level && (
                   <ProfileSection title={t("level_title")} defaultOpen={true}>

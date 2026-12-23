@@ -1,0 +1,117 @@
+@use "../../../../scss/globals.scss";
+
+$cut-fade: 24px;
+
+.showcase-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(globals.$spacing-unit * 2);
+  box-sizing: border-box;
+  width: 100%;
+  height: 64px;
+  padding-inline: max(
+    globals.$page-gutter,
+    calc((100% - globals.$profile-page-max-width) / 2 + globals.$page-gutter)
+  );
+  background-color: rgba(13, 13, 13, 0.38);
+  backdrop-filter: blur(18px);
+
+  &__nav {
+    --cut-start: 0px;
+    --cut-end: 0px;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: -14px;
+    margin-right: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--cut-start),
+      #000 calc(100% - var(--cut-end)),
+      transparent
+    );
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    &[data-cut-start] {
+      --cut-start: #{$cut-fade};
+    }
+
+    &[data-cut-end] {
+      --cut-end: #{$cut-fade};
+    }
+  }
+
+  &__list {
+    display: flex;
+    width: max-content;
+  }
+
+  &__tab {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    box-sizing: border-box;
+    height: 36px;
+    padding: 0 14px 2px;
+    color: globals.$subtle-color;
+    font-size: globals.$body-font-size;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color ease 0.2s;
+
+    &:hover,
+    &--active {
+      color: globals.$muted-color;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  &__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: globals.$muted-color;
+  }
+
+  &__underline {
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background-color: globals.$muted-color;
+  }
+
+  @include globals.phone {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0;
+    height: auto;
+    padding-inline: calc(globals.$spacing-unit * 2);
+
+    &__nav {
+      margin-inline: -10px 0;
+    }
+
+    &__tab {
+      height: 48px;
+      padding: 0 10px;
+    }
+  }
+}

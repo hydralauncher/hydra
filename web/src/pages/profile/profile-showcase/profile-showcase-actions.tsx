@@ -12,6 +12,7 @@ import { EditProfileModal } from "../edit-profile-modal/edit-profile-modal";
 import { ProfileGiftButton } from "../profile-hero/profile-gift-button";
 import { useFriendActions } from "../profile-hero/use-friend-actions";
 import { useProfileGamification } from "../use-profile-gamification";
+import { ProfileMoreActions } from "./profile-more-actions";
 import { ProfileVisitorActions } from "./profile-visitor-actions";
 import "./profile-showcase.scss";
 
@@ -19,6 +20,7 @@ interface ProfileShowcaseActionsProps {
   isEditing: boolean;
   isSaving?: boolean;
   canCustomize?: boolean;
+  isLocked?: boolean;
   onToggleEditing: () => void;
 }
 
@@ -26,6 +28,7 @@ export function ProfileShowcaseActions({
   isEditing,
   isSaving = false,
   canCustomize = true,
+  isLocked = false,
   onToggleEditing,
 }: Readonly<ProfileShowcaseActionsProps>) {
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
@@ -61,6 +64,7 @@ export function ProfileShowcaseActions({
         )}
         <ProfileVisitorActions
           userProfile={userProfile}
+          isLocked={isLocked}
           isPerformingAction={isPerformingAction}
           onFriendAction={(userId, action) =>
             void handleFriendAction(userId, action)
@@ -122,6 +126,8 @@ export function ProfileShowcaseActions({
           {isSaving ? t("widgets_saving") : t("customize_widgets")}
         </Button>
       )}
+
+      <ProfileMoreActions isLocked={isLocked} />
     </div>
   );
 }
