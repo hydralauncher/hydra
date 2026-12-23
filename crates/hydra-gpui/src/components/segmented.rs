@@ -3,6 +3,8 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, div, millis, prelude::*, px,
 };
 
+const SELECTION_MS: u64 = 200;
+
 use crate::theme::{self, ease, hex, white};
 
 pub fn segmented<T: 'static>(
@@ -30,8 +32,8 @@ pub fn segmented<T: 'static>(
                 .cursor_pointer()
                 .bg(if selected { hex(0x262626) } else { white(0.0) })
                 .transitions(|t| {
-                    t.bg(millis(200).with_easing(ease))
-                        .text_color(millis(200).with_easing(ease))
+                    t.bg(millis(SELECTION_MS).with_easing(ease))
+                        .text_color(millis(SELECTION_MS).with_easing(ease))
                 })
                 .text_size(px(theme::SMALL_SIZE))
                 .font_weight(FontWeight::MEDIUM)

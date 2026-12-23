@@ -30,6 +30,9 @@ const UNKNOWN: u32 = u32::MAX;
 const COMPACT_PRECISION: f64 = 10.0;
 const GALLERY_SLIDE_MS: f32 = 450.0;
 const GALLERY_HOVER_MS: f32 = 300.0;
+const CARD_HOVER_MS: u64 = 200;
+const LIGHTBOX_BUTTON_HOVER_MS: u64 = 150;
+const THUMBNAIL_FADE_MS: u64 = 200;
 const MODAL_MIN_WIDTH: f32 = 640.0;
 const MODAL_MAX_WIDTH: f32 = 980.0;
 const MIN_DESCRIPTION_LINES: f32 = 2.0;
@@ -953,7 +956,7 @@ impl RecompilationPage {
             .border_1()
             .border_color(white(0.05))
             .bg(white(0.04))
-            .transitions(|t| t.bg(millis(200).with_easing(ease)))
+            .transitions(|t| t.bg(millis(CARD_HOVER_MS).with_easing(ease)))
             .hover(|s| s.bg(white(0.06)))
             .cursor_pointer()
             .on_hover({
@@ -1343,7 +1346,7 @@ impl RecompilationPage {
                 .size(px(36.))
                 .rounded(px(6.))
                 .bg(white(0.0))
-                .transitions(|t| t.bg(millis(150).with_easing(ease)))
+                .transitions(|t| t.bg(millis(LIGHTBOX_BUTTON_HOVER_MS).with_easing(ease)))
                 .hover(|s| s.bg(white(0.1)))
                 .cursor_pointer()
                 .flex()
@@ -1400,7 +1403,7 @@ impl RecompilationPage {
                             .overflow_hidden()
                             .bg(hex(theme::DARK_BACKGROUND))
                             .opacity(if current { 1.0 } else { 0.3 })
-                            .transitions(|t| t.opacity(millis(200).with_easing(ease)))
+                            .transitions(|t| t.opacity(millis(THUMBNAIL_FADE_MS).with_easing(ease)))
                             .when(!current, |d| d.hover(|s| s.opacity(0.8)))
                             .cursor_pointer()
                             .on_click(cx.listener(move |page, _, _, cx| {
