@@ -233,7 +233,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
       &::before,
       > * {
         transform: none !important;
-        transition: none;
+        transition: none !important;
       }
     }
   }
