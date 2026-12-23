@@ -18,6 +18,7 @@ import {
 } from "../registry/widget-registry";
 import { WidgetMini } from "../registry/widget-mini";
 import { GameGroups } from "./game-groups";
+import { ENGLISH, matchesSearch, toSearchText } from "../search-text";
 import { TrayPanel } from "./tray-panel";
 import { useSlidingTab } from "./use-sliding-tab";
 import "./widgets-panel.scss";
@@ -66,7 +67,7 @@ export function WidgetsPanel({
   openGames,
   onToggleGame,
 }: Readonly<WidgetsPanelProps>) {
-  const { t } = useTranslation("user_profile");
+  const { t, i18n } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
   const balatroSlots = useBalatroSlots();
   const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
@@ -97,12 +98,17 @@ export function WidgetsPanel({
     if (targetCol !== undefined) setQuery("");
   }, [targetCol, targetRow]);
 
-  const needle = query.trim().toLowerCase();
+  const needle = toSearchText(query);
+  const inEnglish = i18n.getFixedT(ENGLISH, "user_profile");
   const matches = (spec: WidgetSpec) =>
     !needle ||
-    `${t(`widget_${spec.id}_name`)} ${t(`widget_${spec.id}_desc`)}`
-      .toLowerCase()
-      .includes(needle);
+    matchesSearch(
+      needle,
+      [t, inEnglish].map(
+        (say) =>
+          `${say(`widget_${spec.id}_name`)} ${say(`widget_${spec.id}_desc`)}`
+      )
+    );
 
   const placedOrder = (spec: WidgetSpec) =>
     placedTypes.has(spec.id)

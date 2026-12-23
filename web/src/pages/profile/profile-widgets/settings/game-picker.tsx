@@ -12,6 +12,7 @@ import cn from "classnames";
 import { useFormat } from "@renderer/hooks";
 import type { UserGame } from "@types";
 import { gameCover, gameKey } from "../widgets/game-art";
+import { matchesSearch, toSearchText } from "../search-text";
 import { ListEmpty, SearchEmpty } from "./list-empty";
 import "./game-picker.scss";
 
@@ -52,12 +53,12 @@ export function GamePicker({
   const { formatNumber } = useFormat();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<PickerTab>("recent");
-  const needle = query.trim().toLowerCase();
+  const needle = toSearchText(query);
 
   const rows = useMemo(() => {
     if (needle) {
       return games
-        .filter((game) => game.title.toLowerCase().includes(needle))
+        .filter((game) => matchesSearch(needle, [game.title]))
         .slice(0, SEARCH_LIMIT);
     }
     const pool =

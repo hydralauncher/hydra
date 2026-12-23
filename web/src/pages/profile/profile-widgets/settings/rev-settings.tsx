@@ -7,6 +7,7 @@ import { useDate } from "@renderer/hooks";
 import { readRevSettings } from "../widgets/rev-settings-model";
 import { ReviewStars } from "../widgets/review-stars";
 import { reviewText, useUserReviews } from "../widgets/use-user-reviews";
+import { matchesSearch, toSearchText } from "../search-text";
 import { ListEmpty, SearchEmpty } from "./list-empty";
 import { Segmented, SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
@@ -22,7 +23,7 @@ export function RevSettings({
   const reviews = useUserReviews();
   const config = readRevSettings(settings);
   const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
+  const needle = toSearchText(query);
   const selectedId = config.reviewId ?? reviews?.[0]?.id ?? null;
 
   const rows = useMemo(
@@ -31,9 +32,7 @@ export function RevSettings({
         .map((review) => ({ review, text: reviewText(review.reviewHtml) }))
         .filter(
           ({ review, text }) =>
-            !needle ||
-            review.game.title.toLowerCase().includes(needle) ||
-            text.toLowerCase().includes(needle)
+            !needle || matchesSearch(needle, [review.game.title, text])
         ),
     [needle, reviews]
   );
