@@ -7,6 +7,12 @@
   initial-value: 0px;
 }
 
+@property --bar-room {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 $arrive-duration: 0.2s;
 $bar-fade: 0.26s;
 $title-slide: 0.36s;
@@ -305,6 +311,14 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     --line-shift: var(--bar-shift);
   }
 
+  &--editing [data-under-bar="room"] {
+    transition: --bar-room 0.26s $slab-ease;
+  }
+
+  &#{$bar-shown} [data-under-bar="room"] {
+    --bar-room: 28px;
+  }
+
   &[data-own-title="slide"] {
     .widget-frame__name {
       transform: translate(var(--lx), var(--ly));
@@ -330,6 +344,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
   @media (prefers-reduced-motion: reduce) {
     &--editing #{$own-title},
     &--editing [data-covered],
+    &--editing [data-under-bar="room"],
     &__name,
     &__resize {
       transition: none !important;

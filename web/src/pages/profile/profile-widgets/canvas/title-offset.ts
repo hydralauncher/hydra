@@ -1,7 +1,8 @@
 const TITLE = ".widget-text__label, .note__title, .fav__tag";
 const FILLED = ".fav__tag, .coll__stack, .note--paper, .note--highlight";
 const LINES = '[data-under-bar="lines"]';
-const UNDER_BAR = "[data-under-bar]";
+const ROOM = '[data-under-bar="room"]';
+const UNDER_BAR = `[data-under-bar]:not(${ROOM})`;
 const NAME_PADDING = 2;
 const MAX_LEFT = 120;
 const MAX_TOP = 24;
@@ -77,7 +78,7 @@ function readTitle(frame: HTMLElement, canSlide: boolean): TitleFit | null {
   const covered: TitleFit["covered"] = [];
   const clear: HTMLElement[] = [];
   const textTop = isBare ? TEXT_TOP : TEXT_TOP_TINTED;
-  let isLow = false;
+  let isLow = frame.querySelector(ROOM) !== null;
   for (const el of frame.querySelectorAll<HTMLElement>(UNDER_BAR)) {
     const isLines = el === lines;
     const start = y(

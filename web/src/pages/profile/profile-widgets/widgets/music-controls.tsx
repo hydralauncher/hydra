@@ -25,7 +25,6 @@ export function MusicControls({ track }: Readonly<{ track: MusicTrack }>) {
       <button
         type="button"
         className="music__play"
-        data-under-bar
         aria-label={t(
           player.isPlaying ? "widget_music_pause" : "widget_music_play",
           { title: track.title }
