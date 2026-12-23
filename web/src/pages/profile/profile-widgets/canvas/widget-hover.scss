@@ -24,10 +24,6 @@ $picture-scale: 1.035;
       opacity 0.5s ease,
       transform 0.9s $slab-ease;
   }
-
-  &:has(.rev--empty)::before {
-    display: none;
-  }
 }
 
 .widget-frame[data-hover="band"]:has(.level__fill)::after {

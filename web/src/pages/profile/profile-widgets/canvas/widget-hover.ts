@@ -17,7 +17,7 @@ export function hoverKind({
     case "shots":
       return "picture";
     case "rev":
-      return readRevSettings(settings).look === "art" ? "picture" : "light";
+      return readRevSettings(settings).look === "art" ? "picture" : null;
     case "ach":
       return readAchSettings(settings).look === "shot" ? "picture" : "light";
     case "level":
