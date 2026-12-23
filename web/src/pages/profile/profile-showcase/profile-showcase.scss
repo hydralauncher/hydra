@@ -243,6 +243,11 @@ $profile-showcase-inline-padding: max(
 
       &--streak {
         padding-left: globals.$spacing-unit;
+
+        > canvas:not(.streak-fire) {
+          width: 12px;
+          height: 12px;
+        }
       }
 
       &--lit {
