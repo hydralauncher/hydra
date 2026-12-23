@@ -165,14 +165,15 @@ async function undoAdd(userId: string, widgetId: string) {
 const noticeFor = (
   userId: string,
   type: WidgetType,
-  { status, widgetId }: AddWidgetResult
+  { status, widgetId }: AddWidgetResult,
+  onUndone?: () => void
 ): SavedLayoutNotice => {
   if (status === "added") {
     return {
       text: say("widgets_overview_added"),
       onUndo:
         widgetId && !isEditorOpen()
-          ? () => void undoAdd(userId, widgetId)
+          ? () => void undoAdd(userId, widgetId).then(onUndone)
           : undefined,
     };
   }
@@ -193,13 +194,14 @@ const noticeFor = (
 async function addToSaved(
   userId: string,
   type: WidgetType,
-  settings: WidgetSettings
+  settings: WidgetSettings,
+  onUndone?: () => void
 ): Promise<AddWidgetResult> {
   try {
     const result = await changeFromOutside(() =>
       changeSavedLayout<AddWidgetResult>(userId, planAdd(type, settings))
     );
-    showSavedLayoutNotice(noticeFor(userId, type, result));
+    showSavedLayoutNotice(noticeFor(userId, type, result, onUndone));
     return result;
   } catch (error) {
     if (
@@ -228,7 +230,8 @@ const running = new Map<string, Promise<AddWidgetResult>>();
 
 export function addWidget(
   type: WidgetType,
-  settings: WidgetSettings = {}
+  settings: WidgetSettings = {},
+  onUndone?: () => void
 ): Promise<AddWidgetResult> {
   const userId = getCurrentUser()?.id;
   if (!userId) {
@@ -241,7 +244,7 @@ export function addWidget(
     showSavedLayoutNotice({ text: say("widgets_overview_editing") });
     return Promise.resolve({ status: "editor-open", widgetId: null });
   }
-  const request = addToSaved(userId, type, settings).finally(() =>
+  const request = addToSaved(userId, type, settings, onUndone).finally(() =>
     running.delete(key)
   );
   running.set(key, request);

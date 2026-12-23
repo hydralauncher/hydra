@@ -51,6 +51,10 @@ import "./library-filters.scss";
 const MENU_WIDTH = 300;
 const MENU_MAX_HEIGHT = "min(560px, 70vh)";
 const DRAFT = "draft";
+const MESSAGES = ".saved-layout-toast, .toast";
+
+const isInMessage = (target: EventTarget | null) =>
+  target instanceof Element && target.closest(MESSAGES) !== null;
 
 type InteractOutsideEvent = Parameters<
   NonNullable<ComponentProps<typeof TabMenu>["onInteractOutside"]>
@@ -182,7 +186,8 @@ export function LibraryFiltersMenu({
   };
 
   const handleInteractOutside = (event: InteractOutsideEvent) => {
-    if (event.detail.originalEvent.target === shieldRef.current) {
+    const { target } = event.detail.originalEvent;
+    if (target === shieldRef.current || isInMessage(target)) {
       event.preventDefault();
     } else {
       isOutsideRef.current = true;
@@ -222,6 +227,13 @@ export function LibraryFiltersMenu({
       });
     };
 
+  const focusAfterUndo = (key: string) => {
+    const focused = document.activeElement;
+    if (focused !== document.body && !isInMessage(focused)) return;
+    if (menuRef.current) focusRow(key);
+    else onFocusTrigger();
+  };
+
   const handleCollectionMenuClosed = (
     action: LibraryCollectionAction | null
   ) => {
@@ -236,7 +248,9 @@ export function LibraryFiltersMenu({
       if (action === "copy") {
         void copyLink(collection);
       } else if (action === "show-on-overview") {
-        void addWidget("coll", { collectionId: collection.id });
+        void addWidget("coll", { collectionId: collection.id }, () =>
+          focusAfterUndo(collection.id)
+        );
       }
       focusRow(collection.id);
     }
