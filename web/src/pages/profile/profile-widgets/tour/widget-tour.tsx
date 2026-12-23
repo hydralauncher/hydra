@@ -118,20 +118,24 @@ export function WidgetTour({
     const card = cardRef.current;
     const arrow = arrowRef.current;
     const grid = gridRef.current;
-    if (!root || !ring || !card || !arrow || !grid) return;
+    const layer = root?.parentElement;
+    if (!root || !layer || !ring || !card || !arrow || !grid) return;
     const widget = widgetId ? widgetEl(grid, widgetId) : null;
     const pad = step === "move" ? WIDGET_PAD : PART_PAD;
     let written = "";
     let frame = 0;
 
     const place = () => {
-      const target = findTarget(step, widget, root.parentElement);
+      const target = findTarget(step, widget, layer);
       if (!target?.isConnected) {
         latest.current.onNext();
         return;
       }
       frame = requestAnimationFrame(place);
-      const area = root.getBoundingClientRect();
+      const area = layer.getBoundingClientRect();
+      const page = root.getBoundingClientRect();
+      const left = area.left - page.left;
+      const top = area.top - page.top;
       const box = target.getBoundingClientRect();
       const around = {
         x: box.left - area.left - pad,
@@ -144,13 +148,13 @@ export function WidgetTour({
         { w: card.offsetWidth, h: card.offsetHeight },
         { w: area.width, h: area.height }
       );
-      const values = JSON.stringify([around, at]);
+      const values = JSON.stringify([around, at, left, top]);
       if (values === written) return;
       written = values;
       ring.style.width = `${around.w}px`;
       ring.style.height = `${around.h}px`;
-      ring.style.transform = `translate(${around.x.toFixed(1)}px, ${around.y.toFixed(1)}px)`;
-      card.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+      ring.style.transform = `translate(${(left + around.x).toFixed(1)}px, ${(top + around.y).toFixed(1)}px)`;
+      card.style.transform = `translate(${Math.round(left + at.x)}px, ${Math.round(top + at.y)}px)`;
       arrow.style.left = `${at.arrowX}px`;
       arrow.style.top = `${at.arrowY}px`;
       arrow.style.transform = `rotate(${at.arrowTurn}deg)`;
@@ -160,9 +164,9 @@ export function WidgetTour({
       }
     };
 
-    const part = findTarget(step, widget, root.parentElement);
+    const part = findTarget(step, widget, layer);
     if (widget && part && !BAR_PARTS[step]) {
-      showStep(grid, widget, part, root.getBoundingClientRect());
+      showStep(grid, widget, part, layer.getBoundingClientRect());
     }
     place();
     return () => cancelAnimationFrame(frame);
