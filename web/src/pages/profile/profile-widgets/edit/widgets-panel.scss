@@ -642,6 +642,10 @@ $game-row-duration: 0.2s;
   }
 }
 
+body:has(> .widget-canvas__chip:not([hidden])) .widget-tile:focus-visible {
+  outline: none;
+}
+
 .edit-tray--sheet .widgets-panel__tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
