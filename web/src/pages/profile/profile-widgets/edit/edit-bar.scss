@@ -1,6 +1,24 @@
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
+@mixin sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+$fit-levels: (
+  1: "meter-track",
+  2: "ok-text",
+  3: "clear-text",
+  4: "label",
+  5: "rows",
+  6: "add-text",
+  7: "conflict-text",
+);
+
 .edit-bar {
   display: flex;
   align-items: center;
@@ -88,6 +106,11 @@
     overflow: hidden;
   }
 
+  &__rows-short,
+  &__conflict-short {
+    display: none;
+  }
+
   &__meter-fill {
     height: 100%;
     background: globals.$muted-color;
@@ -157,6 +180,7 @@
   position: absolute;
   left: 0;
   bottom: calc(100% + 12px);
+  translate: var(--shift, 0) 0;
   width: 280px;
   padding: 14px;
   border-radius: 10px;
@@ -172,7 +196,7 @@
   &::after {
     content: "";
     position: absolute;
-    left: 40px;
+    left: calc(40px - var(--shift, 0px));
     bottom: -6px;
     width: 10px;
     height: 10px;
@@ -222,4 +246,18 @@
   .edit-bar__spacer {
     flex: 1;
   }
+}
+
+@each $level, $part in $fit-levels {
+  @for $fit from $level through 7 {
+    .edit-bar[data-fit="#{$fit}"] .edit-bar__#{$part} {
+      @include sr-only;
+    }
+  }
+}
+
+.edit-bar:is([data-fit="5"], [data-fit="6"], [data-fit="7"])
+  .edit-bar__rows-short,
+.edit-bar[data-fit="7"] .edit-bar__conflict-short {
+  display: inline;
 }

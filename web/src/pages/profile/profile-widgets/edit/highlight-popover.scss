@@ -13,6 +13,7 @@
   left: 50%;
   bottom: calc(100% + 14px);
   transform: translateX(-50%);
+  translate: var(--shift, 0) 0;
   width: 264px;
   box-sizing: border-box;
   padding: 14px;
