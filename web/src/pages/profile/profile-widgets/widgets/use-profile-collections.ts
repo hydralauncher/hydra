@@ -15,6 +15,7 @@ export interface ProfileCollection extends GameCollection {
 }
 
 interface LoadedCollections {
+  subject: string;
   key: string;
   items: GameCollection[] | null;
 }
@@ -50,8 +51,10 @@ export function useProfileCollections(
   const ownCount = useAppSelector((state) => state.collections.items.length);
   const generation = useProfileGeneration();
   const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState<LoadedCollections | null>(null);
-  const key = [userId, ownCount, generation, attempt].join(":");
+  const [latest, setLatest] = useState<LoadedCollections | null>(null);
+  const subject = `${userId}:${userDetails?.id ?? "guest"}`;
+  const loaded = latest?.subject === subject ? latest : null;
+  const key = [subject, ownCount, generation, attempt].join(":");
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
   useEffect(() => {
@@ -60,16 +63,16 @@ export function useProfileCollections(
     bridge.hydraApi
       .get<GameCollection[]>(`/users/${userId}/collections`, { needsAuth })
       .then((result) => {
-        if (!cancelled) setLoaded({ key, items: result ?? [] });
+        if (!cancelled) setLatest({ subject, key, items: result ?? [] });
       })
       .catch((error) => {
         logger.error(error);
-        if (!cancelled) setLoaded({ key, items: null });
+        if (!cancelled) setLatest({ subject, key, items: null });
       });
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth, key, seed]);
+  }, [userId, needsAuth, subject, key, seed]);
 
   return useMemo(() => {
     if (seed) {
