@@ -4,7 +4,7 @@
 .showcase-chips {
   display: flex;
   gap: globals.$spacing-unit;
-  margin: -4px;
+  margin: -8px -4px;
   padding: 4px;
   overflow-x: auto;
   scrollbar-width: none;

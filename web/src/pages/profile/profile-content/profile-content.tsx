@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { ProfileHero } from "../profile-hero/profile-hero";
 import { ProfileShowcaseHero } from "../profile-showcase/profile-showcase-hero";
@@ -805,7 +806,13 @@ export function ProfileContent() {
   })();
 
   return (
-    <div>
+    <div
+      style={
+        isProfileLayoutEnabled && accent
+          ? ({ "--profile-accent": accent } as CSSProperties)
+          : undefined
+      }
+    >
       {isProfileLayoutEnabled ? (
         <ProfileShowcaseHero accent={accent} isEditing={isEditingWidgets} />
       ) : (
