@@ -256,7 +256,7 @@ export function LibraryFiltersMenu({
           isOutsideRef.current = true;
         }}
         label={t("filters", { ns: "library" })}
-        track="profile_library_filters"
+        track="library_filters"
         width={MENU_WIDTH}
         maxHeight={MENU_MAX_HEIGHT}
         isDisabled={isDisabled}
@@ -379,7 +379,7 @@ export function LibraryFiltersMenu({
                 icon={<PlusIcon size={16} />}
                 label={t("new_collection")}
                 tone="soft"
-                track="profile_collection_create"
+                track="library_new_collection"
                 keepOpen
                 onSelect={() => startEditing(DRAFT)}
               />

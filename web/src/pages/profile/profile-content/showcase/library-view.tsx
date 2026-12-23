@@ -426,7 +426,7 @@ function LibraryContent({
         <span className="library-view__sort">
           <TabMenu
             label={t("sort_by", { ns: "library" })}
-            track="profile_library_sort"
+            track="profile_sort"
             minWidth={SORT_MENU_WIDTH}
             isDisabled={isToolbarDisabled}
             trigger={

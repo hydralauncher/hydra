@@ -73,7 +73,7 @@ export function LibraryCollectionMenu({
           <TabMenuItem
             icon={<PencilIcon size={16} />}
             label={t("rename_collection", { ns: "library" })}
-            track="profile_collection_rename"
+            track="collection_edit"
             onSelect={choose("rename")}
           />
           <TabMenuItem
@@ -87,7 +87,7 @@ export function LibraryCollectionMenu({
             icon={<TrashIcon size={16} />}
             label={t("delete_collection", { ns: "library" })}
             tone="danger"
-            track="profile_collection_delete"
+            track="collection_edit"
             onSelect={choose("delete")}
           />
         </DropdownMenuPrimitive.Content>
