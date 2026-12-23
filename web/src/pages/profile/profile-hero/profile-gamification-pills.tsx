@@ -29,6 +29,7 @@ interface ProfileGamificationPillsProps {
   showCoins?: boolean;
   accent?: string | null;
   barHeight?: number;
+  fireCornerRadius?: number;
   hideEmptyStreak?: boolean;
 }
 
@@ -37,6 +38,7 @@ export function ProfileGamificationPills({
   showCoins = true,
   accent = null,
   barHeight,
+  fireCornerRadius,
   hideEmptyStreak = false,
 }: Readonly<ProfileGamificationPillsProps>) {
   const { level, loginStreak, coins, isMe } = useProfileGamification();
@@ -65,6 +67,7 @@ export function ProfileGamificationPills({
       coinsTo={isShopEnabled ? "/shop" : undefined}
       accent={accent}
       barHeight={barHeight}
+      fireCornerRadius={fireCornerRadius}
     />
   );
 }
@@ -78,6 +81,7 @@ interface GamificationPillsProps {
   coinsTo?: To;
   accent?: string | null;
   barHeight?: number;
+  fireCornerRadius?: number;
 }
 
 /** Level, streak and coins pills. Pills without data are left out. */
@@ -89,6 +93,7 @@ export function GamificationPills({
   coinsTo,
   accent = null,
   barHeight,
+  fireCornerRadius,
 }: Readonly<GamificationPillsProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
@@ -204,7 +209,11 @@ export function GamificationPills({
           })}
         >
           {streakDays >= STREAK_EMBERS_DAYS && (
-            <StreakFire days={streakDays} accent={accent} />
+            <StreakFire
+              days={streakDays}
+              accent={accent}
+              cornerRadius={fireCornerRadius}
+            />
           )}
           <FlameIcon days={streakDays} tint={accent ?? undefined} />
           <strong>{t("streak_days", { count: streakDays })}</strong>
