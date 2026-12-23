@@ -88,6 +88,24 @@ $game-row-duration: 0.2s;
     }
   }
 
+  &__tabs ~ .list-empty {
+    gap: 12px;
+    padding: 32px 8px 24px;
+    border: 0;
+    background: none;
+
+    .list-empty__icon,
+    .list-empty__text {
+      display: none;
+    }
+
+    .list-empty__title {
+      font-size: globals.$body-font-size;
+      font-weight: 400;
+      color: $soft-text;
+    }
+  }
+
   &__group {
     display: flex;
     align-items: center;
