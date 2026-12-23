@@ -1,5 +1,9 @@
 @use "../../../../scss/globals.scss";
+@use "../../../../scss/hover-hold" as *;
 @use "../edit/edit-tokens" as *;
+
+$face-lift: 4px;
+$face-border: 2px;
 
 @mixin friends-focus {
   &:focus-visible {
@@ -59,7 +63,7 @@
     height: 36px;
     margin-left: -8px;
     padding: 0;
-    border: 2px solid #141414;
+    border: $face-border solid #141414;
     border-radius: 8px;
     background: #242427;
     color: inherit;
@@ -81,13 +85,17 @@
 
     &:focus-visible {
       z-index: 2;
-      transform: translateY(-4px);
+      transform: translateY(-$face-lift);
     }
 
     @media (hover: hover) {
-      &:is(a, button):hover {
-        z-index: 2;
-        transform: translateY(-4px);
+      &:is(a, button) {
+        @include hover-hold(0 (-$face-border) (-$face-border - $face-lift));
+
+        &:hover {
+          z-index: 2;
+          transform: translateY(-$face-lift);
+        }
       }
     }
 

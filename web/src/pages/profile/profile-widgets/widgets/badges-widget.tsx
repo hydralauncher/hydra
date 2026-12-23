@@ -151,10 +151,9 @@ export function BadgesWidget({
             >
               <span className="badges__pile-box">
                 {rest.map((badge, index) => (
-                  <img
+                  <i
                     key={badge.name}
-                    src={badge.badge.url}
-                    alt=""
+                    className="badges__pile-badge"
                     {...badgeTip(badge, false)}
                     style={
                       {
@@ -166,7 +165,9 @@ export function BadgesWidget({
                         "--turn": `${spots[index].turn}deg`,
                       } as React.CSSProperties
                     }
-                  />
+                  >
+                    <img src={badge.badge.url} alt="" />
+                  </i>
                 ))}
               </span>
             </div>

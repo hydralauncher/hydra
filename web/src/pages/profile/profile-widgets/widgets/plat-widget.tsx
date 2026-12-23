@@ -130,11 +130,13 @@ export function PlatWidget({
                     style={cover}
                     {...tip({ kind: "plat", userId, game })}
                   >
-                    <div className="plat__item">
-                      {gameCover(game) && (
-                        <img src={gameCover(game) ?? ""} alt={game.title} />
-                      )}
-                      <CompleteMark />
+                    <div className="plat__box">
+                      <div className="plat__item">
+                        {gameCover(game) && (
+                          <img src={gameCover(game) ?? ""} alt={game.title} />
+                        )}
+                        <CompleteMark />
+                      </div>
                     </div>
                   </div>
                 ))}

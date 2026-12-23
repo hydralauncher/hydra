@@ -1,3 +1,4 @@
+@use "../../../../../scss/hover-hold" as *;
 @mixin bal-theme {
   --bal-panel: #374244;
   --bal-lb: #4f6367;
@@ -445,6 +446,8 @@
       opacity: 0.4;
     }
   }
+
+  @include hover-hold(-4px (-8px) (-4px) (-12px));
 
   &:hover,
   &:focus-visible {
