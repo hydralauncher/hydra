@@ -32,6 +32,7 @@ import { prefersReducedMotion, type PendingFlip } from "./drop-motion";
 import { wakeKnock } from "./knock";
 import { createLean } from "./lean";
 import { scrollParent } from "./page-scroll";
+import { pageTop } from "./use-page-area";
 
 export type DragKind = "move" | "resize" | "new";
 
@@ -83,7 +84,8 @@ type DragVar = (typeof DRAG_VARS)[number];
 
 function viewport(scroller: HTMLElement | null): DOMRect {
   if (!scroller || scroller === document.scrollingElement) {
-    return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    const top = pageTop();
+    return new DOMRect(0, top, window.innerWidth, window.innerHeight - top);
   }
   return scroller.getBoundingClientRect();
 }
