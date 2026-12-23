@@ -3814,6 +3814,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rquickjs",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4141,6 +4142,7 @@ dependencies = [
 name = "hydra-torrent"
 version = "0.1.0"
 dependencies = [
+ "data-encoding",
  "log",
  "reqwest",
  "serde_json",
