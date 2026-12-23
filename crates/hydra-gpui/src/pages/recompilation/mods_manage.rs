@@ -164,7 +164,7 @@ impl RecompilationPage {
     }
 
     pub(super) fn removal_waits_for_update(&self) -> bool {
-        let busy: HashSet<String> = self.mods.progress.keys().cloned().collect();
+        let busy = self.mods.busy_keys();
         self.settings
             .as_ref()
             .and_then(|s| s.mods.as_ref())
@@ -192,7 +192,7 @@ impl RecompilationPage {
     }
 
     fn remove_mod(&mut self, key: &str, cx: &mut Context<Self>) {
-        let busy: HashSet<String> = self.mods.progress.keys().cloned().collect();
+        let busy = self.mods.busy_keys();
         if let Some(m) = manage(self)
             && !m
                 .original
@@ -318,7 +318,7 @@ impl RecompilationPage {
         let updating = item
             .catalog
             .as_ref()
-            .is_some_and(|catalog| self.mods.progress.contains_key(catalog));
+            .is_some_and(|catalog| self.mods.is_busy(catalog));
         let key = item.key.clone();
         let square = mods::square_pictures(&self.slug());
         let id = |part: &str| SharedString::from(format!("recomp-manage-{part}-{key}"));
@@ -430,9 +430,7 @@ impl RecompilationPage {
                     .small(true)
                     .h(px(32.))
                     .label(mt("update"))
-                    .disabled(
-                        saving || self.running || self.mods.progress.contains_key(&catalog_key),
-                    )
+                    .disabled(saving || self.running || self.mods.is_busy(&catalog_key))
                     .on_click(cx.listener(move |page, _, _, cx| {
                         page.install_mod(catalog_key.clone(), cx);
                     }))
