@@ -34,6 +34,8 @@ const DISTANCE_COST = 0.35;
 const LEFT_COST = 0.06;
 const SHORT_COST = 0.12;
 const COVERED_SHARE = 0.06;
+const HEADER_HEIGHT = 72;
+const HEADER_COST = 2;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value));
@@ -48,6 +50,14 @@ const grow = ({ x, y, w, h }: AreaRect, by: number): AreaRect => ({
   w: w + by * 2,
   h: h + by * 2,
 });
+
+const hidesHeader = (box: AreaRect, { x, y, w, h }: AreaRect) =>
+  overlapArea(box, {
+    x: x + KEEP_MARGIN,
+    y,
+    w: w - KEEP_MARGIN * 2,
+    h: Math.min(h, HEADER_HEIGHT),
+  }) > 0;
 
 export function placeTray(
   area: AreaSize,
@@ -69,7 +79,18 @@ export function placeTray(
   let best: TrayPlace | null = null;
   let lowest = Infinity;
 
-  for (const h of [tall, Math.min(TRAY_SHORT_HEIGHT, tall)]) {
+  const short = Math.min(TRAY_SHORT_HEIGHT, tall);
+  const heights = [tall, short];
+  for (let h = short; h > TRAY_MIN_HEIGHT;) {
+    h = Math.max(TRAY_MIN_HEIGHT, h - STEP);
+    heights.push(h);
+  }
+
+  for (const h of heights) {
+    const isLastResort = h < short;
+    if (isLastResort && !(keep && best && hidesHeader({ ...best, w }, keep))) {
+      break;
+    }
     for (const [side, x] of sides) {
       let y = Math.max(MIN_TOP, bottom - h);
       do {
@@ -82,6 +103,7 @@ export function placeTray(
         const cost =
           hidden / (w * h) +
           (kept ? (overlapArea(box, kept) / (w * h)) * KEEP_COST : 0) +
+          (keep && hidesHeader(box, keep) ? HEADER_COST : 0) +
           (Math.abs(near - wanted) / area.height) * DISTANCE_COST +
           (side === "left" ? LEFT_COST : 0) +
           (h === tall ? 0 : SHORT_COST);
@@ -103,7 +125,8 @@ export function placeTray(
 }
 
 export const covers = (box: AreaRect, keep: AreaRect) =>
-  overlapArea(box, keep) > keep.w * keep.h * COVERED_SHARE;
+  overlapArea(box, keep) > keep.w * keep.h * COVERED_SHARE ||
+  hidesHeader(box, keep);
 
 export function clampTray(area: AreaSize, box: AreaRect): AreaRect {
   const w = Math.min(box.w, area.width);
