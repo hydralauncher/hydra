@@ -36,6 +36,7 @@ export interface Re4Box {
 
 export interface Re4View {
   box: Re4Box;
+  scale: number;
   isSmall: boolean;
   isMe: boolean;
   isEditing: boolean;
@@ -51,7 +52,7 @@ function Re4Fit({
 }: Readonly<{
   isSmall: boolean;
   isEditing: boolean;
-  children: (box: Re4Box) => ReactNode;
+  children: (box: Re4Box, scale: number) => ReactNode;
 }>) {
   const ref = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<(Re4Box & { k: number }) | null>(null);
@@ -93,7 +94,7 @@ function Re4Fit({
           inert={isEditing}
           style={{ width: fit.w, height: fit.h, transform: `scale(${fit.k})` }}
         >
-          {children({ w: fit.w, h: fit.h })}
+          {children({ w: fit.w, h: fit.h }, fit.k)}
         </div>
       )}
     </div>
@@ -151,9 +152,10 @@ export function Re4Widget({
   const isSmall = size.h === 1;
   return (
     <Re4Fit isSmall={isSmall} isEditing={isEditing}>
-      {(box) =>
+      {(box, scale) =>
         render({
           box,
+          scale,
           isSmall,
           isMe,
           isEditing,
