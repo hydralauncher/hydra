@@ -16,6 +16,7 @@ import { ProfileGamificationPills } from "../profile-hero/profile-gamification-p
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
 import { TipEnabledContext } from "../profile-widgets/tooltip/use-tip";
 import { ProfileBio } from "./profile-bio";
+import { ShowcaseFlame } from "./showcase-flame";
 import "./profile-showcase.scss";
 
 const COPIED_FEEDBACK_MS = 1200;
@@ -173,6 +174,7 @@ function ProfileShowcaseHeroContent({
             accent={accent}
             barHeight={LEVEL_BAR_HEIGHT_PX}
             fireCornerRadius={PILL_RADIUS_PX}
+            flameIcon={ShowcaseFlame}
             hideEmptyStreak
           />
         </div>

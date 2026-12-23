@@ -85,10 +85,12 @@ $profile-showcase-inline-padding: max(
     .profile-avatar {
       width: 100% !important;
       height: 100% !important;
+      border: none;
       border-radius: 0;
     }
 
     img {
+      border-radius: 0;
       object-fit: cover;
     }
 
@@ -174,6 +176,7 @@ $profile-showcase-inline-padding: max(
     line-height: 20px;
     color: globals.$body-color;
     white-space: pre-line;
+    text-wrap: pretty;
   }
 
   &__playing {
@@ -194,6 +197,7 @@ $profile-showcase-inline-padding: max(
   }
 
   &__playing-title {
+    margin-left: calc(globals.$spacing-unit * -0.5);
     font-weight: 600;
     color: globals.$muted-color;
   }
@@ -245,8 +249,8 @@ $profile-showcase-inline-padding: max(
         padding-left: globals.$spacing-unit;
 
         > canvas:not(.streak-fire) {
-          width: 12px;
-          height: 12px;
+          width: 20px;
+          height: 20px;
         }
       }
 
