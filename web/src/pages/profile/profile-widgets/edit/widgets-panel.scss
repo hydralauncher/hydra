@@ -291,7 +291,6 @@ $game-row-duration: 0.2s;
   }
 
   &__text {
-    position: relative;
     margin-top: -4px;
     display: flex;
     flex-direction: column;
@@ -316,7 +315,18 @@ $game-row-duration: 0.2s;
       }
 
       > em {
-        flex: none;
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        height: 20px;
+        gap: 4px;
+        font-size: globals.$small-font-size;
+        font-weight: 500;
+
+        svg {
+          width: 12px;
+          height: 12px;
+        }
       }
     }
 
@@ -329,6 +339,10 @@ $game-row-duration: 0.2s;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+  }
+
+  &:has(&__tag) &__text em {
+    display: none;
   }
 
   &__tag {
