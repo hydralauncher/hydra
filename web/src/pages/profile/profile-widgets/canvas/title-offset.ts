@@ -7,7 +7,7 @@ const NAME_PADDING = 2;
 const MAX_LEFT = 120;
 const MAX_TOP = 24;
 const TINT_BOTTOM = 56;
-
+const NAME_BOTTOM = 34;
 const TEXT_TOP = 40;
 const TEXT_TOP_TINTED = 46;
 
@@ -84,13 +84,13 @@ function readTitle(frame: HTMLElement, canSlide: boolean): TitleFit | null {
     const start = y(
       isLines ? firstLineTop(el) : el.getBoundingClientRect().top
     );
-    if (!isShown(el) || start >= (isLines ? textTop : TINT_BOTTOM)) {
+    if (!isShown(el) || start >= (isLines ? textTop : NAME_BOTTOM)) {
       clear.push(el);
     } else {
       covered.push({ el, shift: Math.ceil(textTop - start) });
     }
     if (isShown(el) && start < TINT_BOTTOM) {
-      isLow ||= isLines;
+      isLow ||= isLines || start >= NAME_BOTTOM;
     }
   }
   return { frame, own, left, top, isBare, isLow, covered, clear };
