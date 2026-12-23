@@ -3,6 +3,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
+import { blockTextSelection } from "./block-text-selection";
 
 export interface MarqueeBox {
   x: number;
@@ -31,6 +32,7 @@ export function useMarquee(
     const y0 = event.clientY;
     const additive = event.shiftKey;
     let active = false;
+    const allowTextSelection = blockTextSelection();
 
     const move = (e: PointerEvent) => {
       const dx = e.clientX - x0;
@@ -47,6 +49,7 @@ export function useMarquee(
     };
 
     const up = (e: PointerEvent) => {
+      allowTextSelection();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       if (!active) return;

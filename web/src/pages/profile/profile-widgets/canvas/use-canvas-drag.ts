@@ -27,6 +27,7 @@ import {
   SCROLL_FRAME_MS,
   SCROLL_SPEED_DIVISOR,
 } from "./canvas-constants";
+import { blockTextSelection } from "./block-text-selection";
 import { prefersReducedMotion, type PendingFlip } from "./drop-motion";
 import { wakeKnock } from "./knock";
 import { createLean } from "./lean";
@@ -354,6 +355,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       }
       if (info.kind === "resize") event.stopPropagation();
       dragRef.current = d;
+      const allowTextSelection = blockTextSelection();
 
       const move = (ev: PointerEvent) => {
         if (d.started && ev.buttons === 0) {
@@ -406,6 +408,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       const up = () => {
         if (d.ended) return;
         d.ended = true;
+        allowTextSelection();
         window.removeEventListener("pointermove", move);
         window.removeEventListener("scroll", apply, true);
         window.removeEventListener("pointerup", up);
