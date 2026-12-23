@@ -67,7 +67,7 @@ const orders: Record<CaptureSort, CaptureOrder> = {
   liked: "shots-first",
 };
 
-export interface CapturesViewProps {
+interface CapturesViewProps {
   kind: CaptureKind;
   showScreenshots: boolean;
   requestedSouvenirId: string | null;

@@ -56,7 +56,7 @@ export const EMPTY_CAPTURE_LIST: CaptureList = {
 const getGameValue = (shop: ScreenshotShop, objectId: string | null) =>
   shop === "custom" ? CUSTOM_GAMES : `${shop}:${objectId}`;
 
-export const getSouvenirGameValue = (souvenir: ProfileSouvenir) =>
+const getSouvenirGameValue = (souvenir: ProfileSouvenir) =>
   getGameValue(souvenir.shop, souvenir.objectId);
 
 export const getScreenshotGameValue = (screenshot: ProfileScreenshot) =>

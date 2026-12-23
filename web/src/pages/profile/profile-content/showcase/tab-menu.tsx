@@ -7,7 +7,7 @@ import { useFormat } from "@renderer/hooks";
 import "./tab-menu.scss";
 
 const MENU_SIDE_OFFSET = 6;
-const MENU_COLLISION_PADDING = 16;
+export const MENU_COLLISION_PADDING = 16;
 
 interface TabMenuProps extends Pick<
   DropdownMenuPrimitive.DropdownMenuContentProps,
@@ -106,7 +106,6 @@ interface TabMenuRowProps {
 interface TabMenuRadioItemProps extends TabMenuRowProps {
   value: string;
   count?: number;
-  countStyle?: "badge" | "plain";
   mark?: "fill" | "check";
   keepOpen?: boolean;
   trailing?: ReactNode;
@@ -119,7 +118,6 @@ export function TabMenuRadioItem({
   label,
   title,
   count,
-  countStyle = "badge",
   mark = "fill",
   keepOpen = false,
   trailing,
@@ -142,15 +140,7 @@ export function TabMenuRadioItem({
       <span className="showcase-menu__label">{label}</span>
       {trailing}
       {count !== undefined && (
-        <span
-          className={
-            countStyle === "plain"
-              ? "showcase-menu__count--plain"
-              : "showcase-menu__count"
-          }
-        >
-          {formatNumber(count)}
-        </span>
+        <span className="showcase-menu__count">{formatNumber(count)}</span>
       )}
       {mark === "check" && (
         <DropdownMenuPrimitive.ItemIndicator asChild>

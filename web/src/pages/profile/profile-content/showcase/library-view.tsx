@@ -61,7 +61,7 @@ import "./library-view.scss";
 const SKELETON_CARDS = 10;
 const SORT_MENU_WIDTH = 200;
 
-export interface LibraryViewProps {
+interface LibraryViewProps {
   filters: LibraryFilters;
   requestedCollectionId: string | null;
   onFiltersChange: (update: Partial<LibraryFilters>) => void;

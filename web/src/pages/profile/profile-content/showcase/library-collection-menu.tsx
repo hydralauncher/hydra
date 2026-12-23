@@ -4,12 +4,16 @@ import { useTranslation } from "react-i18next";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { LinkIcon, PencilIcon, TrashIcon } from "@primer/octicons-react";
 import type { GameCollection } from "@types";
-import { TabMenuHeading, TabMenuItem, TabMenuSeparator } from "./tab-menu";
+import {
+  MENU_COLLISION_PADDING,
+  TabMenuHeading,
+  TabMenuItem,
+  TabMenuSeparator,
+} from "./tab-menu";
 import "./library-collections.scss";
 
 const MENU_WIDTH = 220;
 const MENU_SIDE_OFFSET = 4;
-const MENU_COLLISION_PADDING = 16;
 
 export type LibraryCollectionAction = "rename" | "copy" | "delete";
 
