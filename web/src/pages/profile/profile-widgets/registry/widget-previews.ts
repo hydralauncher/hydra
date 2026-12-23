@@ -6,6 +6,7 @@ const GAME_FOLDERS: Readonly<Record<string, string>> = {
   hades2: "hades-2",
   re4: "resident-evil-4-2005/v2",
 };
+const PROFILE_FOLDER = "profile";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const listeners = new Set<() => void>();
 let baseUrl = "";
@@ -55,7 +56,9 @@ export function useWidgetPreviewUrl(
   game: StatsGame | undefined
 ): string | null {
   const base = useBaseUrl();
-  return base && game ? `${gameFolderUrl(base, game)}/${type}.webp` : null;
+  if (!base) return null;
+  const folder = game ? gameFolderUrl(base, game) : `${base}/${PROFILE_FOLDER}`;
+  return `${folder}/${type}.webp`;
 }
 
 export function useGameIconUrl(game: StatsGame): string | null {
