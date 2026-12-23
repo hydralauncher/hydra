@@ -5,7 +5,7 @@ import { useGameCollections, useLibrary, useToast } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
 import { bridge } from "@renderer/platform";
 import type { GameCollection } from "@types";
-import { buildProfileCollectionPath } from "../../../../../shared/app-paths";
+import { buildProfileCollectionPath } from "@shared";
 
 const NAME_ERRORS = {
   "game/collection-name-already-in-use": "collection_name_already_in_use",
