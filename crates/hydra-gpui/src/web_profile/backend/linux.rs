@@ -192,6 +192,15 @@ fn create(url: &str, script: &str, cx: &mut App) {
             refresh_cursor();
         }
     });
+    view.connect_load_failed(|_, _, _, error| {
+        let superseded = error.matches(webkit2gtk::NetworkError::Cancelled)
+            || error.matches(webkit2gtk::PolicyError::FrameLoadInterruptedByPolicyChange);
+        if !superseded {
+            super::load_failed();
+        }
+        true
+    });
+    view.connect_web_process_terminated(|_, _| super::load_failed());
     window.connect_damage_event(|_, _| {
         with(|s| s.dirty = true);
         false

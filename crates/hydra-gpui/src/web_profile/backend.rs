@@ -30,6 +30,10 @@ fn deliver(message: String) {
     crate::ui_thread::invoke(move |cx| super::on_message(&message, cx));
 }
 
+fn load_failed() {
+    crate::ui_thread::invoke(super::load_failed);
+}
+
 fn request_redraw() {
     crate::ui_thread::invoke(super::redraw);
 }

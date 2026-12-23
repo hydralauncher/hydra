@@ -1,6 +1,8 @@
 (() => {
   if (window.top !== window || window.__hydraHost) return;
   const config = __HYDRA_CONFIG__;
+  const EDITABLE = "input, textarea, select, [contenteditable='true']";
+  const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
   const TOKEN_TTL_MS = 4 * 60 * 1000;
   const TOKEN_WAIT_MS = 30000;
   const CONTENT_CHECK_MS = 50;
@@ -11,6 +13,26 @@
     const payload = JSON.stringify(message);
     if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(payload);
     else if (window.ipc) window.ipc.postMessage(payload);
+  };
+
+  const nativeReplaceState = history.replaceState;
+  const inProfile = (path) => path === "/profile" || path.startsWith("/profile/");
+
+  const requestedPath = location.hash.slice(1);
+  if (inProfile(requestedPath)) {
+    nativeReplaceState.call(history, null, "", requestedPath + location.search);
+  }
+
+  let writes = 0;
+  let leaving = false;
+
+  const postIdle = () => {
+    if (leaving && writes === 0) post({ type: "idle" });
+  };
+
+  const leave = () => {
+    leaving = true;
+    postIdle();
   };
 
   let token = null;
@@ -67,6 +89,7 @@
   xhr.open = function (method, url, ...rest) {
     this.__hydraAuth = needsAuth(String(url));
     this.__hydraHasAuth = false;
+    this.__hydraWrites = !READ_METHODS.includes(String(method).toUpperCase());
     if (this.__hydraAuth && requests("POST", SIGN_OUT_PATH, String(method), String(url))) {
       this.addEventListener(
         "loadend",
@@ -93,6 +116,17 @@
     return setHeader.call(this, name, value);
   };
   xhr.send = function (body) {
+    if (this.__hydraWrites) {
+      writes += 1;
+      this.addEventListener(
+        "loadend",
+        () => {
+          writes -= 1;
+          postIdle();
+        },
+        { once: true }
+      );
+    }
     if (!this.__hydraAuth || this.__hydraHasAuth) return send.call(this, body);
     withToken((value) => {
       if (value) setHeader.call(this, "Authorization", "Bearer " + value);
@@ -113,8 +147,6 @@
     });
   };
 
-  const inProfile = (path) => path === "/profile" || path.startsWith("/profile/");
-
   const appPath = (url) => {
     const target = new URL(url, location.href);
     if (target.origin !== location.origin || inProfile(target.pathname)) return null;
@@ -130,13 +162,24 @@
     return { shop: parts[1], objectId: parts[2] };
   };
 
+  const isInternal = (anchor) => new URL(anchor.href, location.href).origin === location.origin;
+
+  const hasModifier = (event) => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+
   document.addEventListener(
     "click",
     (event) => {
       if (event.defaultPrevented || event.button !== 0) return;
       const anchor = event.target instanceof Element && event.target.closest("a[href]");
-      const path = anchor && appPath(anchor.href);
-      if (!path) return;
+      if (!anchor) return;
+      const path = appPath(anchor.href);
+      if (!path) {
+        if (!isInternal(anchor) || !hasModifier(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        anchor.click();
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       post({ type: "navigate", path, title: anchor.getAttribute("aria-label") || undefined });
@@ -145,10 +188,44 @@
   );
 
   document.addEventListener(
+    "auxclick",
+    (event) => {
+      const anchor = event.target instanceof Element && event.target.closest("a[href]");
+      if (anchor && isInternal(anchor)) event.preventDefault();
+    },
+    true
+  );
+
+  document.addEventListener(
+    "dragstart",
+    (event) => {
+      const element = event.target instanceof Element ? event.target : event.target.parentElement;
+      if (!element || !element.closest("[draggable='true']")) event.preventDefault();
+    },
+    true
+  );
+
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      if (event.key.toLowerCase() === "r" && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) post({ type: "reload" });
+        return;
+      }
+      const element = event.target instanceof Element ? event.target : null;
+      if (!element || !element.closest(EDITABLE)) event.preventDefault();
+    },
+    true
+  );
+
+  document.addEventListener(
     "contextmenu",
     (event) => {
       const element = event.target instanceof Element ? event.target : null;
-      if (element && element.closest("input, textarea, [contenteditable='true']")) return;
+      if (element && element.closest(EDITABLE)) return;
       event.preventDefault();
       const game = element && gameOf(element);
       if (!game) return;
@@ -157,8 +234,6 @@
     },
     true
   );
-
-  const nativeReplaceState = history.replaceState;
 
   const postLocation = (replace) => {
     if (inProfile(location.pathname)) {
@@ -203,7 +278,7 @@
 
   const refresh = () => window.dispatchEvent(new Event("hydra:profile-changed"));
 
-  window.__hydraHost = { token: receiveToken, refresh, open: openProfile };
+  window.__hydraHost = { token: receiveToken, refresh, open: openProfile, leave };
 
   post({ type: "ready", path: location.pathname });
 

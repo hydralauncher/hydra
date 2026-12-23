@@ -11,7 +11,8 @@ use webview2_com::{
     CreateCoreWebView2CompositionControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, CursorChangedEventHandler,
     ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
+    NewWindowRequestedEventHandler, ProcessFailedEventHandler, WebMessageReceivedEventHandler,
+    take_pwstr,
 };
 use windows::Win32::Foundation::{E_POINTER, HWND, POINT, RECT};
 use windows::Win32::Globalization::{
@@ -285,7 +286,12 @@ fn add_handlers(
             &mut token,
         )?;
         webview.add_NavigationCompleted(
-            &NavigationCompletedEventHandler::create(Box::new(|_, _| {
+            &NavigationCompletedEventHandler::create(Box::new(|_, args| {
+                if let Some(args) = args
+                    && has_failed(&args)?
+                {
+                    super::load_failed();
+                }
                 if !with(|s| std::mem::replace(&mut s.loaded, true)) {
                     super::request_redraw();
                 }
@@ -293,8 +299,52 @@ fn add_handlers(
             })),
             &mut token,
         )?;
+        webview.add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new(|_, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                args.ProcessFailedKind(&mut kind)?;
+                match kind {
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
+                        crate::ui_thread::invoke(|_| forget_page());
+                        super::load_failed();
+                    }
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => super::load_failed(),
+                    _ => {}
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
     }
     Ok(())
+}
+
+fn has_failed(args: &ICoreWebView2NavigationCompletedEventArgs) -> windows::core::Result<bool> {
+    let mut success = windows::core::BOOL::default();
+    let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
+    unsafe {
+        args.IsSuccess(&mut success)?;
+        args.WebErrorStatus(&mut status)?;
+    }
+    let superseded = status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED
+        || status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED;
+    Ok(!success.as_bool() && !superseded)
+}
+
+fn forget_page() {
+    let (page, portal) = with(|s| {
+        s.loaded = false;
+        s.focused = false;
+        s.placed = None;
+        (s.page.take(), s.portal.take())
+    });
+    if let Some(portal) = portal {
+        portal.remove();
+    }
+    drop(page);
 }
 
 fn attach(composition: ICoreWebView2CompositionController) -> windows::core::Result<()> {
@@ -310,6 +360,21 @@ fn attach(composition: ICoreWebView2CompositionController) -> windows::core::Res
         let settings = webview.Settings()?;
         settings.SetAreDevToolsEnabled(cfg!(debug_assertions))?;
         settings.SetIsStatusBarEnabled(false)?;
+        settings.SetIsZoomControlEnabled(false)?;
+        settings.SetIsBuiltInErrorPageEnabled(false)?;
+        if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
+            settings.SetAreBrowserAcceleratorKeysEnabled(false)?;
+        }
+        if let Ok(settings) = settings.cast::<ICoreWebView2Settings4>() {
+            settings.SetIsGeneralAutofillEnabled(false)?;
+            settings.SetIsPasswordAutosaveEnabled(false)?;
+        }
+        if let Ok(settings) = settings.cast::<ICoreWebView2Settings5>() {
+            settings.SetIsPinchZoomEnabled(false)?;
+        }
+        if let Ok(settings) = settings.cast::<ICoreWebView2Settings6>() {
+            settings.SetIsSwipeNavigationEnabled(false)?;
+        }
         controller.SetIsVisible(false)?;
     }
     add_handlers(&composition, &webview)?;
@@ -339,7 +404,7 @@ fn attach(composition: ICoreWebView2CompositionController) -> windows::core::Res
 fn cursor_style(id: u32) -> CursorStyle {
     match id {
         32513 => CursorStyle::IBeam,
-        32649 => CursorStyle::PointingHand,
+        0 | 32649 => CursorStyle::PointingHand,
         32515 => CursorStyle::Crosshair,
         32644 => CursorStyle::ResizeLeftRight,
         32645 => CursorStyle::ResizeUpDown,
