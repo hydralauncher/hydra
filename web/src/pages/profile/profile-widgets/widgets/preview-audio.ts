@@ -3,7 +3,6 @@ const MAX_BOOST = 1.5;
 const MAX_PEAK = 0.8;
 const BLOCK_SECONDS = 0.4;
 const SILENCE = 0.003;
-const MAX_CACHED = 4;
 const VOLUME_SMOOTHING_SECONDS = 0.02;
 
 export interface LoadedPreview {
@@ -17,7 +16,6 @@ interface Output {
 }
 
 let output: Output | null = null;
-const cache = new Map<string, Promise<LoadedPreview>>();
 
 export function getOutput(volume: number): Output {
   if (!output) {
@@ -67,7 +65,8 @@ function levelFor(buffer: AudioBuffer) {
   return Math.min(TARGET_LOUDNESS / loudness, MAX_BOOST, MAX_PEAK / peak);
 }
 
-async function load(
+/** Never kept after the play: Apple's terms rule out caching previews. */
+export async function loadPreview(
   context: AudioContext,
   url: string
 ): Promise<LoadedPreview> {
@@ -78,17 +77,4 @@ async function load(
   if (!response.ok) throw new Error(`preview answered ${response.status}`);
   const buffer = await context.decodeAudioData(await response.arrayBuffer());
   return { buffer, level: levelFor(buffer) };
-}
-
-export function loadPreview(context: AudioContext, url: string) {
-  const hit = cache.get(url);
-  if (hit) return hit;
-  const preview = load(context, url);
-  cache.set(url, preview);
-  preview.catch(() => cache.delete(url));
-  for (const oldest of cache.keys()) {
-    if (cache.size <= MAX_CACHED) break;
-    cache.delete(oldest);
-  }
-  return preview;
 }
