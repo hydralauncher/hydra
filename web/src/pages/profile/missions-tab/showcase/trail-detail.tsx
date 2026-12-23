@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { RewardChips } from "@renderer/components/gamification";
 import { useFormat } from "@renderer/hooks";
@@ -26,6 +27,7 @@ export function TrailDetail({
   const { formatNumber } = useFormat();
   const formatAmount = useTrailAmount();
   const { claimTrail, pendingAction } = useMissionActions();
+  const detailRef = useRef<HTMLDivElement>(null);
   const { level, state, fraction } = view;
 
   const getStatus = () => {
@@ -54,7 +56,7 @@ export function TrailDetail({
   };
 
   return (
-    <div className="missions-detail">
+    <div ref={detailRef} className="missions-detail">
       <div className="missions-detail__text">
         <small>{t("trail_level", { level: level.level })}</small>
         <strong>{formatAmount(trail.key, level.threshold)}</strong>
@@ -71,7 +73,8 @@ export function TrailDetail({
       <RewardChips xp={level.xp} coins={level.coins} showBoost={false} />
       {state === "claimable" && (
         <MissionClaimButton
-          disabled={isLocked || pendingAction !== null}
+          isBusy={isLocked || pendingAction !== null}
+          rowRef={detailRef}
           onClaim={(origin) => void claimTrail(trail.key, level.level, origin)}
         />
       )}

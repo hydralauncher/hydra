@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { CheckIcon } from "@primer/octicons-react";
@@ -24,10 +24,12 @@ export const WeeklyRow = memo(function WeeklyRow({
   const { t } = useTranslation("user_profile");
   const { formatProgress } = useMissionFormat();
   const { claim, pendingAction } = useMissionActions();
+  const rowRef = useRef<HTMLLIElement>(null);
   const isReady = mission.isComplete && !mission.isClaimed;
 
   return (
     <li
+      ref={rowRef}
       className={cn("missions-weekly__row", {
         "missions-weekly__row--ready": isReady,
         "missions-weekly__row--claimed": mission.isClaimed,
@@ -59,12 +61,13 @@ export const WeeklyRow = memo(function WeeklyRow({
         <RewardChips xp={mission.xp} coins={mission.coins} showBoost={false} />
         {isReady && (
           <MissionClaimButton
-            disabled={pendingAction !== null}
+            isBusy={pendingAction !== null}
+            rowRef={rowRef}
             onClaim={(origin) => void claim(mission, origin)}
           />
         )}
         {!mission.isComplete && !mission.isClaimed && (
-          <MissionSwapButton mission={mission} />
+          <MissionSwapButton mission={mission} rowRef={rowRef} />
         )}
       </div>
     </li>

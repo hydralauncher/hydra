@@ -32,6 +32,7 @@ import {
 import { TabSkeleton } from "./tab-skeleton";
 import type { ReviewStars } from "./tab-state";
 import { TabToolbar } from "./tab-toolbar";
+import { useDeleteFocus } from "./use-delete-focus";
 import { useReviewArt } from "./use-review-art";
 import "./reviews-view.scss";
 
@@ -46,6 +47,7 @@ interface ReviewsViewProps {
   isLoading: boolean;
   hasFailed: boolean;
   votingReviews: Set<string>;
+  isDeleteOpen: boolean;
   stars: ReviewStars;
   onStarsChange: (stars: ReviewStars) => void;
   onRetry: () => void;
@@ -146,6 +148,7 @@ export function ReviewsView({
   isLoading,
   hasFailed,
   votingReviews,
+  isDeleteOpen,
   stars,
   onStarsChange,
   onRetry,
@@ -160,6 +163,10 @@ export function ReviewsView({
   const hasChips = reviews.length >= CHIPS_MIN_REVIEWS;
   const activeStars = hasChips ? stars : "all";
   const orderedReviews = useHeldOrder(reviews, sort, activeStars);
+  const shownReviews = orderedReviews.filter((review) =>
+    matchesReviewStars(review.score, activeStars)
+  );
+  const trackDelete = useDeleteFocus(reviews, shownReviews, isDeleteOpen);
 
   const hasReviews = reviews.length > 0;
   const isFirstLoad = isLoading && !hasReviews;
@@ -212,10 +219,6 @@ export function ReviewsView({
       onSelect: () => onStarsChange(chip.key),
     }))
     .filter((chip) => chip.count > 0 || chip.isSelected);
-
-  const shownReviews = orderedReviews.filter((review) =>
-    matchesReviewStars(review.score, activeStars)
-  );
 
   return (
     <>
@@ -302,7 +305,10 @@ export function ReviewsView({
           shouldFocusFirst={shouldFocusFirst}
           onFirstFocused={() => setShouldFocusFirst(false)}
           onVote={onVote}
-          onDelete={onDelete}
+          onDelete={(reviewId) => {
+            trackDelete(reviewId);
+            onDelete(reviewId);
+          }}
         />
       )}
     </>

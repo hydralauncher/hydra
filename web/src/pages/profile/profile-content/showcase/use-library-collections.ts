@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useAppSelector,
   useGameCollections,
@@ -10,11 +10,15 @@ import type { GameCollection } from "@types";
 
 export function useLibraryCollections(userId: string, isMe: boolean) {
   const { collections: own, hasLoaded, loadCollections } = useGameCollections();
-  const hasOwnFailed = useAppSelector((state) => state.collections.hasFailed);
+  const hasOwnFailed = useAppSelector(
+    (state) => state.collections.hasFailed && !state.collections.isLoading
+  );
   const { userDetails } = useUserDetails();
   const viewerId = userDetails?.id;
   const [visited, setVisited] = useState<GameCollection[] | null>(null);
   const [hasVisitedFailed, setHasVisitedFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((current) => current + 1), []);
 
   useEffect(() => {
     if (isMe) {
@@ -38,7 +42,7 @@ export function useLibraryCollections(userId: string, isMe: boolean) {
     return () => {
       isCancelled = true;
     };
-  }, [isMe, loadCollections, userId, viewerId]);
+  }, [attempt, isMe, loadCollections, userId, viewerId]);
 
   const collections = useMemo(
     () =>
@@ -48,9 +52,14 @@ export function useLibraryCollections(userId: string, isMe: boolean) {
     [isMe, own, visited]
   );
 
+  const isLoaded = isMe ? hasLoaded : visited !== null;
+  const hasFailed = !isLoaded && (isMe ? hasOwnFailed : hasVisitedFailed);
+
   return {
     collections,
-    hasLoaded: isMe ? hasLoaded : visited !== null,
-    hasFailed: isMe ? hasOwnFailed && !hasLoaded : hasVisitedFailed,
+    hasLoaded: isLoaded,
+    hasFailed,
+    isRetrying: attempt > 0 && !isLoaded && !hasFailed,
+    retry,
   };
 }

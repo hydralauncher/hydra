@@ -221,6 +221,7 @@ export const bridge = {
   removeGameFromFavorites: library.removeGameFromFavorites,
   toggleGamePin: library.toggleGamePin,
   assignGameToCollection: library.assignGameToCollection,
+  removeCollectionFromGames: library.removeCollectionFromGames,
   setGameVisibility: library.setGameVisibility,
   setCollectionGameOrder: catalogueExtras.setCollectionGameOrder,
   refreshLibraryAssets: () => library.syncLibrary(),

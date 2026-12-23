@@ -265,6 +265,7 @@ export function ReviewCard({
             <button
               type="button"
               data-track="review_delete"
+              data-review-delete={review.id}
               className="review-card__action"
               title={t("delete_review")}
               aria-label={t("delete_review")}
