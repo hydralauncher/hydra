@@ -242,6 +242,14 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
   }
 }
 
+.app-shell:has(.widget-canvas--editing) {
+  overflow-x: clip;
+}
+
+.widget-canvas:not(.widget-canvas--editing) .widget-canvas__dust {
+  display: none;
+}
+
 .pw-dots-host > :not(.widget-canvas__dots) {
   position: relative;
   z-index: 1;
