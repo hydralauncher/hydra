@@ -56,6 +56,9 @@ const FADE_FROM = 0.7;
 const LOST_FADE_MS = 120;
 const GLOW_MS = 900;
 const SCROLL_TOLERANCE = 1;
+const MOVE_TOLERANCE = 1;
+const MIN_SCROLL_DISTANCE = 1;
+const MIN_FADE_SHARE = 0.01;
 const PLAIN_WIDTH = 120;
 const PLAIN_HEIGHT = 68;
 const SCROLL_KEYS = new Set([
@@ -214,14 +217,15 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
         scroll && t < LANDING ? scrollAt(scroll, landsAt) : scrolled;
 
       const left = clamp01(
-        (LANDING - t) / Math.max(LANDING - flight.offsetFrom, 0.01)
+        (LANDING - t) / Math.max(LANDING - flight.offsetFrom, MIN_FADE_SHARE)
       );
       const fade = easeScroll(left);
       let offsetX = flight.offsetX * fade;
       let offsetY = flight.offsetY * fade;
       const hasNewScroll = flight.scroll !== scroll && t < LANDING;
       const hasMoved =
-        Math.abs(flight.pageX - pageX) + Math.abs(flight.pageY - pageY) > 1;
+        Math.abs(flight.pageX - pageX) + Math.abs(flight.pageY - pageY) >
+        MOVE_TOLERANCE;
       if (hasNewScroll || hasMoved) {
         const jump = hasNewScroll
           ? (scroll ? aimScroll : released) - flight.aimScroll
@@ -276,7 +280,8 @@ export function createFlights(grid: HTMLElement, layer: HTMLElement) {
 
   const claimScroll = (to: number, duration: number) => {
     const now = scroller.scrollTop;
-    if (scroll ? scroll.to === to : Math.abs(to - now) < 1) return;
+    if (scroll ? scroll.to === to : Math.abs(to - now) < MIN_SCROLL_DISTANCE)
+      return;
     scroll = {
       from: now,
       to,

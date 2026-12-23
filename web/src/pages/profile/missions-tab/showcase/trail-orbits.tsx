@@ -11,6 +11,12 @@ const ORBIT_CENTER = ORBIT_SIZE / 2;
 const FIRST_RADIUS = 38;
 const LAST_RADIUS = 140;
 const LOCKED_DOT_ANGLE = -0.7;
+const LOCKED_RING_COLOR = "rgba(255, 255, 255, 0.14)";
+const LOCKED_RING_WIDTH = 1.5;
+const LOCKED_RING_DASHES = "2 6";
+const CURRENT_RING_WIDTH = 4;
+const REACHED_RING_WIDTH = 2;
+const REACHED_RING_OPACITY = 0.6;
 
 export const getRingRadius = (index: number, total: number) =>
   FIRST_RADIUS +
@@ -33,23 +39,23 @@ const getRingStyle = (
 ): CSSProperties => {
   if (state === "locked") {
     return {
-      stroke: "rgba(255, 255, 255, 0.14)",
-      strokeWidth: 1.5,
-      strokeDasharray: "2 6",
+      stroke: LOCKED_RING_COLOR,
+      strokeWidth: LOCKED_RING_WIDTH,
+      strokeDasharray: LOCKED_RING_DASHES,
     };
   }
   if (state === "current") {
     return {
       stroke: color,
-      strokeWidth: 4,
+      strokeWidth: CURRENT_RING_WIDTH,
       strokeLinecap: "round",
       strokeDasharray: `${fraction * circumference} ${circumference}`,
     };
   }
   return {
     stroke: color,
-    strokeOpacity: 0.6,
-    strokeWidth: 2,
+    strokeOpacity: REACHED_RING_OPACITY,
+    strokeWidth: REACHED_RING_WIDTH,
     strokeDasharray: `${circumference} ${circumference}`,
   };
 };

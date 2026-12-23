@@ -17,6 +17,11 @@ const MAX_HEAT = 36;
 const FRAME_MS = 1000 / 12;
 const TONGUE_SPEED = 0.05;
 const SOURCE_ROWS = 2;
+const ROUNDED_BASE_HEAT = 0.4;
+const ROUNDED_GROWTH_HEAT = 0.6;
+const ROUNDED_GROWTH_CURVE = 1.5;
+const FLAT_BASE_HEAT = 0.6;
+const FLAT_GROWTH_HEAT = 0.4;
 
 const fireGrowth = (days: number) =>
   days < STREAK_FIRE_DAYS
@@ -94,8 +99,9 @@ export function StreakFire({
     const sparks: Spark[] = [];
     const decay = MAX_HEAT / ((flameHeight / CELL) * (0.45 + growth * 0.4));
     const sourceHeat = isRounded
-      ? 0.4 + 0.6 * Math.pow(growth, 1.5)
-      : 0.6 + 0.4 * growth;
+      ? ROUNDED_BASE_HEAT +
+        ROUNDED_GROWTH_HEAT * Math.pow(growth, ROUNDED_GROWTH_CURVE)
+      : FLAT_BASE_HEAT + FLAT_GROWTH_HEAT * growth;
     const source = isEmbers ? 0 : MAX_HEAT * sourceHeat;
     const reduced = prefersReducedMotion();
     let frame = 0;
