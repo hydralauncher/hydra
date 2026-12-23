@@ -7,16 +7,43 @@
   }
 }
 
+@keyframes friends-dialog-backdrop-in {
+  from {
+    background-color: rgba(0, 0, 0, 0);
+  }
+}
+
+@keyframes friends-dialog-backdrop-out {
+  from {
+    background-color: rgba(0, 0, 0, 0.6);
+  }
+}
+
+.backdrop.friends-dialog-backdrop {
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: none;
+  animation-name: friends-dialog-backdrop-in;
+
+  &.backdrop--closing {
+    background-color: rgba(0, 0, 0, 0);
+    animation-name: friends-dialog-backdrop-out;
+  }
+}
+
 .modal.friends-dialog {
   --friends-avatar: 36px;
-  --friends-surface: #{globals.$background-color};
+  --friends-surface: #151515;
   width: min(520px, 100%);
   min-width: 0;
   max-width: none;
   height: min(640px, 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: #151515;
+  box-shadow: 0 32px 64px -16px #000;
 
   .modal__header {
-    padding: 16px 16px 12px 24px;
+    padding: 16px 12px 12px 24px;
     border-bottom: 0;
     align-items: center;
   }
@@ -32,7 +59,31 @@
   }
 
   .modal__close-button {
+    flex: none;
     align-self: center;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    color: globals.$soft-color;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: globals.$muted-color;
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$muted-color;
+      outline-offset: 1px;
+    }
+  }
+
+  .modal__close-button-icon {
+    width: 16px;
+    height: 16px;
+    color: inherit;
   }
 
   .modal__content {
@@ -76,9 +127,12 @@
     color: globals.$subtle-color;
     transition: border-color 0.2s ease;
 
-    &:hover,
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
     &:focus-within {
-      border-color: rgba(240, 241, 247, 0.5);
+      border-color: #dadbe1;
     }
 
     input {
@@ -88,12 +142,12 @@
       border: 0;
       outline: 0;
       background: none;
-      color: globals.$muted-color;
+      color: #dadbe1;
       font-family: inherit;
       font-size: globals.$body-font-size;
 
       &::placeholder {
-        color: globals.$subtle-color;
+        color: globals.$faint-color;
       }
 
       &::-webkit-search-cancel-button {
