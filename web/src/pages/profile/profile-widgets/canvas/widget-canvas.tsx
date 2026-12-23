@@ -276,7 +276,8 @@ export function WidgetCanvas({
         openSettings.cancel();
         arrivals.makeWay(info.id);
         setNewId(null);
-        if (info.kind !== "new" && info.id) selection.setIds([info.id]);
+        if (info.kind === "new" || !info.id) return;
+        if (!selection.ids.includes(info.id)) selection.setIds([info.id]);
       },
     });
 
