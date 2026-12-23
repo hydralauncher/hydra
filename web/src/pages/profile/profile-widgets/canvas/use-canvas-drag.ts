@@ -93,6 +93,12 @@ function viewport(scroller: HTMLElement | null): DOMRect {
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value));
 
+const reachableSizes = (widget: PlacedWidget) =>
+  widgetSpec(widget.type as WidgetType).sizes.filter(
+    ([w, h]) =>
+      widget.col + w - 1 <= GRID_COLUMNS && widget.row + h - 1 <= maxRows()
+  );
+
 const sameRect = (a: GridRect | undefined | null, b: GridRect | null) =>
   Boolean(
     a && b && a.col === b.col && a.row === b.row && a.w === b.w && a.h === b.h
@@ -198,13 +204,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
         const fh = (height + ROW_GAP) / (ROW_HEIGHT + ROW_GAP);
         let best: readonly [number, number] | null = null;
         let bestDistance = Number.POSITIVE_INFINITY;
-        for (const size of widgetSpec(widget.type as WidgetType).sizes) {
-          if (
-            widget.col + size[0] - 1 > GRID_COLUMNS ||
-            widget.row + size[1] - 1 > maxRows()
-          ) {
-            continue;
-          }
+        for (const size of reachableSizes(widget)) {
           const distance = Math.abs(size[0] - fw) + Math.abs(size[1] - fh);
           if (distance < bestDistance) {
             bestDistance = distance;
@@ -222,6 +222,19 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       setGhost(next);
     }
   }, [setVars]);
+
+  const canResizeFurther = useCallback((d: DragState, view: DOMRect) => {
+    const { gridRef, placed } = optionsRef.current;
+    const widget = placed.find((p) => p.id === d.id);
+    if (!widget || !gridRef.current) return false;
+    const { top } = gridRef.current.getBoundingClientRect();
+    const heights = reachableSizes(widget).map(([, h]) => h);
+    const bottomAt = (h: number) =>
+      top + (widget.row - 1 + h) * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
+    return d.speed > 0
+      ? bottomAt(Math.max(...heights)) > view.bottom - SCROLL_EDGE
+      : bottomAt(Math.min(...heights)) < view.top + SCROLL_EDGE;
+  }, []);
 
   const autoScroll = useCallback(() => {
     const d = dragRef.current;
@@ -245,7 +258,11 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       let last: number | null = null;
       let rest = 0;
       const step = (now: number) => {
-        if (dragRef.current !== d || !d.speed) {
+        if (
+          dragRef.current !== d ||
+          !d.speed ||
+          (d.kind === "resize" && !canResizeFurther(d, bounds))
+        ) {
           d.raf = 0;
           return;
         }
@@ -263,7 +280,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
       };
       d.raf = requestAnimationFrame(step);
     }
-  }, [apply]);
+  }, [apply, canResizeFurther]);
 
   const lean = useCallback(
     (d: DragState) => {
