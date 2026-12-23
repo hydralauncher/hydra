@@ -85,7 +85,6 @@ export function ContextMenu({
   const submenuRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const submenuCloseTimeout = useRef<number | null>(null);
-  const isTouchOrPen = useRef(false);
 
   const [placement, setPlacement] = useState<Placement>({
     x: position.x,
@@ -283,14 +282,6 @@ export function ContextMenu({
     setSubmenuPlacement((prev) => (samePlacement(prev, next) ? prev : next));
   }, [visible, openKey, openSubmenuId, placement, items]);
 
-  const trackPointer = (event: React.PointerEvent) => {
-    isTouchOrPen.current = event.pointerType !== "mouse";
-    if (isTouchOrPen.current && submenuCloseTimeout.current) {
-      window.clearTimeout(submenuCloseTimeout.current);
-      submenuCloseTimeout.current = null;
-    }
-  };
-
   const handleItemClick = (item: ContextMenuItemData) => {
     if (item.disabled) return;
 
@@ -309,8 +300,6 @@ export function ContextMenu({
   };
 
   const handleSubmenuMouseEnter = (itemId: string) => {
-    if (isTouchOrPen.current) return;
-
     if (submenuCloseTimeout.current) {
       window.clearTimeout(submenuCloseTimeout.current);
       submenuCloseTimeout.current = null;
@@ -322,7 +311,7 @@ export function ContextMenu({
   };
 
   const handleSubmenuMouseLeave = () => {
-    if (forceOpenSubmenuId || isTouchOrPen.current) return;
+    if (forceOpenSubmenuId) return;
 
     if (submenuCloseTimeout.current) {
       window.clearTimeout(submenuCloseTimeout.current);
@@ -350,8 +339,6 @@ export function ContextMenu({
         key={openKey}
         ref={menuRef}
         className={surfaceClassName}
-        onPointerEnter={trackPointer}
-        onPointerDown={trackPointer}
         style={{
           left: placement.x,
           top: placement.y,
@@ -416,8 +403,6 @@ export function ContextMenu({
               "--context-menu-viewport-margin": `${MARGIN}px`,
             } as React.CSSProperties
           }
-          onPointerEnter={trackPointer}
-          onPointerDown={trackPointer}
           onMouseEnter={() => handleSubmenuMouseEnter(openSubmenu.id)}
           onMouseLeave={() => handleSubmenuMouseLeave()}
         >
