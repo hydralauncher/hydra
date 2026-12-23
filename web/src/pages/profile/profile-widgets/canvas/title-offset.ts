@@ -1,6 +1,5 @@
 const TITLE = ".widget-text__label, .note__title, .fav__tag";
-const FILLED =
-  ".fav__tag, .coll__stack, .level__fill, .note--paper, .note--highlight";
+const FILLED = ".fav__tag, .coll__stack, .note--paper, .note--highlight";
 const LINES = '[data-under-bar="lines"]';
 const UNDER_BAR = "[data-under-bar]";
 const NAME_PADDING = 2;

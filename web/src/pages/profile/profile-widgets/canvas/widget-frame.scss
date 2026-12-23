@@ -251,6 +251,24 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     display: none;
   }
 
+  &:has(.level--ink) {
+    .widget-frame__name,
+    .widget-frame__grip,
+    .widget-frame__action {
+      color: #0d0d0d;
+      text-shadow: none;
+    }
+
+    .widget-frame__grip:hover,
+    .widget-frame__action:hover {
+      background: rgba(0, 0, 0, 0.12);
+    }
+
+    .widget-frame__action--remove:hover {
+      background: rgba(229, 72, 77, 0.3);
+    }
+  }
+
   &[data-low] &__bar::before {
     bottom: 26px;
     background: linear-gradient(
