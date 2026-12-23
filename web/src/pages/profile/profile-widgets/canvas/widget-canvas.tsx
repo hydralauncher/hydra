@@ -53,9 +53,9 @@ import {
   playResize,
   prefersReducedMotion,
   rectOf,
-  widgetEl,
   type PendingFlip,
 } from "./drop-motion";
+import { useArrivals } from "./use-arrivals";
 import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
@@ -66,10 +66,10 @@ import {
   OPEN_AFTER_LANDING_MS,
   useOpenSettings,
 } from "./use-open-settings";
-import { revealScroll, scrollParent, slotRect } from "./page-scroll";
 import { trayContent, useSelection, type TrayContent } from "./use-selection";
 import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
+import { takeThumb } from "./widget-flight";
 import { WidgetFrame } from "./widget-frame";
 import { hideTip } from "../tooltip/cursor-tip-store";
 import { TipEnabledContext } from "../tooltip/use-tip";
@@ -159,7 +159,6 @@ export function WidgetCanvas({
     (id: string) => {
       setIds([id]);
       setTarget(null);
-      setNewId(id);
     },
     [setIds]
   );
@@ -211,6 +210,7 @@ export function WidgetCanvas({
 
   finishImpl.current = async () => {
     openSettings.cancel();
+    arrivals.cancelAll();
     const resolved = actions.resolve();
     if (!resolved) return false;
     const saved = await save(resolved.widgets);
@@ -234,6 +234,7 @@ export function WidgetCanvas({
       onDrop: (type, rect) => {
         const id = actions.add(type, rect);
         if (id) {
+          setNewId(id);
           openSettings.expect(id);
           openSettings.openAfter(id, OPEN_AFTER_DROP_MS);
         }
@@ -241,6 +242,7 @@ export function WidgetCanvas({
       },
       onDragStart: (info: DragInfo) => {
         openSettings.cancel();
+        arrivals.makeWay(info.id);
         setNewId(null);
         if (info.kind !== "new" && info.id) selection.setIds([info.id]);
       },
@@ -270,33 +272,28 @@ export function WidgetCanvas({
     if (flip && gridRef.current) playDrop(gridRef.current, flip);
   });
 
-  const pendingReveal = useRef<string | null>(null);
-  const addFromList = (type: WidgetType) => {
+  const { openAfter } = openSettings;
+  const handleArrived = useCallback(
+    (id: string) => openAfter(id, OPEN_AFTER_LANDING_MS),
+    [openAfter]
+  );
+  const arrivals = useArrivals({
+    gridRef,
+    layerRef,
+    isReady: canEdit,
+    narrow,
+    widgets,
+    keepOff: tray.keepOff,
+    onArrived: handleArrived,
+  });
+  const addFromList = (type: WidgetType, source: HTMLElement | null) => {
+    const thumb = takeThumb(source, actions.nameOf(type));
     const id = actions.add(type, target);
     if (!id) return;
+    if (prefersReducedMotion()) setNewId(id);
     openSettings.expect(id);
-    pendingReveal.current = id;
+    arrivals.expect(id, thumb);
   };
-
-  const { keepOff } = tray;
-  const { openAfter } = openSettings;
-  useLayoutEffect(() => {
-    const id = pendingReveal.current;
-    pendingReveal.current = null;
-    const widget = widgets.find((item) => item.id === id);
-    const grid = gridRef.current;
-    const area = layerRef.current?.getBoundingClientRect();
-    const el = widget && grid && widgetEl(grid, widget.id);
-    if (!el || !area) return;
-    const scroller = scrollParent(grid);
-    const top = revealScroll(scroller, area, slotRect(grid, el));
-    keepOff(toPlaced(widget), top - scroller.scrollTop);
-    scroller.scrollTo({
-      top,
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-    });
-    openAfter(widget.id, OPEN_AFTER_LANDING_MS);
-  }, [widgets, keepOff, openAfter]);
 
   const pendingResize = useRef<PendingFlip | null>(null);
   const { resizeTo } = actions;

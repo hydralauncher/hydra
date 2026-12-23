@@ -33,6 +33,7 @@ const SETTLE =
 
 const FRAME_CONTROLS =
   ".widget-frame__bar, .widget-frame__bad, .widget-frame__size, .widget-frame__resize";
+const HELD = ".widget-frame--lift, .widget-frame--sizing";
 const RESIZE_ID = "widget-resize";
 const RESIZE_DURATION = 320;
 const RESIZE_EASE = "cubic-bezier(.22,1,.36,1)";
@@ -112,7 +113,7 @@ export function thud(grid: HTMLElement, id: string, delay: number) {
     const cy = r.top + r.height / 2;
     dust(grid, me);
     grid.querySelectorAll<HTMLElement>("article[data-wid]").forEach((el) => {
-      if (el === me || !el.animate) return;
+      if (el === me || !el.animate || el.matches(HELD)) return;
       const b = el.getBoundingClientRect();
       const bx = b.left + b.width / 2;
       const d = Math.hypot(bx - cx, b.top + b.height / 2 - cy);

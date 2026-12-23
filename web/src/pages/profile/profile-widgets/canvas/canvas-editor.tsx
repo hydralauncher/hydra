@@ -35,7 +35,7 @@ interface CanvasEditorProps {
   usedRows: number;
   overlaps: OverlapMap;
   target: CellTarget | null;
-  onAdd: (type: WidgetType) => void;
+  onAdd: (type: WidgetType, source: HTMLElement | null) => void;
   popover: EditBarPopover;
   onPopoverChange: (popover: EditBarPopover) => void;
   onTargetChange: (target: CellTarget | null) => void;
@@ -82,6 +82,7 @@ export function CanvasEditor({
   const isLibrary = variant === "library";
   const hasList = isLibrary || behind === "library";
   const listRef = useRef<ReactNode>(null);
+  const tileRef = useRef<HTMLElement | null>(null);
   const shownVariant = narrow || tray.box ? variant : null;
   const { trayRef, addRef, onFocus, onBlur } = useTrayFocus(
     shownVariant,
@@ -164,7 +165,7 @@ export function CanvasEditor({
         onClearTarget={() => onTargetChange(null)}
         isTapToAdd={narrow}
         onAdd={(type) => {
-          onAdd(type);
+          onAdd(type, tileRef.current);
           if (narrow) closeTray();
         }}
         onDragStart={onStartNew}
@@ -194,6 +195,11 @@ export function CanvasEditor({
                 "edit-tray__view--behind": !isLibrary,
               })}
               inert={!isLibrary}
+              onClickCapture={(event) => {
+                tileRef.current = (event.target as HTMLElement).closest(
+                  ".widget-tile"
+                );
+              }}
             >
               {listRef.current}
             </div>

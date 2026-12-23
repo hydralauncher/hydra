@@ -140,6 +140,27 @@ $arrive-duration: 0.2s;
     }
   }
 
+  &[data-wait] {
+    background: color-mix(
+      in srgb,
+      var(--pw-highlight) 10%,
+      transparent
+    ) !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    outline: 2px dashed var(--pw-highlight) !important;
+    outline-offset: -2px;
+    animation: none !important;
+    transition: none !important;
+
+    &::before,
+    &::after,
+    > * {
+      opacity: 0 !important;
+      transition: none !important;
+    }
+  }
+
   &__bar {
     position: absolute;
     left: 0;
