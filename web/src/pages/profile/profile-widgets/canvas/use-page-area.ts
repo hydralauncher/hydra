@@ -17,10 +17,15 @@ export function usePageArea(active: boolean) {
       style.setProperty(VARS[2], `${Math.max(0, top)}px`);
     };
     update();
-    const observer = new ResizeObserver(update);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    });
     if (container) observer.observe(container);
     window.addEventListener("resize", update);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", update);
       for (const name of VARS) style.removeProperty(name);
