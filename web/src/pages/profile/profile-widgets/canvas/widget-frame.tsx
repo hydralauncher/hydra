@@ -129,7 +129,9 @@ export const WidgetFrame = memo(function WidgetFrame({
             >
               <GripIcon />
             </span>
-            <span className="widget-frame__name">{name}</span>
+            <span className="widget-frame__name" title={name}>
+              {name}
+            </span>
             <button
               type="button"
               className="widget-frame__action"
