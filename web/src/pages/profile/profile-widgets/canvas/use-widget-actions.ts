@@ -27,7 +27,7 @@ export type CellTarget = Pick<GridRect, "col" | "row">;
 
 interface WidgetActionsOptions {
   widgets: readonly LayoutWidget[];
-  commitWidgets: (widgets: LayoutWidget[]) => void;
+  commitWidgets: (widgets: readonly LayoutWidget[]) => void;
   say: (text: string, undo?: boolean) => void;
   onAdded: (id: string) => void;
 }
@@ -212,7 +212,7 @@ export function useWidgetActions({
       );
       return null;
     }
-    if (result.moved) commitWidgets([...result.widgets]);
+    if (result.moved) commitWidgets(result.widgets);
     return result;
   }, [commitWidgets, say, t, widgets]);
 

@@ -137,16 +137,18 @@ export function WidgetCanvas({
     [overview, seedWidgets, owner, userId]
   );
   const selection = useSelection();
+  const { toast, say, hide: hideToast } = useCanvasToast();
 
   useEffect(() => {
-    if (editing) hideTip();
-  }, [editing]);
+    if (!editing) return;
+    hideTip();
+    hideToast();
+  }, [editing, hideToast]);
 
   const { isLoaded, hasLoadFailed, highlightColor } = layout;
   useEffect(() => {
     if (isLoaded && !hasLoadFailed) onHighlightChange(highlightColor);
   }, [isLoaded, hasLoadFailed, highlightColor, onHighlightChange]);
-  const { toast, say, hide: hideToast } = useCanvasToast();
   const [target, setTarget] = useState<CellTarget | null>(null);
   const [newId, setNewId] = useState<string | null>(null);
   const [popover, setPopover] = useState<EditBarPopover>(null);
@@ -218,7 +220,7 @@ export function WidgetCanvas({
     resetSelection();
     setTarget(null);
     if (resolved.moved)
-      say(t("widgets_saved_moved", { count: resolved.moved }));
+      say(t("widgets_saved_moved", { count: resolved.moved }), true);
     else hideToast();
     onEditingChange(false);
     return true;
