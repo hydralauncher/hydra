@@ -2,6 +2,7 @@
 @use "./edit-tokens" as *;
 
 $tile-hover-duration: 0.35s;
+$search-border-duration: 0.2s;
 $collapse-duration: 0.3s;
 $collapse-gutter: 8px;
 $collapse-end-space: 6px;
@@ -44,7 +45,7 @@ $pill-slide: 0.32s $slab-ease;
     border: 1px solid $inset-border;
     border-radius: 8px;
     color: globals.$subtle-color;
-    transition: border-color 0.2s ease;
+    transition: border-color $search-border-duration ease;
 
     &:hover,
     &:focus-within {

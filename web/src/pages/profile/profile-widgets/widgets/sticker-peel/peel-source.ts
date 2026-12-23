@@ -6,6 +6,7 @@ const HULL_SAMPLES = 64;
 const HULL_MIN_ROWS = 8;
 const HULL_ALPHA_CUTOFF = 127;
 const RING_OVERLAP = 1;
+const MAX_SOURCES = 48;
 const FALLBACK_FRAME_MS = 100;
 const MICROSECONDS_PER_MS = 1000;
 
@@ -168,19 +169,32 @@ async function buildSource(
 const sourceKey = (url: string, { corner, ring, ringColor }: StickerEdge) =>
   [corner, ring, ringColor, url].join("|");
 
+function forgetOldest() {
+  for (const key of sources.keys()) {
+    if (sources.size <= MAX_SOURCES) return;
+    sources.delete(key);
+    ready.delete(key);
+  }
+}
+
 export function loadPeelSource(url: string, edge: StickerEdge) {
   const key = sourceKey(url, edge);
-  let source = sources.get(key);
-  if (!source) {
-    source = buildSource(url, edge)
-      .catch(() => null)
-      .then((built) => {
-        if (built) ready.set(key, built);
-        else sources.delete(key);
-        return built;
-      });
-    sources.set(key, source);
+  const known = sources.get(key);
+  if (known) {
+    sources.delete(key);
+    sources.set(key, known);
+    return known;
   }
+  const source = buildSource(url, edge)
+    .catch(() => null)
+    .then((built) => {
+      if (sources.get(key) !== source) return built;
+      if (built) ready.set(key, built);
+      else sources.delete(key);
+      return built;
+    });
+  sources.set(key, source);
+  forgetOldest();
   return source;
 }
 
