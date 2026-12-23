@@ -38,6 +38,7 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 gethostname = "1"
 # the Wii data.bin container (AES-128-CBC with the SD key, an MD5 field)
 aes = "0.8"
+zip = "9"
 cbc = { version = "0.1", features = ["alloc"] }
 md5 = { package = "md-5", version = "0.10" }
 # PS4 PKGs: the RSA-wrapped keys, the image's XTS keys, the free space check

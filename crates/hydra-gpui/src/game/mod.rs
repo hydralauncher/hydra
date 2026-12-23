@@ -44,7 +44,7 @@ pub(crate) mod side_prices;
 mod torrent_step;
 mod torrent_tree;
 mod transfer_ui;
-mod widgets;
+pub(crate) mod widgets;
 
 /// A modal the game page opens once it is up (the repacks, the options
 /// modal from the game context menu).

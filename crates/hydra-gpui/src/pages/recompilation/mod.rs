@@ -47,6 +47,8 @@ mod preload;
 mod release_rail;
 
 pub use preload::preload_ports;
+mod mods;
+mod mods_manage;
 mod reviews;
 mod rom_sources;
 mod settings_modal;
@@ -287,6 +289,7 @@ pub struct RecompilationPage {
     last_running: Option<SharedString>,
     install: Option<install::Install>,
     settings: Option<settings_modal::SettingsModal>,
+    mods: mods::ModsTab,
     /// The base game's download options (the ROM sources panel).
     rom_sources: Option<rom_sources::RomSources>,
     /// The ROM's download (phase and progress).
@@ -379,6 +382,7 @@ impl RecompilationPage {
             last_running: None,
             install: None,
             settings: None,
+            mods: Default::default(),
             rom_sources: None,
             rom_download: Default::default(),
             cloud: Default::default(),
@@ -455,7 +459,8 @@ impl RecompilationPage {
         let generation = self.generation;
         self.loaded = false;
         self.not_found = false;
-        self.tab = "about";
+        self.tab = dev_tab();
+        self.reset_mods();
         self.release_index = 0;
         self.rail = Default::default();
         self.started = Instant::now();
@@ -1233,7 +1238,9 @@ impl RecompilationPage {
                 .disabled(busy || picking),
             );
         }
-        if recomp_settings::has_settings(&self.slug()) {
+        if recomp_settings::has_settings(&self.slug())
+            || hydra_emulators::recompilation_mods::has_mods(&self.slug())
+        {
             items.push(dropdown::Item::new("settings", t("settings"), "gear"));
         }
         items.push(dropdown::Item::new(
@@ -2243,10 +2250,11 @@ impl RecompilationPage {
     }
 
     fn render_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let tabs: [(&'static str, SharedString, usize); 2] = [
-            ("about", t("tab_about"), 0),
-            ("releases", t("tab_releases"), self.releases.len()),
-        ];
+        let mut tabs: Vec<(&'static str, SharedString, usize)> = vec![("about", t("tab_about"), 0)];
+        if self.has_mods_tab() {
+            tabs.push(("mods", mods::mt("tab"), self.mods_count()));
+        }
+        tabs.push(("releases", t("tab_releases"), self.releases.len()));
         div()
             .pt(px(16.))
             .child(
@@ -2894,6 +2902,8 @@ impl Render for RecompilationPage {
                 .child(about)
                 .children(reviews.map(|r| div().w(px(column)).child(r)))
                 .into_any_element()
+        } else if self.tab == "mods" && self.has_mods_tab() {
+            self.render_mods(column, window, cx)
         } else {
             self.render_releases(column, window, cx)
         };
@@ -2920,9 +2930,11 @@ impl Render for RecompilationPage {
         let modal = self.render_install_modal(now, window, cx);
         let rom_modal = self.render_rom_download_modal(now, window, cx);
         let settings_modal = self.render_settings_modal(now, window, cx);
+        let mod_modal = self.render_mod_modal(now, window, cx);
         root.children(modal)
             .children(rom_modal)
             .children(settings_modal)
+            .children(mod_modal)
             .on_scroll_wheel(cx.listener(|page, ev: &ScrollWheelEvent, _, cx| {
                 if page.scroll.wheel(ev) {
                     cx.notify();
@@ -2931,4 +2943,18 @@ impl Render for RecompilationPage {
             .child(scrolled)
             .into_any_element()
     }
+}
+
+#[cfg(debug_assertions)]
+fn dev_tab() -> &'static str {
+    match std::env::var("HYDRA_DEV_RECOMP_TAB").as_deref() {
+        Ok("mods") => "mods",
+        Ok("releases") => "releases",
+        _ => "about",
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn dev_tab() -> &'static str {
+    "about"
 }
