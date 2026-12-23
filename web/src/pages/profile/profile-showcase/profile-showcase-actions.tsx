@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import cn from "classnames";
@@ -13,6 +13,7 @@ import {
 import { userProfileContext } from "@renderer/context";
 import { useAppSelector, useFormat } from "@renderer/hooks";
 import { buildProfilePath } from "@shared";
+import { focusIfLost } from "../focus-if-lost";
 import { EditProfileModal } from "../edit-profile-modal/edit-profile-modal";
 import { ProfileGiftButton } from "../profile-hero/profile-gift-button";
 import { useFriendActions } from "../profile-hero/use-friend-actions";
@@ -67,6 +68,14 @@ export function ProfileShowcaseActions({
     navigate(buildProfilePath(routeUserId), { replace: true });
   }, [editRequested, isMe, navigate, routeUserId]);
 
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const wasEditOpenRef = useRef(false);
+  useEffect(() => {
+    const wasClosed = wasEditOpenRef.current && !showEditProfileModal;
+    wasEditOpenRef.current = showEditProfileModal;
+    if (wasClosed) focusIfLost(editButtonRef.current);
+  }, [showEditProfileModal]);
+
   const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const { actionsRef, step } = useFittingStep(getLastStep(isPhone, isMe));
 
@@ -108,6 +117,7 @@ export function ProfileShowcaseActions({
   const editButton = (
     <Button
       key="edit"
+      ref={editButtonRef}
       data-track="profile_edit"
       theme="outline"
       onClick={() => {
