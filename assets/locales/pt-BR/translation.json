@@ -3037,6 +3037,7 @@
     "widget_plat_games": "Jogos",
     "widget_plat_count": "{{count}} de {{max}} selecionados",
     "widget_plat_hint": "Arraste para definir a ordem. O olho esconde um jogo da estante. Em 1×1 o widget mostra o primeiro.",
+    "widget_plat_search": "Buscar jogos",
     "widget_plat_hide": "Esconder {{name}}",
     "widget_plat_show": "Mostrar {{name}}",
     "widget_plat_keep_one": "Mantenha pelo menos um. Remova o widget para escondê-lo.",

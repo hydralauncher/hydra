@@ -3075,6 +3075,7 @@
     "widget_plat_games": "Games",
     "widget_plat_count": "{{count}} of {{max}} selected",
     "widget_plat_hint": "Drag to set the order. The eye hides a game from the shelf. At 1×1 the widget shows the first one.",
+    "widget_plat_search": "Search games",
     "widget_plat_hide": "Hide {{name}}",
     "widget_plat_show": "Show {{name}}",
     "widget_plat_keep_one": "Keep at least one. Remove the widget to hide it.",
