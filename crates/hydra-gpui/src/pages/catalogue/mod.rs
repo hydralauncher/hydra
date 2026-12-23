@@ -145,7 +145,7 @@ pub fn language() -> String {
 const MODERN_SECTIONS: [&str; 5] = [
     "genres",
     "tags",
-    "downloadSourceFingerprints",
+    "downloadSourceIds",
     "developers",
     "publishers",
 ];
@@ -154,7 +154,7 @@ const CLASSICS_SECTIONS: [&str; 5] = [
     "genres",
     "developers",
     "publishers",
-    "downloadSourceFingerprints",
+    "downloadSourceIds",
 ];
 
 impl CataloguePage {
@@ -267,7 +267,7 @@ impl CataloguePage {
         self.on_screen = true;
         self.reset_onboarding();
         self.schedule_onboarding(cx);
-        self.sources = data::download_sources(&app::db());
+        self.sources = hydra_core::download_sources::stored(&app::db());
         self.lists_version += 1;
         self.load_metadata(cx);
         // `release` dropped the covers when the page was left: load them
@@ -326,11 +326,11 @@ impl CataloguePage {
         }
     }
 
-    /// `/catalogue?downloadSourceFingerprint=…` from Settings.
-    pub fn show_download_source(&mut self, fingerprint: &str, cx: &mut Context<Self>) {
+    /// `/catalogue?downloadSourceId=…` from Settings.
+    pub fn show_download_source(&mut self, id: &str, cx: &mut Context<Self>) {
         self.mode = Mode::Modern;
         self.filters.clear_categories();
-        self.filters.download_source_fingerprints = vec![fingerprint.to_string()];
+        self.filters.download_source_ids = vec![id.to_string()];
         self.page = 1;
         self.refresh(cx);
     }
@@ -338,7 +338,7 @@ impl CataloguePage {
     /// The filter lists and the LaunchBox filters: each list once per session.
     fn load_lists(&mut self, cx: &mut Context<Self>) {
         let (api, db) = (app::api(), app::db());
-        self.sources = data::download_sources(&db);
+        self.sources = hydra_core::download_sources::stored(&db);
         self.lists_version += 1;
         self.load_metadata(cx);
         for list in ["developers", "publishers"] {
@@ -467,21 +467,17 @@ impl CataloguePage {
         let request = self.request;
         let requested_page = self.page;
         let requested_title = self.filters.title.clone();
-        let body = data::search_body(
-            &self.filters,
-            requested_page,
-            self.mode == Mode::Classics,
-            &self.sources,
-        );
+        let body = data::search_body(&self.filters, requested_page, self.mode == Mode::Classics);
+        let source_ids = self.filters.download_source_ids.clone();
         let mode = self.mode;
-        let api = app::api();
+        let (api, db) = (app::api(), app::db());
         self.search_task = Some(cx.spawn(async move |this, cx| {
             if !debounce.is_zero() {
                 cx.background_executor().timer(debounce).await;
             }
             let response = cx
                 .background_executor()
-                .spawn(async move { data::search(&api, &body) })
+                .spawn(async move { data::search(&api, &db, body, &source_ids) })
                 .await;
             let _ = this.update(cx, |page: &mut CataloguePage, cx| {
                 if page.request != request {
@@ -651,10 +647,10 @@ impl CataloguePage {
     /// The active filter chips: (label, type, color, key, value).
     fn chips(&self) -> Vec<(String, SharedString, gpui::Rgba, &'static str, String)> {
         let mut out = Vec::new();
-        let source_name = |fingerprint: &str| {
+        let source_name = |id: &str| {
             self.sources
                 .iter()
-                .find(|s| s.get("fingerprint").and_then(Value::as_str) == Some(fingerprint))
+                .find(|s| hydra_core::download_sources::id_of(s) == id)
                 .and_then(|s| s.get("name").and_then(Value::as_str))
                 .unwrap_or_default()
                 .to_string()
@@ -727,12 +723,12 @@ impl CataloguePage {
                 ));
             }
         }
-        for f in &self.filters.download_source_fingerprints {
+        for f in &self.filters.download_source_ids {
             out.push((
                 source_name(f),
                 tr("catalogue.download_sources"),
-                color("downloadSourceFingerprints"),
-                "downloadSourceFingerprints",
+                color("downloadSourceIds"),
+                "downloadSourceIds",
                 f.clone(),
             ));
         }

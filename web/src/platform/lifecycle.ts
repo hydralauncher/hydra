@@ -7,9 +7,9 @@ import { ChatTaskbarBadge } from "@main/services/chat/chat-taskbar-badge";
 import { closeChatNotifications } from "@main/services/notifications";
 
 import { ipc } from "./ipc";
+import { leveldb } from "./level";
 import { syncLibrary } from "./library";
 import { restoreSession, sessionEvents } from "./session";
-import { downloadSources } from "./user";
 
 const startSignedInServices = () => {
   SSEClient.close();
@@ -17,9 +17,6 @@ const startSignedInServices = () => {
   void syncLibrary().catch((error) =>
     logger.error("Failed to sync the library", error)
   );
-  void downloadSources
-    .syncFromProfile()
-    .catch((error) => logger.error("Failed to sync download sources", error));
 };
 
 const stopSignedInServices = () => {
@@ -32,6 +29,13 @@ const stopSignedInServices = () => {
   ChatTaskbarBadge.clear();
   WindowManager.closeChatWindow();
   WindowManager.closeFriendsWindow();
+};
+
+/** Data from when the web app had download sources. */
+const removeStoredDownloadSources = async () => {
+  await leveldb.clear("downloadSources");
+  await leveldb.del("downloadSourcesSinceValue");
+  await leveldb.del("downloadSourcesCheckBaseline");
 };
 
 let started = false;
@@ -54,11 +58,9 @@ export const startPlatform = async ({ background = false } = {}) => {
   });
 
   if (!background) {
-    void downloadSources
-      .sync()
-      .catch((error) =>
-        logger.error("Failed to refresh download sources", error)
-      );
+    void removeStoredDownloadSources().catch((error) =>
+      logger.error("Failed to remove the stored download sources", error)
+    );
   }
 
   const user = await restoreSession();

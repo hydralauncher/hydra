@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop": "4.0.0",
+    "@fontsource/courier-prime": "5.3.1",
     "@fontsource/noto-sans": "5.3.0",
     "@hookform/resolvers": "7.0.9",
     "@monaco-editor/react": "4.7.0",

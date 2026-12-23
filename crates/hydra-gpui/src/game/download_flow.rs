@@ -12,6 +12,7 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::api::Options;
+use hydra_core::download_sources;
 use hydra_core::repacks::{self, DownloadOption, Downloader, OptionsContext};
 use hydra_db::keys;
 use serde_json::{Value, json};
@@ -32,11 +33,11 @@ pub struct Repacks {
     pub generation: u64,
     pub loaded: bool,
     pub list: Vec<Value>,
-    /// Download sources, newest first: (name, fingerprint).
-    pub sources: Vec<(String, Option<String>)>,
+    /// Download sources, newest first: (name, id).
+    pub sources: Vec<(String, String)>,
     pub filter: Entity<EditableTextState>,
     pub filter_text: String,
-    pub fingerprints: Vec<String>,
+    pub selected_sources: Vec<String>,
     pub drawer: Tween,
     pub drawer_open: bool,
     /// `downloadSourcesSinceValue`: repacks created after it are "new".
@@ -73,7 +74,7 @@ impl Repacks {
             sources: Vec::new(),
             filter,
             filter_text: String::new(),
-            fingerprints: Vec::new(),
+            selected_sources: Vec::new(),
             drawer: Tween::new(0.0, 300.0, ease),
             drawer_open: false,
             last_check: None,
@@ -197,69 +198,24 @@ impl GamePage {
         }
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
-        let path = format!("/games/{shop}/{object_id}/download-sources");
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
-            let sources = sorted_sources(&db);
-            // `include=hosterAvailability`: the availability the API already
-            // knows comes with the list (`{ items, hosterAvailability }`); an
-            // API without it answers the plain array
-            let mut query: Vec<(&str, String)> = vec![
-                ("take", "100".into()),
-                ("skip", "0".into()),
-                ("include", "hosterAvailability".into()),
-            ];
-            for source in &sources {
-                if let Some(id) = source.get("id").and_then(|v| {
-                    v.as_str()
-                        .map(str::to_string)
-                        .or_else(|| v.as_i64().map(|n| n.to_string()))
-                }) {
-                    query.push(("downloadSourceIds[]", id));
-                }
-            }
-            let mut known: Vec<(String, bool)> = Vec::new();
-            let downloads = match api.get(&path, &query, Options::public()) {
-                Ok(Value::Array(items)) => items,
-                Ok(Value::Object(mut body)) if body.get("items").is_some_and(Value::is_array) => {
-                    known = body
-                        .get("hosterAvailability")
-                        .map(availability_results)
-                        .unwrap_or_default();
-                    match body.remove("items") {
-                        Some(Value::Array(items)) => items,
-                        _ => Vec::new(),
-                    }
-                }
-                Ok(other) => {
-                    log::warn!(target: "renderer", "Expected an array from {path}, received {other}");
-                    Vec::new()
-                }
-                Err(error) => {
-                    log::error!(target: "renderer", "Failed to fetch download sources: {error}");
-                    Vec::new()
-                }
-            };
-            let mut options = repacks::filter_downloadable(downloads, multipart);
-            if !known.is_empty() {
-                repacks::apply_hoster_availability(&mut options, &known);
-            }
-            let source_rows: Vec<(String, Option<String>)> = sources
+            let downloads = download_sources::downloads(&db, &shop, &object_id);
+            let options = repacks::filter_downloadable(downloads, multipart);
+            let source_rows: Vec<(String, String)> = download_sources::stored(&db)
                 .iter()
-                .map(|s| {
-                    (
-                        s.get("name")
+                .map(|source| {
+                    let text = |key: &str| {
+                        source
+                            .get(key)
                             .and_then(Value::as_str)
-                            .or_else(|| s.get("url").and_then(Value::as_str))
-                            .unwrap_or_default()
-                            .to_string(),
-                        s.get("fingerprint")
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                    )
+                            .filter(|text| !text.is_empty())
+                    };
+                    let name = text("name").or_else(|| text("url")).unwrap_or_default();
+                    (name.to_string(), download_sources::id_of(source))
                 })
                 .collect();
-            let publish = |options: Vec<Value>, rows: Vec<(String, Option<String>)>| {
+            let publish = |options: Vec<Value>, rows: Vec<(String, String)>| {
                 let weak = weak.clone();
                 ui_thread::invoke(move |cx| {
                     let _ = weak.update(cx, |page, cx| {
@@ -274,12 +230,8 @@ impl GamePage {
                 });
             };
             publish(options.clone(), source_rows.clone());
-            // hoster availability: only the links the list's answer didn't cover (all of them
-            // against an API without `include`), after the list is on screen
-            let urls: Vec<_> = repacks::hoster_availability_uris(&options)
-                .into_iter()
-                .filter(|url| !known.iter().any(|(known_url, _)| known_url == url))
-                .collect();
+            // the hosters' availability, after the list is on screen
+            let urls = repacks::hoster_availability_uris(&options);
             if urls.is_empty() {
                 return;
             }
@@ -366,7 +318,7 @@ impl GamePage {
         };
         let repack = serde_json::json!({
             "id": "dev-repack",
-            "title": "Sample repack",
+            "title": "Sample option",
             "fileSize": "1.2 GB",
             "uris": [uri],
             "uploadDate": null,
@@ -655,7 +607,7 @@ impl GamePage {
         {
             r.anim = None;
             r.filter_text.clear();
-            r.fingerprints.clear();
+            r.selected_sources.clear();
             let filter = r.filter.clone();
             filter.update(cx, |t, cx| t.emplace("", cx));
         }
@@ -774,11 +726,9 @@ impl GamePage {
                     || text("downloadSourceName").contains(&term)
             })
             .filter(|v| {
-                r.fingerprints.is_empty()
-                    || r.sources.iter().any(|(name, fp)| {
-                        fp.as_ref().is_some_and(|fp| r.fingerprints.contains(fp))
-                            && v.get("downloadSourceName").and_then(Value::as_str)
-                                == Some(name.as_str())
+                r.selected_sources.is_empty()
+                    || r.selected_sources.iter().any(|id| {
+                        v.get("downloadSourceId").and_then(Value::as_str) == Some(id.as_str())
                     })
             })
             .map(|v| {
@@ -843,14 +793,13 @@ impl GamePage {
         let sources: Vec<(String, String, bool)> = r
             .sources
             .iter()
-            .filter_map(|(name, fp)| {
-                let fp = fp.clone()?;
+            .map(|(name, id)| {
                 let label = if name.chars().count() > 16 {
                     format!("{}...", name.chars().take(16).collect::<String>())
                 } else {
                     name.clone()
                 };
-                Some((label, fp.clone(), r.fingerprints.contains(&fp)))
+                (label, id.clone(), r.selected_sources.contains(id))
             })
             .collect();
         let drawer_t = r.drawer.value(now);
@@ -889,7 +838,7 @@ impl GamePage {
         let mut list: Vec<AnyElement> = Vec::new();
         // the Steam option: a game imported from the Steam library with no
         // executable yet, kept by the filter like a "Steam" option
-        let steam_option = self.steam_option(&term, r.fingerprints.is_empty());
+        let steam_option = self.steam_option(&term, r.selected_sources.is_empty());
         let steam_title = steam_option.as_ref().map(|(title, _)| title.clone());
         if let Some((title, app_id)) = steam_option {
             list.push(
@@ -935,7 +884,7 @@ impl GamePage {
             );
         }
         // the Epic option: the group's Epic import in the current link (no orb)
-        let epic_title = self.epic_option(&term, r.fingerprints.is_empty());
+        let epic_title = self.epic_option(&term, r.selected_sources.is_empty());
         if let Some(title) = epic_title.clone() {
             list.push(
                 div()
@@ -977,8 +926,16 @@ impl GamePage {
             );
         }
         let store_option = steam_title.is_some() || epic_title.is_some();
+        // the sponsored Steam key; the empty state still shows under it
+        let steam_key = r
+            .selected_sources
+            .is_empty()
+            .then(|| self.render_steam_key_option(&term))
+            .flatten();
+        let steam_key_shown = steam_key.is_some();
+        list.extend(steam_key);
         // a separator between the store options and the repacks
-        if store_option && !rows.is_empty() {
+        if (store_option || steam_key_shown) && !rows.is_empty() {
             list.push(
                 div()
                     .h(px(1.))
@@ -1103,10 +1060,10 @@ impl GamePage {
                         checkbox(("repack-source-check", i), checked, label, false).on_click(
                             cx.listener(move |page: &mut GamePage, _, _, cx| {
                                 let r = page.flow();
-                                if r.fingerprints.contains(&fp) {
-                                    r.fingerprints.retain(|f| *f != fp);
+                                if r.selected_sources.contains(&fp) {
+                                    r.selected_sources.retain(|f| *f != fp);
                                 } else {
-                                    r.fingerprints.push(fp.clone());
+                                    r.selected_sources.push(fp.clone());
                                 }
                                 cx.notify();
                             }),
@@ -1789,19 +1746,6 @@ fn existing_ancestor(path: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// The download sources, newest first.
-fn sorted_sources(db: &hydra_db::Db) -> Vec<Value> {
-    let mut sources: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-    let created = |v: &Value| {
-        v.get("createdAt")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
-    sources.sort_by_key(|s| std::cmp::Reverse(created(s)));
-    sources
-}
-
 /// Real-Debrid's site, with the `RENDERER_VITE_REAL_DEBRID_REFERRAL_ID`
 /// referral when set.
 fn real_debrid_url() -> String {
@@ -1959,7 +1903,7 @@ fn install_on_steam(app_id: &str) {
 /// button.button--dark.repacks-modal__repack-button: 8px corners, 16px in
 /// (32px on the right, the orb's room), dimmed while pressed (0.2s); the
 /// theme's style, hover and press over it.
-fn repack_row(el: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+pub(super) fn repack_row(el: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     use crate::custom_theme::apply;
     const SLOT: &str = crate::custom_theme::slot::REPACK_BUTTON;
     let el = el
@@ -1980,7 +1924,7 @@ fn repack_row(el: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
 
 /// p.repacks-modal__repack-title / __repack-info: the theme's text over the
 /// native one.
-fn repack_text(el: gpui::Div, info: bool) -> gpui::Div {
+pub(super) fn repack_text(el: gpui::Div, info: bool) -> gpui::Div {
     crate::custom_theme::apply::text(
         el,
         if info {
@@ -1991,8 +1935,7 @@ fn repack_text(el: gpui::Div, info: bool) -> gpui::Div {
     )
 }
 
-/// `{ results: [{ url, available }] }` (POST /hosters/availability, and the
-/// download-sources answer's `hosterAvailability`).
+/// `{ results: [{ url, available }] }` (POST /hosters/availability).
 fn availability_results(response: &Value) -> Vec<(String, bool)> {
     response
         .get("results")

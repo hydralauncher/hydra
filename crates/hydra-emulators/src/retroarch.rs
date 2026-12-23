@@ -467,7 +467,7 @@ pub fn install_core(
         progress("extracting", 0, None, None);
         let _ = fs::remove_dir_all(&staging);
         fs::create_dir_all(&staging).map_err(|_| "install_failed")?;
-        hydra_archive::seven_zip::extract(&archive, &staging, &[], &|_| {})
+        hydra_archive::seven_zip::extract(&archive, &staging, &|_| {})
             .map_err(|_| "install_failed")?;
         let _ = fs::remove_file(&archive);
         let staged = staging.join(&library);

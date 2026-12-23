@@ -184,9 +184,29 @@ pub(super) struct ModsTab {
     details: HashMap<String, Details>,
     fetching: HashSet<String>,
     opening: Option<String>,
-    pub(super) progress: HashMap<String, Arc<AtomicU32>>,
-    uninstalling: HashSet<String>,
+    progress: HashMap<ModJob, Arc<AtomicU32>>,
+    uninstalling: HashSet<ModJob>,
     pub(super) modal: Option<ModModal>,
+}
+
+type ModJob = (String, Option<PathBuf>, String);
+
+impl ModsTab {
+    fn job(&self, key: &str) -> ModJob {
+        (self.slug.clone(), self.install.clone(), key.to_string())
+    }
+
+    pub(super) fn is_busy(&self, key: &str) -> bool {
+        self.progress.contains_key(&self.job(key))
+    }
+
+    pub(super) fn busy_keys(&self) -> HashSet<String> {
+        self.progress
+            .keys()
+            .filter(|(slug, install, _)| *slug == self.slug && *install == self.install)
+            .map(|(_, _, key)| key.clone())
+            .collect()
+    }
 }
 
 fn load_picture(
@@ -774,7 +794,7 @@ impl RecompilationPage {
         let Some(install) = self.mods.install.clone() else {
             return;
         };
-        if self.mods.progress.contains_key(&key) {
+        if self.mods.is_busy(&key) {
             return;
         }
         let Some(port) = self.mods.port.clone() else {
@@ -791,7 +811,8 @@ impl RecompilationPage {
             item.sha256 = details.sha256.clone().or(item.sha256);
         }
         let progress = Arc::new(AtomicU32::new(UNKNOWN));
-        self.mods.progress.insert(key.clone(), progress.clone());
+        let job_key = self.mods.job(&key);
+        self.mods.progress.insert(job_key.clone(), progress.clone());
         let job = progress.clone();
         let name = item.name.clone();
         let weak = cx.entity().downgrade();
@@ -834,10 +855,10 @@ impl RecompilationPage {
                     if page
                         .mods
                         .progress
-                        .get(&key)
+                        .get(&job_key)
                         .is_some_and(|current| Arc::ptr_eq(current, &job))
                     {
-                        page.mods.progress.remove(&key);
+                        page.mods.progress.remove(&job_key);
                     }
                     page.refresh_installed_mods(cx);
                     cx.notify();
@@ -859,8 +880,9 @@ impl RecompilationPage {
         let weak = cx.entity().downgrade();
         let worker_key = key.clone();
         let job = Arc::new(AtomicU32::new(UNKNOWN));
-        self.mods.progress.insert(key.clone(), job.clone());
-        self.mods.uninstalling.insert(key.clone());
+        let job_key = self.mods.job(&key);
+        self.mods.progress.insert(job_key.clone(), job.clone());
+        self.mods.uninstalling.insert(job_key.clone());
         ui_thread::spawn(
             "recompilation-mod-uninstall",
             move || mods::uninstall(&slug, &install, &worker_key),
@@ -876,11 +898,11 @@ impl RecompilationPage {
                     if page
                         .mods
                         .progress
-                        .get(&key)
+                        .get(&job_key)
                         .is_some_and(|current| Arc::ptr_eq(current, &job))
                     {
-                        page.mods.progress.remove(&key);
-                        page.mods.uninstalling.remove(&key);
+                        page.mods.progress.remove(&job_key);
+                        page.mods.uninstalling.remove(&job_key);
                     }
                     page.refresh_installed_mods(cx);
                     cx.notify();
@@ -898,10 +920,11 @@ impl RecompilationPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let key = item.key.clone();
-        let busy = self.mods.progress.get(&key).cloned();
+        let job_key = self.mods.job(&key);
+        let busy = self.mods.progress.get(&job_key).cloned();
         if let Some(progress) = busy {
             let value = progress.load(Ordering::Relaxed);
-            let label = if self.mods.uninstalling.contains(&key) {
+            let label = if self.mods.uninstalling.contains(&job_key) {
                 mt("uninstalling")
             } else if value == UNKNOWN {
                 mt("installing")

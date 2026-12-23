@@ -68,14 +68,6 @@ $crossfade-duration: 150ms;
   &__menu-item {
     display: flex;
     min-width: 0;
-
-    &--muted {
-      opacity: globals.$disabled-opacity;
-
-      &:hover {
-        opacity: 1;
-      }
-    }
   }
 
   &__menu-item-button {
@@ -128,7 +120,6 @@ $crossfade-duration: 150ms;
   // Text the rail hides. It fades back in once the edge has made room.
   &__menu-item-button-label,
   &__label,
-  &__game-badge,
   &__game-favorite-icon {
     transition:
       opacity $crossfade-duration linear,
@@ -326,17 +317,6 @@ $crossfade-duration: 150ms;
     opacity: 0.85;
   }
 
-  &__game-badge {
-    flex-shrink: 0;
-    padding: 1px 5px;
-    border: 1px solid rgba(34, 197, 94, 0.5);
-    border-radius: 6px;
-    background-color: rgba(34, 197, 94, 0.15);
-    color: rgb(187, 247, 208);
-    font-size: globals.$tiny-font-size;
-    font-weight: 600;
-  }
-
   &__game-list-skeleton {
     list-style: none;
     margin: 0;
@@ -445,7 +425,6 @@ $crossfade-duration: 150ms;
 
   .sidebar__menu-item-button-label,
   .sidebar__label,
-  .sidebar__game-badge,
   .sidebar__game-favorite-icon {
     opacity: 0;
     visibility: hidden;

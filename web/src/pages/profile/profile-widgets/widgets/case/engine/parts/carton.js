@@ -38,20 +38,31 @@ export default function carton({ name, w, h, d, opening }) {
   box(net, slot, 0, H / 2 - 8, 0, W * 0.72, 0.5, d * 0.62, 0.2);
 
   const out = 0.06;
-  print(body, "front", w, h, 0, 0, d / 2 + out, 0, { finish: "card" });
-  print(body, "back", w, h, 0, 0, -d / 2 - out, pi, { finish: "card" });
-  print(body, "spine", d, h, -w / 2 - out, 0, 0, -pi / 2, { finish: "card" });
+  const card = (face, more) => ({
+    finish: "card",
+    tag: { face, side },
+    ...more,
+  });
+  print(body, "front", w, h, 0, 0, d / 2 + out, 0, card("front"));
+  print(body, "back", w, h, 0, 0, -d / 2 - out, pi, card("back"));
+  print(body, "spine", d, h, -w / 2 - out, 0, 0, -pi / 2, card("left"));
   const lying = (parent, y, up, width) => {
-    const a = print(parent, "spine", width, d, 0, y, 0, 0, {
-      finish: "card",
-      turnBy: 1,
-    });
+    const a = print(
+      parent,
+      "spine",
+      width,
+      d,
+      0,
+      y,
+      0,
+      0,
+      card(up ? "top" : "bottom", { turnBy: 1 })
+    );
     a.rotation.x = up ? -pi / 2 : pi / 2;
     return a;
   };
   if (side) lying(body, h / 2 + out, true, w);
-  else
-    print(body, "spine", d, h, w / 2 + out, 0, 0, pi / 2, { finish: "card" });
+  else print(body, "spine", d, h, w / 2 + out, 0, 0, pi / 2, card("right"));
   lying(body, -h / 2 - out, false, w);
 
   const flap = group(net, "End flap", 0, H / 2, -d / 2);

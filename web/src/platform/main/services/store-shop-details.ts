@@ -105,7 +105,6 @@ export function mapEpicShopDetails(
       libraryHeroImageUrl: data.images.hero ?? null,
       logoImageUrl: data.images.logo ?? null,
       logoPosition: null,
-      downloadSources: [],
     },
   };
 }

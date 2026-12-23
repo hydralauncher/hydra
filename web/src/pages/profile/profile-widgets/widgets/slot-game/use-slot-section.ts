@@ -3,7 +3,6 @@ import { userProfileContext } from "@renderer/context";
 import type { WidgetSettings } from "../../layout/layout-document";
 import { useGameStatsSource } from "../../layout/game-stats";
 import {
-  deepEqual,
   loadOverview,
   onOverviewPatched,
   peekOverview,
@@ -12,7 +11,6 @@ import {
 } from "../../layout/overview-api";
 import { useSeedWidget, useWidgetSeed } from "../overview-seed";
 import { useProfileGeneration } from "../use-profile-generation";
-import { normalizeSlotSettings, readSlotSetting } from "./slot-settings";
 
 const REFRESH_DELAY_MS = 300;
 
@@ -69,14 +67,14 @@ export interface SlotSectionState<S> {
   unsaved: boolean;
 }
 
-const sameSettings = (a: WidgetSettings, b: WidgetSettings) =>
-  deepEqual(normalizeSlotSettings(a), normalizeSlotSettings(b));
+type ReadSlot = (settings: WidgetSettings) => number | null;
 
 function useMatchesSaved(
   userId: string | undefined,
   widgetId: string,
   settings: WidgetSettings,
-  type: string
+  type: string,
+  readSlot: ReadSlot
 ) {
   const seedWidget = useSeedWidget(widgetId);
   const cached = userId
@@ -85,7 +83,9 @@ function useMatchesSaved(
       )
     : undefined;
   const saved = cached ?? seedWidget;
-  return saved?.type === type && sameSettings(saved.settings, settings);
+  return (
+    saved?.type === type && readSlot(saved.settings) === readSlot(settings)
+  );
 }
 
 export function useSlotSection<S extends SlotSectionLike>(
@@ -93,17 +93,24 @@ export function useSlotSection<S extends SlotSectionLike>(
   settings: WidgetSettings,
   type: string,
   isEditing: boolean,
-  readSection: (value: unknown) => S | null
+  readSection: (value: unknown) => S | null,
+  readSlot: ReadSlot
 ): SlotSectionState<S> {
   const userId = useContext(userProfileContext).userProfile?.id;
-  const slot = readSlotSetting(settings);
+  const slot = readSlot(settings);
   const seeded = pickSection(
     useWidgetSeed(widgetId, settings, type),
     type,
     slot,
     readSection
   );
-  const matchesSaved = useMatchesSaved(userId, widgetId, settings, type);
+  const matchesSaved = useMatchesSaved(
+    userId,
+    widgetId,
+    settings,
+    type,
+    readSlot
+  );
   const saves = useOwnLayoutSaves(userId);
   const generation = useProfileGeneration();
   const [mountGeneration] = useState(generation);

@@ -5,12 +5,6 @@ import { ensureArray } from "@renderer/helpers";
 
 import { bridge } from "@renderer/platform";
 export enum Feature {
-  CheckDownloadWritePermission = "CHECK_DOWNLOAD_WRITE_PERMISSION",
-  TorBox = "TORBOX",
-  Premiumize = "PREMIUMIZE",
-  AllDebrid = "ALLDEBRID",
-  Nimbus = "NIMBUS",
-  NimbusPreview = "NIMBUS_PREVIEW",
   ChatImages = "CHAT_IMAGES",
   Gamification = "GAMIFICATION",
   GamificationShop = "GAMIFICATION_SHOP",
@@ -19,11 +13,11 @@ export enum Feature {
   GameLeaderboardsExtended = "GAME_LEADERBOARDS_EXTENDED",
   GlobalLeaderboards = "GLOBAL_LEADERBOARDS",
   LeaderboardReports = "LEADERBOARD_REPORTS",
-  MultipartHosterDownloads = "MULTIPART_HOSTER_DOWNLOADS",
   LeaderboardBadges = "LEADERBOARD_BADGES",
   Recompilations = "RECOMPILATIONS",
   RecompilationCloudSaves = "RECOMPILATION_CLOUD_SAVES",
   ProfileLayout = "PROFILE_LAYOUT",
+  InstantGaming = "INSTANT_GAMING",
 }
 
 const DEV_FORCED_FEATURES_KEY = "dev-forced-features";

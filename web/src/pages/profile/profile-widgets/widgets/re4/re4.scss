@@ -1,0 +1,890 @@
+.re4-fit {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+
+  &--editing &__box {
+    pointer-events: none;
+  }
+
+  &__box {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    transform-origin: 0 0;
+    user-select: none;
+  }
+
+  img {
+    max-width: none;
+  }
+
+  h3,
+  p,
+  dl,
+  dd {
+    margin: 0;
+  }
+}
+
+.re4-cover {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.re4-glyphs {
+  display: flex;
+  align-items: flex-end;
+
+  img {
+    display: block;
+    flex: none;
+  }
+}
+
+@mixin re4-hand($size, $line, $stroke) {
+  font:
+    italic 700 #{$size}/#{$line} "Courier Prime",
+    "Courier New",
+    monospace;
+  color: #f4f1e8;
+  -webkit-text-stroke: $stroke #2b2417;
+  paint-order: stroke fill;
+}
+
+.re4-story {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #1a1816;
+
+  &__shade {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        180deg,
+        rgba(20, 16, 12, 0.72) 0%,
+        rgba(20, 16, 12, 0.5) 20%,
+        rgba(20, 16, 12, 0) 38%
+      ),
+      linear-gradient(
+        0deg,
+        rgba(20, 16, 12, 0.92) 0%,
+        rgba(20, 16, 12, 0.76) 28%,
+        rgba(20, 16, 12, 0) 56%
+      );
+  }
+
+  &__dim {
+    position: absolute;
+    inset: 0;
+    background: rgba(20, 16, 12, 0.78);
+  }
+
+  &__head {
+    position: absolute;
+    top: 52px;
+    left: 24px;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+
+    > img {
+      display: block;
+      width: auto;
+    }
+
+    > .re4-glyphs {
+      padding-bottom: 1px;
+    }
+  }
+
+  &__time {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+
+    > img {
+      display: block;
+      width: auto;
+    }
+  }
+
+  &__stats {
+    position: absolute;
+    right: 24px;
+    bottom: 22px;
+    left: 24px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+
+  &__stat {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__label {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+
+    img {
+      display: block;
+      width: auto;
+    }
+  }
+
+  &__empty {
+    position: absolute;
+    right: 24px;
+    bottom: 24px;
+    left: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 400px;
+
+    h3 {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 24px;
+      color: #fff;
+    }
+
+    p {
+      font-size: 14px;
+      line-height: 20px;
+      color: rgba(255, 255, 255, 0.72);
+    }
+  }
+
+  &--small &__shade {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(20, 16, 12, 0.72) 0%,
+        rgba(20, 16, 12, 0.5) 26%,
+        rgba(20, 16, 12, 0) 48%
+      ),
+      linear-gradient(
+        0deg,
+        rgba(20, 16, 12, 0.94) 0%,
+        rgba(20, 16, 12, 0.8) 34%,
+        rgba(20, 16, 12, 0) 66%
+      );
+  }
+
+  &--small &__head {
+    top: 46px;
+    left: 14px;
+    gap: 8px;
+  }
+
+  &--small &__head:has(.re4-story__time) {
+    top: 36px;
+  }
+
+  &--small &__time {
+    gap: 5px;
+  }
+
+  &--small &__stats {
+    right: 14px;
+    bottom: 12px;
+    left: 14px;
+    gap: 28px;
+    justify-content: flex-start;
+  }
+
+  &--small &__stat {
+    gap: 5px;
+  }
+}
+
+.re4-merc {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0d0d0d;
+
+  &__scene {
+    object-position: left top;
+  }
+
+  &__shade {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 66% 78% at 100% 100%,
+      rgba(13, 13, 13, 0.72) 0%,
+      rgba(13, 13, 13, 0.5) 45%,
+      rgba(13, 13, 13, 0) 100%
+    );
+  }
+
+  &__dim {
+    position: absolute;
+    inset: 0;
+    background: rgba(13, 13, 13, 0.78);
+  }
+
+  &__wordmark {
+    position: absolute;
+    top: 18px;
+    right: 24px;
+    display: block;
+    width: auto;
+    height: 24px;
+  }
+
+  &__score {
+    position: absolute;
+    right: 24px;
+    bottom: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  &__high {
+    display: block;
+    width: auto;
+    height: 26px;
+  }
+
+  &__dash {
+    display: block;
+    width: 26px;
+    height: 46px;
+  }
+
+  &__stars {
+    display: flex;
+    gap: 4px;
+
+    img {
+      display: block;
+      width: 24px;
+      height: 24px;
+    }
+  }
+
+  &__names {
+    @include re4-hand(20px, 26px, 3px);
+  }
+
+  &__message {
+    position: absolute;
+    bottom: 24px;
+    left: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 320px;
+
+    h3 {
+      @include re4-hand(30px, 34px, 4px);
+    }
+
+    p {
+      font:
+        400 15px/21px "Courier Prime",
+        "Courier New",
+        monospace;
+      color: #d0d1d7;
+    }
+  }
+
+  &__character {
+    position: absolute;
+    bottom: 0;
+    left: 8px;
+    display: block;
+    width: 320px;
+    height: 306px;
+    object-fit: contain;
+    object-position: center bottom;
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    &--silhouette {
+      filter: brightness(0);
+    }
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover &__character {
+      transform: translateX(-0.5%);
+
+      &--silhouette {
+        transform: translateX(2%);
+      }
+    }
+  }
+
+  &__run {
+    position: absolute;
+    right: 24px;
+    bottom: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    text-align: right;
+  }
+
+  &__stage {
+    @include re4-hand(30px, 34px, 4px);
+  }
+
+  &--empty &__wordmark,
+  &--stage &__wordmark {
+    right: auto;
+    left: 18px;
+  }
+
+  &--stage &__shade {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(13, 13, 13, 0.55) 0%,
+        rgba(13, 13, 13, 0) 30%
+      ),
+      linear-gradient(
+        270deg,
+        rgba(13, 13, 13, 0.9) 0%,
+        rgba(13, 13, 13, 0.72) 38%,
+        rgba(13, 13, 13, 0) 72%
+      );
+  }
+
+  &--stage &__score {
+    top: 52px;
+    bottom: auto;
+  }
+
+  &--stage &__high {
+    height: 24px;
+  }
+
+  &--stage &__stars {
+    gap: 3px;
+
+    img {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  &--stage &__names {
+    color: #e3ddcc;
+  }
+
+  &--empty &__score {
+    top: 52px;
+    bottom: auto;
+  }
+
+  &--small &__wordmark {
+    top: 12px;
+    right: 14px;
+    height: 12px;
+  }
+
+  &--small &__score {
+    right: 14px;
+    bottom: 12px;
+    gap: 5px;
+  }
+
+  &--small &__high {
+    height: 15px;
+  }
+
+  &--small &__dash {
+    width: 18px;
+    height: 32px;
+  }
+
+  &--small &__stars {
+    gap: 2px;
+
+    img {
+      width: 15px;
+      height: 15px;
+    }
+  }
+
+  &--small &__names {
+    @include re4-hand(13px, 16px, 2px);
+  }
+
+  &--small &__message {
+    bottom: 14px;
+    left: 14px;
+
+    h3 {
+      @include re4-hand(18px, 22px, 3px);
+    }
+  }
+
+  &--small#{&}--empty &__wordmark {
+    right: auto;
+    left: 14px;
+  }
+
+  &--small#{&}--empty &__score {
+    top: 36px;
+    bottom: auto;
+  }
+
+  &--small#{&}--stage &__shade {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(13, 13, 13, 0.55) 0%,
+        rgba(13, 13, 13, 0) 34%
+      ),
+      linear-gradient(
+        270deg,
+        rgba(13, 13, 13, 0.92) 0%,
+        rgba(13, 13, 13, 0.76) 44%,
+        rgba(13, 13, 13, 0) 80%
+      );
+  }
+
+  &--small#{&}--stage &__character {
+    left: 0;
+    width: 124px;
+    height: 134px;
+  }
+
+  &--small#{&}--stage &__wordmark {
+    right: auto;
+    left: 12px;
+    height: 14px;
+  }
+
+  &--small#{&}--stage &__score {
+    top: 44px;
+    bottom: auto;
+  }
+
+  &--small#{&}--stage &__high {
+    height: 14px;
+  }
+
+  &--small#{&}--stage &__stars {
+    gap: 2px;
+
+    img {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &--small#{&}--stage &__run {
+    right: 14px;
+    bottom: 12px;
+  }
+
+  &--small#{&}--stage &__stage {
+    @include re4-hand(19px, 22px, 3px);
+  }
+}
+
+.re4-case {
+  position: absolute;
+  inset: 0;
+
+  &__shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  &__art {
+    position: absolute;
+  }
+
+  &__lining {
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 26, 24, 0.5);
+  }
+
+  &__image {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  &__item {
+    all: unset;
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    box-sizing: border-box;
+
+    &:focus-visible {
+      outline: 2px solid #e59700;
+      outline-offset: -2px;
+    }
+
+    img {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  &__cursor {
+    position: absolute;
+    inset: 0;
+    background: rgba(219, 229, 174, 0.42);
+    box-shadow: inset 0 0 0 1px rgb(242, 250, 201);
+  }
+
+  &__equipped {
+    position: absolute;
+    inset: 0;
+    background: rgba(184, 184, 184, 0.125);
+  }
+
+  &__count {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    background: rgb(25, 20, 20);
+
+    img {
+      display: block;
+      flex: none;
+    }
+  }
+
+  &__mark {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  &__none {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    color: #d0d1d7;
+  }
+}
+
+.re4-tip {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #d0d1d7;
+  pointer-events: none;
+  background: #1c1c1c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+
+  &__title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+
+    b {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f0f1f7;
+    }
+
+    span {
+      color: rgba(255, 255, 255, 0.6);
+    }
+  }
+
+  &__levels {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 4px;
+    margin-top: 2px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+
+    div {
+      display: flex;
+      gap: 16px;
+      justify-content: space-between;
+    }
+
+    dd {
+      font-weight: 700;
+      color: #f0f1f7;
+    }
+  }
+}
+
+.re4-caps {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #1a1816;
+
+  &__board {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+
+    > img {
+      position: absolute;
+      display: block;
+      pointer-events: none;
+    }
+  }
+
+  &__board > &__blur {
+    inset: -24px;
+    width: calc(100% + 48px);
+    height: calc(100% + 48px);
+    object-fit: cover;
+    filter: blur(14px) brightness(0.55);
+  }
+
+  &__board > &__light {
+    opacity: 0.294;
+    mix-blend-mode: plus-lighter;
+  }
+
+  &__shade {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 96px;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(13, 13, 13, 0.8) 0%,
+      rgba(13, 13, 13, 0) 100%
+    );
+  }
+
+  &__title,
+  &__count {
+    @include re4-hand(26px, 30px, 4px);
+
+    position: absolute;
+    top: 16px;
+  }
+
+  &__title {
+    left: 18px;
+  }
+
+  &__count {
+    right: 18px;
+
+    small {
+      font-size: 18px;
+      color: #c9c2ae;
+    }
+  }
+
+  &__cursor {
+    position: absolute;
+    pointer-events: none;
+
+    &::before,
+    &::after,
+    i {
+      position: absolute;
+      content: "";
+      mix-blend-mode: plus-lighter;
+    }
+
+    &::before {
+      inset: 0 0 auto;
+      height: var(--line);
+      background: rgb(206, 166, 109);
+      opacity: 0.49;
+    }
+
+    &::after {
+      inset: calc(var(--line) * 1.25) 0 0;
+      background:
+        linear-gradient(180deg, rgb(255, 205, 135) 0%, #000 100%) left /
+          var(--line) 100% no-repeat,
+        linear-gradient(180deg, rgb(255, 205, 135) 0%, #000 100%) right /
+          var(--line) 100% no-repeat;
+      opacity: 0.49;
+    }
+
+    i {
+      inset: calc(var(--line) * 0.75) 0 calc(var(--line) * 0.5);
+      background: linear-gradient(180deg, rgb(255, 205, 135) 0%, #000 100%);
+      opacity: 0.11;
+      animation: re4-cap-pulse 0.533s ease-in-out infinite;
+    }
+  }
+
+  &__cap {
+    all: unset;
+    position: absolute;
+    cursor: pointer;
+
+    &[aria-disabled="true"] {
+      cursor: default;
+    }
+  }
+}
+
+.re4-exam {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  outline: none;
+  animation: re4-fade 0.167s linear;
+
+  > img {
+    position: absolute;
+    display: block;
+    pointer-events: none;
+  }
+
+  &__name {
+    position: absolute;
+    background-repeat: no-repeat;
+    animation: re4-fade 0.267s linear;
+  }
+
+  &__back {
+    all: unset;
+    position: absolute;
+    right: 18px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font:
+      italic 400 21px/24px "Courier Prime",
+      "Courier New",
+      monospace;
+    color: #fff;
+    cursor: pointer;
+    filter: brightness(0.804);
+    -webkit-text-stroke: 2.5px #000;
+    paint-order: stroke fill;
+    animation: re4-fade 0.267s linear;
+
+    &:focus-visible {
+      border-radius: 2px;
+      outline: 2px solid #e3b56f;
+      outline-offset: 2px;
+    }
+
+    kbd {
+      box-sizing: border-box;
+      width: 31px;
+      height: 16px;
+      padding-left: 3px;
+      font:
+        400 9px/11px Arial,
+        sans-serif;
+      color: #e8e8e8;
+      background: linear-gradient(180deg, #363636, #121212);
+      border: 1px solid #5c5c5c;
+      border-radius: 3px;
+      -webkit-text-stroke: 0;
+    }
+  }
+}
+
+.re4-type {
+  position: absolute;
+  inset: 0;
+  background: #000;
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  &__row {
+    all: unset;
+    position: absolute;
+    box-sizing: border-box;
+    cursor: pointer;
+
+    &[aria-current="true"] {
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #e3b56f;
+      outline-offset: -2px;
+    }
+  }
+
+  &__live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@keyframes re4-cap-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 0.216;
+  }
+}
+
+@keyframes re4-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .re4-caps__cursor i,
+  .re4-exam,
+  .re4-exam__name,
+  .re4-exam__back {
+    animation: none;
+  }
+}

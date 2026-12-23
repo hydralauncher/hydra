@@ -347,8 +347,14 @@ pub fn files(
     let (source, found) = match object_id {
         TERRARIA_APP_ID => (AchievementSource::Terraria, terraria_files(folders)),
         ISAAC_APP_ID => (AchievementSource::Isaac, isaac_files(folders, steam)),
-        RISK_OF_RAIN_2_APP_ID => (AchievementSource::RiskOfRain2, risk_of_rain_2_files(folders, steam)),
-        GEOMETRY_DASH_APP_ID => (AchievementSource::GeometryDash, geometry_dash_files(folders)),
+        RISK_OF_RAIN_2_APP_ID => (
+            AchievementSource::RiskOfRain2,
+            risk_of_rain_2_files(folders, steam),
+        ),
+        GEOMETRY_DASH_APP_ID => (
+            AchievementSource::GeometryDash,
+            geometry_dash_files(folders),
+        ),
         SILKSONG_APP_ID => (
             AchievementSource::Silksong,
             silksong_files(folders, executable, all_profiles),
@@ -379,11 +385,15 @@ fn read_unlocks(source: AchievementSource, path: &Path) -> Option<Vec<Unlock>> {
         AchievementSource::Terraria => {
             process_terraria(&read_stable(path, MAX_FILE_BYTES)?, modified_ms(path))
         }
-        AchievementSource::Isaac => process_isaac(&read_stable(path, MAX_FILE_BYTES)?, modified_ms(path)),
+        AchievementSource::Isaac => {
+            process_isaac(&read_stable(path, MAX_FILE_BYTES)?, modified_ms(path))
+        }
         AchievementSource::RiskOfRain2 => {
             process_risk_of_rain_2(&read_stable(path, MAX_FILE_BYTES)?, modified_ms(path))
         }
-        AchievementSource::Ff7 => process_ff7(&read_stable(path, MAX_FILE_BYTES)?, modified_ms(path)),
+        AchievementSource::Ff7 => {
+            process_ff7(&read_stable(path, MAX_FILE_BYTES)?, modified_ms(path))
+        }
         AchievementSource::AlanWake2 => {
             process_alan_wake_2(&read_stable(path, MAX_FILE_BYTES)?, modified_ms(path))
         }

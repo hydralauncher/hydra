@@ -10,6 +10,7 @@ import { PencilIcon, XIcon } from "@primer/octicons-react";
 import { sizeLabel, type GridRect } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
+import { usePreviewedWidget } from "../widgets/use-previewed-widget";
 import "./widget-frame.scss";
 
 interface WidgetFrameProps {
@@ -59,6 +60,7 @@ export function WidgetFrame({
   const { t } = useTranslation("user_profile");
   const spec = widgetSpec(widget.type);
   const isHidden = spec.useIsHidden?.() ?? false;
+  const { shown, waited } = usePreviewedWidget(widget, isEditing);
   if (isHidden && !isEditing) return null;
 
   const name = t(`widget_${widget.type}_name`);
@@ -96,6 +98,7 @@ export function WidgetFrame({
         "widget-frame--lift": isDragging,
         "widget-frame--sizing": isResizing,
         "widget-frame--new": isNew,
+        "widget-frame--arriving": waited,
         "widget-frame--highlight": spec.usesHighlight,
       })}
       style={style}
@@ -106,15 +109,14 @@ export function WidgetFrame({
       tabIndex={isEditing ? 0 : undefined}
       aria-label={isEditing ? name : undefined}
     >
-      {Component ? (
+      {!Component && <div className="widget-frame__placeholder">{name}</div>}
+      {Component && shown && (
         <Component
-          widgetId={widget.id}
-          settings={widget.settings}
-          size={widget.size}
+          widgetId={shown.id}
+          settings={shown.settings}
+          size={shown.size}
           isEditing={isEditing}
         />
-      ) : (
-        <div className="widget-frame__placeholder">{name}</div>
       )}
       {isEditing && (
         <>
