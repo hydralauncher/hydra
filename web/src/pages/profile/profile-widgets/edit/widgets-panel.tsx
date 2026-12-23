@@ -19,6 +19,7 @@ import {
 import { WidgetMini } from "../registry/widget-mini";
 import { GameGroups } from "./game-groups";
 import { TrayPanel } from "./tray-panel";
+import { useSlidingTab } from "./use-sliding-tab";
 import "./widgets-panel.scss";
 import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
 import { CloudTag, NoSaveTag } from "../settings/setting-controls";
@@ -88,6 +89,7 @@ export function WidgetsPanel({
   };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const { listRef, pillRef } = useSlidingTab(filter);
 
   const targetCol = target?.col;
   const targetRow = target?.row;
@@ -210,10 +212,16 @@ export function WidgetsPanel({
         />
       </label>
       <div
+        ref={listRef}
         className="widgets-panel__tabs"
         role="tablist"
         aria-label={t("widgets_category")}
       >
+        <span
+          ref={pillRef}
+          className="widgets-panel__pill"
+          aria-hidden="true"
+        />
         {FILTERS.map((value) => (
           <button
             key={value}

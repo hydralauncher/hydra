@@ -2,6 +2,8 @@
 @use "./edit-tokens" as *;
 
 $game-row-duration: 0.2s;
+$tabs-padding: 3px;
+$pill-slide: 0.32s $slab-ease;
 
 .widgets-panel {
   &__target {
@@ -62,11 +64,29 @@ $game-row-duration: 0.2s;
     }
   }
 
+  &__pill {
+    position: absolute;
+    top: $tabs-padding;
+    bottom: $tabs-padding;
+    left: 0;
+    border-radius: 6px;
+    background: $inset-bg-active;
+    pointer-events: none;
+    transition:
+      transform $pill-slide,
+      width $pill-slide;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
   &__tabs {
+    position: relative;
     display: flex;
     gap: 2px;
     margin-top: 12px;
-    padding: 3px;
+    padding: $tabs-padding;
     border: 1px solid $inset-border;
     border-radius: 8px;
     background: $inset-bg;
@@ -82,15 +102,12 @@ $game-row-duration: 0.2s;
       font-size: globals.$body-font-size;
       font-weight: 500;
       cursor: pointer;
-      transition: all 0.2s ease;
+      position: relative;
+      transition: color 0.2s ease;
 
       &:hover,
       &[aria-selected="true"] {
         color: globals.$muted-color;
-      }
-
-      &[aria-selected="true"] {
-        background: $inset-bg-active;
       }
     }
   }
