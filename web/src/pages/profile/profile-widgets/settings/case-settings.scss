@@ -117,7 +117,7 @@
 
   &__console {
     flex: none;
-    width: 132px;
+    min-width: 132px;
     height: 40px;
     padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -125,6 +125,7 @@
     background: globals.$dark-background-color;
     color: globals.$muted-color;
     color-scheme: dark;
+    font-family: inherit;
     font-size: globals.$hint-font-size;
 
     &:hover {
