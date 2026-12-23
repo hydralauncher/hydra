@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { CheckIcon } from "@primer/octicons-react";
@@ -24,6 +24,7 @@ export const DailyCard = memo(function DailyCard({
   const { t } = useTranslation("user_profile");
   const { formatProgress } = useMissionFormat();
   const { claim, pendingAction } = useMissionActions();
+  const rowRef = useRef<HTMLElement>(null);
   const isReady = mission.isComplete && !mission.isClaimed;
 
   const renderFooter = () => {
@@ -39,7 +40,8 @@ export const DailyCard = memo(function DailyCard({
     if (isReady) {
       return (
         <MissionClaimButton
-          disabled={pendingAction !== null}
+          isBusy={pendingAction !== null}
+          rowRef={rowRef}
           onClaim={(origin) => void claim(mission, origin)}
         />
       );
@@ -59,13 +61,14 @@ export const DailyCard = memo(function DailyCard({
             tooltipId={MISSIONS_TAB_PENDING_TOOLTIP_ID}
           />
         </span>
-        <MissionSwapButton mission={mission} />
+        <MissionSwapButton mission={mission} rowRef={rowRef} />
       </>
     );
   };
 
   return (
     <article
+      ref={rowRef}
       className={cn("missions-daily", {
         "missions-daily--ready": isReady,
         "missions-daily--claimed": mission.isClaimed,
