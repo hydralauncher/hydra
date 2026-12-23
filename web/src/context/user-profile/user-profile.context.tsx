@@ -713,6 +713,7 @@ export function UserProfileContextProvider({
       requestedStatsUrlRef.current = null;
       setIsLoadingLibraryGames(false);
       setUserProfile(null);
+      setUserStats(null);
       setLibraryGames([]);
       setPinnedGames([]);
       setHasLoadedLibraryGames(false);
