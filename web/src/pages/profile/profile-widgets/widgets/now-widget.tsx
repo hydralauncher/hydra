@@ -70,7 +70,13 @@ export function NowWidget({
         </span>
         <div className="now__panel">
           {icon && (
-            <img className="now__icon" src={icon} alt="" draggable={false} />
+            <img
+              className="now__icon"
+              data-under-bar
+              src={icon}
+              alt=""
+              draggable={false}
+            />
           )}
           <div className="now__text">
             <b>{game.title}</b>
