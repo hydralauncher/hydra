@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   GRID_COLUMNS,
+  offeredRows,
   type GridRect,
   type PlacedWidget,
 } from "../layout/grid-model";
@@ -131,6 +132,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
     const cellWidth =
       (rect.width - (GRID_COLUMNS - 1) * ROW_GAP) / GRID_COLUMNS;
     let next: GridRect | null = null;
+    const lastRow = offeredRows(optionsRef.current.placed, maxRows());
 
     if (d.kind === "new") {
       const spec = d.type ? widgetSpec(d.type) : null;
@@ -151,7 +153,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
             1,
             GRID_COLUMNS - w + 1
           ),
-          row: clamp(Math.floor(fy) + 1, 1, maxRows() - h + 1),
+          row: clamp(Math.floor(fy) + 1, 1, lastRow - h + 1),
           w,
           h,
         };
@@ -176,7 +178,7 @@ export function useCanvasDrag(options: Readonly<CanvasDragOptions>) {
           row: clamp(
             Math.round((d.r0.top + py - rect.top) / (ROW_HEIGHT + ROW_GAP)) + 1,
             1,
-            maxRows() - widget.h + 1
+            lastRow - widget.h + 1
           ),
         };
       } else {

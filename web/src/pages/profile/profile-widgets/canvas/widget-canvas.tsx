@@ -15,6 +15,7 @@ import cn from "classnames";
 import {
   GRID_COLUMNS,
   fits,
+  offeredRows,
   overlaps,
   sizeLabel,
   usedRows,
@@ -480,7 +481,7 @@ export function WidgetCanvas({
         1,
         shown.reduce((sum, w) => sum + w.size.h, 0)
       )
-    : Math.max(1, canEdit ? Math.min(maxRows(), Math.max(used + 2, 4)) : used);
+    : Math.max(1, canEdit ? offeredRows(placed, maxRows()) : used);
   const bad = canEdit ? overlaps(placed) : {};
   const dragWidget =
     drag && drag.kind !== "new"
@@ -518,6 +519,7 @@ export function WidgetCanvas({
     "--pw-light": light,
     gridTemplateColumns: `repeat(${narrow ? 1 : GRID_COLUMNS}, minmax(0, 1fr))`,
     gridTemplateRows: `repeat(${rows}, ${narrow ? NARROW_ROW_HEIGHT : ROW_HEIGHT}px)`,
+    gridAutoRows: ROW_HEIGHT,
     gap: narrow ? NARROW_ROW_GAP : ROW_GAP,
   } as CSSProperties;
 
