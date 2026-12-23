@@ -13,6 +13,7 @@ import {
   drawSpine,
   paint,
 } from "./compose.js";
+import { ageCase, ageCart } from "./wear.js";
 import dvdCase from "./parts/dvd-case.js";
 import wiiCase from "./parts/wii-case.js";
 import ps3Case from "./parts/ps3-case.js";
@@ -290,7 +291,7 @@ export class CaseStage {
     const shell = this.#caseFor(platform, game, front, spine),
       pak =
         media && platform.media === "cart"
-          ? this.#cartFor(platform, media)
+          ? this.#cartFor(platform, media, game.wear)
           : null,
       pictures = { front, back, booklet },
       maps = [],
@@ -395,7 +396,8 @@ export class CaseStage {
       region,
       game.detail ?? this.detail,
       under,
-      game.wear ?? 0
+      game.wear ?? 0,
+      PLATFORMS[game.platform]
     );
     const t = new T.CanvasTexture(canvas);
     t.colorSpace = T.SRGBColorSpace;
@@ -404,16 +406,18 @@ export class CaseStage {
   }
 
   #caseFor(platform, game, front, spine) {
+    const wear = game.wear ?? 0;
     if (platform.case) {
       // European PlayStation cases are about 14 mm deep, not 10.
       const depth =
         platform.case === "jewel" && ["eu", "uk"].includes(game.region)
           ? 14
           : 10.1;
-      return this.#shell(
-        platform.case + (platform.case === "jewel" ? depth : ""),
-        () => CASES[platform.case]({ depth })
-      );
+      return this.#shell([platform.case, depth, wear].join(), () => {
+        const shell = CASES[platform.case]({ depth });
+        if (wear) ageCase(shell, platform.case, wear);
+        return shell;
+      });
     }
     let size = { ...platform.box };
     const ratio = front.width / front.height,
@@ -437,7 +441,7 @@ export class CaseStage {
     );
   }
 
-  #cartFor(platform, image) {
+  #cartFor(platform, image, wear) {
     const rule = platform.cart,
       m = mask(image),
       ratio = m.box[2] / m.box[3];
@@ -471,6 +475,7 @@ export class CaseStage {
         })
       );
     }
+    if (wear) ageCart(pak, rule.shell, wear);
     bake(pak.root, []);
     return Object.assign(pak, { mask: m, color, modelled });
   }
