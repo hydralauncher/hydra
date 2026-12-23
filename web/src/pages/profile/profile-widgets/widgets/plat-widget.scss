@@ -20,6 +20,26 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
   flex-direction: column;
   gap: 12px;
 
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 20px;
+  }
+
+  &__more {
+    flex: none;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 600;
+    color: globals.$body-color;
+    cursor: default;
+  }
+
   &__shelves {
     flex: 1;
     min-height: 0;
@@ -93,7 +113,7 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
       clip-path: polygon(100% 0, 100% 100%, 0 100%);
     }
 
-    &:not(:has(.plat__item--more)):hover {
+    &:hover {
       z-index: 3;
       transform: translateY(5px) scale(1.1);
     }
@@ -120,7 +140,7 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
       object-fit: cover;
     }
 
-    &:not(.plat__item--more)::before {
+    &::before {
       content: "";
       position: absolute;
       inset: 0;
@@ -138,7 +158,7 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
         linear-gradient(#000 0 0);
     }
 
-    &:not(.plat__item--more)::after {
+    &::after {
       content: "";
       position: absolute;
       inset: -40%;
@@ -151,17 +171,6 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
       );
       transform: translateX(-70%);
       animation: plat-shine 5.5s ease-in-out infinite;
-    }
-
-    &--more {
-      display: grid;
-      place-items: center;
-      background: rgba(255, 255, 255, 0.04);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-      font-size: 15px;
-      line-height: 20px;
-      font-weight: 600;
-      color: globals.$body-color;
     }
   }
 
