@@ -74,7 +74,7 @@ const usePricesPreference = () => {
     if (!isPending) return;
     let isCurrent = true;
 
-    bridge
+    void bridge
       .getUserPreferences()
       .then((saved) => saved?.showInstantGamingPrices ?? true)
       .catch(() => true)
@@ -150,7 +150,7 @@ export const useInstantGamingPrices = () => {
     if (!key || !objectId) return;
     let isCurrent = true;
 
-    requestPrices(objectId, apiLanguage).then((prices) => {
+    void requestPrices(objectId, apiLanguage).then((prices) => {
       if (isCurrent) setAnswer({ key, prices });
     });
 
