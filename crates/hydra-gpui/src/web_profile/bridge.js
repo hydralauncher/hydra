@@ -5,6 +5,7 @@
   const TOKEN_WAIT_MS = 30000;
   const CONTENT_CHECK_MS = 50;
   const BANNER_REDRAW_MS = 500;
+  const BANNER_COPY_OPACITY = 0.01;
   const SIGN_OUT_PATH = "/auth/web/logout";
   const PROFILE_PATH = "/profile";
   const BANNER_SELECTOR =
@@ -207,11 +208,12 @@
   const keepBannerDecoded = () => {
     const box = document.createElement("div");
     box.style.cssText =
-      "position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;opacity:.01;pointer-events:none";
+      "position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;pointer-events:none";
+    box.style.opacity = BANNER_COPY_OPACITY;
     const copy = box.appendChild(new Image());
     setInterval(() => {
       const banner = document.querySelector(BANNER_SELECTOR);
-      if (!banner) return;
+      if (!banner) return copy.removeAttribute("src");
       if (copy.src !== banner.src) copy.src = banner.src;
       if (banner.getBoundingClientRect().bottom > 0) return;
       document.body.appendChild(box);

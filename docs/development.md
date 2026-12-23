@@ -53,7 +53,8 @@ cargo build -p hydra-gpui             # target/debug/hydra
 `build-ffmpeg-linux.sh` builds FFmpeg 8.0.1 from its checksum-pinned source
 into an empty prefix of its own; running it again does nothing until the
 version or flags change. `libpipewire-0.3-dev` is for capturing Wayland
-windows (`hydra-capture`'s `pipewire` feature). The libtorrent bridge is
+windows (`hydra-capture`'s `pipewire` feature). WebKitGTK must be 2.42 or
+newer: the web profile uses its feature settings. The libtorrent bridge is
 prebuilt; `hydra-torrent`'s build script copies it next to the binary, so
 ship it in the same folder as `hydra`. In WSL, build in a WSL folder, not
 under `/mnt/c`.
