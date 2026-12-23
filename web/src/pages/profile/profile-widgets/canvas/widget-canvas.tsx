@@ -70,6 +70,7 @@ import { trayContent, useSelection, type TrayContent } from "./use-selection";
 import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { takeThumb } from "./widget-flight";
+import { scrollToWidget } from "./nudge-scroll";
 import { WidgetFrame } from "./widget-frame";
 import { hideTip } from "../tooltip/cursor-tip-store";
 import { TipEnabledContext } from "../tooltip/use-tip";
@@ -267,9 +268,21 @@ export function WidgetCanvas({
 
   const content = trayContent(selection, widgets);
   const isTrayOpen = canEdit && content.variant !== null;
+  const pendingNudge = useRef<string | null>(null);
+  const scrollAhead = useRef(0);
+  useLayoutEffect(() => {
+    const id = pendingNudge.current;
+    pendingNudge.current = null;
+    scrollAhead.current =
+      id && gridRef.current && layerRef.current
+        ? scrollToWidget(gridRef.current, layerRef.current, id)
+        : 0;
+  });
+
   const tray = useTrayPlacement({
     gridRef,
     layerRef,
+    scrollAhead,
     placed,
     isDragging: Boolean(drag),
     ...trayTarget(canArrange ? content : null, target),
@@ -333,10 +346,16 @@ export function WidgetCanvas({
       layout.redo();
     },
     onNudge: (id, dx, dy) => {
-      if (!actions.nudge(id, dx, dy)) return;
-      gridRef.current
-        ?.querySelector(`[data-wid="${CSS.escape(id)}"]`)
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (actions.nudge(id, dx, dy)) {
+        pendingNudge.current = id;
+        return;
+      }
+      const widget = placed.find((p) => p.id === id);
+      if (!widget || !gridRef.current || !layerRef.current) return;
+      tray.keepOff(
+        widget,
+        scrollToWidget(gridRef.current, layerRef.current, id)
+      );
     },
     onRemove: (ids) => {
       actions.removeMany(ids);

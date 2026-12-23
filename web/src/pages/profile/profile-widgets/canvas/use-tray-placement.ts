@@ -31,6 +31,7 @@ export interface TrayBox extends AreaRect {
 interface TrayPlacementOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   layerRef: RefObject<HTMLDivElement | null>;
+  scrollAhead: RefObject<number>;
   placed: readonly PlacedWidget[];
   content: string | null;
   keep: GridRect | null;
@@ -109,9 +110,9 @@ export function useTrayPlacement(options: Readonly<TrayPlacementOptions>) {
       setBox(null);
       return;
     }
-    const { box: current, keep: rect } = latest.current;
+    const { box: current, keep: rect, scrollAhead } = latest.current;
     if (!current) place(rect, false);
-    else if (rect && !isDragging) keepOff(rect);
+    else if (rect && !isDragging) keepOff(rect, scrollAhead.current);
   }, [isOpen, content, keepKey, isDragging, place, keepOff]);
 
   useEffect(() => {
