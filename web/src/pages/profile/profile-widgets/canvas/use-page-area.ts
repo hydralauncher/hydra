@@ -9,13 +9,11 @@ export function usePageArea(active: boolean) {
     const header = document.querySelector<HTMLElement>(".app-header");
     const style = document.body.style;
     const update = () => {
+      const page = document.documentElement.getBoundingClientRect();
       const box = container?.getBoundingClientRect();
       const top = header?.getBoundingClientRect().bottom ?? 0;
       style.setProperty(VARS[0], `${box?.left ?? 0}px`);
-      style.setProperty(
-        VARS[1],
-        `${box ? window.innerWidth - box.right : 0}px`
-      );
+      style.setProperty(VARS[1], `${box ? page.right - box.right : 0}px`);
       style.setProperty(VARS[2], `${Math.max(0, top)}px`);
     };
     update();
