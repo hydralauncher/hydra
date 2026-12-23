@@ -232,7 +232,10 @@
   }
 
   &--tall &__text {
-    padding: 0 16px 16px;
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(5% + 83px);
+    padding: 0 16px;
     align-items: center;
 
     b {
@@ -251,6 +254,10 @@
     grid-template-rows: repeat(2, minmax(0, 1fr));
     justify-items: center;
     padding: 0 28px;
+  }
+
+  &--tall#{&}--grid &__text {
+    height: 89px;
   }
 
   &--tall#{&}--grid .coll-stack__cover {
