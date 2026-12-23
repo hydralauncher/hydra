@@ -66,6 +66,7 @@ fn is_skipped(id: &str) -> bool {
             | "video-controls"
             | "level-up"
             | "price-offer"
+            | "repack-instant-gaming"
     ) || [
         "dropdown-item-",
         "tray-menu-row-",
