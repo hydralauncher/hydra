@@ -317,6 +317,7 @@ $glass-ease: cubic-bezier(0.45, 0, 0.25, 1);
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 24px 16px;
 
     &:has(> .widget-settings--inner-scroll) {

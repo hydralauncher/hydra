@@ -9,6 +9,7 @@ import cn from "classnames";
 import type { TrayVariant } from "../canvas/use-selection";
 import type { TrayBox } from "../canvas/use-tray-placement";
 import { TRAY_WIDTH, type AreaRect } from "../canvas/tray-placement";
+import { useContainedWheel } from "./use-contained-wheel";
 import { useHeldMotion } from "./use-held-motion";
 import "./edit-tray.scss";
 
@@ -44,6 +45,7 @@ export function EditTray({
   const [enterSide] = useState(box?.side ?? null);
   const [isSettled, setIsSettled] = useState(false);
   useHeldMotion(ref, variant);
+  useContainedWheel(ref);
 
   const measure = () => {
     const tray = ref.current;
