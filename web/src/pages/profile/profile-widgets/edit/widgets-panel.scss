@@ -2,6 +2,9 @@
 @use "./edit-tokens" as *;
 
 $game-row-duration: 0.2s;
+$collapse-duration: 0.3s;
+$collapse-gutter: 8px;
+$collapse-end-space: 6px;
 $tabs-padding: 3px;
 $pill-slide: 0.32s $slab-ease;
 
@@ -164,7 +167,44 @@ $pill-slide: 0.32s $slab-ease;
       minmax(min(220px, calc((100% - 8px) / 2)), 1fr)
     );
     gap: 8px;
-    margin: 0 -8px;
+    margin: 0 (-$collapse-gutter);
+  }
+}
+
+.widgets-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin: 0 (-$collapse-gutter);
+  opacity: 0;
+  transition:
+    grid-template-rows $collapse-duration $slab-ease,
+    opacity $collapse-duration $slab-ease;
+
+  &--open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  &--instant {
+    transition: none;
+  }
+
+  &__clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  &--settled &__clip {
+    overflow: visible;
+  }
+
+  .widgets-panel__tiles {
+    margin: 0;
+    padding-bottom: $collapse-end-space;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -258,15 +298,15 @@ $pill-slide: 0.32s $slab-ease;
   &__chevron {
     flex: none;
     color: globals.$subtle-color;
-    transition: transform $game-row-duration ease;
+    transition: transform $collapse-duration $slab-ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   &--open &__chevron {
     transform: rotate(180deg);
-  }
-
-  &--open + .widgets-panel__tiles {
-    padding-bottom: 6px;
   }
 }
 
