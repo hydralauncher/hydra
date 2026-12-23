@@ -37,15 +37,47 @@ fn baseline(raw: Option<&str>) -> Option<String> {
 /// is pending: the first index of a source dates its downloads by their upload,
 /// so the ones from before the new baseline would never get a badge.
 pub fn check(db: &Db) -> bool {
-    let badges = db
-        .get::<Value>(keys::USER_PREFERENCES)
-        .and_then(|p| p.get("enableNewDownloadOptionsBadges").cloned());
-    if badges == Some(Value::Bool(false)) || super::stored(db).is_empty() {
+    if !enabled(db) {
         return false;
     }
     let now_ms = chrono::Utc::now().timestamp_millis();
-    let stored = db.get_utf8(keys::DOWNLOAD_SOURCES_CHECK_BASELINE);
-    let since = baseline(stored.as_deref()).unwrap_or_else(|| iso(now_ms - DAY_MS));
+    let since = stored_or_yesterday(db, keys::DOWNLOAD_SOURCES_CHECK_BASELINE);
+    let changed = count_since(db, &since);
+    for (key, value) in [
+        (keys::DOWNLOAD_SOURCES_SINCE_VALUE, &since),
+        (keys::DOWNLOAD_SOURCES_CHECK_BASELINE, &iso(now_ms)),
+    ] {
+        if let Err(error) = db.put_utf8(key, value) {
+            log::error!("Failed to store {key}: {error}");
+        }
+    }
+    changed
+}
+
+/// Counts again from the time the last [`check`] counted from, for sources
+/// that came after it. True when a badge changed.
+pub fn recount(db: &Db) -> bool {
+    enabled(db)
+        && count_since(
+            db,
+            &stored_or_yesterday(db, keys::DOWNLOAD_SOURCES_SINCE_VALUE),
+        )
+}
+
+/// Whether the badges are on and there is a source to count.
+fn enabled(db: &Db) -> bool {
+    let badges = db
+        .get::<Value>(keys::USER_PREFERENCES)
+        .and_then(|p| p.get("enableNewDownloadOptionsBadges").cloned());
+    badges != Some(Value::Bool(false)) && !super::stored(db).is_empty()
+}
+
+fn stored_or_yesterday(db: &Db, key: &str) -> String {
+    baseline(db.get_utf8(key).as_deref())
+        .unwrap_or_else(|| iso(chrono::Utc::now().timestamp_millis() - DAY_MS))
+}
+
+fn count_since(db: &Db, since: &str) -> bool {
     let store = Store::of(db);
     let mut changed = false;
     for (key, game) in db.entries::<Value>(keys::GAMES).unwrap_or_default() {
@@ -59,7 +91,7 @@ pub fn check(db: &Db) -> bool {
             .indexes
             .values()
             .flat_map(|index| index.downloads(&page))
-            .filter(|download| text(download, "createdAt") > since.as_str())
+            .filter(|download| text(download, "createdAt") > since)
             .count();
         let known = game
             .get("newDownloadOptionsCount")
@@ -78,14 +110,6 @@ pub fn check(db: &Db) -> bool {
         });
         if let Err(error) = stored {
             log::error!("Failed to store the new download options of {key}: {error}");
-        }
-    }
-    for (key, value) in [
-        (keys::DOWNLOAD_SOURCES_SINCE_VALUE, &since),
-        (keys::DOWNLOAD_SOURCES_CHECK_BASELINE, &iso(now_ms)),
-    ] {
-        if let Err(error) = db.put_utf8(key, value) {
-            log::error!("Failed to store {key}: {error}");
         }
     }
     changed

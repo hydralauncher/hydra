@@ -5,31 +5,32 @@
 use hydra_db::{Db, keys};
 use serde_json::{Value, json};
 
-use super::{fetch, new_id, stored, text, url_of};
+use super::{fetch, lock_new_sources, new_id, stored, text, url_of};
 use crate::api::{ApiError, HydraApi, Options};
 use crate::library_actions::now_iso;
 
 /// Stores the account's sources that are not on this computer yet; the next
 /// refresh downloads and matches them. Does nothing when signed out or when the
-/// account was imported before. Blocking.
-pub fn from_account(db: &Db, api: &HydraApi) -> Result<(), ApiError> {
+/// account was imported before. Returns how many it stored. Blocking.
+pub fn from_account(db: &Db, api: &HydraApi) -> Result<usize, ApiError> {
     let generation = api.auth_generation();
     let Some(account) = api.auth_context() else {
-        return Ok(());
+        return Ok(0);
     };
     let account = format!("{}:{}", account.environment, account.user_id);
     if db.get_in::<bool>(keys::DOWNLOAD_SOURCES_IMPORTED, &account) == Some(true) {
-        return Ok(());
+        return Ok(0);
     }
     let answer = api.get("/profile/download-sources", &[], Options::default())?;
     // another account's answer must not count for this one
     if !api.is_generation_current(generation) {
-        return Ok(());
+        return Ok(0);
     }
     let Value::Array(remote) = answer else {
         log::warn!("[download-sources] the account's sources are not a list");
-        return Ok(());
+        return Ok(0);
     };
+    let _adding = lock_new_sources();
     let sources = missing(&remote, &stored(db));
     let mut batch = hydra_db::Batch::default();
     let result = sources
@@ -38,13 +39,18 @@ pub fn from_account(db: &Db, api: &HydraApi) -> Result<(), ApiError> {
         .and_then(|()| batch.put_in(keys::DOWNLOAD_SOURCES_IMPORTED, &account, &true))
         .and_then(|()| db.write(batch));
     match result {
-        Ok(()) => log::info!(
-            "[download-sources] imported {} from the account",
-            sources.len()
-        ),
-        Err(error) => log::error!("[download-sources] store the account's sources: {error}"),
+        Ok(()) => {
+            log::info!(
+                "[download-sources] imported {} from the account",
+                sources.len()
+            );
+            Ok(sources.len())
+        }
+        Err(error) => {
+            log::error!("[download-sources] store the account's sources: {error}");
+            Ok(0)
+        }
     }
-    Ok(())
 }
 
 /// The records to store for the `remote` sources that `local` does not have.
@@ -78,6 +84,8 @@ mod tests {
 
     use super::*;
 
+    const TOKEN_LIFETIME_SECONDS: f64 = 24.0 * 60.0 * 60.0;
+
     #[test]
     fn a_removed_source_is_not_imported_again() {
         crate::api::set_mock(Box::new(|method, path, _| {
@@ -92,19 +100,23 @@ mod tests {
         let api = HydraApi::new(db.clone(), reqwest::blocking::Client::new());
 
         // signed out: nothing is imported, and it is not counted as done
-        from_account(&db, &api).unwrap();
+        assert_eq!(from_account(&db, &api).unwrap(), 0);
         assert!(stored(&db).is_empty());
 
         // the token's payload is {"userId":"u1"}
-        api.sign_in("h.eyJ1c2VySWQiOiJ1MSJ9.s", "refresh", 86_400.0);
-        from_account(&db, &api).unwrap();
+        api.sign_in(
+            "h.eyJ1c2VySWQiOiJ1MSJ9.s",
+            "refresh",
+            TOKEN_LIFETIME_SECONDS,
+        );
+        assert_eq!(from_account(&db, &api).unwrap(), 1);
         let sources = stored(&db);
         assert_eq!(sources.len(), 1);
         assert_eq!(text(&sources[0], "url"), "https://a.example/list.json");
 
         db.delete_in(keys::DOWNLOAD_SOURCES, text(&sources[0], "id"))
             .unwrap();
-        from_account(&db, &api).unwrap();
+        assert_eq!(from_account(&db, &api).unwrap(), 0);
         assert!(stored(&db).is_empty());
 
         drop((api, db));

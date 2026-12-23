@@ -1,14 +1,15 @@
 //! Keeps the download sources up to date: a refresh at startup and every few
 //! hours. The first one that leaves no source pending counts the library's new
 //! download options, so the sidebar's "+N" badges follow. Signing in refreshes
-//! at once, for the sources that the account still has on the API.
+//! at once, for the sources that the account still has on the API; the badges
+//! are then counted again.
 
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use hydra_core::api::ApiError;
-use hydra_core::download_sources;
+use hydra_core::download_sources::{self, new_options};
 
 use crate::{app, ui_thread};
 
@@ -35,20 +36,25 @@ pub fn init() {
     let started = std::thread::Builder::new()
         .name("download-sources".into())
         .spawn(move || {
-            let mut counted = false;
+            let (mut counted, mut recount) = (false, false);
             loop {
                 let imported = import(&db, &api);
+                recount |= matches!(imported, Ok(1..));
                 refresh(&db, &api);
-                let pending = download_sources::stored(&db)
-                    .iter()
-                    .any(download_sources::is_pending);
-                if !pending && !counted {
-                    counted = true;
-                    if download_sources::new_options::check(&db) {
+                let sources = download_sources::stored(&db);
+                let pending = sources.iter().any(download_sources::is_pending);
+                if !pending && !sources.is_empty() && (!counted || recount) {
+                    let changed = if counted {
+                        new_options::recount(&db)
+                    } else {
+                        new_options::check(&db)
+                    };
+                    (counted, recount) = (true, false);
+                    if changed {
                         ui_thread::invoke(crate::shell::reload_library);
                     }
                 }
-                let wait = if pending || !imported {
+                let wait = if pending || imported.is_err_and(|error| is_temporary(&error)) {
                     RETRY_INTERVAL
                 } else {
                     REFRESH_INTERVAL
@@ -63,14 +69,17 @@ pub fn init() {
     }
 }
 
-/// False when the API could not be reached, so it is worth asking again soon.
-fn import(db: &hydra_db::Db, api: &hydra_core::api::HydraApi) -> bool {
-    match download_sources::import::from_account(db, api) {
-        Ok(()) => true,
-        Err(error) => {
-            log::warn!("[download-sources] import from the account: {error}");
-            !matches!(error, ApiError::Network(_))
-        }
+fn import(db: &hydra_db::Db, api: &hydra_core::api::HydraApi) -> Result<usize, ApiError> {
+    download_sources::import::from_account(db, api)
+        .inspect_err(|error| log::warn!("[download-sources] import from the account: {error}"))
+}
+
+/// Whether the API can answer soon: it was unreachable, busy or failing.
+fn is_temporary(error: &ApiError) -> bool {
+    match error {
+        ApiError::Network(_) => true,
+        ApiError::Status { status, .. } => *status == 429 || *status >= 500,
+        ApiError::NotLoggedIn => false,
     }
 }
 
