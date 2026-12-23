@@ -1,159 +1,88 @@
-import { useMemo } from "react";
-import { getStreakStageIndex } from "@renderer/components/gamification";
-import { mixHex } from "@renderer/components/gamification/gamification-colors";
-import { PixelArt } from "@renderer/components/gamification/pixel-art";
-
-const SPARK_ROWS = [
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  "........#...........",
-  "....................",
-  ".............#......",
-  "..........#.........",
-  ".........##.........",
-  ".........#+#........",
-  "........#++#........",
-  "........#+++#.......",
-  "........#+++#.......",
-  ".........###........",
-  "....................",
-  "....................",
-  "....................",
-];
-
-const FLAME_ROWS = [
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  ".........#..........",
-  ".........##.........",
-  "........#+#.........",
-  "........#++#.#......",
-  ".......#+++#.##.....",
-  "......#+++++#+#.....",
-  "......#+++++++#.....",
-  ".....#++++++++#.....",
-  ".....#++++++++#.....",
-  ".....#+++++++#......",
-  "......##+++##.......",
-  "........###.........",
-  "....................",
-  "....................",
-];
-
-const BONFIRE_ROWS = [
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  ".........#..........",
-  "..........##........",
-  ".........#*#........",
-  "........#++#..#.....",
-  ".......#+o+#..##....",
-  ".......#+oo+#.##....",
-  "......#+oooo+#+#....",
-  "......#+ooooo++#....",
-  ".....#+ooooooo+#....",
-  ".....#+ooooooo+#....",
-  ".....#+oooooo+#.....",
-  "......#++ooo++#.....",
-  ".......##+++##......",
-  ".........###........",
-  "....................",
-];
-
-const BLUE_FLAME_ROWS = [
-  "....................",
-  "....................",
-  "....................",
-  "....................",
-  ".............o......",
-  ".........#..........",
-  "..........##........",
-  ".........#+#........",
-  "........#++#..#.....",
-  ".......#+*+#..##....",
-  ".....#.#+o*+#.##....",
-  "....#*#+o***+#+#....",
-  "....#++o*****++#....",
-  ".....#+o******+#....",
-  ".....#+o*****o*#....",
-  ".....#+oo***o+#.....",
-  "......#++ooo++#.....",
-  ".......##+++##......",
-  ".........###........",
-  "....................",
-];
-
-const LEGENDARY_FLAME_ROWS = [
-  "....................",
-  ".......#............",
-  "....................",
-  "....................",
-  ".............o......",
-  ".........#..........",
-  "..........##........",
-  ".........#+#........",
-  "..*.....#++#..#.....",
-  ".......#+*+#..##....",
-  ".....#.#+o*+#.##....",
-  "....#*#+o***+#+#....",
-  "....#++o*****++#.*..",
-  ".....#+o******+#....",
-  ".....#+o*****o*#....",
-  ".....#+oo***o+#.....",
-  "......#++ooo++#.....",
-  ".......##+++##......",
-  ".........###........",
-  "....................",
-];
-
-const STAGES = [
-  { rows: SPARK_ROWS, tones: ["#ffcf8a", "#fff4dc"] },
-  { rows: FLAME_ROWS, tones: ["#ff6a3c", "#ffb347"] },
-  { rows: BONFIRE_ROWS, tones: ["#e2421f", "#ff7a3c", "#ffd25a"] },
-  {
-    rows: BLUE_FLAME_ROWS,
-    tones: ["#1f4fd8", "#3d8bff", "#8fd0ff", "#ffffff"],
-  },
-  {
-    rows: LEGENDARY_FLAME_ROWS,
-    tones: ["#6a2fe0", "#b06bff", "#ff9be8", "#ffffff"],
-  },
-];
+import { useLayoutEffect, useRef } from "react";
+import {
+  getFirePalette,
+  getStreakStageIndex,
+} from "@renderer/components/gamification";
+import { prepareCrispCanvas } from "@renderer/components/gamification/pixel-art";
+import { useReducedMotion } from "@renderer/hooks/use-reduced-motion";
+import {
+  FLAME_GRID,
+  FLAME_TIERS,
+  flamePixels,
+} from "../profile-widgets/widgets/streak-flame-art";
 
 const FLAME_SIZE_PX = 20;
-
-const getTintTones = (tint: string, count: number) => {
-  if (count === 2) return [tint, mixHex(tint, "#ffffff", 0.45)];
-  return [
-    mixHex(tint, "#141414", count === 3 ? 0.25 : 0.3),
-    tint,
-    mixHex(tint, "#ffffff", 0.5),
-    "#ffffff",
-  ];
-};
+const FRAME_MS = 125;
 
 export function ShowcaseFlame({
   days,
-  size = FLAME_SIZE_PX,
-  tint,
-}: Readonly<{ days: number; size?: number; tint?: string }>) {
-  const { rows, tones } = STAGES[Math.max(getStreakStageIndex(days), 1) - 1];
-  const colors = useMemo(() => {
-    const [edge, body, core] = tint ? getTintTones(tint, tones.length) : tones;
-    return { "#": edge, "+": body, o: core, "*": "#ffffff" };
-  }, [tint, tones]);
+  tint = getFirePalette(days).mid,
+}: Readonly<{ days: number; tint?: string }>) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const isMotionReduced = useReducedMotion();
+  const tier = FLAME_TIERS[getStreakStageIndex(days)];
 
-  return <PixelArt rows={rows} colors={colors} size={size} />;
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const { context, unit } = prepareCrispCanvas(
+      canvas,
+      FLAME_GRID,
+      FLAME_SIZE_PX
+    );
+    if (!context) return undefined;
+
+    const cellSize = Math.ceil(unit);
+    let frame = 0;
+
+    const draw = () => {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      flamePixels(tier, frame, tint).forEach((color, key) => {
+        const [x, y] = key.split(",").map(Number);
+        context.fillStyle = color;
+        context.fillRect(
+          Math.round(x * unit),
+          Math.round(y * unit),
+          cellSize,
+          cellSize
+        );
+      });
+    };
+
+    draw();
+    if (!tier.flicker || isMotionReduced) return undefined;
+
+    let isInView = false;
+    let timer: number | undefined;
+
+    const stop = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+    };
+    const update = () => {
+      if (!isInView || document.hidden) {
+        stop();
+        return;
+      }
+      timer ??= window.setInterval(() => {
+        frame++;
+        draw();
+      }, FRAME_MS);
+    };
+
+    const observer = new IntersectionObserver((entries) => {
+      isInView = entries[entries.length - 1].isIntersecting;
+      update();
+    });
+    observer.observe(canvas);
+    document.addEventListener("visibilitychange", update);
+
+    return () => {
+      stop();
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [isMotionReduced, tier, tint]);
+
+  return <canvas ref={canvasRef} aria-hidden="true" />;
 }
