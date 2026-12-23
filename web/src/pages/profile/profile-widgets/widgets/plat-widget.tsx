@@ -111,6 +111,7 @@ export function PlatWidget({
         {box.width > 0 && rest.length > 0 && (
           <span
             className="plat__more"
+            data-under-bar
             {...tip({ kind: "shelf", userId, games: rest })}
           >
             +{rest.length}

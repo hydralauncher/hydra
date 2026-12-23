@@ -23,7 +23,6 @@ $plat-depth: color-mix(in srgb, var(--pw-highlight) 50%, #0d0d0d);
   &__head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     height: 20px;
   }
