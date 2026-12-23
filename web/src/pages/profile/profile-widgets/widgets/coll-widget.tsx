@@ -43,9 +43,10 @@ export function CollWidget({
     config.look === "grid" ? GRID_COVERS : FAN_COVERS
   );
   const canOpen = isMe && !isEditing;
+  const isWide = size.w >= 2 || size.h === 1;
   const className = cn("coll", `coll--${config.look}`, {
-    "coll--wide": size.w >= 2,
-    "coll--tall": size.w < 2,
+    "coll--wide": isWide,
+    "coll--tall": !isWide,
     "coll--open": canOpen,
     "coll--bare": !config.showName,
   });
