@@ -105,13 +105,6 @@
 
   &__count {
     @include theme.count-badge;
-
-    &--plain {
-      flex: none;
-      color: globals.$subtle-color;
-      font-size: globals.$hint-font-size;
-      font-variant-numeric: tabular-nums;
-    }
   }
 
   &__switch {
