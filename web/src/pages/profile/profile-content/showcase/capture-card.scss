@@ -26,6 +26,9 @@
   pointer-events: auto;
 }
 
+$two-line-description-width: 352px;
+$one-line-description-width: 300px;
+
 .capture-card {
   position: relative;
   min-width: 0;
@@ -229,6 +232,10 @@
     &--shot {
       justify-content: space-between;
     }
+
+    &:not(&--shot) {
+      container: capture-caption / inline-size;
+    }
   }
 
   &__date {
@@ -333,6 +340,17 @@
     max-height: 32px;
     margin-top: 4px;
     opacity: 1;
+  }
+
+  &__media--covered ~ &__caption &__description {
+    @container capture-caption (max-width: #{$two-line-description-width - 1px}) {
+      max-height: 16px;
+      -webkit-line-clamp: 1;
+    }
+
+    @container capture-caption (max-width: #{$one-line-description-width - 1px}) {
+      display: none;
+    }
   }
 
   :is(button, a) {
