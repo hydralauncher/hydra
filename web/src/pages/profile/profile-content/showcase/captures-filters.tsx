@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ChevronDownIcon,
@@ -25,6 +26,8 @@ import {
 const GAME_MENU_MIN_WIDTH = 240;
 const SORT_MENU_MIN_WIDTH = 200;
 const GAME_MENU_MAX_HEIGHT = "min(420px, 60vh)";
+const GAME_MENU_USABLE_HEIGHT = 200;
+const MENU_SPACE_BELOW_TRIGGER = 22;
 
 interface CapturesGameMenuProps {
   games: CaptureGame[];
@@ -46,6 +49,24 @@ export function CapturesGameMenu({
   onChange,
 }: Readonly<CapturesGameMenuProps>) {
   const { t } = useTranslation(["screenshots", "user_profile"]);
+
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [maxHeight, setMaxHeight] = useState(GAME_MENU_MAX_HEIGHT);
+
+  const fitBelowTrigger = () => {
+    const trigger = labelRef.current?.closest("button");
+    if (!trigger) return;
+    const room = Math.floor(
+      window.innerHeight -
+        trigger.getBoundingClientRect().bottom -
+        MENU_SPACE_BELOW_TRIGGER
+    );
+    setMaxHeight(
+      room >= GAME_MENU_USABLE_HEIGHT
+        ? `min(420px, 60vh, ${room}px)`
+        : GAME_MENU_MAX_HEIGHT
+    );
+  };
 
   const getTitle = (game: CaptureGame) =>
     game.value === CUSTOM_GAMES
@@ -71,14 +92,16 @@ export function CapturesGameMenu({
       label={t("game")}
       track="profile_sort"
       minWidth={GAME_MENU_MIN_WIDTH}
-      maxHeight={GAME_MENU_MAX_HEIGHT}
+      maxHeight={maxHeight}
       isDisabled={isDisabled}
       onOpenChange={(isOpen) => {
-        if (isOpen) onOpen();
+        if (!isOpen) return;
+        fitBelowTrigger();
+        onOpen();
       }}
       trigger={
         <>
-          <span className="captures__trigger" title={label}>
+          <span ref={labelRef} className="captures__trigger" title={label}>
             {label}
           </span>
           <ChevronDownIcon size={12} />

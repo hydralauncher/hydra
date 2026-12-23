@@ -335,6 +335,19 @@
     opacity: 1;
   }
 
+  :is(button, a) {
+    scroll-margin-top: calc(
+      var(--app-header-height) + #{globals.$spacing-unit * 2}
+    );
+
+    @include globals.phone {
+      scroll-margin-bottom: calc(
+        var(--app-bottom-nav-height) + env(safe-area-inset-bottom) +
+          #{globals.$spacing-unit * 2}
+      );
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     &__image,
     &__description {
