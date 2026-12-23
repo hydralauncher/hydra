@@ -79,7 +79,11 @@
     overflow-wrap: anywhere;
     font-size: 18px;
     line-height: 26px;
-    mask: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+
+    &[data-clipped] {
+      --text-fade: 22px;
+      mask: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+    }
 
     strong {
       font-weight: 700;

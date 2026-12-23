@@ -277,10 +277,11 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
   }
 
   &--editing [data-under-bar="lines"][data-covered] {
+    --line-fade: max(var(--text-fade, 0px), min(22px, var(--line-shift)));
     translate: 0 var(--line-shift);
     mask: linear-gradient(
       180deg,
-      #000 calc(100% - 22px - var(--line-shift)),
+      #000 calc(100% - var(--line-fade) - var(--line-shift)),
       transparent calc(100% - var(--line-shift))
     );
     transition: --line-shift 0.26s $slab-ease;

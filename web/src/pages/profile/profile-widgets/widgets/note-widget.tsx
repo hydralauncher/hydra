@@ -9,6 +9,7 @@ import { paperOf, readNoteSettings } from "./note-settings-model";
 import { NoteText } from "./note-text";
 import type { WidgetProps } from "./widget-props";
 import { useTip, whenClamped } from "../tooltip/use-tip";
+import { useClippedMark } from "./use-clipped-mark";
 import "./note-widget.scss";
 
 const TILT_STEP = 0.8;
@@ -23,6 +24,9 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
   const title = note.title.trim();
   const paper = paperOf(note.paper);
   const isHand = note.font === "hand";
+  const textRef = useClippedMark<HTMLParagraphElement>(
+    [body, note.size, note.font].join()
+  );
 
   useEffect(() => {
     if (isHand) import("@fontsource/caveat/500.css").catch(() => {});
@@ -57,6 +61,7 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
       {note.style === "paper" && <i className="note__tape" aria-hidden />}
       {title && <span className="note__title">{title}</span>}
       <p
+        ref={textRef}
         className="note__text"
         data-under-bar="lines"
         {...tip(body ? whenClamped(withoutMarks(body)) : null)}
