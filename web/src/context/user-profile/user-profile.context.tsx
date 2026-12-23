@@ -79,6 +79,7 @@ export interface UserProfileContext {
   ) => Promise<boolean>;
   setSelectedBackgroundImage: React.Dispatch<React.SetStateAction<string>>;
   backgroundImage: string;
+  isLoadingUserStats: boolean;
   badges: Badge[];
   libraryGames: UserGame[];
   pinnedGames: UserGame[];
@@ -148,6 +149,7 @@ export const userProfileContext = createContext<UserProfileContext>({
   ) => false,
   setSelectedBackgroundImage: () => {},
   backgroundImage: "",
+  isLoadingUserStats: false,
   badges: [],
   libraryGames: [],
   pinnedGames: [],
@@ -189,6 +191,7 @@ export function UserProfileContextProvider({
   const authUserId = userDetails?.id;
 
   const [userStats, setUserStats] = useState<UserStats | null>(null);
+  const [isLoadingUserStats, setIsLoadingUserStats] = useState(true);
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [libraryGames, setLibraryGames] = useState<UserGame[]>([]);
@@ -267,6 +270,7 @@ export function UserProfileContextProvider({
       requestedStatsUrlRef.current = url;
 
       const requestId = ++userStatsRequestIdRef.current;
+      setIsLoadingUserStats(true);
 
       sharedRequest(`stats:${url}`, () =>
         bridge.hydraApi.get<UserStats>(url, { needsAuth: false })
@@ -275,8 +279,12 @@ export function UserProfileContextProvider({
           if (requestId !== userStatsRequestIdRef.current) return;
 
           setUserStats(stats);
+          setIsLoadingUserStats(false);
         })
         .catch(() => {
+          if (requestId === userStatsRequestIdRef.current) {
+            setIsLoadingUserStats(false);
+          }
           if (requestedStatsUrlRef.current === url) {
             requestedStatsUrlRef.current = null;
           }
@@ -749,6 +757,7 @@ export function UserProfileContextProvider({
         setSelectedBackgroundImage,
         backgroundImage: getBackgroundImageUrl(),
         userStats,
+        isLoadingUserStats,
         badges,
         libraryGames,
         pinnedGames,
