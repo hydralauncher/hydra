@@ -408,6 +408,7 @@ export function LibraryFiltersMenu({
                     icon={<StoreIcon store={store} />}
                     label={getStoreLabel(store)}
                     count={counts.stores.get(store) ?? 0}
+                    countStyle="plain"
                     keepOpen
                   />
                 ))}

@@ -7,7 +7,7 @@ import { useFormat } from "@renderer/hooks";
 import "./tab-menu.scss";
 
 const MENU_SIDE_OFFSET = 6;
-const MENU_COLLISION_PADDING = 16;
+export const MENU_COLLISION_PADDING = 16;
 
 interface TabMenuProps extends Pick<
   DropdownMenuPrimitive.DropdownMenuContentProps,

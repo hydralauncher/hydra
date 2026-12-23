@@ -66,7 +66,7 @@ export const readLibrarySort = (): LibrarySort => {
   );
 };
 
-export const getLibraryStore = (game: ProfileLibraryGame): LibraryStore =>
+const getLibraryStore = (game: ProfileLibraryGame): LibraryStore =>
   isClassicsGame(game) ? "classics" : getLibraryGameSource(game);
 
 export const isLibraryGameCompleted = (game: UserGame) =>

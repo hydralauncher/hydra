@@ -41,7 +41,7 @@ const CHIPS_MIN_REVIEWS = 2;
 const SKELETON_CARDS = 4;
 const SKELETON_CHIPS = 4;
 
-export interface ReviewsViewProps {
+interface ReviewsViewProps {
   reviews: UserReview[];
   isLoading: boolean;
   hasFailed: boolean;
