@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import {
   ChevronDownIcon,
   FilterIcon,
+  LockIcon,
   SearchIcon,
   SortDescIcon,
 } from "@primer/octicons-react";
@@ -274,8 +275,14 @@ function LibraryContent({
   };
 
   const showAll = () => {
-    shouldFocusCardRef.current = true;
+    if (counts.all > 0) shouldFocusCardRef.current = true;
+    else focusFilters();
     onFiltersChange(DEFAULT_LIBRARY_FILTERS);
+  };
+
+  const showHidden = () => {
+    shouldFocusCardRef.current = true;
+    onFiltersChange({ ...DEFAULT_LIBRARY_FILTERS, show: "hidden" });
   };
 
   const clearSearch = () => {
@@ -382,6 +389,19 @@ function LibraryContent({
             onClick={clearSearch}
           >
             {t("widget_empty_search_clear")}
+          </Button>
+        </TabEmpty>
+      );
+    }
+    if (counts.all === 0 && deferredFilters.show !== "hidden") {
+      return (
+        <TabEmpty icon={LockIcon} title={t("filter_hidden_games_tip")}>
+          <Button
+            theme="outline"
+            data-track="profile_tab_clear"
+            onClick={showHidden}
+          >
+            {t("filter_hidden_games")}
           </Button>
         </TabEmpty>
       );
