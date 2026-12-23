@@ -51,6 +51,7 @@ import { TabChips } from "./tab-chips";
 import { TabFailure } from "./tab-failure";
 import { TabSkeleton } from "./tab-skeleton";
 import { TabToolbar } from "./tab-toolbar";
+import { findCard, useCaptureFocus } from "./use-capture-focus";
 import { useCaptureScreenshots } from "./use-capture-screenshots";
 import { useCaptureSouvenirs } from "./use-capture-souvenirs";
 import "./captures-view.scss";
@@ -132,9 +133,6 @@ function useLoadAhead(canLoad: boolean, load: () => void) {
 
   return endRef;
 }
-
-const findCard = (key: string) =>
-  document.querySelector<HTMLElement>(`[data-capture="${CSS.escape(key)}"]`);
 
 function Captures({
   userProfile,
@@ -247,19 +245,12 @@ function Captures({
     if (isNearViewerEnd && !souvenirs.hasMoreFailed) loadMoreSouvenirs();
   }, [isNearViewerEnd, loadMoreSouvenirs, souvenirs.hasMoreFailed]);
 
-  const viewedKeyRef = useRef<string | null>(null);
   const viewedSouvenir = viewerSouvenirs[openSouvenirIndex];
-  useEffect(() => {
-    if (viewedSouvenir) {
-      viewedKeyRef.current = `souvenirs:${viewedSouvenir.id}`;
-      return;
-    }
-    if (!viewedKeyRef.current) return;
-    const key = viewedKeyRef.current;
-    viewedKeyRef.current = null;
-    const frame = requestAnimationFrame(() => findCard(key)?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [viewedSouvenir]);
+  const viewedShot = lightbox.status === "closed" ? null : lightbox.screenshot;
+  let viewedKey: string | null = null;
+  if (viewedSouvenir) viewedKey = `souvenirs:${viewedSouvenir.id}`;
+  else if (viewedShot) viewedKey = `shots:${viewedShot.id}`;
+  useCaptureFocus(viewedKey, items);
 
   const scrollToTop = useCallback(() => {
     const top = topRef.current;
