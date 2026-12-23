@@ -332,6 +332,11 @@
     overflow-wrap: anywhere;
   }
 
+  &__edition {
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+  }
+
   &__saving {
     color: globals.$success-color;
     font-size: globals.$small-font-size;

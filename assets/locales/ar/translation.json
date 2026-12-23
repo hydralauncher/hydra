@@ -317,7 +317,7 @@
     "stats": "الإحصائيات",
     "instant_gaming_sponsored": "إعلان مموّل",
     "instant_gaming_key": "مفتاح {{store}}",
-    "instant_gaming_buy_steam_key": "شراء مفتاح Steam من Instant Gaming",
+    "instant_gaming_buy_key": "شراء مفتاح {{store}} من Instant Gaming",
     "instant_gaming_save": "وفّر {{amount}}",
     "instant_gaming_partner": "Hydra شريك رسمي لـ Instant Gaming.",
     "instant_gaming_support": "الشراء من هنا يدعم المشروع.",

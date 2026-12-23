@@ -367,7 +367,7 @@
     "stats": "Stats",
     "instant_gaming_sponsored": "Sponsorizat",
     "instant_gaming_key": "Cheie {{store}}",
-    "instant_gaming_buy_steam_key": "Cumpără o cheie Steam de pe Instant Gaming",
+    "instant_gaming_buy_key": "Cumpără o cheie {{store}} de pe Instant Gaming",
     "instant_gaming_save": "Economisești {{amount}}",
     "instant_gaming_partner": "Hydra este partener oficial Instant Gaming.",
     "instant_gaming_support": "Cumpărând de aici susții proiectul.",

@@ -271,7 +271,7 @@
     "stats": "Статистика",
     "instant_gaming_sponsored": "Реклама",
     "instant_gaming_key": "Ключ {{store}}",
-    "instant_gaming_buy_steam_key": "Купити ключ Steam на Instant Gaming",
+    "instant_gaming_buy_key": "Купити ключ {{store}} на Instant Gaming",
     "instant_gaming_save": "Економія {{amount}}",
     "instant_gaming_partner": "Hydra — офіційний партнер Instant Gaming.",
     "instant_gaming_support": "Купуючи тут, ви підтримуєте проєкт.",

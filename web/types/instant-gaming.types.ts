@@ -17,6 +17,8 @@ export interface InstantGamingOffer {
   price: number;
   /** Null when there is no discount to show. */
   listPrice: number | null;
+  /** The key's own name when it is for another edition than the page's. */
+  edition: string | null;
   url: string;
 }
 

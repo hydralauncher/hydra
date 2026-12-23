@@ -926,16 +926,16 @@ impl GamePage {
             );
         }
         let store_option = steam_title.is_some() || epic_title.is_some();
-        // the sponsored Steam key; the empty state still shows under it
-        let steam_key = r
+        // the sponsored key; the empty state still shows under it
+        let sponsored_key = r
             .selected_sources
             .is_empty()
-            .then(|| self.render_steam_key_option(&term))
+            .then(|| self.render_key_option(&term))
             .flatten();
-        let steam_key_shown = steam_key.is_some();
-        list.extend(steam_key);
+        let key_shown = sponsored_key.is_some();
+        list.extend(sponsored_key);
         // a separator between the store options and the repacks
-        if (store_option || steam_key_shown) && !rows.is_empty() {
+        if (store_option || key_shown) && !rows.is_empty() {
             list.push(
                 div()
                     .h(px(1.))

@@ -77,6 +77,11 @@ export function InstantGamingSection() {
                     </span>
                     <span className="instant-gaming__info">
                       <span>{t("instant_gaming_key", { store: name })}</span>
+                      {offer.edition && (
+                        <span className="instant-gaming__edition">
+                          {offer.edition}
+                        </span>
+                      )}
                       {saving && (
                         <span className="instant-gaming__saving">
                           {t("instant_gaming_save", { amount: saving })}
