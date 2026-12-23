@@ -252,6 +252,7 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   }),
   spec("music", "profile", {
     flush: true,
+    usesHighlight: true,
     settingsScroll: "inner",
     normalizeSettings: normalizeMusicSettings,
     Component: MusicWidget,

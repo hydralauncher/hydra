@@ -1,0 +1,25 @@
+@keyframes marquee-text {
+  0%,
+  20% {
+    transform: none;
+  }
+
+  100% {
+    transform: translateX(var(--marquee-distance));
+  }
+}
+
+.marquee-text--on {
+  display: inline-flex;
+  gap: var(--marquee-gap);
+  vertical-align: top;
+  animation: marquee-text var(--marquee-duration) linear infinite;
+
+  > span {
+    flex: none;
+  }
+}
+
+:has(> .marquee-text--on) {
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+}

@@ -1,4 +1,9 @@
 {
+  "case/background.webp": {
+    "width": 1600,
+    "height": 924,
+    "widths": [480, 640, 960, 1280]
+  },
   "mercenaries/scene-ada.webp": {
     "width": 1600,
     "height": 900,

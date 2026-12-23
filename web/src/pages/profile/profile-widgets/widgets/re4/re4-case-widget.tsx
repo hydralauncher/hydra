@@ -4,10 +4,17 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { WidgetProps } from "../widget-props";
-import { mapPoint, quadMatrix, type Point, type Quad } from "./quad";
+import {
+  flatMatrix,
+  mapPoint,
+  quadMatrix,
+  type Point,
+  type Quad,
+} from "./quad";
 import { readCase } from "./re4-data";
 import type { Re4Case, Re4CaseItem, Re4CaseSize } from "./re4-types";
-import { Re4Picture } from "./re4-picture";
+import { Re4Cover, Re4Picture } from "./re4-picture";
+import type { Re4Text } from "./re4-text";
 import { Re4Widget, type Re4View } from "./re4-widget";
 
 interface CaseArt {
@@ -69,6 +76,7 @@ const COUNT_BOX_WIDTHS = [0, 9.87, 18, 26];
 const COUNT_BOX_HEIGHT = 16;
 const COUNT_INSET = { x: 1, y: 2 };
 const MAX_COUNT = 999;
+const UNLIMITED_GLYPHS = ["dash", "dash", "dash"];
 
 const MARK = { width: 0.62, x: 0.123, y: 0.156, aspect: 68 / 72 };
 
@@ -88,16 +96,38 @@ const scaleQuad = ([a, b, c, d]: Quad, scale: number): Quad => {
   return [point(a), point(b), point(c), point(d)];
 };
 
+const clipOf = (quad: Quad) =>
+  `polygon(${quad.map(([x, y]) => `${x}px ${y}px`).join(", ")})`;
+
+const countGlyphs = ({ count, hasUnlimitedAmmo }: Re4CaseItem) => {
+  if (hasUnlimitedAmmo) return UNLIMITED_GLYPHS;
+  if (count === null) return null;
+  return Array.from(String(Math.min(MAX_COUNT, Math.round(count))));
+};
+
+const countText = (
+  { count, hasUnlimitedAmmo, kind }: Re4CaseItem,
+  { t, number }: Re4Text
+) => {
+  if (hasUnlimitedAmmo) return t("widget_re4_unlimited_ammo");
+  if (count === null) return null;
+  const value = number(count);
+  if (kind === "weapon") {
+    return t("widget_re4_rounds_loaded", { count, value });
+  }
+  if (kind === "ammo") return t("widget_re4_rounds", { count, value });
+  return t("widget_re4_quantity", { value });
+};
+
 const itemKey = (item: Re4CaseItem) => `${item.column}:${item.row}:${item.id}`;
 
 function CountBox({
   view,
-  count,
+  glyphs,
   corner,
   unit,
-}: Readonly<{ view: Re4View; count: number; corner: Point; unit: number }>) {
-  const digits = String(Math.min(MAX_COUNT, Math.round(count)));
-  const width = COUNT_BOX_WIDTHS[digits.length] * unit;
+}: Readonly<{ view: Re4View; glyphs: string[]; corner: Point; unit: number }>) {
+  const width = COUNT_BOX_WIDTHS[glyphs.length] * unit;
   const height = COUNT_BOX_HEIGHT * unit;
   return (
     <span
@@ -110,10 +140,10 @@ function CountBox({
         height,
       }}
     >
-      {Array.from(digits).map((digit, index) => (
+      {glyphs.map((glyph, index) => (
         <img
           key={index}
-          src={view.art(`case/count-${digit}.png`)}
+          src={view.art(`case/count-${glyph}.png`)}
           alt=""
           draggable={false}
           style={{
@@ -132,24 +162,16 @@ function ItemTip({
   item,
   style,
 }: Readonly<{ view: Re4View; item: Re4CaseItem; style: CSSProperties }>) {
-  const { t, number } = view.text;
-  const { count, kind, levels, name } = item;
+  const { t } = view.text;
+  const { kind, levels, name } = item;
+  const count = countText(item, view.text);
   return (
     <div role="tooltip" className="re4-tip" style={style}>
       <div className="re4-tip__title">
         <b>{name}</b>
         {kind && <span>{t(`widget_re4_kind_${kind}`)}</span>}
       </div>
-      {count !== null && (
-        <span className="re4-tip__line">
-          {t(
-            kind === "weapon"
-              ? "widget_re4_rounds_loaded"
-              : "widget_re4_rounds",
-            { count, value: number(count) }
-          )}
-        </span>
-      )}
+      {count && <span className="re4-tip__line">{count}</span>}
       {levels && (
         <dl className="re4-tip__levels">
           {LEVELS.map(([key, label]) => (
@@ -189,6 +211,22 @@ function CaseCard({
   const unit = (COUNT_CELL_HEIGHT * topEdge) / columns / COUNT_GLYPH_UNITS;
   const at = (column: number, row: number) =>
     mapPoint(matrix, column * cell, row * cell);
+
+  const boxOf = (item: Re4CaseItem): CSSProperties => {
+    const { column, row } = item;
+    const itemWidth = item.columns * cell;
+    const itemHeight = item.rows * cell;
+    return {
+      width: itemWidth,
+      height: itemHeight,
+      transform: flatMatrix(itemWidth, itemHeight, [
+        at(column, row),
+        at(column + item.columns, row),
+        at(column + item.columns, row + item.rows),
+        at(column, row + item.rows),
+      ]),
+    };
+  };
 
   const equipped = items.find((item) => item.equipped);
   const markOf = (item: Re4CaseItem): CSSProperties => {
@@ -246,6 +284,8 @@ function CaseCard({
       onPointerMove={track}
       onPointerLeave={release}
     >
+      <Re4Cover view={view} path="case/background.webp" />
+      <div className="re4-case__shade" />
       <div className="re4-case__art" style={{ left, top, width, height }}>
         <Re4Picture
           view={view}
@@ -254,64 +294,51 @@ function CaseCard({
           height={height}
           className="re4-case__image"
         />
-        <div
-          className="re4-case__grid"
-          style={{
-            width: gridWidth,
-            height: gridHeight,
-            transform: `matrix3d(${matrix.map((n) => n.toFixed(7)).join(",")})`,
-          }}
-        >
-          {items.map((item) => {
-            const key = itemKey(item);
-            const name =
-              item.count === null
-                ? item.name
-                : `${item.name}, ${text.number(item.count)}`;
-            return (
-              <button
-                key={key}
-                type="button"
-                className="re4-case__item"
-                aria-label={name}
-                onPointerEnter={() => setActive(key)}
-                onPointerLeave={() => setActive(null)}
-                onFocus={(event) => {
-                  if (!event.currentTarget.matches(":focus-visible")) return;
-                  setPointer(null);
-                  setActive(key);
-                }}
-                onBlur={() => setActive(null)}
-                style={{
-                  left: item.column * cell,
-                  top: item.row * cell,
-                  width: item.columns * cell,
-                  height: item.rows * cell,
-                }}
-              >
-                {key === active && <span className="re4-case__cursor" />}
-                {item.equipped && <span className="re4-case__equipped" />}
-                <img
-                  src={art(`case/items/${item.id}-${item.orientation}.webp`)}
-                  alt=""
-                  draggable={false}
-                />
-              </button>
-            );
-          })}
-        </div>
-        {items.map(
-          (item) =>
-            item.count !== null && (
+        <div className="re4-case__lining" style={{ clipPath: clipOf(quad) }} />
+        {items.map((item) => {
+          const key = itemKey(item);
+          const count = countText(item, text);
+          const name = count ? `${item.name}, ${count}` : item.name;
+          return (
+            <button
+              key={key}
+              type="button"
+              className="re4-case__item"
+              aria-label={name}
+              onPointerEnter={() => setActive(key)}
+              onPointerLeave={() => setActive(null)}
+              onFocus={(event) => {
+                if (!event.currentTarget.matches(":focus-visible")) return;
+                setPointer(null);
+                setActive(key);
+              }}
+              onBlur={() => setActive(null)}
+              style={boxOf(item)}
+            >
+              {key === active && <span className="re4-case__cursor" />}
+              {item.equipped && <span className="re4-case__equipped" />}
+              <img
+                src={art(`case/items/${item.id}-${item.orientation}.webp`)}
+                alt=""
+                draggable={false}
+              />
+            </button>
+          );
+        })}
+        {items.map((item) => {
+          const glyphs = countGlyphs(item);
+          return (
+            glyphs && (
               <CountBox
                 key={itemKey(item)}
                 view={view}
-                count={item.count}
+                glyphs={glyphs}
                 corner={at(item.column + item.columns, item.row + item.rows)}
                 unit={unit}
               />
             )
-        )}
+          );
+        })}
         {equipped && (
           <img
             className="re4-case__mark"

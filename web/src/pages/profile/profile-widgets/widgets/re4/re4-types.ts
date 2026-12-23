@@ -71,6 +71,7 @@ export interface Re4CaseItem {
   rows: number;
   orientation: number;
   count: number | null;
+  hasUnlimitedAmmo: boolean;
   levels: Re4Levels | null;
   equipped: boolean;
 }
