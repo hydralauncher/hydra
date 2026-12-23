@@ -3183,20 +3183,20 @@ pub struct RomState {
     pub extensions: Vec<String>,
 }
 
-struct Runtime {
-    key: &'static str,
-    prefix: Option<PathBuf>,
+pub(crate) struct Runtime {
+    pub(crate) key: &'static str,
+    pub(crate) prefix: Option<PathBuf>,
 }
 
 impl Runtime {
-    fn of(db: &Db, slug: &str) -> Runtime {
+    pub(crate) fn of(db: &Db, slug: &str) -> Runtime {
         Runtime {
             key: proton::port_platform(slug).key(),
             prefix: proton::port_wine_prefix(db, slug),
         }
     }
 
-    fn resolve(&self, template: &str, base: &Path, rom_name: &str) -> PathBuf {
+    pub(crate) fn resolve(&self, template: &str, base: &Path, rom_name: &str) -> PathBuf {
         resolve_path_in(template, base, rom_name, self.prefix.as_deref())
     }
 }
@@ -4299,10 +4299,11 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
             &PrepareStep::default(),
         );
     }
-    let launch = match launch {
+    let mut launch = match launch {
         Ok(launch) => launch,
         Err(reason) => return ActionResult::fail(&reason),
     };
+    crate::recompilation_settings::apply_launch(ctx.db, &r.slug, &install, &mut launch);
     if !crate::cloud_save_recompilation::prepare(ctx.api, r, &executable) {
         return ActionResult::fail("cloud_save_conflict");
     }

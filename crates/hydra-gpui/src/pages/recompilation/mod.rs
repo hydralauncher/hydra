@@ -27,6 +27,7 @@ use gpui::{
 };
 use hydra_core::api::Options;
 use hydra_emulators::recompilation::{self as recomp, Ctx, Event, Ref};
+use hydra_emulators::recompilation_settings as recomp_settings;
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
@@ -48,6 +49,7 @@ mod release_rail;
 pub use preload::preload_ports;
 mod reviews;
 mod rom_sources;
+mod settings_modal;
 
 const GUTTER: f32 = 24.0;
 
@@ -284,6 +286,7 @@ pub struct RecompilationPage {
     progress_shown: theme::Tween,
     last_running: Option<SharedString>,
     install: Option<install::Install>,
+    settings: Option<settings_modal::SettingsModal>,
     /// The base game's download options (the ROM sources panel).
     rom_sources: Option<rom_sources::RomSources>,
     /// The ROM's download (phase and progress).
@@ -375,6 +378,7 @@ impl RecompilationPage {
             progress_shown: theme::Tween::new(0.0, 150.0, ease),
             last_running: None,
             install: None,
+            settings: None,
             rom_sources: None,
             rom_download: Default::default(),
             cloud: Default::default(),
@@ -441,6 +445,7 @@ impl RecompilationPage {
             self.rom_version = None;
             self.cloud.unmount();
             self.cloud.reset();
+            self.settings = None;
         }
         if open_cloud_conflict {
             self.cloud.open_conflict();
@@ -518,6 +523,7 @@ impl RecompilationPage {
                                 page.update_rom_download(cx);
                                 page.open_reviews(cx);
                                 page.dev_open_rom_modal(cx);
+                                page.open_dev_settings(cx);
                                 page.apply_extras(cx);
                             }
                             Err(error) => {
@@ -649,6 +655,7 @@ impl RecompilationPage {
 
     pub fn close(&mut self) {
         self.generation += 1;
+        self.settings = None;
         self.cloud.unmount();
     }
 
@@ -966,6 +973,26 @@ impl RecompilationPage {
         );
     }
 
+    fn open_dev_settings(&mut self, cx: &mut Context<Self>) {
+        static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let Some(mode) = std::env::var_os("HYDRA_DEV_RECOMP_SETTINGS") else {
+            return;
+        };
+        if self.state.install_path.is_none()
+            || OPENED.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        if mode == "menu" {
+            let weak = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = weak.update(cx, |page, cx| page.open_more(cx));
+            });
+        } else {
+            self.open_settings(cx);
+        }
+    }
+
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         let slug = self.slug();
         match event {
@@ -1206,6 +1233,9 @@ impl RecompilationPage {
                 .disabled(busy || picking),
             );
         }
+        if recomp_settings::has_settings(&self.slug()) {
+            items.push(dropdown::Item::new("settings", t("settings"), "gear"));
+        }
         items.push(dropdown::Item::new(
             "open-folder",
             t("open_folder"),
@@ -1234,6 +1264,7 @@ impl RecompilationPage {
             move |id, _, cx| {
                 let _ = weak.update(cx, |page, cx| match id {
                     "change-rom" => page.choose_rom(cx),
+                    "settings" => page.open_settings(cx),
                     "apply-ps4-update" => page.apply_ps4_update(cx),
                     "open-folder" => page.open_folder(),
                     "download-options" => page.open_rom_download(cx),
@@ -2888,8 +2919,10 @@ impl Render for RecompilationPage {
         }
         let modal = self.render_install_modal(now, window, cx);
         let rom_modal = self.render_rom_download_modal(now, window, cx);
+        let settings_modal = self.render_settings_modal(now, window, cx);
         root.children(modal)
             .children(rom_modal)
+            .children(settings_modal)
             .on_scroll_wheel(cx.listener(|page, ev: &ScrollWheelEvent, _, cx| {
                 if page.scroll.wheel(ev) {
                     cx.notify();
