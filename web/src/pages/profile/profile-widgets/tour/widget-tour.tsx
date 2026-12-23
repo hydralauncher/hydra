@@ -41,7 +41,8 @@ function showStep(
   grid: HTMLElement,
   widget: HTMLElement,
   part: HTMLElement,
-  area: DOMRect
+  area: DOMRect,
+  isOpening: boolean
 ) {
   const hasRoom = widget.offsetHeight <= area.height - TOP_SPACE - BOTTOM_SPACE;
   const { top, bottom } = (hasRoom ? widget : part).getBoundingClientRect();
@@ -52,7 +53,7 @@ function showStep(
   const end = scroller.scrollTop + top - area.top - SCROLL_TOP;
   scroller.scrollTo({
     top: Math.max(0, Math.min(maxScroll(scroller), end)),
-    behavior: prefersReducedMotion() ? "auto" : "smooth",
+    behavior: isOpening || prefersReducedMotion() ? "auto" : "smooth",
   });
 }
 
@@ -177,7 +178,13 @@ export function WidgetTour({
 
     const part = findTarget(step, widget, layer);
     if (widget && part && !BAR_PARTS[step]) {
-      showStep(grid, widget, part, layer.getBoundingClientRect());
+      showStep(
+        grid,
+        widget,
+        part,
+        layer.getBoundingClientRect(),
+        root.dataset.placed === undefined
+      );
     }
     place();
     return () => cancelAnimationFrame(frame);
