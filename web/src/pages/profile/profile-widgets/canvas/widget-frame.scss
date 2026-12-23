@@ -13,6 +13,7 @@
   initial-value: 0px;
 }
 
+$frame-radius: 8px;
 $arrive-duration: 0.2s;
 $bar-fade: 0.26s;
 $title-slide: 0.36s;
@@ -23,14 +24,14 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
 .widget-frame__hold {
   cursor: grab;
   touch-action: none;
-  border-radius: 8px;
+  border-radius: $frame-radius;
 }
 
 .widget-frame {
   position: relative;
   min-width: 0;
   min-height: 0;
-  border-radius: 8px;
+  border-radius: $frame-radius;
   border: 1px solid transparent;
   background: #141414;
   overflow: hidden;
@@ -113,7 +114,7 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
     background: rgba(229, 72, 77, 0.16);
     pointer-events: none;
     z-index: 2;
-    border-radius: 8px;
+    border-radius: $frame-radius;
   }
 
   &.widget-frame--lift {
@@ -194,7 +195,7 @@ $bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus
     gap: 2px;
     height: 72px;
     padding: 11px 10px 0;
-    border-radius: 8px 8px 0 0;
+    border-radius: $frame-radius $frame-radius 0 0;
     cursor: default;
     pointer-events: none;
 
