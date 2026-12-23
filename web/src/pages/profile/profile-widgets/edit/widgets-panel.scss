@@ -294,6 +294,14 @@ $game-row-duration: 0.2s;
     &:hover {
       background: none;
     }
+
+    &:focus-visible {
+      opacity: 1;
+
+      > * {
+        opacity: 0.25;
+      }
+    }
   }
 
   &__text {
