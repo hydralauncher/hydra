@@ -1598,7 +1598,7 @@ fn plan(spec: &Spec, file: &Path, work: &Path, fallback: &str) -> Result<Vec<Pla
     if entries > EXTRACT_MAX_ENTRIES || size > EXTRACT_MAX_BYTES {
         return Err("the archive is too large to unpack".into());
     }
-    hydra_archive::seven_zip::extract(file, &out, &[], &|_| {})?;
+    hydra_archive::seven_zip::extract(file, &out, &|_| {})?;
     let mut all = Vec::new();
     walk(&out, &mut all);
     let wanted: Vec<Placement> = all
