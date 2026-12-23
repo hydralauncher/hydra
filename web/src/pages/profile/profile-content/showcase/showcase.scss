@@ -17,6 +17,16 @@
       104px;
   }
 
+  > .showcase-empty,
+  > .captures > .showcase-empty,
+  > .library-empty {
+    margin-top: calc(globals.$spacing-unit * 2);
+
+    @include globals.phone {
+      margin-top: 12px;
+    }
+  }
+
   .button {
     font-size: globals.$body-font-size;
   }

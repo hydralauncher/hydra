@@ -32,7 +32,7 @@ $count: #c7c9d3;
 }
 
 @mixin skeleton {
-  background-color: $card;
+  background-color: $menu;
   animation: showcase-pulse 1.6s ease-in-out infinite;
 
   @media (prefers-reduced-motion: reduce) {
