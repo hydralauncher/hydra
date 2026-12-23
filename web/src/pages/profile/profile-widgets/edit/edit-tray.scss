@@ -104,7 +104,8 @@ $glide: 0.42s $slab-ease;
     &--behind {
       position: absolute;
       inset: $grip-height 0 0;
-      visibility: hidden;
+      opacity: 0;
+      content-visibility: hidden;
     }
 
     &--slide {
