@@ -77,7 +77,8 @@ const usePricesPreference = () => {
     void bridge
       .getUserPreferences()
       .then((saved) => saved?.showInstantGamingPrices ?? true)
-      .catch(() => true)
+      // The user may have turned the prices off.
+      .catch(() => false)
       .then((value) => {
         if (isCurrent) setStored(value);
       });

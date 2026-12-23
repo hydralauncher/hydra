@@ -31,6 +31,7 @@ pub(crate) const PREF: &str = "showInstantGamingPrices";
 /// Below this sidebar width the cards leave out their chevron and sit closer,
 /// so words and amounts don't break in the middle.
 const COMPACT_BELOW: f32 = 340.0;
+const HOVER_MS: u64 = 100;
 /// The API's production host.
 const API_HOST: &str = "api.hydralauncher.gg";
 
@@ -277,7 +278,7 @@ fn offer_card(index: usize, offer: &Offer, currency: &str, compact: bool) -> Any
         .when(compact, |d| d.gap(px(8.)))
         .id(("price-offer", index))
         .bg(white(0.0))
-        .transitions(|t| t.bg(millis(100).with_easing(ease)))
+        .transitions(|t| t.bg(millis(HOVER_MS).with_easing(ease)))
         .hover(|s| s.bg(white(0.1)))
         .cursor_pointer()
         .map(crate::components::focus::keyboard_link)
