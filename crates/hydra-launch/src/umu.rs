@@ -420,10 +420,10 @@ fn watch_setup(
                     if let Ok(read) = file.take(1024 * 1024).read_to_end(&mut bytes) {
                         position += read as u64;
                         pending.extend_from_slice(&bytes);
-                        // whole UTF-8 sequences only
+                        // a character cut off at the end waits for the rest
                         let valid = match std::str::from_utf8(&pending) {
-                            Ok(_) => pending.len(),
-                            Err(e) => e.valid_up_to(),
+                            Err(e) if e.error_len().is_none() => e.valid_up_to(),
+                            _ => pending.len(),
                         };
                         let text = String::from_utf8_lossy(&pending[..valid]).into_owned();
                         pending.drain(..valid);
