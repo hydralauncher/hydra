@@ -1,4 +1,4 @@
-import { useContext, type RefObject } from "react";
+import { useContext, type ComponentType, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, type To } from "react-router";
 import cn from "classnames";
@@ -30,6 +30,7 @@ interface ProfileGamificationPillsProps {
   accent?: string | null;
   barHeight?: number;
   fireCornerRadius?: number;
+  flameIcon?: ComponentType<{ days: number; tint?: string }>;
   hideEmptyStreak?: boolean;
 }
 
@@ -39,6 +40,7 @@ export function ProfileGamificationPills({
   accent = null,
   barHeight,
   fireCornerRadius,
+  flameIcon,
   hideEmptyStreak = false,
 }: Readonly<ProfileGamificationPillsProps>) {
   const { level, loginStreak, coins, isMe } = useProfileGamification();
@@ -68,6 +70,7 @@ export function ProfileGamificationPills({
       accent={accent}
       barHeight={barHeight}
       fireCornerRadius={fireCornerRadius}
+      flameIcon={flameIcon}
     />
   );
 }
@@ -82,6 +85,7 @@ interface GamificationPillsProps {
   accent?: string | null;
   barHeight?: number;
   fireCornerRadius?: number;
+  flameIcon?: ComponentType<{ days: number; tint?: string }>;
 }
 
 /** Level, streak and coins pills. Pills without data are left out. */
@@ -94,6 +98,7 @@ export function GamificationPills({
   accent = null,
   barHeight,
   fireCornerRadius,
+  flameIcon: StreakFlame = FlameIcon,
 }: Readonly<GamificationPillsProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
@@ -215,7 +220,7 @@ export function GamificationPills({
               cornerRadius={fireCornerRadius}
             />
           )}
-          <FlameIcon days={streakDays} tint={accent ?? undefined} />
+          <StreakFlame days={streakDays} tint={accent ?? undefined} />
           <strong>{t("streak_days", { count: streakDays })}</strong>
         </div>
       )}

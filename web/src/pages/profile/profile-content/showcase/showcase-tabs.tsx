@@ -10,7 +10,6 @@ import {
   CommentDiscussionIcon,
   ImageIcon,
 } from "@primer/octicons-react";
-import { Target } from "lucide-react";
 import {
   PHONE_LAYOUT_QUERY,
   useMediaQuery,
@@ -23,6 +22,7 @@ import {
 } from "@shared";
 import { isPlainLeftClick } from "../../is-plain-left-click";
 import type { ProfileTabType } from "../profile-tabs";
+import { MissionsIcon } from "./missions-icon";
 import { useRewardDot } from "./use-reward-dot";
 import "./showcase-tabs.scss";
 
@@ -101,7 +101,7 @@ export function ShowcaseTabs({
       id: "missions",
       path: "missions",
       label: t("missions_tab"),
-      icon: Target,
+      icon: MissionsIcon,
       isActive: activeTab === "missions",
     });
   }
