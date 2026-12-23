@@ -8,21 +8,14 @@
   isolation: isolate;
   color: inherit;
   text-decoration: none;
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(
-      180deg,
-      rgba(13, 13, 13, 0.25) 0%,
-      rgba(13, 13, 13, 0) 20%,
-      rgba(13, 13, 13, 0) 30%,
-      rgba(13, 13, 13, 0.8) 62%,
-      rgba(13, 13, 13, 0.96) 100%
-    );
-  }
+  background: linear-gradient(
+    180deg,
+    rgba(13, 13, 13, 0.25) 0%,
+    rgba(13, 13, 13, 0) 20%,
+    rgba(13, 13, 13, 0) 30%,
+    rgba(13, 13, 13, 0.8) 62%,
+    rgba(13, 13, 13, 0.96) 100%
+  );
 
   &__bg {
     position: absolute;
@@ -31,6 +24,14 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    mask-image: linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.75) 0%,
+      #000 20%,
+      #000 30%,
+      rgba(0, 0, 0, 0.2) 62%,
+      rgba(0, 0, 0, 0.04) 100%
+    );
   }
 
   &__pill {

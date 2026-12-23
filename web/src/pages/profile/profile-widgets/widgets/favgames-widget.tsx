@@ -88,7 +88,6 @@ export function FavgamesWidget({
       className={cn("fav fav--art", { "fav--tall": isTall })}
     >
       {art && <ArtMedia className="fav__bg" src={art} />}
-      <div className="fav__fade" />
       {tag}
       <div className="fav__text">
         {logo ? (

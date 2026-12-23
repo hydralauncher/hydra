@@ -13,7 +13,7 @@ $ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: 8px;
+  mask: linear-gradient(#000 0 0);
   background: #121212;
   transition: background-color 0.5s $ease;
 
