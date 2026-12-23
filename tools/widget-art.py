@@ -26,7 +26,8 @@ SLOWEST_SMALLEST_METHOD = 6
 def main() -> None:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    pictures = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    # A developer runs this by hand and picks the file, so any path is fine.
+    pictures = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))  # NOSONAR
     folder = Path(sys.argv[2])
     before = after = 0
     for name, art in pictures.items():
