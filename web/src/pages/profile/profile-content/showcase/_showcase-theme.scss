@@ -1,0 +1,29 @@
+$card: #141414;
+$menu: #1c1c1c;
+$line-strong: rgba(255, 255, 255, 0.24);
+$count: #c7c9d3;
+
+@mixin count-badge {
+  box-sizing: border-box;
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: $count;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@mixin skeleton {
+  background-color: $card;
+  animation: showcase-pulse 1.6s ease-in-out infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

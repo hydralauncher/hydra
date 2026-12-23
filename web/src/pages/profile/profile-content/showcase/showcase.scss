@@ -1,0 +1,33 @@
+@use "../../../../scss/globals.scss";
+
+.showcase-tab {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 2);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: globals.$profile-page-max-width;
+  margin-inline: auto;
+  padding: globals.$page-gutter globals.$page-gutter 120px;
+
+  @include globals.phone {
+    gap: 12px;
+    padding: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 2)
+      104px;
+  }
+
+  .button {
+    font-size: globals.$body-font-size;
+  }
+}
+
+@keyframes showcase-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
