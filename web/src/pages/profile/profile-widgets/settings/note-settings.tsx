@@ -124,16 +124,18 @@ export function NoteSettings({
       </SettingField>
 
       <SettingField label={t("widget_note_font")}>
-        <Segmented
-          label={t("widget_note_font")}
-          value={note.font}
-          onChange={(font) => onChange({ font })}
-          options={allowedOptions("note", "font", [
-            { value: "sans", label: "Noto Sans" },
-            { value: "mono", label: "JetBrains Mono" },
-            { value: "hand", label: t("widget_note_font_hand") },
-          ])}
-        />
+        <div className="note-fonts">
+          <Segmented
+            label={t("widget_note_font")}
+            value={note.font}
+            onChange={(font) => onChange({ font })}
+            options={allowedOptions("note", "font", [
+              { value: "sans", label: "Noto Sans" },
+              { value: "mono", label: "JetBrains Mono" },
+              { value: "hand", label: t("widget_note_font_hand") },
+            ])}
+          />
+        </div>
       </SettingField>
     </>
   );
