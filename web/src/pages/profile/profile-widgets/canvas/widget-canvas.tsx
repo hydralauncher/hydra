@@ -59,6 +59,7 @@ import { useArrivals } from "./use-arrivals";
 import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
+import { scrollToWidget } from "./page-scroll";
 import { useMarquee } from "./use-marquee";
 import { useNarrow } from "./use-narrow";
 import {
@@ -70,7 +71,6 @@ import { trayContent, useSelection, type TrayContent } from "./use-selection";
 import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
 import { takeThumb } from "./widget-flight";
-import { scrollToWidget } from "./nudge-scroll";
 import { WidgetFrame } from "./widget-frame";
 import { hideTip } from "../tooltip/cursor-tip-store";
 import { TipEnabledContext } from "../tooltip/use-tip";
