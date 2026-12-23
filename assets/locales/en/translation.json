@@ -3188,6 +3188,7 @@
     "widget_case_choose": "Choose a game",
     "widget_case_back": "Back to settings",
     "widget_case_search": "Search games",
+    "widget_case_search_classics": "Search classics",
     "widget_case_searching": "Loading games",
     "widget_case_console": "Console",
     "widget_case_all_consoles": "All consoles",
