@@ -3110,7 +3110,7 @@
     "widget_note_desc": "A few lines of your own: your setup, a message, what you play next.",
     "widget_note_empty": "Write your note in the widget settings.",
     "widget_note_text": "Text",
-    "widget_note_text_hint": "Plain text, up to 280 characters. Line breaks are kept; links show as text.",
+    "widget_note_text_hint": "Up to 280 characters. Line breaks are kept. Wrap words in **double asterisks** for bold and _underscores_ for italic.",
     "widget_note_placeholder": "Your setup, a message for visitors, what you play next…",
     "widget_note_optional": "Optional",
     "widget_note_title_placeholder": "About me",

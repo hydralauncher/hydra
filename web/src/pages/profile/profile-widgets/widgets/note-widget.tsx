@@ -4,7 +4,9 @@ import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import { useHighlight } from "./highlight-context";
 import { needsInk } from "./level-gradient";
+import { withoutMarks } from "./note-marks";
 import { paperOf, readNoteSettings } from "./note-settings-model";
+import { NoteText } from "./note-text";
 import type { WidgetProps } from "./widget-props";
 import { useTip, whenClamped } from "../tooltip/use-tip";
 import "./note-widget.scss";
@@ -50,9 +52,9 @@ export function NoteWidget({ settings, size }: Readonly<WidgetProps>) {
       <p
         className="note__text"
         data-under-bar="lines"
-        {...tip(body ? whenClamped(body) : null)}
+        {...tip(body ? whenClamped(withoutMarks(body)) : null)}
       >
-        {body || (isMe ? t("widget_note_empty") : "")}
+        {body ? <NoteText text={body} /> : isMe && t("widget_note_empty")}
       </p>
     </div>
   );

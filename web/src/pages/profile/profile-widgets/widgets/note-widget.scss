@@ -79,6 +79,14 @@
     font-size: 18px;
     line-height: 26px;
     mask: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+
+    strong {
+      font-weight: 700;
+    }
+  }
+
+  &--paper &__text {
+    opacity: 0.86;
   }
 
   &--empty &__text {
@@ -128,8 +136,6 @@
   }
 
   &--center &__text {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    align-content: center;
   }
 }
