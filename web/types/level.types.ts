@@ -144,6 +144,8 @@ export interface UserPreferences {
   disableNsfwAlert?: boolean;
   enableAutoInstall?: boolean;
   showHiddenAchievementsDescription?: boolean;
+  /** Missing means on. */
+  showInstantGamingPrices?: boolean;
   achievementNotificationsEnabled?: boolean;
   achievementCustomNotificationsEnabled?: boolean;
   achievementCustomNotificationPosition?: AchievementCustomNotificationPosition;

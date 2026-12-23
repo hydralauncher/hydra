@@ -71,7 +71,7 @@ impl Ref {
         })
     }
 
-    fn api_path(&self) -> String {
+    pub(crate) fn api_path(&self) -> String {
         format!(
             "/games/launchbox/{}/recompilations/{}",
             self.object_id, self.slug
@@ -1147,8 +1147,7 @@ fn extract_release_archive(
     staging: &Path,
     on_progress: &(dyn Fn(f64) + Sync),
 ) -> Result<(), String> {
-    let error = match hydra_archive::seven_zip::extract(archive, staging, &[], &|p| on_progress(p))
-    {
+    let error = match hydra_archive::seven_zip::extract(archive, staging, &|p| on_progress(p)) {
         Ok(_) => return Ok(()),
         Err(error) => error,
     };
@@ -1236,8 +1235,7 @@ fn extract_release(
             if !entry.file_type().is_ok_and(|t| t.is_file()) || !is_nested_archive(&name) {
                 break;
             }
-            hydra_archive::seven_zip::extract(&entry.path(), &staging, &[], &|_| {})
-                .map_err(failed)?;
+            hydra_archive::seven_zip::extract(&entry.path(), &staging, &|_| {}).map_err(failed)?;
             let _ = fs::remove_file(entry.path());
         }
         let root = match single_entry(&staging) {
@@ -3185,20 +3183,20 @@ pub struct RomState {
     pub extensions: Vec<String>,
 }
 
-struct Runtime {
-    key: &'static str,
-    prefix: Option<PathBuf>,
+pub(crate) struct Runtime {
+    pub(crate) key: &'static str,
+    pub(crate) prefix: Option<PathBuf>,
 }
 
 impl Runtime {
-    fn of(db: &Db, slug: &str) -> Runtime {
+    pub(crate) fn of(db: &Db, slug: &str) -> Runtime {
         Runtime {
             key: proton::port_platform(slug).key(),
             prefix: proton::port_wine_prefix(db, slug),
         }
     }
 
-    fn resolve(&self, template: &str, base: &Path, rom_name: &str) -> PathBuf {
+    pub(crate) fn resolve(&self, template: &str, base: &Path, rom_name: &str) -> PathBuf {
         resolve_path_in(template, base, rom_name, self.prefix.as_deref())
     }
 }
@@ -3650,7 +3648,7 @@ fn unpack_rom(rom: &str, install: &Path, extensions: &[String]) -> Result<String
     }
     let out = install.join(EXTRACTED_ROM_FOLDER);
     let _ = fs::remove_dir_all(&out);
-    hydra_archive::seven_zip::extract(Path::new(rom), &out, &[], &|_| {})?;
+    hydra_archive::seven_zip::extract(Path::new(rom), &out, &|_| {})?;
     find_rom_in_folder(&out, extensions, 0)
         .map(|(p, _)| p.to_string_lossy().into_owned())
         .ok_or_else(|| "rom_not_found".to_string())
@@ -4309,10 +4307,11 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
             &PrepareStep::default(),
         );
     }
-    let launch = match launch {
+    let mut launch = match launch {
         Ok(launch) => launch,
         Err(reason) => return ActionResult::fail(&reason),
     };
+    crate::recompilation_settings::apply_launch(ctx.db, &r.slug, &install, &mut launch);
     if !crate::cloud_save_recompilation::prepare(ctx.api, r, &executable) {
         return ActionResult::fail("cloud_save_conflict");
     }

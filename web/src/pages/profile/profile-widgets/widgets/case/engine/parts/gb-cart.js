@@ -58,6 +58,7 @@ export default function gbCart({ shell = 0x9b9a9c }) {
   plate(pak, low, 0, 21.82, 2.56, rect(46.45, 12.1, 6.04), 0.24);
   plate(pak, edge, 0, 21.82, 2.81, rect(45.65, 11.44, 5.7), 0.12);
   function italic(m) {
+    if (!m) return;
     m.geometry.applyMatrix4(new T.Matrix4().makeShear(0, 0, -0.21, 0, 0, 0));
   }
   italic(word(pak, type, "Nintendo", -10.14, 21.42, 3.24, 14.31, 2.85, 0.56));

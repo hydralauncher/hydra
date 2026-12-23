@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { defineConfig, loadEnv, searchForWorkspaceRoot } from "vite";
 import svgr from "vite-plugin-svgr";
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const isProduction = mode === "production";
 
@@ -13,6 +13,11 @@ export default defineConfig(({ mode }) => {
   const devApiTarget = env.HYDRA_DEV_API_TARGET;
 
   return {
+    define: {
+      "import.meta.env.VITE_DEV_API_TARGET": JSON.stringify(
+        command === "serve" ? (devApiTarget ?? "") : ""
+      ),
+    },
     resolve: {
       alias: {
         "@renderer": resolve("src"),

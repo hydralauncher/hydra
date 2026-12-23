@@ -2,6 +2,8 @@ const trimSlash = (value: string) => value.replace(/\/+$/, "");
 
 export const env = {
   apiUrl: trimSlash(import.meta.env.VITE_API_URL || "/api"),
+  // Where the dev server sends "/api" (vite.config.ts); empty in builds.
+  devApiTarget: import.meta.env.VITE_DEV_API_TARGET || "",
   authUrl: trimSlash(
     import.meta.env.VITE_AUTH_URL || "https://auth.hydralauncher.gg"
   ),
