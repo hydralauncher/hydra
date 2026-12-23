@@ -1147,8 +1147,7 @@ fn extract_release_archive(
     staging: &Path,
     on_progress: &(dyn Fn(f64) + Sync),
 ) -> Result<(), String> {
-    let error = match hydra_archive::seven_zip::extract(archive, staging, &[], &|p| on_progress(p))
-    {
+    let error = match hydra_archive::seven_zip::extract(archive, staging, &|p| on_progress(p)) {
         Ok(_) => return Ok(()),
         Err(error) => error,
     };
@@ -1236,8 +1235,7 @@ fn extract_release(
             if !entry.file_type().is_ok_and(|t| t.is_file()) || !is_nested_archive(&name) {
                 break;
             }
-            hydra_archive::seven_zip::extract(&entry.path(), &staging, &[], &|_| {})
-                .map_err(failed)?;
+            hydra_archive::seven_zip::extract(&entry.path(), &staging, &|_| {}).map_err(failed)?;
             let _ = fs::remove_file(entry.path());
         }
         let root = match single_entry(&staging) {
@@ -3650,7 +3648,7 @@ fn unpack_rom(rom: &str, install: &Path, extensions: &[String]) -> Result<String
     }
     let out = install.join(EXTRACTED_ROM_FOLDER);
     let _ = fs::remove_dir_all(&out);
-    hydra_archive::seven_zip::extract(Path::new(rom), &out, &[], &|_| {})?;
+    hydra_archive::seven_zip::extract(Path::new(rom), &out, &|_| {})?;
     find_rom_in_folder(&out, extensions, 0)
         .map(|(p, _)| p.to_string_lossy().into_owned())
         .ok_or_else(|| "rom_not_found".to_string())

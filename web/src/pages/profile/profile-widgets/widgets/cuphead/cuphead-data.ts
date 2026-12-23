@@ -1,5 +1,7 @@
 import { isRecord } from "../slot-game/slot-section";
 import type {
+  CupheadAchievements,
+  CupheadAchView,
   CupheadCoins,
   CupheadDeaths,
   CupheadDifficulty,
@@ -124,7 +126,12 @@ export const readDeaths = (data: Raw): CupheadDeaths => {
         parries: num(item, "parries"),
       }))
     : [];
-  return { mugman: flag(data, "mugman"), players, levels: readLevels(data) };
+  return {
+    mugman: flag(data, "mugman"),
+    players,
+    parries: typeof data.parries === "number" ? data.parries : null,
+    levels: readLevels(data),
+  };
 };
 
 export const readCoins = (data: Raw): CupheadCoins => {
@@ -152,3 +159,17 @@ export const readResults = (data: Raw): CupheadResults => ({
   mugman: flag(data, "mugman"),
   levels: readLevels(data),
 });
+
+export const readAchievements = (data: Raw): CupheadAchievements => ({
+  tracked: flag(data, "tracked"),
+  earned: (Array.isArray(data.earned) ? data.earned : [])
+    .filter(isRecord)
+    .flatMap((item) => {
+      const id = str(item, "id");
+      const at = num(item, "earnedAtMs");
+      return id ? [{ id, earnedAtMs: at > 0 ? at : null }] : [];
+    }),
+});
+
+export const readAchView = (settings: Raw): CupheadAchView =>
+  settings.view === "newest" ? "newest" : "medals";

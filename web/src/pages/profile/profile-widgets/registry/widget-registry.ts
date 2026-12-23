@@ -75,8 +75,12 @@ import {
   BalShopWidget,
 } from "../widgets/balatro/balatro-stats-widgets";
 import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
-import { CupheadSettings } from "../settings/cuphead-settings";
 import {
+  CupheadAchSettings,
+  CupheadSettings,
+} from "../settings/cuphead-settings";
+import {
+  normalizeCupheadAchSettings,
   normalizeCupheadBossSettings,
   normalizeCupheadSettings,
 } from "../widgets/cuphead/use-cuphead";
@@ -86,10 +90,39 @@ import { CupListWidget } from "../widgets/cuphead/cuphead-list-widget";
 import { CupDeathsWidget } from "../widgets/cuphead/cuphead-deaths-widget";
 import { CupCoinsWidget } from "../widgets/cuphead/cuphead-coins-widget";
 import { CupResultsWidget } from "../widgets/cuphead/cuphead-results-widget";
+import { CupAchWidget } from "../widgets/cuphead/cuphead-ach-widget";
+import { HollowKnightSettings } from "../settings/hollow-knight-settings";
+import { normalizeHollowKnightSettings } from "../widgets/hollow-knight/use-hollow-knight";
+import { HkSlotsWidget } from "../widgets/hollow-knight/hk-slots-widget";
+import { HkCharmsWidget } from "../widgets/hollow-knight/hk-charms-widget";
+import { HkJournalWidget } from "../widgets/hollow-knight/hk-journal-widget";
+import { HkPantheonsWidget } from "../widgets/hollow-knight/hk-pantheons-widget";
+import {
+  HkAchievementIconsWidget,
+  HkAchievementsWidget,
+} from "../widgets/hollow-knight/hk-achievements-widget";
+import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
+
+import {
+  Re4MercenariesSettings,
+  Re4SlotSettings,
+  Re4TypewriterSettings,
+} from "../settings/re4-settings";
+import {
+  normalizeRe4MercSettings,
+  normalizeRe4SlotSettings,
+  normalizeRe4TypeSettings,
+} from "../widgets/re4/re4-settings-model";
+import type { Re4WidgetType } from "../widgets/re4/re4-types";
+import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
+import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
+import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
+import { Re4StoryWidget } from "../widgets/re4/re4-story-widget";
+import { Re4TypewriterWidget } from "../widgets/re4/re4-typewriter-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro" | "cuphead";
+export type StatsGame = "balatro" | "cuphead" | "hollow-knight" | "re4";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -144,16 +177,36 @@ function balatro(
 function cuphead(
   id: WidgetType,
   Component: ComponentType<WidgetProps>,
-  normalizeSettings = normalizeCupheadSettings
+  normalizeSettings = normalizeCupheadSettings,
+  Settings = CupheadSettings
 ): WidgetPresentation {
   return spec(id, "games", {
     flush: true,
     statsGame: "cuphead",
     normalizeSettings,
     Component,
-    Settings: CupheadSettings,
+    Settings,
   });
 }
+
+function hollowKnight(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component,
+    Settings: HollowKnightSettings,
+  });
+}
+
+const re4 = (
+  id: Re4WidgetType,
+  extra: Partial<WidgetPresentation>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "re4", ...extra });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -199,6 +252,7 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   }),
   spec("music", "profile", {
     flush: true,
+    usesHighlight: true,
     settingsScroll: "inner",
     normalizeSettings: normalizeMusicSettings,
     Component: MusicWidget,
@@ -272,6 +326,54 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   cuphead("g_cup_deaths", CupDeathsWidget, normalizeCupheadBossSettings),
   cuphead("g_cup_coins", CupCoinsWidget),
   cuphead("g_cup_results", CupResultsWidget, normalizeCupheadBossSettings),
+  cuphead(
+    "g_cup_ach",
+    CupAchWidget,
+    normalizeCupheadAchSettings,
+    CupheadAchSettings
+  ),
+  hollowKnight("g_hk_slots", HkSlotsWidget),
+  hollowKnight("g_hk_charms", HkCharmsWidget),
+  hollowKnight("g_hk_journal", HkJournalWidget),
+  hollowKnight("g_hk_pantheons", HkPantheonsWidget),
+  spec("g_hk_achievements", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementsWidget,
+  }),
+  spec("g_hk_achievement_icons", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementIconsWidget,
+  }),
+  hollowKnight("g_hk_map", HkMapWidget),
+  re4("g_re4_story", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4StoryWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_merc", {
+    normalizeSettings: normalizeRe4MercSettings,
+    Component: Re4MercenariesWidget,
+    Settings: Re4MercenariesSettings,
+  }),
+  re4("g_re4_case", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CaseWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_caps", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CapsWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_type", {
+    normalizeSettings: normalizeRe4TypeSettings,
+    Component: Re4TypewriterWidget,
+    Settings: Re4TypewriterSettings,
+  }),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

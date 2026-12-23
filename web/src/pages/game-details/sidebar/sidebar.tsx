@@ -27,6 +27,7 @@ import {
   StarIcon,
 } from "@primer/octicons-react";
 import { HowLongToBeatSection } from "./how-long-to-beat-section";
+import { InstantGamingSection } from "./instant-gaming-section";
 import { LaunchboxDetailsSection } from "./launchbox-details-section";
 import { SidebarSection } from "../sidebar-section/sidebar-section";
 import { buildGameAchievementPath } from "@renderer/helpers";
@@ -398,6 +399,8 @@ export function Sidebar() {
           </div>
         </SidebarSection>
       )}
+
+      <InstantGamingSection />
 
       {myScreenshotsGame.shop !== "custom" && myScreenshotsGame.objectId ? (
         <GameScreenshots

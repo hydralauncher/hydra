@@ -50,6 +50,14 @@
     pointer-events: none;
   }
 
+  // Taller than the title, but the header keeps its height.
+  &__badge {
+    margin-block: calc(globals.$spacing-unit * -0.5);
+    font-weight: normal;
+    line-height: 15px;
+    white-space: nowrap;
+  }
+
   &__subtitle {
     color: globals.$muted-color;
     font-size: globals.$small-font-size;

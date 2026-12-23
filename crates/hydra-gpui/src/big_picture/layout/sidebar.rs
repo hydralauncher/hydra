@@ -334,14 +334,6 @@ pub(in crate::big_picture) fn download_game_props(
             .str("libraryHeroImageUrl")
             .filter(|s| !s.is_empty())
             .map(str::to_string),
-        download_sources: game
-            .get("downloadSources")
-            .and_then(|v| v.as_array())
-            .map(|list| {
-                list.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            }),
     }
 }
 

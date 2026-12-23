@@ -1,9 +1,7 @@
 import type { ScreenshotCommentsPolicy } from "./screenshot.types";
-import type { AchievementSource, DownloadSourceStatus, Downloader } from "@shared";
 import type { SteamAppDetails } from "./steam.types";
 import type {
   AchievementCustomNotificationPosition,
-  Download,
   Game,
   CatalogueGameIdentity,
   LibraryCatalogueMetadata,
@@ -19,7 +17,6 @@ import type { GameContentWarning } from "./souvenir.types";
 import type { RecompilationSummary } from "./recompilation.types";
 
 export type FriendRequestAction = "ACCEPTED" | "REFUSED" | "CANCEL";
-export * from "./download-contract";
 
 export type HydraCloudFeature =
   | "achievements"
@@ -31,31 +28,6 @@ export type HydraCloudFeature =
 export interface DiskUsage {
   free: number;
   total: number;
-}
-
-export interface GameRepack {
-  id: string;
-  title: string;
-  fileSize: string | null;
-  uris: string[];
-  /** Mirrors split into parts. Each group lists one hoster's parts in order. */
-  uriGroups?: string[][];
-  unavailableUris: string[];
-  uploadDate: string | null;
-  downloadSourceId: string;
-  downloadSourceName: string;
-  createdAt: string;
-}
-
-export interface DownloadSource {
-  id: string;
-  name: string;
-  url: string;
-  status: DownloadSourceStatus;
-  downloadCount: number;
-  fingerprint?: string;
-  isRemote?: true;
-  createdAt: string;
 }
 
 export interface ProtonVersion {
@@ -83,7 +55,6 @@ export interface ShopAssets {
   logoImageUrl: string | null;
   logoPosition: string | null;
   coverImageUrl: string | null;
-  downloadSources: string[];
   selectedArtworkTypes?: ArtworkAssetType[];
   epicArtworkUpdatedAtByType?: Partial<
     Record<"icon" | "portrait" | "landscape", number>
@@ -102,20 +73,6 @@ export type ShopDetails = SteamAppDetails & {
 export type ShopDetailsWithAssets = ShopDetails & {
   assets: ShopAssets | null;
 };
-
-export interface TorrentFile {
-  index: number;
-  path: string;
-  length: number;
-}
-
-export interface TorrentFilesResponse {
-  infoHash: string;
-  name: string;
-  totalSize: number;
-  files: TorrentFile[];
-  archiveOnly?: boolean;
-}
 
 export type UserGame = LibraryCatalogueMetadata & {
   objectId: string;
@@ -179,22 +136,6 @@ export interface SteamGame {
 export type AppUpdaterEvent =
   | { type: "update-available"; info: { version: string } }
   | { type: "update-downloaded" };
-
-/* Events */
-export interface StartGameDownloadPayload {
-  objectId: string;
-  title: string;
-  shop: GameShop;
-  uri: string;
-  parts?: string[];
-  downloadPath: string;
-  downloader: Downloader;
-  automaticallyExtract: boolean;
-  automaticallyDeleteArchiveFiles: boolean;
-  fileSize?: string | null;
-  fileIndices?: number[];
-  selectedFilesSize?: number | null;
-}
 
 export interface UserFriend {
   id: string;
@@ -764,14 +705,6 @@ export interface OpenCheckoutOptions {
   recipientId?: string;
 }
 
-export interface DownloadSourceDownload {
-  title: string;
-  uris: string[];
-  uriGroups?: string[][];
-  uploadDate: string;
-  fileSize: string;
-}
-
 export interface GameStats {
   downloadCount: number;
   playerCount: number;
@@ -859,15 +792,6 @@ export interface UpdatedUnlockedAchievements {
     id: string;
   }>;
 }
-
-export interface AchievementFile {
-  type: AchievementSource;
-  filePath: string;
-}
-
-export type GameAchievementFiles = {
-  [id: string]: AchievementFile[];
-};
 
 export interface AchievementMetadataEntry {
   description: string;
@@ -970,11 +894,7 @@ export type NotificationType =
   | "LEADERBOARD_MISSING_PHOTO";
 
 export type LocalNotificationType =
-  | "EXTRACTION_COMPLETE"
-  | "DOWNLOAD_COMPLETE"
-  | "UPDATE_AVAILABLE"
-  | "ACHIEVEMENT_UNLOCKED"
-  | "SCAN_GAMES_COMPLETE";
+  "UPDATE_AVAILABLE" | "ACHIEVEMENT_UNLOCKED" | "SCAN_GAMES_COMPLETE";
 
 export interface Notification {
   id: string;
@@ -1065,7 +985,6 @@ export interface CatalogueSearchPayload {
     | "hydraScore"
     | "releaseDate";
   sortOrder: "asc" | "desc";
-  downloadSourceFingerprints: string[];
   tags: number[];
   publishers: string[];
   genres: string[];
@@ -1109,12 +1028,11 @@ export type CatalogueSearchResult = {
   publishers?: string[];
   skus?: string[];
   recompilations?: RecompilationSummary[];
-} & Pick<ShopAssets, "libraryImageUrl" | "downloadSources">;
+} & Pick<ShopAssets, "libraryImageUrl">;
 
 export type LibraryGame = Game &
   Partial<ShopAssets> & {
     id: string;
-    download: Download | null;
     unlockedAchievementCount?: number;
     achievementCount?: number;
   };
@@ -1124,7 +1042,6 @@ export type LibraryGamePresentation = LibraryGame & {
   members: LibraryGame[];
   operationalGame: LibraryGame;
   achievementGame?: LibraryGame;
-  downloadGame: LibraryGame;
   catalogueGame: CatalogueGameIdentity;
   availableShops: GameShop[];
 };
@@ -1151,9 +1068,9 @@ export * from "./steam.types";
 export * from "./steam-integration.types";
 export * from "./epic-integration.types";
 export * from "./epic-managed.types";
-export * from "./download.types";
 export * from "./ludusavi.types";
 export * from "./how-long-to-beat.types";
+export * from "./instant-gaming.types";
 export * from "./level.types";
 export * from "./theme.types";
 export * from "./emulator.types";
@@ -1163,9 +1080,4 @@ export * from "./cloud-save.types";
 export * from "./souvenir.types";
 export * from "./screenshot.types";
 export * from "./recompilation.types";
-
-export type ExtractionFailure =
-  | { reason: "unsupported-format"; format: string }
-  | { reason: "file-not-found" }
-  | { reason: "pkg-keys-unavailable" };
 export type { SystemPowerAction } from "./system-power";

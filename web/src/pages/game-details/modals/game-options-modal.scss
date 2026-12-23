@@ -273,12 +273,6 @@ $disc-menu-transition-duration: 0.15s;
     flex-shrink: 0;
   }
 
-  &__downloads {
-    display: flex;
-    flex-direction: column;
-    gap: globals.$spacing-unit;
-  }
-
   &__danger-zone {
     display: flex;
     flex-direction: column;

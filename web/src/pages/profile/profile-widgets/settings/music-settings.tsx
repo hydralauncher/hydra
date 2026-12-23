@@ -7,12 +7,14 @@ import {
   XIcon,
 } from "@primer/octicons-react";
 import cn from "classnames";
-import type { MusicTrack } from "../widgets/itunes-api";
+import { itunesStoreUrl, type MusicTrack } from "../widgets/itunes-api";
+import { ItunesBadge } from "../widgets/itunes-badge";
 import { readMusicSettings } from "../widgets/music-settings-model";
 import { PlayGlyph } from "../widgets/play-glyph";
 import {
   stopPreview,
   togglePreview,
+  usePlayingTrackId,
   usePreview,
 } from "../widgets/preview-player";
 import { useMusicTrack } from "../widgets/use-music-track";
@@ -39,27 +41,15 @@ function TrackRow({ track, isOn, onPick }: Readonly<TrackRowProps>) {
     <li className={cn("track-row", { "track-row--on": isOn })}>
       <button
         type="button"
-        className={cn("track-row__play", {
-          "track-row__play--on": isPlaying,
-        })}
-        aria-label={t(isPlaying ? "widget_music_pause" : "widget_music_play", {
-          title: track.title,
-        })}
-        onClick={() => togglePreview(track)}
-      >
-        {track.artworkUrl && (
-          <img key={track.id} src={track.artworkUrl} alt="" />
-        )}
-        <span>
-          <PlayGlyph isPlaying={isPlaying} />
-        </span>
-      </button>
-      <button
-        type="button"
         className="track-row__pick"
         aria-pressed={isOn}
         onClick={() => onPick(track)}
       >
+        <span className="track-row__art">
+          {track.artworkUrl && (
+            <img key={track.id} src={track.artworkUrl} alt="" />
+          )}
+        </span>
         <span className="track-row__text">
           <b>{track.title}</b>
           <span>
@@ -69,6 +59,18 @@ function TrackRow({ track, isOn, onPick }: Readonly<TrackRowProps>) {
           </span>
         </span>
         {isOn && <CheckIcon size={16} className="track-row__check" />}
+      </button>
+      <button
+        type="button"
+        className={cn("track-row__play", {
+          "track-row__play--on": isPlaying,
+        })}
+        aria-label={t(isPlaying ? "widget_music_pause" : "widget_music_play", {
+          title: track.title,
+        })}
+        onClick={() => togglePreview(track)}
+      >
+        <PlayGlyph isPlaying={isPlaying} />
       </button>
     </li>
   );
@@ -127,6 +129,18 @@ export function MusicSettings({
   const others = recent.filter((track) => track.id !== trackId);
 
   const isIdle = search.status === "idle";
+
+  // Apple allows one badge per layout, and the widget shows it once it has a song.
+  const hasWidgetBadge =
+    trackId !== null && (current.status === "loading" || picked !== null);
+
+  const playingId = usePlayingTrackId();
+  const found = search.status === "ready" ? search.tracks : [];
+  const shown = isIdle ? [...(picked ? [picked] : []), ...others] : found;
+  const promoted =
+    shown.find((track) => track.id === playingId) ??
+    shown.find((track) => track.id === trackId) ??
+    shown[0];
 
   return (
     <div className="music-picker">
@@ -206,9 +220,26 @@ export function MusicSettings({
             action={{ label: t("widget_music_retry"), onClick: retry }}
           />
         )}
-
-        <p className="music-picker__credit">{t("widget_music_credit")}</p>
       </div>
+
+      {promoted && (
+        <div className="music-picker__store">
+          {hasWidgetBadge ? (
+            <p className="music-picker__credit">
+              {t("widget_music_credit")}
+              <a
+                href={itunesStoreUrl(promoted)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("widget_music_get_on_itunes", { title: promoted.title })}
+              </a>
+            </p>
+          ) : (
+            <ItunesBadge track={promoted} credit={t("widget_music_credit")} />
+          )}
+        </div>
+      )}
     </div>
   );
 }

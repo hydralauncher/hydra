@@ -10,7 +10,7 @@ export interface MusicTrack {
   album: string;
   artworkUrl: string | null;
   previewUrl: string;
-  storeUrl: string | null;
+  storeUrl: string;
 }
 
 interface ItunesResult {
@@ -31,13 +31,22 @@ export const largeArtwork = (url: string) =>
     `/${LARGE_ARTWORK_SIZE}x${LARGE_ARTWORK_SIZE}bb.`
   );
 
+/** The song's iTunes Store page, where the plain link opens Apple Music. */
+export function itunesStoreUrl({ storeUrl }: MusicTrack) {
+  const url = new URL(storeUrl);
+  url.searchParams.set("app", "itunes");
+  return url.toString();
+}
+
 export class ItunesBusyError extends Error {}
 
 const lookups = new Map<string, Promise<MusicTrack | null>>();
 
 const toTrack = (item: ItunesResult): MusicTrack | null => {
   if (item.kind !== "song") return null;
-  if (!item.trackId || !item.trackName || !item.previewUrl) return null;
+  if (!item.trackId || !item.trackName) return null;
+  // Apple allows a preview only next to a link to the song in its store.
+  if (!item.previewUrl || !item.trackViewUrl) return null;
   return {
     id: String(item.trackId),
     title: item.trackName,
@@ -45,7 +54,7 @@ const toTrack = (item: ItunesResult): MusicTrack | null => {
     album: item.collectionName ?? "",
     artworkUrl: item.artworkUrl100 ?? null,
     previewUrl: item.previewUrl,
-    storeUrl: item.trackViewUrl ?? null,
+    storeUrl: item.trackViewUrl,
   };
 };
 
