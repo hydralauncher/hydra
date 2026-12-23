@@ -19,4 +19,13 @@
   > * {
     pointer-events: auto;
   }
+
+  button[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+
+    &:hover {
+      background: rgba(13, 13, 13, 0.1);
+    }
+  }
 }
