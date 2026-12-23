@@ -44,8 +44,8 @@ use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows::core::Interface;
 
 use crate::format::view_format;
-use crate::frame::StagedFrame;
 use crate::guard::Submitting;
+use hydra_overlay_client::frame::StagedFrame;
 
 const VERTEX_SHADER: &[u8] = include_bytes!("../shaders/overlay_vs.dxbc");
 const PIXEL_SHADER: &[u8] = include_bytes!("../shaders/overlay_ps.dxbc");

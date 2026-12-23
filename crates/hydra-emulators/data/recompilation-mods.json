@@ -1,0 +1,128 @@
+{
+  "zelda64recomp": {
+    "dir": { "win32": "<winLocalAppData>/Zelda64Recompiled/mods", "linux": "<home>/.config/Zelda64Recompiled/mods" },
+    "state": { "win32": "<winLocalAppData>/Zelda64Recompiled/mods.json", "linux": "<home>/.config/Zelda64Recompiled/mods.json" },
+    "kind": "n64",
+    "files": ["nrm", "rtz"],
+    "manifest": "mod.json"
+  },
+  "starfox64recomp": {
+    "dir": { "win32": "<winLocalAppData>/Starfox64Recompiled/mods", "linux": "<home>/.config/Starfox64Recompiled/mods" },
+    "state": { "win32": "<winLocalAppData>/Starfox64Recompiled/mods.json", "linux": "<home>/.config/Starfox64Recompiled/mods.json" },
+    "kind": "n64",
+    "files": ["nrm", "rtz"],
+    "manifest": "mod.json"
+  },
+  "donkey-kong-64-recompiled": {
+    "dir": { "win32": "<winLocalAppData>/DK64Recompiled/mods", "linux": "<home>/.config/DK64Recompiled/mods" },
+    "state": { "win32": "<winLocalAppData>/DK64Recompiled/mods.json", "linux": "<home>/.config/DK64Recompiled/mods.json" },
+    "kind": "n64",
+    "files": ["nrm", "rtz"],
+    "manifest": "mod.json"
+  },
+  "shipwright": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "kind": "suffix",
+    "files": ["o2r", "otr"]
+  },
+  "ghostship": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "kind": "suffix",
+    "files": ["o2r", "otr"]
+  },
+  "spaghettikart": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "kind": "suffix",
+    "files": ["o2r", "otr"]
+  },
+  "battleship": {
+    "dir": { "win32": "<base>/mods", "linux": "<xdgData>/BattleShip/mods" },
+    "kind": "suffix",
+    "files": ["o2r", "otr"]
+  },
+  "dusklight": {
+    "dir": { "win32": "<winAppData>/TwilitRealm/Dusklight/mods", "linux": "<xdgData>/TwilitRealm/Dusklight/mods" },
+    "kind": "suffix",
+    "files": ["dusk"]
+  },
+  "silent-hill-decomp": {
+    "dir": { "win32": "<base>/gamedata/texturemods", "linux": "<base>/gamedata/texturemods" },
+    "kind": "suffix",
+    "files": ["zip"],
+    "folders": true
+  },
+  "super-mario-bros-remastered-public": {
+    "dir": { "win32": "<winAppData>/SMB1R/resource_packs", "linux": "<xdgData>/SMB1R/resource_packs" },
+    "kind": "manual",
+    "manifest": "pack_info.json",
+    "folders": true
+  },
+  "bloodborne-pc": {
+    "dir": { "win32": "<base>/mods" },
+    "state": { "win32": "<base>/mods.json" },
+    "kind": "order-json",
+    "folders": true
+  },
+  "bbport": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "state": { "win32": "<base>/mods.json", "linux": "<base>/mods.json" },
+    "kind": "order-json",
+    "folders": true
+  },
+  "spartanport": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "state": { "win32": "<base>/mods.json", "linux": "<base>/mods.json" },
+    "kind": "order-json",
+    "manifest": "mod.json",
+    "folders": true
+  },
+  "pt-pc": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "state": { "win32": "<base>/data/pt.ini", "linux": "<base>/data/pt.ini" },
+    "kind": "flags",
+    "section": "mods",
+    "default": true,
+    "manifest": "mod.json",
+    "folders": true
+  },
+  "tenkaichi3decomp": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "state": { "win32": "<base>/bt3_mods.txt", "linux": "<base>/bt3_mods.txt" },
+    "kind": "flags",
+    "default": false,
+    "folders": true
+  },
+  "crashbandicoot-launcher": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "state": { "win32": "<base>/settings.json", "linux": "<base>/settings.json" },
+    "kind": "active-list",
+    "files": ["zip"],
+    "manifest": "mod.json",
+    "folders": true
+  },
+  "symphonyrecomp": {
+    "dir": { "win32": "<base>/mods", "linux": "<base>/mods" },
+    "state": { "win32": "<base>/settings.json", "linux": "<base>/settings.json" },
+    "kind": "option-flags",
+    "files": ["zip"],
+    "manifest": "mod.json",
+    "folders": true
+  },
+  "metroidprimeport": {
+    "dir": { "win32": "<base>/user/mods", "linux": "<base>/user/mods" },
+    "kind": "manual",
+    "folders": true
+  },
+  "gen1recomp": {
+    "dir": { "win32": "<winAppData>/pokemon-love2d/mods", "linux": "<xdgData>/pokemon-love2d/mods" },
+    "kind": "manual",
+    "manifest": "manifest.json",
+    "folders": true
+  },
+  "gen2recomped": {
+    "dir": { "win32": "<winAppData>/Gen2Recomp/mods", "linux": "<xdgData>/Gen2Recomp/mods" },
+    "kind": "manual",
+    "manifest": "manifest.json",
+    "folders": true
+  }
+}

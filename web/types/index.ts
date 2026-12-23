@@ -1070,6 +1070,7 @@ export * from "./epic-integration.types";
 export * from "./epic-managed.types";
 export * from "./ludusavi.types";
 export * from "./how-long-to-beat.types";
+export * from "./instant-gaming.types";
 export * from "./level.types";
 export * from "./theme.types";
 export * from "./emulator.types";

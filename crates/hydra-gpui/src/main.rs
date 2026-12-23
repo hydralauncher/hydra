@@ -599,7 +599,7 @@ fn main() {
                 // the Epic integration (and its startup sync)
                 services::epic::init(&epic_data);
                 services::epic_launch::init();
-                // the library's account sync (upload + merge, the sources)
+                // the library's account sync (upload + merge)
                 services::library_sync::init(cx);
                 services::download_sources::init();
                 // the Steam library watch (installs and uninstalls Steam makes)

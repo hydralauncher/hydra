@@ -159,6 +159,7 @@ type ShaderSource = unsafe extern "system" fn(u32, i32, *const *const c_char, *c
 type Attach = unsafe extern "system" fn(u32, u32);
 type GetObjectiv = unsafe extern "system" fn(u32, u32, *mut i32);
 type BindAttribLocation = unsafe extern "system" fn(u32, u32, *const c_char);
+type GetAttribLocation = unsafe extern "system" fn(u32, *const c_char) -> i32;
 type VertexAttribPointer = unsafe extern "system" fn(u32, i32, u32, u8, i32, *const c_void);
 type Is = unsafe extern "system" fn(u32) -> u8;
 
@@ -203,6 +204,7 @@ required!(Functions {
     create_program: CreateProgram = "glCreateProgram",
     attach_shader: Attach = "glAttachShader",
     bind_attrib_location: BindAttribLocation = "glBindAttribLocation",
+    get_attrib_location: GetAttribLocation = "glGetAttribLocation",
     bind_frag_data_location: BindAttribLocation = "glBindFragDataLocation",
     link_program: BindOne = "glLinkProgram",
     get_programiv: GetObjectiv = "glGetProgramiv",

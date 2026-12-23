@@ -5,9 +5,9 @@ use std::sync::atomic::Ordering;
 use ash::vk;
 use ash_layer::{LayerFunction, get_instance_chain_info};
 
-use crate::guard::guarded;
 use crate::registry::dispatch_key;
 use crate::{FALLBACK_GET_INSTANCE_PROC_ADDR, INSTANCES};
+use hydra_overlay_client::guard::guarded;
 
 pub(crate) struct InstanceEntry {
     pub(crate) next_get_instance_proc_addr: vk::PFN_vkGetInstanceProcAddr,

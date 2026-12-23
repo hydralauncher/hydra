@@ -9,13 +9,15 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcessId};
 use windows::core::{PCWSTR, w};
 
-use crate::backoff::Backoff;
 use crate::clock::now_ms;
+use crate::dx9;
 use crate::gl;
+use crate::guard;
 use crate::hooks::{self, InstallError};
 use crate::link::{self, Ticket, link};
 use crate::swapchains;
 use crate::wake::Wake;
+use hydra_overlay_client::backoff::Backoff;
 
 const TICK_MS: u32 = 1000;
 const HOOK_RETRY_FIRST_MS: u32 = 2000;
@@ -29,6 +31,7 @@ pub(crate) fn start() {
 }
 
 fn run() {
+    guard::prepare();
     if !is_first_instance() {
         loop {
             thread::sleep(DUPLICATE_IDLE);
@@ -134,6 +137,7 @@ struct Installer {
     ticket: Option<Ticket>,
     groups: [Installation; 2],
     gl: gl::Installation,
+    dx9: dx9::Installation,
 }
 
 impl Installer {
@@ -145,6 +149,7 @@ impl Installer {
                 Installation::new(Group::Queue),
             ],
             gl: gl::Installation::new(),
+            dx9: dx9::Installation::new(),
         }
     }
 
@@ -160,8 +165,9 @@ impl Installer {
             group.install(self.ticket.as_ref(), now);
         }
         self.gl.tick(now);
+        self.dx9.tick(now);
         if let Some(link) = link() {
-            link.note_swap_chains(swapchains::prune(now) + gl::prune(now));
+            link.note_swap_chains(swapchains::prune(now) + gl::prune(now) + dx9::active(now));
             if Group::Dxgi.installed() {
                 link.note_hooks(hook_bits::DXGI);
             }
@@ -179,7 +185,7 @@ fn note_hook_failure() {
 }
 
 fn resolve_group(group: Group, ticket: Option<&Ticket>) -> Resolved {
-    if let Some(ticket) = ticket {
+    if let Some(ticket) = ticket.filter(|_| cfg!(target_pointer_width = "64")) {
         let wanted: Vec<_> = ticket
             .entries
             .iter()
