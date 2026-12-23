@@ -151,17 +151,15 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
         .unwrap_or(false);
     let packet = packet.filter(|p| p.game_id == game.id());
     let live = !paused && packet.is_some();
+    let checking = live && packet.as_ref().is_some_and(|p| p.is_checking_files);
     let record_progress = number("progress").unwrap_or(0.);
     let progress = match &packet {
-        Some(p) if live => p.progress.max(record_progress),
+        Some(p) if live && !p.is_downloading_metadata => p.progress,
         _ => record_progress,
     };
     let record_bytes = number("bytesDownloaded");
     let (bytes, size) = match &packet {
-        Some(p) if live => (
-            p.bytes_downloaded.max(record_bytes.unwrap_or(0.)).into(),
-            p.file_size.or(number("fileSize")),
-        ),
+        Some(p) if live => (Some(p.bytes_downloaded), p.file_size.or(number("fileSize"))),
         _ => (record_bytes, number("fileSize")),
     };
     // the ETA: from now to now + the time remaining, with a suffix
@@ -184,9 +182,13 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
         });
     // Resume: an error or a paused hero
     let resume = paused || status == Some("error");
-    let transfer = format_transfer(bytes, size, crate::data::format_bytes)
-        .or_else(|| bytes.map(crate::data::format_bytes))
-        .unwrap_or_else(|| "-- / --".into());
+    let transfer = if checking {
+        crate::app::tr("downloads.checking_files").to_string()
+    } else {
+        format_transfer(bytes, size, crate::data::format_bytes)
+            .or_else(|| bytes.map(crate::data::format_bytes))
+            .unwrap_or_else(|| "-- / --".into())
+    };
     let torrent = download.get("downloader").and_then(|v| v.as_i64())
         == Some(hydra_core::repacks::Downloader::Torrent as i64);
     let zero_speed = extracting
@@ -741,9 +743,17 @@ impl DownloadsPage {
         let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
         let pause_resume = {
             let game = game.clone();
-            menu::page_handler(&self.this, move |page, _, _| {
+            menu::page_handler(&self.this, move |page, _, cx| {
                 let (shop, object_id) = (game.shop(), game.object_id());
                 if paused {
+                    if let Some(reason) = crate::services::downloads::turned_off(shop, object_id) {
+                        crate::big_picture::components::toast::show_error(
+                            reason,
+                            Default::default(),
+                            cx,
+                        );
+                        return;
+                    }
                     crate::services::downloads::resume(shop, object_id, "resume");
                 } else if crate::services::downloads::requires_pause_confirmation(shop, object_id) {
                     // Pause: the generated-ZIP warning first

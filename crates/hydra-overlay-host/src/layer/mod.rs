@@ -7,7 +7,7 @@ mod windows;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::staging::{StagingError, VULKAN_LIBRARY, stage};
+use crate::staging::{StagingError, stage};
 
 #[cfg(unix)]
 use unix as platform;
@@ -32,27 +32,49 @@ impl LayerError {
     }
 }
 
-pub(crate) struct Entry {
-    pub(crate) file_name: &'static str,
+pub(crate) struct Registration {
+    #[cfg(windows)]
+    pub(crate) library_folder: PathBuf,
     pub(crate) contents: String,
-    pub(crate) wanted: bool,
 }
 
-pub fn sync(steam_ids: &[String]) -> Result<(), LayerError> {
-    let library = match stage(VULKAN_LIBRARY) {
-        Ok(library) => library,
+pub(crate) struct Entry {
+    pub(crate) file_name: &'static str,
+    pub(crate) wanted: Option<Registration>,
+}
+
+fn entry(flavor: &manifest::Flavor, steam_ids: &[String]) -> Result<Entry, StagingError> {
+    let library = stage(flavor.library)?;
+    Ok(Entry {
+        file_name: flavor.file,
+        wanted: Some(Registration {
+            contents: manifest::render(flavor, &library, steam_ids),
+            #[cfg(windows)]
+            library_folder: library.parent().map(Path::to_path_buf).unwrap_or_default(),
+        }),
+    })
+}
+
+pub fn sync(steam_ids: &[String]) -> Result<Option<StagingError>, LayerError> {
+    let x64 = match entry(&manifest::X64, steam_ids) {
+        Ok(entry) => entry,
         Err(error) => {
             platform::deactivate()?;
             return Err(error.into());
         }
     };
-    let entries = [Entry {
-        file_name: manifest::FILE,
-        contents: manifest::render(&library, steam_ids),
-        wanted: true,
-    }];
-    let folder = library.parent().map(Path::to_path_buf).unwrap_or_default();
-    platform::apply(&folder, &entries)
+    let (x86, skipped) = match entry(&manifest::X86, steam_ids) {
+        Ok(entry) => (entry, None),
+        Err(error) => (
+            Entry {
+                file_name: manifest::X86.file,
+                wanted: None,
+            },
+            Some(error),
+        ),
+    };
+    platform::apply(&[x64, x86])?;
+    Ok(skipped)
 }
 
 pub(crate) fn write_if_changed(path: &Path, contents: &[u8]) -> Result<(), LayerError> {

@@ -1,0 +1,34 @@
+@use "../../../../scss/globals.scss";
+
+.itunes-badge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+
+  // Apple asks for at least 30px of height and a tenth of it kept clear.
+  &__link {
+    flex: none;
+    display: block;
+    margin: 4px 0;
+    border-radius: 6px;
+
+    img {
+      display: block;
+      width: auto;
+      height: 32px;
+    }
+
+    &:focus-visible {
+      outline: 2px solid globals.$focus-color;
+      outline-offset: 2px;
+    }
+  }
+
+  &__credit {
+    min-width: 0;
+    font-size: globals.$small-font-size;
+    line-height: 16px;
+    color: globals.$soft-color;
+  }
+}

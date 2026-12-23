@@ -167,6 +167,8 @@ fn apply(patch: Map<String, Value>, removed: &[&str], cx: &mut App) -> Map<Strin
     }
     // the screenshot capture settings
     crate::screenshots::on_preferences_updated(&changed);
+    // the game pages' sponsored prices
+    crate::game::side_prices::on_preferences_updated(&merged);
     // clearing the RetroAchievements web API key forgets the emulator account
     hydra_emulators::ra_credentials::on_preferences_patched(&db, &changed);
     // emulator achievement tracking (emulator config files: on a worker)

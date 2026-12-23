@@ -376,6 +376,7 @@ pub struct LaunchOptions {
     /// compatibility layer's statuses.
     pub status_key: Option<String>,
     pub extra_env: Vec<(String, String)>,
+    pub preload: Option<String>,
 }
 
 /// How often the umu log is read during setup.
@@ -570,6 +571,10 @@ pub fn launch_executable_observed(
     }
     env.extend(resolved.env.clone());
     env.extend(options.extra_env.iter().cloned());
+    if let Some((name, value)) = crate::overlay::preload_environment(options.preload.clone(), &env)
+    {
+        env.insert(name.into(), value);
+    }
 
     let command_line = format!(
         "{} {}{}",

@@ -15,12 +15,19 @@ thread_local! {
     static LOADING: Cell<bool> = const { Cell::new(false) };
     /// GET /features answered this session.
     static LOADED: Cell<bool> = const { Cell::new(false) };
+    /// Moves when the answered flags differ from the ones before.
+    static REVISION: Cell<u64> = const { Cell::new(0) };
     static REQUESTED_FOR: Cell<Option<u64>> = const { Cell::new(None) };
 }
 
 /// Whether the flags came from the API this session.
 pub fn loaded() -> bool {
     LOADED.with(|l| l.get())
+}
+
+/// Changes with the flags: a view that filtered by them filters again.
+pub fn revision() -> u64 {
+    REVISION.with(Cell::get)
 }
 
 fn cached() -> Vec<String> {
@@ -37,8 +44,18 @@ pub fn enabled(name: &str) -> bool {
     })
 }
 
+/// Whether a file hoster or debrid service is offered; torrents, Epic and
+/// Nimbus have no flag here and always are.
 pub fn downloader_enabled(downloader: Downloader) -> bool {
-    hydra_bp_data::helpers::downloaders::feature_flag(downloader).is_none_or(enabled)
+    downloader.feature_flag().is_none_or(enabled)
+}
+
+/// The downloaders that aren't turned off. UI thread only, like [`enabled`].
+pub fn enabled_downloaders() -> Vec<Downloader> {
+    Downloader::ALL
+        .into_iter()
+        .filter(|d| downloader_enabled(*d))
+        .collect()
 }
 
 pub fn account_changed(cx: &mut App) {
@@ -73,8 +90,15 @@ pub fn load(_cx: &mut App) {
                     &serde_json::to_string(&names).unwrap_or_default(),
                 );
                 let web_profile = crate::web_profile::enabled();
-                FEATURES.with(|f| *f.borrow_mut() = Some(names));
+                let before = FEATURES.with(|f| f.borrow_mut().replace(names.clone()));
+                if before.unwrap_or_default() != names {
+                    REVISION.with(|r| r.set(r.get() + 1));
+                }
                 LOADED.with(|l| l.set(true));
+                // only what the API answered: an older cache lacks newer flags
+                if let Some(manager) = crate::services::downloads::manager() {
+                    manager.set_enabled_downloaders(enabled_downloaders());
+                }
                 if web_profile != crate::web_profile::enabled() {
                     crate::shell::profile_page_changed(cx);
                 }

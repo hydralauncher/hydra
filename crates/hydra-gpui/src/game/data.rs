@@ -40,6 +40,11 @@ pub enum Msg {
     Classics(super::classics_data::Classics),
     Assets(steam::Assets),
     Stats(Stats),
+    /// GET /games/:shop/:id/prices; `None` when there is nothing to show.
+    Prices {
+        request: u64,
+        answer: Option<super::side_prices::Answer>,
+    },
     Hltb(Vec<Hltb>),
     /// GET /games/:shop/:id/protondb (Linux only); `None` when there is none.
     ProtonDb(Option<ProtonDb>),
@@ -263,6 +268,33 @@ pub fn fetch_stats(api: Arc<HydraApi>, db: Arc<Db>, shop: String, object_id: Str
                     .filter(|s| *s != 0.0),
             }));
         }
+    });
+}
+
+/// GET /games/:shop/:objectId/prices. Signed in, it needs a fresh token: the
+/// flag can be on for some accounts only.
+pub fn fetch_prices(
+    api: Arc<HydraApi>,
+    shop: String,
+    object_id: String,
+    language: String,
+    request: u64,
+    tx: Tx,
+) {
+    std::thread::spawn(move || {
+        let options = Options {
+            needs_auth: api.is_logged_in(),
+            timeout: None,
+        };
+        let answer = api
+            .get(
+                &format!("/games/{shop}/{object_id}/prices"),
+                &[("language", language)],
+                options,
+            )
+            .ok()
+            .and_then(|v| super::side_prices::Answer::parse(&v));
+        let _ = tx.unbounded_send(Msg::Prices { request, answer });
     });
 }
 

@@ -12,6 +12,7 @@ pub struct SlotSnapshot {
     pub nonce: u32,
     pub kind: Option<ProcessKind>,
     pub dll_version: u32,
+    pub pointer_bits: u32,
     pub hooks: u32,
     pub swap_chains: u32,
     pub presents: u64,
@@ -65,12 +66,14 @@ impl ProcessSlot<'_> {
             self.region.store(self.at(process_slot::KIND), kind as u32);
             self.region
                 .store(self.at(process_slot::DLL_VERSION), dll_version);
+            self.region
+                .store(self.at(process_slot::POINTER_BITS), usize::BITS);
         }
         claimed
     }
 
     pub fn release(&self) {
-        for field in (process_slot::NONCE..=process_slot::NEW_FRAMES).step_by(4) {
+        for field in (process_slot::NONCE..=process_slot::POINTER_BITS).step_by(4) {
             self.region.store(self.at(field), 0);
         }
         self.region.store(self.at(process_slot::PID), 0);
@@ -171,6 +174,7 @@ impl ProcessSlot<'_> {
             nonce: load(process_slot::NONCE),
             kind: ProcessKind::from_raw(load(process_slot::KIND)),
             dll_version: load(process_slot::DLL_VERSION),
+            pointer_bits: load(process_slot::POINTER_BITS),
             hooks: load(process_slot::HOOKS),
             swap_chains: load(process_slot::SWAPCHAINS),
             presents: self.region.load_wide(self.at(process_slot::PRESENTS)),

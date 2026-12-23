@@ -8,15 +8,15 @@
 //! hydra-core's `debrid::authenticate` (the main settings page's), saves
 //! it through the main app's preferences update and shows the toast with
 //! confetti, or the error line and toast. Tests never press Save or
-//! uncheck a linked provider. The feature flags that hide Premiumize,
-//! AllDebrid and TorBox aren't read (Hydra has no feature list): all four
-//! show.
+//! uncheck a linked provider. A provider whose feature flag is off isn't
+//! shown.
 
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
+use hydra_core::repacks::Downloader;
 use serde_json::Value;
 
 use super::section::{header_return, settings_section, text};
@@ -29,6 +29,7 @@ use crate::big_picture::theme;
 
 /// One provider.
 struct Provider {
+    downloader: Downloader,
     id: &'static str,
     title: &'static str,
     description: &'static str,
@@ -44,6 +45,7 @@ struct Provider {
 
 const PROVIDERS: [Provider; 4] = [
     Provider {
+        downloader: Downloader::RealDebrid,
         id: "real-debrid",
         title: "Real-Debrid",
         description: "Real-Debrid is an unrestricted downloader that allows you to quickly download files, only limited by your internet speed.",
@@ -55,6 +57,7 @@ const PROVIDERS: [Provider; 4] = [
         save_id: "integrations-real-debrid-save",
     },
     Provider {
+        downloader: Downloader::Premiumize,
         id: "premiumize",
         title: "Premiumize",
         description: "Premiumize is an unrestricted downloader service that supports fast downloads and cloud transfers.",
@@ -66,6 +69,7 @@ const PROVIDERS: [Provider; 4] = [
         save_id: "integrations-premiumize-save",
     },
     Provider {
+        downloader: Downloader::AllDebrid,
         id: "all-debrid",
         title: "AllDebrid",
         description: "AllDebrid is an unrestricted downloader service for premium links and magnet downloads.",
@@ -77,6 +81,7 @@ const PROVIDERS: [Provider; 4] = [
         save_id: "integrations-all-debrid-save",
     },
     Provider {
+        downloader: Downloader::TorBox,
         id: "torbox",
         title: "TorBox",
         description: "TorBox is your premium seedbox service rivaling even the best servers on the market.",
@@ -89,8 +94,20 @@ const PROVIDERS: [Provider; 4] = [
     },
 ];
 
-/// The tab's initial focus: Real-Debrid's checkbox.
-pub const FIRST_CHECKBOX: &str = "real-debrid-enabled";
+/// The providers that aren't turned off, with their index in [`PROVIDERS`].
+fn shown() -> Vec<(usize, &'static Provider)> {
+    PROVIDERS
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| crate::services::features::downloader_enabled(p.downloader))
+        .collect()
+}
+
+/// The tab's initial focus: the first provider's checkbox. None with every
+/// provider turned off (the tab is hidden then).
+pub fn first_checkbox() -> Option<&'static str> {
+    shown().first().map(|(_, p)| p.checkbox_id)
+}
 
 /// A provider's status.
 #[derive(Clone, Default, PartialEq)]
@@ -219,16 +236,17 @@ fn item(id: &str) -> FocusOverrideTarget {
 /// The Integrations settings section.
 pub fn render(state: &IntegrationsState, window: &mut Window, cx: &App) -> AnyElement {
     let prefs = crate::app::preferences();
-    let sections: Vec<AnyElement> = PROVIDERS
+    let shown = shown();
+    let sections: Vec<AnyElement> = shown
         .iter()
         .enumerate()
-        .map(|(index, provider)| {
-            let up = match index {
+        .map(|(position, &(index, provider))| {
+            let up = match position {
                 0 => header_return(),
-                _ => item(PROVIDERS[index - 1].checkbox_id),
+                _ => item(shown[position - 1].1.checkbox_id),
             };
-            let down = match PROVIDERS.get(index + 1) {
-                Some(next) => item(next.checkbox_id),
+            let down = match shown.get(position + 1) {
+                Some((_, next)) => item(next.checkbox_id),
                 None => FocusOverrideTarget::Block,
             };
             let saved = prefs

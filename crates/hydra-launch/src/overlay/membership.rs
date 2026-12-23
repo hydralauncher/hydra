@@ -8,15 +8,31 @@ pub(crate) struct Members {
     pub(crate) strong: Vec<ProcessId>,
 }
 
+#[derive(Default)]
+pub(crate) struct Contention {
+    pub(crate) foreign: HashSet<ProcessId>,
+    pub(crate) launch_pending: bool,
+}
+
+impl Contention {
+    fn blocks(&self, anchor: &Anchor, id: &ProcessId, known: &HashSet<ProcessId>) -> bool {
+        !anchor.roots.contains(id)
+            && (self.foreign.contains(id) || (self.launch_pending && !known.contains(id)))
+    }
+}
+
 pub(crate) fn classify(
     anchor: &mut Anchor,
     snapshot: &Snapshot,
     known: &mut HashSet<ProcessId>,
+    contention: &Contention,
 ) -> Members {
     resolve_roots(anchor, snapshot);
     let strong: HashSet<ProcessId> = snapshot
         .iter()
-        .filter(|process| is_strong(anchor, process, known))
+        .filter(|process| {
+            !contention.blocks(anchor, &process.id, known) && is_strong(anchor, process, known)
+        })
         .map(|process| process.id)
         .collect();
     *known = strong.clone();
@@ -39,7 +55,7 @@ fn is_strong(anchor: &Anchor, process: &Process, known: &HashSet<ProcessId>) -> 
         || process
             .exe
             .as_deref()
-            .is_some_and(|exe| anchor.contains(exe))
+            .is_some_and(|exe| anchor.owns(exe, process.id.start_time))
         || anchor
             .app_id
             .as_deref()

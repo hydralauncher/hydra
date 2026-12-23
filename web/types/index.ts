@@ -1,5 +1,4 @@
 import type { ScreenshotCommentsPolicy } from "./screenshot.types";
-import type { AchievementSource } from "@shared";
 import type { SteamAppDetails } from "./steam.types";
 import type {
   AchievementCustomNotificationPosition,
@@ -794,15 +793,6 @@ export interface UpdatedUnlockedAchievements {
   }>;
 }
 
-export interface AchievementFile {
-  type: AchievementSource;
-  filePath: string;
-}
-
-export type GameAchievementFiles = {
-  [id: string]: AchievementFile[];
-};
-
 export interface AchievementMetadataEntry {
   description: string;
   displayName: string;
@@ -1080,6 +1070,7 @@ export * from "./epic-integration.types";
 export * from "./epic-managed.types";
 export * from "./ludusavi.types";
 export * from "./how-long-to-beat.types";
+export * from "./instant-gaming.types";
 export * from "./level.types";
 export * from "./theme.types";
 export * from "./emulator.types";

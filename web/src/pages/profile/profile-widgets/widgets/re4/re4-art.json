@@ -1,0 +1,152 @@
+{
+  "case/background.webp": {
+    "width": 1600,
+    "height": 924,
+    "widths": [480, 640, 960, 1280]
+  },
+  "mercenaries/scene-ada.webp": {
+    "width": 1600,
+    "height": 900,
+    "widths": [320, 480, 640, 960, 1280]
+  },
+  "mercenaries/scene-hunk.webp": {
+    "width": 1600,
+    "height": 900,
+    "widths": [320, 480, 640, 960, 1280]
+  },
+  "mercenaries/scene-krauser.webp": {
+    "width": 1600,
+    "height": 900,
+    "widths": [320, 480, 640, 960, 1280]
+  },
+  "mercenaries/scene-leon.webp": {
+    "width": 1600,
+    "height": 900,
+    "widths": [320, 480, 640, 960, 1280]
+  },
+  "mercenaries/scene-wesker.webp": {
+    "width": 1600,
+    "height": 900,
+    "widths": [320, 480, 640, 960, 1280]
+  },
+  "mercenaries/stage-base.webp": {
+    "width": 768,
+    "height": 448,
+    "widths": [320, 480, 640]
+  },
+  "mercenaries/stage-castle.webp": {
+    "width": 768,
+    "height": 448,
+    "widths": [320, 480, 640]
+  },
+  "mercenaries/stage-pueblo.webp": {
+    "width": 768,
+    "height": 448,
+    "widths": [320, 480, 640]
+  },
+  "mercenaries/stage-waterworld.webp": {
+    "width": 768,
+    "height": 448,
+    "widths": [320, 480, 640]
+  },
+  "mercenaries/empty.webp": {
+    "width": 768,
+    "height": 448,
+    "widths": [320, 480, 640]
+  },
+  "mercenaries/character-ada.webp": {
+    "width": 514,
+    "height": 520,
+    "widths": [160, 320]
+  },
+  "mercenaries/character-hunk.webp": {
+    "width": 537,
+    "height": 520,
+    "widths": [160, 320]
+  },
+  "mercenaries/character-krauser.webp": {
+    "width": 523,
+    "height": 520,
+    "widths": [160, 320]
+  },
+  "mercenaries/character-leon.webp": {
+    "width": 487,
+    "height": 520,
+    "widths": [160, 320]
+  },
+  "mercenaries/character-wesker.webp": {
+    "width": 542,
+    "height": 520,
+    "widths": [160, 320]
+  },
+  "story/art-main-1.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-main-2.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-main-3.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-main-4.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-main-5.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-main-6.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-result.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-sw-1.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-sw-2.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-sw-3.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "story/art-sw-4.webp": {
+    "width": 1024,
+    "height": 576,
+    "widths": [320, 480, 640]
+  },
+  "case/case-l.webp": {
+    "width": 725,
+    "height": 524,
+    "widths": [640]
+  },
+  "case/case-xl.webp": {
+    "width": 889,
+    "height": 524,
+    "widths": [640]
+  },
+  "caps/board.webp": {
+    "width": 1216,
+    "height": 684,
+    "widths": [640, 960]
+  }
+}

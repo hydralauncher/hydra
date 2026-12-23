@@ -450,7 +450,7 @@ fn install_shadps4_core(
             ..Default::default()
         });
         fs::create_dir_all(&extract_dir).map_err(|_| "install_failed")?;
-        hydra_archive::seven_zip::extract(&archive, &extract_dir, &[], &|_| {})
+        hydra_archive::seven_zip::extract(&archive, &extract_dir, &|_| {})
             .map_err(|_| "install_failed")?;
         let core = detect::find_managed_executable(&extract_dir, &crate::shadps4::CORE_BINARY)
             .ok_or("install_failed")?;
@@ -860,7 +860,7 @@ pub fn install(
                     ..Default::default()
                 });
                 fs::create_dir_all(&install_dir).map_err(|_| "install_failed")?;
-                hydra_archive::seven_zip::extract(&dest, &install_dir, &[], &|_| {})
+                hydra_archive::seven_zip::extract(&dest, &install_dir, &|_| {})
                     .map_err(|_| "install_failed")?;
                 // the executable bit on the launcher's AppImage
                 if option.binary == "shadps4"

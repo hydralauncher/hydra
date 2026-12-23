@@ -17,6 +17,7 @@ export enum Feature {
   Recompilations = "RECOMPILATIONS",
   RecompilationCloudSaves = "RECOMPILATION_CLOUD_SAVES",
   ProfileLayout = "PROFILE_LAYOUT",
+  InstantGaming = "INSTANT_GAMING",
 }
 
 const DEV_FORCED_FEATURES_KEY = "dev-forced-features";

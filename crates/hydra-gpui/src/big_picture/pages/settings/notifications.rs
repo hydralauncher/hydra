@@ -68,7 +68,7 @@ fn library_section(flag: &dyn Fn(&str, bool) -> bool) -> AnyElement {
         ),
         check(
             REPACK_NOTIFICATIONS,
-            "Enable repack update notifications",
+            "Enable download option notifications",
             "repackUpdatesNotificationsEnabled",
             false,
         ),

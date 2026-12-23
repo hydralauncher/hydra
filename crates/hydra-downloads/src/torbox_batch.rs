@@ -10,16 +10,18 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use hydra_core::repacks::Downloader;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::batch::{self, DownloadFile, INCOMPLETE_BATCH_PROGRESS_LIMIT, SpeedSample};
+use crate::connections;
 use crate::errors::{DlError, DlResult};
-use crate::http::{
-    self, HttpDownloader, PARALLEL_RANGE_COUNT, PARALLEL_RANGE_SIZE, Phase, ResumeCapability,
-};
+use crate::http::{self, HttpDownloader, PARALLEL_RANGE_SIZE, Phase, ResumeCapability};
 use crate::range_state::{self, IdentityState};
 use crate::throttle::Throttle;
+
+const SMALL_FILES_AT_ONCE: usize = 4;
 
 pub type LinkFuture = Pin<Box<dyn Future<Output = DlResult<String>> + Send>>;
 /// A fresh link for file `index`.
@@ -41,6 +43,7 @@ struct State {
 
 struct Inner {
     token: CancellationToken,
+    client: reqwest::Client,
     throttle: Arc<Throttle>,
     folder_name: String,
     pending: Vec<usize>,
@@ -115,6 +118,7 @@ impl TorBoxBatch {
                 throttle: Arc::new(Throttle::default()),
                 folder_name,
                 pending,
+                client: HttpDownloader::client(),
                 resolve_link,
                 get_options,
                 state: Mutex::new(State {
@@ -149,7 +153,7 @@ impl TorBoxBatch {
     /// Links for the next four pending files.
     fn prefetch(&self, position: usize) {
         let pending = &self.inner.pending;
-        let end = pending.len().min(position + PARALLEL_RANGE_COUNT);
+        let end = pending.len().min(position + SMALL_FILES_AT_ONCE);
         let mut s = self.lock();
         while s.prefetch_position < end {
             let index = pending[s.prefetch_position];
@@ -195,7 +199,7 @@ impl TorBoxBatch {
         self.aborted()?;
         self.prefetch(position + 1);
 
-        let downloader = HttpDownloader::new();
+        let downloader = HttpDownloader::with_client(self.inner.client.clone());
         self.lock().workers.insert(index, downloader.clone());
         let mut options = (self.inner.get_options)(index, url)?;
         options.throttle = Some(self.inner.throttle.clone());
@@ -214,7 +218,7 @@ impl TorBoxBatch {
                 .is_some();
         options.allow_parallel_ranges = true;
         options.parallel_range_connections = Some(if size > PARALLEL_RANGE_SIZE {
-            PARALLEL_RANGE_COUNT
+            connections::most_for(Downloader::TorBox)
         } else {
             1
         });
@@ -255,7 +259,7 @@ impl TorBoxBatch {
 
     async fn run_small_files(&self, start: usize, end: usize) -> DlResult<()> {
         let position = Arc::new(AtomicUsize::new(start));
-        let workers = PARALLEL_RANGE_COUNT.min(end - start);
+        let workers = SMALL_FILES_AT_ONCE.min(end - start);
         let mut tasks = Vec::with_capacity(workers);
         for _ in 0..workers {
             let (this, position) = (self.clone(), position.clone());

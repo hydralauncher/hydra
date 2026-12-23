@@ -101,6 +101,7 @@ impl Info {
         let mut dot = 0x6f6f6f;
         if let Some(slot) = primary {
             let api = match slot.api {
+                Api::Dx9 => "DX9",
                 Api::Dx10 => "DX10",
                 Api::Dx11 => "DX11",
                 Api::Dx12 => "DX12",
@@ -108,10 +109,14 @@ impl Info {
                 Api::OpenGL => "OpenGL",
                 Api::None => EMPTY,
             };
-            let mut rendering = format!(
-                "{api} · {}×{}",
+            let mut rendering = api.to_string();
+            if slot.pointer_bits != 0 {
+                rendering.push_str(&format!(" · {}-bit", slot.pointer_bits));
+            }
+            rendering.push_str(&format!(
+                " · {}×{}",
                 slot.backbuffer_width, slot.backbuffer_height
-            );
+            ));
             if let Some(rate) = telemetry.sample(slot) {
                 rendering.push_str(&format!(" · {rate:.0} fps · {:.1} ms", 1000.0 / rate));
             }
@@ -141,6 +146,7 @@ impl Info {
             );
             let installed: Vec<_> = [
                 (hooks::DXGI, "DXGI"),
+                (hooks::D3D9, "D3D9"),
                 (hooks::D3D12_QUEUE, "D3D12"),
                 (hooks::VTABLE_FALLBACK, "vtable"),
                 (hooks::GL, "OpenGL"),
@@ -243,7 +249,7 @@ impl Info {
                                 div()
                                     .text_size(px(12.0))
                                     .text_color(rgb(0xa8a8a8))
-                                    .child(concat!("v", env!("CARGO_PKG_VERSION"))),
+                                    .child(format!("v{}", hydra_launch::overlay::RELEASE)),
                             ),
                     ),
             )

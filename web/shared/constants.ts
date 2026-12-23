@@ -12,25 +12,6 @@ export enum SteamContentDescriptor {
   GeneralMatureContent = 5,
 }
 
-export enum AchievementSource {
-  codex = "CODEX",
-  rune = "RUNE",
-  onlineFix = "OnlineFix",
-  goldberg = "Goldberg",
-  userstats = "user_stats",
-  Steam = "Steam",
-  rld = "RLD!",
-  empress = "EMPRESS",
-  skidrow = "SKIDROW",
-  creamAPI = "CreamAPI",
-  smartSteamEmu = "SmartSteamEmu",
-  _3dm = "3dm",
-  flt = "FLT",
-  rle = "RLE",
-  razor1911 = "RAZOR1911",
-  ali213 = "ALI213",
-}
-
 export enum AuthPage {
   SignIn = "/",
   UpdateEmail = "/update-email",

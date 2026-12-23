@@ -46,6 +46,8 @@ const REFRESH_DELAYS_MS: [u64; 2] = [1500, 4000];
 /// sources for the filter, and the download folder.
 pub(super) struct RomSources {
     generation: u64,
+    /// `features::revision()` the list was filtered with.
+    features: u64,
     /// The downloads are read.
     loaded: bool,
     pub(super) list: Vec<Value>,
@@ -148,6 +150,7 @@ impl RomSources {
         );
         RomSources {
             generation: 0,
+            features: features::revision(),
             loaded: false,
             list: Vec::new(),
             sources: Vec::new(),
@@ -178,6 +181,7 @@ impl RecompilationPage {
             return;
         };
         r.generation += 1;
+        r.features = features::revision();
         r.loaded = false;
         r.list.clear();
         r.starting = None;
@@ -189,10 +193,11 @@ impl RecompilationPage {
         let generation = r.generation;
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
+        let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
             let downloads = download_sources::downloads(&db, "launchbox", &object_id);
-            let options = repacks::filter_downloadable(downloads, multipart);
+            let options = repacks::filter_downloadable(downloads, multipart, &enabled);
             let rows: Vec<(String, String)> = download_sources::stored(&db)
                 .iter()
                 .map(|source| {
@@ -253,6 +258,26 @@ impl RecompilationPage {
                 }
             }
         });
+    }
+
+    /// Asks again once the feature flags changed: they decide which hosters
+    /// and debrid services the list has. The picked folder and the row being
+    /// started stay.
+    pub(super) fn refresh_rom_sources(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self
+            .rom_sources
+            .as_mut()
+            .filter(|r| r.features != features::revision())
+        else {
+            return;
+        };
+        let path = std::mem::take(&mut r.download_path);
+        let starting = r.starting.take();
+        self.fetch_rom_sources(cx);
+        if let Some(r) = self.rom_sources.as_mut() {
+            r.download_path = path;
+            r.starting = starting;
+        }
     }
 
     /// `HYDRA_DEV_RECOMP_MODAL=rom-download|install|sources` opens the
@@ -382,14 +407,13 @@ impl RecompilationPage {
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
             subscription: app::session(cx).read(cx).has_subscription,
-            premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
-            all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };
-        let available: Vec<Downloader> = repacks::download_options(&map, &ctx)
-            .iter()
-            .filter(|o| o.available)
-            .map(|o| o.downloader)
-            .collect();
+        let available: Vec<Downloader> =
+            repacks::download_options(&map, &ctx, &features::enabled_downloaders())
+                .iter()
+                .filter(|o| o.available)
+                .map(|o| o.downloader)
+                .collect();
         let downloader = repacks::default_downloader(&available);
         let unavailable: Vec<String> = map
             .get("unavailableUris")

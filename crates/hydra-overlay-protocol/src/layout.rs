@@ -1,5 +1,6 @@
 pub const MAGIC: u32 = u32::from_le_bytes(*b"HOV4");
 pub const VERSION: u32 = 4;
+pub const RELEASE: &str = env!("CARGO_PKG_VERSION");
 pub(crate) const FRAME_GENERATION_MASK: u32 = 0x7fff_ffff;
 pub const PAGE_SIZE: usize = 4096;
 pub const FRAME_SLOTS: usize = 2;
@@ -62,11 +63,12 @@ pub(crate) mod process_slot {
     pub const GL_DRAW_MS: usize = 76;
     pub const DRAWN_SEQ: usize = 80;
     pub const NEW_FRAMES: usize = 84;
+    pub const POINTER_BITS: usize = 88;
 }
 
 const _: () = {
     assert!(header::PROCESS_TABLE + PROCESS_SLOTS * PROCESS_SLOT_SIZE <= PAGE_SIZE);
     assert!(header::FRAME_SLOTS + FRAME_SLOTS * header::FRAME_SLOT_STRIDE <= header::PROCESS_TABLE);
     assert!(frame_slot::FRAME_SEQ + 4 <= header::FRAME_SLOT_STRIDE);
-    assert!(process_slot::NEW_FRAMES + 4 <= PROCESS_SLOT_SIZE);
+    assert!(process_slot::POINTER_BITS + 4 <= PROCESS_SLOT_SIZE);
 };

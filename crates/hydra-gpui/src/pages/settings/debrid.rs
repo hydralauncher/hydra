@@ -12,6 +12,7 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::debrid::{self, AuthError, Provider};
+use hydra_core::repacks::Downloader;
 use serde_json::{Map, Value, json};
 
 use super::{SettingsPage, group_title};
@@ -30,7 +31,7 @@ const COLLAPSED_KEY: &str = "settings-collapsed-sections";
 
 struct Spec {
     key: &'static str,
-    feature: Option<&'static str>,
+    downloader: Downloader,
     /// translation key stem: real_debrid / premiumize / alldebrid / torbox
     stem: &'static str,
     title: &'static str,
@@ -41,7 +42,7 @@ struct Spec {
 const SPECS: &[Spec] = &[
     Spec {
         key: "realDebrid",
-        feature: None,
+        downloader: Downloader::RealDebrid,
         stem: "real_debrid",
         title: "debrid_provider_real_debrid",
         url: "https://real-debrid.com",
@@ -49,7 +50,7 @@ const SPECS: &[Spec] = &[
     },
     Spec {
         key: "premiumize",
-        feature: Some("PREMIUMIZE"),
+        downloader: Downloader::Premiumize,
         stem: "premiumize",
         title: "debrid_provider_premiumize",
         url: "https://www.premiumize.me",
@@ -57,7 +58,7 @@ const SPECS: &[Spec] = &[
     },
     Spec {
         key: "allDebrid",
-        feature: Some("ALLDEBRID"),
+        downloader: Downloader::AllDebrid,
         stem: "alldebrid",
         title: "debrid_provider_alldebrid",
         url: "https://alldebrid.com",
@@ -65,7 +66,7 @@ const SPECS: &[Spec] = &[
     },
     Spec {
         key: "torbox",
-        feature: Some("TORBOX"),
+        downloader: Downloader::TorBox,
         stem: "torbox",
         title: "debrid_provider_torbox",
         url: "https://torbox.app",
@@ -274,13 +275,21 @@ impl SettingsPage {
         self.debrid.values().any(|f| f.chevron.running(now))
     }
 
-    pub(super) fn debrid_panel(&mut self, now: Instant, cx: &mut Context<Self>) -> AnyElement {
+    /// None with every service turned off.
+    pub(super) fn debrid_panel(
+        &mut self,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let (before, link, after) = hint_parts();
         let specs: Vec<&'static Spec> = SPECS
             .iter()
-            .filter(|s| s.feature.is_none_or(crate::services::features::enabled))
+            .filter(|s| crate::services::features::downloader_enabled(s.downloader))
             .collect();
         let count = specs.len();
+        if count == 0 {
+            return None;
+        }
         let mut sections = Vec::new();
         for (i, spec) in specs.into_iter().enumerate() {
             let collapsed = is_collapsed(spec);
@@ -482,31 +491,33 @@ impl SettingsPage {
             );
         }
         let _ = millis;
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(
-                div()
-                    .pt(px(12.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .map(super::group_box)
-                    .child(group_title(tr("settings.debrid_services")))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(16.))
-                            .child(
-                                div()
-                                    .text_color(hex(theme::BODY))
-                                    .child(tr("settings.debrid_description")),
-                            )
-                            .children(sections),
-                    ),
-            )
-            .into_any_element()
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .child(
+                    div()
+                        .pt(px(12.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .map(super::group_box)
+                        .child(group_title(tr("settings.debrid_services")))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(16.))
+                                .child(
+                                    div()
+                                        .text_color(hex(theme::BODY))
+                                        .child(tr("settings.debrid_description")),
+                                )
+                                .children(sections),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 }

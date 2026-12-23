@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use hydra_overlay_host::protocol::{ENV_DISABLE, ENV_ENABLE, ENV_SESSION};
 use serde_json::{Map, Value};
@@ -19,11 +21,13 @@ mod persist;
 mod policy;
 mod registry;
 mod snapshot;
+#[cfg(target_os = "linux")]
+pub mod steam_options;
 mod supervisor;
 
 pub use clock::tick_ms;
 pub use hydra_overlay_host::protocol::{
-    Api, Placement, SlotSnapshot, evidence as queue_evidence, hooks, reason,
+    Api, Placement, RELEASE, SlotSnapshot, evidence as queue_evidence, hooks, reason,
 };
 pub use model::Phase as SessionPhase;
 pub use registry::{
@@ -120,6 +124,46 @@ pub fn disabled_environment() -> [(&'static str, &'static str); 1] {
     [(ENV_DISABLE, "1")]
 }
 
+const PRELOAD_VARIABLE: &str = "LD_PRELOAD";
+
+pub(crate) fn preload_environment(
+    library: Option<String>,
+    launch: &BTreeMap<String, String>,
+) -> Option<(&'static str, String)> {
+    let library = library?;
+    let listed = launch
+        .get(PRELOAD_VARIABLE)
+        .cloned()
+        .or_else(|| std::env::var(PRELOAD_VARIABLE).ok())
+        .filter(|listed| !listed.is_empty());
+    let value = match listed {
+        Some(listed) => format!("{listed}:{library}"),
+        None => library,
+    };
+    Some((PRELOAD_VARIABLE, value))
+}
+
+pub fn launch_environment(overlay: Option<&Prepared>) -> Vec<(String, String)> {
+    overlay.map(Prepared::environment).unwrap_or_else(|| {
+        disabled_environment()
+            .into_iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect()
+    })
+}
+
+pub fn configure(
+    command: &mut Command,
+    overlay: Option<&Prepared>,
+    launch: &BTreeMap<String, String>,
+) {
+    command.envs(launch_environment(overlay));
+    command.envs(launch).envs(preload_environment(
+        overlay.and_then(Prepared::preload),
+        launch,
+    ));
+}
+
 pub struct Prepared {
     key: String,
     id: String,
@@ -151,6 +195,32 @@ pub fn begin(
         app_id,
         compat_prefix,
     );
+    prepare(key, anchor)
+}
+
+pub fn begin_shared(
+    key: &str,
+    executable: &str,
+    game: Option<&Map<String, Value>>,
+    install: Option<&Path>,
+    companions: &[std::path::PathBuf],
+    compat_prefix: Option<&Path>,
+) -> Option<Prepared> {
+    if hydra_core::test_mode::block("overlay session (hydra-emulators)") {
+        return None;
+    }
+    let roots = detection_roots(executable, game, None, install);
+    if !wanted(key, executable, game, &roots) {
+        return None;
+    }
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    prepare(
+        key,
+        model::Anchor::shared(executable, install, companions, compat_prefix, since),
+    )
+}
+
+fn prepare(key: &str, anchor: model::Anchor) -> Option<Prepared> {
     let (lease, handle) = supervisor::prepare(key, anchor.clone())?;
     let id = String::from_utf8_lossy(&handle.id().hex()).into_owned();
     Some(Prepared {
@@ -171,6 +241,20 @@ impl Prepared {
             (ENV_ENABLE.to_string(), "1".to_string()),
             (ENV_SESSION.to_string(), self.id.clone()),
         ]
+    }
+    #[cfg(target_os = "linux")]
+    pub fn preload(&self) -> Option<String> {
+        match hydra_overlay_host::gl_preload() {
+            Ok(library) => Some(library.to_string_lossy().into_owned()),
+            Err(error) => {
+                log::warn!("OpenGL overlay skipped for {}: {error}", self.key);
+                None
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    pub fn preload(&self) -> Option<String> {
+        None
     }
     pub fn started(mut self, pid: Option<u32>) {
         supervisor::send(supervisor::Command::Track {
@@ -210,7 +294,7 @@ fn spawn_early(prepared: &Prepared, command: Command) -> Option<u32> {
     use hydra_overlay_host::{OffsetTable, SuspendedChild, Ticket};
 
     let handle = &prepared.handle;
-    let library = match injector::library() {
+    let library = match injector::X64.staged() {
         Ok(library) => library,
         Err(error) => {
             log::warn!("Overlay early injection skipped for {key}: {error}");

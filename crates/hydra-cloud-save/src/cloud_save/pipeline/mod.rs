@@ -209,7 +209,7 @@ fn collect_discovered_files(
 }
 
 /// Folders where Steam emulators keep each game's saves together with their
-/// own bookkeeping (Goldberg/GSE, CODEX, RUNE, EMPRESS, OnlineFix, RLD!, 1911).
+/// own bookkeeping.
 const STEAM_EMULATOR_FOLDERS: [&str; 11] = [
     "gse saves",
     "goldberg steamemu saves",

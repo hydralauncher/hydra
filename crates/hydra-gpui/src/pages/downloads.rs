@@ -2043,7 +2043,9 @@ fn show_row_menu(
             Some(Downloader::AllDebrid) => !token("allDebridApiToken"),
             Some(Downloader::TorBox) => !token("torBoxApiToken"),
             _ => false,
-        };
+        } || id
+            .split_once(':')
+            .is_some_and(|(shop, object_id)| downloads::turned_off(shop, object_id).is_some());
         let all = layout::all(&db);
         let queued_ids: Vec<String> = layout::normalized(&db, &all)
             .queue_order

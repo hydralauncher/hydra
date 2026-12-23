@@ -11,7 +11,8 @@ const isTrack = (value: unknown): value is MusicTrack => {
     typeof track.title === "string" &&
     typeof track.artist === "string" &&
     typeof track.album === "string" &&
-    typeof track.previewUrl === "string"
+    typeof track.previewUrl === "string" &&
+    typeof track.storeUrl === "string"
   );
 };
 
