@@ -106,7 +106,7 @@ export function useReviewArt(reviews: readonly UserReview[]) {
       if (requestedAssets.has(key)) continue;
       requestedAssets.add(key);
 
-      bridge
+      void bridge
         .getGameAssets(game.objectId, game.shop)
         .catch((error) => {
           logger.error("Failed to load the art of a reviewed game", error);
