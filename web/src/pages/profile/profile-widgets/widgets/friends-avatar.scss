@@ -1,0 +1,43 @@
+@use "../../../../scss/globals.scss";
+
+.friends-avatar {
+  position: relative;
+  flex: none;
+  display: block;
+  width: var(--friends-avatar, 32px);
+  height: var(--friends-avatar, 32px);
+  border-radius: 6px;
+
+  img,
+  &__initial {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+    object-fit: cover;
+  }
+
+  &__initial {
+    font-size: globals.$hint-font-size;
+    font-weight: 700;
+    line-height: 1;
+    color: globals.$muted-color;
+  }
+
+  &__status {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--friends-surface, #141414);
+    border-radius: 50%;
+    background: #6b6d76;
+
+    &--online {
+      background: #16b195;
+    }
+  }
+}

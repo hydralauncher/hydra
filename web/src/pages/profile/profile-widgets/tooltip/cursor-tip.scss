@@ -115,6 +115,53 @@
     }
   }
 
+  &__friend {
+    --friends-avatar: 40px;
+    --friends-surface: #{$float-bg};
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    div {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    b {
+      font-size: globals.$body-font-size;
+      line-height: 18px;
+      font-weight: 600;
+      color: globals.$muted-color;
+      overflow-wrap: anywhere;
+    }
+
+    div > span {
+      font-size: globals.$small-font-size;
+      line-height: 16px;
+      color: $soft-text;
+    }
+  }
+
+  &__playing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: globals.$body-color;
+
+    img {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      object-fit: cover;
+    }
+  }
+
   &__plat {
     display: flex;
     align-items: center;
