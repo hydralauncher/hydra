@@ -2,6 +2,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  mask: linear-gradient(#000 0 0);
 
   &--editing &__box {
     pointer-events: none;

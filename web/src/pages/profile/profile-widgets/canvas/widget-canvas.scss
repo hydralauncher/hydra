@@ -57,15 +57,6 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
     width: calc(100% - var(--pw-area-left, 0px) - var(--pw-area-right, 0px));
     height: calc(100vh - var(--pw-area-top, 0px));
     pointer-events: none;
-    transition: opacity 0.25s ease;
-
-    &--idle {
-      opacity: 0;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
   }
 
   &__marquee {

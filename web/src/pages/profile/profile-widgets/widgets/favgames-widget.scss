@@ -11,6 +11,12 @@
 
   &--art {
     padding: 16px;
+    background: linear-gradient(
+      180deg,
+      rgba(13, 13, 13, 0) 48%,
+      rgba(13, 13, 13, 0.78) 74%,
+      rgba(13, 13, 13, 0.96) 100%
+    );
   }
 
   &__bg {
@@ -20,16 +26,11 @@
     height: 100%;
     object-fit: cover;
     display: block;
-  }
-
-  &__fade {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
+    mask-image: linear-gradient(
       180deg,
-      rgba(13, 13, 13, 0) 48%,
-      rgba(13, 13, 13, 0.78) 74%,
-      rgba(13, 13, 13, 0.96) 100%
+      #000 48%,
+      rgba(0, 0, 0, 0.22) 74%,
+      rgba(0, 0, 0, 0.04) 100%
     );
   }
 

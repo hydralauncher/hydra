@@ -3030,7 +3030,6 @@
     "widget_now_empty": "Nada jogado ainda.",
     "widget_now_playing": "Jogando agora",
     "widget_now_total": "no total",
-    "widget_now_play": "Jogar {{title}}",
     "widget_now_last_played": "Último jogo",
     "widget_now_played_ago": "Jogado {{ago}}",
     "widget_now_playing_for": "Jogando há {{time}}",

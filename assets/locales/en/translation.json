@@ -3068,7 +3068,6 @@
     "widget_now_empty": "Nothing played yet.",
     "widget_now_playing": "Playing now",
     "widget_now_total": "total",
-    "widget_now_play": "Play {{title}}",
     "widget_now_last_played": "Last played",
     "widget_now_played_ago": "Played {{ago}}",
     "widget_now_playing_for": "Playing for {{time}}",

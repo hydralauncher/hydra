@@ -19,6 +19,11 @@
     height: 100%;
     object-fit: cover;
     opacity: 0.3;
+    mask-image: linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.65),
+      rgba(0, 0, 0, 0.08)
+    );
   }
 
   &__inner {
@@ -28,14 +33,6 @@
     flex-direction: column;
     gap: 10px;
     padding: 16px;
-  }
-
-  &--art &__inner {
-    background: linear-gradient(
-      180deg,
-      rgba(20, 20, 20, 0.35),
-      rgba(20, 20, 20, 0.92)
-    );
   }
 
   &__head {
