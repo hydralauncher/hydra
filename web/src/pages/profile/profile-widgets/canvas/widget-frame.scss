@@ -133,8 +133,9 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     align-self: start;
     border-color: var(--ol);
     box-shadow:
-      0 0 0 1px var(--ol),
-      0 24px 56px rgba(0, 0, 0, 0.6);
+      0 0 0 1px transparent,
+      0 0 0 1px transparent,
+      0 0 0 -8px transparent;
   }
 
   &__placeholder {
