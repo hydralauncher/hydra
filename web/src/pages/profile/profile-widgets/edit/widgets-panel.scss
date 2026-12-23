@@ -47,10 +47,17 @@ $game-row-duration: 0.2s;
       border: 0;
       outline: 0;
       color: globals.$muted-color;
+      font: inherit;
       font-size: 15px;
+      line-height: 20px;
 
       &::placeholder {
         color: globals.$subtle-color;
+      }
+
+      &:focus-visible {
+        outline: 2px solid globals.$muted-color;
+        outline-offset: 2px;
       }
     }
   }
