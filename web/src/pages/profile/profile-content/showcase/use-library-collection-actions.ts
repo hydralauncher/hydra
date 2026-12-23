@@ -93,6 +93,7 @@ export function useLibraryCollectionActions(userId: string) {
           `/profile/games/collections/${collection.id}`,
           { needsAuth: true }
         );
+        await bridge.removeCollectionFromGames(collection.id);
         await Promise.all(
           library
             .filter(
