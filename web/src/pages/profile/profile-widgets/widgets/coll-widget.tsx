@@ -24,18 +24,34 @@ export function CollWidget({
 }: Readonly<WidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
-  const collections = useProfileCollections(widgetId, settings);
+  const { status, collections, isStale } = useProfileCollections(
+    widgetId,
+    settings
+  );
   const config = readCollSettings(settings);
   const label = t("widget_coll_name");
 
-  if (collections === null) return null;
+  if (status === "loading") return null;
 
-  const collection =
-    collections.find((item) => item.id === config.collectionId) ??
-    collections[0];
+  if (status === "failed") {
+    return <WidgetEmpty label={label} text={t("widget_coll_unavailable")} />;
+  }
+
+  const collection = config.collectionId
+    ? collections.find((item) => item.id === config.collectionId)
+    : collections[0];
 
   if (!collection) {
-    return <WidgetEmpty label={label} text={t("widget_coll_empty")} />;
+    if (isStale) return null;
+    const ownText = config.collectionId
+      ? "widget_coll_gone_own"
+      : "widget_coll_empty";
+    return (
+      <WidgetEmpty
+        label={label}
+        text={t(isMe ? ownText : "widget_coll_empty_visitor")}
+      />
+    );
   }
 
   const covers = collection.covers.slice(
