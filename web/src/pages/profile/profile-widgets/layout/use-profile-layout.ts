@@ -12,6 +12,7 @@ import {
 } from "./layout-document";
 import { fromWireLayout, layoutStore } from "./api-layout-store";
 import { setLayoutRules } from "./layout-rules";
+import { holdEditorOpen, useOutsideChange } from "./layout-turns";
 import {
   isOverviewFresh,
   loadOverview,
@@ -61,7 +62,7 @@ interface ProfileLayoutOptions {
   onProblem: (text: string, problem: "error" | "conflict") => void;
 }
 
-const REASON_MESSAGES: Readonly<Record<string, string>> = {
+export const REASON_MESSAGES: Readonly<Record<string, string>> = {
   "stats-required": "profile_layout_stats_required",
   "slot-unlock-all": "profile_layout_slot_unlock_all",
 };
@@ -273,6 +274,12 @@ export function useProfileLayout(
   const saveRef = useRef(save);
   saveRef.current = save;
 
+  const isOutsideChange = useOutsideChange();
+  useEffect(
+    () => (owner && isEditing ? holdEditorOpen() : undefined),
+    [owner, isEditing]
+  );
+
   const wasEditing = useRef(isEditing);
   useEffect(() => {
     const finished = wasEditing.current && !isEditing;
@@ -311,7 +318,7 @@ export function useProfileLayout(
   return {
     widgets: state.widgets,
     highlightColor: state.highlightColor,
-    isLoaded,
+    isLoaded: isLoaded && !(isEditing && isOutsideChange),
     hasLoadFailed,
     overview: loaded?.overview ?? null,
     seedWidgets: loaded?.snapshot.widgets ?? null,
