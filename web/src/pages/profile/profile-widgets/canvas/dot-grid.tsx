@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import cn from "classnames";
 import { prefersReducedMotion } from "./drop-motion";
 
 const SIZE = 3;
@@ -32,7 +31,7 @@ const smootherStep = (t: number) => {
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
-function mountDots(canvas: HTMLCanvasElement, onRevealed: () => void) {
+function mountDots(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return () => undefined;
   let width = 0;
@@ -110,7 +109,6 @@ function mountDots(canvas: HTMLCanvasElement, onRevealed: () => void) {
     } else {
       done = true;
       draw(now);
-      onRevealed();
     }
   };
 
@@ -120,12 +118,8 @@ function mountDots(canvas: HTMLCanvasElement, onRevealed: () => void) {
   });
   measure();
   observer.observe(canvas);
-  if (done) {
-    draw(0);
-    onRevealed();
-  } else {
-    raf = requestAnimationFrame(frame);
-  }
+  if (done) draw(0);
+  else raf = requestAnimationFrame(frame);
 
   return () => {
     cancelAnimationFrame(raf);
@@ -133,13 +127,8 @@ function mountDots(canvas: HTMLCanvasElement, onRevealed: () => void) {
   };
 }
 
-interface DotGridProps {
-  isShown: boolean;
-}
-
-export function DotGrid({ isShown }: Readonly<DotGridProps>) {
+export function DotGrid() {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [isRevealed, setIsRevealed] = useState(false);
   const [host] = useState(() =>
     document.querySelector<HTMLElement>(".profile__wrapper")
   );
@@ -147,9 +136,7 @@ export function DotGrid({ isShown }: Readonly<DotGridProps>) {
   useEffect(() => {
     host?.classList.add(HOST_CLASS);
     const canvas = ref.current;
-    const stop = canvas
-      ? mountDots(canvas, () => setIsRevealed(true))
-      : undefined;
+    const stop = canvas ? mountDots(canvas) : undefined;
     return () => {
       stop?.();
       host?.classList.remove(HOST_CLASS);
@@ -157,13 +144,7 @@ export function DotGrid({ isShown }: Readonly<DotGridProps>) {
   }, [host]);
 
   return createPortal(
-    <canvas
-      className={cn("widget-canvas__dots", {
-        "widget-canvas__dots--idle": isRevealed && !isShown,
-      })}
-      ref={ref}
-      aria-hidden="true"
-    />,
+    <canvas className="widget-canvas__dots" ref={ref} aria-hidden="true" />,
     host ?? document.body
   );
 }
