@@ -205,6 +205,7 @@ export function WidgetsPanel({
         <SearchIcon size={16} />
         <input
           type="text"
+          spellCheck={false}
           value={query}
           placeholder={t("widgets_search")}
           aria-label={t("widgets_search")}

@@ -58,6 +58,7 @@ export function RevSettings({
           <SearchIcon size={16} />
           <input
             type="search"
+            spellCheck={false}
             value={query}
             placeholder={t("widget_rev_search")}
             aria-label={t("widget_rev_search")}

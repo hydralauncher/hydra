@@ -144,6 +144,7 @@ export function FriendsDialog({
           <input
             ref={searchRef}
             type="search"
+            spellCheck={false}
             value={query}
             placeholder={t("widget_friends_search")}
             aria-label={t("widget_friends_search")}

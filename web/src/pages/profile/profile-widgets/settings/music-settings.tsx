@@ -149,6 +149,7 @@ export function MusicSettings({
         <input
           ref={inputRef}
           type="search"
+          spellCheck={false}
           value={query}
           maxLength={MAX_QUERY_LENGTH}
           placeholder={t("widget_music_search")}

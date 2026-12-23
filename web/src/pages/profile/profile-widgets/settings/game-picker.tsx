@@ -85,6 +85,7 @@ export function GamePicker({
         <SearchIcon size={16} />
         <input
           type="search"
+          spellCheck={false}
           value={query}
           placeholder={t("widget_search_game")}
           aria-label={t("widget_search_game")}

@@ -231,6 +231,7 @@ export function AchPicker({ picked, onToggle }: Readonly<AchPickerProps>) {
         <SearchIcon size={16} />
         <input
           type="text"
+          spellCheck={false}
           value={query}
           placeholder={t("widget_ach_search")}
           aria-label={t("widget_ach_search")}

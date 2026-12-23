@@ -56,6 +56,7 @@ export function CaseGamePicker({
           <SearchIcon size={16} />
           <input
             type="search"
+            spellCheck={false}
             value={query}
             maxLength={100}
             placeholder={t("widget_case_search_classics")}
