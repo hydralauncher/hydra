@@ -1,3 +1,5 @@
+@use "sass:list";
+@use "sass:math";
 @use "../../../scss/globals.scss";
 
 $profile-showcase-head-height: 400px;
@@ -9,6 +11,26 @@ $profile-showcase-inline-padding: max(
   globals.$page-gutter,
   calc((100% - globals.$profile-page-max-width) / 2 + globals.$page-gutter)
 );
+
+$banner-fade-start-alpha: 0.1;
+$banner-fade-steps: 24;
+
+@function banner-fade-stops() {
+  $stops: ();
+
+  @for $step from 0 through $banner-fade-steps {
+    $position: math.div($step, $banner-fade-steps);
+    $eased: $position * $position * (3 - 2 * $position);
+    $alpha: $banner-fade-start-alpha + (1 - $banner-fade-start-alpha) * $eased;
+    $stops: list.append(
+      $stops,
+      rgba(globals.$dark-background-color, $alpha) math.percentage($position),
+      comma
+    );
+  }
+
+  @return $stops;
+}
 
 .profile-showcase-hero {
   position: relative;
@@ -40,13 +62,7 @@ $profile-showcase-inline-padding: max(
   &__fade {
     position: absolute;
     inset: 0 0 -1px;
-    background: linear-gradient(
-      180deg,
-      rgba(13, 13, 13, 0.1) 0%,
-      rgba(13, 13, 13, 0.5) 50%,
-      rgba(13, 13, 13, 0.92) 85%,
-      globals.$dark-background-color 100%
-    );
+    background: linear-gradient(180deg, banner-fade-stops());
   }
 
   &__head {

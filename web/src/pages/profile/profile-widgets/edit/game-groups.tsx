@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, type ReactNode } from "react";
+import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AppsIcon, ChevronDownIcon } from "@primer/octicons-react";
 import cn from "classnames";
@@ -13,6 +13,7 @@ import {
 import { PreviewImage } from "../registry/preview-image";
 import { useGameIconUrl } from "../registry/widget-previews";
 import { preloadPreviews } from "../widgets/use-previewed-widget";
+import { Collapse } from "./collapse";
 
 const NAME_SEPARATOR = " · ";
 
@@ -64,6 +65,8 @@ function GameGroup({
     (spec) => spec.statsGame === game && placedTypes.has(spec.id)
   ).length;
   const shown = searching || open;
+  const [animated, setAnimated] = useState(false);
+  if (searching && animated) setAnimated(false);
   const ownerId = useContext(userProfileContext).userProfile?.id;
 
   useEffect(() => {
@@ -91,7 +94,9 @@ function GameGroup({
         aria-expanded={shown}
         aria-controls={shown ? tilesId : undefined}
         onClick={() => {
-          if (!searching) onToggle();
+          if (searching) return;
+          setAnimated(true);
+          onToggle();
         }}
       >
         <GameIcon game={game} />
@@ -105,8 +110,8 @@ function GameGroup({
         <span className="widget-game__count">{items.length}</span>
         <ChevronDownIcon size={16} className="widget-game__chevron" />
       </button>
-      {shown && (
-        <div className="widgets-panel__tiles" id={tilesId}>
+      <Collapse id={tilesId} open={shown} animated={animated}>
+        <div className="widgets-panel__tiles">
           {items.map((spec) => {
             const name = nameOf(spec);
             const prefix = `${label}${NAME_SEPARATOR}`;
@@ -116,7 +121,7 @@ function GameGroup({
             );
           })}
         </div>
-      )}
+      </Collapse>
     </>
   );
 }

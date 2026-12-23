@@ -14,6 +14,7 @@ export function ListSearch({ search, label }: Readonly<ListSearchProps>) {
       <input
         ref={search.inputRef}
         type="text"
+        spellCheck={false}
         value={search.query}
         placeholder={label}
         aria-label={label}

@@ -15,7 +15,7 @@ export interface MarqueeBox {
 }
 
 const THRESHOLD = 6;
-const NO_MARQUEE = ".widget-frame, .widget-frame__resize";
+const NO_MARQUEE = ".widget-frame, .widget-frame__hold";
 
 export function useMarquee(
   gridRef: RefObject<HTMLDivElement | null>,

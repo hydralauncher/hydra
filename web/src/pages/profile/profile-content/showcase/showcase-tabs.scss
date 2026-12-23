@@ -17,8 +17,6 @@ $tab-padding-tight: 11px;
     globals.$page-gutter,
     calc((100% - globals.$profile-page-max-width) / 2 + globals.$page-gutter)
   );
-  background-color: rgba(13, 13, 13, 0.38);
-  backdrop-filter: blur(18px);
 
   &[data-tight] {
     --tab-padding: #{$tab-padding-tight};

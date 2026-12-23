@@ -8,6 +8,7 @@ import { ListSearch } from "./list-search";
 import { SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 import { SortableList } from "./sortable-list";
+import { useEnglishBadges } from "./use-english-badges";
 import { useListSearch } from "./use-list-search";
 import "./badges-settings.scss";
 
@@ -21,6 +22,7 @@ export function BadgesSettings({
   const { t } = useTranslation("user_profile");
   const { shown, hidden } = useEarnedBadges(settings);
   const search = useListSearch();
+  const english = useEnglishBadges(search.isSearching);
   const isFull = shown.length >= badgesShownMax();
 
   const save = (next: Badge[]) => {
@@ -45,7 +47,11 @@ export function BadgesSettings({
   };
 
   const rows = [...shown, ...hidden].filter((badge) =>
-    search.matches(`${badge.title} ${badge.description}`)
+    search.matches(
+      ...[badge, english.get(badge.name)].map(
+        (item) => item && `${item.title} ${item.description}`
+      )
+    )
   );
 
   if (shown.length + hidden.length === 0) {

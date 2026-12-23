@@ -13,17 +13,12 @@ import { useFormat } from "@renderer/hooks";
 import { useFocusTrap } from "@renderer/hooks/use-focus-trap";
 import { isPlainLeftClick } from "../../is-plain-left-click";
 import type { WidgetFriend } from "./friends-api";
+import { matchesSearch, toSearchText } from "../search-text";
 import { FriendRow, FriendRowPlaceholder } from "./friends-row";
 import { useAllFriends } from "./use-all-friends";
 import "./friends-dialog.scss";
 
 const MAX_PLACEHOLDERS = 8;
-
-const searchable = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase();
 
 interface FriendsDialogProps {
   userId: string;
@@ -62,12 +57,12 @@ export function FriendsDialog({
 
   const friends = useMemo(() => data?.friends ?? [], [data]);
   const isDone = status === "done";
-  const needle = searchable(query.trim());
+  const needle = toSearchText(query);
   const matches = useMemo(
     () =>
       needle
         ? friends.filter((friend) =>
-            searchable(friend.displayName).includes(needle)
+            matchesSearch(needle, [friend.displayName])
           )
         : friends,
     [friends, needle]
@@ -144,6 +139,7 @@ export function FriendsDialog({
           <input
             ref={searchRef}
             type="search"
+            spellCheck={false}
             value={query}
             placeholder={t("widget_friends_search")}
             aria-label={t("widget_friends_search")}

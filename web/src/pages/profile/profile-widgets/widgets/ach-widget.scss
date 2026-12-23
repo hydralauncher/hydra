@@ -1,6 +1,8 @@
 @use "../../../../scss/globals.scss";
 @use "ach-tier" as tier;
 
+$peel-glow-fade: 0.2s;
+
 @property --ach-rays {
   syntax: "<angle>";
   inherits: false;
@@ -140,14 +142,24 @@
       object-fit: cover;
     }
 
-    &--tier-3 {
-      box-shadow: 0 0 0 1px color-mix(in srgb, var(--pw-highlight) 70%, #141414);
+    &--tier-3 img,
+    &--tier-3:is(img) {
+      outline: 1px solid color-mix(in srgb, var(--pw-highlight) 70%, #141414);
+    }
+
+    &--tier-4 img,
+    &--tier-4:is(img) {
+      outline: 2px solid var(--pw-highlight);
     }
 
     &--tier-4 {
-      box-shadow:
-        0 0 0 2px var(--pw-highlight),
-        0 0 18px color-mix(in srgb, var(--pw-highlight) 65%, #141414);
+      box-shadow: 0 0 18px color-mix(in srgb, var(--pw-highlight) 65%, #141414);
+      transition: box-shadow $peel-glow-fade ease;
+    }
+
+    &:has(> canvas) {
+      background: none;
+      box-shadow: none;
     }
   }
 

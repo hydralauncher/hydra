@@ -13,17 +13,25 @@
   initial-value: 0px;
 }
 
+$frame-radius: 8px;
 $arrive-duration: 0.2s;
 $bar-fade: 0.26s;
 $title-slide: 0.36s;
 $own-title: ":is(.widget-text__label, .note__title, .fav__tag)";
-$bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visible, .widget-frame--editing:has(:focus-visible), .widget-frame--selected, .widget-frame--bad, .widget-frame--lift, .widget-frame--sizing, .widget-frame--tour)";
+$hovered: ":is(:hover, :where(.widget-frame__hold):hover + *)";
+$bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus-visible, .widget-frame--editing:has(:focus-visible), .widget-frame--selected, .widget-frame--bad, .widget-frame--lift, .widget-frame--sizing, .widget-frame--tour)";
+
+.widget-frame__hold {
+  cursor: grab;
+  touch-action: none;
+  border-radius: $frame-radius;
+}
 
 .widget-frame {
   position: relative;
   min-width: 0;
   min-height: 0;
-  border-radius: 8px;
+  border-radius: $frame-radius;
   border: 1px solid transparent;
   background: #141414;
   overflow: hidden;
@@ -48,7 +56,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
       box-shadow 0.3s $slab-ease,
       border-color 0.15s ease;
 
-    &:hover {
+    &#{$hovered} {
       --ol: rgba(240, 241, 247, 0.45);
     }
 
@@ -74,7 +82,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     z-index: 5;
   }
 
-  &--editing:hover,
+  &--editing#{$hovered},
   &--editing:focus-visible,
   &--selected,
   &--bad {
@@ -82,7 +90,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     box-shadow: 0 0 0 1px var(--ol);
   }
 
-  &--editing:hover:not(.widget-frame--lift):not(.widget-frame--sizing),
+  &--editing#{$hovered}:not(.widget-frame--lift):not(.widget-frame--sizing),
   &--editing:focus-visible:not(.widget-frame--lift):not(.widget-frame--sizing),
   &--selected:not(.widget-frame--lift):not(.widget-frame--sizing) {
     translate: 0 -3px;
@@ -106,7 +114,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     background: rgba(229, 72, 77, 0.16);
     pointer-events: none;
     z-index: 2;
-    border-radius: 8px;
+    border-radius: $frame-radius;
   }
 
   &.widget-frame--lift {
@@ -187,7 +195,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     gap: 2px;
     height: 72px;
     padding: 11px 10px 0;
-    border-radius: 8px 8px 0 0;
+    border-radius: $frame-radius $frame-radius 0 0;
     cursor: default;
     pointer-events: none;
 
@@ -475,7 +483,7 @@ $bar-shown: ":is(.widget-frame--editing:hover, .widget-frame--editing:focus-visi
     }
   }
 
-  &--editing:hover &__resize,
+  &--editing#{$hovered} &__resize,
   &--selected &__resize,
   &--bad &__resize,
   &--lift &__resize,

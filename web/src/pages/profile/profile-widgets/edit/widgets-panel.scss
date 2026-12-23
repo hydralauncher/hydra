@@ -1,7 +1,13 @@
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
-$game-row-duration: 0.2s;
+$tile-hover-duration: 0.35s;
+$search-border-duration: 0.2s;
+$collapse-duration: 0.3s;
+$collapse-gutter: 8px;
+$collapse-end-space: 6px;
+$tabs-padding: 3px;
+$pill-slide: 0.32s $slab-ease;
 
 .widgets-panel {
   &__target {
@@ -36,9 +42,15 @@ $game-row-duration: 0.2s;
     align-items: center;
     gap: 8px;
     padding: 0 12px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid $inset-border;
     border-radius: 8px;
     color: globals.$subtle-color;
+    transition: border-color $search-border-duration ease;
+
+    &:hover,
+    &:focus-within {
+      border-color: rgba(240, 241, 247, 0.5);
+    }
 
     input {
       flex: 1;
@@ -54,22 +66,35 @@ $game-row-duration: 0.2s;
       &::placeholder {
         color: globals.$subtle-color;
       }
+    }
+  }
 
-      &:focus-visible {
-        outline: 2px solid globals.$muted-color;
-        outline-offset: 2px;
-      }
+  &__pill {
+    position: absolute;
+    top: $tabs-padding;
+    bottom: $tabs-padding;
+    left: 0;
+    border-radius: 6px;
+    background: $inset-bg-active;
+    pointer-events: none;
+    transition:
+      transform $pill-slide,
+      width $pill-slide;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
     }
   }
 
   &__tabs {
+    position: relative;
     display: flex;
     gap: 2px;
     margin-top: 12px;
-    padding: 3px;
-    border: 1px solid globals.$border-color;
+    padding: $tabs-padding;
+    border: 1px solid $inset-border;
     border-radius: 8px;
-    background: globals.$dark-background-color;
+    background: $inset-bg;
 
     button {
       flex: 1;
@@ -82,15 +107,12 @@ $game-row-duration: 0.2s;
       font-size: globals.$body-font-size;
       font-weight: 500;
       cursor: pointer;
-      transition: all 0.2s ease;
+      position: relative;
+      transition: color 0.2s ease;
 
       &:hover,
       &[aria-selected="true"] {
         color: globals.$muted-color;
-      }
-
-      &[aria-selected="true"] {
-        background: #1f1f1f;
       }
     }
   }
@@ -147,7 +169,44 @@ $game-row-duration: 0.2s;
       minmax(min(220px, calc((100% - 8px) / 2)), 1fr)
     );
     gap: 8px;
-    margin: 0 -8px;
+    margin: 0 (-$collapse-gutter);
+  }
+}
+
+.widgets-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin: 0 (-$collapse-gutter);
+  opacity: 0;
+  transition:
+    grid-template-rows $collapse-duration $slab-ease,
+    opacity $collapse-duration $slab-ease;
+
+  &--open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  &--instant {
+    transition: none;
+  }
+
+  &__clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  &--settled &__clip {
+    overflow: visible;
+  }
+
+  .widgets-panel__tiles {
+    margin: 0;
+    padding-bottom: $collapse-end-space;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -241,15 +300,15 @@ $game-row-duration: 0.2s;
   &__chevron {
     flex: none;
     color: globals.$subtle-color;
-    transition: transform $game-row-duration ease;
+    transition: transform $collapse-duration $slab-ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   &--open &__chevron {
     transform: rotate(180deg);
-  }
-
-  &--open + .widgets-panel__tiles {
-    padding-bottom: 6px;
   }
 }
 
@@ -268,13 +327,14 @@ $game-row-duration: 0.2s;
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: background $game-row-duration ease;
+  transition: background-color $tile-hover-duration ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background-color: rgba(255, 255, 255, 0.06);
   }
 
   .mini {
+    transition: box-shadow $tile-hover-duration ease;
     mask-image: linear-gradient(
       180deg,
       #000 45%,

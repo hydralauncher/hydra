@@ -3,6 +3,7 @@ import {
   loadPeelSource,
   readyPeelSource,
   type PeelSource,
+  type StickerEdge,
 } from "./peel-source";
 
 const CANVAS_SCALE = 1.16;
@@ -21,6 +22,8 @@ const REST_LIGHT_Y = 0.9;
 const REST_LIGHT_Z = 1.6;
 const SETTLE_EPSILON = 0.0005;
 const LIGHT_EPSILON = 0.5;
+const EDGE_STEPS = 1000;
+const PLAIN_EDGE: StickerEdge = { corner: 0, ring: 0, ringColor: "" };
 const MS_PER_SECOND = 1000;
 const WARM_TIMEOUT_MS = 200;
 const WARM_RETRY_MS = 200;
@@ -48,6 +51,20 @@ const prefersReducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 const sourceUrl = (image: HTMLImageElement) => image.currentSrc || image.src;
+
+function edgeOf(image: HTMLImageElement): StickerEdge {
+  const side = Math.min(image.clientWidth, image.clientHeight);
+  if (!side) return PLAIN_EDGE;
+  const style = getComputedStyle(image);
+  const ratio = (length: string) =>
+    Math.round(((parseFloat(length) || 0) / side) * EDGE_STEPS) / EDGE_STEPS;
+  const hasRing = style.outlineStyle !== "none";
+  return {
+    corner: ratio(style.borderTopLeftRadius),
+    ring: hasRing ? ratio(style.outlineWidth) : 0,
+    ringColor: hasRing ? style.outlineColor : "",
+  };
+}
 
 function startPeel(
   image: HTMLImageElement,
@@ -237,7 +254,7 @@ export function peelWarm(image: HTMLImageElement) {
   if (prefersReducedMotion() || !image.naturalWidth) return;
   const url = sourceUrl(image);
   whenFree(image, () => {
-    void loadPeelSource(url).then((source) => {
+    void loadPeelSource(url, edgeOf(image)).then((source) => {
       if (source) whenFree(image, () => peelRenderer()?.prepare(source));
     });
   });
@@ -264,7 +281,8 @@ export function peelHover(host: Element, isOn: boolean, at?: PointerLike) {
     return;
   }
   const url = sourceUrl(image);
-  const ready = readyPeelSource(url);
+  const edge = edgeOf(image);
+  const ready = readyPeelSource(url, edge);
   if (ready) {
     begin(owner, image, ready, at);
     return;
@@ -272,7 +290,7 @@ export function peelHover(host: Element, isOn: boolean, at?: PointerLike) {
   if (loading.has(owner)) return;
   loading.add(owner);
   const point = at ? { clientX: at.clientX, clientY: at.clientY } : undefined;
-  void loadPeelSource(url).then((source) => {
+  void loadPeelSource(url, edge).then((source) => {
     loading.delete(owner);
     if (!source || !hovered.has(owner) || !owner.isConnected) return;
     if (live.has(owner) || sourceUrl(image) !== url || isPressing()) return;
@@ -291,7 +309,9 @@ export function peelMove(host: Element, at: PointerLike) {
   if (!image || !owner) return;
   const state = live.get(owner);
   if (!state?.hover) {
-    if (readyPeelSource(sourceUrl(image))) peelHover(host, true, at);
+    if (readyPeelSource(sourceUrl(image), edgeOf(image))) {
+      peelHover(host, true, at);
+    }
     return;
   }
   state.pointer(at);

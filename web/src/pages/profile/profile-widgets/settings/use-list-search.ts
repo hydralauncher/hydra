@@ -1,17 +1,11 @@
 import { useRef, useState } from "react";
 
-const searchable = (text: string) =>
-  text
-    .replace(/[™®©]/g, "")
-    .replace(/[‘’]/g, "'")
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
+import { matchesSearch, toSearchText } from "../search-text";
 
 export function useListSearch() {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const needle = searchable(query).trim();
+  const needle = toSearchText(query);
 
   const clear = () => {
     setQuery("");
@@ -24,7 +18,8 @@ export function useListSearch() {
     inputRef,
     clear,
     isSearching: needle !== "",
-    matches: (text: string) => searchable(text).includes(needle),
+    matches: (...texts: (string | null | undefined)[]) =>
+      matchesSearch(needle, texts),
   };
 }
 

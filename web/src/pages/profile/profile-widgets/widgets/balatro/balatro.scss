@@ -1,3 +1,4 @@
+@use "../../../../../scss/hover-hold" as *;
 @mixin bal-theme {
   --bal-panel: #374244;
   --bal-lb: #4f6367;
@@ -446,6 +447,8 @@
     }
   }
 
+  @include hover-hold(-4px (-8px) (-4px) (-12px));
+
   &:hover,
   &:focus-visible {
     translate: 4px 0;
@@ -597,6 +600,10 @@
 
   .bal-card {
     filter: none;
+  }
+
+  &--big {
+    @include hover-hold(-12px);
   }
 
   &--big .bal-card,

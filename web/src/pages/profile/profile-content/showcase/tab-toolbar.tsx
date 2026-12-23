@@ -48,6 +48,7 @@ function ToolbarSearch({
       <input
         ref={inputRef}
         type="text"
+        spellCheck={false}
         className="showcase-toolbar__input"
         value={value}
         placeholder={placeholder}

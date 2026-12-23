@@ -10,6 +10,17 @@
     &--showcase {
       flex: 1 0 auto;
       background-color: globals.$dark-background-color;
+      user-select: none;
+
+      input,
+      textarea,
+      [contenteditable="true"],
+      .profile-showcase-hero__bio,
+      .review-card__text,
+      .capture-card__description,
+      .widget-frame:not(.widget-frame--editing) :is(.note__text, .rev__track) {
+        user-select: text;
+      }
 
       .locked-profile__container {
         box-sizing: border-box;
