@@ -118,6 +118,7 @@ export function NoteSettings({
           options={allowedOptions("note", "align", [
             { value: "left", label: t("widget_note_align_left") },
             { value: "center", label: t("widget_note_align_center") },
+            { value: "right", label: t("widget_note_align_right") },
           ])}
         />
       </SettingField>
@@ -130,6 +131,7 @@ export function NoteSettings({
           options={allowedOptions("note", "font", [
             { value: "sans", label: "Noto Sans" },
             { value: "mono", label: "JetBrains Mono" },
+            { value: "hand", label: t("widget_note_font_hand") },
           ])}
         />
       </SettingField>
