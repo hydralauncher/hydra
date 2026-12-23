@@ -1,9 +1,4 @@
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  type RefObject,
-} from "react";
+import { useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@renderer/components";
 import { prefersReducedMotion, widgetEl } from "../canvas/drop-motion";
@@ -112,11 +107,16 @@ export function WidgetTour({
       }
     };
     const keepFocus = (event: MouseEvent) => event.preventDefault();
+    const bringBack = (event: FocusEvent) => {
+      if (!card.contains(event.target as Node)) focus(nextRef.current);
+    };
 
     window.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", bringBack);
     root.addEventListener("mousedown", keepFocus);
     return () => {
       window.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", bringBack);
       root.removeEventListener("mousedown", keepFocus);
       const name = latest.current.isAskedFor ? "tips" : "add";
       focus(layer?.querySelector<HTMLElement>(`[data-tour="${name}"]`));
@@ -190,6 +190,7 @@ export function WidgetTour({
         ref={cardRef}
         className="widget-tour__card"
         role="dialog"
+        data-hydra-dialog
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={textId}
