@@ -36,6 +36,7 @@ export function useDeleteFocus(
   useLayoutEffect(() => {
     if (isDeleteOpen || candidatesRef.current.length === 0) return;
     restoreFocus();
+    candidatesRef.current = [];
   }, [reviewIds]);
 
   return (reviewId: string) => {
