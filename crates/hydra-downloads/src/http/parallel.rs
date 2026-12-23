@@ -453,20 +453,19 @@ impl HttpDownloader {
             if shared.token.is_cancelled() {
                 return Err(Fail::Aborted);
             }
-            let first = shared.first.lock().unwrap().take();
-            let (response, range) = match first {
-                Some((response, range)) => {
-                    shared
-                        .segments
-                        .lock()
-                        .unwrap()
-                        .take_exact(connection, range);
-                    (Some(response), range)
-                }
-                None => {
-                    let range = shared.segments.lock().unwrap().take(connection, speed);
-                    let Some(range) = range else { return Ok(()) };
-                    (None, range)
+            let (response, range) = {
+                // locked until the range is reserved, or another connection
+                // could take the range that `first` already answers
+                let mut first = shared.first.lock().unwrap();
+                let mut segments = shared.segments.lock().unwrap();
+                match first.take() {
+                    Some((response, range)) if segments.take_exact(connection, range) => {
+                        (Some(response), range)
+                    }
+                    _ => match segments.take(connection, speed) {
+                        Some(range) => (None, range),
+                        None => return Ok(()),
+                    },
                 }
             };
             let mut received = 0;
