@@ -177,6 +177,10 @@ $cell-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
       background: rgba(229, 72, 77, 0.12);
       color: #ff8589;
     }
+
+    &--move#{&}--bad {
+      z-index: 6;
+    }
   }
 
   &__dust {

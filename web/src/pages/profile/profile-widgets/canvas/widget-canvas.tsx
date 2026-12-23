@@ -493,11 +493,8 @@ export function WidgetCanvas({
       ? placed.find((p) => p.id === drag.id)
       : undefined;
   const badShown =
-    canEdit && drag && ghost
-      ? overlaps([
-          ...placed.filter((p) => p.id !== dragWidget?.id),
-          { ...ghost, id: drag.id ?? "", type: drag.type ?? "" },
-        ])
+    canEdit && drag?.kind === "new" && ghost
+      ? overlaps([...placed, { ...ghost, id: "", type: drag.type ?? "" }])
       : bad;
   const ghostValid = ghost
     ? ghost.row + ghost.h - 1 <= maxRows() &&
