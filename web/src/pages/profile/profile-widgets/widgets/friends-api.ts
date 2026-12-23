@@ -4,7 +4,7 @@ import type { FriendPresenceSync, UserFriend } from "@types";
 export const FRIENDS_PAGE_SIZE = 100;
 
 const FRIENDS_QUERY = "shop=steam&shop=epic&shop=launchbox";
-const PRESENCE_LEAD_MS = 20_000;
+const PRESENCE_LEAD_MS = 45_000;
 
 export interface WidgetFriend {
   id: string;
@@ -93,7 +93,7 @@ bridge.onFriendPresence(({ friendId, isOnline }) => {
   recentPresence.set(friendId, { at: Date.now(), isOnline });
 });
 
-const withRecentPresence = (data: FriendsData) => {
+export const withRecentPresence = (data: FriendsData) => {
   let next = data;
   for (const [friendId, { at, isOnline }] of recentPresence) {
     if (Date.now() - at > PRESENCE_LEAD_MS) recentPresence.delete(friendId);

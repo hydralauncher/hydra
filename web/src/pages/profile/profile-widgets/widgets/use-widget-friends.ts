@@ -10,6 +10,7 @@ import {
   onlineFirst,
   readFriends,
   requestFriends,
+  withRecentPresence,
   type FriendsData,
   type WidgetFriend,
 } from "./friends-api";
@@ -27,19 +28,19 @@ interface WidgetFriends extends FriendsData {
   pending: number;
 }
 
-const readSeed = (
+function readSeed(
   seed: Record<string, unknown> | null,
   isMe: boolean
-): KnownFriends | null =>
-  seed && typeof seed.total === "number"
-    ? {
-        total: seed.total,
-        online: isMe && typeof seed.online === "number" ? seed.online : null,
-        friends: Array.isArray(seed.friends)
-          ? readFriends(seed.friends, isMe)
-          : null,
-      }
-    : null;
+): KnownFriends | null {
+  if (!seed || typeof seed.total !== "number") return null;
+  const online = isMe && typeof seed.online === "number" ? seed.online : null;
+  if (!Array.isArray(seed.friends)) {
+    return { total: seed.total, online, friends: null };
+  }
+  const friends = readFriends(seed.friends, isMe);
+  const data = { total: seed.total, online, friends };
+  return isMe ? withRecentPresence(data) : data;
+}
 
 const countOnline = (friends: readonly WidgetFriend[]) =>
   friends.filter((friend) => friend.isOnline).length;
@@ -97,7 +98,7 @@ export function useWidgetFriends(
 
   const latest = useRef({ known, wanted });
   latest.current = { known, wanted };
-  const firstProfile = useRef(userProfile);
+  const asked = useRef({ userProfile, revision });
 
   useEffect(() => {
     let timer: number | undefined;
@@ -127,8 +128,11 @@ export function useWidgetFriends(
 
   useEffect(() => {
     if (!userId) return;
-    const isSameProfile = firstProfile.current === userProfile;
-    if (!isMissing && isSameProfile && revision === 0) return;
+    const isAnswered =
+      asked.current.userProfile === userProfile &&
+      asked.current.revision === revision;
+    if (!isMissing && isAnswered) return;
+    asked.current = { userProfile, revision };
     let cancelled = false;
     const request = isMe
       ? requestOwnFriends(userId, latest.current.wanted)

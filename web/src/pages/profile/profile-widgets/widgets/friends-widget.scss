@@ -95,6 +95,20 @@
     }
   }
 
+  &__rows {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    align-content: start;
+    gap: 2px 8px;
+    margin: 8px -8px -8px;
+    overflow: hidden;
+
+    &--full {
+      align-content: space-between;
+    }
+  }
+
   &__total {
     font-size: 22px;
     line-height: 28px;
