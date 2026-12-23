@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import {
   ChevronDownIcon,
   FilterIcon,
+  LockIcon,
   SearchIcon,
   SortDescIcon,
 } from "@primer/octicons-react";
@@ -111,6 +112,8 @@ function LibraryContent({
     collections,
     hasLoaded: hasLoadedCollections,
     hasFailed: haveCollectionsFailed,
+    isRetrying: isRetryingCollections,
+    retry: retryCollections,
   } = useLibraryCollections(userId, isMe);
   useOwnLibraryRefresh(isMe);
   const { getAddition, toggleAddition } = useLibraryAdditions();
@@ -153,13 +156,16 @@ function LibraryContent({
     if (isCollectionGone) onFiltersChange({ show: "all" });
   }, [isCollectionGone, onFiltersChange]);
 
-  const areCollectionsSettled = hasLoadedCollections || haveCollectionsFailed;
+  const hasRequestFailed =
+    Boolean(requestedCollectionId) && haveCollectionsFailed;
+  const isRetryingRequest =
+    Boolean(requestedCollectionId) && isRetryingCollections;
   const isRequestedCollectionKnown = collections.some(
     (collection) => collection.id === requestedCollectionId
   );
 
   useEffect(() => {
-    if (!requestedCollectionId || !areCollectionsSettled) return undefined;
+    if (!requestedCollectionId || !hasLoadedCollections) return undefined;
     const timer = setTimeout(() => {
       onFiltersChange({
         show: isRequestedCollectionKnown
@@ -170,7 +176,7 @@ function LibraryContent({
     }, 0);
     return () => clearTimeout(timer);
   }, [
-    areCollectionsSettled,
+    hasLoadedCollections,
     isRequestedCollectionKnown,
     onFiltersChange,
     onRequestedCollectionHandled,
@@ -274,8 +280,14 @@ function LibraryContent({
   };
 
   const showAll = () => {
-    shouldFocusCardRef.current = true;
+    if (counts.all > 0) shouldFocusCardRef.current = true;
+    else focusFilters();
     onFiltersChange(DEFAULT_LIBRARY_FILTERS);
+  };
+
+  const showHidden = () => {
+    shouldFocusCardRef.current = true;
+    onFiltersChange({ ...DEFAULT_LIBRARY_FILTERS, show: "hidden" });
   };
 
   const clearSearch = () => {
@@ -289,35 +301,47 @@ function LibraryContent({
     );
   }
 
-  const isToolbarDisabled = !hasLoaded || hasFailed;
+  const retryAll = () => {
+    if (hasFailed) retry();
+    if (hasRequestFailed) retryCollections();
+  };
+
+  const isToolbarDisabled =
+    !hasLoaded || hasFailed || hasRequestFailed || isRetryingRequest;
   const activeFilters: {
+    key: "show" | "store" | "completed";
     label: string;
     cleared: Partial<LibraryFilters>;
   }[] = [];
   if (filters.show === "favorites") {
     activeFilters.push({
+      key: "show",
       label: t("favorites", { ns: "library" }),
       cleared: { show: "all" },
     });
   } else if (filters.show === "hidden") {
     activeFilters.push({
+      key: "show",
       label: t("filter_hidden_games"),
       cleared: { show: "all" },
     });
   } else if (shownCollection) {
     activeFilters.push({
+      key: "show",
       label: shownCollection.name,
       cleared: { show: "all" },
     });
   }
   if (filters.store) {
     activeFilters.push({
+      key: "store",
       label: getStoreLabel(filters.store),
       cleared: { store: null },
     });
   }
   if (filters.onlyCompleted) {
     activeFilters.push({
+      key: "completed",
       label: t("filter_only_completed"),
       cleared: { onlyCompleted: false },
     });
@@ -349,12 +373,15 @@ function LibraryContent({
     ? collections
     : collections.filter((collection) => counts.collections.has(collection.id));
 
+  const isFailureLine = hasLoaded && !hasRequestFailed;
+
   const renderBody = () => {
-    if (shownGames.length > 0) {
+    if (hasRequestFailed) return null;
+    if (shownGames.length > 0 && !isRetryingRequest) {
       return <LibraryGrid games={shownGames} renderGame={renderGame} />;
     }
     if (hasFailed) return null;
-    if (!isComplete) {
+    if (!isComplete || isRetryingRequest) {
       return (
         <TabSkeleton
           count={SKELETON_CARDS}
@@ -376,6 +403,19 @@ function LibraryContent({
             onClick={clearSearch}
           >
             {t("widget_empty_search_clear")}
+          </Button>
+        </TabEmpty>
+      );
+    }
+    if (counts.all === 0 && deferredFilters.show !== "hidden") {
+      return (
+        <TabEmpty icon={LockIcon} title={t("filter_hidden_games_tip")}>
+          <Button
+            theme="outline"
+            data-track="profile_tab_clear"
+            onClick={showHidden}
+          >
+            {t("filter_hidden_games")}
           </Button>
         </TabEmpty>
       );
@@ -407,12 +447,12 @@ function LibraryContent({
           onChange: (value) => onFiltersChange({ search: value }),
         }}
       >
-        {!hasFailed && (
+        {!hasFailed && !hasRequestFailed && (
           <CountLabel
             kind="games"
             shown={shownGames.length}
             total={total}
-            isLoading={!isComplete}
+            isLoading={!isComplete || isRetryingRequest}
           />
         )}
         <span
@@ -437,9 +477,9 @@ function LibraryContent({
               onFocusTrigger={focusFilters}
             />
           </span>
-          {activeFilters.map(({ label, cleared }) => (
+          {activeFilters.map(({ key, label, cleared }) => (
             <TabToolbarFilter
-              key={label}
+              key={key}
               label={label}
               onRemove={() => {
                 onFiltersChange(cleared);
@@ -481,13 +521,13 @@ function LibraryContent({
 
       {renderBody()}
 
-      {hasFailed && (
+      {(hasFailed || hasRequestFailed) && (
         <TabFailure
           title={t(
-            hasLoaded ? "library_load_more_failed" : "library_load_failed"
+            isFailureLine ? "library_load_more_failed" : "library_load_failed"
           )}
-          isLine={hasLoaded}
-          onRetry={retry}
+          isLine={isFailureLine}
+          onRetry={retryAll}
         />
       )}
 

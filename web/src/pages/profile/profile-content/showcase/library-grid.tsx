@@ -7,6 +7,10 @@ import "./library-grid.scss";
 const PHONE_QUERY = "(max-width: 719px)";
 const FIVE_COLUMNS_WIDTH = 720;
 const FOUR_COLUMNS_WIDTH = 560;
+const COLUMN_GAP = 16;
+const PHONE_COLUMN_GAP = 12;
+const ROW_GAP = 24;
+const PHONE_ROW_GAP = 18;
 const COVER_RATIO = 3 / 2;
 const TEXT_HEIGHT = 46;
 const ROW_OVERSCAN = 2;
@@ -20,7 +24,7 @@ interface GridLayout {
 
 const getLayout = (width: number, scrollMargin: number): GridLayout => {
   const isPhone = window.matchMedia(PHONE_QUERY).matches;
-  const columnGap = isPhone ? 12 : 16;
+  const columnGap = isPhone ? PHONE_COLUMN_GAP : COLUMN_GAP;
   let columns = 3;
   if (isPhone) columns = 2;
   else if (width >= FIVE_COLUMNS_WIDTH) columns = 5;
@@ -30,7 +34,7 @@ const getLayout = (width: number, scrollMargin: number): GridLayout => {
   return {
     columns,
     rowHeight: coverWidth * COVER_RATIO + TEXT_HEIGHT,
-    rowGap: isPhone ? 18 : 24,
+    rowGap: isPhone ? PHONE_ROW_GAP : ROW_GAP,
     scrollMargin,
   };
 };
