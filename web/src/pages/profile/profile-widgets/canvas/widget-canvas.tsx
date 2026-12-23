@@ -559,7 +559,7 @@ export function WidgetCanvas({
       })}
       data-loaded={layout.isLoaded}
     >
-      {canArrange && <DotGrid isShown={isBare || Boolean(drag)} />}
+      {canArrange && <DotGrid isShown={Boolean(drag)} />}
       <TipEnabledContext.Provider value={!editing}>
         <HighlightContext.Provider value={layout.highlightColor}>
           <OverviewSeedContext.Provider value={seed}>
