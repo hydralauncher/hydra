@@ -75,11 +75,23 @@ impl SettingsPage {
     /// Downloads and matches the sources that changed.
     fn sync_sources(&mut self, cx: &mut Context<Self>) {
         self.sources_syncing = true;
+        self.sources_synced.clear();
         let (db, api) = (app::db(), app::api());
         let weak = cx.entity().downgrade();
+        let synced = weak.clone();
         ui_thread::spawn(
             "sources-sync",
-            move || download_sources::sync(&db, &api),
+            move || {
+                download_sources::sync(&db, &api, &|id| {
+                    let (page, id) = (synced.clone(), id.to_string());
+                    ui_thread::invoke(move |cx| {
+                        let _ = page.update(cx, |page, cx| {
+                            page.sources_synced.insert(id);
+                            page.refresh_sources(cx);
+                        });
+                    });
+                })
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.sources_syncing = false;
@@ -335,7 +347,7 @@ impl SettingsPage {
             };
             let id = download_sources::id_of(s);
             let has_downloads = !is_pending && count > 0.0;
-            let opacity = if self.sources_syncing {
+            let opacity = if self.sources_syncing && !self.sources_synced.contains(&id) {
                 theme::DISABLED_OPACITY
             } else if is_pending {
                 0.6

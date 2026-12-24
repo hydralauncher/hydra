@@ -323,13 +323,15 @@ impl Store {
 
     /// Downloads the sources that changed (`only` one, or all) and matches the
     /// ones whose downloads or titles are new. An error is the first source
-    /// that failed; the others are still refreshed.
+    /// that failed; the others are still refreshed. `finished` gets the id of
+    /// each source that is done, matched or failed.
     fn refresh(
         &self,
         db: &Db,
         api: &HydraApi,
         only: Option<&str>,
         titles_max_age: Duration,
+        finished: &dyn Fn(&str),
     ) -> Result<(), String> {
         let mut sources = stored(db);
         sources.retain(|source| only.is_none_or(|id| id_of(source) == id));
@@ -375,9 +377,11 @@ impl Store {
                 };
                 match next {
                     Ok((source, result)) => {
+                        let id = id_of(&source);
                         if let Err(error) = self.match_fetched(db, source, result, &mut matcher) {
                             first_error.get_or_insert(error);
                         }
+                        finished(&id);
                     }
                     Err(RecvTimeoutError::Timeout) => matcher = None,
                     Err(RecvTimeoutError::Disconnected) => return,
@@ -560,14 +564,14 @@ fn new_id() -> String {
 /// Blocking.
 pub fn refresh(db: &Db, api: &HydraApi) -> Result<(), String> {
     migrate(db);
-    Store::of(db).refresh(db, api, None, TITLES_MAX_AGE)
+    Store::of(db).refresh(db, api, None, TITLES_MAX_AGE, &|_| {})
 }
 
 /// [`refresh`] at the user's request: also asks for new catalogue titles.
-/// Blocking.
-pub fn sync(db: &Db, api: &HydraApi) -> Result<(), String> {
+/// `finished` gets the id of each source that is done. Blocking.
+pub fn sync(db: &Db, api: &HydraApi, finished: &dyn Fn(&str)) -> Result<(), String> {
     migrate(db);
-    Store::of(db).refresh(db, api, None, Duration::ZERO)
+    Store::of(db).refresh(db, api, None, Duration::ZERO, finished)
 }
 
 /// Adds the source at `url` with its downloads. Blocking.
@@ -591,7 +595,7 @@ pub fn add(db: &Db, api: &HydraApi, url: &str) -> Result<(), AddError> {
         .map_err(|error| AddError::Failed(error.to_string()))?;
     drop(adding);
     Store::of(db)
-        .refresh(db, api, Some(&id), TITLES_MAX_AGE)
+        .refresh(db, api, Some(&id), TITLES_MAX_AGE, &|_| {})
         .map_err(|error| {
             let _ = remove(db, Some(&id));
             AddError::Failed(error)
@@ -764,13 +768,25 @@ mod tests {
         drop(seen);
         // the newest is fetched first
         serve(add_source("fast", fast_host, "2026-01-01"), || {});
-        store.refresh(&db, &api, None, TITLES_MAX_AGE).unwrap();
+        let finished = std::cell::RefCell::new(Vec::new());
+        store
+            .refresh(&db, &api, None, TITLES_MAX_AGE, &|id| {
+                assert!(is_matched(&db, id));
+                finished.borrow_mut().push(id.to_string());
+            })
+            .unwrap();
 
         assert_eq!(
             matched_first.iter().collect::<Vec<_>>(),
             vec![true; slow_hosts.len()]
         );
-        assert!((0..slow_hosts.len()).all(|index| is_matched(&db, &format!("slow{index}"))));
+        let mut finished = finished.into_inner();
+        assert_eq!(finished.remove(0), "fast");
+        finished.sort();
+        let slow: Vec<_> = (0..slow_hosts.len())
+            .map(|index| format!("slow{index}"))
+            .collect();
+        assert_eq!(finished, slow);
 
         drop((store, api, db));
         let _ = std::fs::remove_dir_all(&folder);

@@ -193,11 +193,19 @@ fn sync(cx: &mut App) {
     let (db, api) = (crate::app::db(), crate::app::api());
     crate::ui_thread::spawn(
         "bp-settings-sources-sync",
-        move || match download_sources::sync(&db, &api) {
-            Ok(()) => true,
-            Err(error) => {
-                log::warn!("Failed to sync download sources: {error}");
-                false
+        move || {
+            let show_finished = |_: &str| {
+                let sources = read_sources();
+                crate::ui_thread::invoke(move |cx| {
+                    with_state(cx, |state, _| state.sources = sources);
+                });
+            };
+            match download_sources::sync(&db, &api, &show_finished) {
+                Ok(()) => true,
+                Err(error) => {
+                    log::warn!("Failed to sync download sources: {error}");
+                    false
+                }
             }
         },
         |ok, cx| {

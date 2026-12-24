@@ -16,6 +16,7 @@ pub(crate) mod replacement;
 pub(crate) mod screenshots;
 mod sources;
 
+use std::collections::HashSet;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -135,6 +136,8 @@ pub struct SettingsPage {
     sources: Vec<Value>,
     sources_loaded: bool,
     sources_syncing: bool,
+    /// The sources that the running sync is done with.
+    sources_synced: HashSet<String>,
     sources_removing: bool,
     sources_poll: Option<gpui::Task<()>>,
     add_source: Option<sources::AddSource>,
@@ -233,6 +236,7 @@ impl SettingsPage {
             sources: Vec::new(),
             sources_loaded: false,
             sources_syncing: false,
+            sources_synced: HashSet::new(),
             sources_removing: false,
             sources_poll: None,
             add_source: None,
