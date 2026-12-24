@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use hydra_db::{Db, keys};
@@ -352,7 +352,7 @@ impl Store {
                     let (queue, fetched) = (queue.clone(), fetched.clone());
                     scope.spawn(move || {
                         loop {
-                            let next = queue.lock().unwrap_or_else(|e| e.into_inner()).next();
+                            let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
                             let Some(source) = next else {
                                 return;
                             };
