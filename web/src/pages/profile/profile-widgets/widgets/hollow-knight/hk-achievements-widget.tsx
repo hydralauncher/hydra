@@ -236,7 +236,7 @@ function AchievementGrid({ view }: Readonly<{ view: HkView }>) {
   const screenRef = useRef<HTMLDivElement>(null);
   const cursorRef = useRef<HTMLElement>(null);
   const first = data.latest ?? data.list[0];
-  const [picked, onPick] = usePicked(first.id);
+  const [picked, onPick] = usePicked(null);
   const selected = data.list.find((item) => item.id === picked.key) ?? first;
   useCharmCursor(screenRef, cursorRef, selected.id, picked.animate);
   return (
