@@ -793,6 +793,81 @@ $hx-embers-far-tile: 130px;
   .bd .p .h.fg {
     color: #ffd631;
   }
+  .bd .bm-in {
+    position: absolute;
+    inset: 23.5px 29px 26.5px;
+    overflow: hidden;
+    background: #0d0b0e;
+
+    .bg {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 120%;
+      transform: translateX(-50%);
+      filter: blur(12px) brightness(0.38);
+    }
+  }
+  .bd .bm {
+    position: absolute;
+    inset: 38px 34px 36px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+
+    .pt {
+      width: 152px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid #6b5a2e;
+
+      > img {
+        width: 100%;
+      }
+    }
+    .nm {
+      margin-top: 8px;
+      font-family: "Caesar Dressing", serif;
+      font-size: 27px;
+      line-height: 1;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #efe6d2;
+      text-shadow: 0 2px 0 #000;
+    }
+    .hs {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      margin-top: 7px;
+      height: 16px;
+
+      img {
+        height: 14px;
+        width: auto;
+      }
+    }
+    .st {
+      margin-top: 4px;
+      font-size: 15px;
+      line-height: 1.1;
+      color: #cfc8b8;
+    }
+    .st.forged {
+      color: #ffd631;
+    }
+  }
+  .bd .bm.none {
+    justify-content: center;
+
+    > img {
+      width: 44px;
+    }
+  }
   .rs {
     background: #0d0a0c;
   }

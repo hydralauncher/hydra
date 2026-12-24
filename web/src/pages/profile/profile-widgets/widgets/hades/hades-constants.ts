@@ -81,6 +81,7 @@ export const RES_KEYS = [
 export type HadesSizeKey =
   | "1x1"
   | "3x3"
+  | "1x2"
   | "1x3"
   | "2x1"
   | "3x1"
@@ -95,6 +96,7 @@ export type HadesSizeKey =
 export const NAT: Record<HadesSizeKey, readonly [number, number]> = {
   "1x1": [276, 168],
   "3x3": [860, 536],
+  "1x2": [276, 352],
   "1x3": [276, 536],
   "2x1": [568, 168],
   "3x1": [860, 168],
