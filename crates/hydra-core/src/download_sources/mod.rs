@@ -439,7 +439,14 @@ impl Store {
         set_status(db, &id, "MATCHING");
         let (_, matcher) = match matcher {
             Some(known) if known.0 == titles => known,
-            _ => matcher.insert((titles, Matcher::new(self.catalogue()?))),
+            _ => match self.catalogue() {
+                Ok(catalogue) => matcher.insert((titles, Matcher::new(catalogue))),
+                Err(error) => {
+                    // the API answers "not modified" for as long as the file is there
+                    let _ = std::fs::remove_file(self.folder.join("titles"));
+                    return fail(error);
+                }
+            },
         };
         let started = std::time::Instant::now();
         let result = match self.match_source(&id, matcher) {
@@ -711,9 +718,7 @@ mod tests {
         });
     }
 
-    /// Refreshes slow sources that answer only once the fast one is matched, and
-    /// asserts that it was.
-    fn assert_not_held_up(name: &str, slow_hosts: &[&str], fast_host: &str) {
+    fn open_store(name: &str) -> (Store, Arc<Db>, HydraApi) {
         let folder = std::env::temp_dir().join(format!("hydra-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let db = Arc::new(Db::open(folder.join("db")).unwrap());
@@ -731,43 +736,52 @@ mod tests {
                 ..Loaded::default()
             }),
             matching: Mutex::new(()),
-            folder: folder.clone(),
+            folder,
         };
+        (store, db, api)
+    }
 
-        let add_source = |id: &str, host: &str, created_at: &str| {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            let port = listener.local_addr().unwrap().port();
-            let source = json!({
-                "id": id,
-                "url": format!("http://{host}:{port}/list.json"),
-                "status": "PENDING_MATCHING",
-                "createdAt": created_at,
-            });
-            db.put_in(keys::DOWNLOAD_SOURCES, id, &source).unwrap();
-            listener
-        };
-        let is_matched = |db: &Db, id: &str| {
-            let source: Value = db.get_in(keys::DOWNLOAD_SOURCES, id).unwrap();
-            text(&source, "status") == "MATCHED"
-        };
+    fn add_source(db: &Db, id: &str, host: &str, created_at: &str) -> TcpListener {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let source = json!({
+            "id": id,
+            "url": format!("http://{host}:{port}/list.json"),
+            "status": "PENDING_MATCHING",
+            "createdAt": created_at,
+        });
+        db.put_in(keys::DOWNLOAD_SOURCES, id, &source).unwrap();
+        listener
+    }
+
+    fn has_status(db: &Db, id: &str, status: &str) -> bool {
+        let source: Value = db.get_in(keys::DOWNLOAD_SOURCES, id).unwrap();
+        text(&source, "status") == status
+    }
+
+    /// Refreshes slow sources that answer only once the fast one is matched, and
+    /// asserts that it was.
+    fn assert_not_held_up(name: &str, slow_hosts: &[&str], fast_host: &str) {
+        let (store, db, api) = open_store(name);
+        let is_matched = |db: &Db, id: &str| has_status(db, id, "MATCHED");
 
         let (seen, matched_first) = mpsc::channel();
         for (index, host) in slow_hosts.iter().enumerate() {
-            let (db, seen) = (db.clone(), seen.clone());
+            let (seen_db, seen) = (db.clone(), seen.clone());
             serve(
-                add_source(&format!("slow{index}"), host, "2026-01-02"),
+                add_source(&db, &format!("slow{index}"), host, "2026-01-02"),
                 move || {
                     let deadline = Instant::now() + MATCH_DEADLINE;
-                    while !is_matched(&db, "fast") && Instant::now() < deadline {
+                    while !is_matched(&seen_db, "fast") && Instant::now() < deadline {
                         std::thread::sleep(POLL_INTERVAL);
                     }
-                    let _ = seen.send(is_matched(&db, "fast"));
+                    let _ = seen.send(is_matched(&seen_db, "fast"));
                 },
             );
         }
         drop(seen);
         // the newest is fetched first
-        serve(add_source("fast", fast_host, "2026-01-01"), || {});
+        serve(add_source(&db, "fast", fast_host, "2026-01-01"), || {});
         let finished = std::cell::RefCell::new(Vec::new());
         store
             .refresh(&db, &api, None, TITLES_MAX_AGE, &|id| {
@@ -788,6 +802,24 @@ mod tests {
             .collect();
         assert_eq!(finished, slow);
 
+        let folder = store.folder.clone();
+        drop((store, api, db));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn unreadable_titles_fail_the_source_and_are_dropped() {
+        let (store, db, api) = open_store("unreadable-titles");
+        std::fs::write(store.folder.join("titles"), "not titles").unwrap();
+        serve(add_source(&db, "source", "127.0.0.1", "2026-01-01"), || {});
+
+        let refreshed = store.refresh(&db, &api, None, TITLES_MAX_AGE, &|_| {});
+
+        assert!(refreshed.is_err());
+        assert!(has_status(&db, "source", "FAILED"));
+        assert!(!store.folder.join("titles").exists());
+
+        let folder = store.folder.clone();
         drop((store, api, db));
         let _ = std::fs::remove_dir_all(&folder);
     }
