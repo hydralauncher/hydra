@@ -22,6 +22,13 @@ export type TipContent =
       description: string;
     }
   | { kind: "friend"; friend: WidgetFriend }
+  | {
+      kind: "friends";
+      userId: string;
+      isMe: boolean;
+      count: number;
+      shownIds: string[];
+    }
   | { kind: "plat"; userId: string; game: UserGame }
   | { kind: "shelf"; userId: string; games: UserGame[] }
   | {
