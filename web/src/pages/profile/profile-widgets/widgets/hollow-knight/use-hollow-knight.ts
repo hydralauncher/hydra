@@ -1,8 +1,7 @@
 import { useContext, useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
-import type { UserAchievement } from "@types";
 import { userProfileContext } from "@renderer/context";
 import type { WidgetSettings } from "../../layout/layout-document";
+import { useProfileGeneration } from "../use-profile-generation";
 import { readSlotSection } from "../slot-game/slot-section";
 import { makeSlotSettings } from "../slot-game/slot-settings";
 import {
@@ -14,7 +13,6 @@ import {
 import {
   addLauncherAchievements,
   isUsableHollowKnightSlot,
-  readHkAchievements,
   readHollowKnightSlots,
 } from "./hollow-knight-data";
 import {
@@ -23,7 +21,10 @@ import {
   type HollowKnightSection,
   type HollowKnightSlot,
 } from "./hollow-knight-types";
-import { loadStoredAchievements } from "./stored-achievements";
+import {
+  loadStoredAchievements,
+  type StoredAchievement,
+} from "./stored-achievements";
 
 export const HOLLOW_KNIGHT_SLOTS = [1, 2, 3, 4] as const;
 
@@ -66,7 +67,7 @@ function useLauncherAchievements(
   type: string,
   state: SlotSectionState<HollowKnightSection>
 ): SlotSectionState<HollowKnightSection> {
-  const { i18n } = useTranslation();
+  const generation = useProfileGeneration();
   const userId = useContext(userProfileContext).userProfile?.id;
   const { section } = state;
   const applies =
@@ -75,34 +76,25 @@ function useLauncherAchievements(
     section.state !== "hidden";
   const [loaded, setLoaded] = useState<{
     userId: string;
-    list: UserAchievement[];
+    list: StoredAchievement[];
   } | null>(null);
 
   useEffect(() => {
     if (!applies || !userId) return;
     let cancelled = false;
-    loadStoredAchievements(userId, i18n.language)
-      .then((all) => {
-        if (cancelled) return;
-        const list = all.filter(
-          (achievement) => achievement.unlocked !== false
-        );
-        setLoaded({ userId, list });
+    loadStoredAchievements(userId, generation)
+      .then((list) => {
+        if (!cancelled) setLoaded({ userId, list });
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [applies, userId, i18n.language]);
+  }, [applies, userId, generation]);
 
-  if (!applies || !userId) return state;
-  if (loaded?.userId !== userId) {
-    const saved = readHkAchievements(section.data ?? {}).unlocked;
-    return saved.length > 0
-      ? state
-      : { section: null, pending: true, unsaved: false };
+  if (!applies || !loaded?.list.length || loaded.userId !== userId) {
+    return state;
   }
-  if (loaded.list.length === 0) return state;
   return {
     ...state,
     section: {
