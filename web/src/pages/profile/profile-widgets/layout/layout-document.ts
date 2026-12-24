@@ -12,6 +12,7 @@ import type { HollowKnightWidgetType } from "../widgets/hollow-knight/hollow-kni
 import type { Re4WidgetType } from "../widgets/re4/re4-types";
 import type { DaveWidgetType } from "../widgets/dave/dave-types";
 import type { Hades2WidgetType } from "../widgets/hades2/hades2-types";
+import type { Re7WidgetType } from "../widgets/re7/re7-types";
 
 export const DEFAULT_HIGHLIGHT_COLOR = "#8a6cff";
 
@@ -38,7 +39,8 @@ export type WidgetType =
   | HollowKnightWidgetType
   | Re4WidgetType
   | DaveWidgetType
-  | Hades2WidgetType;
+  | Hades2WidgetType
+  | Re7WidgetType;
 
 export type WidgetSettings = Record<string, unknown>;
 
