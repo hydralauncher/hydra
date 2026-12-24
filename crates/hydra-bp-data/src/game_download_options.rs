@@ -4,7 +4,7 @@
 //!    "no-configured-sources".
 //! 2. The game's downloads in them ([`download_sources::downloads`]). None:
 //!    "no-game-sources".
-//! 3. Those that can be downloaded (multi-part hoster links only with the
+//! 3. Those that can be downloaded with the `enabled` downloaders (multi-part hoster links only with the
 //!    `MULTIPART_HOSTER_DOWNLOADS` feature). None: "no-download-options".
 //! 4. `POST /hosters/availability` for the VikingFile links; the offline
 //!    ones join `unavailableUris`.
@@ -14,7 +14,8 @@
 //! longer wants (`signal.cancelled`).
 
 use hydra_core::api::{HydraApi, Options};
-use hydra_core::{download_sources, repacks};
+use hydra_core::download_sources;
+use hydra_core::repacks::{self, Downloader};
 use hydra_db::Db;
 use serde_json::{Value, json};
 
@@ -67,6 +68,7 @@ pub fn fetch_download_options(
     shop: &str,
     object_id: &str,
     multipart_hoster_downloads: bool,
+    enabled: &[Downloader],
     mut report: impl FnMut(&DownloadOptionsState),
 ) -> DownloadOptionsState {
     let mut state = DownloadOptionsState {
@@ -94,7 +96,7 @@ pub fn fetch_download_options(
     } else {
         EmptyStateReason::NoDownloadOptions
     };
-    let options = repacks::filter_downloadable(downloads, multipart_hoster_downloads);
+    let options = repacks::filter_downloadable(downloads, multipart_hoster_downloads, enabled);
     state.empty_state_reason = options.is_empty().then_some(reason);
     state.download_options = options;
     state.is_checking_sources = false;

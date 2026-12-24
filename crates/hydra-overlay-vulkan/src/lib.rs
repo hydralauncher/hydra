@@ -1,9 +1,5 @@
-mod clock;
 mod device;
-mod diag;
-mod guard;
 mod instance;
-mod link;
 mod present;
 mod registry;
 mod renderer;
@@ -40,6 +36,6 @@ pub unsafe extern "system" fn vkNegotiateLoaderLayerInterfaceVersion(
     version.pfn_get_instance_proc_addr = Some(route::get_instance_proc_addr);
     version.pfn_get_device_proc_addr = Some(route::get_device_proc_addr);
     version.pfn_get_physical_device_proc_addr = None;
-    diag::note(format_args!("layer loaded"));
+    hydra_overlay_client::note(format_args!("layer loaded"));
     vk::Result::SUCCESS
 }

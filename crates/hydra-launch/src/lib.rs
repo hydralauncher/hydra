@@ -395,12 +395,8 @@ fn native_command(
         command
     };
     restore_startup_environment(&mut command);
-    match overlay {
-        Some(overlay) => command.envs(overlay.environment()),
-        None => command.envs(overlay::disabled_environment()),
-    };
+    overlay::configure(&mut command, overlay, &resolved.env);
     command
-        .envs(&resolved.env)
         .current_dir(
             shortcut
                 .and_then(|s| s.working_directory.as_deref())
@@ -588,6 +584,10 @@ fn launch_with_wine(
         None => command.envs(overlay::disabled_environment()),
     };
     command.envs(&resolved.env);
+    command.envs(overlay::preload_environment(
+        overlay.and_then(overlay::Prepared::preload),
+        &resolved.env,
+    ));
     command.envs(helper_environment.iter().cloned());
     match spawn_detached(command) {
         Ok(_) => true,
@@ -737,6 +737,8 @@ pub fn launch_game(
                 "Steam protocol launch delegates command wrappers to Steam settings: {key} mangohud {use_mangohud} gamemode {use_gamemode}"
             );
         }
+        #[cfg(target_os = "linux")]
+        overlay::steam_options::sync(db);
         match steam_protocol::dispatch(target, steam_protocol::open_external, |prefix| {
             log::warn!(
                 "Falling back from Steam protocol launch: {key} {executable} {}",
@@ -863,14 +865,8 @@ fn launch_windows_binary_on_linux(
             use_mangohud,
             use_gamemode,
             status_key: Some(key.to_string()),
-            extra_env: overlay
-                .map(overlay::Prepared::environment)
-                .unwrap_or_else(|| {
-                    overlay::disabled_environment()
-                        .into_iter()
-                        .map(|(k, v)| (k.into(), v.into()))
-                        .collect()
-                })
+            preload: overlay.and_then(overlay::Prepared::preload),
+            extra_env: overlay::launch_environment(overlay)
                 .into_iter()
                 .chain(helper_environment.iter().cloned())
                 .collect(),

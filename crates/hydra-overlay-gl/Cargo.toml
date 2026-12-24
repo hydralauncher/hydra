@@ -1,0 +1,15 @@
+[package]
+name = "hydra-overlay-gl"
+description = "The library Hydra preloads into the Linux games it launches: wraps the GLX and EGL buffer swaps and draws Hydra's overlay frame on OpenGL games"
+version = "0.1.2"
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+hydra-overlay-client = { path = "../hydra-overlay-client" }
+hydra-overlay-protocol = { path = "../hydra-overlay-protocol" }
+libc = "0.2"

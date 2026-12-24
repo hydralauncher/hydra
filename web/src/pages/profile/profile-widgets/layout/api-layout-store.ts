@@ -9,6 +9,7 @@ import {
   type LayoutSaveInput,
   type LayoutStore,
 } from "./layout-store";
+import { takeLayoutTurn } from "./layout-turns";
 import { isWidgetType, widgetSpec } from "../registry/widget-registry";
 import {
   columns,
@@ -28,7 +29,7 @@ interface WireResponse {
   layout: WireLayout | null;
 }
 
-const toWireWidget = (widget: LayoutWidget): WireWidget => ({
+export const toWireWidget = (widget: LayoutWidget): WireWidget => ({
   id: widget.id,
   type: widget.type,
   pos: { col: widget.pos.col - 1, row: widget.pos.row - 1 },
@@ -89,34 +90,40 @@ const toStoreError = (error: unknown): unknown => {
   return error;
 };
 
+interface WireSaveInput {
+  baseVersion: number;
+  highlightColor: string;
+  layout: WireLayout;
+}
+
+export async function saveWireLayout(
+  userId: string,
+  input: WireSaveInput
+): Promise<number> {
+  try {
+    const response = await bridge.hydraApi.put<WireResponse>(
+      "/profile/layout",
+      { data: input }
+    );
+    patchOverviewLayout(userId, {
+      version: response.version,
+      highlightColor: input.highlightColor,
+      layout: response.layout ?? input.layout,
+    });
+    return response.version;
+  } catch (error) {
+    throw toStoreError(error);
+  }
+}
+
 export function createApiLayoutStore(): LayoutStore {
   return {
     async save(userId, input: LayoutSaveInput) {
-      try {
-        const wireLayout = toWireLayout(input.layout);
-        const response = await bridge.hydraApi.put<WireResponse>(
-          "/profile/layout",
-          {
-            data: {
-              baseVersion: input.baseVersion,
-              highlightColor: input.highlightColor,
-              layout: wireLayout,
-            },
-          }
-        );
-        patchOverviewLayout(userId, {
-          version: response.version,
-          highlightColor: input.highlightColor,
-          layout: response.layout ?? wireLayout,
-        });
-        return {
-          version: response.version,
-          highlightColor: input.highlightColor,
-          layout: input.layout,
-        };
-      } catch (error) {
-        throw toStoreError(error);
-      }
+      const layout = toWireLayout(input.layout);
+      const version = await takeLayoutTurn(() =>
+        saveWireLayout(userId, { ...input, layout })
+      );
+      return { ...input, version };
     },
   };
 }

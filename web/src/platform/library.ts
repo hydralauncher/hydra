@@ -267,6 +267,33 @@ export const assignGameToCollection = async (
   });
 };
 
+export const removeCollectionFromGames = async (collectionId: string) => {
+  await syncing?.catch(() => undefined);
+  const entries = (await gamesSublevel.iterator().all()) as [
+    string,
+    StoredGame,
+  ][];
+  await gamesSublevel.batch(
+    entries
+      .filter(([, game]) => game.collectionIds?.includes(collectionId))
+      .map(([key, game]) => ({
+        type: "put" as const,
+        key,
+        value: {
+          ...game,
+          collectionIds: game.collectionIds?.filter(
+            (id) => id !== collectionId
+          ),
+          collectionPositions: Object.fromEntries(
+            Object.entries(game.collectionPositions ?? {}).filter(
+              ([id]) => id !== collectionId
+            )
+          ),
+        },
+      }))
+  );
+};
+
 export const setGameVisibility = async (
   shop: GameShop,
   objectId: string,

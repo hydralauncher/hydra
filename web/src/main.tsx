@@ -14,6 +14,7 @@ import "react-loading-skeleton/dist/skeleton.css";
 import "react-tooltip/dist/react-tooltip.css";
 
 import { CollectionContextMenuProvider } from "@renderer/context";
+import { prefetchOpenedProfile } from "@renderer/context/user-profile/profile-prefetch";
 import { GameOptionsModalProvider } from "@renderer/context/game-options-modal/game-options-modal.context";
 
 import { App } from "./app";
@@ -113,7 +114,7 @@ if (location.pathname === CALLBACK_PATH) {
 
 // The theme editor opens in its own tab; it needs no socket or library sync.
 const isEditorTab = location.pathname.startsWith("/theme-editor/");
-await startPlatform({ background: isEditorTab });
+const platformStarted = startPlatform({ background: isEditorTab });
 
 await clearStateFromPreviousSession();
 
@@ -139,9 +140,15 @@ const userPreferences = (await levelDBService.get(
   "json"
 )) as Pick<UserPreferences, "language" | "usageAnalytics"> | null;
 
-if (userPreferences?.language) {
+const requestedLanguage = new URLSearchParams(location.search).get("lng");
+if (userPreferences?.language && !requestedLanguage) {
   await i18n.changeLanguage(userPreferences.language);
-} else {
+}
+
+prefetchOpenedProfile();
+await platformStarted;
+
+if (!userPreferences?.language) {
   bridge.updateUserPreferences({ language: i18n.language });
 }
 

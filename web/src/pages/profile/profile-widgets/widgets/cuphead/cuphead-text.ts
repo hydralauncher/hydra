@@ -78,6 +78,7 @@ export interface CupheadText {
   lang: "en" | "pt";
   game: (key: string) => string;
   level: (key: string) => string;
+  levelNames: (key: string) => string[];
   item: (key: string, part: "name" | "subtext" | "description") => string;
   quote: (key: string) => string | null;
   achievements: readonly string[];
@@ -112,6 +113,10 @@ export function useCupheadText(assetsBaseUrl: string): CupheadText {
     lang,
     game: (key) => read("ui", key) ?? uiFallback(t, key),
     level: (key) => read("levels", key) || titleCase(key),
+    levelNames: (key) => [
+      read("levels", key) || titleCase(key),
+      stringOf(own(gameText?.en, "levels"), key) || titleCase(key),
+    ],
     item: (key, part) =>
       itemPart(key, part) ??
       (part === "name" ? key.replaceAll("_", " ").toUpperCase() : ""),

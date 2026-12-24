@@ -19,6 +19,12 @@ import {
 import { gameKey } from "../widgets/game-art";
 import { loadGameAchievements } from "../widgets/game-achievements";
 import { useProfileGames } from "../widgets/use-profile-games";
+import {
+  ENGLISH,
+  isEnglish,
+  matchesSearch,
+  toSearchText,
+} from "../search-text";
 import { ListEmpty, SearchEmpty } from "./list-empty";
 
 const ROWS_CAP = 12;
@@ -31,14 +37,14 @@ interface AchPickerProps {
 function useUnlocked(
   userId: string | undefined,
   game: UserGame,
+  language: string,
   open: boolean
 ) {
-  const { i18n } = useTranslation();
   const [list, setList] = useState<UserAchievement[] | null>(null);
   useEffect(() => {
     if (!open || !userId) return undefined;
     let cancelled = false;
-    loadGameAchievements(userId, game, i18n.language)
+    loadGameAchievements(userId, game, language)
       .then((all) => {
         if (!cancelled)
           setList(all.filter((achievement) => achievement.unlocked !== false));
@@ -49,7 +55,7 @@ function useUnlocked(
     return () => {
       cancelled = true;
     };
-  }, [open, userId, game, i18n.language]);
+  }, [open, userId, game, language]);
   return list;
 }
 
@@ -68,34 +74,45 @@ function AchGroup({
   onToggle,
   onMiss,
 }: Readonly<GroupProps>) {
-  const { t } = useTranslation("user_profile");
+  const { t, i18n } = useTranslation("user_profile");
   const { userProfile } = useContext(userProfileContext);
   const [isOpen, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const open = isOpen || query.length > 0;
-  const list = useUnlocked(userProfile?.id, game, open);
-  const titleHit = game.title.toLowerCase().includes(query);
+  const list = useUnlocked(userProfile?.id, game, i18n.language, open);
+  const needsEnglish = query.length > 0 && !isEnglish(i18n.language);
+  const english = useUnlocked(userProfile?.id, game, ENGLISH, needsEnglish);
+  const englishByName = useMemo(
+    () => new Map((english ?? []).map((item) => [item.name, item])),
+    [english]
+  );
+  const titleHit = matchesSearch(query, [game.title]);
   const rows = (list ?? []).filter(
     (achievement) =>
       !query ||
       titleHit ||
-      `${achievement.displayName} ${achievement.description ?? ""}`
-        .toLowerCase()
-        .includes(query)
+      matchesSearch(
+        query,
+        [achievement, englishByName.get(achievement.name)].map(
+          (item) => item && `${item.displayName} ${item.description ?? ""}`
+        )
+      )
   );
   const pickedKeys = picked.map(achKey);
   const inGame = picked.filter(
     (ref) => ref.shop === game.shop && ref.objectId === game.objectId
   ).length;
   const isFull = picked.length >= achMax();
-  const isMiss = Boolean(query && list && rows.length === 0 && !titleHit);
+  const hasNoRows = Boolean(query && rows.length === 0 && !titleHit);
+  const isMiss =
+    hasNoRows && list !== null && (!needsEnglish || english !== null);
   const key = gameKey(game);
 
   useEffect(() => {
     onMiss(key, isMiss);
   }, [key, isMiss, onMiss]);
 
-  if (isMiss) return null;
+  if (hasNoRows) return null;
 
   const shown = showAll || query ? rows : rows.slice(0, ROWS_CAP);
 
@@ -200,7 +217,7 @@ export function AchPicker({ picked, onToggle }: Readonly<AchPickerProps>) {
     () => games.filter((game) => game.unlockedAchievementCount > 0),
     [games]
   );
-  const term = query.trim().toLowerCase();
+  const term = toSearchText(query);
   const [misses, setMisses] = useState<ReadonlySet<string>>(new Set());
   const onMiss = useCallback((key: string, isMiss: boolean) => {
     setMisses((current) => {
@@ -231,6 +248,7 @@ export function AchPicker({ picked, onToggle }: Readonly<AchPickerProps>) {
         <SearchIcon size={16} />
         <input
           type="text"
+          spellCheck={false}
           value={query}
           placeholder={t("widget_ach_search")}
           aria-label={t("widget_ach_search")}

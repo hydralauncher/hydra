@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { userProfileContext } from "@renderer/context";
 import { useAppSelector, useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
@@ -12,6 +12,19 @@ import { useWidgetLibrary, type WidgetLibraryGame } from "./use-widget-library";
 
 export interface ProfileCollection extends GameCollection {
   covers: string[];
+}
+
+interface LoadedCollections {
+  subject: string;
+  key: string;
+  items: GameCollection[] | null;
+}
+
+interface ProfileCollections {
+  status: "loading" | "failed" | "ready";
+  collections: ProfileCollection[];
+  isStale: boolean;
+  retry: () => void;
 }
 
 const coversOf = (games: WidgetLibraryGame[], id: string) =>
@@ -28,7 +41,7 @@ const coversOf = (games: WidgetLibraryGame[], id: string) =>
 export function useProfileCollections(
   widgetId?: string,
   settings?: WidgetSettings
-) {
+): ProfileCollections {
   const { userProfile } = useContext(userProfileContext);
   const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
@@ -37,7 +50,12 @@ export function useProfileCollections(
   const library = useWidgetLibrary(seed === null);
   const ownCount = useAppSelector((state) => state.collections.items.length);
   const generation = useProfileGeneration();
-  const [list, setList] = useState<GameCollection[] | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [latest, setLatest] = useState<LoadedCollections | null>(null);
+  const subject = `${userId}:${userDetails?.id ?? "guest"}`;
+  const loaded = latest?.subject === subject ? latest : null;
+  const key = [subject, ownCount, generation, attempt].join(":");
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
   useEffect(() => {
     if (!userId || seed) return undefined;
@@ -45,29 +63,45 @@ export function useProfileCollections(
     bridge.hydraApi
       .get<GameCollection[]>(`/users/${userId}/collections`, { needsAuth })
       .then((result) => {
-        if (!cancelled) setList(result ?? []);
+        if (!cancelled) setLatest({ subject, key, items: result ?? [] });
       })
       .catch((error) => {
         logger.error(error);
-        if (!cancelled) setList([]);
+        if (!cancelled) setLatest({ subject, key, items: null });
       });
     return () => {
       cancelled = true;
     };
-  }, [userId, needsAuth, ownCount, generation, seed]);
+  }, [userId, needsAuth, subject, key, seed]);
 
   return useMemo(() => {
     if (seed) {
       const collection = seed.collection as
         ProfileCollection | null | undefined;
-      return collection
-        ? [{ ...collection, covers: collection.covers ?? [] }]
-        : [];
+      return {
+        status: "ready",
+        collections: collection
+          ? [{ ...collection, covers: collection.covers ?? [] }]
+          : [],
+        isStale: false,
+        retry,
+      };
     }
-    if (!list || !library) return null;
-    return list.map((collection) => ({
-      ...collection,
-      covers: coversOf(library, collection.id),
-    }));
-  }, [list, library, seed]);
+    const isStale = loaded?.key !== key;
+    if (loaded && !loaded.items && !isStale) {
+      return { status: "failed", collections: [], isStale, retry };
+    }
+    if (!loaded?.items || !library) {
+      return { status: "loading", collections: [], isStale, retry };
+    }
+    return {
+      status: "ready",
+      collections: loaded.items.map((collection) => ({
+        ...collection,
+        covers: coversOf(library, collection.id),
+      })),
+      isStale,
+      retry,
+    };
+  }, [loaded, library, seed, key, retry]);
 }

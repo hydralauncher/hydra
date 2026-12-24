@@ -1,13 +1,37 @@
 @use "../../../../scss/globals.scss";
 @use "../edit/edit-tokens" as *;
 
+@property --line-shift {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --bar-room {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+$frame-radius: 8px;
 $arrive-duration: 0.2s;
+$bar-fade: 0.26s;
+$title-slide: 0.36s;
+$own-title: ":is(.widget-text__label, .note__title, .fav__tag)";
+$hovered: ":is(:hover, :where(.widget-frame__hold):hover + *)";
+$bar-shown: ":is(.widget-frame--editing#{$hovered}, .widget-frame--editing:focus-visible, .widget-frame--editing:has(:focus-visible), .widget-frame--selected, .widget-frame--bad, .widget-frame--lift, .widget-frame--sizing, .widget-frame--tour)";
+
+.widget-frame__hold {
+  cursor: grab;
+  touch-action: none;
+  border-radius: $frame-radius;
+}
 
 .widget-frame {
   position: relative;
   min-width: 0;
   min-height: 0;
-  border-radius: 8px;
+  border-radius: $frame-radius;
   border: 1px solid transparent;
   background: #141414;
   overflow: hidden;
@@ -32,7 +56,7 @@ $arrive-duration: 0.2s;
       box-shadow 0.3s $slab-ease,
       border-color 0.15s ease;
 
-    &:hover {
+    &#{$hovered} {
       --ol: rgba(240, 241, 247, 0.45);
     }
 
@@ -58,7 +82,7 @@ $arrive-duration: 0.2s;
     z-index: 5;
   }
 
-  &--editing:hover,
+  &--editing#{$hovered},
   &--editing:focus-visible,
   &--selected,
   &--bad {
@@ -66,7 +90,7 @@ $arrive-duration: 0.2s;
     box-shadow: 0 0 0 1px var(--ol);
   }
 
-  &--editing:hover:not(.widget-frame--lift):not(.widget-frame--sizing),
+  &--editing#{$hovered}:not(.widget-frame--lift):not(.widget-frame--sizing),
   &--editing:focus-visible:not(.widget-frame--lift):not(.widget-frame--sizing),
   &--selected:not(.widget-frame--lift):not(.widget-frame--sizing) {
     translate: 0 -3px;
@@ -90,14 +114,16 @@ $arrive-duration: 0.2s;
     background: rgba(229, 72, 77, 0.16);
     pointer-events: none;
     z-index: 2;
-    border-radius: 8px;
+    border-radius: $frame-radius;
   }
 
   &.widget-frame--lift {
     --ol: #{globals.$muted-color};
     z-index: 7;
     cursor: grabbing;
-    transform: translate(var(--dx, 0px), var(--dy, 0px));
+    transform: translate(var(--dx, 0px), var(--dy, 0px))
+      rotate(var(--tilt, 0deg));
+    transform-origin: var(--ox, 50%) var(--oy, 50%);
     translate: 0 -10px;
     border-color: var(--ol);
     box-shadow:
@@ -115,8 +141,9 @@ $arrive-duration: 0.2s;
     align-self: start;
     border-color: var(--ol);
     box-shadow:
-      0 0 0 1px var(--ol),
-      0 24px 56px rgba(0, 0, 0, 0.6);
+      0 0 0 1px transparent,
+      0 0 0 1px transparent,
+      0 0 0 -8px transparent;
   }
 
   &__placeholder {
@@ -140,6 +167,23 @@ $arrive-duration: 0.2s;
     }
   }
 
+  &[data-wait] {
+    background: var(--pw-highlight) !important;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='8' fill-opacity='.1' stroke='%23000' stroke-width='4' stroke-dasharray='6 4'/%3E%3C/svg%3E")
+      border-box;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+
+    &::before,
+    &::after,
+    > * {
+      opacity: 0 !important;
+      transition: none !important;
+    }
+  }
+
   &__bar {
     position: absolute;
     left: 0;
@@ -149,9 +193,9 @@ $arrive-duration: 0.2s;
     display: flex;
     align-items: flex-start;
     gap: 2px;
-    height: 88px;
-    padding: 8px 6px 0;
-    border-radius: 8px 8px 0 0;
+    height: 72px;
+    padding: 11px 10px 0;
+    border-radius: $frame-radius $frame-radius 0 0;
     cursor: default;
     pointer-events: none;
 
@@ -163,17 +207,16 @@ $arrive-duration: 0.2s;
       border-radius: inherit;
       background: linear-gradient(
         180deg,
-        #080808 0%,
-        rgba(8, 8, 8, 0.96) 42%,
-        rgba(8, 8, 8, 0.6) 70%,
+        rgba(8, 8, 8, 0.82) 0%,
+        rgba(8, 8, 8, 0.62) 35%,
+        rgba(8, 8, 8, 0.28) 70%,
         rgba(8, 8, 8, 0) 100%
       );
-      transform-origin: top;
-      transform: scaleY(0.55);
+      mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
       opacity: 0;
       transition:
-        transform 0.34s $wt-ease,
-        opacity 0.26s ease;
+        opacity $bar-fade ease,
+        backdrop-filter 0s linear $bar-fade;
     }
 
     > * {
@@ -201,25 +244,124 @@ $arrive-duration: 0.2s;
       &::before,
       > * {
         transform: none !important;
+        transition: none !important;
       }
     }
   }
 
-  &--editing:hover &__bar,
-  &--editing:focus-within &__bar,
-  &--selected &__bar,
-  &--bad &__bar,
-  &--lift &__bar,
-  &--sizing &__bar {
-    &::before,
+  &#{$bar-shown} &__bar {
+    &::before {
+      opacity: 1;
+      backdrop-filter: blur(10px);
+      transition: opacity $bar-fade ease;
+    }
+
     > * {
       transform: none;
       opacity: 1;
     }
   }
 
+  &[data-bare] &__bar::before {
+    display: none;
+  }
+
+  &:has(.level--ink) {
+    .widget-frame__name,
+    .widget-frame__grip,
+    .widget-frame__action {
+      color: #0d0d0d;
+      text-shadow: none;
+    }
+
+    .widget-frame__grip:hover,
+    .widget-frame__action:hover {
+      background: rgba(0, 0, 0, 0.12);
+    }
+
+    .widget-frame__action--remove:hover {
+      background: rgba(229, 72, 77, 0.3);
+    }
+  }
+
+  &[data-low] &__bar::before {
+    bottom: 26px;
+    background: linear-gradient(
+      180deg,
+      rgba(8, 8, 8, 0.82) 0%,
+      rgba(8, 8, 8, 0.66) 65%,
+      rgba(8, 8, 8, 0) 100%
+    );
+    mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
+  }
+
+  &--editing #{$own-title},
+  &--editing [data-covered] {
+    transition: opacity 0.2s ease;
+  }
+
+  &#{$bar-shown} #{$own-title},
+  &#{$bar-shown} [data-covered]:not([data-under-bar="lines"], :focus-visible) {
+    opacity: 0;
+  }
+
+  &--editing [data-under-bar="lines"][data-covered] {
+    --line-fade: max(var(--text-fade, 0px), min(22px, var(--line-shift)));
+    translate: 0 var(--line-shift);
+    mask: linear-gradient(
+      180deg,
+      #000 calc(100% - var(--line-fade) - var(--line-shift)),
+      transparent calc(100% - var(--line-shift))
+    );
+    transition: --line-shift 0.26s $slab-ease;
+  }
+
+  &#{$bar-shown} [data-under-bar="lines"][data-covered] {
+    --line-shift: var(--bar-shift);
+  }
+
+  &--editing [data-under-bar="room"] {
+    transition: --bar-room 0.26s $slab-ease;
+  }
+
+  &#{$bar-shown} [data-under-bar="room"] {
+    --bar-room: 28px;
+  }
+
+  &[data-own-title="slide"] {
+    .widget-frame__name {
+      transform: translate(var(--lx), var(--ly));
+      transition:
+        transform $title-slide $slab-ease,
+        opacity 0s linear $title-slide;
+    }
+
+    &.widget-frame--editing #{$own-title} {
+      transition: opacity 0s linear $title-slide;
+    }
+
+    &#{$bar-shown} .widget-frame__name {
+      transform: none;
+      transition: transform $title-slide $slab-ease;
+    }
+
+    &#{$bar-shown} #{$own-title} {
+      transition: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &--editing #{$own-title},
+    &--editing [data-covered],
+    &--editing [data-under-bar="room"],
+    &__name,
+    &__resize {
+      transition: none !important;
+    }
+  }
+
   &__grip {
-    width: 26px;
+    width: 24px;
     height: 28px;
     flex: none;
     display: flex;
@@ -244,13 +386,13 @@ $arrive-duration: 0.2s;
     min-width: 0;
     padding-left: 2px;
     font:
-      600 12px/28px "Noto Sans",
+      500 15px/28px "Noto Sans",
       sans-serif;
     color: globals.$muted-color;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   }
 
   &__action {
@@ -341,11 +483,12 @@ $arrive-duration: 0.2s;
     }
   }
 
-  &--editing:hover &__resize,
+  &--editing#{$hovered} &__resize,
   &--selected &__resize,
   &--bad &__resize,
   &--lift &__resize,
-  &--sizing &__resize {
+  &--sizing &__resize,
+  &--tour &__resize {
     opacity: 1;
   }
 }

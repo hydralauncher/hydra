@@ -32,11 +32,33 @@ fn measured(key: &'static str) -> Rc<Cell<f32>> {
     })
 }
 
+/// What a section's header shows beside its title.
+#[derive(Default)]
+pub(super) struct HeaderExtras {
+    /// Before the title.
+    pub logo: Option<AnyElement>,
+    /// After the title.
+    pub chip: Option<AnyElement>,
+}
+
 impl GamePage {
     pub(super) fn section(
         &mut self,
         key: &'static str,
         title: SharedString,
+        now: Instant,
+        content: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.section_with(key, title, HeaderExtras::default(), now, content, cx)
+    }
+
+    /// [`Self::section`] with a logo or a chip in its header.
+    pub(super) fn section_with(
+        &mut self,
+        key: &'static str,
+        title: SharedString,
+        extras: HeaderExtras,
         now: Instant,
         content: AnyElement,
         cx: &mut Context<Self>,
@@ -163,6 +185,7 @@ impl GamePage {
                                         std::f32::consts::PI * turn,
                                     ))),
                             )
+                            .children(extras.logo)
                             .child(
                                 div()
                                     .text_size(px(theme::BODY_SIZE))
@@ -180,7 +203,8 @@ impl GamePage {
                                         )
                                     })
                                     .child(title),
-                            ),
+                            )
+                            .children(extras.chip),
                     ),
             )
             .child(
@@ -426,6 +450,11 @@ impl GamePage {
                 .into_any_element();
             let section = self.section("stats", self.tr("game_details.stats"), now, content, cx);
             sections.push(self.lazy.track("stats", section));
+        }
+
+        // ---- Instant Gaming prices (side_prices.rs)
+        if let Some(section) = self.lazy_part("prices", |p| p.render_prices(now, cx)) {
+            sections.push(section);
         }
 
         // ---- screenshots (not for custom games)

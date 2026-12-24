@@ -1,4 +1,5 @@
 import {
+  useRef,
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
@@ -7,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { CheckIcon, ChevronDownIcon } from "@primer/octicons-react";
 import { isHexColor } from "../layout/layout-document";
 import { hexToHsv, hsvToHex } from "./color";
+import { useKeepInside } from "./use-keep-inside";
 import "./highlight-popover.scss";
 
 export const HIGHLIGHT_PRESETS = [
@@ -36,6 +38,8 @@ export function HighlightPopover({
   onChange,
 }: Readonly<HighlightPopoverProps>) {
   const { t } = useTranslation("user_profile");
+  const ref = useRef<HTMLDivElement>(null);
+  useKeepInside(ref, true);
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [hexDraft, setHexDraft] = useState<string | null>(null);
   const [lastHue, setLastHue] = useState<number | null>(null);
@@ -89,6 +93,7 @@ export function HighlightPopover({
 
   return (
     <div
+      ref={ref}
       className="highlight-popover"
       role="dialog"
       aria-label={t("widgets_highlight_title")}

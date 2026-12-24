@@ -21,6 +21,8 @@ const MAX_FEED_BYTES: u64 = 200 << 20;
 const CHUNK_BYTES: usize = 64 << 10;
 /// Some hosts refuse clients that are not a browser.
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+/// Tells a host that Hydra asks; the API sent it when it fetched the sources.
+const HYDRA_HEADER: &str = "x-hydra-api";
 const TRACKING_PARAMS: [&str; 5] = ["fbclid", "gclid", "si", "ref", "ref_src"];
 
 #[derive(Debug)]
@@ -106,7 +108,8 @@ pub fn fetch(url: &str, etag: Option<&str>, path: &Path) -> Result<Fetched, Fetc
     let mut request = client
         .get(url)
         .header(header::ACCEPT, "*/*")
-        .header(header::ACCEPT_ENCODING, "gzip");
+        .header(header::ACCEPT_ENCODING, "gzip")
+        .header(HYDRA_HEADER, "true");
     if let Some(etag) = etag {
         request = request.header(header::IF_NONE_MATCH, etag);
     }

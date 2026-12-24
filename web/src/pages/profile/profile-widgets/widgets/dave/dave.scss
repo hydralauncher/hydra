@@ -1,0 +1,1041 @@
+$dave-grow-duration: 1s;
+$dave-dive-duration: 2.4s;
+$dave-tick-duration: 1.8s;
+$dave-swim-in-duration: 0.7s;
+$dave-hop-duration: 5s;
+$dave-sheen-duration: 5s;
+$dave-hat-duration: 6s;
+$gold: #ffd409;
+
+@mixin outline($width, $color) {
+  text-shadow:
+    -$width (-$width) 0 $color,
+    0 (-$width) 0 $color,
+    $width (-$width) 0 $color,
+    -$width 0 0 $color,
+    $width 0 0 $color,
+    -$width $width 0 $color,
+    0 $width 0 $color,
+    $width $width 0 $color,
+    0 ($width * 2) 0 $color;
+}
+
+.dave-fit {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #ffffff;
+
+  &__box {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    transform-origin: 0 0;
+    user-select: none;
+  }
+
+  &--log {
+    background: #2b3242;
+  }
+
+  &--depth {
+    background: #020b18;
+  }
+
+  &--longest {
+    background: #0b0f14;
+  }
+
+  &--haul {
+    background: #0b2c52;
+  }
+
+  &--kills {
+    background: #101418;
+  }
+
+  &--bosses {
+    background: #1a1238;
+  }
+
+  &--alive {
+    background: #f2b632;
+  }
+
+  &--stars {
+    background: #14100a;
+  }
+
+  &--fish {
+    background: #0a5fc0;
+  }
+
+  &--kaiju {
+    background: #2a0f0a;
+  }
+
+  &--profit {
+    background: #d4d5d5;
+  }
+
+  &--night {
+    background: #20253a;
+  }
+
+  &--rank {
+    background: #fbeef0;
+  }
+
+  &--staff {
+    background: #373e59;
+  }
+
+  &--dishes {
+    background: #7a1f14;
+  }
+
+  &--taste {
+    background: #f3dfc1;
+  }
+
+  &--arcade {
+    background: #07104a;
+  }
+}
+
+.dave-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+
+  img {
+    display: block;
+    flex: none;
+    max-width: none;
+  }
+}
+
+.dave-line {
+  display: block;
+  font-family: HydraDaveSnowstorm, "Arial Narrow", sans-serif;
+  font-weight: 400;
+  line-height: 1.08;
+  white-space: nowrap;
+
+  &--wraps {
+    text-wrap: balance;
+    white-space: normal;
+  }
+
+  &__word {
+    white-space: nowrap;
+  }
+}
+
+.dave-pixels {
+  image-rendering: pixelated;
+}
+
+.dave-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dave-stretch {
+  object-fit: fill;
+}
+
+.dave-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.dave-cell,
+.dave-frames {
+  display: block;
+  flex: none;
+  background-repeat: no-repeat;
+}
+
+.dave-frames {
+  animation: dave-frames linear infinite;
+}
+
+.dave-coin {
+  width: 64px;
+  height: 64px;
+}
+
+.dave-meter {
+  display: block;
+  overflow: hidden;
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    transform-origin: 0 0;
+    animation: dave-grow $dave-grow-duration cubic-bezier(0.2, 0.8, 0.2, 1)
+      backwards;
+  }
+}
+
+.dave-shelf {
+  display: flex;
+  height: 100%;
+  align-items: center;
+
+  &__grid {
+    display: grid;
+    flex: 1;
+    gap: 5px;
+    justify-content: start;
+    align-content: center;
+  }
+}
+
+.dave-tally {
+  text-align: center;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+
+  &__label {
+    margin-top: 4px;
+  }
+}
+
+.dave-log__board {
+  object-fit: fill;
+}
+
+.dave-log {
+  position: absolute;
+  inset: 80px 28px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 16px 0;
+  border-radius: 6px;
+  background: #dcdbd6;
+  color: #33302b;
+
+  &__row {
+    display: flex;
+    width: 100%;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 2px solid rgba(51, 48, 43, 0.35);
+  }
+
+  &__best {
+    color: #0057a8;
+  }
+}
+
+.dave-depth {
+  &__water {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
+
+    img {
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      object-fit: cover;
+    }
+
+    &::after {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(
+            rgba(63, 160, 255, 0),
+            rgba(31, 92, 148, 0.9) 50%,
+            rgba(31, 92, 148, 0)
+          )
+          0 160px / 100% 40px no-repeat,
+        linear-gradient(
+            rgba(31, 92, 148, 0),
+            rgba(3, 22, 44, 0.9) 50%,
+            rgba(3, 22, 44, 0)
+          )
+          0 340px / 100% 40px no-repeat,
+        linear-gradient(transparent, #020b18 45%) 0 100% / 100% 140px no-repeat;
+      content: "";
+    }
+  }
+
+  &__ruler {
+    position: absolute;
+    left: 8px;
+    width: 18px;
+    height: 70px;
+    opacity: 0.8;
+  }
+
+  &__tick {
+    position: absolute;
+    left: 34px;
+    font-size: 18px;
+    text-shadow: 0 1px 3px #000000;
+    translate: 0 -50%;
+  }
+
+  &__dave {
+    position: absolute;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    margin-left: -32px;
+    translate: 0 -50%;
+    animation: dave-dive $dave-dive-duration cubic-bezier(0.3, 0.1, 0.3, 1)
+      backwards;
+  }
+
+  &__record {
+    position: absolute;
+    inset: auto 0 14px;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    color: #8fd3ff;
+
+    .dave-hero {
+      color: #ffffff;
+      @include outline(3px, #0a3a66);
+    }
+  }
+}
+
+.dave-longest {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  &__watch {
+    position: relative;
+    width: 210px;
+    height: 202px;
+    margin-bottom: 8px;
+
+    .dave-label {
+      position: absolute;
+      top: 74px;
+      left: 105px;
+      color: #8fd3ff;
+      translate: -50%;
+    }
+
+    .dave-longest__best--low {
+      top: 118px;
+    }
+  }
+
+  &__hand {
+    position: absolute;
+    top: 39px;
+    left: 103px;
+    transform-origin: 50% 100%;
+    animation: dave-tick $dave-tick-duration cubic-bezier(0.3, 0, 0.2, 1)
+      backwards;
+  }
+
+  &__label {
+    margin-top: 6px;
+    color: #8fd3ff;
+  }
+}
+
+.dave-haul {
+  &__head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 12px 24px 0;
+
+    .dave-hero {
+      @include outline(3px, #06182e);
+    }
+  }
+
+  &__label {
+    margin-bottom: 6px;
+    color: #5dd6ff;
+  }
+
+  &__shoal {
+    position: absolute;
+    inset: 0 24px 16px;
+    display: grid;
+    align-content: center;
+    justify-content: space-between;
+    gap: 8px;
+
+    img {
+      animation: dave-swim-in $dave-swim-in-duration
+        cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+    }
+  }
+}
+
+.dave-kills {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 12px 16px;
+
+  .dave-hero {
+    color: $gold;
+    @include outline(3px, #4a3500);
+  }
+
+  &__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+  }
+
+  &__note {
+    color: #8ec7da;
+  }
+
+  &__list {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  &__weapon {
+    display: flex;
+    min-height: 0;
+    max-height: 82px;
+    flex: 1;
+    align-items: center;
+    gap: 14px;
+
+    &:first-child .dave-kills__count {
+      color: $gold;
+    }
+
+    &:first-child .dave-meter > span {
+      background: $gold;
+    }
+  }
+
+  &__icon {
+    position: relative;
+    display: grid;
+    width: 84px;
+    height: 42px;
+    flex: none;
+    place-items: center;
+
+    > img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    > span {
+      position: relative;
+    }
+  }
+
+  &__bar {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    gap: 5px;
+  }
+
+  &__count {
+    width: 54px;
+    text-align: right;
+  }
+
+  .dave-meter {
+    height: 16px;
+    border-radius: 4px;
+    background: #1c252d;
+
+    > span {
+      background: #5aa5c9;
+    }
+  }
+
+  &--wide {
+    flex-direction: row;
+    gap: 22px;
+    padding: 12px 22px;
+
+    .dave-kills__head {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .dave-kills__icon {
+      width: 170px;
+      height: 66px;
+    }
+
+    .dave-kills__count {
+      width: 110px;
+    }
+
+    .dave-meter {
+      height: 30px;
+    }
+  }
+}
+
+.dave-fit--bosses {
+  .dave-hero {
+    @include outline(3px, #5a2a8a);
+  }
+
+  .dave-label {
+    color: #d9b8ff;
+  }
+}
+
+.dave-boss {
+  display: block;
+  padding: 3px 2px 0;
+  border-radius: 6px;
+  background: #241a45;
+
+  &--beaten {
+    background: #6f3bb0;
+  }
+}
+
+.dave-fit--kaiju {
+  .dave-hero {
+    color: #ff8a4a;
+    @include outline(3px, #120503);
+  }
+
+  .dave-label {
+    color: #fff1d0;
+  }
+}
+
+.dave-figure {
+  display: block;
+  padding-top: 8px;
+  border-radius: 5px;
+  background: #1b0906;
+
+  &--found {
+    background: #6b2413;
+
+    .dave-cell {
+      animation: dave-hop $dave-hop-duration ease-out infinite;
+    }
+  }
+}
+
+.dave-fit--stars {
+  .dave-hero {
+    color: #ffd23f;
+    @include outline(3px, #6b4700);
+  }
+
+  .dave-tally__note {
+    color: #e0c98a;
+  }
+}
+
+.dave-stars {
+  &__marks {
+    display: flex;
+    gap: 4px;
+
+    img {
+      width: 36px;
+      height: auto;
+    }
+  }
+
+  &__card {
+    position: relative;
+    display: grid;
+    width: 98px;
+    height: 130px;
+    overflow: hidden;
+    border-radius: 8px;
+    place-items: center;
+
+    > img {
+      position: absolute;
+      inset: 0;
+    }
+
+    > .dave-icon {
+      position: relative;
+      top: 17px;
+    }
+
+    > i {
+      position: absolute;
+      top: -20%;
+      left: 0;
+      width: 34%;
+      height: 140%;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.55),
+        transparent
+      );
+      transform: translateX(-220%) rotate(18deg);
+      animation: dave-sheen $dave-sheen-duration ease-in-out infinite;
+    }
+  }
+
+  &__row {
+    position: absolute;
+    top: 11px;
+    left: 19px;
+    z-index: 1;
+    display: flex;
+  }
+}
+
+.dave-token,
+.dave-alive {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+
+  > div {
+    display: grid;
+    width: 146px;
+    justify-items: center;
+    gap: 4px;
+  }
+}
+
+.dave-token .dave-hero {
+  @include outline(2px, #063a78);
+}
+
+.dave-alive {
+  gap: 4px;
+  color: #3b2300;
+}
+
+.dave-areas {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+
+  &__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 20px;
+    padding: 0 12px 8px;
+
+    .dave-hero {
+      @include outline(3px, #063a78);
+    }
+
+    .dave-label {
+      color: #fecf4b;
+    }
+  }
+
+  &__row {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    padding: 0 12px;
+    border-radius: 6px;
+    background: rgba(0, 42, 110, 0.62);
+
+    .dave-meter {
+      height: 14px;
+      flex: 1;
+      border-radius: 7px;
+      background: #052a5e;
+
+      > span {
+        background: #5dc3ff;
+      }
+    }
+
+    &--full .dave-meter > span {
+      background: #fecf4b;
+    }
+  }
+
+  &__count {
+    width: 68px;
+    font-size: 20px;
+    text-align: right;
+  }
+}
+
+.dave-profit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 28px 38px;
+  color: #293254;
+
+  hr {
+    width: 100%;
+    margin: 4px 0;
+    border: 0;
+    border-top: 2px solid rgba(41, 50, 84, 0.35);
+  }
+
+  &__gain {
+    --dave-money: #0a7a69;
+  }
+
+  &__loss {
+    --dave-money: #b03434;
+  }
+
+  > .dave-profit__gain,
+  > .dave-profit__loss {
+    color: var(--dave-money);
+  }
+
+  &__row {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 6px 12px;
+
+    > .dave-line:first-child {
+      color: #293254;
+    }
+
+    .dave-meter {
+      height: 28px;
+      grid-column: 1 / -1;
+      border-radius: 4px;
+      background: #c2c4c9;
+
+      > span {
+        background: var(--dave-money);
+      }
+    }
+  }
+
+  &__night {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 14px;
+    margin-top: auto;
+    padding: 12px 22px;
+    border-radius: 8px;
+    background: #293254;
+    color: #ffffff;
+
+    > :last-child {
+      margin-left: auto;
+      color: #ffd800;
+    }
+  }
+}
+
+.dave-night {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding-left: 24px;
+
+  &__sales {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    .dave-hero {
+      color: #ffd800;
+      @include outline(3px, #3b2b00);
+    }
+  }
+
+  &__note {
+    color: #dfe3f0;
+  }
+
+  &__bancho {
+    position: absolute;
+    right: 8px;
+    bottom: 0;
+  }
+}
+
+.dave-rank {
+  position: relative;
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #8e1f58;
+
+  &__hat img {
+    transform-origin: 50% 100%;
+    image-rendering: auto;
+    animation: dave-hat $dave-hat-duration ease-in-out infinite;
+  }
+
+  &__text {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+  }
+
+  &__followers {
+    margin-top: 16px;
+    color: #c21f74;
+  }
+
+  &__like {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.dave-staff {
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 0 20px;
+
+    .dave-hero {
+      color: #f3dba0;
+      @include outline(3px, #1b2033);
+    }
+  }
+
+  &__note {
+    margin-top: 4px;
+    color: #cfd5ea;
+  }
+
+  &__grid {
+    display: grid;
+    justify-content: center;
+    gap: 6px;
+  }
+}
+
+.dave-hire {
+  display: block;
+  padding: 4px;
+  border-radius: 6px;
+  background: #262c44;
+
+  &--maxed {
+    background: #f3dba0;
+  }
+}
+
+.dave-fit--dishes .dave-hero {
+  color: #ffe9b8;
+  @include outline(3px, #3c0b05);
+}
+
+.dave-dishes {
+  display: flex;
+  gap: 10px;
+
+  &__dish {
+    display: flex;
+    height: 132px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-radius: 8px;
+    background: #f3dfc1;
+
+    > .dave-line {
+      padding: 4px 16px;
+      border-radius: 14px;
+      background: #7a1f14;
+      font-size: 19px;
+    }
+  }
+}
+
+.dave-taste {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #5a2418;
+
+  &__dish {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    > div {
+      display: grid;
+      width: 118px;
+      justify-items: center;
+    }
+  }
+
+  &__score {
+    color: #a3311f;
+  }
+}
+
+.dave-arcade__game {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: 20px;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      rgba(4, 8, 40, 0.88) 0,
+      rgba(4, 8, 40, 0.72) 55%,
+      rgba(4, 8, 40, 0) 80%
+    );
+    content: "";
+  }
+
+  > .dave-line {
+    position: relative;
+    z-index: 1;
+  }
+
+  .dave-hero {
+    color: #ffe45e;
+    @include outline(2px, #07104a);
+  }
+}
+
+@keyframes dave-frames {
+  to {
+    background-position-x: var(--dave-strip);
+  }
+}
+
+@keyframes dave-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes dave-dive {
+  from {
+    transform: translateY(-300px);
+  }
+}
+
+@keyframes dave-tick {
+  from {
+    rotate: 0deg;
+  }
+}
+
+@keyframes dave-swim-in {
+  from {
+    transform: translateX(600px);
+  }
+}
+
+@keyframes dave-hop {
+  0%,
+  6%,
+  100% {
+    transform: none;
+  }
+
+  3% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes dave-sheen {
+  0% {
+    transform: translateX(-220%) rotate(18deg);
+  }
+
+  26%,
+  100% {
+    transform: translateX(420%) rotate(18deg);
+  }
+}
+
+@keyframes dave-hat {
+  0%,
+  88%,
+  100% {
+    transform: none;
+  }
+
+  92% {
+    transform: rotate(-6deg);
+  }
+
+  96% {
+    transform: rotate(5deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dave-fit *,
+  .dave-fit *::after {
+    animation: none !important;
+  }
+
+  .dave-stars__card > i {
+    display: none;
+  }
+}

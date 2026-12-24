@@ -215,17 +215,20 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
-      # Exact-key cache for the 32-bit achievement hook DLL on per-commit builds
+      # Exact-key cache for the 32-bit hook and layer DLLs on per-commit builds
       # (full-release always builds every binary fresh from source). Placed after
       # rust-cache so restore runs after target/ restore and post-save runs before
       # rust-cache cleans target/.
-      - name: Cache 32-bit achievement hook
+      - name: Cache 32-bit libraries
         if: ${{ !inputs.full-release }}
-        id: achievement-hook-32-cache
+        id: libraries-32-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/i686-pc-windows-msvc/release/hydra_achievement_hook.dll
-          key: achievement-hook-win32-${{ steps.deps.outputs.image }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-windows.ps1') }}
+          path: |
+            target/i686-pc-windows-msvc/release/hydra_achievement_hook.dll
+            target/i686-pc-windows-msvc/release/hydra_overlay_hook.dll
+            target/i686-pc-windows-msvc/release/hydra_overlay_vulkan.dll
+          key: libraries-win32-${{ steps.deps.outputs.image }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'crates/hydra-overlay-hook/**', 'crates/hydra-overlay-vulkan/**', 'crates/hydra-overlay-client/**', 'crates/hydra-overlay-targets/**', 'crates/hydra-overlay-protocol/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-windows.ps1') }}
 
       # sccache (GitHub's cache, keyed by content) keeps the workspace's
       # library crates that a change doesn't touch. Requires sccache >= v0.20.0
@@ -301,8 +304,8 @@ jobs:
           MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
           MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
           MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL || 'https://app.hydralauncher.gg' }}
           HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
-          HYDRA_SAVE_STATS_PUBLIC_KEY: ${{ vars.HYDRA_SAVE_STATS_PUBLIC_KEY }}
           HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
           HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
           SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
@@ -314,8 +317,8 @@ jobs:
             exit 1
           }
           $packageArgs = @{ OutDir = "$env:GITHUB_WORKSPACE\dist" }
-          if ("${{ steps.achievement-hook-32-cache.outputs.cache-hit }}" -eq "true") {
-            $packageArgs.SkipAchievementHook32 = $true
+          if ("${{ steps.libraries-32-cache.outputs.cache-hit }}" -eq "true") {
+            $packageArgs.Skip32BitLibraries = $true
           }
           if ("${{ inputs.full-release }}" -ne "true") {
             $packageArgs.LicensesHtml = "$env:GITHUB_WORKSPACE\.cache\third-party-rust\THIRD-PARTY-RUST.html"
@@ -416,13 +419,17 @@ jobs:
           path: binaries/wine-helpers
           key: wine-helpers-ubuntu-24.04-${{ steps.rustc.outputs.version }}-${{ hashFiles('crates/hydra-achievement-hook/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/build-wine-helpers.sh') }}
 
-      - name: Cache Vulkan overlay layer
+      - name: Cache Linux overlay libraries
         if: ${{ !inputs.full-release }}
-        id: vulkan-layer-cache
+        id: overlay-libraries-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/x86_64-unknown-linux-gnu/release/libhydra_overlay_vulkan.so
-          key: vulkan-layer-ubuntu-24.04-${{ steps.rustc.outputs.version }}-zig${{ env.ZIGLANG_VERSION }}-zigbuild${{ env.ZIGBUILD_VERSION }}-${{ hashFiles('crates/hydra-overlay-vulkan/**', 'crates/hydra-overlay-protocol/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-linux.sh') }}
+          path: |
+            target/x86_64-unknown-linux-gnu/release/libhydra_overlay_vulkan.so
+            target/x86_64-unknown-linux-gnu/release/libhydra_overlay_gl.so
+            target/i686-unknown-linux-gnu/release/libhydra_overlay_vulkan.so
+            target/i686-unknown-linux-gnu/release/libhydra_overlay_gl.so
+          key: overlay-libraries-ubuntu-24.04-${{ steps.rustc.outputs.version }}-zig${{ env.ZIGLANG_VERSION }}-zigbuild${{ env.ZIGBUILD_VERSION }}-${{ hashFiles('crates/hydra-overlay-vulkan/**', 'crates/hydra-overlay-gl/**', 'crates/hydra-overlay-client/**', 'crates/hydra-overlay-protocol/**', 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'tools/package/package-linux.sh') }}
 
       # sccache (GitHub's cache, keyed by content) keeps the workspace's
       # library crates that a change doesn't touch. Uses
@@ -470,7 +477,7 @@ jobs:
         run: bash tools/package/build-wine-helpers.sh
 
       - name: Install zig and cargo-zigbuild
-        if: steps.vulkan-layer-cache.outputs.cache-hit != 'true'
+        if: steps.overlay-libraries-cache.outputs.cache-hit != 'true'
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
@@ -533,8 +540,8 @@ jobs:
           MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
           MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
           MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL || 'https://app.hydralauncher.gg' }}
           HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
-          HYDRA_SAVE_STATS_PUBLIC_KEY: ${{ vars.HYDRA_SAVE_STATS_PUBLIC_KEY }}
           HYDRA_POSTHOG_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_POSTHOG_TOKEN || '' }}
           HYDRA_ANALYTICS_CONFIG_URL: ${{ (github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)') && vars.HYDRA_ANALYTICS_CONFIG_URL || '' }}
           SHIPPING: ${{ github.ref == 'refs/heads/main' || github.workflow == 'Release (Hydra)' }}
@@ -551,8 +558,8 @@ jobs:
             exit 1
           fi
           set -- --out "$GITHUB_WORKSPACE/dist"
-          if [ "${{ steps.vulkan-layer-cache.outputs.cache-hit }}" = true ]; then
-            set -- "$@" --skip-vulkan-layer
+          if [ "${{ steps.overlay-libraries-cache.outputs.cache-hit }}" = true ]; then
+            set -- "$@" --skip-overlay-libraries
           fi
           if [ "${{ inputs.full-release }}" != true ]; then
             set -- "$@" --deb-level "$PER_COMMIT_DEB_LEVEL" \

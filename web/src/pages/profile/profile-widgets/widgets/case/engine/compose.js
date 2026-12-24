@@ -1,5 +1,6 @@
 // Turns raw scans into the pictures a case needs: trims, turns, crops, draws
 // missing spines, and adds shelf wear.
+import { patina } from "./patina.js";
 import { random, pi } from "./kit.js";
 
 const surface = (w, h) => {
@@ -303,9 +304,9 @@ export function drawSpine({ front, logo, mark, rule, mm: [w, h], title }) {
 }
 
 const scuffs = new Map();
-/** Fine scratches on a clear sleeve. One sheet per size, reused by all games. */
-function filmWear(w, h, heavy) {
-  const key = [w, h, heavy].join();
+/** Original faint hairlines on a factory sleeve. */
+function mintFilm(w, h) {
+  const key = [w, h].join();
   if (scuffs.has(key)) return scuffs.get(key);
   const k = 6,
     c = surface(w * k, h * k),
@@ -329,150 +330,45 @@ function filmWear(w, h, heavy) {
     x.stroke();
     x.restore();
   };
-  for (let i = 0; i < w * (heavy ? 1.1 : 0.4); i++) {
+  for (let i = 0; i < w * 0.4; i++) {
     const edge = i % 3 === 0;
     line(
       w * rand(),
       edge ? (rand() < 0.5 ? rand() * 10 : h - rand() * 10) : h * rand(),
       edge ? rand() * 0.6 - 0.3 : rand() * pi,
-      4 + (heavy ? 56 : 30) * rand() ** 2,
-      0.1 + rand() * (heavy ? 0.4 : 0.22),
-      heavy ? 0.6 : 0.4
+      4 + 30 * rand() ** 2,
+      0.1 + rand() * 0.22,
+      0.4
     );
   }
   x.fillStyle = "#ece7da";
-  for (let i = 0; i < w * (heavy ? 5 : 1.6); i++) {
+  for (let i = 0; i < w * 1.6; i++) {
     x.globalAlpha = 0.08 + 0.3 * rand();
     x.beginPath();
-    x.arc(
-      rand() * w,
-      rand() * h,
-      0.07 + (heavy ? 0.3 : 0.14) * rand() ** 3,
-      0,
-      2 * pi
-    );
+    x.arc(rand() * w, rand() * h, 0.07 + 0.14 * rand() ** 3, 0, 2 * pi);
     x.fill();
   }
   scuffs.set(key, c);
   return c;
 }
-/** Rubbed ink along the folds of a printed carton. Heavy wear bends corners. */
-function cardWear(x, w, h, k, heavy) {
-  const rand = random(Math.round(w * h)),
-    deep = heavy ? 3.2 : 1.7;
-  for (let side = 0; side < 4; side++) {
-    x.save();
-    x.translate(side === 1 || side === 2 ? w : 0, side >= 2 ? h : 0);
-    x.rotate((side * pi) / 2);
-    const len = side % 2 ? h : w;
-    for (let n = 0; n < (len / k) * 0.9 * deep; n++) {
-      const u = rand() * len,
-        corner = Math.min(u, len - u) < (heavy ? 9 : 4) * k;
-      x.fillStyle = `rgba(233,226,210,${0.06 + rand() * (heavy ? 0.5 : 0.38)})`;
-      x.fillRect(
-        u,
-        rand() * 0.15 * k,
-        rand() * 1.4 * k,
-        (0.05 + rand() * (corner ? 0.5 : 0.16) * deep) * k
-      );
-    }
-    x.restore();
-  }
-  if (!heavy || Math.min(w, h) < 50 * k) return;
-  // A crease is a bright ridge beside a dark fold.
-  const creases = [
-    [w, 0, 15],
-    [0, h, 10],
-    [w, h, 7],
-  ];
-  for (const [cx, cy, size] of creases) {
-    const dx = cx ? -1 : 1,
-      dy = cy ? -1 : 1,
-      far = size * k;
-    for (const [shift, color, width] of [
-      [0, "rgba(244,238,224,.5)", 0.34],
-      [0.4, "rgba(0,0,0,.32)", 0.42],
-    ]) {
-      x.strokeStyle = color;
-      x.lineWidth = width * k;
-      x.beginPath();
-      x.moveTo(cx + dx * (far + shift * k), cy);
-      x.quadraticCurveTo(
-        cx + dx * far * 0.46,
-        cy + dy * far * 0.5,
-        cx,
-        cy + dy * (far * 0.8 + shift * k)
-      );
-      x.stroke();
-    }
-  }
-}
-/** Hairline arcs, the way a disc gets scratched in a tray. */
-function discWear(x, size, heavy) {
-  const rand = random(977);
-  x.save();
-  x.translate(size / 2, size / 2);
-  for (let i = 0; i < (heavy ? 60 : 16); i++) {
-    const from = rand() * 2 * pi,
-      radius = size * (0.16 + rand() * 0.32);
-    x.strokeStyle = `rgba(255,255,255,${0.1 + rand() * (heavy ? 0.35 : 0.16)})`;
-    x.lineWidth = size * (0.0006 + rand() * 0.0016);
-    x.beginPath();
-    x.arc(rand() * 9, rand() * 9, radius, from, from + 0.15 + rand() * 0.8);
-    x.stroke();
-  }
-  x.restore();
-}
-/** A video shop's sticker, at the bottom right of the front. */
-function rentalSticker(x, w, h, k) {
-  x.save();
-  x.translate(w - 25 * k, h - 19 * k);
-  x.rotate(-0.07);
-  x.shadowColor = "rgba(0,0,0,.45)";
-  x.shadowBlur = 0.9 * k;
-  x.shadowOffsetY = 0.35 * k;
-  x.fillStyle = "#f2ecd8";
-  x.beginPath();
-  x.roundRect(-18 * k, -7.5 * k, 36 * k, 15 * k, 1.2 * k);
-  x.fill();
-  x.shadowColor = "transparent";
-  x.fillStyle = "#b3261e";
-  x.fillRect(-18 * k, -5.4 * k, 36 * k, 6.6 * k);
-  x.textAlign = "center";
-  x.textBaseline = "middle";
-  x.fillStyle = "#fff8e8";
-  x.font = `800 ${5.2 * k}px "Noto Sans", sans-serif`;
-  x.fillText("RENTAL", 0, -1.9 * k);
-  x.fillStyle = "#2a2722";
-  x.font = `700 ${3.1 * k}px "Noto Sans", sans-serif`;
-  x.fillText("3 NIGHTS", 0, 4.3 * k);
-  // Rubbed by years of thumbs.
-  const rand = random(51);
-  for (let i = 0; i < 26; i++) {
-    x.fillStyle = `rgba(242,236,216,${0.15 + rand() * 0.5})`;
-    x.fillRect(
-      (-18 + rand() * 34) * k,
-      (-5.4 + rand() * 6.4) * k,
-      (0.4 + rand() * 2) * k,
-      (0.1 + rand() * 0.3) * k
-    );
-  }
-  x.restore();
-}
-
 /**
  * Paints one slot. Returns a canvas sized for its real size × detail.
  * wear: 0 mint, 1 played, 2 well loved.
  */
 export function paint(
-  { slot, finish, cover, mm: [w, h] },
+  print,
   source,
   region,
   detail,
   under,
-  wear = 0
+  wear = 0,
+  platform
 ) {
-  const small = Math.max(w, h) < 70,
+  const {
+      finish,
+      mm: [w, h],
+    } = print,
+    small = Math.max(w, h) < 70,
     k = Math.min(detail * (small ? 2 : 1), 2048 / Math.max(w, h)),
     c = surface(w * k, h * k),
     x = pen(c);
@@ -494,24 +390,12 @@ export function paint(
     cut = [0, 0, half.width, half.height];
   }
   x.drawImage(pic, ...cut, 0, 0, c.width, c.height);
-  const heavy = wear > 1,
-    film = (strength) => {
-      x.globalAlpha = strength;
-      x.drawImage(filmWear(w, h, heavy), 0, 0, c.width, c.height);
-      x.globalAlpha = 1;
-    };
-  if (heavy && (cover || ["film", "card", "label"].includes(finish))) {
-    // Years of light take the blue out of the ink first.
-    x.globalCompositeOperation = "multiply";
-    x.fillStyle = "rgb(250,240,216)";
-    x.fillRect(0, 0, c.width, c.height);
-    x.globalCompositeOperation = "source-over";
+  if (wear) {
+    x.scale(c.width / w, c.height / h);
+    patina(x, print, wear, platform);
+  } else if (finish === "film") {
+    x.globalAlpha = 0.2;
+    x.drawImage(mintFilm(w, h), 0, 0, c.width, c.height);
   }
-  // Even a new sleeve has a few hairlines.
-  if (finish === "film" || (cover && wear)) film(wear ? 1 : 0.2);
-  if (finish === "card" && wear) cardWear(x, c.width, c.height, k, heavy);
-  if (slot === "label" && wear) film(heavy ? 0.9 : 0.6);
-  if (slot === "disc" && wear) discWear(x, c.width, heavy);
-  if (heavy && slot === "front") rentalSticker(x, c.width, c.height, k);
   return c;
 }

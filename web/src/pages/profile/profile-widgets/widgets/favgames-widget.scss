@@ -11,6 +11,12 @@
 
   &--art {
     padding: 16px;
+    background: linear-gradient(
+      180deg,
+      rgba(13, 13, 13, 0) 48%,
+      rgba(13, 13, 13, 0.78) 74%,
+      rgba(13, 13, 13, 0.96) 100%
+    );
   }
 
   &__bg {
@@ -20,16 +26,11 @@
     height: 100%;
     object-fit: cover;
     display: block;
-  }
-
-  &__fade {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
+    mask-image: linear-gradient(
       180deg,
-      rgba(13, 13, 13, 0) 48%,
-      rgba(13, 13, 13, 0.78) 74%,
-      rgba(13, 13, 13, 0.96) 100%
+      #000 48%,
+      rgba(0, 0, 0, 0.22) 74%,
+      rgba(0, 0, 0, 0.04) 100%
     );
   }
 
@@ -101,7 +102,6 @@
     text-shadow:
       0 1px 2px rgba(0, 0, 0, 0.55),
       0 2px 12px rgba(0, 0, 0, 0.45);
-    transition: opacity 0.15s;
   }
 
   &__art {
@@ -184,13 +184,6 @@
       color: globals.$subtle-color;
     }
   }
-}
-
-.widget-frame--editing:hover .fav__tag,
-.widget-frame--selected .fav__tag,
-.widget-frame--bad .fav__tag,
-.widget-frame--lift .fav__tag {
-  opacity: 0;
 }
 
 .widget-frame:has(> .fav--card) {

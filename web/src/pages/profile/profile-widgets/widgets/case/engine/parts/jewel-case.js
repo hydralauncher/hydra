@@ -85,13 +85,11 @@ export default function jewelCase({ name, depth = 10.1 }) {
   box(lid, pages, 5.9, 0, 4.12, 119.8, 119.6, 0.2, 0.05);
   print(lid, "front", 120, 119.8, 5.9, 0, 4.24, 0, {
     finish: "paper",
-    tag: { cover: true },
   });
   const inlay = group(base, "Folded inlay");
   box(inlay, pages, 0, 0, -4.13, 139.5, 119.9, 0.2);
   print(inlay, "back", 138.6, 118.5, 0, 0, -4.28, pi, {
     finish: "paper",
-    tag: { cover: true },
   });
   for (let s of [-1, 1]) {
     // Both edges of the tray card are printed, and read the same way up.

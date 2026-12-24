@@ -7,6 +7,7 @@ import { startCrackle } from "./vinyl-crackle";
 
 const PREVIEW_SECONDS = 30;
 const NEEDLE_DROP_SECONDS = 1.6;
+const NEEDLE_LIFT_SECONDS = 1.2;
 const FADE_IN_SECONDS = 2.5;
 const RESUME_FADE_SECONDS = 0.6;
 const FADE_OUT_SECONDS = 4;
@@ -135,12 +136,8 @@ function spin(preview: LoadedPreview, from: number, isRecord: boolean) {
   const pass = playOnce(preview, from, fadeIn, () => {
     pass.stopTicking();
     voice = null;
-    if (!isRecord) {
-      update({ isPlaying: false, elapsed: 0 });
-      return;
-    }
-    update({ elapsed: 0 });
-    later(NEEDLE_DROP_SECONDS, () => spin(preview, 0, true));
+    endCrackle(NEEDLE_LIFT_SECONDS);
+    update({ isPlaying: false, elapsed: 0 });
   });
   if (isRecord) later(pass.fadesOutIn, () => crackle(FADE_OUT_SECONDS));
 }
@@ -183,8 +180,6 @@ export function togglePreview(
   void start(track, isSame ? state.elapsed : 0, isRecord);
 }
 
-export const replayPreview = (track: MusicTrack) => void start(track, 0, true);
-
 export function stopPreview(shouldStop: (trackId: string) => boolean) {
   if (!state.trackId || !shouldStop(state.trackId)) return;
   halt();
@@ -197,6 +192,11 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
+
+export const usePlayingTrackId = () =>
+  useSyncExternalStore(subscribe, () =>
+    state.isPlaying ? state.trackId : null
+  );
 
 export function usePreview(trackId: string | null): PlayerState {
   return useSyncExternalStore(subscribe, () =>

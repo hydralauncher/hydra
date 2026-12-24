@@ -1,18 +1,15 @@
-import { useContext, useEffect, useMemo } from "react";
-import type { PointerEvent as ReactPointerEvent, SyntheticEvent } from "react";
+import { useContext, useLayoutEffect, useMemo } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import type { Badge } from "@types";
+import { useNarrow } from "../canvas/use-narrow";
 import { formatMonthYear } from "../tooltip/use-completion";
 import { useTip } from "../tooltip/use-tip";
 import { fitBadges, pileSpots } from "./badges-layout";
-import {
-  peelHover,
-  peelMove,
-  peelReset,
-  peelWarm,
-} from "./sticker-peel/sticker-peel";
+import { peelPointer, warmOnLoad } from "./sticker-peel/peel-pointer";
+import { peelReset } from "./sticker-peel/sticker-peel";
 import { useEarnedBadges } from "./use-earned-badges";
 import { useElementSize } from "./use-element-size";
 import { WidgetEmpty } from "./widget-empty";
@@ -20,17 +17,10 @@ import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./badges-widget.scss";
 
-const warmOnLoad = (event: SyntheticEvent<HTMLImageElement>) =>
-  peelWarm(event.currentTarget);
-
 function useBadgeTip(isEditing: boolean) {
   const { i18n } = useTranslation();
   const { userProfile } = useContext(userProfileContext);
   const tip = useTip();
-
-  useEffect(() => {
-    if (isEditing) peelReset();
-  }, [isEditing]);
 
   const earnedAt = useMemo(
     () =>
@@ -42,6 +32,8 @@ function useBadgeTip(isEditing: boolean) {
       ),
     [userProfile?.badgesDetails]
   );
+
+  const peel = peelPointer(isEditing);
 
   return (badge: Badge, withPeel: boolean) => {
     const date = earnedAt.get(badge.name);
@@ -56,15 +48,16 @@ function useBadgeTip(isEditing: boolean) {
     return {
       ...props,
       onPointerEnter: (event: ReactPointerEvent<Element>) => {
-        if (!isEditing) peelHover(event.currentTarget, true, event);
+        peel.onPointerEnter(event);
         props.onPointerEnter(event);
       },
       onPointerMove: (event: ReactPointerEvent<Element>) => {
         props.onPointerMove(event);
-        if (!isEditing) peelMove(event.currentTarget, event);
+        peel.onPointerMove(event);
       },
+      onPointerDown: peel.onPointerDown,
       onPointerLeave: (event: ReactPointerEvent<Element>) => {
-        peelHover(event.currentTarget, false);
+        peel.onPointerLeave(event);
         props.onPointerLeave();
       },
     };
@@ -80,7 +73,14 @@ export function BadgesWidget({
   const { shown: earned } = useEarnedBadges(settings);
   const [ref, box] = useElementSize<HTMLDivElement>();
   const badgeTip = useBadgeTip(isEditing);
+  const isNarrow = useNarrow();
   const label = t("widget_badges_name");
+  const order = earned.map((badge) => badge.name).join();
+
+  useLayoutEffect(
+    () => peelReset,
+    [isEditing, isNarrow, order, box.width, box.height, size.w, size.h]
+  );
 
   if (earned.length === 0) {
     return <WidgetEmpty label={label} text={t("widget_badges_empty")} />;
@@ -90,7 +90,8 @@ export function BadgesWidget({
     box.width + 32,
     box.height + 32,
     size,
-    earned.length
+    earned.length,
+    isNarrow
   );
   const overflow =
     earned.length > layout.slots ? earned.length - layout.slots + 1 : 0;
@@ -150,10 +151,9 @@ export function BadgesWidget({
             >
               <span className="badges__pile-box">
                 {rest.map((badge, index) => (
-                  <img
+                  <i
                     key={badge.name}
-                    src={badge.badge.url}
-                    alt=""
+                    className="badges__pile-badge"
                     {...badgeTip(badge, false)}
                     style={
                       {
@@ -165,7 +165,9 @@ export function BadgesWidget({
                         "--turn": `${spots[index].turn}deg`,
                       } as React.CSSProperties
                     }
-                  />
+                  >
+                    <img src={badge.badge.url} alt="" />
+                  </i>
                 ))}
               </span>
             </div>

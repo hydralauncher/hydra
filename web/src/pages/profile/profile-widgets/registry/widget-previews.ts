@@ -2,7 +2,12 @@ import { useSyncExternalStore } from "react";
 import type { WidgetType } from "../layout/layout-document";
 import type { StatsGame } from "./widget-registry";
 
-const GAME_FOLDERS: Readonly<Record<string, string>> = { hades2: "hades-2" };
+const GAME_FOLDERS: Readonly<Record<string, string>> = {
+  "dave-the-diver": "dave-the-diver/v1",
+  hades2: "hades-2",
+  re4: "resident-evil-4-2005/v2",
+};
+const PROFILE_FOLDER = "profile";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const listeners = new Set<() => void>();
 let baseUrl = "";
@@ -40,6 +45,10 @@ const subscribe = (listener: () => void) => {
 
 const useBaseUrl = () => useSyncExternalStore(subscribe, () => baseUrl);
 
+/** Art beside the previews folder, or null before the first overview. */
+export const widgetArtUrl = (path: string) =>
+  baseUrl ? new URL(`../${path}`, `${baseUrl}/`).href : null;
+
 const gameFolderUrl = (base: string, game: StatsGame) =>
   `${base}/${GAME_FOLDERS[game] ?? game}`;
 
@@ -48,7 +57,9 @@ export function useWidgetPreviewUrl(
   game: StatsGame | undefined
 ): string | null {
   const base = useBaseUrl();
-  return base && game ? `${gameFolderUrl(base, game)}/${type}.webp` : null;
+  if (!base) return null;
+  const folder = game ? gameFolderUrl(base, game) : `${base}/${PROFILE_FOLDER}`;
+  return `${folder}/${type}.webp`;
 }
 
 export function useGameIconUrl(game: StatsGame): string | null {

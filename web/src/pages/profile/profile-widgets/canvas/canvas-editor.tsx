@@ -1,25 +1,41 @@
-import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { readingOrder, type OverlapMap } from "../layout/grid-model";
-import type { LayoutWidget, WidgetType } from "../layout/layout-document";
+import type { WidgetType } from "../layout/layout-document";
 import type { useProfileLayout } from "../layout/use-profile-layout";
 import type { StatsGame } from "../registry/widget-registry";
 import { EditBar, type EditBarPopover } from "../edit/edit-bar";
-import { EditTray, type TrayBox } from "../edit/edit-tray";
+import { EditTray } from "../edit/edit-tray";
 import { MultiPanel } from "../edit/multi-panel";
+import { useTrayFocus } from "../edit/use-tray-focus";
 import { WidgetSettingsPanel } from "../edit/widget-settings-panel";
 import { WidgetsPanel } from "../edit/widgets-panel";
-import type { useSelection } from "./use-selection";
+import type { TrayContent, TrayVariant, useSelection } from "./use-selection";
+import type { useTrayPlacement } from "./use-tray-placement";
 import type { CellTarget, useWidgetActions } from "./use-widget-actions";
+
+const TRAY_LABELS: Record<TrayVariant, string> = {
+  library: "widgets_library_label",
+  settings: "widgets_settings_label",
+  multi: "widgets_selected_label",
+};
 
 interface CanvasEditorProps {
   layout: ReturnType<typeof useProfileLayout>;
   actions: ReturnType<typeof useWidgetActions>;
   selection: ReturnType<typeof useSelection>;
+  content: TrayContent;
+  tray: ReturnType<typeof useTrayPlacement>;
   usedRows: number;
   overlaps: OverlapMap;
   target: CellTarget | null;
+  onAdd: (type: WidgetType, source: HTMLElement | null) => void;
   popover: EditBarPopover;
   onPopoverChange: (popover: EditBarPopover) => void;
   onTargetChange: (target: CellTarget | null) => void;
@@ -27,6 +43,7 @@ interface CanvasEditorProps {
   onStartNew: (event: ReactPointerEvent, type: WidgetType) => void;
   wasDragged: () => boolean;
   narrow: boolean;
+  onShowTips: () => void;
   onDone: () => void;
 }
 
@@ -34,9 +51,12 @@ export function CanvasEditor({
   layout,
   actions,
   selection,
+  content,
+  tray,
   usedRows,
   overlaps,
   target,
+  onAdd,
   popover,
   onPopoverChange,
   onTargetChange,
@@ -44,10 +64,10 @@ export function CanvasEditor({
   onStartNew,
   wasDragged,
   narrow,
+  onShowTips,
   onDone,
 }: Readonly<CanvasEditorProps>) {
   const { t } = useTranslation("user_profile");
-  const [box, setBox] = useState<TrayBox | null>(null);
   const [openGames, setOpenGames] = useState<ReadonlySet<StatsGame>>(
     () => new Set()
   );
@@ -58,14 +78,18 @@ export function CanvasEditor({
       return next;
     });
   const { widgets } = layout;
-  const { ids, panel } = selection;
-  const chosen = ids
-    .map((id) => widgets.find((w) => w.id === id))
-    .filter((w): w is LayoutWidget => Boolean(w));
+  const { ids, behind } = selection;
+  const { variant, chosen } = content;
   const single = chosen.length === 1 ? chosen[0] : null;
-  const isMulti = chosen.length > 1;
-  const isSettings = !isMulti && panel === "widget" && Boolean(single);
-  const isLibrary = !isMulti && !isSettings && panel === "library";
+  const isLibrary = variant === "library";
+  const hasList = isLibrary || behind === "library";
+  const listRef = useRef<ReactNode>(null);
+  const tileRef = useRef<HTMLElement | null>(null);
+  const shownVariant = narrow || tray.box ? variant : null;
+  const { trayRef, addRef, onFocus, onBlur } = useTrayFocus(
+    shownVariant,
+    variant === "settings" && single ? single.id : null
+  );
 
   const undo = () => {
     onHideToast();
@@ -81,116 +105,125 @@ export function CanvasEditor({
   const order = readingOrder(actions.placed);
   const position = single ? order.findIndex((p) => p.id === single.id) : -1;
 
-  const renderTray = () => {
-    if (isMulti) {
+  const renderSelected = () => {
+    if (variant === "multi") {
       return (
-        <EditTray
-          label={t("widgets_selected_label")}
-          variant="multi"
-          box={box}
-          sheet={narrow}
-          onBoxChange={setBox}
-        >
-          <MultiPanel
-            widgets={chosen}
-            onDrop={selection.toggle}
-            onRemoveAll={() => {
-              actions.removeMany(ids);
-              selection.deselect();
-            }}
-            onClear={selection.deselect}
-          />
-        </EditTray>
+        <MultiPanel
+          widgets={chosen}
+          onDrop={selection.toggle}
+          onRemoveAll={() => {
+            actions.removeMany(ids);
+            selection.deselect();
+          }}
+          onClear={selection.deselect}
+        />
       );
     }
-    if (isSettings && single) {
-      return (
-        <EditTray
-          label={t("widgets_settings_label")}
-          variant="settings"
-          box={box}
-          sheet={narrow}
-          onBoxChange={setBox}
-        >
-          <WidgetSettingsPanel
-            key={single.id}
-            widget={single}
-            overlapsWith={[...(overlaps[single.id] ?? [])].map((id) => {
-              const other = widgets.find((w) => w.id === id);
-              return other ? actions.nameOf(other.type) : id;
-            })}
-            onBack={
-              narrow
-                ? closeTray
-                : () => {
-                    selection.setIds([]);
-                    selection.setPanel("library");
-                  }
-            }
-            onDone={leaveWidget}
-            onClose={closeTray}
-            onChange={(patch) => actions.updateSettings(single.id, patch)}
-            onSay={actions.say}
-            onResize={(size) => actions.resizeTo(single.id, size)}
-            onMoveToFree={() => actions.moveToFree(single.id)}
-            order={
-              narrow
-                ? {
-                    position: position + 1,
-                    total: order.length,
-                    onMove: (step) => actions.shiftOrder(single.id, step),
-                  }
-                : null
-            }
-            onRemove={() => {
-              actions.removeMany([single.id]);
-              leaveWidget();
-            }}
-          />
-        </EditTray>
-      );
-    }
-    if (isLibrary) {
-      return (
-        <EditTray
-          label={t("widgets_library_label")}
-          variant="library"
-          box={box}
-          sheet={narrow}
-          onBoxChange={setBox}
-        >
-          <WidgetsPanel
-            placedTypes={new Set(widgets.map((w) => w.type))}
-            target={target}
-            onClearTarget={() => onTargetChange(null)}
-            isTapToAdd={narrow}
-            onAdd={(type) => {
-              actions.add(type, target);
-              if (narrow) closeTray();
-            }}
-            onDragStart={onStartNew}
-            wasDragged={wasDragged}
-            onClose={closeTray}
-            openGames={openGames}
-            onToggleGame={toggleGame}
-          />
-        </EditTray>
-      );
-    }
-    return null;
+    if (variant !== "settings" || !single) return null;
+    return (
+      <WidgetSettingsPanel
+        key={single.id}
+        widget={single}
+        overlapsWith={[...(overlaps[single.id] ?? [])].map((id) => {
+          const other = widgets.find((w) => w.id === id);
+          return other ? actions.nameOf(other.type) : id;
+        })}
+        onBack={
+          narrow
+            ? closeTray
+            : () => {
+                selection.setIds([]);
+                selection.setPanel("library");
+              }
+        }
+        onDone={leaveWidget}
+        onClose={closeTray}
+        onChange={(patch) => actions.updateSettings(single.id, patch)}
+        onSay={actions.say}
+        onResize={(size) => actions.resizeTo(single.id, size)}
+        onMoveToFree={() => actions.moveToFree(single.id)}
+        order={
+          narrow
+            ? {
+                position: position + 1,
+                total: order.length,
+                onMove: (step) => actions.shiftOrder(single.id, step),
+              }
+            : null
+        }
+        onRemove={() => {
+          actions.removeMany([single.id]);
+          leaveWidget();
+        }}
+      />
+    );
   };
 
-  const tray = renderTray();
+  if (isLibrary) {
+    listRef.current = (
+      <WidgetsPanel
+        placedTypes={new Set(widgets.map((w) => w.type))}
+        target={target}
+        onClearTarget={() => onTargetChange(null)}
+        isTapToAdd={narrow}
+        onAdd={(type) => {
+          onAdd(type, tileRef.current);
+          if (narrow) closeTray();
+        }}
+        onDragStart={onStartNew}
+        wasDragged={wasDragged}
+        onClose={closeTray}
+        openGames={openGames}
+        onToggleGame={toggleGame}
+      />
+    );
+  }
 
   return (
     <>
-      {tray}
+      {shownVariant && (
+        <EditTray
+          ref={trayRef}
+          label={t(TRAY_LABELS[shownVariant])}
+          variant={shownVariant}
+          box={narrow ? null : tray.box}
+          onBoxChange={tray.setByHand}
+          onFocus={onFocus}
+          onBlur={onBlur}
+        >
+          {hasList && (
+            <div
+              className={cn("edit-tray__view", {
+                "edit-tray__view--behind": !isLibrary,
+              })}
+              inert={!isLibrary}
+              onClickCapture={(event) => {
+                tileRef.current = (event.target as HTMLElement).closest(
+                  ".widget-tile"
+                );
+              }}
+            >
+              {listRef.current}
+            </div>
+          )}
+          {!isLibrary && (
+            <div
+              className={cn("edit-tray__view", {
+                "edit-tray__view--slide": hasList && variant === "settings",
+              })}
+            >
+              {renderSelected()}
+            </div>
+          )}
+        </EditTray>
+      )}
       <div
         className={cn("edit-layer__dock", {
           "edit-layer__dock--sheet": narrow,
         })}
       >
         <EditBar
+          addRef={addRef}
           compact={narrow}
           canUndo={layout.canUndo}
           canRedo={layout.canRedo}
@@ -224,6 +257,7 @@ export function CanvasEditor({
             selection.setIds([]);
             selection.setPanel(isLibrary ? null : "library");
           }}
+          onShowTips={onShowTips}
           onDone={onDone}
         />
       </div>

@@ -97,11 +97,34 @@ export function turn(p, m, points, segments = 192, start = 0, arc = 2 * pi) {
     uv.setXY(i, position.getX(i), position.getY(i));
   return mesh(p, g, m);
 }
-/** Raised lettering, from the path data in letters.js or a raw path. */
+/** Company marks molded into some shells. Empty until loadMolds() is done. */
+export const molds = {};
+let moldsReady = null;
+/** The longest a case waits for its marks, in milliseconds. */
+const MOLDS_TIMEOUT = 3000;
+/** A shell built without them has plain plastic there, so a failure is fine. */
+export function loadMolds(url) {
+  if (!url) return Promise.resolve();
+  moldsReady ??= fetch(url, { signal: AbortSignal.timeout(MOLDS_TIMEOUT) })
+    .then((reply) => {
+      if (!reply.ok) throw new Error("Could not load " + url);
+      return reply.json();
+    })
+    .then(({ words, ...marks }) => {
+      Object.assign(molds, words, marks);
+    })
+    .catch(() => {
+      moldsReady = null;
+    });
+  return moldsReady;
+}
+/** Raised lettering, from letters.js or the molds. Null when it is in neither. */
 export function word(p, m, txt, x, y, z, w, h, depth = 0.085) {
-  const paths = new SVGLoader().parse(
-    '<svg><path d="' + (letters[txt] || txt) + '"/></svg>'
-  ).paths;
+  const path = letters[txt] || molds[txt];
+  if (!path) return null;
+  const { paths } = new SVGLoader().parse(
+    '<svg><path d="' + path + '"/></svg>'
+  );
   const a = mesh(
     p,
     new T.ExtrudeGeometry(

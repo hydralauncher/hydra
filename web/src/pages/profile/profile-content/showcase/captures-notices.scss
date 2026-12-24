@@ -1,0 +1,77 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.captures-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px calc(globals.$spacing-unit * 2);
+  border: 1px solid globals.$border-color;
+  border-radius: 8px;
+  background-color: theme.$card;
+  color: globals.$soft-color;
+  font-size: globals.$hint-font-size;
+  line-height: 18px;
+
+  &__icon {
+    flex: none;
+    color: globals.$muted-color;
+  }
+
+  &__copy {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 160px;
+
+    strong {
+      color: globals.$muted-color;
+      font-weight: 600;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: globals.$spacing-unit;
+  }
+
+  &__dismiss {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    color: globals.$subtle-color;
+    cursor: pointer;
+    transition:
+      background-color ease 0.2s,
+      color ease 0.2s;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: globals.$muted-color;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+  }
+
+  &__spinner {
+    animation: captures-notice-spin 1s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+@keyframes captures-notice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

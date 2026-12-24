@@ -92,7 +92,11 @@ export function WidgetSettingsPanel({
         )}
 
         {spec.infoKey && (
-          <p className="widget-settings__hint">{t(spec.infoKey)}</p>
+          <p className="widget-settings__hint">
+            {t(spec.infoKey, {
+              context: spec.sizes.length > 1 ? "sizes" : undefined,
+            })}
+          </p>
         )}
 
         {Settings && (

@@ -16,6 +16,12 @@ const MAX_HEAT = 36;
 // Same fire as the prototype, played slower (it ran at 24 fps with faster tongues).
 const FRAME_MS = 1000 / 12;
 const TONGUE_SPEED = 0.05;
+const SOURCE_ROWS = 2;
+const ROUNDED_BASE_HEAT = 0.4;
+const ROUNDED_GROWTH_HEAT = 0.6;
+const ROUNDED_GROWTH_CURVE = 1.5;
+const FLAT_BASE_HEAT = 0.6;
+const FLAT_GROWTH_HEAT = 0.4;
 
 const fireGrowth = (days: number) =>
   days < STREAK_FIRE_DAYS
@@ -24,6 +30,12 @@ const fireGrowth = (days: number) =>
         1,
         Math.log(days / STREAK_FIRE_DAYS) / Math.log(365 / STREAK_FIRE_DAYS)
       );
+
+const getCornerDrop = (column: number, columns: number, radius: number) => {
+  const distance = radius - Math.min(column, columns - 1 - column) - 0.5;
+  if (distance <= 0) return 0;
+  return Math.round(radius - Math.sqrt(radius ** 2 - distance ** 2));
+};
 
 interface Spark {
   x: number;
@@ -41,7 +53,12 @@ interface Spark {
 export function StreakFire({
   days,
   accent,
-}: Readonly<{ days: number; accent?: string | null }>) {
+  cornerRadius = 0,
+}: Readonly<{
+  days: number;
+  accent?: string | null;
+  cornerRadius?: number;
+}>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -59,12 +76,20 @@ export function StreakFire({
     const height = Math.round(flameHeight * 1.7) + 8;
     const columns = Math.ceil(width / CELL);
     const rows = Math.ceil(height / CELL);
+    const isRounded = cornerRadius > 0;
+    const radius = cornerRadius / CELL;
+    const visibleRows = isRounded ? rows - SOURCE_ROWS : rows;
+    const canvasRows = visibleRows + Math.ceil(radius);
+    const drops = Array.from({ length: columns }, (_, column) =>
+      isRounded ? getCornerDrop(column, columns, radius) : 0
+    );
 
     const pixelRatio = window.devicePixelRatio || 1;
     canvas.width = Math.round(columns * CELL * pixelRatio);
-    canvas.height = Math.round(rows * CELL * pixelRatio);
+    canvas.height = Math.round(canvasRows * CELL * pixelRatio);
     canvas.style.width = `${columns * CELL}px`;
-    canvas.style.height = `${rows * CELL}px`;
+    canvas.style.height = `${canvasRows * CELL}px`;
+    if (isRounded) canvas.style.top = `${-visibleRows * CELL}px`;
     const context = canvas.getContext("2d");
     if (!context) return;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -73,7 +98,11 @@ export function StreakFire({
     const tongues = new Float32Array(columns);
     const sparks: Spark[] = [];
     const decay = MAX_HEAT / ((flameHeight / CELL) * (0.45 + growth * 0.4));
-    const source = isEmbers ? 0 : MAX_HEAT * (0.6 + 0.4 * growth);
+    const sourceHeat = isRounded
+      ? ROUNDED_BASE_HEAT +
+        ROUNDED_GROWTH_HEAT * Math.pow(growth, ROUNDED_GROWTH_CURVE)
+      : FLAT_BASE_HEAT + FLAT_GROWTH_HEAT * growth;
+    const source = isEmbers ? 0 : MAX_HEAT * sourceHeat;
     const reduced = prefersReducedMotion();
     let frame = 0;
     let timer = 0;
@@ -135,8 +164,8 @@ export function StreakFire({
         });
       }
 
-      context.clearRect(0, 0, columns * CELL, rows * CELL);
-      for (let y = 0; y < rows; y++) {
+      context.clearRect(0, 0, columns * CELL, canvasRows * CELL);
+      for (let y = 0; y < visibleRows; y++) {
         for (let x = 0; x < columns; x++) {
           const value = heat[y * columns + x] / MAX_HEAT;
           if (value <= 0.04) continue;
@@ -144,7 +173,7 @@ export function StreakFire({
             continue;
           }
           context.fillStyle = flameColor(value);
-          context.fillRect(x * CELL, y * CELL, CELL, CELL);
+          context.fillRect(x * CELL, (y + drops[x]) * CELL, CELL, CELL);
         }
       }
 
@@ -159,9 +188,15 @@ export function StreakFire({
         }
         const cellX = Math.trunc(spark.x);
         const cellY = Math.trunc(spark.y);
+        if (cellY >= visibleRows || cellX < 0 || cellX >= columns) continue;
         if (BAYER_4X4[cellY % 4][cellX % 4] < spark.life * 16) {
           context.fillStyle = sparkColor(spark.life);
-          context.fillRect(cellX * CELL, cellY * CELL, CELL, CELL);
+          context.fillRect(
+            cellX * CELL,
+            (cellY + drops[cellX]) * CELL,
+            CELL,
+            CELL
+          );
         }
       }
 
@@ -182,7 +217,7 @@ export function StreakFire({
       window.clearTimeout(timer);
       cancelAnimationFrame(animationFrame);
     };
-  }, [days, accent]);
+  }, [days, accent, cornerRadius]);
 
   return (
     <canvas

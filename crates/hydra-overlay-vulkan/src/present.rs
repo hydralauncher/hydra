@@ -3,15 +3,15 @@ use std::slice;
 use std::sync::atomic::Ordering;
 
 use ash::vk;
-use hydra_overlay_protocol::reason;
+use hydra_overlay_protocol::{ProcessKind, reason};
 
-use crate::clock::now_ms;
 use crate::device::{DeviceEntry, DeviceOverlay};
-use crate::guard::guarded;
-use crate::link;
 use crate::registry::dispatch_key;
 use crate::target::Submission;
 use crate::{DEVICES, FALLBACK_QUEUE_PRESENT};
+use hydra_overlay_client::clock::now_ms;
+use hydra_overlay_client::guard::guarded;
+use hydra_overlay_client::link;
 
 impl DeviceOverlay {
     fn draw(
@@ -21,7 +21,7 @@ impl DeviceOverlay {
         info: &vk::PresentInfoKHR<'_>,
     ) -> Option<vk::Semaphore> {
         let now = now_ms();
-        let link = link::current()?;
+        let link = link::current(ProcessKind::Vulkan)?;
         link.note_present(now);
         if info.swapchain_count != 1 {
             return None;

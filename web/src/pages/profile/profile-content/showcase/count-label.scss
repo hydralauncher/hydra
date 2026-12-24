@@ -1,0 +1,18 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.showcase-count {
+  color: globals.$subtle-color;
+  font-size: globals.$body-font-size;
+  line-height: 20px;
+  white-space: nowrap;
+
+  &__loading {
+    @include theme.skeleton;
+    display: block;
+    width: 60px;
+    height: 12px;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.08);
+  }
+}

@@ -1,0 +1,36 @@
+@use "../../../../scss/globals.scss";
+
+.edit-layer > .widget-flight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  pointer-events: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1a1a1a;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 24px 48px rgba(0, 0, 0, 0.6);
+  will-change: transform, opacity;
+
+  > .mini {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+  }
+}
+
+.widget-flight__name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 8px;
+  color: globals.$muted-color;
+  font-size: globals.$hint-font-size;
+  font-weight: 600;
+  text-align: center;
+}

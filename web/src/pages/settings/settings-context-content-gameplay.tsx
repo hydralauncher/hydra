@@ -7,6 +7,7 @@ import { useAppSelector, useFeature } from "@renderer/hooks";
 import type { UserPreferences } from "@types";
 
 import "./settings-context-content-gameplay.scss";
+import "./settings-general.scss";
 
 // Not shown on the web: the ready/size badges (the browser has no installed
 // games or install sizes).
@@ -17,6 +18,7 @@ const buildForm = (preferences: UserPreferences | null) => ({
   showSensitiveScreenshots: preferences?.showSensitiveScreenshots ?? false,
   showHiddenAchievementsDescription:
     preferences?.showHiddenAchievementsDescription ?? false,
+  showInstantGamingPrices: preferences?.showInstantGamingPrices ?? true,
   hideClassicsBookmark: preferences?.hideClassicsBookmark ?? false,
   classicsUseHeroLayout: preferences?.classicsUseHeroLayout ?? false,
   hideLibraryGameBadges: preferences?.hideLibraryGameBadges ?? false,
@@ -34,6 +36,7 @@ export function SettingsContextContentGameplay() {
   const { updateUserPreferences } = useContext(settingsContext);
   const { isFeatureEnabled, Feature } = useFeature();
   const isScreenshotsEnabled = isFeatureEnabled(Feature.Screenshots);
+  const isInstantGamingEnabled = isFeatureEnabled(Feature.InstantGaming);
 
   const userPreferences = useAppSelector(
     (state) => state.userPreferences.value
@@ -107,6 +110,23 @@ export function SettingsContextContentGameplay() {
             })
           }
         />
+
+        {isInstantGamingEnabled && (
+          <CheckboxField
+            label={
+              <span className="settings-general__hinted-label">
+                {t("show_instant_gaming_prices")}
+                <small>{t("show_instant_gaming_prices_hint")}</small>
+              </span>
+            }
+            checked={form.showInstantGamingPrices}
+            onChange={() =>
+              handleChange({
+                showInstantGamingPrices: !form.showInstantGamingPrices,
+              })
+            }
+          />
+        )}
       </div>
 
       <div className="settings-context-panel__group">

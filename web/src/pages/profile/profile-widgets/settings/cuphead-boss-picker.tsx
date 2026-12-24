@@ -19,6 +19,7 @@ import { useCupheadText } from "../widgets/cuphead/cuphead-text";
 import { useCupheadAssetsBase } from "../widgets/cuphead/use-cuphead";
 import { useGameArt } from "../widgets/slot-game/game-art";
 import type { SlotSection } from "../widgets/slot-game/slot-section";
+import { matchesSearch, toSearchText } from "../search-text";
 import { SearchEmpty } from "./list-empty";
 import { SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
@@ -46,7 +47,7 @@ export function CupheadBossPicker({
   const text = useCupheadText(assetsBaseUrl);
   const art = useGameArt(assetsBaseUrl);
   const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
+  const needle = toSearchText(query);
   const isResults = type === "g_cup_results";
   const levels = section?.data ? readResults(section.data).levels : null;
   const picked = readBossSetting(settings);
@@ -58,8 +59,7 @@ export function CupheadBossPicker({
       ...isle,
       bosses: isle.bosses.filter(
         (boss) =>
-          bosses.includes(boss) &&
-          text.level(boss).toLowerCase().includes(needle)
+          bosses.includes(boss) && matchesSearch(needle, text.levelNames(boss))
       ),
     }))
     .filter((isle) => isle.bosses.length > 0);
@@ -91,6 +91,7 @@ export function CupheadBossPicker({
           <SearchIcon size={16} />
           <input
             type="search"
+            spellCheck={false}
             value={query}
             placeholder={t("widget_cup_boss_search")}
             aria-label={t("widget_cup_boss_search")}

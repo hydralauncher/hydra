@@ -192,6 +192,8 @@ pub struct Manager {
     activation: Mutex<()>,
     listener: Listener,
     hosters: crate::hosters::Context,
+    /// The downloaders that aren't turned off; `None` until the app knows.
+    enabled_downloaders: Mutex<Option<Vec<Downloader>>>,
     /// Links resolved by the URL check, reused at start.
     prepared: Mutex<HashMap<String, resolve::PreparedJs>>,
     /// Real-Debrid preparations kept for the start that follows.
@@ -260,6 +262,7 @@ impl Manager {
             activation: Mutex::new(()),
             listener,
             hosters,
+            enabled_downloaders: Mutex::new(None),
             prepared: Mutex::new(HashMap::new()),
             prepared_real_debrid: Mutex::new(HashMap::new()),
             preparations: Mutex::new(orchestrate::Preparations::default()),
@@ -310,6 +313,30 @@ impl Manager {
         self.apply_torrent_speed_limit(bytes_per_second);
     }
 
+    /// The downloaders the feature flags leave on. The others refuse to start
+    /// or resume; a transfer already running goes on.
+    pub fn set_enabled_downloaders(&self, enabled: Vec<Downloader>) {
+        *self
+            .enabled_downloaders
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(enabled);
+    }
+
+    /// An error for a downloader that is turned off.
+    pub(crate) fn assert_downloader_enabled(&self, downloader: Downloader) -> Result<(), DlError> {
+        let enabled = self
+            .enabled_downloaders
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match enabled.as_ref() {
+            Some(enabled) if !enabled.contains(&downloader) => Err(DlError::msg(format!(
+                "{} downloads are turned off.",
+                downloader.name()
+            ))),
+            _ => Ok(()),
+        }
+    }
+
     // ---- starting a download
 
     /// Ok(()) or the error key/message for the toast.
@@ -327,6 +354,7 @@ impl Manager {
 
         let mut wrote = false;
         let result = (|| -> Result<(), DlError> {
+            self.assert_downloader_enabled(payload.downloader)?;
             self.check_parts(&payload)?;
             let in_background = Self::prepares_real_debrid_in_background(&download);
             if !in_background {
@@ -380,6 +408,7 @@ impl Manager {
         let game_key = format!("{}:{}", payload.shop, payload.object_id);
         let mut download = self.new_download_record(&payload);
         let prepared = (|| -> Result<(), DlError> {
+            self.assert_downloader_enabled(payload.downloader)?;
             self.check_parts(&payload)?;
             if !Self::prepares_real_debrid_in_background(&download) {
                 self.validate_or_mark_pending(&mut download)?;
@@ -652,6 +681,7 @@ impl Manager {
         let id = layout::id(download);
         let downloader =
             downloader_of(download).ok_or_else(|| DlError::msg("Unknown downloader"))?;
+        self.assert_downloader_enabled(downloader)?;
         if downloader == Downloader::Epic {
             return self.start_epic_download(download, &id);
         }
@@ -963,6 +993,9 @@ impl Manager {
             let Some(download) = layout::get(&self.db, &id) else {
                 return Ok(false);
             };
+            if let Some(downloader) = downloader_of(&download) {
+                self.assert_downloader_enabled(downloader)?;
+            }
             let progress = download
                 .get("progress")
                 .and_then(Value::as_f64)

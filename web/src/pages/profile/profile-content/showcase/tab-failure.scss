@@ -1,0 +1,12 @@
+@use "../../../../scss/globals.scss";
+
+.showcase-failure-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  color: globals.$soft-color;
+  font-size: globals.$body-font-size;
+  line-height: 20px;
+}
