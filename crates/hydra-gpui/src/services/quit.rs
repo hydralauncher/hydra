@@ -136,7 +136,17 @@ fn shutdown_epic() -> Result<(), String> {
 /// again tries again. `force` (the
 /// `--quit-after` test switch) quits anyway.
 pub fn request(_cx: &mut App, force: bool) {
-    start(force, None);
+    start(force, None, None);
+}
+
+pub type Refused = Box<dyn FnOnce(&mut App) + Send>;
+
+pub fn request_or(_cx: &mut App, refused: Refused) -> bool {
+    if CLOSING.load(Ordering::SeqCst) {
+        return false;
+    }
+    start(false, None, Some(refused));
+    true
 }
 
 /// A quit nobody asked for (the update's restart while Hydra waits in the
@@ -158,11 +168,11 @@ pub fn request_quietly(_cx: &mut App, quiet: Quiet) -> bool {
     if CLOSING.load(Ordering::SeqCst) {
         return false;
     }
-    start(false, Some(quiet));
+    start(false, Some(quiet), None);
     true
 }
 
-fn start(force: bool, quiet: Option<Quiet>) {
+fn start(force: bool, quiet: Option<Quiet>, refused: Option<Refused>) {
     if CLOSING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -195,6 +205,9 @@ fn start(force: bool, quiet: Option<Quiet>) {
                 if let Some(quiet) = quiet {
                     (quiet.refused)(cx);
                     return;
+                }
+                if let Some(refused) = refused {
+                    refused(cx);
                 }
                 let (title, description) = (
                     crate::app::tr("settings.epic_games").to_string(),

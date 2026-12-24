@@ -10,6 +10,7 @@ const CONFETTI_SCALE = 0.36;
 const CONFETTI_SPEED = 1.15;
 const CONFETTI_END = 2.6;
 const FLOAT_LIFETIME_MS = 1400;
+const FLOAT_EDGE_SPACE_PX = 72;
 const COINS_ANCHOR_SELECTOR = "[data-gamification-coins]";
 
 export function launchConfetti(origin: DOMRect | null) {
@@ -117,6 +118,10 @@ export function floatRewardChips(
 ) {
   if (!anchor || prefersReducedMotion()) return;
   const rect = anchor.getBoundingClientRect();
+  const center = Math.min(
+    rect.left + rect.width / 2,
+    window.innerWidth - FLOAT_EDGE_SPACE_PX
+  );
 
   const make = (
     content: (Node | string)[],
@@ -126,7 +131,7 @@ export function floatRewardChips(
     const chip = document.createElement("span");
     chip.className = "gamification-float";
     chip.append(...content);
-    chip.style.left = `${rect.left + rect.width / 2 + offsetX}px`;
+    chip.style.left = `${center + offsetX}px`;
     chip.style.top = `${rect.top}px`;
     chip.style.animationDelay = `${delayMs}ms`;
     document.body.appendChild(chip);

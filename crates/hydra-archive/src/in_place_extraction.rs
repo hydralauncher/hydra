@@ -36,8 +36,6 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 pub struct InPlaceExtractionOptions {
     pub archive_path: String,
     pub output_path: String,
-    /// Tried in order when the archive is encrypted.
-    pub passwords: Vec<String>,
     /// Allows starting a new in-place extraction.
     pub allow_fresh: bool,
     /// Hydra recorded starting an in-place extraction of this archive, so a
@@ -138,7 +136,6 @@ fn extract(
         }
     };
 
-    let mut passwords = options.passwords.into_iter();
     let opened = session::open_encrypted(
         &primary,
         &paths,
@@ -146,7 +143,7 @@ fn extract(
         true,
         None,
         &Arc::default(),
-        |_| passwords.next(),
+        |_| None,
     );
     let state = match opened {
         Ok((state, _)) => state,

@@ -7,6 +7,7 @@ pub enum Api {
     Dx12 = 3,
     Vulkan = 4,
     OpenGL = 5,
+    Dx9 = 6,
 }
 
 impl Api {
@@ -17,6 +18,7 @@ impl Api {
             3 => Self::Dx12,
             4 => Self::Vulkan,
             5 => Self::OpenGL,
+            6 => Self::Dx9,
             _ => Self::None,
         }
     }
@@ -27,6 +29,7 @@ impl Api {
 pub enum ProcessKind {
     Dxgi = 1,
     Vulkan = 2,
+    Gl = 3,
 }
 
 impl ProcessKind {
@@ -34,6 +37,7 @@ impl ProcessKind {
         match raw {
             1 => Some(Self::Dxgi),
             2 => Some(Self::Vulkan),
+            3 => Some(Self::Gl),
             _ => None,
         }
     }
@@ -46,7 +50,6 @@ pub mod reason {
     pub const QUEUE_PENDING: u32 = 3;
     pub const RENDERER_FAILED: u32 = 4;
     pub const DEVICE_REMOVED: u32 = 5;
-    pub const DX10_PASSTHROUGH: u32 = 6;
     pub const UPLOAD_FAILED: u32 = 7;
     pub const NO_SESSION: u32 = 8;
     pub const UNSUPPORTED_SWAP_CHAIN: u32 = 9;
@@ -61,6 +64,7 @@ pub mod hooks {
     pub const D3D12_QUEUE: u32 = 2;
     pub const VTABLE_FALLBACK: u32 = 4;
     pub const GL: u32 = 8;
+    pub const D3D9: u32 = 16;
 }
 
 pub mod evidence {

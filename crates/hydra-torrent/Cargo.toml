@@ -8,6 +8,7 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
+data-encoding = "2"
 serde_json.workspace = true
 tokio.workspace = true
 reqwest.workspace = true

@@ -1,19 +1,15 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  EyeClosedIcon,
-  EyeIcon,
-  SearchIcon,
-  VerifiedIcon,
-} from "@primer/octicons-react";
+import { EyeClosedIcon, EyeIcon, VerifiedIcon } from "@primer/octicons-react";
 import type { Badge } from "@types";
 import { badgesShownMax } from "../widgets/badges-settings-model";
 import { useEarnedBadges } from "../widgets/use-earned-badges";
 import { ListEmpty, SearchEmpty } from "./list-empty";
+import { ListSearch } from "./list-search";
 import { SettingField } from "./setting-controls";
 import type { WidgetSettingsProps } from "./settings-props";
 import { SortableList } from "./sortable-list";
-import "./game-picker.scss";
+import { useEnglishBadges } from "./use-english-badges";
+import { useListSearch } from "./use-list-search";
 import "./badges-settings.scss";
 
 const badgeName = (badge: Badge) => badge.name;
@@ -25,8 +21,8 @@ export function BadgesSettings({
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
   const { shown, hidden } = useEarnedBadges(settings);
-  const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
+  const search = useListSearch();
+  const english = useEnglishBadges(search.isSearching);
   const isFull = shown.length >= badgesShownMax();
 
   const save = (next: Badge[]) => {
@@ -50,10 +46,13 @@ export function BadgesSettings({
     save([...shown, badge]);
   };
 
-  const matches = (badge: Badge) =>
-    !needle ||
-    `${badge.title} ${badge.description}`.toLowerCase().includes(needle);
-  const rows = [...shown, ...hidden].filter(matches);
+  const rows = [...shown, ...hidden].filter((badge) =>
+    search.matches(
+      ...[badge, english.get(badge.name)].map(
+        (item) => item && `${item.title} ${item.description}`
+      )
+    )
+  );
 
   if (shown.length + hidden.length === 0) {
     return (
@@ -74,25 +73,16 @@ export function BadgesSettings({
       })}
       hint={t("widget_badges_hint")}
     >
-      <label className="game-picker__search">
-        <SearchIcon size={16} />
-        <input
-          type="text"
-          value={query}
-          placeholder={t("widget_badges_search")}
-          aria-label={t("widget_badges_search")}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
+      <ListSearch search={search} label={t("widget_badges_search")} />
       {rows.length === 0 ? (
-        <SearchEmpty query={query} onClear={() => setQuery("")} />
+        <SearchEmpty query={search.query} onClear={search.clear} />
       ) : (
         <SortableList
           items={rows}
           getKey={badgeName}
           onReorder={save}
           isHidden={(badge) => !shown.includes(badge)}
-          isLocked={Boolean(needle)}
+          isLocked={search.isSearching}
           numberOf={(badge) => shown.indexOf(badge) + 1}
           rowClassName={(badge) =>
             isFull && !shown.includes(badge)

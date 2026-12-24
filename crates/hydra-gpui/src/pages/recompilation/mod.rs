@@ -12,7 +12,7 @@
 //! The reviews are the game page's section with the port's slug
 //! (`reviews.rs`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -27,13 +27,14 @@ use gpui::{
 };
 use hydra_core::api::Options;
 use hydra_emulators::recompilation::{self as recomp, Ctx, Event, Ref};
+use hydra_emulators::recompilation_settings as recomp_settings;
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
 use crate::assets::icon;
 use crate::components::ScrollArea;
 use crate::components::button::{ButtonTheme, button};
-use crate::components::{dropdown, modal, toast, tooltip};
+use crate::components::{dropdown, modal, toast};
 use crate::nav::NavEvent;
 use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
@@ -46,8 +47,11 @@ mod preload;
 mod release_rail;
 
 pub use preload::preload_ports;
+mod mods;
+mod mods_manage;
 mod reviews;
 mod rom_sources;
+mod settings_modal;
 
 const GUTTER: f32 = 24.0;
 
@@ -129,7 +133,17 @@ pub fn install(_cx: &mut App) {
         ui_thread::invoke(move |cx| on_event(event, cx));
     }));
     let h = handles();
-    std::thread::spawn(move || recomp::reconcile_discs(&h.db, &h.api));
+    std::thread::spawn(move || recomp::reconcile_discs(&h.db, &h.api, &downloads_path()));
+    recomp::start_external_launch_watch(
+        app::db(),
+        app::core().api.clone(),
+        Box::new(downloads_path),
+    );
+    hydra_core::library_actions::set_on_added(Box::new(|db, api, shop, object_id| {
+        if shop == "launchbox" {
+            recomp::link_ports_of_game(db, api, object_id);
+        }
+    }));
 }
 
 /// Launches a port's disc, on a worker (the classics launch path).
@@ -231,6 +245,9 @@ pub struct RecompilationPage {
     readme_expanded: bool,
     /// the README's full height, measured as drawn
     readme_height: Rc<Cell<f32>>,
+    readme_heights: Rc<RefCell<Vec<f32>>>,
+    readme_box: Rc<Cell<Option<Bounds<Pixels>>>>,
+    readme_cull_key: Option<(u32, usize)>,
     /// each release's notes, in `releases` order
     notes: Vec<Vec<markdown::Block>>,
     /// README and notes images by URL, and the ones asked for
@@ -238,8 +255,13 @@ pub struct RecompilationPage {
     md_requested: std::collections::HashSet<String>,
     state: recomp::InstallState,
     rom: recomp::RomState,
-    /// The install's progress (downloading / extracting)
+    /// The install's progress (downloading / extracting / uninstalling /
+    /// identifying)
     progress: Option<(String, Option<u64>, Option<u64>)>,
+    progress_revision: u64,
+    uninstall_starting: bool,
+    linking: bool,
+    rom_version: Option<String>,
     launching: bool,
     preparing: bool,
     prepare_failed: bool,
@@ -266,6 +288,8 @@ pub struct RecompilationPage {
     progress_shown: theme::Tween,
     last_running: Option<SharedString>,
     install: Option<install::Install>,
+    settings: Option<settings_modal::SettingsModal>,
+    mods: mods::ModsTab,
     /// The base game's download options (the ROM sources panel).
     rom_sources: Option<rom_sources::RomSources>,
     /// The ROM's download (phase and progress).
@@ -324,12 +348,19 @@ impl RecompilationPage {
             readme_language: String::new(),
             readme_expanded: false,
             readme_height: Rc::new(Cell::new(0.0)),
+            readme_heights: Rc::default(),
+            readme_box: Rc::new(Cell::new(None)),
+            readme_cull_key: None,
             notes: Vec::new(),
             md_images: HashMap::new(),
             md_requested: Default::default(),
             state: Default::default(),
             rom: Default::default(),
             progress: None,
+            progress_revision: 0,
+            uninstall_starting: false,
+            linking: false,
+            rom_version: None,
             launching: false,
             preparing: false,
             prepare_failed: false,
@@ -350,6 +381,8 @@ impl RecompilationPage {
             progress_shown: theme::Tween::new(0.0, 150.0, ease),
             last_running: None,
             install: None,
+            settings: None,
+            mods: Default::default(),
             rom_sources: None,
             rom_download: Default::default(),
             cloud: Default::default(),
@@ -397,6 +430,8 @@ impl RecompilationPage {
             self.md_images.clear();
             self.md_requested.clear();
             self.progress = None;
+            self.uninstall_starting = false;
+            self.linking = false;
             self.running = false;
             // the install state is per slug: a new port starts without the
             // last one's state or preparation
@@ -411,8 +446,10 @@ impl RecompilationPage {
             self.scroll.reset();
             self.rom_sources = None;
             self.rom_download = Default::default();
+            self.rom_version = None;
             self.cloud.unmount();
             self.cloud.reset();
+            self.settings = None;
         }
         if open_cloud_conflict {
             self.cloud.open_conflict();
@@ -422,7 +459,8 @@ impl RecompilationPage {
         let generation = self.generation;
         self.loaded = false;
         self.not_found = false;
-        self.tab = "about";
+        self.tab = dev_tab();
+        self.reset_mods();
         self.release_index = 0;
         self.rail = Default::default();
         self.started = Instant::now();
@@ -461,12 +499,15 @@ impl RecompilationPage {
                         None => preload::details(&api, &base),
                     };
                     let downloads = downloads_on_worker();
+                    let h = handles();
+                    with_ctx(&h, |ctx| recomp::refresh_linked(ctx, &r));
                     let state = recomp::install_state(&db, &r, &downloads);
                     let rom = recomp::rom_state(&db, &r, &downloads);
                     let running = recomp::is_running(&r);
-                    (details, state, rom, running)
+                    let rom_version = rom_folder_version(&rom);
+                    (details, state, rom, running, rom_version)
                 },
-                move |(details, state, rom, running), cx| {
+                move |(details, state, rom, running, rom_version), cx| {
                     let _ = weak.update(cx, |page, cx| {
                         if page.generation != generation {
                             return;
@@ -482,10 +523,12 @@ impl RecompilationPage {
                                 }
                                 page.state = state;
                                 page.rom = rom;
+                                page.rom_version = rom_version;
                                 page.running = running;
                                 page.update_rom_download(cx);
                                 page.open_reviews(cx);
                                 page.dev_open_rom_modal(cx);
+                                page.open_dev_settings(cx);
                                 page.apply_extras(cx);
                             }
                             Err(error) => {
@@ -617,6 +660,7 @@ impl RecompilationPage {
 
     pub fn close(&mut self) {
         self.generation += 1;
+        self.settings = None;
         self.cloud.unmount();
     }
 
@@ -821,6 +865,8 @@ impl RecompilationPage {
         self.readme_unavailable = false;
         let blocks = markdown::parse(source, &base);
         let urls = markdown::image_urls(&blocks);
+        self.readme_heights.borrow_mut().clear();
+        self.readme_cull_key = None;
         self.readme = Some(Readme { blocks });
         self.request_md_images(urls, cx);
     }
@@ -886,18 +932,22 @@ impl RecompilationPage {
         };
         let db = app::db();
         let generation = self.generation;
+        let progress_revision = self.progress_revision;
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "recompilation-state",
             move || {
                 let downloads = downloads_on_worker();
+                let rom = recomp::rom_state(&db, &r, &downloads);
+                let rom_version = rom_folder_version(&rom);
                 (
                     recomp::install_state(&db, &r, &downloads),
-                    recomp::rom_state(&db, &r, &downloads),
+                    rom,
                     recomp::is_running(&r),
+                    rom_version,
                 )
             },
-            move |(state, rom, running), cx| {
+            move |(state, rom, running, rom_version), cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if page.generation == generation {
                         // A PKG extracted in the background is saved as the
@@ -912,14 +962,40 @@ impl RecompilationPage {
                                 install.seen_rom = Some(seen);
                             }
                         }
+                        if page.progress_revision == progress_revision {
+                            page.progress = state
+                                .progress
+                                .map(|(phase, loaded, total)| (phase.to_string(), loaded, total));
+                        }
                         page.state = state;
                         page.rom = rom;
+                        page.rom_version = rom_version;
                         page.running = running;
                         cx.notify();
                     }
                 });
             },
         );
+    }
+
+    fn open_dev_settings(&mut self, cx: &mut Context<Self>) {
+        static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let Some(mode) = std::env::var_os("HYDRA_DEV_RECOMP_SETTINGS") else {
+            return;
+        };
+        if self.state.install_path.is_none()
+            || OPENED.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        if mode == "menu" {
+            let weak = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = weak.update(cx, |page, cx| page.open_more(cx));
+            });
+        } else {
+            self.open_settings(cx);
+        }
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -932,11 +1008,14 @@ impl RecompilationPage {
                 total,
                 ..
             } if s == slug => {
+                self.progress_revision += 1;
                 self.progress = match phase {
-                    "downloading" | "extracting" => Some((phase.to_string(), loaded, total)),
+                    "downloading" | "extracting" | "uninstalling" | "identifying" => {
+                        Some((phase.to_string(), loaded, total))
+                    }
                     _ => None,
                 };
-                if matches!(phase, "done" | "error") {
+                if matches!(phase, "done" | "error" | "uninstalled" | "changed") {
                     self.refresh_state(cx);
                 }
                 cx.notify();
@@ -1000,6 +1079,7 @@ impl RecompilationPage {
         let Some(r) = self.current.clone() else {
             return;
         };
+        self.progress_revision += 1;
         self.progress = Some(("downloading".into(), Some(0), None));
         cx.notify();
         let weak = cx.entity().downgrade();
@@ -1079,6 +1159,17 @@ impl RecompilationPage {
                         Some("pkg_job_running") => {
                             toast::error(app::tr("game_details.ps4_pkg_busy"), cx)
                         }
+                        Some("port_update_required") => {
+                            toast::error(t("link_folder_update_first"), cx)
+                        }
+                        Some("folder_missing") => toast::error(
+                            app::tr("game_details.recompilation_folder_missing_toast"),
+                            cx,
+                        ),
+                        Some("program_missing") => toast::error(
+                            app::tr("game_details.recompilation_program_missing_toast"),
+                            cx,
+                        ),
                         _ => {
                             log::error!(
                                 "Failed to launch recompilation: {}",
@@ -1147,6 +1238,11 @@ impl RecompilationPage {
                 .disabled(busy || picking),
             );
         }
+        if recomp_settings::has_settings(&self.slug())
+            || hydra_emulators::recompilation_mods::has_mods(&self.slug())
+        {
+            items.push(dropdown::Item::new("settings", t("settings"), "gear"));
+        }
         items.push(dropdown::Item::new(
             "open-folder",
             t("open_folder"),
@@ -1157,11 +1253,16 @@ impl RecompilationPage {
             t("download_options"),
             "download-16",
         ));
-        items.push(
-            dropdown::Item::new("uninstall", t("uninstall"), "trash-16")
-                .danger()
-                .disabled(busy),
-        );
+        if self.state.linked {
+            items.push(dropdown::Item::new("unlink", t("unlink"), "unlink").disabled(busy));
+        }
+        if !self.state.linked || self.state.installed_file_count > 0 {
+            items.push(
+                dropdown::Item::new("uninstall", t("uninstall"), "trash-16")
+                    .danger()
+                    .disabled(busy),
+            );
+        }
         let weak = cx.entity().downgrade();
         dropdown::show(
             items,
@@ -1170,9 +1271,11 @@ impl RecompilationPage {
             move |id, _, cx| {
                 let _ = weak.update(cx, |page, cx| match id {
                     "change-rom" => page.choose_rom(cx),
+                    "settings" => page.open_settings(cx),
                     "apply-ps4-update" => page.apply_ps4_update(cx),
                     "open-folder" => page.open_folder(),
                     "download-options" => page.open_rom_download(cx),
+                    "unlink" => page.confirm_unlink(cx),
                     _ => page.confirm_uninstall(cx),
                 });
             },
@@ -1191,6 +1294,7 @@ impl RecompilationPage {
             move |cx| {
                 let _ = weak.update(cx, |page, cx| page.refresh_state(cx));
             },
+            None,
             cx,
         );
         cx.notify();
@@ -1198,42 +1302,197 @@ impl RecompilationPage {
 
     fn confirm_uninstall(&mut self, cx: &mut Context<Self>) {
         let name = self.detail("/name");
+        let linked = self.state.linked;
         let weak = cx.entity().downgrade();
         modal::confirm(
             modal::Confirm::new(
                 tw("uninstall_title", &[("name", name.as_str().into())]),
-                t("uninstall_description"),
+                t(if linked {
+                    "uninstall_linked_description"
+                } else {
+                    "uninstall_description"
+                }),
                 t("uninstall"),
                 t("cancel"),
                 true,
                 move |_, cx| {
-                    let _ = weak.update(cx, |page, cx| {
-                        let Some(r) = page.current.clone() else {
-                            return;
-                        };
-                        let db = app::db();
-                        let weak = cx.entity().downgrade();
-                        ui_thread::spawn(
-                            "recompilation-uninstall",
-                            move || recomp::uninstall(&db, &r, &downloads_on_worker()),
-                            move |result, cx| {
-                                if !result.ok {
-                                    // running, installing or already gone isn't a failure
-                                    if !matches!(
-                                        result.reason.as_deref(),
-                                        Some("running" | "already_installing" | "not_installed")
-                                    ) {
-                                        log::error!(
-                                            "Failed to uninstall recompilation: {}",
-                                            result.reason.as_deref().unwrap_or_default()
-                                        );
-                                    }
-                                    toast::error(t("uninstall_failed"), cx);
-                                }
-                                let _ = weak.update(cx, |page, cx| page.refresh_state(cx));
-                            },
+                    let _ = weak.update(cx, |page, cx| page.run_remove(false, name, cx));
+                },
+            ),
+            cx,
+        );
+    }
+
+    fn confirm_unlink(&mut self, cx: &mut Context<Self>) {
+        let name = self.detail("/name");
+        let weak = cx.entity().downgrade();
+        modal::confirm(
+            modal::Confirm::new(
+                tw("unlink_title", &[("name", name.as_str().into())]),
+                t("unlink_description"),
+                t("unlink"),
+                t("cancel"),
+                false,
+                move |_, cx| {
+                    let _ = weak.update(cx, |page, cx| page.run_remove(true, name, cx));
+                },
+            ),
+            cx,
+        );
+    }
+
+    fn run_remove(&mut self, unlink: bool, name: String, cx: &mut Context<Self>) {
+        let Some(r) = self.current.clone() else {
+            return;
+        };
+        if !unlink {
+            self.uninstall_starting = true;
+            cx.notify();
+        }
+        let db = app::db();
+        let weak = cx.entity().downgrade();
+        let removed = r.clone();
+        ui_thread::spawn(
+            "recompilation-uninstall",
+            move || {
+                let downloads = downloads_on_worker();
+                if unlink {
+                    recomp::unlink(&db, &r, &downloads)
+                } else {
+                    recomp::uninstall(&db, &r, &downloads)
+                }
+            },
+            move |result, cx| {
+                let name_arg = [("name", name.as_str().into())];
+                if result.ok && result.folder_missing {
+                    toast::success(tw("removed_folder_missing", &name_arg), cx);
+                } else if result.ok {
+                    let done = if unlink {
+                        "unlink_done"
+                    } else {
+                        "uninstall_done"
+                    };
+                    toast::success(tw(done, &name_arg), cx);
+                } else {
+                    if !matches!(
+                        result.reason.as_deref(),
+                        Some("running" | "already_installing" | "not_installed" | "not_linked")
+                    ) {
+                        log::error!(
+                            "Failed to remove recompilation: {}",
+                            result.reason.as_deref().unwrap_or_default()
                         );
-                    });
+                    }
+                    toast::error(
+                        t(if unlink {
+                            "unlink_failed"
+                        } else {
+                            "uninstall_failed"
+                        }),
+                        cx,
+                    );
+                }
+                let _ = weak.update(cx, |page, cx| {
+                    if page.current.as_ref() != Some(&removed) {
+                        return;
+                    }
+                    page.uninstall_starting = false;
+                    page.refresh_state(cx);
+                });
+            },
+        );
+    }
+
+    fn run_link_folder(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.current.clone() else {
+            return;
+        };
+        if self.linking {
+            return;
+        }
+        self.linking = true;
+        cx.notify();
+        let parent = self.state.install_parent_path.clone();
+        let title = t("link_folder_title").to_string();
+        let warm = r.clone();
+        std::thread::spawn(move || {
+            let h = handles();
+            with_ctx(&h, |ctx| recomp::warm_folder_check(ctx, &warm));
+        });
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recompilation-link-pick",
+            move || {
+                if let Some(path) = std::env::var_os("HYDRA_DEV_PICK_FILE") {
+                    return Some(PathBuf::from(path));
+                }
+                let mut dialog = crate::services::file_dialog::FileDialog::new().set_title(&title);
+                if !parent.is_empty() && Path::new(&parent).is_dir() {
+                    dialog = dialog.set_directory(&parent);
+                }
+                dialog.pick_folder()
+            },
+            move |picked, cx| {
+                let _ = weak.update(cx, |page, cx| match picked {
+                    Some(picked) => page.link_folder(r, picked, false, cx),
+                    None if page.current.as_ref() == Some(&r) => {
+                        page.linking = false;
+                        cx.notify();
+                    }
+                    None => {}
+                });
+            },
+        );
+    }
+
+    fn link_folder(&mut self, r: Ref, picked: PathBuf, force: bool, cx: &mut Context<Self>) {
+        if self.current.as_ref() == Some(&r) {
+            self.linking = true;
+            cx.notify();
+        }
+        let weak = cx.entity().downgrade();
+        let h = handles();
+        ui_thread::spawn(
+            "recompilation-link",
+            {
+                let (r, picked) = (r.clone(), picked.clone());
+                move || with_ctx(&h, |ctx| recomp::link_folder(ctx, &r, &picked, force))
+            },
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.current.as_ref() != Some(&r) {
+                        return;
+                    }
+                    page.linking = false;
+                    page.refresh_state(cx);
+                    if !result.ok && result.reason.as_deref() == Some("doesnt_look_right") {
+                        page.confirm_unsure_folder(r, picked, cx);
+                        return;
+                    }
+                    if !result.ok {
+                        toast::error(t(install_error_key(result.reason.as_deref())), cx);
+                        return;
+                    }
+                    toast::success(t("link_folder_done"), cx);
+                    if page.rom.handles_rom {
+                        page.open_install_modal(false, cx);
+                    }
+                });
+            },
+        );
+    }
+
+    fn confirm_unsure_folder(&mut self, r: Ref, picked: PathBuf, cx: &mut Context<Self>) {
+        let weak = cx.entity().downgrade();
+        modal::confirm(
+            modal::Confirm::new(
+                t("link_folder_unsure_title"),
+                t("link_folder_unsure_description"),
+                t("link_folder_use_anyway"),
+                t("cancel"),
+                false,
+                move |_, cx| {
+                    let _ = weak.update(cx, |page, cx| page.link_folder(r, picked, true, cx));
                 },
             ),
             cx,
@@ -1256,15 +1515,23 @@ impl RecompilationPage {
             .ok()
             .filter(|os| !os.is_empty())
             .unwrap_or_else(|| if cfg!(windows) { "windows" } else { "linux" }.into());
-        latest
-            .get("assets")
-            .and_then(Value::as_array)?
-            .iter()
-            .find(|a| {
+        let assets = latest.get("assets").and_then(Value::as_array)?;
+        let target = |os: &str| {
+            assets.iter().find(|a| {
                 a.get("isInstallTarget").and_then(Value::as_bool) == Some(true)
-                    && a.get("os").and_then(Value::as_str) == Some(os.as_str())
+                    && a.get("os").and_then(Value::as_str) == Some(os)
             })
+        };
+        target(os.as_str())
+            .or_else(|| (os == "linux").then(|| target("windows")).flatten())
             .cloned()
+    }
+
+    fn is_proton_asset(&self) -> bool {
+        cfg!(target_os = "linux")
+            && self
+                .latest_asset()
+                .is_some_and(|a| a.get("os").and_then(Value::as_str) == Some("windows"))
     }
 
     /// The base game's playtime.
@@ -1315,11 +1582,21 @@ pub(super) fn format_version(version: Option<&str>) -> String {
     }
 }
 
+fn rom_folder_version(rom: &recomp::RomState) -> Option<String> {
+    let path = rom.rom_path.clone().filter(|_| rom.is_folder)?;
+    hydra_emulators::ps4_pkg::actions::folder_versions(std::slice::from_ref(&path))
+        .remove(&path)
+        .flatten()
+}
+
 fn install_error_key(reason: Option<&str>) -> &'static str {
     match reason {
         Some("running") => "install_running",
         Some("no_executable") => "install_no_executable",
         Some("install_folder_unwritable") => "install_folder_unwritable",
+        Some("other_port") => "link_folder_other_port",
+        Some("invalid_folder") => "link_folder_invalid",
+        Some("shared_folder") => "link_folder_shared",
         _ => "install_failed",
     }
 }
@@ -1639,38 +1916,81 @@ impl RecompilationPage {
             crate::services::ps4_pkg::is_job_running_for("launchbox", &self.object_id(), cx);
         let busy_play = self.launching || self.is_preparing();
         let mut actions: Vec<AnyElement> = Vec::new();
-        // the cloud save widget, when there is one, before the primary action
-        actions.extend(self.cloud.widget(now, window));
-        if downloading || extracting {
-            // the hero's progress: the label, the sizes and the bar (indeterminate
-            // while extracting)
-            let (label, detail, value) = match self.progress.clone().filter(|_| downloading) {
-                Some((_, loaded, total)) => {
-                    let percent = match (loaded, total) {
-                        (Some(l), Some(t)) if t > 0 => {
-                            ((l as f64 / t as f64) * 100.0).round().min(100.0)
-                        }
-                        _ => 0.0,
-                    };
-                    let fmt = crate::data::format_bytes;
-                    let detail: SharedString = match (loaded, total) {
-                        (Some(l), Some(t)) => tw(
-                            "size_of_total",
-                            &[
-                                ("loaded", fmt(l as f64).into()),
-                                ("total", fmt(t as f64).into()),
-                            ],
-                        ),
-                        _ => SharedString::default(),
-                    };
-                    (
-                        tw("downloading_percent", &[("percent", percent.into())]),
-                        detail,
-                        (percent / 100.0) as f32,
-                    )
-                }
-                None => (t("extracting"), SharedString::default(), -1.0),
+        let phase = self.progress.as_ref().map(|p| p.0.as_str());
+        let uninstalling =
+            self.uninstall_starting || self.state.is_uninstalling || phase == Some("uninstalling");
+        let phase_percent = |wanted: &str| match self.progress.as_ref() {
+            Some((p, Some(l), Some(t))) if p == wanted && *t > 0 => {
+                Some(((*l as f64 / *t as f64) * 100.0).round().min(100.0))
+            }
+            _ => None,
+        };
+        let rom_downloading = self.rom_download.phase.is_some() && !running;
+        let hero_progress: Option<(SharedString, SharedString, f32, bool)> = if uninstalling {
+            let percent = phase_percent("uninstalling");
+            Some((
+                match percent {
+                    Some(p) => tw("uninstalling_percent", &[("percent", p.into())]),
+                    None => t("uninstalling"),
+                },
+                SharedString::default(),
+                percent.map_or(-1.0, |p| (p / 100.0) as f32),
+                false,
+            ))
+        } else if downloading {
+            let (loaded, total) = self.progress.as_ref().map_or((None, None), |p| (p.1, p.2));
+            let percent = phase_percent("downloading").unwrap_or(0.0);
+            let fmt = crate::data::format_bytes;
+            let detail: SharedString = match (loaded, total) {
+                (Some(l), Some(t)) => tw(
+                    "size_of_total",
+                    &[
+                        ("loaded", fmt(l as f64).into()),
+                        ("total", fmt(t as f64).into()),
+                    ],
+                ),
+                _ => SharedString::default(),
             };
+            Some((
+                tw("downloading_percent", &[("percent", percent.into())]),
+                detail,
+                (percent / 100.0) as f32,
+                false,
+            ))
+        } else if extracting {
+            let percent = phase_percent("extracting");
+            Some((
+                match percent {
+                    Some(p) => format!("{} · {}%", t("extracting"), p as u32).into(),
+                    None => t("extracting"),
+                },
+                SharedString::default(),
+                percent.map_or(-1.0, |p| (p / 100.0) as f32),
+                false,
+            ))
+        } else if rom_downloading {
+            let percent = self.rom_download.percent();
+            Some((
+                tw(
+                    if self.rom_download.phase == Some("extracting") {
+                        "rom_extracting_button"
+                    } else {
+                        "rom_downloading_button"
+                    },
+                    &[("percent", (percent as f64).into())],
+                ),
+                SharedString::default(),
+                percent as f32 / 100.0,
+                true,
+            ))
+        } else {
+            None
+        };
+        // the cloud save widget, when there is one, before the primary action
+        if !uninstalling {
+            actions.extend(self.cloud.widget(now, window));
+        }
+        if let Some((label, detail, value, opens_install)) = hero_progress {
             if value >= 0.0 {
                 self.progress_shown.set(value, now);
             }
@@ -1700,6 +2020,12 @@ impl RecompilationPage {
             };
             actions.push(
                 div()
+                    .id("recomp-hero-progress")
+                    .when(opens_install, |d| {
+                        d.cursor_pointer().on_click(
+                            cx.listener(|page, _, _, cx| page.open_install_modal(false, cx)),
+                        )
+                    })
                     .min_w(px(260.))
                     .flex()
                     .flex_col()
@@ -1738,6 +2064,16 @@ impl RecompilationPage {
                     .on_click(cx.listener(|page, _, _, cx| page.run_install(cx)))
                     .into_any_element(),
             );
+            let link = button("recomp-link-folder", ButtonTheme::Outline)
+                .glyph("file-directory-16", 16.)
+                .label(t("link_folder"))
+                .disabled(
+                    self.linking
+                        || recomp::is_linking_folder(&self.slug())
+                        || recomp::is_busy(&self.slug()),
+                )
+                .on_click(cx.listener(|page, _, _, cx| page.run_link_folder(cx)));
+            actions.push(link.into_any_element());
         } else {
             if has_update && !running && !busy_play {
                 actions.push(
@@ -1772,7 +2108,8 @@ impl RecompilationPage {
                         .into_any_element(),
                 );
             }
-            if !running && !needs_rom {
+            let needs_port_update = self.state.linked && !self.state.verified;
+            if !running && !needs_rom && !needs_port_update {
                 actions.push(
                     button("recomp-play", secondary)
                         .glyph("play", 16.)
@@ -1798,10 +2135,7 @@ impl RecompilationPage {
                 .relative()
                 .w(px(40.))
                 .px_0();
-            actions.push(
-                tooltip::attach(more, "recomp-more", t("more_actions"), tooltip::Place::Top)
-                    .into_any_element(),
-            );
+            actions.push(more.into_any_element());
         }
         let playtime = self.playtime();
         // the no-file note
@@ -1916,10 +2250,14 @@ impl RecompilationPage {
     }
 
     fn render_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let tabs: [(&'static str, SharedString, usize); 2] = [
-            ("about", t("tab_about"), 0),
-            ("releases", t("tab_releases"), self.releases.len()),
-        ];
+        if hydra_emulators::recompilation_mods::has_mods(&self.slug()) {
+            self.ensure_mods(cx);
+        }
+        let mut tabs: Vec<(&'static str, SharedString, usize)> = vec![("about", t("tab_about"), 0)];
+        if self.has_mods_tab() {
+            tabs.push(("mods", mods::mt("tab"), self.mods_count()));
+        }
+        tabs.push(("releases", t("tab_releases"), self.releases.len()));
         div()
             .pt(px(16.))
             .child(
@@ -2002,7 +2340,7 @@ impl RecompilationPage {
         title: SharedString,
         subtitle: SharedString,
         url: Option<String>,
-        id: &'static str,
+        id: impl Into<gpui::ElementId>,
     ) -> AnyElement {
         // header.recompilation-page__column-header: padding-bottom 16px,
         // its border, then margin-bottom 16px
@@ -2050,7 +2388,12 @@ impl RecompilationPage {
             .into_any_element()
     }
 
-    fn render_about(&self, column: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_about(
+        &mut self,
+        column: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let repository_url = self.detail("/repository/url");
         let subtitle = tw(
             "readme_from",
@@ -2075,17 +2418,48 @@ impl RecompilationPage {
                     .child(t("readme_unavailable")),
             );
         }
-        if let Some(readme) = &self.readme {
+        if let Some(readme) = self.readme.take() {
             // collapsible: over 600px it's cut at 600px with a 60px fade
             // until "Show full README"
             const COLLAPSED: f32 = 600.;
             let height = self.readme_height.clone();
             let overflowing = height.get() > COLLAPSED;
             let collapsed = overflowing && !self.readme_expanded;
-            let doc = markdown::render(&readme.blocks, column, &self.md_images, "readme", window);
+            let key = (column.to_bits(), self.md_images.len());
+            if self.readme_cull_key != Some(key) {
+                self.readme_cull_key = Some(key);
+                self.readme_heights.borrow_mut().clear();
+            }
+            const OVERSCAN: f32 = 1200.;
+            let mut visible = match (self.viewport.get(), self.readme_box.get()) {
+                (Some(view), Some(doc)) => {
+                    let top = f32::from(view.origin.y - doc.origin.y);
+                    (top - OVERSCAN, top + f32::from(view.size.height) + OVERSCAN)
+                }
+                _ => (f32::NEG_INFINITY, f32::INFINITY),
+            };
+            if collapsed {
+                visible.1 = visible.1.min(COLLAPSED);
+            }
+            let cull = markdown::Cull {
+                heights: self.readme_heights.clone(),
+                visible,
+            };
+            let doc = markdown::render_culled(
+                &readme.blocks,
+                column,
+                &self.md_images,
+                "readme",
+                &cull,
+                window,
+            );
+            let readme_box = self.readme_box.clone();
             let measured = div().relative().child(doc).child(
                 canvas(
-                    move |bounds, _, _| height.set(f32::from(bounds.size.height)),
+                    move |bounds, _, _| {
+                        height.set(f32::from(bounds.size.height));
+                        readme_box.set(Some(bounds));
+                    },
                     |_, _, _, _| {},
                 )
                 .absolute()
@@ -2146,6 +2520,7 @@ impl RecompilationPage {
                     ),
                 );
             }
+            self.readme = Some(readme);
         }
         col.into_any_element()
     }
@@ -2470,6 +2845,7 @@ impl RecompilationPage {
 impl Render for RecompilationPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
+        self.refresh_rom_sources(cx);
         // the launcher's language changed: the README in the new one
         let language = app::i18n().language().to_string();
         if self.loaded && self.details.is_some() && self.readme_language != language {
@@ -2530,6 +2906,8 @@ impl Render for RecompilationPage {
                 .child(about)
                 .children(reviews.map(|r| div().w(px(column)).child(r)))
                 .into_any_element()
+        } else if self.tab == "mods" && self.has_mods_tab() {
+            self.render_mods(column, window, cx)
         } else {
             self.render_releases(column, window, cx)
         };
@@ -2555,8 +2933,12 @@ impl Render for RecompilationPage {
         }
         let modal = self.render_install_modal(now, window, cx);
         let rom_modal = self.render_rom_download_modal(now, window, cx);
+        let settings_modal = self.render_settings_modal(now, window, cx);
+        let mod_modal = self.render_mod_modal(now, window, cx);
         root.children(modal)
             .children(rom_modal)
+            .children(settings_modal)
+            .children(mod_modal)
             .on_scroll_wheel(cx.listener(|page, ev: &ScrollWheelEvent, _, cx| {
                 if page.scroll.wheel(ev) {
                     cx.notify();
@@ -2565,4 +2947,18 @@ impl Render for RecompilationPage {
             .child(scrolled)
             .into_any_element()
     }
+}
+
+#[cfg(debug_assertions)]
+fn dev_tab() -> &'static str {
+    match std::env::var("HYDRA_DEV_RECOMP_TAB").as_deref() {
+        Ok("mods") => "mods",
+        Ok("releases") => "releases",
+        _ => "about",
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn dev_tab() -> &'static str {
+    "about"
 }

@@ -45,7 +45,6 @@ import { noLocalState } from "./no-local-state";
 import { isUsageDataOff, track } from "@renderer/services/analytics";
 import {
   clipboard,
-  downloadSources,
   getUserPreferences,
   themes,
   updateProfile,
@@ -222,6 +221,7 @@ export const bridge = {
   removeGameFromFavorites: library.removeGameFromFavorites,
   toggleGamePin: library.toggleGamePin,
   assignGameToCollection: library.assignGameToCollection,
+  removeCollectionFromGames: library.removeCollectionFromGames,
   setGameVisibility: library.setGameVisibility,
   setCollectionGameOrder: catalogueExtras.setCollectionGameOrder,
   refreshLibraryAssets: () => library.syncLibrary(),
@@ -230,12 +230,6 @@ export const bridge = {
   onRemoteLibrarySyncStateChange: listen<[boolean]>(
     "on-remote-library-sync-state"
   ),
-
-  /* Download sources */
-  addDownloadSource: downloadSources.add,
-  removeDownloadSource: downloadSources.remove,
-  getDownloadSources: downloadSources.getAll,
-  syncDownloadSources: downloadSources.sync,
 
   /* Notifications */
   getLocalNotifications: () => LocalNotificationManager.getNotifications(),

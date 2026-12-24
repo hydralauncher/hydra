@@ -3,12 +3,16 @@ import { knock } from "./knock";
 export interface PendingFlip {
   id: string;
   from: DOMRect | null;
+  lean?: { angle: number; x: number; y: number };
 }
 
 const THUD_RADIUS = 1400;
 const THUD_DURATION = 340;
 const THUD_DELAY_DIVISOR = 4.5;
 const SLAM_DURATION = 130;
+const LEAN_DURATION = 240;
+const LEAN_EASE = "cubic-bezier(.22,1,.36,1)";
+const MIN_LEAN = 0.05;
 const GLIDE_THUD_DELAY = 195;
 const SLAM_THUD_DELAY = 130;
 const GLIDE_CLEANUP_MS = 320;
@@ -33,6 +37,7 @@ const SETTLE =
 
 const FRAME_CONTROLS =
   ".widget-frame__bar, .widget-frame__bad, .widget-frame__size, .widget-frame__resize";
+const HELD = ".widget-frame--lift, .widget-frame--sizing";
 const RESIZE_ID = "widget-resize";
 const RESIZE_DURATION = 320;
 const RESIZE_EASE = "cubic-bezier(.22,1,.36,1)";
@@ -41,7 +46,7 @@ export const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const widgetEl = (grid: HTMLElement, id: string) =>
+export const widgetEl = (grid: HTMLElement, id: string) =>
   grid.querySelector<HTMLElement>(`[data-wid="${CSS.escape(id)}"]`);
 
 export function slam(el: HTMLElement) {
@@ -104,7 +109,7 @@ export function dust(grid: HTMLElement, el: HTMLElement) {
 export function thud(grid: HTMLElement, id: string, delay: number) {
   if (prefersReducedMotion() || !grid.animate) return;
   window.setTimeout(() => {
-    knock();
+    void knock();
     const me = widgetEl(grid, id);
     if (!me?.animate) return;
     const r = me.getBoundingClientRect();
@@ -112,7 +117,7 @@ export function thud(grid: HTMLElement, id: string, delay: number) {
     const cy = r.top + r.height / 2;
     dust(grid, me);
     grid.querySelectorAll<HTMLElement>("article[data-wid]").forEach((el) => {
-      if (el === me || !el.animate) return;
+      if (el === me || !el.animate || el.matches(HELD)) return;
       const b = el.getBoundingClientRect();
       const bx = b.left + b.width / 2;
       const d = Math.hypot(bx - cx, b.top + b.height / 2 - cy);
@@ -144,6 +149,23 @@ export function thud(grid: HTMLElement, id: string, delay: number) {
   }, delay);
 }
 
+function straighten(
+  el: HTMLElement,
+  lean: PendingFlip["lean"],
+  dx: number,
+  dy: number
+) {
+  if (!lean || Math.abs(lean.angle) < MIN_LEAN) return;
+  const transformOrigin = `${lean.x + dx}px ${lean.y + dy}px`;
+  el.animate(
+    [
+      { rotate: `${lean.angle}deg`, transformOrigin },
+      { rotate: "0deg", transformOrigin },
+    ],
+    { duration: LEAN_DURATION, easing: LEAN_EASE }
+  );
+}
+
 export function playDrop(grid: HTMLElement, flip: PendingFlip) {
   const el = widgetEl(grid, flip.id);
   if (!el) return;
@@ -151,6 +173,7 @@ export function playDrop(grid: HTMLElement, flip: PendingFlip) {
     const to = el.getBoundingClientRect();
     const fx = flip.from.left - to.left;
     const fy = flip.from.top - to.top;
+    straighten(el, flip.lean, fx, fy);
     if (Math.abs(fx) + Math.abs(fy) > 1) {
       el.style.transition = SETTLE;
       el.style.transform = `translate(${fx}px, ${fy}px) ${SLAM_SCALE}`;

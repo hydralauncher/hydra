@@ -38,6 +38,7 @@ export function SortableList<Item>({
   const skipFlip = useFlip(listRef);
 
   const move = (from: number, to: number) => {
+    if (isLocked) return;
     if (from < 0 || to < 0 || to >= movable.length || from === to) return;
     const next = [...movable];
     const [moved] = next.splice(from, 1);

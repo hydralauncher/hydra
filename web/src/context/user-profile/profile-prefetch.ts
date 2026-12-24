@@ -42,6 +42,11 @@ export function prefetchProfile(userId: string) {
   prefetched.set(userId, { at: Date.now(), promise });
 }
 
+export function prefetchOpenedProfile() {
+  const match = PROFILE_PATH.exec(window.location.pathname);
+  if (match) prefetchProfile(decodeURIComponent(match[1]));
+}
+
 export function takePrefetchedUserProfile(
   userId: string
 ): Promise<UserProfile> | null {

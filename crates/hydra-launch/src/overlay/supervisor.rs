@@ -10,7 +10,7 @@ use hydra_overlay_host::protocol::reason;
 use super::clock::tick_ms;
 #[cfg(windows)]
 use super::injector::{Event, Injector};
-use super::membership::classify;
+use super::membership::{Contention, classify};
 use super::model::{Anchor, Phase, ProcessId};
 use super::persist::{self, Persisted};
 #[cfg(windows)]
@@ -91,6 +91,7 @@ struct Seen {
 }
 
 struct Tracked {
+    lease: u64,
     handle: Arc<SessionHandle>,
     anchor: Anchor,
     phase: Phase,
@@ -98,6 +99,8 @@ struct Tracked {
     known: HashSet<ProcessId>,
     #[cfg(windows)]
     injector: Injector,
+    #[cfg(windows)]
+    skipped: HashSet<(String, &'static str)>,
     seen: HashMap<u32, Seen>,
     #[cfg(unix)]
     roots_error: Option<String>,
@@ -106,6 +109,7 @@ struct Tracked {
 impl Tracked {
     fn new(handle: Arc<SessionHandle>, anchor: Anchor, phase: Phase) -> Self {
         Self {
+            lease: 0,
             handle,
             anchor,
             phase,
@@ -113,6 +117,8 @@ impl Tracked {
             known: HashSet::new(),
             #[cfg(windows)]
             injector: Injector::default(),
+            #[cfg(windows)]
+            skipped: HashSet::new(),
             seen: HashMap::new(),
             #[cfg(unix)]
             roots_error: None,
@@ -148,10 +154,15 @@ impl LayerRegistration {
             return;
         }
         match hydra_overlay_host::sync_layer(&steam_ids) {
-            Ok(()) => {
+            Ok(skipped) => {
                 self.applied = Some(steam_ids);
                 self.failure = None;
-                log::info!("The Vulkan layer is registered");
+                match skipped {
+                    None => log::info!("The Vulkan layer is registered"),
+                    Some(error) => {
+                        log::warn!("The Vulkan layer is registered for 64-bit games only: {error}")
+                    }
+                }
             }
             Err(error) => {
                 let message = error.to_string();
@@ -240,6 +251,42 @@ impl Supervisor {
         self.layer.sync(steam_ids);
     }
 
+    fn contention(&self, key: &str, anchor: &Anchor) -> Contention {
+        if anchor.shared_since.is_none() {
+            return Contention::default();
+        }
+        Contention {
+            foreign: self
+                .tracked
+                .iter()
+                .filter(|(other, tracked)| {
+                    other.as_str() != key && tracked.anchor.shared_since.is_some()
+                })
+                .flat_map(|(_, tracked)| tracked.anchor.roots.iter().copied())
+                .collect(),
+            launch_pending: self.provisional.values().any(|(handle, pending)| {
+                handle.key() != key && pending.shares_program_with(anchor)
+            }),
+        }
+    }
+
+    fn settle_shared(&mut self, key: &str, lease: u64, anchor: &Anchor) -> bool {
+        let mut superseded = self.provisional.iter().any(|(other, (handle, pending))| {
+            *other > lease && handle.key() != key && anchor.shares_program_with(pending)
+        });
+        for (other, tracked) in &mut self.tracked {
+            if other == key || !anchor.shares_program_with(&tracked.anchor) {
+                continue;
+            }
+            if tracked.lease > lease {
+                superseded = true;
+            } else {
+                tracked.anchor.keep_known_processes_only();
+            }
+        }
+        superseded
+    }
+
     fn apply(&mut self, command: Command) -> bool {
         match command {
             Command::Prepare {
@@ -266,6 +313,7 @@ impl Supervisor {
                 if !self.tracked.contains_key(handle.key()) {
                     let _ = hydra_overlay_host::publish_roots(handle.id(), &anchor.install_roots);
                 }
+                self.settle_shared(&key, lease, &anchor);
                 self.provisional.insert(lease, (handle.clone(), anchor));
                 self.sync_layer();
                 if self.layer.failure.is_some() {
@@ -306,6 +354,7 @@ impl Supervisor {
                     anchor.roots.push(root);
                 }
                 let key = handle.key().to_string();
+                let superseded = self.settle_shared(&key, lease, &anchor);
                 let tracked = match self.tracked.entry(key) {
                     std::collections::hash_map::Entry::Occupied(entry) => {
                         let tracked = entry.into_mut();
@@ -319,12 +368,14 @@ impl Supervisor {
                         entry.insert(Tracked::new(handle, anchor, Phase::Launching))
                     }
                 };
+                tracked.lease = lease;
+                if superseded {
+                    tracked.anchor.keep_known_processes_only();
+                }
                 #[cfg(windows)]
                 if let (Some(root), Some((ticket, queued))) = (root, early) {
                     tracked.injector.adopt(root.pid, ticket, queued);
                 }
-                #[cfg(not(windows))]
-                let _ = tracked;
                 true
             }
             Command::Restore(db) => self.restore(&db),
@@ -363,7 +414,7 @@ impl Supervisor {
                 ));
             }
             let mut known = HashSet::new();
-            let members = classify(&mut anchor, &snapshot, &mut known);
+            let members = classify(&mut anchor, &snapshot, &mut known, &Contention::default());
             if members.strong.is_empty() {
                 continue;
             }
@@ -389,7 +440,7 @@ impl Supervisor {
                     .filter(|process| {
                         #[cfg(windows)]
                         {
-                            self.policy.allows(process)
+                            self.policy.allows(process, &anchor)
                         }
                         #[cfg(not(windows))]
                         {
@@ -455,13 +506,18 @@ impl Supervisor {
         let snapshot = self.scanner.scan();
         let mut dirty = false;
         let mut ended = Vec::new();
-        for (key, tracked) in &mut self.tracked {
+        let contentions: Vec<Contention> = self
+            .tracked
+            .iter()
+            .map(|(key, tracked)| self.contention(key, &tracked.anchor))
+            .collect();
+        for ((key, tracked), contention) in self.tracked.iter_mut().zip(&contentions) {
             let before = tracked.anchor.roots.len();
             tracked.handle.beat();
             #[cfg(windows)]
-            let alive = advance(tracked, &snapshot, &self.policy, now);
+            let alive = advance(tracked, &snapshot, contention, &self.policy, now);
             #[cfg(not(windows))]
-            let alive = advance(tracked, &snapshot, now);
+            let alive = advance(tracked, &snapshot, contention, now);
             if !alive {
                 ended.push(key.clone());
             }
@@ -522,10 +578,16 @@ fn publish_roots(_tracked: &mut Tracked) {}
 fn advance(
     tracked: &mut Tracked,
     snapshot: &Snapshot,
+    contention: &Contention,
     #[cfg(windows)] policy: &Policy,
     now: Instant,
 ) -> bool {
-    let members = classify(&mut tracked.anchor, snapshot, &mut tracked.known);
+    let members = classify(
+        &mut tracked.anchor,
+        snapshot,
+        &mut tracked.known,
+        contention,
+    );
     let alive = !members.strong.is_empty();
     match tracked.phase {
         Phase::Launching | Phase::Lingering if alive => tracked.enter(Phase::Running, now),
@@ -539,12 +601,19 @@ fn advance(
     {
         let session = tracked.handle.id();
         for id in members.strong.iter() {
-            let Some(process) = snapshot
-                .get(id.pid)
-                .filter(|process| policy.allows(process))
-            else {
+            let Some(process) = snapshot.get(id.pid) else {
                 continue;
             };
+            if let Some(reason) = policy.exclusion(process, &tracked.anchor) {
+                if tracked.skipped.insert((process.name.clone(), reason)) {
+                    log::info!(
+                        "Overlay skipped {} (pid {}) for {key}: {reason}",
+                        process.name,
+                        process.id.pid
+                    );
+                }
+                continue;
+            }
             if let Some(event) = tracked.injector.ensure(process, session, now) {
                 log_event(&key, process, &event);
             }

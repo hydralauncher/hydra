@@ -5,6 +5,8 @@ const MAX_TEXTURE_SIZE = 1024;
 const HULL_SAMPLES = 64;
 const HULL_MIN_ROWS = 8;
 const HULL_ALPHA_CUTOFF = 127;
+const RING_OVERLAP = 1;
+const MAX_SOURCES = 48;
 const FALLBACK_FRAME_MS = 100;
 const MICROSECONDS_PER_MS = 1000;
 
@@ -18,6 +20,12 @@ export interface PeelSource {
   version: number;
   animated: boolean;
   tick: (now: number) => void;
+}
+
+export interface StickerEdge {
+  corner: number;
+  ring: number;
+  ringColor: string;
 }
 
 const sources = new Map<string, Promise<PeelSource | null>>();
@@ -59,7 +67,10 @@ const frameDelay = (frame: Frame) =>
     ? frame.duration / MICROSECONDS_PER_MS
     : FALLBACK_FRAME_MS;
 
-async function buildSource(url: string): Promise<PeelSource | null> {
+async function buildSource(
+  url: string,
+  edge: StickerEdge
+): Promise<PeelSource | null> {
   const blob = await fetchBlob(url);
   if (!blob) return null;
   const animation = await openAnimation(blob).catch(() => null);
@@ -85,9 +96,33 @@ async function buildSource(url: string): Promise<PeelSource | null> {
     animation?.decoder.close();
     return null;
   }
+  const side = Math.min(w0, h0);
+  const radius = edge.corner * side;
+  const ring = edge.ring * side;
+  const paintRing = () => {
+    context.strokeStyle = edge.ringColor;
+    context.lineWidth = ring + RING_OVERLAP;
+    context.beginPath();
+    context.roundRect(
+      px - ring / 2,
+      py - ring / 2,
+      w0 + ring,
+      h0 + ring,
+      radius + ring / 2
+    );
+    context.stroke();
+  };
   const paint = (frame: Frame) => {
     context.clearRect(0, 0, canvas.width, canvas.height);
+    context.save();
+    if (radius > 0) {
+      context.beginPath();
+      context.roundRect(px, py, w0, h0, radius);
+      context.clip();
+    }
     context.drawImage(frame, px, py, w0, h0);
+    context.restore();
+    if (ring > 0) paintRing();
   };
   paint(first);
   const hull = alphaHull(
@@ -131,19 +166,37 @@ async function buildSource(url: string): Promise<PeelSource | null> {
   return source;
 }
 
-export function loadPeelSource(url: string) {
-  let source = sources.get(url);
-  if (!source) {
-    source = buildSource(url)
-      .catch(() => null)
-      .then((built) => {
-        if (built) ready.set(url, built);
-        else sources.delete(url);
-        return built;
-      });
-    sources.set(url, source);
+const sourceKey = (url: string, { corner, ring, ringColor }: StickerEdge) =>
+  [corner, ring, ringColor, url].join("|");
+
+function forgetOldest() {
+  for (const key of sources.keys()) {
+    if (sources.size <= MAX_SOURCES) return;
+    sources.delete(key);
+    ready.delete(key);
   }
+}
+
+export function loadPeelSource(url: string, edge: StickerEdge) {
+  const key = sourceKey(url, edge);
+  const known = sources.get(key);
+  if (known) {
+    sources.delete(key);
+    sources.set(key, known);
+    return known;
+  }
+  const source = buildSource(url, edge)
+    .catch(() => null)
+    .then((built) => {
+      if (sources.get(key) !== source) return built;
+      if (built) ready.set(key, built);
+      else sources.delete(key);
+      return built;
+    });
+  sources.set(key, source);
+  forgetOldest();
   return source;
 }
 
-export const readyPeelSource = (url: string) => ready.get(url);
+export const readyPeelSource = (url: string, edge: StickerEdge) =>
+  ready.get(sourceKey(url, edge));

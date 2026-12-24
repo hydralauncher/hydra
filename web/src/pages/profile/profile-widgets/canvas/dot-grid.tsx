@@ -130,7 +130,7 @@ function mountDots(canvas: HTMLCanvasElement) {
 export function DotGrid() {
   const ref = useRef<HTMLCanvasElement>(null);
   const [host] = useState(() =>
-    document.querySelector<HTMLElement>(".container__content")
+    document.querySelector<HTMLElement>(".profile__wrapper")
   );
 
   useEffect(() => {

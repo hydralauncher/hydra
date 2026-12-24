@@ -1,0 +1,147 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.showcase-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+
+  &__search {
+    display: flex;
+    flex: 1 1 240px;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 360px;
+    height: 40px;
+    padding: 0 10px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    background-color: globals.$dark-background-color;
+    color: globals.$subtle-color;
+    cursor: text;
+    transition: border-color ease 0.2s;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    &:focus-within {
+      border-color: theme.$line-strong;
+    }
+
+    &--disabled {
+      opacity: globals.$disabled-opacity;
+      pointer-events: none;
+    }
+
+    > svg {
+      flex: none;
+    }
+  }
+
+  &__input {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: none;
+    color: globals.$muted-color;
+    font-family: inherit;
+    font-size: globals.$body-font-size;
+
+    &::placeholder {
+      color: globals.$subtle-color;
+    }
+  }
+
+  &__clear,
+  &__filter-remove {
+    display: grid;
+    flex: none;
+    place-items: center;
+    color: globals.$subtle-color;
+    cursor: pointer;
+    transition:
+      background-color ease 0.2s,
+      color ease 0.2s;
+
+    &:hover {
+      color: globals.$muted-color;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+  }
+
+  &__clear {
+    width: 24px;
+    height: 24px;
+    margin-right: -4px;
+    border-radius: 6px;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    max-width: 100%;
+    margin-left: auto;
+  }
+
+  &__filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 6px 0 10px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: globals.$body-color;
+    font-size: globals.$hint-font-size;
+  }
+
+  &__filter-label {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__filter-remove {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  @include globals.phone {
+    &__search {
+      flex-basis: 100%;
+      max-width: none;
+    }
+
+    &__actions {
+      flex: 1 1 100%;
+    }
+
+    .showcase-count {
+      margin-right: auto;
+    }
+  }
+}

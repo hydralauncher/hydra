@@ -1,5 +1,8 @@
 import cn from "classnames";
 import type { WidgetType } from "../layout/layout-document";
+import { PreviewImage } from "./preview-image";
+import { useWidgetPreviewUrl } from "./widget-previews";
+import { WIDGET_REGISTRY } from "./widget-registry";
 
 type Block = readonly [
   kind: string,
@@ -192,6 +195,249 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
     ["b", 8, 78, 84, 5],
     ["a", 8, 78, 30, 5],
   ],
+  g_cup_slots: [
+    ["a", 22, 8, 56, 10],
+    ...repeat(3, (index) => [
+      ["b", 10, 24 + index * 23, 80, 19],
+      ["i", 13, 27 + index * 23, 12, 13],
+      ["l", 30, 29 + index * 23, 34, 5],
+      ["p", 72, 29 + index * 23, 14, 6],
+    ]),
+  ],
+  g_cup_equip: [
+    ["b", 8, 8, 84, 84],
+    ["a", 26, 14, 48, 9],
+    ...repeat(4, (index) => [["i", 13 + index * 19, 32, 16, 20]]),
+    ["l", 14, 62, 72, 5],
+    ["l", 14, 72, 52, 4],
+    ["l", 14, 80, 60, 4],
+  ],
+  g_cup_list: [
+    ["b", 8, 8, 84, 84],
+    ["a", 22, 13, 56, 8],
+    ...repeat(6, (index) => [
+      ["c", 14, 28 + index * 10, 6, 6],
+      ["l", 24, 29 + index * 10, 40, 4],
+      ["p", 72, 28 + index * 10, 12, 6],
+    ]),
+  ],
+  g_cup_deaths: [
+    ["b", 8, 8, 84, 84],
+    ["a", 24, 14, 52, 9],
+    ["l", 14, 36, 72, 3],
+    ...repeat(5, (index) => [["c", 16 + index * 16, 33, 6, 9]]),
+    ["i", 34, 52, 32, 30],
+  ],
+  g_cup_coins: [
+    ["a", 22, 8, 56, 10],
+    ["c", 14, 26, 20, 20],
+    ["l", 40, 30, 44, 8],
+    ...repeat(5, (index) => [["b", 12 + index * 16, 56, 12, 30]]),
+  ],
+  g_cup_ach: [
+    ["b", 8, 8, 84, 84],
+    ["a", 14, 14, 72, 12],
+    ["l", 14, 32, 72, 4],
+    ...repeat(4, (row) =>
+      repeat(5, (col) => [["c", 15 + col * 15, 41 + row * 12, 9, 8]])
+    ),
+  ],
+  g_cup_results: [
+    ["a", 18, 8, 64, 12],
+    ["i", 8, 28, 34, 60],
+    ...repeat(4, (index) => [["l", 48, 32 + index * 10, 40, 5]]),
+    ["c", 56, 74, 20, 16],
+  ],
+  g_hk_slots: [
+    ...repeat(4, (index) => [
+      ["b", 8, 10 + index * 21, 84, 17],
+      ["c", 12, 13 + index * 21, 10, 10],
+      ["l", 26, 14 + index * 21, 30, 4],
+      ["p", 72, 14 + index * 21, 16, 6],
+    ]),
+  ],
+  g_hk_charms: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(5, (index) => [["c", 12 + index * 16, 22, 11, 11]]),
+    ["l", 12, 38, 60, 3],
+    ...repeat(10, (index) => [
+      ["i", 12 + (index % 5) * 16, 46 + Math.floor(index / 5) * 18, 11, 11],
+    ]),
+  ],
+  g_hk_journal: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(6, (index) => [
+      ["i", 10, 22 + index * 11, 8, 8],
+      ["l", 22, 24 + index * 11, 24, 4],
+    ]),
+    ["b", 54, 22, 36, 40],
+    ["l", 54, 68, 36, 4],
+    ["l", 54, 76, 28, 4],
+  ],
+  g_hk_map: [
+    ["a", 30, 8, 40, 8],
+    ["b", 36, 22, 24, 12],
+    ["b", 10, 36, 30, 18],
+    ["b", 42, 36, 26, 24],
+    ["b", 70, 44, 20, 28],
+    ["b", 14, 58, 26, 20],
+    ["l", 34, 86, 32, 4],
+  ],
+  g_hk_pantheons: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(5, (index) => [
+      ["b", 8 + index * 17, 24, 14, 44],
+      ["p", 9 + index * 17, 72, 12, 4],
+    ]),
+    ["l", 26, 84, 48, 4],
+  ],
+  g_hk_achievements: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(4, (index) => [
+      ["i", 12, 24 + index * 18, 11, 12],
+      ["l", 28, 26 + index * 18, 34, 4],
+      ["l", 28, 33 + index * 18, 52, 3],
+    ]),
+  ],
+  g_hk_achievement_icons: [
+    ["a", 30, 8, 40, 8],
+    ...repeat(21, (index) => [
+      ["c", 10 + (index % 7) * 12, 28 + Math.floor(index / 7) * 18, 8, 12],
+    ]),
+    ["l", 38, 86, 24, 4],
+  ],
+  g_dave_log: [
+    ["b", 10, 8, 80, 84],
+    ["a", 36, 16, 28, 16],
+    ...repeat(4, (index) => [
+      ["l", 16, 43 + index * 12, 24, 4],
+      ["t", 66, 42 + index * 12, 18, 6],
+    ]),
+  ],
+  g_dave_depth: withArt([
+    ["c", 44, 38, 12, 19],
+    ["a", 32, 68, 36, 13],
+    ["l", 36, 86, 28, 4],
+  ]),
+  g_dave_longest: [
+    ["c", 35, 8, 30, 48],
+    ["a", 32, 64, 36, 13],
+    ["l", 36, 83, 28, 4],
+  ],
+  g_dave_haul: [
+    ["a", 6, 9, 18, 18],
+    ["t", 28, 14, 36, 7],
+    ...repeat(3, (row) =>
+      repeat(6, (col) => [["i", 6 + col * 15, 38 + row * 19, 11, 12]])
+    ),
+  ],
+  g_dave_kills: [
+    ["a", 6, 34, 26, 18],
+    ["l", 6, 58, 20, 5],
+    ...repeat(4, (index) => [
+      ["i", 38, 12 + index * 20, 14, 14],
+      ["b", 56, 17 + index * 20, 36 - index * 8, 6],
+    ]),
+  ],
+  g_dave_bosses: [
+    ["a", 6, 36, 20, 16],
+    ["l", 6, 58, 20, 5],
+    ...repeat(6, (index) => [["i", 32 + index * 10.4, 24, 9, 52]]),
+  ],
+  g_dave_alive: [
+    ["i", 14, 24, 24, 52],
+    ["a", 46, 32, 38, 14],
+    ["a", 46, 50, 38, 14],
+  ],
+  g_dave_stars: [
+    ["a", 8, 24, 22, 22],
+    ["l", 6, 58, 26, 5],
+    ...repeat(2, (row) =>
+      repeat(4, (col) => [["i", 38 + col * 14.5, 12 + row * 40, 12.5, 36]])
+    ),
+  ],
+  g_dave_fish: [
+    ["a", 6, 8, 24, 16],
+    ["t", 34, 13, 32, 6],
+    ...repeat(5, (index) => [["b", 6, 32 + index * 12.5, 88, 9]]),
+  ],
+  g_dave_kaiju: [
+    ["a", 6, 36, 22, 16],
+    ["l", 6, 58, 20, 5],
+    ...repeat(2, (row) =>
+      repeat(6, (col) => [["i", 34 + col * 10.2, 24 + row * 28, 9, 24]])
+    ),
+  ],
+  g_dave_profit: [
+    ["t", 32, 9, 36, 6],
+    ["a", 24, 21, 52, 18],
+    ["b", 6, 50, 88, 8],
+    ["b", 6, 64, 30, 8],
+    ["b", 6, 78, 88, 14],
+  ],
+  g_dave_night: [
+    ["t", 6, 18, 30, 7],
+    ["a", 6, 36, 46, 22],
+    ["l", 6, 70, 36, 5],
+    ["i", 66, 22, 26, 78],
+  ],
+  g_dave_rank: [
+    ["c", 14, 24, 32, 50],
+    ["a", 54, 32, 36, 13],
+    ["l", 60, 54, 24, 5],
+  ],
+  g_dave_staff: [
+    ["a", 6, 8, 10, 14],
+    ["t", 20, 12, 36, 6],
+    ...repeat(3, (row) =>
+      repeat(5, (col) => [["i", 6 + col * 18, 29 + row * 22, 16, 20]])
+    ),
+  ],
+  g_dave_dishes: [
+    ["a", 6, 32, 18, 22],
+    ["l", 6, 62, 20, 5],
+    ...repeat(4, (index) => [["i", 32 + index * 16, 22, 14, 56]]),
+  ],
+  g_dave_taste: [
+    ["i", 10, 28, 34, 34],
+    ["a", 54, 28, 34, 20],
+    ["l", 26, 76, 48, 5],
+  ],
+  g_dave_arcade: repeat(4, (index) => [
+    ["i", 0, index * 25, 100, 24],
+    ["t", 6, 5 + index * 25, 26, 9],
+  ]),
+  g_re4_story: withArt([
+    ["t", 6, 14, 34, 8],
+    ...repeat(3, (index) => [
+      ["l", 6 + index * 32, 68, 22, 5],
+      ["a", 6 + index * 32, 77, 18, 13],
+    ]),
+  ]),
+  g_re4_merc: withArt([
+    ["t", 56, 8, 38, 7],
+    ["l", 62, 56, 32, 6],
+    ["a", 50, 66, 44, 15],
+    ...repeat(5, (index) => [["c", 58 + index * 7.4, 85, 6, 9]]),
+  ]),
+  g_re4_case: [
+    ["b", 6, 14, 88, 74],
+    ["i", 12, 22, 34, 18],
+    ["i", 50, 22, 14, 36],
+    ["i", 68, 22, 20, 16],
+    ["i", 12, 46, 24, 32],
+    ["i", 42, 64, 46, 14],
+  ],
+  g_re4_caps: [
+    ["t", 6, 8, 34, 7],
+    ...repeat(4, (row) =>
+      repeat(6, (col) => [["c", 8 + col * 14.5, 24 + row * 18, 9, 14]])
+    ),
+  ],
+  g_re4_type: [
+    ["t", 6, 8, 40, 7],
+    ...repeat(5, (row) => [[row === 2 ? "a" : "b", 10, 22 + row * 14, 80, 10]]),
+  ],
   g_hades2_save_slot: [
     ["b", 6, 12, 88, 76],
     ["a", 12, 22, 34, 10],
@@ -290,20 +536,28 @@ interface WidgetMiniProps {
 }
 
 export function WidgetMini({ type, className }: Readonly<WidgetMiniProps>) {
+  const game = WIDGET_REGISTRY.find((spec) => spec.id === type)?.statsGame;
+  const picture = useWidgetPreviewUrl(type, game);
+  const blocks = (MINI[type] ?? FALLBACK).map(([kind, x, y, w, h], index) => (
+    <span
+      key={index}
+      className={`mb mb--${kind}`}
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        width: `${w}%`,
+        height: `${h}%`,
+      }}
+    />
+  ));
+
   return (
     <span className={cn("mini", className)} aria-hidden="true">
-      {(MINI[type] ?? FALLBACK).map(([kind, x, y, w, h], index) => (
-        <span
-          key={index}
-          className={`mb mb--${kind}`}
-          style={{
-            left: `${x}%`,
-            top: `${y}%`,
-            width: `${w}%`,
-            height: `${h}%`,
-          }}
-        />
-      ))}
+      {picture ? (
+        <PreviewImage src={picture} className="mini__shot" fallback={blocks} />
+      ) : (
+        blocks
+      )}
     </span>
   );
 }

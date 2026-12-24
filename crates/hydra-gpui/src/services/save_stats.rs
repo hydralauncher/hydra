@@ -162,7 +162,7 @@ fn run(db: &Db, api: &HydraApi, pending: &mut Pending) {
         return;
     };
     api_gate::with_priority(Priority::Background, || {
-        let Some(parsers) = save_stats_library::current(api) else {
+        let Some(parsers) = save_stats_library::current() else {
             log::debug!("Save stats skipped: no parsers");
             pending.clear();
             return;
@@ -222,9 +222,9 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
     let record_key = format!("{user_id}:{}:{}", game.shop, game.object_id);
     // The last run, under keys::SAVE_STATS_SENT: `files`, the fingerprint
     // of the save files it read, `document`, the hash of the document the
-    // API has (if any), `neoVersion`, the Hydra and parser versions that ran
-    // it, and `refused`, whether the API refused its document.
-    let version = format!("{}/{}", config::app_version(), parsers.version);
+    // API has (if any), `neoVersion`, the Hydra version (and in a debug build
+    // the library) that ran it, and `refused`, whether the API refused its document.
+    let version = format!("{}/{}", config::app_version(), parsers.build);
     let last: Option<Value> = ctx.db.get_in(keys::SAVE_STATS_SENT, &record_key);
     let last_text = |key: &str| {
         last.as_ref()
@@ -232,7 +232,7 @@ fn send_if_changed(ctx: &Ctx, api: &HydraApi, parsers: &Parsers, game: &GameId) 
             .and_then(Value::as_str)
             .map(str::to_string)
     };
-    let fingerprint = files_fingerprint(contract_version, &files);
+    let fingerprint = files_fingerprint(contract_version, &parsers.build, &files);
     let last_version = last_text("neoVersion");
     let last_refused = last
         .as_ref()
@@ -345,7 +345,7 @@ fn delete_retired_hints(db: &Db) {
     }
 }
 
-fn files_fingerprint(contract_version: u32, files: &[LocalSaveFile]) -> String {
+fn files_fingerprint(contract_version: u32, build: &str, files: &[LocalSaveFile]) -> String {
     let mut lines: Vec<String> = files
         .iter()
         .map(|file| {
@@ -359,7 +359,7 @@ fn files_fingerprint(contract_version: u32, files: &[LocalSaveFile]) -> String {
         })
         .collect();
     lines.sort();
-    sha256_hex(&format!("{contract_version}\n{}", lines.join("\n")))
+    sha256_hex(&format!("{contract_version}{build}\n{}", lines.join("\n")))
 }
 
 /// The flags `GET /features` returned last (features.rs keeps them in the

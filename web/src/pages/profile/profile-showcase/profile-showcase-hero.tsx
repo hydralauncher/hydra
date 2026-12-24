@@ -6,18 +6,22 @@ import { userProfileContext } from "@renderer/context";
 import { Avatar, FullscreenMediaModal, Link } from "@renderer/components";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
 import { buildGameDetailsPath } from "@renderer/helpers";
-import { useAppSelector, useGamificationProgress } from "@renderer/hooks";
+import {
+  useAppSelector,
+  useGamificationProgress,
+  useToast,
+} from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
-import {
-  TipEnabledContext,
-  useTip,
-  whenClamped,
-} from "../profile-widgets/tooltip/use-tip";
+import { TipEnabledContext } from "../profile-widgets/tooltip/use-tip";
+import { ProfileBio } from "./profile-bio";
+import { ShowcaseFlame } from "./showcase-flame";
 import "./profile-showcase.scss";
 
 const COPIED_FEEDBACK_MS = 1200;
+const LEVEL_BAR_HEIGHT_PX = 6;
+const PILL_RADIUS_PX = 8;
 
 interface ProfileShowcaseHeroProps {
   accent: string | null;
@@ -44,6 +48,7 @@ function ProfileShowcaseHeroContent({
     useContext(userProfileContext);
   const { gameRunning } = useAppSelector((state) => state.gameRunning);
   const { refreshProgress } = useGamificationProgress();
+  const { showSuccessToast } = useToast();
   const { t } = useTranslation("user_profile");
 
   useEffect(() => {
@@ -63,7 +68,8 @@ function ProfileShowcaseHeroContent({
     if (!userProfile?.id) return;
     void bridge.clipboard.writeText(userProfile.id);
     setIsCopied(true);
-  }, [userProfile?.id]);
+    showSuccessToast(t("friend_code_copied"));
+  }, [showSuccessToast, t, userProfile?.id]);
 
   const currentGame = useMemo(() => {
     if (isMe && gameRunning) return gameRunning;
@@ -73,8 +79,6 @@ function ProfileShowcaseHeroContent({
   const currentGameIcon = currentGame
     ? (currentGame.customIconUrl ?? currentGame.iconUrl)
     : null;
-
-  const tip = useTip();
 
   return (
     <section className="profile-showcase-hero">
@@ -111,7 +115,15 @@ function ProfileShowcaseHeroContent({
         <div className="profile-showcase-hero__text">
           {userProfile ? (
             <div className="profile-showcase-hero__name-row">
-              <h1 className="profile-showcase-hero__name">
+              <h1
+                className="profile-showcase-hero__name"
+                onMouseEnter={({ currentTarget }) => {
+                  currentTarget.title =
+                    currentTarget.scrollWidth > currentTarget.clientWidth
+                      ? userProfile.displayName
+                      : "";
+                }}
+              >
                 {userProfile.displayName}
               </h1>
 
@@ -123,21 +135,14 @@ function ProfileShowcaseHeroContent({
                 title={isCopied ? t("copied") : t("copy_friend_code")}
                 aria-label={t("copy_friend_code")}
               >
-                {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                {isCopied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
               </button>
             </div>
           ) : (
             <Skeleton width={220} height={40} />
           )}
 
-          {userProfile?.bio && (
-            <p
-              className="profile-showcase-hero__bio"
-              {...tip(whenClamped(userProfile.bio))}
-            >
-              {userProfile.bio}
-            </p>
-          )}
+          {userProfile?.bio && <ProfileBio text={userProfile.bio} />}
 
           {currentGame && (
             <div className="profile-showcase-hero__playing">
@@ -164,7 +169,14 @@ function ProfileShowcaseHeroContent({
             </div>
           )}
 
-          <ProfileGamificationPills showCoins={false} accent={accent} />
+          <ProfileGamificationPills
+            showCoins={false}
+            accent={accent}
+            barHeight={LEVEL_BAR_HEIGHT_PX}
+            fireCornerRadius={PILL_RADIUS_PX}
+            flameIcon={ShowcaseFlame}
+            hideEmptyStreak
+          />
         </div>
       </div>
     </section>

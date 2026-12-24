@@ -30,9 +30,11 @@ export function useUserDetails() {
   }, [dispatch]);
 
   const signOut = useCallback(async () => {
-    clearUserDetails();
-
-    return bridge.signOut();
+    try {
+      await bridge.signOut();
+    } finally {
+      clearUserDetails();
+    }
   }, [clearUserDetails]);
 
   const updateUserDetails = useCallback(

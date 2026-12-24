@@ -2,8 +2,6 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   GRID_COLUMNS,
-  firstFit,
-  fits,
   nearestFree,
   packInOrder,
   readingOrder,
@@ -12,7 +10,6 @@ import {
   type WidgetSize,
 } from "../layout/grid-model";
 import {
-  createWidgetId,
   repairLayout,
   toPlaced,
   withRect,
@@ -20,35 +17,23 @@ import {
   type WidgetSettings,
   type WidgetType,
 } from "../layout/layout-document";
-import { maxRows, maxWidgets } from "../layout/layout-rules";
+import { maxRows } from "../layout/layout-rules";
+import {
+  createWidget,
+  fitRect,
+  hasWidgetSlot,
+  type CellTarget,
+} from "../layout/widget-placement";
 import { widgetSpec } from "../registry/widget-registry";
 
-export type CellTarget = Pick<GridRect, "col" | "row">;
+export type { CellTarget };
 
 interface WidgetActionsOptions {
   widgets: readonly LayoutWidget[];
-  commitWidgets: (widgets: LayoutWidget[]) => void;
+  commitWidgets: (widgets: readonly LayoutWidget[]) => void;
   say: (text: string, undo?: boolean) => void;
   onAdded: (id: string) => void;
 }
-
-const fitRect = (
-  placed: ReturnType<typeof toPlaced>[],
-  sizes: readonly WidgetSize[],
-  spot: CellTarget | null
-): GridRect | null => {
-  if (spot) {
-    const size = sizes.find(([w, h]) => fits(placed, { ...spot, w, h }));
-    if (size && spot.row + size[1] - 1 <= maxRows()) {
-      return { ...spot, w: size[0], h: size[1] };
-    }
-  }
-  for (const [w, h] of sizes) {
-    const free = firstFit(placed, w, h);
-    if (free.row + h - 1 <= maxRows()) return { ...free, w, h };
-  }
-  return null;
-};
 
 export function useWidgetActions({
   widgets,
@@ -67,27 +52,16 @@ export function useWidgetActions({
     (type: WidgetType, at: GridRect | CellTarget | null): string | null => {
       const spec = widgetSpec(type);
       if (spec.singleton && widgets.some((w) => w.type === type)) return null;
-      const rect =
-        widgets.length >= maxWidgets()
-          ? null
-          : at && "w" in at
-            ? at
-            : fitRect(placed, spec.sizes, at);
+      const rect = !hasWidgetSlot(placed)
+        ? null
+        : at && "w" in at
+          ? at
+          : fitRect(placed, spec.sizes, at);
       if (!rect) {
         say(t("widgets_no_room"));
         return null;
       }
-      const widget = withRect(
-        {
-          id: createWidgetId(type),
-          type,
-          pos: { col: 1, row: 1 },
-          size: { w: 1, h: 1 },
-          settingsVersion: 1,
-          settings: { ...spec.defaultSettings },
-        },
-        rect
-      );
+      const widget = createWidget(type, rect);
       commitWidgets([...widgets, widget]);
       onAdded(widget.id);
       say(t("widgets_added", { name: nameOf(type) }), true);
@@ -212,7 +186,7 @@ export function useWidgetActions({
       );
       return null;
     }
-    if (result.moved) commitWidgets([...result.widgets]);
+    if (result.moved) commitWidgets(result.widgets);
     return result;
   }, [commitWidgets, say, t, widgets]);
 

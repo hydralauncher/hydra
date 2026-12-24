@@ -19,12 +19,13 @@ export function fitBadges(
   width: number,
   height: number,
   span: { w: number; h: number },
-  count: number
+  count: number,
+  isNarrow: boolean
 ): BadgesLayout {
   const innerWidth = width - PAD;
   const innerHeight = height - PAD - HEAD;
 
-  if (span.w === 1 && span.h === 1) {
+  if (span.w === 1 && span.h === 1 && !isNarrow) {
     return {
       mode: "one",
       size: Math.max(0, Math.min(innerHeight - 24, innerWidth)),

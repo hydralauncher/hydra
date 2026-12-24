@@ -3,6 +3,7 @@ import { ACH_TIER_KEYS } from "../widgets/ach-settings-model";
 import { needsInk } from "../widgets/level-gradient";
 import { PlatTip, ShelfTip } from "./plat-tip";
 import { ActivityTip } from "./activity-tip";
+import { FriendTip } from "./friend-tip";
 import type { AchTipInfo, TipContent } from "./tip-content";
 
 function TierRow({ tier, percent, highlight }: Readonly<AchTipInfo>) {
@@ -89,6 +90,8 @@ export function TipBody({ content }: Readonly<{ content: TipContent }>) {
           )}
         </>
       );
+    case "friend":
+      return <FriendTip friend={content.friend} />;
     case "plat":
       return <PlatTip userId={content.userId} game={content.game} />;
     case "shelf":

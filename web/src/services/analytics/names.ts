@@ -9,8 +9,6 @@ export const OTHER = "other";
 
 const SETTINGS_SCREENS = [
   "settings.general",
-  "settings.downloads",
-  "settings.download_sources",
   "settings.notifications",
   "settings.content_gameplay",
   "settings.screenshots",
@@ -82,12 +80,9 @@ export const BUTTON_NAMES = [
   "library_display",
   "library_filters",
   "library_new_collection",
+  "collection_edit",
 
   // Game page
-  "download_options",
-  "download_option",
-  "download_link_open",
-  "download_link_copy",
   "game_copy_link",
   "game_favorite",
   "game_pin",
@@ -111,10 +106,26 @@ export const BUTTON_NAMES = [
   "profile_copy_code",
   "profile_badges",
   "profile_friends",
+  "profile_customize_widgets",
+  "profile_more",
+  "profile_stats",
+  "profile_tab_retry",
+  "profile_tab_clear",
+  "profile_library_discover",
+  "profile_collection_menu",
+  "profile_collection_copy_link",
+  "profile_collection_show_on_overview",
+  "profile_reviews_stars",
+  "profile_sort",
+  "review_expand",
+  "review_delete",
   "mission_claim",
   "mission_swap",
+  "mission_trail",
   "souvenir_open",
   "souvenir_like",
+  "screenshot_open",
+  "screenshot_like",
 
   // Friends and chat
   "friend_add",
@@ -143,16 +154,13 @@ export const BUTTON_NAMES = [
   "leaderboards_load_more",
 
   // Shop
+  "shop_open",
   "shop_tab",
   "shop_item",
   "shop_buy",
 
   // Settings
   "settings_category",
-  "source_add",
-  "source_remove",
-  "source_remove_all",
-  "sources_sync",
   "theme_create",
   "theme_store",
   "theme_set",

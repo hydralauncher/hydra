@@ -17,7 +17,7 @@ use crate::errors::{DlError, DlResult, key};
 use crate::filename::{extract_download_filename, sanitize_filename};
 use crate::http;
 use crate::layout::Download;
-use crate::{hosters, range_state};
+use crate::{connections, hosters, range_state};
 
 /// How long a link the URL check resolved is reused.
 pub(crate) const PREPARED_TTL: Duration = Duration::from_millis(120_000);
@@ -225,7 +225,7 @@ impl Manager {
         let Some(downloader) = downloader_of(download) else {
             return Ok(None);
         };
-        Ok(match downloader {
+        let mut options = match downloader {
             Downloader::Gofile => {
                 let (url, headers) = hosters::gofile::resolve(ctx, &uri).await?;
                 let filename = resolve_filename(resuming, &uri, &url);
@@ -306,7 +306,13 @@ impl Manager {
             Downloader::TorBox => Some(self.torbox_options(download).await?),
             Downloader::Hydra => return Err(DlError::msg(key::NOT_CACHED_ON_HYDRA)),
             Downloader::Torrent | Downloader::Epic => None,
-        })
+        };
+        if let Some(options) = options.as_mut() {
+            options
+                .parallel_range_connections
+                .get_or_insert_with(|| connections::most_for(downloader));
+        }
+        Ok(options)
     }
 
     /// The first file's link.
@@ -736,6 +742,7 @@ impl Manager {
         }
         let tokens = self.tokens();
         let result = self.runtime.block_on(async {
+            self.assert_downloader_enabled(downloader)?;
             match downloader {
                 Downloader::TorBox => {
                     let token = need(tokens.torbox, key::TORBOX_ACCOUNT_NOT_AUTHORIZED)?;

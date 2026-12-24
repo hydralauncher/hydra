@@ -1,0 +1,82 @@
+@use "../../../../scss/globals.scss";
+
+.library-collection-more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: globals.$body-color;
+  opacity: 0;
+  cursor: pointer;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: globals.$muted-color;
+  }
+
+  .showcase-menu__row:hover &,
+  .showcase-menu__row[data-highlighted] &,
+  &--open {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
+
+.library-collection-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+}
+
+.library-collection-editor {
+  flex: none;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 10px;
+
+    svg {
+      flex: none;
+      color: globals.$body-color;
+    }
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid #dadbe1;
+    border-radius: 4px;
+    outline: none;
+    background-color: globals.$dark-background-color;
+    color: globals.$muted-color;
+    font-family: inherit;
+    font-size: globals.$body-font-size;
+
+    &:disabled {
+      opacity: globals.$disabled-opacity;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    padding: 2px 10px 6px 36px;
+    color: #ff8589;
+    font-size: 12px;
+    line-height: 16px;
+  }
+}

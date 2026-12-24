@@ -33,7 +33,14 @@ export const useHades2Section = (
   type: string,
   isEditing: boolean
 ): SlotSectionState<SlotSection> =>
-  useSlotSection(widgetId, settings, type, isEditing, readSlotSection);
+  useSlotSection(
+    widgetId,
+    settings,
+    type,
+    isEditing,
+    readSlotSection,
+    readHades2Slot
+  );
 
 export const useHades2Slots = (): GameSlotsInfo<Hades2Slot> | null =>
   useGameSlots(STATS_KEY, isHades2Type, readHades2Slots);

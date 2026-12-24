@@ -1193,7 +1193,7 @@ pub fn restore_ppsspp(bytes: &[u8], savedata_root: &Path, metadata: &Value) -> R
         if !archive_entries_belong_to_directory(&entries, directory) {
             return Err("The PPSSPP save archive has an invalid layout".into());
         }
-        hydra_archive::seven_zip::extract(&archive, &extraction, &[], &|_| {})?;
+        hydra_archive::seven_zip::extract(&archive, &extraction, &|_| {})?;
         let wrapped = extraction.join(directory);
         if !fs::metadata(&wrapped).map_err(|e| e.to_string())?.is_dir() {
             return Err("The PPSSPP save archive has no savedata directory".into());

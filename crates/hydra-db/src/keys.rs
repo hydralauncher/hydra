@@ -17,6 +17,9 @@ pub const SCREEN_STATE: &str = "screenState";
 pub const DOWNLOAD_SOURCES: &str = "downloadSources";
 pub const DOWNLOAD_SOURCES_CHECK_BASELINE: &str = "downloadSourcesCheckBaseline";
 pub const DOWNLOAD_SOURCES_SINCE_VALUE: &str = "downloadSourcesSinceValue";
+/// Per "apiUrl:userId": the account's download sources were copied to this
+/// computer.
+pub const DOWNLOAD_SOURCES_IMPORTED: &str = "downloadSourcesImported";
 pub const LOCAL_NOTIFICATIONS: &str = "localNotifications";
 pub const COMMON_REDIST_PASSED: &str = "commonRedistPassed";
 /// The app version that last installed the WebView2 runtime on its own
@@ -50,6 +53,7 @@ pub const STEAM_SYNC_RUN: &str = "steamSyncRun";
 pub const CHAT_NOTIFICATION_CURSOR: &str = "chatNotificationCursor";
 pub const LEADERBOARD_NOTIFICATIONS_SHOWN: &str = "leaderboardNotificationsShown";
 pub const RECOMPILATION_INSTALLS: &str = "recompilationInstalls";
+pub const RECOMPILATION_LAST_PARENT: &str = "recompilationLastParent";
 pub const THEMES: &str = "themes";
 
 /// The Electron app's `localStorage` (sidebar width, filters, …), imported

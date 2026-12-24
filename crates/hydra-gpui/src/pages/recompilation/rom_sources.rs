@@ -20,6 +20,7 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::api::Options;
+use hydra_core::download_sources;
 use hydra_core::repacks::{self, Downloader, OptionsContext};
 use serde_json::{Value, json};
 
@@ -45,17 +46,19 @@ const REFRESH_DELAYS_MS: [u64; 2] = [1500, 4000];
 /// sources for the filter, and the download folder.
 pub(super) struct RomSources {
     generation: u64,
-    /// The download-sources request answered.
+    /// `features::revision()` the list was filtered with.
+    features: u64,
+    /// The downloads are read.
     loaded: bool,
     pub(super) list: Vec<Value>,
-    /// Download sources, newest first: (name or URL, fingerprint).
-    sources: Vec<(String, Option<String>)>,
+    /// Download sources, newest first: (name or URL, id).
+    sources: Vec<(String, String)>,
     filter: Entity<EditableTextState>,
     filter_text: String,
-    fingerprints: Vec<String>,
+    selected_sources: Vec<String>,
     /// The source filter is open.
     filter_open: bool,
-    /// The folder the ROM downloads to (the downloads folder, or a pick).
+    /// The folder the ROM downloads to (the game page's default, or a pick).
     download_path: String,
     /// The row being started.
     starting: Option<String>,
@@ -122,21 +125,6 @@ fn uri_parts(repack: &serde_json::Map<String, Value>, uri: &str) -> Option<Vec<S
         })
 }
 
-/// The download sources, newest first (by createdAt).
-fn sorted_sources(db: &hydra_db::Db) -> Vec<Value> {
-    let mut sources: Vec<Value> = db
-        .values(hydra_db::keys::DOWNLOAD_SOURCES)
-        .unwrap_or_default();
-    let created = |v: &Value| {
-        v.get("createdAt")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
-    sources.sort_by_key(|s| std::cmp::Reverse(created(s)));
-    sources
-}
-
 fn repack_id(v: &Value) -> String {
     v.get("id")
         .map(|x| {
@@ -162,12 +150,13 @@ impl RomSources {
         );
         RomSources {
             generation: 0,
+            features: features::revision(),
             loaded: false,
             list: Vec::new(),
             sources: Vec::new(),
             filter,
             filter_text: String::new(),
-            fingerprints: Vec::new(),
+            selected_sources: Vec::new(),
             filter_open: false,
             download_path: String::new(),
             starting: None,
@@ -184,6 +173,7 @@ impl RecompilationPage {
     /// starts at the downloads folder.
     pub(super) fn fetch_rom_sources(&mut self, cx: &mut Context<Self>) {
         let object_id = self.object_id();
+        let platform = self.detail("/game/platform");
         if self.rom_sources.is_none() {
             self.rom_sources = Some(RomSources::new(cx));
         }
@@ -191,53 +181,37 @@ impl RecompilationPage {
             return;
         };
         r.generation += 1;
+        r.features = features::revision();
         r.loaded = false;
         r.list.clear();
         r.starting = None;
-        r.download_path = super::downloads_path().to_string_lossy().into_owned();
+        r.download_path = crate::game::download_directory(
+            &app::db(),
+            &Value::Object(crate::services::prefs::get()),
+            Some(&platform),
+        );
         let generation = r.generation;
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
-        let path = format!("/games/launchbox/{object_id}/download-sources");
+        let enabled = features::enabled_downloaders();
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
-            let sources = sorted_sources(&db);
-            let mut query: Vec<(&str, String)> = vec![("take", "100".into()), ("skip", "0".into())];
-            for source in &sources {
-                if let Some(id) = source.get("id").and_then(|v| {
-                    v.as_str()
-                        .map(str::to_string)
-                        .or_else(|| v.as_i64().map(|n| n.to_string()))
-                }) {
-                    query.push(("downloadSourceIds[]", id));
-                }
-            }
-            let downloads = match api.get(&path, &query, Options::public()) {
-                Ok(Value::Array(items)) => items,
-                Ok(_) => Vec::new(),
-                Err(error) => {
-                    log::error!("Failed to fetch download sources: {error}");
-                    Vec::new()
-                }
-            };
-            let options = repacks::filter_downloadable(downloads, multipart);
-            let rows: Vec<(String, Option<String>)> = sources
+            let downloads = download_sources::downloads(&db, "launchbox", &object_id);
+            let options = repacks::filter_downloadable(downloads, multipart, &enabled);
+            let rows: Vec<(String, String)> = download_sources::stored(&db)
                 .iter()
-                .map(|s| {
-                    (
-                        s.get("name")
+                .map(|source| {
+                    let text = |key: &str| {
+                        source
+                            .get(key)
                             .and_then(Value::as_str)
-                            .filter(|n| !n.is_empty())
-                            .or_else(|| s.get("url").and_then(Value::as_str))
-                            .unwrap_or_default()
-                            .to_string(),
-                        s.get("fingerprint")
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                    )
+                            .filter(|text| !text.is_empty())
+                    };
+                    let name = text("name").or_else(|| text("url")).unwrap_or_default();
+                    (name.to_string(), download_sources::id_of(source))
                 })
                 .collect();
-            let publish = |options: Vec<Value>, rows: Vec<(String, Option<String>)>| {
+            let publish = |options: Vec<Value>, rows: Vec<(String, String)>| {
                 let weak = weak.clone();
                 ui_thread::invoke(move |cx| {
                     let _ = weak.update(cx, |page, cx| {
@@ -284,6 +258,26 @@ impl RecompilationPage {
                 }
             }
         });
+    }
+
+    /// Asks again once the feature flags changed: they decide which hosters
+    /// and debrid services the list has. The picked folder and the row being
+    /// started stay.
+    pub(super) fn refresh_rom_sources(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self
+            .rom_sources
+            .as_mut()
+            .filter(|r| r.features != features::revision())
+        else {
+            return;
+        };
+        let path = std::mem::take(&mut r.download_path);
+        let starting = r.starting.take();
+        self.fetch_rom_sources(cx);
+        if let Some(r) = self.rom_sources.as_mut() {
+            r.download_path = path;
+            r.starting = starting;
+        }
     }
 
     /// `HYDRA_DEV_RECOMP_MODAL=rom-download|install|sources` opens the
@@ -341,11 +335,8 @@ impl RecompilationPage {
                 })
                 .collect();
             r.sources = vec![
-                ("Fixture source".into(), Some("fp-1".into())),
-                (
-                    "Another source with a long name".into(),
-                    Some("fp-2".into()),
-                ),
+                ("Fixture source".into(), "fp-1".into()),
+                ("Another source with a long name".into(), "fp-2".into()),
             ];
         }
     }
@@ -416,14 +407,13 @@ impl RecompilationPage {
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
             subscription: app::session(cx).read(cx).has_subscription,
-            premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
-            all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };
-        let available: Vec<Downloader> = repacks::download_options(&map, &ctx)
-            .iter()
-            .filter(|o| o.available)
-            .map(|o| o.downloader)
-            .collect();
+        let available: Vec<Downloader> =
+            repacks::download_options(&map, &ctx, &features::enabled_downloaders())
+                .iter()
+                .filter(|o| o.available)
+                .map(|o| o.downloader)
+                .collect();
         let downloader = repacks::default_downloader(&available);
         let unavailable: Vec<String> = map
             .get("unavailableUris")
@@ -635,6 +625,7 @@ impl RecompilationPage {
                 .flex()
                 .flex_col()
                 .gap(px(16.))
+                .children(self.rom_needs_line())
                 .child(location)
                 .child(
                     div()
@@ -671,11 +662,9 @@ impl RecompilationPage {
                 (term.is_empty()
                     || text("title").contains(&term)
                     || text("downloadSourceName").contains(&term))
-                    && (r.fingerprints.is_empty()
-                        || r.sources.iter().any(|(name, fp)| {
-                            fp.as_ref().is_some_and(|fp| r.fingerprints.contains(fp))
-                                && v.get("downloadSourceName").and_then(Value::as_str)
-                                    == Some(name.as_str())
+                    && (r.selected_sources.is_empty()
+                        || r.selected_sources.iter().any(|id| {
+                            v.get("downloadSourceId").and_then(Value::as_str) == Some(id.as_str())
                         }))
             })
             .enumerate()
@@ -778,19 +767,18 @@ impl RecompilationPage {
             })
             .collect();
         drop(rows_map);
-        // the sources with a fingerprint, 16 characters at most
+        // the sources, 16 characters at most
         let filterable: Vec<(String, String, bool)> = r
             .sources
             .iter()
-            .filter_map(|(name, fp)| {
-                let fp = fp.clone()?;
+            .map(|(name, id)| {
                 let label = if name.chars().count() > 16 {
                     format!("{}...", name.chars().take(16).collect::<String>())
                 } else {
                     name.clone()
                 };
-                let checked = r.fingerprints.contains(&fp);
-                Some((label, fp, checked))
+                let checked = r.selected_sources.contains(id);
+                (label, id.clone(), checked)
             })
             .collect();
         let has_sources = !filterable.is_empty();
@@ -814,10 +802,10 @@ impl RecompilationPage {
                         checkbox(("rom-source-filter-check", i), checked, label, false).on_click(
                             cx.listener(move |page: &mut RecompilationPage, _, _, cx| {
                                 if let Some(r) = page.rom_sources.as_mut() {
-                                    if r.fingerprints.contains(&fp) {
-                                        r.fingerprints.retain(|f| *f != fp);
+                                    if r.selected_sources.contains(&fp) {
+                                        r.selected_sources.retain(|f| *f != fp);
                                     } else {
-                                        r.fingerprints.push(fp.clone());
+                                        r.selected_sources.push(fp.clone());
                                     }
                                 }
                                 cx.notify();
@@ -921,6 +909,7 @@ impl RecompilationPage {
             .flex()
             .flex_col()
             .gap(px(16.))
+            .children(self.rom_needs_line())
             .child(location)
             .child(list)
             .into_any_element()

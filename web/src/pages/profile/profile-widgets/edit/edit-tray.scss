@@ -1,40 +1,132 @@
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
+$grip-height: 12px;
+$glide: 0.42s $slab-ease;
+$tray-color: #141414;
+$see-through-opacity: 0.85;
+$glass-opacity: 0.47;
+$solid-glass-opacity: 0.92;
+$see-through-blur: 1.5px;
+$border-width: 1px;
+$glass-blur: 24px;
+$glass-saturation: 2;
+$glass-in-duration: 0.45s;
+$glass-out-duration: 0.7s;
+$glass-ease: cubic-bezier(0.45, 0, 0.25, 1);
+
+@mixin glass($opacity) {
+  background-color: rgba($tray-color, $opacity);
+  backdrop-filter: blur($glass-blur) saturate($glass-saturation);
+}
+
+@mixin always-glass {
+  @include glass($solid-glass-opacity);
+
+  &::before,
+  &::after {
+    display: none;
+  }
+}
+
+@keyframes edit-tray-in {
+  from {
+    opacity: 0.01;
+    transform: translateX(var(--enter-from, 32px));
+  }
+}
+
+@keyframes edit-tray-slide {
+  from {
+    opacity: 0.01;
+    transform: translateX(20px);
+  }
+}
+
 .edit-tray {
   position: absolute;
   z-index: 21;
-  left: 50%;
-  bottom: 92px;
-  translate: -50% 0;
-  width: 760px;
-  max-width: calc(100% - 48px);
-  height: min(620px, calc(100% - 140px));
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  background: #141414;
-  border: 1px solid $float-border;
+  border: $border-width solid $float-border;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
-  overflow: hidden;
-  transform-origin: 50% 100%;
-  animation: edit-pop-in 0.3s $slab-ease;
+  overflow: clip;
+  overflow-clip-margin: border-box;
+  outline: none;
+  animation: edit-tray-in 0.3s $slab-ease;
 
-  &--settings:not(&--sized),
-  &--multi:not(&--sized) {
-    width: 480px;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
   }
 
-  &--sheet,
-  &--sheet.edit-tray--settings,
-  &--sheet.edit-tray--multi {
+  &::after {
+    inset: -$border-width;
+    z-index: -2;
+    border: $border-width solid $float-border;
+    background-color: rgba($tray-color, $see-through-opacity);
+    backdrop-filter: blur($see-through-blur);
+  }
+
+  &::before {
+    z-index: -1;
+    opacity: 0;
+    transition: opacity $glass-out-duration $glass-ease;
+    @include glass($glass-opacity);
+  }
+
+  &:hover::before,
+  &:focus-visible::before,
+  &:has(:focus-visible)::before {
+    opacity: 1;
+    transition-duration: $glass-in-duration;
+  }
+
+  body:has(.widget-canvas--dragging) &::before,
+  &.edit-tray--moving::before {
+    opacity: 0;
+    transition-duration: $glass-out-duration;
+  }
+
+  @media (hover: none) {
+    @include always-glass;
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: $tray-color !important;
+    backdrop-filter: none !important;
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+
+  &--left {
+    --enter-from: -32px;
+  }
+
+  &--glide {
+    transition:
+      left $glide,
+      top $glide,
+      width $glide,
+      height $glide;
+  }
+
+  &--sheet {
+    @include always-glass;
     left: 12px;
     right: 12px;
     bottom: 76px;
-    translate: none;
-    width: auto;
-    max-width: none;
     height: min(560px, 70vh);
+    transform-origin: 50% 100%;
+    animation-name: edit-pop-in;
   }
 
   &--sheet &__grip {
@@ -47,15 +139,18 @@
     user-select: none;
   }
 
+  &--moving {
+    transition: none;
+  }
+
   &--moving,
   &--settled {
-    transition: none !important;
-    animation: none !important;
+    animation: none;
   }
 
   &__grip {
     flex: none;
-    height: 12px;
+    height: $grip-height;
     cursor: grab;
     position: relative;
 
@@ -77,6 +172,24 @@
     }
   }
 
+  &__view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    &--behind {
+      position: absolute;
+      inset: $grip-height 0 0;
+      opacity: 0;
+      content-visibility: hidden;
+    }
+
+    &--slide {
+      animation: edit-tray-slide 0.28s $slab-ease;
+    }
+  }
+
   &__resize {
     position: absolute;
     right: 0;
@@ -85,18 +198,36 @@
     height: 18px;
     z-index: 3;
     cursor: nwse-resize;
-    background: linear-gradient(
-      135deg,
-      transparent 55%,
-      rgba(255, 255, 255, 0.28) 55% 62%,
-      transparent 62% 72%,
-      rgba(255, 255, 255, 0.28) 72% 79%,
-      transparent 79%
-    );
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.28);
+      clip-path: polygon(
+        100% 10%,
+        10% 100%,
+        24% 100%,
+        100% 24%,
+        100% 44%,
+        44% 100%,
+        58% 100%,
+        100% 58%
+      );
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+    transition: none;
+
+    &::before {
+      transition: none;
+    }
+
+    &__view--slide {
+      animation: none;
+    }
   }
 }
 
@@ -134,6 +265,9 @@
     line-height: 24px;
     font-weight: 600;
     color: globals.$muted-color;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &--compact &__title {
@@ -183,6 +317,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 24px 16px;
 
     &:has(> .widget-settings--inner-scroll) {

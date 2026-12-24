@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { AuthPage, applyLibraryGroupAction } from "@shared";
 import {
-  DownloadIcon,
   HeartIcon,
   HeartFillIcon,
   PlusIcon,
@@ -92,9 +91,7 @@ export function GameContextMenu({
     assignGameToCollection,
   } = useGameCollections();
   const {
-    hasRepacks,
     handleToggleFavorite,
-    handleOpenDownloadOptions,
     handleTogglePin,
     handleRemoveFromLibrary,
     handleOpenGameOptions,
@@ -256,13 +253,6 @@ export function GameContextMenu({
   ];
 
   const items: ContextMenuItemData[] = [
-    {
-      id: "download-options",
-      label: t("open_download_options"),
-      icon: <DownloadIcon size={16} />,
-      onClick: handleOpenDownloadOptions,
-      disabled: !hasRepacks,
-    },
     {
       id: "collection",
       label: t("collection"),

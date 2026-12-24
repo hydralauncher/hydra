@@ -1050,8 +1050,10 @@ impl SettingsPage {
             .gap(px(16.))
             .child(column)
             // settings-context-panel__divider
-            .child(div().h(px(1.)).flex_none().bg(theme::border()))
-            .child(self.debrid_panel(now, cx))
+            .when_some(self.debrid_panel(now, cx), |d, panel| {
+                d.child(div().h(px(1.)).flex_none().bg(theme::border()))
+                    .child(panel)
+            })
             .into_any_element()
     }
 }

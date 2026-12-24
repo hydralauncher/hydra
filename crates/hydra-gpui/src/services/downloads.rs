@@ -3,7 +3,8 @@
 //! game page through the `Downloads` entity; the UI's actions run on
 //! worker threads.
 
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock};
 
 use gpui::{App, AppContext, Context, Entity, Global, SharedString};
@@ -406,45 +407,84 @@ fn on_event(event: Event, cx: &mut App) {
     }
 }
 
-/// The archive deletion modal: "Would you like to delete <first archive, 40
-/// characters>?"; Yes deletes every archive.
-fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
+pub(super) type QueuedPrompt = Box<dyn FnOnce(&mut App)>;
+
+thread_local! {
+    static QUEUED_PROMPTS: RefCell<VecDeque<QueuedPrompt>> = RefCell::new(VecDeque::new());
+    static PROMPTS_WAITING: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn enqueue_prompt(show: QueuedPrompt, cx: &mut App) {
+    QUEUED_PROMPTS.with_borrow_mut(|queue| queue.push_back(show));
+    if !PROMPTS_WAITING.replace(true) {
+        crate::components::modal::when_idle(show_next_prompt, cx);
+    }
+}
+
+fn show_next_prompt(cx: &mut App) {
+    if crate::components::modal::is_open(cx) {
+        crate::components::modal::when_idle(show_next_prompt, cx);
+        return;
+    }
+    let Some(show) = QUEUED_PROMPTS.with_borrow_mut(VecDeque::pop_front) else {
+        PROMPTS_WAITING.set(false);
+        return;
+    };
+    show(cx);
+    crate::components::modal::when_idle(show_next_prompt, cx);
+}
+
+fn short_file_name(paths: &[String]) -> String {
     let full = paths
         .first()
         .and_then(|p| p.rsplit(['/', '\\']).next())
         .unwrap_or_default()
         .to_string();
     const MAX_LENGTH: usize = 40;
-    let file_name = if full.chars().count() > MAX_LENGTH {
+    if full.chars().count() > MAX_LENGTH {
         format!("{}…", full.chars().take(MAX_LENGTH).collect::<String>())
     } else {
         full
-    };
-    let confirm = crate::components::modal::Confirm::new(
-        tr_with(
-            "downloads.delete_archive_title",
-            &[("fileName", file_name.into())],
-        ),
-        tr("downloads.delete_archive_description"),
-        tr("downloads.yes"),
-        tr("downloads.no"),
-        false,
-        move |_, _| {
-            let db = app::db();
-            std::thread::Builder::new()
-                .name("delete-archive".into())
-                .spawn(move || {
-                    for path in paths {
-                        hydra_downloads::extraction::delete_archive_file(
-                            &db,
-                            std::path::Path::new(&path),
-                        );
-                    }
-                })
-                .ok();
-        },
+    }
+}
+
+/// The archive deletion modal: "Would you like to delete <first archive, 40
+/// characters>?"; Yes deletes every archive. Each call is its own prompt,
+/// shown after the one before it closes.
+pub fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
+    let file_name = short_file_name(&paths);
+    let title = tr_with(
+        "downloads.delete_archive_title",
+        &[("fileName", file_name.into())],
     );
-    crate::components::modal::confirm(confirm, cx);
+    let description = tr("downloads.delete_archive_description");
+    enqueue_prompt(
+        Box::new(move |cx| {
+            let confirm = crate::components::modal::Confirm::new(
+                title,
+                description,
+                tr("downloads.yes"),
+                tr("downloads.no"),
+                false,
+                move |_, _| {
+                    let db = app::db();
+                    std::thread::Builder::new()
+                        .name("delete-archive".into())
+                        .spawn(move || {
+                            for path in paths {
+                                hydra_downloads::extraction::delete_archive_file(
+                                    &db,
+                                    std::path::Path::new(&path),
+                                );
+                            }
+                        })
+                        .ok();
+                },
+            );
+            crate::components::modal::confirm(confirm, cx);
+        }),
+        cx,
+    );
 }
 
 fn run<T: Send + 'static>(
@@ -513,6 +553,17 @@ pub fn requires_pause_confirmation(shop: &str, object_id: &str) -> bool {
     manager().is_some_and(|m| m.requires_pause_confirmation(&format!("{shop}:{object_id}")))
 }
 
+/// Why the download can't resume: its hoster or debrid service is turned off.
+pub fn turned_off(shop: &str, object_id: &str) -> Option<String> {
+    let download = layout::get(&app::db(), &format!("{shop}:{object_id}"))?;
+    let downloader = download
+        .get("downloader")
+        .and_then(Value::as_i64)
+        .and_then(Downloader::from_i64)?;
+    (super::features::loaded() && !super::features::downloader_enabled(downloader))
+        .then(|| format!("{} downloads are turned off.", downloader.name()))
+}
+
 pub fn resume(shop: &str, object_id: &str, strategy: &'static str) {
     resume_then(shop, object_id, strategy, |_, _| {});
 }
@@ -520,6 +571,10 @@ pub fn resume(shop: &str, object_id: &str, strategy: &'static str) {
 /// The Downloads page's Resume (`interruptActive`): the download shows as
 /// downloading from the click on ([`Downloads::resuming`]).
 pub fn resume_now(shop: &str, object_id: &str, cx: &mut App) {
+    if let Some(reason) = turned_off(shop, object_id) {
+        toast::error(reason, cx);
+        return;
+    }
     let id = format!("{shop}:{object_id}");
     update(cx, |d, _| {
         d.resuming.insert(id.clone(), false);

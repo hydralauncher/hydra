@@ -1,0 +1,42 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.reviews-view {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(globals.$spacing-unit * 2);
+
+  &__column {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: calc(globals.$spacing-unit * 2);
+    min-width: 0;
+  }
+
+  &__skeleton {
+    display: grid;
+    gap: calc(globals.$spacing-unit * 2);
+
+    @include theme.tab-min-width(720px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__skeleton-chips {
+    display: flex;
+    gap: globals.$spacing-unit;
+    margin: -4px 0;
+    overflow: hidden;
+  }
+
+  &__skeleton-chip {
+    flex: none;
+    width: 96px;
+    height: 32px;
+  }
+
+  &__skeleton-card {
+    height: 182px;
+  }
+}

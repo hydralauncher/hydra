@@ -129,7 +129,7 @@ pub fn process_sections(
         .collect()
 }
 
-pub fn process_rune_epic(
+pub fn process_epic_ini_sections(
     ini: &BTreeMap<String, BTreeMap<String, String>>,
     fallback_ms: i64,
 ) -> Vec<Unlock> {

@@ -146,6 +146,11 @@ pub fn read_configured_directory(executable_path: Option<&str>, key: &str) -> Op
     })
 }
 
+pub fn addon_install_dir(executable_path: Option<&str>) -> PathBuf {
+    read_configured_directory(executable_path, "addon_install_dir")
+        .unwrap_or_else(|| resolve_user_dir(executable_path).join("addcont"))
+}
+
 /// An install folder entry that isn't turned off.
 fn enabled_install_dir(entry: &Value) -> Option<&str> {
     if entry.get("enabled").and_then(Value::as_bool) == Some(false) {

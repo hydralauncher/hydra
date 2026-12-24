@@ -7,7 +7,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   outline: 0;
-  background: globals.$dark-background-color;
+  background: none;
   color: globals.$muted-color;
   font-family: inherit;
   font-size: globals.$body-font-size;
@@ -20,6 +20,15 @@
   &--area {
     min-height: 120px;
     resize: vertical;
+  }
+}
+
+.note-fonts .setting-segmented:has(> :nth-child(3)) {
+  grid-auto-columns: auto;
+
+  button {
+    padding: 0 4px;
+    white-space: nowrap;
   }
 }
 

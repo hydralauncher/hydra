@@ -4,14 +4,18 @@ import { ACH_TIER_KEYS, achTier, formatAchPercent } from "./ach-settings-model";
 import { useHighlight } from "./highlight-context";
 import { needsInk } from "./level-gradient";
 import type { ShowcaseAchievement } from "./use-showcase-achievements";
+import { peelPointer, warmOnLoad } from "./sticker-peel/peel-pointer";
 import { useTip, whenClamped } from "../tooltip/use-tip";
 import type { AchTipInfo } from "../tooltip/tip-content";
 
+const ACH_ICON = ".ach__icon";
+
 interface AchItemProps {
   item: ShowcaseAchievement;
+  isEditing: boolean;
 }
 
-export function AchItem({ item }: Readonly<AchItemProps>) {
+export function AchItem({ item, isEditing }: Readonly<AchItemProps>) {
   const { t } = useTranslation("user_profile");
   const highlight = useHighlight();
   const tier = achTier(item.percentage);
@@ -29,7 +33,7 @@ export function AchItem({ item }: Readonly<AchItemProps>) {
   };
 
   return (
-    <div className="ach__item">
+    <div className="ach__item" {...peelPointer(isEditing, ACH_ICON)}>
       <span
         className={cn("ach__icon-wrap", {
           "ach__icon-wrap--rays": tier >= 3,
@@ -37,16 +41,11 @@ export function AchItem({ item }: Readonly<AchItemProps>) {
         })}
         {...tip(item.gameTitle ? { kind: "game", ...info } : null)}
       >
-        {item.iconUrl ? (
-          <img
-            className={`ach__icon ach__icon--tier-${tier}`}
-            src={item.iconUrl}
-            alt=""
-            loading="lazy"
-          />
-        ) : (
-          <span className={`ach__icon ach__icon--tier-${tier}`} />
-        )}
+        <span className={`ach__icon ach__icon--tier-${tier}`}>
+          {item.iconUrl && (
+            <img src={item.iconUrl} alt="" loading="lazy" onLoad={warmOnLoad} />
+          )}
+        </span>
       </span>
       <div className="ach__text">
         <div className="ach__name">

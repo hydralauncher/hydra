@@ -19,15 +19,6 @@ pub fn preference_key(downloader: Downloader) -> Option<&'static str> {
     }
 }
 
-/// The feature a downloader needs enabled.
-pub fn feature_flag(downloader: Downloader) -> Option<&'static str> {
-    match downloader {
-        Downloader::Premiumize => Some("PREMIUMIZE"),
-        Downloader::AllDebrid => Some("ALLDEBRID"),
-        _ => None,
-    }
-}
-
 /// No token needed, or the token is set.
 pub fn is_configured(downloader: Downloader, preferences: Option<&Obj>) -> bool {
     match preference_key(downloader) {
@@ -39,13 +30,6 @@ pub fn is_configured(downloader: Downloader, preferences: Option<&Obj>) -> bool 
 /// VikingFile needs a subscription.
 fn subscription_satisfied(downloader: Downloader, has_active_subscription: bool) -> bool {
     downloader != Downloader::VikingFile || has_active_subscription
-}
-
-fn feature_enabled(downloader: Downloader, enabled_features: Option<&[String]>) -> bool {
-    match feature_flag(downloader) {
-        None => true,
-        Some(flag) => enabled_features.is_some_and(|f| f.iter().any(|e| e == flag)),
-    }
 }
 
 /// Configured first, then unconfigured, torrent last.
@@ -84,13 +68,12 @@ pub struct DownloaderAvailability {
     pub available_uri: Option<String>,
 }
 
-/// Every downloader but Epic and Nimbus (and the feature-gated ones that
-/// are off), available ones first, then the ones that can handle a link,
+/// Every downloader in `enabled` but Epic and Nimbus, available ones first, then the ones that can handle a link,
 /// then the rest, otherwise in `Downloader` order.
 pub fn downloader_availability_options(
     repack: &Obj,
     preferences: Option<&Obj>,
-    enabled_features: Option<&[String]>,
+    enabled: &[Downloader],
     has_active_subscription: bool,
 ) -> Vec<DownloaderAvailability> {
     let strings = |key: &str| -> Vec<&str> {
@@ -126,7 +109,7 @@ pub fn downloader_availability_options(
     let mut options: Vec<DownloaderAvailability> = Downloader::ALL
         .into_iter()
         .filter(|d| *d != Downloader::Epic && *d != Downloader::Hydra)
-        .filter(|d| feature_enabled(*d, enabled_features))
+        .filter(|d| enabled.contains(d))
         .map(|downloader| {
             let status = seen.iter().find(|(d, _, _)| *d == downloader);
             let can_handle = status.is_some();

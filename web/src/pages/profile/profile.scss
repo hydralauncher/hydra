@@ -6,5 +6,43 @@
     display: flex;
     flex-direction: column;
     gap: calc(globals.$spacing-unit * 3);
+
+    &--showcase {
+      flex: 1 0 auto;
+      background-color: globals.$dark-background-color;
+      user-select: none;
+
+      input,
+      textarea,
+      [contenteditable="true"],
+      .profile-showcase-hero__bio,
+      .review-card__text,
+      .capture-card__description,
+      .widget-frame:not(.widget-frame--editing) :is(.note__text, .rev__track) {
+        user-select: text;
+      }
+
+      .locked-profile__container {
+        box-sizing: border-box;
+        height: auto;
+        padding: 80px globals.$page-gutter;
+      }
+    }
+  }
+}
+
+body:has(.profile__wrapper--showcase) > .backdrop {
+  position: fixed;
+}
+
+body:has(.profile__wrapper--showcase) .toast {
+  position: fixed;
+
+  @include globals.phone {
+    bottom: calc(
+      var(--app-bottom-nav-height) + env(safe-area-inset-bottom) +
+        #{globals.$spacing-unit * 2}
+    );
+    max-width: min(420px, calc(100vw - #{globals.$spacing-unit * 4}));
   }
 }

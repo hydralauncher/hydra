@@ -1,0 +1,52 @@
+@use "../../../../scss/globals.scss";
+
+.showcase-tab {
+  display: flex;
+  flex-direction: column;
+  gap: calc(globals.$spacing-unit * 2);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: globals.$profile-page-max-width;
+  margin-inline: auto;
+  padding: globals.$page-gutter globals.$page-gutter 120px;
+  container: showcase-tab / inline-size;
+
+  @include globals.phone {
+    gap: 12px;
+    padding: calc(globals.$spacing-unit * 2) calc(globals.$spacing-unit * 2)
+      104px;
+  }
+
+  > .showcase-empty,
+  > .captures > .showcase-empty,
+  > .library-empty {
+    margin-top: calc(globals.$spacing-unit * 2);
+
+    @include globals.phone {
+      margin-top: 12px;
+    }
+  }
+
+  .button {
+    font-size: globals.$body-font-size;
+  }
+
+  &--missions {
+    padding-top: calc(globals.$spacing-unit * 4);
+
+    @include globals.phone {
+      padding: 24px calc(globals.$spacing-unit * 2) 120px;
+    }
+  }
+}
+
+@keyframes showcase-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}

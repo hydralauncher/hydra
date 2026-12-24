@@ -316,6 +316,42 @@ pub fn format_integer(language: &str, value: f64) -> String {
     }
 }
 
+static CURRENCIES: &str = include_str!("../data/intl-currencies.json");
+
+fn currency_tables() -> &'static Value {
+    static TABLES: OnceLock<Value> = OnceLock::new();
+    TABLES.get_or_init(|| serde_json::from_str(CURRENCIES).unwrap_or_default())
+}
+
+/// `new Intl.NumberFormat(language, { style: "currency", currency })
+/// .format(minor / 100)` for the currencies in data/intl-currencies.json, all
+/// with two decimals: "R$ 80,54" (pt-BR), "2,99 €" (de), "$7.80" (en).
+/// `None` for any other currency.
+pub fn currency(language: &str, currency: &str, minor: i64) -> Option<String> {
+    let all = currency_tables();
+    let base = language.split(['-', '_']).next().unwrap_or("en");
+    let template = [language, base, "en"]
+        .into_iter()
+        .find_map(|code| all[code][currency].as_str())?;
+    let formatter =
+        icu_decimal::DecimalFormatter::try_new(crate::locale(language).into(), Default::default())
+            .or_else(|_| {
+                icu_decimal::DecimalFormatter::try_new(
+                    crate::locale("en").into(),
+                    Default::default(),
+                )
+            })
+            .ok()?;
+    let mut amount = fixed_decimal::Decimal::from(minor);
+    amount.multiply_pow10(-2);
+    // "7.80", "46.00"
+    amount.pad_end(-2);
+    Some(fill(
+        template,
+        &[("n", formatter.format(&amount).to_string())],
+    ))
+}
+
 /// `new Intl.RelativeTimeFormat(language, { numeric: "auto", style:
 /// "short" }).format(value, unit)` for the past (`value` <= 0) in seconds,
 /// minutes, hours or days: "now", "5 min. ago", "yesterday", "há 3 dias".

@@ -144,16 +144,14 @@ pub fn fetch_featured() -> Option<HomeGame> {
         .and_then(normalize)
 }
 
-/// `GET /catalogue/{weekly|hot|achievements}` with the user's download
-/// source ids, newest first (the main window's fetcher and source order;
-/// blocking); an error is an empty row.
+/// `GET /catalogue/{weekly|hot|achievements}` through the main window's
+/// fetcher (blocking); an error is an empty row.
 pub fn fetch_category(category: CatalogueCategory) -> Vec<HomeGame> {
-    let sources = crate::pages::catalogue::data::download_sources(&crate::app::db());
     match crate::pages::home::fetch_catalogue(
         &crate::app::api(),
+        &crate::app::db(),
         category.as_str(),
         category.take(),
-        &sources,
     ) {
         Ok(response) => normalize_list(&response),
         Err(error) => {

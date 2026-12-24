@@ -15,14 +15,18 @@ import cn from "classnames";
 import {
   GRID_COLUMNS,
   fits,
+  offeredRows,
   overlaps,
   sizeLabel,
   usedRows,
+  type GridRect,
   type WidgetSize,
 } from "../layout/grid-model";
 import {
   deriveMobileLayout,
+  toPlaced,
   type LayoutWidget,
+  type WidgetType,
 } from "../layout/layout-document";
 import { maxRows } from "../layout/layout-rules";
 import { useProfileLayout } from "../layout/use-profile-layout";
@@ -45,21 +49,68 @@ import { DotGrid } from "./dot-grid";
 import { EditLayer } from "./edit-layer";
 import { LayoutLoadError } from "./layout-load-error";
 import { CanvasToast } from "./canvas-toast";
-import { playDrop, playResize, rectOf, type PendingFlip } from "./drop-motion";
+import {
+  playDrop,
+  playResize,
+  prefersReducedMotion,
+  rectOf,
+  type PendingFlip,
+} from "./drop-motion";
+import { useArrivals } from "./use-arrivals";
 import { useCanvasDrag, type DragInfo } from "./use-canvas-drag";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasToast } from "./use-canvas-toast";
+import { scrollToWidget } from "./page-scroll";
 import { useMarquee } from "./use-marquee";
+import { hoverLight } from "./hover-light";
 import { useNarrow } from "./use-narrow";
-import { useSelection } from "./use-selection";
+import {
+  OPEN_AFTER_DROP_MS,
+  OPEN_AFTER_LANDING_MS,
+  useOpenSettings,
+} from "./use-open-settings";
+import { trayContent, useSelection, type TrayContent } from "./use-selection";
+import { useTrayPlacement, type TrayBox } from "./use-tray-placement";
+import { useTitleOffset } from "./use-title-offset";
 import { useWidgetActions, type CellTarget } from "./use-widget-actions";
+import { takeThumb } from "./widget-flight";
 import { WidgetFrame } from "./widget-frame";
+import { useWidgetTour } from "../tour/use-widget-tour";
+import { WidgetTour } from "../tour/widget-tour";
 import { hideTip } from "../tooltip/cursor-tip-store";
 import { TipEnabledContext } from "../tooltip/use-tip";
 import "./widget-canvas.scss";
 
 const NEW_MS = 700;
 const CLICK_BLOCK_MS = 80;
+
+const TOAST_BOTTOM = 64;
+
+const TOAST_MARGIN = 12;
+
+const besideBox = (width: number, box: TrayBox): CSSProperties | undefined => {
+  if (box.y > TOAST_BOTTOM) return undefined;
+  const after = width - box.x - box.w;
+  const free = Math.max(box.x, after);
+  return {
+    left: box.x >= after ? free / 2 : width - free / 2,
+    maxWidth: free - TOAST_MARGIN * 2,
+  };
+};
+
+const trayTarget = (
+  content: TrayContent | null,
+  target: CellTarget | null
+): { content: string | null; keep: GridRect | null } => {
+  if (!content?.variant) return { content: null, keep: null };
+  const { variant, chosen } = content;
+  if (variant === "settings") {
+    return { content: chosen[0].id, keep: toPlaced(chosen[0]) };
+  }
+  const keep =
+    variant === "library" && target ? { ...target, w: 1, h: 1 } : null;
+  return { content: variant, keep };
+};
 
 interface WidgetCanvasProps {
   userId: string;
@@ -84,33 +135,42 @@ export function WidgetCanvas({
 }: Readonly<WidgetCanvasProps>) {
   const { t } = useTranslation("user_profile");
   const narrow = useNarrow();
+  const { toast, say, sayProblem, hide: hideToast } = useCanvasToast();
   const layout = useProfileLayout(userId, editing, {
     owner,
     onForbidden,
+    onProblem: sayProblem,
   });
   const canEdit = owner && editing && layout.isLoaded && !layout.hasLoadFailed;
   const canArrange = canEdit && !narrow;
   const { widgets, commitWidgets, save, isSaving, overview, seedWidgets } =
     layout;
   const seed = useMemo(
-    () => createOverviewSeed(overview, seedWidgets ?? []),
-    [overview, seedWidgets]
+    () =>
+      createOverviewSeed(overview, seedWidgets ?? [], owner ? userId : null),
+    [overview, seedWidgets, owner, userId]
   );
   const selection = useSelection();
 
   useEffect(() => {
-    if (editing) hideTip();
-  }, [editing]);
+    if (!editing) return;
+    hideTip();
+    hideToast();
+  }, [editing, hideToast]);
 
   const { isLoaded, hasLoadFailed, highlightColor } = layout;
   useEffect(() => {
     if (isLoaded && !hasLoadFailed) onHighlightChange(highlightColor);
   }, [isLoaded, hasLoadFailed, highlightColor, onHighlightChange]);
-  const { toast, say, hide: hideToast } = useCanvasToast();
+  const light = useMemo(
+    () => (isLoaded && !canEdit ? hoverLight(highlightColor) : undefined),
+    [isLoaded, canEdit, highlightColor]
+  );
   const [target, setTarget] = useState<CellTarget | null>(null);
   const [newId, setNewId] = useState<string | null>(null);
   const [popover, setPopover] = useState<EditBarPopover>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
   const clickBlocked = useRef(false);
 
   const { select, toggle, setIds } = selection;
@@ -118,7 +178,6 @@ export function WidgetCanvas({
     (id: string) => {
       setIds([id]);
       setTarget(null);
-      setNewId(id);
     },
     [setIds]
   );
@@ -153,6 +212,14 @@ export function WidgetCanvas({
     return () => window.clearTimeout(timer);
   }, [newId]);
 
+  const { ids: selectedIds, deselect } = selection;
+  const isSelectionGone =
+    selectedIds.length > 0 &&
+    !widgets.some((widget) => selectedIds.includes(widget.id));
+  useEffect(() => {
+    if (isSelectionGone) deselect();
+  }, [isSelectionGone, deselect]);
+
   const { reset: resetSelection } = selection;
   useEffect(() => {
     resetSelection();
@@ -160,7 +227,22 @@ export function WidgetCanvas({
     setPopover(null);
   }, [canEdit, narrow, resetSelection]);
 
+  const { tour, ...tourActions } = useWidgetTour({
+    isReady: canEdit,
+    narrow,
+    widgets,
+    onStart: () => {
+      openSettings.cancel();
+      arrivals.cancelAll();
+      resetSelection();
+      setTarget(null);
+      setPopover(null);
+    },
+  });
+
   finishImpl.current = async () => {
+    openSettings.cancel();
+    arrivals.cancelAll();
     const resolved = actions.resolve();
     if (!resolved) return false;
     const saved = await save(resolved.widgets);
@@ -168,7 +250,7 @@ export function WidgetCanvas({
     resetSelection();
     setTarget(null);
     if (resolved.moved)
-      say(t("widgets_saved_moved", { count: resolved.moved }));
+      say(t("widgets_saved_moved", { count: resolved.moved }), true);
     else hideToast();
     onEditingChange(false);
     return true;
@@ -181,17 +263,89 @@ export function WidgetCanvas({
       placed,
       onMove: actions.updateRect,
       onResize: actions.updateRect,
-      onDrop: actions.add,
+      onDrop: (type, rect) => {
+        const id = actions.add(type, rect);
+        if (id) {
+          setNewId(id);
+          openSettings.expect(id);
+          openSettings.openAfter(id, OPEN_AFTER_DROP_MS);
+        }
+        return id;
+      },
       onDragStart: (info: DragInfo) => {
+        openSettings.cancel();
+        arrivals.makeWay(info.id);
         setNewId(null);
-        if (info.kind !== "new" && info.id) selection.setIds([info.id]);
+        if (info.kind === "new" || !info.id) return;
+        if (!selection.ids.includes(info.id)) selection.setIds([info.id]);
       },
     });
+
+  const openSettings = useOpenSettings({
+    isReady: canEdit,
+    isBlocked: isSaving || Boolean(drag) || popover !== null || tour !== null,
+    narrow,
+    widgets,
+    selection,
+  });
+
+  const content = trayContent(selection, widgets);
+  const isTrayOpen = canEdit && content.variant !== null;
+  const pendingNudge = useRef<string | null>(null);
+  const scrollAhead = useRef(0);
+  useLayoutEffect(() => {
+    const id = pendingNudge.current;
+    pendingNudge.current = null;
+    scrollAhead.current =
+      id && gridRef.current && layerRef.current
+        ? scrollToWidget(gridRef.current, layerRef.current, id)
+        : 0;
+  });
+
+  const tray = useTrayPlacement({
+    gridRef,
+    layerRef,
+    scrollAhead,
+    placed,
+    isDragging: Boolean(drag),
+    ...trayTarget(canArrange ? content : null, target),
+  });
 
   useLayoutEffect(() => {
     if (drag) return;
     const flip = consumeFlip();
     if (flip && gridRef.current) playDrop(gridRef.current, flip);
+  });
+
+  const { openAfter } = openSettings;
+  const handleArrived = useCallback(
+    (id: string) => openAfter(id, OPEN_AFTER_LANDING_MS),
+    [openAfter]
+  );
+  const arrivals = useArrivals({
+    gridRef,
+    layerRef,
+    isReady: canEdit,
+    narrow,
+    widgets,
+    keepOff: tray.keepOff,
+    onArrived: handleArrived,
+  });
+  const addFromList = (type: WidgetType, source: HTMLElement | null) => {
+    const thumb = takeThumb(source, actions.nameOf(type));
+    const id = actions.add(type, target);
+    if (!id) return;
+    if (prefersReducedMotion()) setNewId(id);
+    openSettings.expect(id);
+    arrivals.expect(id, thumb);
+  };
+
+  useTitleOffset({
+    gridRef,
+    enabled: canEdit,
+    narrow,
+    widgets,
+    highlightColor,
   });
 
   const pendingResize = useRef<PendingFlip | null>(null);
@@ -212,7 +366,7 @@ export function WidgetCanvas({
   }, [widgets]);
 
   useCanvasKeys({
-    enabled: canEdit && !narrow,
+    enabled: canArrange && !tour,
     selectedIds: selection.ids,
     onUndo: () => {
       hideToast();
@@ -223,10 +377,16 @@ export function WidgetCanvas({
       layout.redo();
     },
     onNudge: (id, dx, dy) => {
-      if (!actions.nudge(id, dx, dy)) return;
-      gridRef.current
-        ?.querySelector(`[data-wid="${CSS.escape(id)}"]`)
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (actions.nudge(id, dx, dy)) {
+        pendingNudge.current = id;
+        return;
+      }
+      const widget = placed.find((p) => p.id === id);
+      if (!widget || !gridRef.current || !layerRef.current) return;
+      tray.keepOff(
+        widget,
+        scrollToWidget(gridRef.current, layerRef.current, id)
+      );
     },
     onRemove: (ids) => {
       actions.removeMany(ids);
@@ -255,6 +415,43 @@ export function WidgetCanvas({
     blockClick
   );
 
+  const startMove = useCallback(
+    (event: ReactPointerEvent, widget: LayoutWidget) => {
+      if (
+        (event.target as HTMLElement).closest(
+          "button, input, .widget-frame__resize"
+        )
+      ) {
+        return;
+      }
+      startDrag(event, { kind: "move", id: widget.id });
+    },
+    [startDrag]
+  );
+
+  const startResize = useCallback(
+    (event: ReactPointerEvent, widget: LayoutWidget) =>
+      startDrag(event, { kind: "resize", id: widget.id }),
+    [startDrag]
+  );
+
+  const latestRef = useRef({ actions, selection });
+  latestRef.current = { actions, selection };
+
+  const handleEdit = useCallback(
+    (widget: LayoutWidget) => {
+      setTarget(null);
+      select(widget.id);
+    },
+    [select]
+  );
+
+  const handleRemove = useCallback((widget: LayoutWidget) => {
+    const { actions: current, selection: chosen } = latestRef.current;
+    current.removeMany([widget.id]);
+    if (chosen.ids.includes(widget.id)) chosen.deselect();
+  }, []);
+
   const handleSelect = useCallback(
     (widget: LayoutWidget, additive: boolean) => {
       if (draggedRef.current || clickBlocked.current) return;
@@ -279,24 +476,37 @@ export function WidgetCanvas({
     [layout.isLoaded, layout.hasLoadFailed, narrow, widgets]
   );
 
+  const savedWidths = useMemo(
+    () => new Map(widgets.map(({ id, size }) => [id, size.w])),
+    [widgets]
+  );
+
   const used = usedRows(placed);
   const rows = narrow
     ? Math.max(
         1,
         shown.reduce((sum, w) => sum + w.size.h, 0)
       )
-    : Math.max(1, canEdit ? Math.min(maxRows(), Math.max(used + 2, 4)) : used);
+    : Math.max(1, canEdit ? offeredRows(placed, maxRows()) : used);
   const bad = canEdit ? overlaps(placed) : {};
   const dragWidget =
     drag && drag.kind !== "new"
       ? placed.find((p) => p.id === drag.id)
       : undefined;
+  const badShown =
+    canEdit && drag?.kind === "new" && ghost
+      ? overlaps([...placed, { ...ghost, id: "", type: drag.type ?? "" }])
+      : bad;
   const ghostValid = ghost
     ? ghost.row + ghost.h - 1 <= maxRows() &&
       fits(placed, ghost, drag?.kind === "new" ? undefined : drag?.id)
     : true;
-  const isTrayOpen =
-    canEdit && (selection.panel !== null || selection.ids.length > 1);
+
+  const tourStep = tour?.steps[tour.index];
+  const tourWidgetId =
+    tour && tourStep !== "color" && tourStep !== "add" ? tour.widgetId : null;
+
+  const isBare = canEdit && widgets.length === 0;
 
   let footprintLabel = "";
   if (ghost && !(dragWidget && drag?.kind === "resize")) {
@@ -308,27 +518,23 @@ export function WidgetCanvas({
   }
 
   const gridStyle = {
-    "--pw-highlight": layout.highlightColor,
+    "--pw-highlight": highlightColor,
+    "--pw-light": light,
     gridTemplateColumns: `repeat(${narrow ? 1 : GRID_COLUMNS}, minmax(0, 1fr))`,
     gridTemplateRows: `repeat(${rows}, ${narrow ? NARROW_ROW_HEIGHT : ROW_HEIGHT}px)`,
+    gridAutoRows: ROW_HEIGHT,
     gap: narrow ? NARROW_ROW_GAP : ROW_GAP,
   } as CSSProperties;
+
+  const toastStyle =
+    isTrayOpen && tray.box && layerRef.current
+      ? besideBox(layerRef.current.clientWidth, tray.box)
+      : undefined;
 
   const undoFromToast = () => {
     hideToast();
     layout.undo();
     if (!editing) onEditingChange(true);
-  };
-
-  const startMove = (event: ReactPointerEvent, widget: LayoutWidget) => {
-    if (
-      (event.target as HTMLElement).closest(
-        "button, input, .widget-frame__resize"
-      )
-    ) {
-      return;
-    }
-    startDrag(event, { kind: "move", id: widget.id });
   };
 
   if (layout.hasLoadFailed) {
@@ -345,6 +551,7 @@ export function WidgetCanvas({
         "widget-canvas--editing": canEdit,
         "widget-canvas--tray": isTrayOpen,
         "widget-canvas--narrow": narrow,
+        "widget-canvas--bare": isBare,
         "widget-canvas--dragging": Boolean(drag) && drag?.kind !== "resize",
         "widget-canvas--resizing": drag?.kind === "resize",
       })}
@@ -366,6 +573,7 @@ export function WidgetCanvas({
                   rows={rows}
                   target={selection.panel === "library" ? target : null}
                   onPick={(cell) => {
+                    if (clickBlocked.current) return;
                     setTarget(cell);
                     setPopover(null);
                     selection.setIds([]);
@@ -393,26 +601,20 @@ export function WidgetCanvas({
                 <WidgetFrame
                   key={widget.id}
                   widget={widget}
+                  savedWidth={savedWidths.get(widget.id) ?? widget.size.w}
                   isEditing={canEdit}
                   isSelected={canEdit && selection.ids.includes(widget.id)}
                   isDragging={drag?.kind === "move" && drag.id === widget.id}
                   isResizing={drag?.kind === "resize" && drag.id === widget.id}
-                  isBad={Boolean(bad[widget.id])}
+                  isBad={Boolean(badShown[widget.id])}
                   isNew={widget.id === newId}
+                  isTour={widget.id === tourWidgetId}
                   ghost={drag?.id === widget.id ? ghost : null}
                   onPointerDown={startMove}
-                  onResizePointerDown={(event, w) =>
-                    startDrag(event, { kind: "resize", id: w.id })
-                  }
+                  onResizePointerDown={startResize}
                   onSelect={handleSelect}
-                  onEdit={(w) => {
-                    setTarget(null);
-                    selection.select(w.id);
-                  }}
-                  onRemove={(w) => {
-                    actions.removeMany([w.id]);
-                    if (selection.ids.includes(w.id)) selection.deselect();
-                  }}
+                  onEdit={handleEdit}
+                  onRemove={handleRemove}
                 />
               ))}
 
@@ -453,15 +655,18 @@ export function WidgetCanvas({
 
       {(canEdit || toast) && (
         <OverviewSeedContext.Provider value={seed}>
-          <EditLayer>
+          <EditLayer ref={layerRef}>
             {canEdit && (
               <CanvasEditor
                 layout={layout}
                 actions={editorActions}
                 selection={selection}
+                content={content}
+                tray={tray}
                 usedRows={used}
                 overlaps={bad}
                 target={target}
+                onAdd={addFromList}
                 popover={popover}
                 onPopoverChange={setPopover}
                 onTargetChange={setTarget}
@@ -471,7 +676,16 @@ export function WidgetCanvas({
                   startDrag(event, { kind: "new", type })
                 }
                 wasDragged={() => draggedRef.current}
+                onShowTips={tourActions.showTips}
                 onDone={() => void finish()}
+              />
+            )}
+            {tour && (
+              <WidgetTour
+                tour={tour}
+                gridRef={gridRef}
+                onNext={tourActions.next}
+                onEnd={tourActions.end}
               />
             )}
             {toast && (
@@ -479,6 +693,7 @@ export function WidgetCanvas({
                 className={cn("edit-layer__toast", {
                   "edit-layer__toast--top": isTrayOpen,
                 })}
+                style={toastStyle}
               >
                 <CanvasToast
                   toast={toast}

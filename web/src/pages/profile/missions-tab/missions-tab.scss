@@ -1,3 +1,4 @@
+@use "../../../scss/hover-hold" as *;
 @use "../../../scss/globals.scss";
 
 $ink: globals.$muted-color;
@@ -138,6 +139,8 @@ $easing: cubic-bezier(0.33, 1, 0.68, 1);
   }
 }
 
+$mission-lift: 2px;
+
 .daily-mission {
   position: relative;
   display: flex;
@@ -154,8 +157,10 @@ $easing: cubic-bezier(0.33, 1, 0.68, 1);
     border-color 0.2s ease,
     opacity 0.2s ease;
 
+  @include hover-hold(0 (-1px) (-1px - $mission-lift), "before");
+
   &:hover {
-    transform: translateY(-2px);
+    transform: translateY(-$mission-lift);
     border-color: $line-strong;
   }
 

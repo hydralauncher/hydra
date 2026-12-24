@@ -305,17 +305,6 @@ impl GameSettingsModal {
             Some(&*game.0),
             None,
         );
-        let sources = preferred
-            .assets
-            .download_sources
-            .as_ref()
-            .or_else(|| game.get("downloadSources"))
-            .and_then(serde_json::Value::as_array)
-            .map(|list| {
-                list.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            });
         let title = if preferred.assets.title.is_empty() {
             game.title().to_string()
         } else {
@@ -327,7 +316,6 @@ impl GameSettingsModal {
                 shop: game.shop().to_string(),
                 title,
                 library_hero_image_url: Some(preferred.hero_src.clone()).filter(|s| !s.is_empty()),
-                download_sources: sources,
             },
             cx,
         );

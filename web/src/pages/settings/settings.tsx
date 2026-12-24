@@ -20,13 +20,11 @@ import {
   BellIcon,
   CloudIcon,
   GearIcon,
-  LinkIcon,
   PlayIcon,
   ShieldCheckIcon,
 } from "@primer/octicons-react";
 import { Camera } from "lucide-react";
 import { SettingsContextGeneral } from "./settings-context-general";
-import { SettingsContextDownloadSources } from "./settings-context-download-sources";
 import { SettingsContextNotifications } from "./settings-context-notifications";
 import { SettingsContextContentGameplay } from "./settings-context-content-gameplay";
 import { SettingsContextScreenshots } from "./settings-context-screenshots";
@@ -71,11 +69,6 @@ function SettingsPage() {
         id: "general" as const,
         label: t("general"),
         icon: <GearIcon size={16} />,
-      },
-      {
-        id: "download_sources" as const,
-        label: t("download_sources"),
-        icon: <LinkIcon size={16} />,
       },
       {
         id: "notifications" as const,
@@ -126,10 +119,6 @@ function SettingsPage() {
           const renderCategory = () => {
             if (selectedCategoryId === "general") {
               return <SettingsContextGeneral appearance={appearance} />;
-            }
-
-            if (selectedCategoryId === "download_sources") {
-              return <SettingsContextDownloadSources />;
             }
 
             if (selectedCategoryId === "notifications") {

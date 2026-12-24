@@ -13,7 +13,7 @@
     padding: 0 10px;
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.08);
-    background: globals.$dark-background-color;
+    background: none;
     color: globals.$subtle-color;
     transition: border-color 0.2s ease;
 
@@ -28,6 +28,7 @@
     input {
       flex: 1;
       min-width: 0;
+      font-family: inherit;
       height: 100%;
       border: 0;
       outline: 0;
@@ -55,8 +56,10 @@
   }
 
   &__tab {
-    flex: 1;
+    flex: 1 1 auto;
     height: 30px;
+    padding: 0 4px;
+    white-space: nowrap;
     border: 0;
     border-radius: 6px;
     background: none;

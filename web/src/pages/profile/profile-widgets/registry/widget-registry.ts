@@ -75,6 +75,74 @@ import {
   BalShopWidget,
 } from "../widgets/balatro/balatro-stats-widgets";
 import { BalStakesWidget } from "../widgets/balatro/balatro-stakes-widgets";
+import {
+  CupheadAchSettings,
+  CupheadSettings,
+} from "../settings/cuphead-settings";
+import {
+  normalizeCupheadAchSettings,
+  normalizeCupheadBossSettings,
+  normalizeCupheadSettings,
+} from "../widgets/cuphead/use-cuphead";
+import { CupSlotsWidget } from "../widgets/cuphead/cuphead-slots-widget";
+import { CupEquipWidget } from "../widgets/cuphead/cuphead-equip-widget";
+import { CupListWidget } from "../widgets/cuphead/cuphead-list-widget";
+import { CupDeathsWidget } from "../widgets/cuphead/cuphead-deaths-widget";
+import { CupCoinsWidget } from "../widgets/cuphead/cuphead-coins-widget";
+import { CupResultsWidget } from "../widgets/cuphead/cuphead-results-widget";
+import { CupAchWidget } from "../widgets/cuphead/cuphead-ach-widget";
+import { HollowKnightSettings } from "../settings/hollow-knight-settings";
+import { normalizeHollowKnightSettings } from "../widgets/hollow-knight/use-hollow-knight";
+import { HkSlotsWidget } from "../widgets/hollow-knight/hk-slots-widget";
+import { HkCharmsWidget } from "../widgets/hollow-knight/hk-charms-widget";
+import { HkJournalWidget } from "../widgets/hollow-knight/hk-journal-widget";
+import { HkPantheonsWidget } from "../widgets/hollow-knight/hk-pantheons-widget";
+import {
+  HkAchievementIconsWidget,
+  HkAchievementsWidget,
+} from "../widgets/hollow-knight/hk-achievements-widget";
+import { HkMapWidget } from "../widgets/hollow-knight/hk-map-widget";
+
+import {
+  Re4MercenariesSettings,
+  Re4SlotSettings,
+  Re4TypewriterSettings,
+} from "../settings/re4-settings";
+import {
+  normalizeRe4MercSettings,
+  normalizeRe4SlotSettings,
+  normalizeRe4TypeSettings,
+} from "../widgets/re4/re4-settings-model";
+import type { Re4WidgetType } from "../widgets/re4/re4-types";
+import type { DaveWidgetType } from "../widgets/dave/dave-types";
+import {
+  DaveAliveWidget,
+  DaveArcadeWidget,
+  DaveDepthWidget,
+  DaveHaulWidget,
+  DaveLogWidget,
+  DaveLongestWidget,
+} from "../widgets/dave/dave-dive-widgets";
+import {
+  DaveBossesWidget,
+  DaveFishWidget,
+  DaveKaijuWidget,
+  DaveKillsWidget,
+  DaveStarsWidget,
+} from "../widgets/dave/dave-fish-widgets";
+import {
+  DaveDishesWidget,
+  DaveNightWidget,
+  DaveProfitWidget,
+  DaveRankWidget,
+  DaveStaffWidget,
+  DaveTasteWidget,
+} from "../widgets/dave/dave-sushi-widgets";
+import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
+import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
+import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
+import { Re4StoryWidget } from "../widgets/re4/re4-story-widget";
+import { Re4TypewriterWidget } from "../widgets/re4/re4-typewriter-widget";
 import { Hades2Settings } from "../settings/hades2-settings";
 import { normalizeHades2Settings } from "../widgets/hades2/use-hades2";
 import { HxSaveSlotWidget } from "../widgets/hades2/hx2-save-slot-widget";
@@ -94,7 +162,8 @@ import { HxRankWidget } from "../widgets/hades2/hx2-rank-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
-export type StatsGame = "balatro" | "hades2";
+export type StatsGame =
+  "balatro" | "cuphead" | "hollow-knight" | "re4" | "dave-the-diver" | "hades2";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -145,6 +214,46 @@ function balatro(
     Settings: BalatroSettings,
   });
 }
+
+function cuphead(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>,
+  normalizeSettings = normalizeCupheadSettings,
+  Settings = CupheadSettings
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "cuphead",
+    normalizeSettings,
+    Component,
+    Settings,
+  });
+}
+
+function hollowKnight(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component,
+    Settings: HollowKnightSettings,
+  });
+}
+
+const re4 = (
+  id: Re4WidgetType,
+  extra: Partial<WidgetPresentation>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "re4", ...extra });
+
+const dave = (
+  id: DaveWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "dave-the-diver", Component });
 
 function hades2(
   id: WidgetType,
@@ -203,6 +312,7 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   }),
   spec("music", "profile", {
     flush: true,
+    usesHighlight: true,
     settingsScroll: "inner",
     normalizeSettings: normalizeMusicSettings,
     Component: MusicWidget,
@@ -270,6 +380,77 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   balatro("g_bal_shop", BalShopWidget),
   balatro("g_bal_cons", BalConsumablesWidget),
   balatro("g_bal_stakes", BalStakesWidget),
+  cuphead("g_cup_slots", CupSlotsWidget),
+  cuphead("g_cup_equip", CupEquipWidget),
+  cuphead("g_cup_list", CupListWidget),
+  cuphead("g_cup_deaths", CupDeathsWidget, normalizeCupheadBossSettings),
+  cuphead("g_cup_coins", CupCoinsWidget),
+  cuphead("g_cup_results", CupResultsWidget, normalizeCupheadBossSettings),
+  cuphead(
+    "g_cup_ach",
+    CupAchWidget,
+    normalizeCupheadAchSettings,
+    CupheadAchSettings
+  ),
+  hollowKnight("g_hk_slots", HkSlotsWidget),
+  hollowKnight("g_hk_charms", HkCharmsWidget),
+  hollowKnight("g_hk_journal", HkJournalWidget),
+  hollowKnight("g_hk_pantheons", HkPantheonsWidget),
+  spec("g_hk_achievements", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementsWidget,
+  }),
+  spec("g_hk_achievement_icons", "games", {
+    flush: true,
+    statsGame: "hollow-knight",
+    normalizeSettings: normalizeHollowKnightSettings,
+    Component: HkAchievementIconsWidget,
+  }),
+  hollowKnight("g_hk_map", HkMapWidget),
+  re4("g_re4_story", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4StoryWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_merc", {
+    normalizeSettings: normalizeRe4MercSettings,
+    Component: Re4MercenariesWidget,
+    Settings: Re4MercenariesSettings,
+  }),
+  re4("g_re4_case", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CaseWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_caps", {
+    normalizeSettings: normalizeRe4SlotSettings,
+    Component: Re4CapsWidget,
+    Settings: Re4SlotSettings,
+  }),
+  re4("g_re4_type", {
+    normalizeSettings: normalizeRe4TypeSettings,
+    Component: Re4TypewriterWidget,
+    Settings: Re4TypewriterSettings,
+  }),
+  dave("g_dave_log", DaveLogWidget),
+  dave("g_dave_rank", DaveRankWidget),
+  dave("g_dave_fish", DaveFishWidget),
+  dave("g_dave_bosses", DaveBossesWidget),
+  dave("g_dave_stars", DaveStarsWidget),
+  dave("g_dave_kills", DaveKillsWidget),
+  dave("g_dave_haul", DaveHaulWidget),
+  dave("g_dave_depth", DaveDepthWidget),
+  dave("g_dave_longest", DaveLongestWidget),
+  dave("g_dave_profit", DaveProfitWidget),
+  dave("g_dave_night", DaveNightWidget),
+  dave("g_dave_dishes", DaveDishesWidget),
+  dave("g_dave_staff", DaveStaffWidget),
+  dave("g_dave_kaiju", DaveKaijuWidget),
+  dave("g_dave_arcade", DaveArcadeWidget),
+  dave("g_dave_taste", DaveTasteWidget),
+  dave("g_dave_alive", DaveAliveWidget),
   hades2("g_hades2_save_slot", HxSaveSlotWidget),
   hades2("g_hades2_arcana", HxArcanaWidget),
   hades2("g_hades2_grasp", HxGraspWidget),

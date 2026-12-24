@@ -1,6 +1,6 @@
 # Release build of Hydra for Windows and its portable zip:
 #   Hydra-Neo-<version>-<commit>-windows-x64.zip
-#     Hydra\Hydra Neo.exe, the overlay hook DLL and Vulkan layer, the torrent bridge, the FFmpeg/dav1d DLLs,
+#     Hydra\Hydra Neo.exe, the overlay hook DLL and Vulkan layer (64 and 32-bit), the torrent bridge, the save stats library, the FFmpeg/dav1d DLLs,
 #     the Visual C++ runtime, 7-Zip and Legendary (when prepared) beside it. check-dlls.py fails the run
 #     when a program in it needs a DLL that neither the package nor Windows has.
 #
@@ -31,14 +31,14 @@
 # skips that step and keeps the old behavior (a warning when it is missing).
 #
 # Usage (from anywhere):
-#   powershell -File tools/package/package-windows.ps1 [-OutDir <dir>] [-TargetDir <dir>] [-SkipBuild] [-SkipAchievementHook32] [-DebugBuild] [-SkipLegendary] [-LicensesHtml <path>]
+#   powershell -File tools/package/package-windows.ps1 [-OutDir <dir>] [-TargetDir <dir>] [-SkipBuild] [-Skip32BitLibraries] [-DebugBuild] [-SkipLegendary] [-LicensesHtml <path>]
 #   -DebugBuild packages target\debug\hydra.exe (build or not): for checking
 #   the packaging itself, never for sharing.
 param(
   [string]$OutDir = "",
   [string]$TargetDir = "",
   [switch]$SkipBuild,
-  [switch]$SkipAchievementHook32,
+  [switch]$Skip32BitLibraries,
   [switch]$DebugBuild,
   [switch]$SkipLegendary,
   [string]$LicensesHtml = ""
@@ -107,15 +107,18 @@ if (-not $SkipBuild) {
   if (-not $DebugBuild) { $profileArgs += "--release" }
   & cargo build --locked -p hydra-gpui -p hydra-overlay-hook -p hydra-overlay-vulkan -p hydra-achievement-hook @profileArgs
   if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
-  if (-not $SkipAchievementHook32) {
+  if (-not $Skip32BitLibraries) {
     $installedTargets = @(& rustup target list --installed)
     if ($LASTEXITCODE -ne 0) { throw "rustup target list failed ($LASTEXITCODE)" }
     if ($installedTargets -notcontains "i686-pc-windows-msvc") {
       & rustup target add i686-pc-windows-msvc
       if ($LASTEXITCODE -ne 0) { throw "rustup target add failed ($LASTEXITCODE)" }
     }
-    & cargo build --locked -p hydra-achievement-hook --lib --target i686-pc-windows-msvc @profileArgs
-    if ($LASTEXITCODE -ne 0) { throw "cargo build (i686 achievement hook) failed ($LASTEXITCODE)" }
+    $sharedFlags = $env:CARGO_ENCODED_RUSTFLAGS
+    $env:CARGO_ENCODED_RUSTFLAGS = $sharedFlags + [char]0x1f + "-Ctarget-feature=+crt-static"
+    & cargo build --locked -p hydra-achievement-hook -p hydra-overlay-hook -p hydra-overlay-vulkan --lib --target i686-pc-windows-msvc @profileArgs
+    if ($LASTEXITCODE -ne 0) { throw "cargo build (i686 libraries) failed ($LASTEXITCODE)" }
+    $env:CARGO_ENCODED_RUSTFLAGS = $sharedFlags
   }
   "build took {0:N0} min" -f ((Get-Date) - $start).TotalMinutes
 }
@@ -141,6 +144,11 @@ Copy-Item $overlayHook $app
 $overlayLayer = Join-Path $TargetDir "$profileDir\hydra_overlay_vulkan.dll"
 if (-not (Test-Path $overlayLayer)) { throw "no overlay Vulkan layer at $overlayLayer" }
 Copy-Item $overlayLayer $app
+foreach ($library in "hydra_overlay_hook", "hydra_overlay_vulkan") {
+  $built = Join-Path $TargetDir "i686-pc-windows-msvc\$profileDir\$library.dll"
+  if (-not (Test-Path $built)) { throw "no 32-bit overlay library at $built" }
+  Copy-Item $built (Join-Path $app "${library}32.dll")
+}
 $achievementHook = Join-Path $TargetDir "$profileDir\hydra_achievement_hook.dll"
 if (-not (Test-Path $achievementHook)) { throw "no achievement hook at $achievementHook" }
 Copy-Item $achievementHook $app
@@ -148,6 +156,10 @@ $achievementHook32 = Join-Path $TargetDir "i686-pc-windows-msvc\$profileDir\hydr
 if (-not (Test-Path $achievementHook32)) { throw "no 32-bit achievement hook at $achievementHook32" }
 Copy-Item $achievementHook32 (Join-Path $app "hydra_achievement_hook32.dll")
 Copy-Item (Join-Path $repo "crates\hydra-torrent\bridge\prebuilt\x64-windows-static\bin\hydra_torrent_bridge.dll") $app
+# The save stats library: the version tools/save-stats.json pins, checked
+# against its hash. It arrives code-signed.
+& $python -I (Join-Path $repo "tools\save-stats.py") fetch --platform windows --out $app
+if ($LASTEXITCODE -ne 0) { throw "fetching the save stats library failed ($LASTEXITCODE)" }
 # FFmpeg, dav1d and what they link (vcpkg's runtime DLLs) are copied below,
 # with their licenses
 # The Visual C++ runtime, app-local: Windows doesn't have it until something

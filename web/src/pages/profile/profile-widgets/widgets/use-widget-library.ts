@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState } from "react";
 import { userProfileContext } from "@renderer/context";
+import { useUserDetails } from "@renderer/hooks";
 import { logger } from "@renderer/logger";
-import { bridge } from "@renderer/platform";
+import { bridge, getCurrentUser } from "@renderer/platform";
 import type { UserGame } from "@types";
 import { useProfileGeneration } from "./use-profile-generation";
 
@@ -13,6 +14,11 @@ export type WidgetLibraryGame = UserGame & {
   collectionIds?: string[];
   collectionPositions?: Record<string, number>;
 };
+
+interface LoadedLibrary {
+  subject: string;
+  games: WidgetLibraryGame[];
+}
 
 interface LibraryPage {
   library: WidgetLibraryGame[];
@@ -38,7 +44,7 @@ async function fetchLibrary(userId: string) {
 }
 
 function loadLibrary(userId: string, generation: number) {
-  const key = `${userId}:${generation}`;
+  const key = `${userId}:${getCurrentUser()?.id ?? "guest"}:${generation}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.games;
   const games = fetchLibrary(userId);
@@ -49,25 +55,27 @@ function loadLibrary(userId: string, generation: number) {
 
 export function useWidgetLibrary(enabled = true): WidgetLibraryGame[] | null {
   const { userProfile } = useContext(userProfileContext);
+  const { userDetails } = useUserDetails();
   const userId = userProfile?.id;
+  const subject = `${userId}:${userDetails?.id ?? "guest"}`;
   const generation = useProfileGeneration();
-  const [games, setGames] = useState<WidgetLibraryGame[] | null>(null);
+  const [loaded, setLoaded] = useState<LoadedLibrary | null>(null);
 
   useEffect(() => {
     if (!userId || !enabled) return undefined;
     let cancelled = false;
     loadLibrary(userId, generation)
       .then((result) => {
-        if (!cancelled) setGames(result);
+        if (!cancelled) setLoaded({ subject, games: result });
       })
       .catch((error) => {
         logger.error(error);
-        if (!cancelled) setGames([]);
+        if (!cancelled) setLoaded({ subject, games: [] });
       });
     return () => {
       cancelled = true;
     };
-  }, [userId, generation, enabled]);
+  }, [userId, subject, generation, enabled]);
 
-  return games;
+  return loaded?.subject === subject ? loaded.games : null;
 }

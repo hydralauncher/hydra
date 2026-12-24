@@ -1,4 +1,4 @@
-//! Achievement souvenirs for PC games: when the watcher merges new unlocks
+//! Achievement souvenirs for PC games and ports: when the watcher merges new unlocks
 //! it would notify about, a game with a remote id, souvenirs on
 //! (enableAchievementSouvenirs, off by default on Linux) and an active
 //! subscription get one screenshot of the game's window recorded as a
@@ -17,7 +17,7 @@ use hydra_core::souvenir_worker::{self, Pending, Status};
 use hydra_db::keys;
 use serde_json::Value;
 
-use crate::screenshots::{CaptureTarget, capture_game_screenshot};
+use crate::screenshots::{CaptureTarget, capture_game_screenshot, running_port_target};
 
 /// `enableAchievementSouvenirs`, off by default on Linux.
 fn souvenirs_enabled(prefs: &serde_json::Map<String, Value>) -> bool {
@@ -50,6 +50,46 @@ fn executable_paths(game: Option<&Value>) -> Vec<String> {
                 .filter_map(text),
         )
         .collect()
+}
+
+/// Linux: the Wine prefix of a Windows game, resolved
+fn wine_prefix_path(
+    game: Option<&Value>,
+    object_id: &str,
+    executable_paths: &[String],
+    prefs: &serde_json::Map<String, Value>,
+) -> Option<String> {
+    if !cfg!(target_os = "linux")
+        || !executable_paths
+            .iter()
+            .any(|p| p.to_lowercase().ends_with(".exe"))
+    {
+        return None;
+    }
+    let text = |k: &str| {
+        game.and_then(|g| g.get(k))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    hydra_launch::wine::Roots::current()
+        .and_then(|roots| {
+            hydra_launch::wine::effective_prefix(
+                &roots,
+                Some(prefs),
+                text("winePrefixPath").as_deref(),
+                Some(object_id),
+            )
+        })
+        .map(|prefix| {
+            let prefix = prefix.to_string_lossy().into_owned();
+            match dirs::home_dir() {
+                Some(home) => hydra_launch::wine::resolve_prefix_path(&prefix, &home)
+                    .to_string_lossy()
+                    .into_owned(),
+                None => prefix,
+            }
+        })
 }
 
 /// The pending grouped souvenir for a captured screenshot.
@@ -97,7 +137,13 @@ pub fn capture(request: SouvenirRequest, current: &dyn Fn() -> bool) -> bool {
         return false;
     };
     let game = service.game(&request.game_key);
-    let process_id = hydra_launch::watcher::launched_pid(&request.game_key);
+    let port = game
+        .as_ref()
+        .and_then(|game| running_port_target(&service, &request.game_key, game));
+    let process_id = match &port {
+        Some(port) => port.process_id,
+        None => hydra_launch::watcher::launched_pid(&request.game_key),
+    };
     if process_id.is_none() && !cfg!(any(windows, target_os = "linux")) {
         log::error!(
             target: "achievements",
@@ -106,40 +152,13 @@ pub fn capture(request: SouvenirRequest, current: &dyn Fn() -> bool) -> bool {
         );
         return false;
     }
-    let executable_paths = executable_paths(game.as_ref());
-    // Linux: the Wine prefix of a Windows game, resolved
-    let wine_prefix_path = if cfg!(target_os = "linux")
-        && executable_paths
-            .iter()
-            .any(|p| p.to_lowercase().ends_with(".exe"))
-    {
-        let text = |k: &str| {
-            game.as_ref()
-                .and_then(|g| g.get(k))
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-        };
-        hydra_launch::wine::Roots::current()
-            .and_then(|roots| {
-                hydra_launch::wine::effective_prefix(
-                    &roots,
-                    Some(&prefs),
-                    text("winePrefixPath").as_deref(),
-                    Some(request.object_id.as_str()),
-                )
-            })
-            .map(|prefix| {
-                let prefix = prefix.to_string_lossy().into_owned();
-                match dirs::home_dir() {
-                    Some(home) => hydra_launch::wine::resolve_prefix_path(&prefix, &home)
-                        .to_string_lossy()
-                        .into_owned(),
-                    None => prefix,
-                }
-            })
-    } else {
-        None
+    let (executable_paths, wine_prefix_path) = match port {
+        Some(port) => (port.executable_paths, port.wine_prefix_path),
+        None => {
+            let executables = executable_paths(game.as_ref());
+            let prefix = wine_prefix_path(game.as_ref(), &request.object_id, &executables, &prefs);
+            (executables, prefix)
+        }
     };
     let target = CaptureTarget {
         process_id,

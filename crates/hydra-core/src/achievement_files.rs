@@ -1,4 +1,4 @@
-//! The achievement watcher's file side: where Steam emulators and cracks keep
+//! The achievement watcher's file side: where games and Steam emulators keep
 //! their achievement files, and how each format reads.
 
 use std::collections::{BTreeMap, HashMap};
@@ -8,25 +8,25 @@ use serde_json::Value;
 
 use crate::achievement_formats::{self, MAX_FILE_BYTES, modified_ms};
 
-/// The Steam emulators and cracks whose achievement files are read.
+/// Where an achievement file comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AchievementSource {
-    Codex,
-    Rune,
-    OnlineFix,
+    IniSections,
+    PublicIniSections,
+    IniAchieved,
     Goldberg,
     UserStats,
     Steam,
-    Rld,
-    Empress,
-    Skidrow,
+    IniHexState,
+    RemoteEarnedJson,
+    IniAtSeparated,
     CreamApi,
     SmartSteamEmu,
-    ThreeDm,
-    Flt,
-    Rle,
-    Razor1911,
-    Ali213,
+    IniStateAndTime,
+    FilePerUnlock,
+    RoamingIni,
+    TextLines,
+    IniHaveAchieved,
     Anadius,
     UniverseLan,
     NemirtingasGalaxy,
@@ -34,7 +34,7 @@ pub enum AchievementSource {
     Ff7,
     Nemirtingas,
     AlanWake2,
-    RuneEpic,
+    EpicIniSections,
     Terraria,
     Isaac,
     RiskOfRain2,
@@ -59,19 +59,19 @@ pub struct AchievementFile {
 
 /// The sources whose files live under shared folders, in search order.
 const ACHIEVEMENT_SOURCES: [AchievementSource; 14] = [
-    AchievementSource::Codex,
+    AchievementSource::IniSections,
     AchievementSource::Goldberg,
-    AchievementSource::Rune,
-    AchievementSource::OnlineFix,
+    AchievementSource::PublicIniSections,
+    AchievementSource::IniAchieved,
     AchievementSource::UserStats,
-    AchievementSource::Rld,
+    AchievementSource::IniHexState,
     AchievementSource::CreamApi,
-    AchievementSource::Skidrow,
+    AchievementSource::IniAtSeparated,
     AchievementSource::SmartSteamEmu,
-    AchievementSource::Empress,
-    AchievementSource::Flt,
-    AchievementSource::Razor1911,
-    AchievementSource::Rle,
+    AchievementSource::RemoteEarnedJson,
+    AchievementSource::FilePerUnlock,
+    AchievementSource::TextLines,
+    AchievementSource::RoamingIni,
     AchievementSource::Anadius,
 ];
 
@@ -135,7 +135,7 @@ impl Folders {
 /// `<objectId>`).
 fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [&'static str])> {
     match source {
-        AchievementSource::Codex => vec![
+        AchievementSource::IniSections => vec![
             (
                 f.public_documents.join("Steam").join("CODEX"),
                 &["<objectId>", "achievements.ini"],
@@ -145,11 +145,11 @@ fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [
                 &["<objectId>", "achievements.ini"],
             ),
         ],
-        AchievementSource::Rune => vec![(
+        AchievementSource::PublicIniSections => vec![(
             f.public_documents.join("Steam").join("RUNE"),
             &["<objectId>", "achievements.ini"],
         )],
-        AchievementSource::OnlineFix => vec![
+        AchievementSource::IniAchieved => vec![
             (
                 f.public_documents.join("OnlineFix"),
                 &["<objectId>", "Stats", "Achievements.ini"],
@@ -169,7 +169,7 @@ fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [
                 &["<objectId>", "achievements.json"],
             ),
         ],
-        AchievementSource::Rld => vec![
+        AchievementSource::IniHexState => vec![
             (
                 f.program_data.join("RLD!"),
                 &["<objectId>", "achievements.ini"],
@@ -187,7 +187,7 @@ fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [
                 &["<objectId>", "stats", "achievements.ini"],
             ),
         ],
-        AchievementSource::Empress => vec![
+        AchievementSource::RemoteEarnedJson => vec![
             (
                 f.app_data.join("EMPRESS").join("remote"),
                 &["<objectId>", "achievements.json"],
@@ -197,7 +197,7 @@ fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [
                 &["<objectId>", "remote", "<objectId>", "achievements.json"],
             ),
         ],
-        AchievementSource::Skidrow => vec![
+        AchievementSource::IniAtSeparated => vec![
             (
                 f.documents.join("SKIDROW"),
                 &["<objectId>", "SteamEmu", "UserStats", "achiev.ini"],
@@ -232,16 +232,18 @@ fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [
                 .join("achievement_watcher"),
             &["<objectId>", "achievements.ini"],
         )],
-        AchievementSource::Rle => vec![
+        AchievementSource::RoamingIni => vec![
             (f.app_data.join("RLE"), &["<objectId>", "achievements.ini"]),
             (f.app_data.join("RLE"), &["<objectId>", "Achievements.ini"]),
         ],
-        AchievementSource::Razor1911 => vec![(f.app_data.join(".1911"), &["<objectId>", "achievement"])],
-        // game-directory-only sources, FLT (disabled) and Steam's own cache
+        AchievementSource::TextLines => {
+            vec![(f.app_data.join(".1911"), &["<objectId>", "achievement"])]
+        }
+        // game-directory-only sources, file-per-unlock (disabled) and Steam's own cache
         AchievementSource::UserStats
-        | AchievementSource::ThreeDm
-        | AchievementSource::Ali213
-        | AchievementSource::Flt
+        | AchievementSource::IniStateAndTime
+        | AchievementSource::IniHaveAchieved
+        | AchievementSource::FilePerUnlock
         | AchievementSource::Steam
         | AchievementSource::UniverseLan
         | AchievementSource::NemirtingasGalaxy
@@ -249,7 +251,7 @@ fn locations(source: AchievementSource, f: &Folders) -> Vec<(PathBuf, &'static [
         | AchievementSource::Ff7
         | AchievementSource::Nemirtingas
         | AchievementSource::AlanWake2
-        | AchievementSource::RuneEpic
+        | AchievementSource::EpicIniSections
         | AchievementSource::Terraria
         | AchievementSource::Isaac
         | AchievementSource::RiskOfRain2
@@ -385,7 +387,7 @@ fn hex_u32_le(text: &str) -> Option<u32> {
     (bytes.len() >= 4).then(|| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
-/// CODEX and RUNE (ALI213 with other keys): a section per achievement, its
+/// The two section formats (a third uses other keys): a section per achievement, its
 /// achieved key 1 when unlocked
 fn process_default(ini: &Ini, achieved_key: &str, time_key: &str) -> Vec<Unlock> {
     ini.iter()
@@ -397,8 +399,8 @@ fn process_default(ini: &Ini, achieved_key: &str, time_key: &str) -> Vec<Unlock>
         .collect()
 }
 
-/// OnlineFix: `achieved` with `timestamp`, or `Achieved` with `TimeUnlocked`
-fn process_online_fix(ini: &Ini) -> Vec<Unlock> {
+/// `achieved` with `timestamp`, or `Achieved` with `TimeUnlocked`
+fn process_ini_achieved(ini: &Ini) -> Vec<Unlock> {
     ini.iter()
         .filter_map(|(name, values)| {
             if values.get("achieved").map(String::as_str) == Some("true") {
@@ -438,8 +440,8 @@ fn process_cream_api(ini: &Ini) -> Vec<Unlock> {
         .collect()
 }
 
-/// SKIDROW: `1@…@time` in [Achievements]
-fn process_skidrow(ini: &Ini) -> Vec<Unlock> {
+/// `1@…@time` in [Achievements]
+fn process_ini_at_separated(ini: &Ini) -> Vec<Unlock> {
     let Some(section) = ini.get("Achievements") else {
         return Vec::new();
     };
@@ -455,8 +457,8 @@ fn process_skidrow(ini: &Ini) -> Vec<Unlock> {
         .collect()
 }
 
-/// 3DM: [State] "0101" with [Time] as little-endian hex seconds
-fn process_3dm(ini: &Ini) -> Vec<Unlock> {
+/// [State] "0101" with [Time] as little-endian hex seconds
+fn process_ini_state_and_time(ini: &Ini) -> Vec<Unlock> {
     let (Some(state), Some(times)) = (ini.get("State"), ini.get("Time")) else {
         return Vec::new();
     };
@@ -474,8 +476,8 @@ fn process_3dm(ini: &Ini) -> Vec<Unlock> {
         .collect()
 }
 
-/// RLD!: State and Time as little-endian hex; the [Steam] section skipped
-fn process_rld(ini: &Ini) -> Vec<Unlock> {
+/// State and Time as little-endian hex; the [Steam] section skipped
+fn process_ini_hex_state(ini: &Ini) -> Vec<Unlock> {
     ini.iter()
         .filter(|(name, _)| name.as_str() != "Steam")
         .filter_map(|(name, values)| {
@@ -533,7 +535,7 @@ fn process_user_stats(ini: &Ini) -> Vec<Unlock> {
         .collect()
 }
 
-/// Goldberg and EMPRESS: an object or array with earned + earned_time
+/// Goldberg and the same JSON elsewhere: an object or array with earned + earned_time
 pub(crate) fn process_goldberg(json: &Value) -> Vec<Unlock> {
     let earned = |v: &Value| match v.get("earned") {
         Some(Value::Bool(b)) => *b,
@@ -608,8 +610,8 @@ fn process_steam_cache(json: &Value) -> Vec<Unlock> {
         .unwrap_or_default()
 }
 
-/// Razor1911: `name 1 time` per line
-fn process_razor1911(path: &Path) -> std::io::Result<Vec<Unlock>> {
+/// `name 1 time` per line
+fn process_text_lines(path: &Path) -> std::io::Result<Vec<Unlock>> {
     Ok(read_lines(path)?
         .iter()
         .filter_map(|line| {
@@ -623,8 +625,8 @@ fn process_razor1911(path: &Path) -> std::io::Result<Vec<Unlock>> {
         .collect())
 }
 
-/// FLT: one file per unlocked achievement, unlocked "now".
-fn process_flt(path: &Path) -> std::io::Result<Vec<Unlock>> {
+/// One file per unlocked achievement, unlocked "now".
+fn process_file_per_unlock(path: &Path) -> std::io::Result<Vec<Unlock>> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64);
@@ -659,21 +661,23 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
     }
     let parsed: std::io::Result<Option<Vec<Unlock>>> = (|| {
         Ok(Some(match source {
-            AchievementSource::Codex | AchievementSource::Rune => {
+            AchievementSource::IniSections | AchievementSource::PublicIniSections => {
                 process_default(&ini_parse(path)?, "Achieved", "UnlockTime")
             }
-            AchievementSource::Ali213 => {
+            AchievementSource::IniHaveAchieved => {
                 process_default(&ini_parse(path)?, "HaveAchieved", "HaveAchievedTime")
             }
-            AchievementSource::OnlineFix => process_online_fix(&ini_parse(path)?),
-            AchievementSource::Goldberg | AchievementSource::Empress => process_goldberg(&json_parse(path)?),
+            AchievementSource::IniAchieved => process_ini_achieved(&ini_parse(path)?),
+            AchievementSource::Goldberg | AchievementSource::RemoteEarnedJson => {
+                process_goldberg(&json_parse(path)?)
+            }
             AchievementSource::UserStats => process_user_stats(&ini_parse(path)?),
-            AchievementSource::Rld => process_rld(&ini_parse(path)?),
-            AchievementSource::Skidrow => process_skidrow(&ini_parse(path)?),
-            AchievementSource::ThreeDm => process_3dm(&ini_parse(path)?),
+            AchievementSource::IniHexState => process_ini_hex_state(&ini_parse(path)?),
+            AchievementSource::IniAtSeparated => process_ini_at_separated(&ini_parse(path)?),
+            AchievementSource::IniStateAndTime => process_ini_state_and_time(&ini_parse(path)?),
             AchievementSource::CreamApi => process_cream_api(&ini_parse(path)?),
-            AchievementSource::Flt => process_flt(path)?,
-            AchievementSource::Razor1911 => process_razor1911(path)?,
+            AchievementSource::FilePerUnlock => process_file_per_unlock(path)?,
+            AchievementSource::TextLines => process_text_lines(path)?,
             AchievementSource::Steam => process_steam_cache(&json_parse(path)?),
             AchievementSource::SmartSteamEmu
                 if path
@@ -688,7 +692,10 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
                     None => return Ok(None),
                 }
             }
-            AchievementSource::SmartSteamEmu | AchievementSource::Rle | AchievementSource::Anadius | AchievementSource::UniverseLan => {
+            AchievementSource::SmartSteamEmu
+            | AchievementSource::RoamingIni
+            | AchievementSource::Anadius
+            | AchievementSource::UniverseLan => {
                 achievement_formats::process_sections(&ini_parse(path)?, modified_ms(path))
             }
             AchievementSource::Terraria
@@ -701,13 +708,15 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
             | AchievementSource::AchievementHook => {
                 return Ok(crate::achievement_games::parse(source, path));
             }
-            AchievementSource::RuneEpic => {
-                achievement_formats::process_rune_epic(&ini_parse(path)?, modified_ms(path))
+            AchievementSource::EpicIniSections => {
+                achievement_formats::process_epic_ini_sections(&ini_parse(path)?, modified_ms(path))
             }
             AchievementSource::NemirtingasGalaxy => {
                 achievement_formats::process_galaxy_json(&json_parse(path)?, modified_ms(path))
             }
-            AchievementSource::SteamStats => return Ok(achievement_formats::process_steam_stats(path)),
+            AchievementSource::SteamStats => {
+                return Ok(achievement_formats::process_steam_stats(path));
+            }
             AchievementSource::Nemirtingas => {
                 let Some(bytes) = achievement_formats::read_stable(path, MAX_FILE_BYTES) else {
                     return Ok(None);
@@ -719,7 +728,10 @@ pub fn parse_checked(path: &Path, source: AchievementSource) -> Option<Vec<Unloc
             }
         }))
     })();
-    let live_only = matches!(source, AchievementSource::Steam | AchievementSource::SteamStats);
+    let live_only = matches!(
+        source,
+        AchievementSource::Steam | AchievementSource::SteamStats
+    );
     match parsed {
         Ok(Some(list)) => Some(
             list.into_iter()

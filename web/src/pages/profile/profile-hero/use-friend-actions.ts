@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { userProfileContext } from "@renderer/context";
@@ -14,7 +14,8 @@ export type FriendAction =
 
 export function useFriendActions() {
   const [isPerformingAction, setIsPerformingAction] = useState(false);
-  const { getUserProfile, userProfile } = useContext(userProfileContext);
+  const { getUserProfile, isProfileOpen, userProfile } =
+    useContext(userProfileContext);
   const {
     updateFriendRequestState,
     sendFriendRequest,
@@ -25,6 +26,10 @@ export function useFriendActions() {
   const navigate = useNavigate();
   const { t } = useTranslation("user_profile");
   const { showSuccessToast, showErrorToast } = useToast();
+
+  useEffect(() => {
+    setIsPerformingAction(false);
+  }, [userProfile?.id]);
 
   const handleFriendAction = useCallback(
     async (userId: string, action: FriendAction) => {
@@ -46,7 +51,7 @@ export function useFriendActions() {
         if (action === "BLOCK") {
           await blockUser(userId).then(() => {
             showSuccessToast(t("user_blocked_successfully"));
-            navigate(-1);
+            if (isProfileOpen()) navigate(-1);
           });
 
           return;
@@ -65,7 +70,7 @@ export function useFriendActions() {
         }
         showErrorToast(t("try_again"));
       } finally {
-        setIsPerformingAction(false);
+        if (isProfileOpen()) setIsPerformingAction(false);
       }
     },
     [
@@ -76,6 +81,7 @@ export function useFriendActions() {
       t,
       showErrorToast,
       getUserProfile,
+      isProfileOpen,
       navigate,
       showSuccessToast,
       userProfile,

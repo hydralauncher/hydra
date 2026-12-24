@@ -15,8 +15,8 @@ export const NOTE_PAPERS = [
 
 export type NoteStyle = "plain" | "paper" | "highlight";
 export type NoteSize = "s" | "m" | "l";
-export type NoteAlign = "left" | "center";
-export type NoteFont = "sans" | "mono";
+export type NoteAlign = "left" | "center" | "right";
+export type NoteFont = "sans" | "mono" | "hand";
 export type NotePaper = (typeof NOTE_PAPERS)[number]["id"];
 
 export interface NoteSettings {

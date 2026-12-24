@@ -131,7 +131,6 @@ export function LibraryTab({
       ...selectedGame,
       id: localGame?.id,
       executablePath: localGame?.executablePath ?? null,
-      download: localGame?.download ?? null,
       collectionIds: localGame?.collectionIds,
       launchOptions: localGame?.launchOptions,
       discs: localGame?.discs,

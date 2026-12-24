@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { LayoutWidget } from "../layout/layout-document";
 
 export type TrayPanelKind = "library" | "widget" | null;
 
@@ -17,6 +18,27 @@ const openWidget = ({ panel, behind }: Tray): Tray => ({
 
 const leaveWidget = (tray: Tray): Tray =>
   tray.panel === "widget" ? { ...tray, panel: tray.behind } : tray;
+
+export type TrayVariant = "library" | "settings" | "multi";
+
+export interface TrayContent {
+  variant: TrayVariant | null;
+  chosen: LayoutWidget[];
+}
+
+export function trayContent(
+  { ids, panel }: { ids: readonly string[]; panel: TrayPanelKind },
+  widgets: readonly LayoutWidget[]
+): TrayContent {
+  const chosen = ids
+    .map((id) => widgets.find((widget) => widget.id === id))
+    .filter((widget): widget is LayoutWidget => Boolean(widget));
+  if (chosen.length > 1) return { variant: "multi", chosen };
+  if (panel === "widget" && chosen.length === 1) {
+    return { variant: "settings", chosen };
+  }
+  return { variant: panel === "library" ? "library" : null, chosen };
+}
 
 export function useSelection() {
   const [ids, setIds] = useState<string[]>([]);
@@ -65,6 +87,7 @@ export function useSelection() {
   return {
     ids,
     panel: tray.panel,
+    behind: tray.behind,
     setPanel,
     setIds,
     select,

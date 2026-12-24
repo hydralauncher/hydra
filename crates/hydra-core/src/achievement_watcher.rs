@@ -8,7 +8,7 @@
 //! worker. Merges are serialized by one lock.
 //!
 //! Dev switches, for tests that must never reach the real account:
-//! - `HYDRA_DEV_ACHIEVEMENT_ROOT=<dir>`: read the crack folders from a fake
+//! - `HYDRA_DEV_ACHIEVEMENT_ROOT=<dir>`: read the shared folders from a fake
 //!   Wine prefix at `<dir>` (`drive_c/users/user/AppData/Roaming/…`) instead of
 //!   this machine's, and skip Steam's library cache. Implies the next switch.
 //! - `HYDRA_DEV_NO_ACHIEVEMENT_SYNC=1`: never PUT unlocks; log them instead.
@@ -228,7 +228,7 @@ fn souvenir_request(
 
 // ---- configuration ------------------------------------------------------
 
-/// Where the crack folders are.
+/// Where the shared folders are.
 #[derive(Clone, Debug)]
 pub enum Layout {
     /// Windows: this machine's folders.
@@ -567,7 +567,7 @@ type FilesById = HashMap<String, Vec<AchievementFile>>;
 struct FileState {
     /// the last mtime per file (None: it could not be read)
     stats: HashMap<PathBuf, Option<SystemTime>>,
-    /// the entries of each FLT folder
+    /// the entries of each file-per-unlock folder
     flt: HashMap<PathBuf, HashSet<String>>,
     retried: HashMap<PathBuf, (u32, Instant)>,
 }
@@ -592,7 +592,7 @@ impl FileState {
     /// Whether the file changed since the last look (the first sighting
     /// counts as a change)
     fn changed(&mut self, file: &AchievementFile) -> bool {
-        if file.source == AchievementSource::Flt {
+        if file.source == AchievementSource::FilePerUnlock {
             return self.flt_changed(&file.path);
         }
         match std::fs::metadata(&file.path).and_then(|m| m.modified()) {

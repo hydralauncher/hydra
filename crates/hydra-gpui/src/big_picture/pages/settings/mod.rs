@@ -149,6 +149,8 @@ impl SettingsPage {
             .iter()
             .copied()
             .filter(|(id, _)| *id != "account-privacy" || signed_in)
+            // every debrid service turned off: nothing to show
+            .filter(|(id, _)| *id != "integrations" || integrations::first_checkbox().is_some())
             .collect()
     }
 
@@ -497,7 +499,7 @@ fn initial_focus(tab: &str) -> Option<String> {
         "screenshots" => Some(screenshots::ENABLED.into()),
         "big-picture" => Some(bigpicture::ENABLE_VIRTUAL_KEYBOARD.into()),
         "emulation" => Some(emulation::card_focus_id("ps1")),
-        "integrations" => Some(integrations::FIRST_CHECKBOX.into()),
+        "integrations" => integrations::first_checkbox().map(Into::into),
         "compatibility" => Some(compatibility::COMMON_REDIST_BUTTON_ID.into()),
         "account-privacy" => crate::app::user_details()
             .is_some()

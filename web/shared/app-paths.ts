@@ -9,8 +9,6 @@
 
 export const SETTINGS_CATEGORY_IDS = [
   "general",
-  "downloads",
-  "download_sources",
   "notifications",
   "content_gameplay",
   "screenshots",
@@ -32,7 +30,6 @@ export const isSettingsCategoryId = (
 const LEGACY_SETTINGS_TABS: Record<string, SettingsCategoryId> = {
   "0": "general",
   "1": "content_gameplay",
-  "2": "downloads",
   "3": "general",
   "4": "integrations",
   "5": "account_privacy",
@@ -213,6 +210,17 @@ export const buildProfilePath = (
   return itemId ? `${base}/${tab}/${encode(itemId)}` : `${base}/${tab}`;
 };
 
+export const PROFILE_COLLECTION_PARAM = "collection";
+
+export const buildProfileCollectionPath = (
+  userId: string,
+  collectionId: string
+) =>
+  withQuery(
+    buildProfilePath(userId, "library"),
+    queryOf({ [PROFILE_COLLECTION_PARAM]: collectionId })
+  );
+
 /** The user id in a `/profile/:userId/...` path, or null. */
 export const getProfilePathUserId = (path: string) => {
   const match = /^\/profile\/([^/?#]+)/.exec(path);
@@ -364,7 +372,6 @@ const mapLegacyPath = (
 
   if (root === "settings" && segments.length === 1) {
     let category = toLegacySettingsCategory(takeParam(params, "tab"));
-    if (!category && params.has("urls")) category = "download_sources";
     if (!category && params.has("theme")) category = "general";
     return category ? buildSettingsPath(category) : null;
   }

@@ -1,4 +1,4 @@
-import { useContext, type RefObject } from "react";
+import { useContext, type ComponentType, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, type To } from "react-router";
 import cn from "classnames";
@@ -28,12 +28,20 @@ const LEVEL_PILL_HALO_ALPHA = 0.07;
 interface ProfileGamificationPillsProps {
   showCoins?: boolean;
   accent?: string | null;
+  barHeight?: number;
+  fireCornerRadius?: number;
+  flameIcon?: ComponentType<{ days: number; tint?: string }>;
+  hideEmptyStreak?: boolean;
 }
 
 /** The profile hero pills, fed by the viewed profile. */
 export function ProfileGamificationPills({
   showCoins = true,
   accent = null,
+  barHeight,
+  fireCornerRadius,
+  flameIcon,
+  hideEmptyStreak = false,
 }: Readonly<ProfileGamificationPillsProps>) {
   const { level, loginStreak, coins, isMe } = useProfileGamification();
   const { userProfile } = useContext(userProfileContext);
@@ -49,7 +57,9 @@ export function ProfileGamificationPills({
   return (
     <GamificationPills
       level={level}
-      loginStreak={loginStreak}
+      loginStreak={
+        hideEmptyStreak && loginStreak?.current === 0 ? null : loginStreak
+      }
       coins={showCoins ? coins : null}
       levelTo={
         isMe && profileUserId
@@ -58,6 +68,9 @@ export function ProfileGamificationPills({
       }
       coinsTo={isShopEnabled ? "/shop" : undefined}
       accent={accent}
+      barHeight={barHeight}
+      fireCornerRadius={fireCornerRadius}
+      flameIcon={flameIcon}
     />
   );
 }
@@ -70,6 +83,9 @@ interface GamificationPillsProps {
   levelTo?: To;
   coinsTo?: To;
   accent?: string | null;
+  barHeight?: number;
+  fireCornerRadius?: number;
+  flameIcon?: ComponentType<{ days: number; tint?: string }>;
 }
 
 /** Level, streak and coins pills. Pills without data are left out. */
@@ -80,6 +96,9 @@ export function GamificationPills({
   levelTo,
   coinsTo,
   accent = null,
+  barHeight,
+  fireCornerRadius,
+  flameIcon: StreakFlame = FlameIcon,
 }: Readonly<GamificationPillsProps>) {
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
@@ -127,6 +146,7 @@ export function GamificationPills({
         xpToNextLevel={level.xpToNextLevel}
         trail={halo.intensity}
         color={accent}
+        height={barHeight}
         className="profile-gamification-pills__bar"
       />
       <span>
@@ -194,9 +214,13 @@ export function GamificationPills({
           })}
         >
           {streakDays >= STREAK_EMBERS_DAYS && (
-            <StreakFire days={streakDays} accent={accent} />
+            <StreakFire
+              days={streakDays}
+              accent={accent}
+              cornerRadius={fireCornerRadius}
+            />
           )}
-          <FlameIcon days={streakDays} tint={accent ?? undefined} />
+          <StreakFlame days={streakDays} tint={accent ?? undefined} />
           <strong>{t("streak_days", { count: streakDays })}</strong>
         </div>
       )}

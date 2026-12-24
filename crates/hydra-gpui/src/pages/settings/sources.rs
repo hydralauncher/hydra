@@ -9,9 +9,8 @@ use gpui::{
     prelude::*, px, radians, svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
-use hydra_core::api::Options;
-use hydra_db::keys;
-use serde_json::{Value, json};
+use hydra_core::download_sources::{self, AddError};
+use serde_json::Value;
 
 use super::SettingsPage;
 use crate::app::{self, tr};
@@ -31,61 +30,23 @@ pub struct AddSource {
     _sub: gpui::Subscription,
 }
 
-fn pending(source: &Value) -> bool {
-    matches!(
-        source.get("status").and_then(Value::as_str),
-        Some("PENDING_MATCHING") | Some("MATCHING")
-    )
-}
-
-fn id_of(v: &Value) -> String {
-    v.get("id")
-        .map(|v| {
-            v.as_str()
-                .map(str::to_string)
-                .unwrap_or_else(|| v.to_string())
-        })
-        .unwrap_or_default()
-}
-
-/// The stored sources, newest first (by createdAt).
-fn stored_sources() -> Vec<Value> {
-    let mut list: Vec<Value> = app::db().values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-    let at = |v: &Value| {
-        v.get("createdAt")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
-    list.sort_by_key(|v| std::cmp::Reverse(at(v)));
-    list
-}
-
-/// An absolute http(s) or ftp URL: a host with a dot, no spaces.
+/// An absolute http(s) URL: a host with a dot, no spaces.
 fn valid_url(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    matches!(
-        scheme.to_ascii_lowercase().as_str(),
-        "http" | "https" | "ftp"
-    ) && host.contains('.')
+    matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https")
+        && host.contains('.')
         && !url.contains(' ')
 }
 
 impl SettingsPage {
-    /// Signed in with an active subscription.
-    fn subscribed(cx: &gpui::App) -> bool {
-        let s = app::session(cx).read(cx);
-        s.signed_in && s.has_subscription
-    }
-
-    /// Fill the list (and poll every 5s while a source is being matched).
+    /// Fill the list (and read it again every 5s while a source is being matched).
     pub(super) fn refresh_sources(&mut self, cx: &mut Context<Self>) {
-        self.sources = stored_sources();
+        self.sources = download_sources::stored(&app::db());
         self.sources_loaded = true;
-        let any_pending = self.sources.iter().any(pending);
+        let any_pending = self.sources.iter().any(download_sources::is_pending);
         if any_pending && self.sources_poll.is_none() && self.category == "download_sources" {
             self.sources_poll = Some(cx.spawn(async move |page, cx| {
                 loop {
@@ -95,7 +56,7 @@ impl SettingsPage {
                             page.sources_poll = None;
                             return false;
                         }
-                        page.sync_sources(false, cx);
+                        page.refresh_sources(cx);
                         true
                     }) else {
                         return;
@@ -111,27 +72,23 @@ impl SettingsPage {
         cx.notify();
     }
 
-    /// POST /download-sources/sync { ids }, merged into
-    /// the stored ones.
-    fn sync_sources(&mut self, manual: bool, cx: &mut Context<Self>) {
-        if manual {
-            self.sources_syncing = true;
-        }
+    /// Downloads and matches the sources that changed.
+    fn sync_sources(&mut self, cx: &mut Context<Self>) {
+        self.sources_syncing = true;
         let (db, api) = (app::db(), app::api());
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-sync",
-            move || hydra_core::download_sources_changes::sync(&db, &api),
+            move || download_sources::sync(&db, &api),
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    if manual {
-                        page.sources_syncing = false;
-                        if result.is_ok() {
-                            toast::success(tr("settings.download_sources_synced_successfully"), cx);
+                    page.sources_syncing = false;
+                    // a source that failed says so in the list
+                    match result {
+                        Ok(()) => {
+                            toast::success(tr("settings.download_sources_synced_successfully"), cx)
                         }
-                    }
-                    if let Err(error) = result {
-                        log::error!("Failed to sync download sources: {error}");
+                        Err(error) => log::warn!("Failed to sync download sources: {error}"),
                     }
                     page.refresh_sources(cx);
                 });
@@ -144,37 +101,15 @@ impl SettingsPage {
     fn remove_source(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         let all = id.is_none();
         self.sources_removing = true;
-        let subscribed = Self::subscribed(cx);
-        let (db, api) = (app::db(), app::api());
+        let db = app::db();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-remove",
-            move || {
-                if subscribed {
-                    let mut query = format!("all={all}");
-                    if let Some(id) = &id {
-                        query.push_str(&format!("&downloadSourceId={id}"));
-                    }
-                    let _ = api.delete(
-                        &format!("/profile/download-sources?{query}"),
-                        Options::default(),
-                    );
+            move || download_sources::remove(&db, id.as_deref()),
+            move |result, cx| {
+                if let Err(error) = result {
+                    log::error!("Failed to remove download sources: {error}");
                 }
-                match &id {
-                    Some(id) => {
-                        let _ = db.delete_in(keys::DOWNLOAD_SOURCES, id);
-                    }
-                    None => {
-                        for (key, _) in db
-                            .entries::<Value>(keys::DOWNLOAD_SOURCES)
-                            .unwrap_or_default()
-                        {
-                            let _ = db.delete_in(keys::DOWNLOAD_SOURCES, &key);
-                        }
-                    }
-                }
-            },
-            move |_, cx| {
                 toast::success(
                     tr(if all {
                         "settings.removed_all_download_sources"
@@ -219,10 +154,8 @@ impl SettingsPage {
         cx.notify();
     }
 
-    /// POST /download-sources (and the profile's list for
-    /// subscribers), then store it.
+    /// Adds the source: its downloads are matched before the modal closes.
     fn submit_add_source(&mut self, cx: &mut Context<Self>) {
-        let subscribed = Self::subscribed(cx);
         let Some(a) = self.add_source.as_mut().filter(|a| !a.busy) else {
             return;
         };
@@ -242,57 +175,22 @@ impl SettingsPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-add",
-            move || {
-                let stored: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-                if stored
-                    .iter()
-                    .any(|s| s.get("url").and_then(Value::as_str) == Some(url.as_str()))
-                {
-                    return Err(true);
-                }
-                match api.post(
-                    "/download-sources",
-                    &json!({ "url": url }),
-                    Options::public(),
-                ) {
-                    Ok(source) => {
-                        if subscribed
-                            && let Err(error) = api.post(
-                                "/profile/download-sources",
-                                &json!({ "urls": [url] }),
-                                Options::default(),
-                            )
-                        {
-                            log::error!("Failed to add download source to profile: {error}");
-                        }
-                        let mut stored = source.clone();
-                        if let Some(map) = stored.as_object_mut() {
-                            map.insert("isRemote".into(), json!(true));
-                            map.insert(
-                                "createdAt".into(),
-                                json!(hydra_core::library_actions::now_iso()),
-                            );
-                        }
-                        let _ = db.put_in(keys::DOWNLOAD_SOURCES, &id_of(&source), &stored);
-                        Ok(())
-                    }
-                    Err(error) => {
-                        log::error!("Failed to add download source: {error}");
-                        Err(false)
-                    }
-                }
-            },
+            move || download_sources::add(&db, &api, &url),
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if let Some(a) = page.add_source.as_mut() {
                         a.busy = false;
                         match result {
                             Ok(()) => a.anim.close(),
-                            Err(exists) => {
-                                a.error = Some(tr(if exists {
-                                    "settings.download_source_already_exists"
-                                } else {
-                                    "settings.failed_add_download_source"
+                            Err(error) => {
+                                a.error = Some(tr(match error {
+                                    AddError::AlreadyAdded => {
+                                        "settings.download_source_already_exists"
+                                    }
+                                    AddError::Failed(error) => {
+                                        log::warn!("Failed to add download source: {error}");
+                                        "settings.failed_add_download_source"
+                                    }
                                 }))
                             }
                         }
@@ -399,7 +297,7 @@ impl SettingsPage {
         let empty = self.sources_loaded && self.sources.is_empty();
         let i18n = app::i18n();
         let spin = (app::now_ms() % 1000) as f32 / 1000.0 * std::f32::consts::TAU;
-        let any_pending = self.sources.iter().any(pending);
+        let any_pending = self.sources.iter().any(download_sources::is_pending);
         if any_pending || busy {
             window.request_animation_frame();
         }
@@ -419,7 +317,7 @@ impl SettingsPage {
                 "DEAD" => tr("settings.download_source_dead"),
                 _ => SharedString::default(),
             };
-            let is_pending = pending(s);
+            let is_pending = download_sources::is_pending(s);
             let count = s
                 .get("downloadCount")
                 .and_then(Value::as_f64)
@@ -435,8 +333,8 @@ impl SettingsPage {
                 )
                 .into()
             };
-            let fingerprint = text("fingerprint");
-            let id = id_of(s);
+            let id = download_sources::id_of(s);
+            let has_downloads = !is_pending && count > 0.0;
             let opacity = if self.sources_syncing {
                 theme::DISABLED_OPACITY
             } else if is_pending {
@@ -550,13 +448,13 @@ impl SettingsPage {
                                             slot::DOWNLOAD_SOURCE_NAVIGATE_LABEL,
                                         )
                                     })
-                                    .when(!fingerprint.is_empty(), |d| {
-                                        let fp = fingerprint.clone();
+                                    .when(has_downloads, |d| {
+                                        let id = id.clone();
                                         d.underline().cursor_pointer().on_click(cx.listener(
                                             move |_, _, _, cx| {
                                                 cx.emit(NavEvent::Navigate(format!(
-                                                    "/catalogue?downloadSourceFingerprint={}",
-                                                    crate::nav::encode(&fp)
+                                                    "/catalogue?downloadSourceId={}",
+                                                    crate::nav::encode(&id)
                                                 )))
                                             },
                                         ))
@@ -599,7 +497,7 @@ impl SettingsPage {
                             .glyph("sync", 16.)
                             .label(tr("settings.sync_download_sources"))
                             .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
-                                page.sync_sources(true, cx)
+                                page.sync_sources(cx)
                             })),
                     )
                     .child(div().flex_1())

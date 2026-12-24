@@ -233,7 +233,7 @@ fn rune_files(executable: Option<&Path>, folders: &Folders) -> Vec<AchievementFi
         .join("achievements.ini");
     if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
         vec![AchievementFile {
-            source: AchievementSource::RuneEpic,
+            source: AchievementSource::EpicIniSections,
             path,
         }]
     } else {

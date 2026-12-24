@@ -14,6 +14,14 @@ export const PROFILE_SCREENSHOT_SORT_STORAGE_KEY = "profile-screenshot-sort-by";
 export const PROFILE_SCREENSHOT_GAME_STORAGE_KEY = "profile-screenshot-game";
 export const GAME_SCREENSHOT_SORT_STORAGE_KEY = "game-screenshot-sort-by";
 
+export const PROFILE_LIBRARY_SORT_STORAGE_KEY = "profile-library-sort";
+export const PROFILE_CAPTURES_SORT_STORAGE_KEY = "profile-captures-sort";
+export const PROFILE_CAPTURES_SOUVENIR_SORT_STORAGE_KEY =
+  "profile-captures-souvenir-sort";
+export const PROFILE_CAPTURES_GROUPING_STORAGE_KEY =
+  "profile-captures-grouping";
+export const PROFILE_REVIEWS_SORT_STORAGE_KEY = "profile-reviews-sort";
+
 export const SESSION_SCOPED_KEY_PREFIXES = [SETTINGS_EMULATOR_TAB_STORAGE_KEY];
 
 const ALWAYS_SESSION_SCOPED_KEYS = [
@@ -42,6 +50,11 @@ const FILTER_SESSION_SCOPED_KEYS = [
   "profile-souvenir-sort-by",
   "profile-souvenir-grouping",
   PROFILE_SCREENSHOT_SORT_STORAGE_KEY,
+  PROFILE_LIBRARY_SORT_STORAGE_KEY,
+  PROFILE_CAPTURES_SORT_STORAGE_KEY,
+  PROFILE_CAPTURES_SOUVENIR_SORT_STORAGE_KEY,
+  PROFILE_CAPTURES_GROUPING_STORAGE_KEY,
+  PROFILE_REVIEWS_SORT_STORAGE_KEY,
   GAME_SCREENSHOT_SORT_STORAGE_KEY,
   "hydra:big-picture:library-sort-by",
   "hydra:big-picture:library-filter-by",

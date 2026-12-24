@@ -40,6 +40,11 @@ pub enum Msg {
     Classics(super::classics_data::Classics),
     Assets(steam::Assets),
     Stats(Stats),
+    /// GET /games/:shop/:id/prices; `None` when there is nothing to show.
+    Prices {
+        request: u64,
+        answer: Option<super::side_prices::Answer>,
+    },
     Hltb(Vec<Hltb>),
     /// GET /games/:shop/:id/protondb (Linux only); `None` when there is none.
     ProtonDb(Option<ProtonDb>),
@@ -266,6 +271,33 @@ pub fn fetch_stats(api: Arc<HydraApi>, db: Arc<Db>, shop: String, object_id: Str
     });
 }
 
+/// GET /games/:shop/:objectId/prices. Signed in, it needs a fresh token: the
+/// flag can be on for some accounts only.
+pub fn fetch_prices(
+    api: Arc<HydraApi>,
+    shop: String,
+    object_id: String,
+    language: String,
+    request: u64,
+    tx: Tx,
+) {
+    std::thread::spawn(move || {
+        let options = Options {
+            needs_auth: api.is_logged_in(),
+            timeout: None,
+        };
+        let answer = api
+            .get(
+                &format!("/games/{shop}/{object_id}/prices"),
+                &[("language", language)],
+                options,
+            )
+            .ok()
+            .and_then(|v| super::side_prices::Answer::parse(&v));
+        let _ = tx.unbounded_send(Msg::Prices { request, answer });
+    });
+}
+
 /// GET /games/:shop/:objectId/how-long-to-beat
 /// ProtonDB's tier, the Steam Deck verdict and the score.
 #[derive(Clone, Debug, PartialEq)]
@@ -361,45 +393,19 @@ pub fn fetch_hltb(
     });
 }
 
-fn source_ids(db: &Db) -> Vec<String> {
-    let mut sources: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-    sources.sort_by(|a, b| {
-        let created = |v: &Value| {
-            v.get("createdAt")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()
-        };
-        created(b).cmp(&created(a))
-    });
-    sources
-        .iter()
-        .filter_map(|s| {
-            s.get("id").and_then(|v| {
-                v.as_str()
-                    .map(str::to_string)
-                    .or_else(|| v.as_i64().map(|n| n.to_string()))
-            })
-        })
-        .collect()
-}
-
 /// GET /catalogue/:shop/:objectId/similar.
 pub fn fetch_similar(api: Arc<HydraApi>, db: Arc<Db>, shop: String, object_id: String, tx: Tx) {
     std::thread::spawn(move || {
-        let mut query: Vec<(&str, String)> = vec![("take", "9".into())];
-        for id in source_ids(&db) {
-            query.push(("downloadSourceIds[]", id));
-        }
-        let list = api
+        let mut list = api
             .get(
                 &format!("/catalogue/{shop}/{object_id}/similar"),
-                &query,
+                &[("take", "9".into())],
                 Options::public(),
             )
             .ok()
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_default();
+        hydra_core::download_sources::set_names(&db, &mut list);
         let mut seen = std::collections::HashSet::new();
         let games = list
             .iter()

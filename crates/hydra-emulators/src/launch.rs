@@ -24,6 +24,7 @@ use hydra_core::api::HydraApi;
 use hydra_core::library_actions;
 use hydra_db::{Db, keys};
 use hydra_launch::args::{LaunchCommand, resolve_launch_command};
+use hydra_launch::overlay;
 use serde_json::{Map, Value, json};
 
 use crate::{bios, config, detect, known, paths, session, sku, souvenir_config};
@@ -45,6 +46,7 @@ pub enum LaunchError {
     CoreNotInstalled,
     PlatformUnknown,
     NoDisc,
+    DiscMissing,
     PkgInstalling,
     PkgUnreadable,
     EmulatorAlreadyRunning,
@@ -58,6 +60,18 @@ pub enum LaunchError {
         slug: String,
     },
     RecompilationAlreadyRunning,
+    RecompilationNeedsPortUpdate {
+        object_id: String,
+        slug: String,
+    },
+    RecompilationFolderMissing {
+        object_id: String,
+        slug: String,
+    },
+    RecompilationProgramMissing {
+        object_id: String,
+        slug: String,
+    },
     Ps4PkgJobRunning,
     Ps4PkgNeedsExtraction(String),
     Failed(String),
@@ -72,12 +86,16 @@ impl LaunchError {
             LaunchError::CoreNotInstalled => "CORE_NOT_INSTALLED",
             LaunchError::PlatformUnknown => "PLATFORM_UNKNOWN",
             LaunchError::NoDisc => "NO_DISC",
+            LaunchError::DiscMissing => "DISC_MISSING",
             LaunchError::PkgInstalling => "PKG_INSTALLING",
             LaunchError::PkgUnreadable => "PKG_UNREADABLE",
             LaunchError::EmulatorAlreadyRunning => "EMULATOR_ALREADY_RUNNING",
             LaunchError::RecompilationNeedsSetup { .. } => "RECOMPILATION_NEEDS_SETUP",
             LaunchError::RecompilationNeedsUpdate { .. } => "RECOMPILATION_NEEDS_UPDATE",
             LaunchError::RecompilationAlreadyRunning => "RECOMPILATION_ALREADY_RUNNING",
+            LaunchError::RecompilationNeedsPortUpdate { .. } => "RECOMPILATION_NEEDS_PORT_UPDATE",
+            LaunchError::RecompilationFolderMissing { .. } => "RECOMPILATION_FOLDER_MISSING",
+            LaunchError::RecompilationProgramMissing { .. } => "RECOMPILATION_PROGRAM_MISSING",
             LaunchError::Ps4PkgJobRunning => "PS4_PKG_JOB_RUNNING",
             LaunchError::Ps4PkgNeedsExtraction(_) => "PS4_PKG_NEEDS_EXTRACTION",
             LaunchError::Failed(_) => "LAUNCH_FAILED",
@@ -461,7 +479,39 @@ fn is_dev_stand_in(command: &LaunchCommand) -> bool {
         .is_some_and(|path| !path.is_empty() && Path::new(&path) == Path::new(&command.command))
 }
 
-pub fn spawn_detached(command: &LaunchCommand, cwd: &Path) -> std::io::Result<Child> {
+fn begin_overlay(
+    key: &str,
+    target: &str,
+    game: Option<&Map<String, Value>>,
+) -> Option<overlay::Prepared> {
+    if Path::new(target)
+        .parent()
+        .is_some_and(|folder| folder.ends_with("flatpak/exports/bin"))
+    {
+        log::info!("Overlay skipped for {key}: the emulator runs in a Flatpak sandbox");
+        return None;
+    }
+    let core = crate::shadps4::find_core_path(target).map(PathBuf::from);
+    overlay::begin_shared(key, target, game, None, core.as_slice(), None)
+}
+
+fn spawn_with_overlay(
+    command: &LaunchCommand,
+    cwd: &Path,
+    overlay: Option<overlay::Prepared>,
+) -> std::io::Result<Child> {
+    let child = spawn_detached(command, cwd, overlay.as_ref())?;
+    if let Some(overlay) = overlay {
+        overlay.started(Some(child.id()));
+    }
+    Ok(child)
+}
+
+pub fn spawn_detached(
+    command: &LaunchCommand,
+    cwd: &Path,
+    overlay: Option<&overlay::Prepared>,
+) -> std::io::Result<Child> {
     let stand_in = is_dev_stand_in(command);
     if !stand_in && hydra_core::test_mode::block("emulator launch") {
         return Err(std::io::Error::other("Big Picture test run").into());
@@ -471,8 +521,8 @@ pub fn spawn_detached(command: &LaunchCommand, cwd: &Path) -> std::io::Result<Ch
     } else {
         hydra_core::process::command(&command.command)
     };
+    overlay::configure(&mut cmd, overlay, &command.env);
     cmd.args(&command.args)
-        .envs(&command.env)
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -634,7 +684,7 @@ fn launch_classics(
                     args: vec!["--installpkg".into(), disc_path.to_string()],
                     env: Default::default(),
                 };
-                if let Err(e) = spawn_detached(&install, &parent_dir(&target)) {
+                if let Err(e) = spawn_detached(&install, &parent_dir(&target), None) {
                     log::error!("Failed to spawn RPCS3 for PKG install: {e}");
                 }
                 return Err(LaunchError::PkgInstalling);
@@ -686,7 +736,8 @@ fn launch_classics(
     if let Some(helpers) = helpers {
         (helpers.hold)();
     }
-    let child = spawn_detached(&command, &parent_dir(&target)).map_err(|e| {
+    let overlay = begin_overlay(key, &target, game.as_ref());
+    let child = spawn_with_overlay(&command, &parent_dir(&target), overlay).map_err(|e| {
         souvenir_config::cleanup_session(souvenir.as_ref());
         if let Some(helpers) = helpers {
             (helpers.release_if_idle)();
@@ -779,7 +830,8 @@ fn launch_retroarch(
         ],
     );
     let command = build_command(db, game.as_ref(), &target, args, rom_path);
-    let child = spawn_detached(&command, &parent_dir(&target)).map_err(|e| {
+    let overlay = begin_overlay(key, &target, game.as_ref());
+    let child = spawn_with_overlay(&command, &parent_dir(&target), overlay).map_err(|e| {
         souvenir_config::cleanup_session(souvenir.as_ref());
         log::error!("Failed to spawn RetroArch: {e}");
         LaunchError::RetroArchNotConfigured
@@ -841,11 +893,11 @@ pub fn open_classics_game(
             Some(Value::String(s)) => Some(s.as_str()),
             _ => first_disc,
         };
-        let rom = disc_path
-            .or(selected)
-            .filter(|p| Path::new(p).exists())
-            .ok_or(LaunchError::NoDisc)?
-            .to_string();
+        let rom = disc_path.or(selected).ok_or(LaunchError::NoDisc)?;
+        if !Path::new(rom).exists() {
+            return Err(LaunchError::DiscMissing);
+        }
+        let rom = rom.to_string();
         if let Err(param) = materialize_retroarch_saves(&game, &rom) {
             return Ok(Launched::CloudSaveBlocked { param });
         }
@@ -881,9 +933,11 @@ pub fn open_classics_game(
     let disc = disc_path
         .or_else(|| str_of(&game, "selectedDiscPath"))
         .or(first_disc)
-        .filter(bootable)
-        .ok_or(LaunchError::NoDisc)?
-        .to_string();
+        .ok_or(LaunchError::NoDisc)?;
+    if !bootable(&disc) {
+        return Err(LaunchError::DiscMissing);
+    }
+    let disc = disc.to_string();
     if system == "ps3" {
         stop_running_rpcs3(force)?;
     }

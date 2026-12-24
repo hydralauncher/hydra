@@ -1,17 +1,20 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, PlusIcon } from "@primer/octicons-react";
+import { CheckIcon, PlusIcon, QuestionIcon } from "@primer/octicons-react";
 import cn from "classnames";
 import { Button } from "@renderer/components";
 import { maxRows } from "../layout/layout-rules";
 import { ClearAllButton } from "./clear-all-button";
 import { HighlightPopover } from "./highlight-popover";
+import { useBarFit } from "./use-bar-fit";
 import { useDismiss } from "./use-dismiss";
+import { useSavingLook } from "./use-saving-look";
 import "./edit-bar.scss";
 
 export type EditBarPopover = "highlight" | "clear" | null;
 
 interface EditBarProps {
+  addRef: Ref<HTMLButtonElement>;
   compact: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -29,6 +32,7 @@ interface EditBarProps {
   onHighlight: (color: string) => void;
   onClearAll: () => void;
   onToggleLibrary: () => void;
+  onShowTips: () => void;
   onDone: () => void;
 }
 
@@ -46,12 +50,13 @@ function HistoryIcon({ redo = false }: Readonly<{ redo?: boolean }>) {
 }
 
 export function EditBar({
+  addRef,
   compact,
   canUndo,
   canRedo,
-  usedRows,
+  usedRows: rowsNow,
   widgetCount,
-  overlapCount,
+  overlapCount: overlapsNow,
   highlightColor,
   popover,
   isLibraryOpen,
@@ -63,9 +68,10 @@ export function EditBar({
   onHighlight,
   onClearAll,
   onToggleLibrary,
+  onShowTips,
   onDone,
 }: Readonly<EditBarProps>) {
-  const { t } = useTranslation("user_profile");
+  const { t, i18n } = useTranslation("user_profile");
   const highlightRef = useRef<HTMLDivElement>(null);
   const isHighlightOpen = popover === "highlight";
   const closePopover = useCallback(
@@ -74,11 +80,28 @@ export function EditBar({
   );
   useDismiss(isHighlightOpen, highlightRef, closePopover);
 
+  const { usedRows, overlapCount, isShownSaving } = useSavingLook(isSaving, {
+    usedRows: rowsNow,
+    overlapCount: overlapsNow,
+  });
   const rowsShown = Math.max(usedRows, 1);
+  const rowsText = t("widgets_rows_meter", {
+    used: rowsShown,
+    max: maxRows(),
+  });
+  const overlapsText = t("widgets_overlaps", { count: overlapCount });
+  const { ref: barRef, fit } = useBarFit(
+    compact,
+    [i18n.language, overlapCount, isShownSaving, rowsText].join("|")
+  );
+  const titleFrom = (level: number, text: string) =>
+    fit >= level ? text : undefined;
 
   return (
     <div
+      ref={barRef}
       className={cn("edit-bar", { "edit-bar--compact": compact })}
+      data-fit={fit}
       role="toolbar"
       aria-label={t("widgets_edit_bar")}
     >
@@ -105,7 +128,7 @@ export function EditBar({
             <HistoryIcon redo />
           </Button>
           <span className="edit-bar__sep" />
-          <div className="edit-bar__meter">
+          <div className="edit-bar__meter" title={titleFrom(5, rowsText)}>
             <div className="edit-bar__meter-track">
               <div
                 className="edit-bar__meter-fill"
@@ -114,20 +137,35 @@ export function EditBar({
                 }}
               />
             </div>
-            {t("widgets_rows_meter", { used: rowsShown, max: maxRows() })}
+            <span className="edit-bar__rows">{rowsText}</span>
+            <span className="edit-bar__rows-short" aria-hidden="true">
+              {rowsShown}/{maxRows()}
+            </span>
           </div>
           <span className="edit-bar__sep" />
           {overlapCount > 0 ? (
-            <div className="edit-bar__conflict" role="status">
-              {t("widgets_overlaps", { count: overlapCount })}
+            <div
+              className="edit-bar__conflict"
+              role="status"
+              title={titleFrom(7, overlapsText)}
+            >
+              <span className="edit-bar__conflict-text">{overlapsText}</span>
+              <span className="edit-bar__conflict-short" aria-hidden="true">
+                {overlapCount}
+              </span>
               <button type="button" onClick={onFix}>
                 {t("widgets_fix")}
               </button>
             </div>
           ) : (
-            <span className="edit-bar__ok">
+            <span
+              className="edit-bar__ok"
+              title={titleFrom(2, t("widgets_no_overlaps"))}
+            >
               <CheckIcon size={16} />
-              {t("widgets_no_overlaps")}
+              <span className="edit-bar__ok-text">
+                {t("widgets_no_overlaps")}
+              </span>
             </span>
           )}
           <span className="edit-bar__sep" />
@@ -136,10 +174,12 @@ export function EditBar({
       <div className="edit-bar__anchor" ref={highlightRef}>
         <Button
           theme="outline"
+          data-tour="highlight"
           className={cn({ "edit-bar__on": isHighlightOpen })}
           aria-expanded={isHighlightOpen}
           aria-haspopup="dialog"
           aria-label={t("widgets_highlight")}
+          title={titleFrom(compact ? 0 : 4, t("widgets_highlight"))}
           onClick={() => onPopoverChange(isHighlightOpen ? null : "highlight")}
         >
           <span
@@ -155,26 +195,43 @@ export function EditBar({
       <span className="edit-bar__sep" />
       <ClearAllButton
         count={widgetCount}
+        title={titleFrom(3, t("widgets_clear_all"))}
         open={popover === "clear"}
         onOpenChange={(open) => onPopoverChange(open ? "clear" : null)}
         onConfirm={onClearAll}
       />
+      {!compact && (
+        <Button
+          theme="outline"
+          data-tour="tips"
+          className="edit-bar__icon edit-bar__ghost"
+          aria-label={t("widgets_tips")}
+          title={t("widgets_tips")}
+          onClick={onShowTips}
+        >
+          <QuestionIcon size={16} />
+        </Button>
+      )}
       <Button
+        ref={addRef}
+        data-tour="add"
         theme="outline"
         className={cn({ "edit-bar__on": isLibraryOpen })}
         aria-expanded={isLibraryOpen}
+        aria-label={t("widgets_add")}
+        title={titleFrom(6, t("widgets_add"))}
         onClick={onToggleLibrary}
       >
         <PlusIcon size={16} />
-        {t("widgets_add")}
+        <span className="edit-bar__add-text">{t("widgets_add")}</span>
       </Button>
       {compact && <span className="edit-bar__spacer" />}
       <Button
         theme="primary"
-        aria-disabled={isSaving}
+        aria-disabled={isShownSaving}
         onClick={() => !isSaving && onDone()}
       >
-        {isSaving ? t("widgets_saving") : t("widgets_done")}
+        {isShownSaving ? t("widgets_saving") : t("widgets_done")}
       </Button>
     </div>
   );

@@ -91,11 +91,8 @@ export function PlatWidget({
 
   const layout = fitShelves(box.width, box.height, size.h);
   const capacity = layout.perRow * size.h;
-  const overflow = games.length > capacity;
-  const shown = overflow ? games.slice(0, capacity - 1) : games;
-  const rest = games.slice(shown.length);
-  const restCount = rest.length;
-  const cells: (UserGame | "more")[] = overflow ? [...shown, "more"] : shown;
+  const shown = games.slice(0, capacity);
+  const rest = games.slice(capacity);
   const cover = { width: layout.coverWidth, height: layout.coverHeight };
 
   return (
@@ -114,36 +111,31 @@ export function PlatWidget({
         {box.width > 0 &&
           Array.from({ length: size.h }, (_, row) => (
             <div key={row} className="plat__shelf" style={{ gap: layout.gap }}>
-              {cells
+              {shown
                 .slice(row * layout.perRow, (row + 1) * layout.perRow)
-                .map((cell) =>
-                  cell === "more" ? (
-                    <div
-                      key="more"
-                      className="plat__slot"
-                      style={cover}
-                      {...tip({ kind: "shelf", userId, games: rest })}
-                    >
-                      <div className="plat__item plat__item--more">
-                        <span>+{restCount}</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      key={gameKey(cell)}
-                      className="plat__slot"
-                      style={cover}
-                      {...tip({ kind: "plat", userId, game: cell })}
-                    >
-                      <div className="plat__item">
-                        {gameCover(cell) && (
-                          <img src={gameCover(cell) ?? ""} alt={cell.title} />
+                .map((game) => (
+                  <div key={gameKey(game)} className="plat__slot" style={cover}>
+                    <div className="plat__box">
+                      <div
+                        className="plat__item"
+                        {...tip({ kind: "plat", userId, game })}
+                      >
+                        {gameCover(game) && (
+                          <img src={gameCover(game) ?? ""} alt={game.title} />
                         )}
                         <CompleteMark />
                       </div>
+                      {rest.length > 0 && game === shown.at(-1) && (
+                        <span
+                          className="plat__more"
+                          {...tip({ kind: "shelf", userId, games: rest })}
+                        >
+                          +{rest.length}
+                        </span>
+                      )}
                     </div>
-                  )
-                )}
+                  </div>
+                ))}
             </div>
           ))}
       </div>
