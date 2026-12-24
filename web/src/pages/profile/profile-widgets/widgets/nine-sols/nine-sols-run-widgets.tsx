@@ -106,6 +106,7 @@ const PACE_LAYOUT = {
     hasNote: true,
   },
 };
+const PACE_NOTE_SIZE = 17;
 const PARRY = { frames: 14, seconds: 1.1 };
 const HOURS_WIDE_MIN_PX = 700;
 const HOURS_LAYOUT = {
@@ -120,6 +121,8 @@ const LEVEL_LAYOUT = {
   tall: { artPx: 240, figure: 124, label: 27 },
   figureShare: 0.84,
   paddingX: 48,
+  tallPaddingX: 32,
+  note: 18,
 };
 const RECORD_TALL_MIN_PX = 600;
 const RECORD_SIDE_WIDE_PX = 760;
@@ -127,6 +130,9 @@ const RECORD_SIDE = {
   wide: { panelShare: 0.56, time: 122, label: 31 },
   list: { panelShare: 0.55, time: 86, label: 24 },
   paddingX: 60,
+  level: 62,
+  levelNote: 20,
+  tile: { label: 20, value: 48 },
   row: { label: 18, value: 34 },
 };
 const RECORD_LAYOUT = {
@@ -429,7 +435,7 @@ export const NineSolsPaceWidget = nineSolsWidget({
             {layout.hasNote && (
               <Note
                 width={width}
-                size={17}
+                size={PACE_NOTE_SIZE}
                 wraps
                 className="nine-sols-pace__note"
               >
@@ -495,7 +501,9 @@ export const NineSolsLevelWidget = nineSolsWidget({
     const mode = levelMode(box);
     const { artPx, figure, label } = LEVEL_LAYOUT[mode];
     const labelWidth =
-      mode === "tall" ? box.w - 32 : box.w - artPx - LEVEL_LAYOUT.paddingX;
+      mode === "tall"
+        ? box.w - LEVEL_LAYOUT.tallPaddingX
+        : box.w - artPx - LEVEL_LAYOUT.paddingX;
     return (
       <div className={`nine-sols-level nine-sols-level--${mode}`}>
         <span className="nine-sols-level__art" style={{ width: artPx }}>
@@ -521,7 +529,7 @@ export const NineSolsLevelWidget = nineSolsWidget({
           {mode === "small" && (
             <Note
               width={labelWidth}
-              size={18}
+              size={LEVEL_LAYOUT.note}
               className="nine-sols-level__note"
             >
               {text.t("widget_nine_sols_of", { all: MAX_LEVEL })}
@@ -641,6 +649,7 @@ function RecordSide({ value, view }: Readonly<RecordProps>) {
   const { t, number } = view.text;
   const isTiles = box.w >= RECORD_SIDE_WIDE_PX;
   const layout = isTiles ? RECORD_SIDE.wide : RECORD_SIDE.list;
+  const factSize = isTiles ? RECORD_SIDE.tile : RECORD_SIDE.row;
   const panelWidth = box.w * layout.panelShare;
   const inner = panelWidth - RECORD_SIDE.paddingX;
   const facts = recordFacts(value, view.text);
@@ -676,10 +685,10 @@ function RecordSide({ value, view }: Readonly<RecordProps>) {
           </span>
           {isTiles && level !== null && (
             <span className="nine-sols-record__level">
-              <Comic width={inner * levelShare} size={62}>
+              <Comic width={inner * levelShare} size={RECORD_SIDE.level}>
                 {t("widget_nine_sols_level_short", { level })}
               </Comic>
-              <Note width={inner * levelShare} size={20}>
+              <Note width={inner * levelShare} size={RECORD_SIDE.levelNote}>
                 {t("widget_nine_sols_of", { all: MAX_LEVEL })}
               </Note>
             </span>
@@ -688,15 +697,12 @@ function RecordSide({ value, view }: Readonly<RecordProps>) {
         <div className="nine-sols-record__facts">
           {facts.map(([label, fact]) => (
             <span key={label}>
-              <Comic
-                width={factWidth}
-                size={isTiles ? 48 : RECORD_SIDE.row.value}
-              >
+              <Comic width={factWidth} size={factSize.value}>
                 {fact}
               </Comic>
               <Note
                 width={factWidth}
-                size={isTiles ? 20 : RECORD_SIDE.row.label}
+                size={factSize.label}
                 className="nine-sols-record__fact"
               >
                 {label}

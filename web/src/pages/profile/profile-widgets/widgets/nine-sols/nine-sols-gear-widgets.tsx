@@ -339,16 +339,19 @@ export const NineSolsSkillsWidget = nineSolsWidget({
 
 const ARROWS_LAYOUT = {
   poster: { bow: true, isHeadRow: false },
-  side: { bow: true, isHeadRow: false },
+  side: { bow: true, isHeadRow: false, headShare: 0.44, listShare: 0.47 },
   compact: { bow: false, isHeadRow: true },
-  row: { bow: true, isHeadRow: false },
-  narrowRow: { bow: false, isHeadRow: false },
+  row: { bow: true, isHeadRow: false, headShare: 0.2, bowShare: 0.2 },
+  narrowRow: { bow: false, isHeadRow: false, headShare: 0.27, bowShare: 0 },
 };
 const ARROWS_POSTER_MIN_PX = 500;
 const ARROWS_WIDE_MIN_PX = 500;
 const ARROW_TILE_NAME_MIN_PX = 130;
 const ARROW_ICON_SPACE_PX = 92;
 const ARROW_TILE_GAP_PX = 8;
+const ARROW_LIST_PADDING_X = 24;
+const ARROW_FIGURE_SIZE = 84;
+const ARROW_NAME_SIZE = { tile: 16, row: 18 };
 
 const arrowsMode = ({ w, h }: NineSolsView["box"]) => {
   const isWideCard = w >= ARROWS_WIDE_MIN_PX;
@@ -366,15 +369,19 @@ const arrowWidths = (
   count: number
 ) => {
   if (mode === "side") {
-    return { head: w * 0.44, text: w * 0.47 - ARROW_ICON_SPACE_PX };
+    const { headShare, listShare } = ARROWS_LAYOUT.side;
+    return { head: w * headShare, text: w * listShare - ARROW_ICON_SPACE_PX };
   }
   if (mode === "row" || mode === "narrowRow") {
-    const head = w * (mode === "row" ? 0.2 : 0.27);
-    const bow = mode === "row" ? w * 0.2 : 0;
-    const area = w - head - bow - HEAD_PADDING_X;
+    const { headShare, bowShare } = ARROWS_LAYOUT[mode];
+    const head = w * headShare;
+    const area = w - head - w * bowShare - HEAD_PADDING_X;
     return { head, text: area / count - ARROW_TILE_GAP_PX };
   }
-  return { head: w - HEAD_PADDING_X, text: w - 24 - ARROW_ICON_SPACE_PX };
+  return {
+    head: w - HEAD_PADDING_X,
+    text: w - ARROW_LIST_PADDING_X - ARROW_ICON_SPACE_PX,
+  };
 };
 
 const ARROW_SUFFIXES = ["", " S", " X"];
@@ -414,7 +421,7 @@ export const NineSolsArrowsWidget = nineSolsWidget({
           )}
           <Head
             width={widths.head}
-            size={84}
+            size={ARROW_FIGURE_SIZE}
             isRow={layout.isHeadRow}
             figure={`${total}/${all}`}
             label={text.t("widget_nine_sols_arrow_levels")}
@@ -437,7 +444,10 @@ export const NineSolsArrowsWidget = nineSolsWidget({
             </span>
             <span className="nine-sols-arrows__text">
               {hasNames && (
-                <Note width={widths.text} size={isTile ? 16 : 18}>
+                <Note
+                  width={widths.text}
+                  size={isTile ? ARROW_NAME_SIZE.tile : ARROW_NAME_SIZE.row}
+                >
                   {`${name}${ARROW_SUFFIXES[level - 1] ?? ""}`}
                 </Note>
               )}

@@ -14,20 +14,31 @@ const MAX_QI = 5;
 const DOSES = Array.from({ length: MAX_HEALS }, (_, index) => index);
 const TALISMANS = Array.from({ length: MAX_QI }, (_, index) => index);
 const TALISMAN_TILT_DEGREES = 7;
-const TALISMAN_OPEN_DEGREES = { small: 11, wide: 16 };
 const SMOKE = { frames: 8, seconds: 1.6 };
 const THROW = { frames: 16, seconds: 1.5 };
 const YI_SMOKE_PX = { small: 160, row: 166, column: 199, tall: 302 };
 const HEALS_LAYOUT = {
   row: { figurePx: 100, figure: 128, label: 32, paddingX: 34 },
   narrowRow: { figurePx: 74, yiPx: 104 },
-  column: { figurePx: 88, figure: 116, label: 34, paddingX: 36 },
+  column: {
+    figurePx: 88,
+    figure: 116,
+    label: 34,
+    paddingX: 36,
+    dosesPaddingX: 24,
+  },
   tall: { textShare: 0.46, figure: 176, label: 32, yiShare: 0.53 },
   small: { figurePx: 100, figure: 108, label: 32 },
   doseMaxPx: 32,
   doseGap: 2,
 };
+const PIPE_NOTE_SIZE = 18;
 const QI_THROW_MIN_PX = 500;
+const QI_LAYOUT = {
+  small: { figureShare: 0.4, figure: 68, labelShare: 0.9, openDegrees: 11 },
+  throw: { figureShare: 0.3, figure: 96, labelShare: 0.33, openDegrees: 16 },
+  label: 28,
+};
 const THROW_YI_PX = 131;
 
 interface Heals {
@@ -87,13 +98,17 @@ const PipeNotes = ({
   width,
 }: Readonly<HealsProps & { width: number }>) => (
   <>
-    <Note width={width} size={18}>
+    <Note width={width} size={PIPE_NOTE_SIZE}>
       {text.t("widget_nine_sols_pipe_vials", {
         total: Math.max(charges - STARTING_HEALS, 0),
         all: MAX_HEALS - STARTING_HEALS,
       })}
     </Note>
-    <Note width={width} size={18} className="nine-sols-heals__level">
+    <Note
+      width={width}
+      size={PIPE_NOTE_SIZE}
+      className="nine-sols-heals__level"
+    >
       {text.t("widget_nine_sols_pipe_level", {
         level: pipeLevel,
         all: MAX_PIPE_LEVEL,
@@ -152,7 +167,8 @@ function HealsSmall({ value, view }: Readonly<HealsProps>) {
 
 function HealsColumn({ value, view }: Readonly<HealsProps>) {
   const { box, text } = view;
-  const { figurePx, figure, label, paddingX } = HEALS_LAYOUT.column;
+  const { figurePx, figure, label, paddingX, dosesPaddingX } =
+    HEALS_LAYOUT.column;
   return (
     <div className="nine-sols-heals nine-sols-heals--column">
       <div className="nine-sols-heals__top">
@@ -167,7 +183,11 @@ function HealsColumn({ value, view }: Readonly<HealsProps>) {
           {text.t("widget_nine_sols_heals_loaded")}
         </Label>
       </div>
-      <Doses view={view} charges={value.charges} width={box.w - 24} />
+      <Doses
+        view={view}
+        charges={value.charges}
+        width={box.w - dosesPaddingX}
+      />
       <YiSmoking view={view} width={YI_SMOKE_PX.column} />
     </div>
   );
@@ -230,19 +250,20 @@ export const NineSolsQiWidget = nineSolsWidget({
   render: (charges, view) => {
     const { box, text } = view;
     const hasThrow = box.w >= QI_THROW_MIN_PX;
-    const openDegrees = TALISMAN_OPEN_DEGREES[hasThrow ? "wide" : "small"];
+    const { figureShare, figure, labelShare, openDegrees } =
+      QI_LAYOUT[hasThrow ? "throw" : "small"];
     return (
       <div className={cn("nine-sols-qi", { "nine-sols-qi--throw": hasThrow })}>
         <Comic
-          width={box.w * (hasThrow ? 0.3 : 0.4)}
-          size={hasThrow ? 96 : 68}
+          width={box.w * figureShare}
+          size={figure}
           className="nine-sols-qi__figure"
         >
           {`${charges}/${MAX_QI}`}
         </Comic>
         <Label
-          width={hasThrow ? box.w * 0.33 : box.w - 24}
-          size={28}
+          width={box.w * labelShare}
+          size={QI_LAYOUT.label}
           className="nine-sols-qi__label"
         >
           {text.t("widget_nine_sols_qi_charges")}

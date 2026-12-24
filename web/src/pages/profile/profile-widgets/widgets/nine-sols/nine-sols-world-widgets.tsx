@@ -11,6 +11,7 @@ const NODES_LIST_MIN_PX = 500;
 const NODE_STEP_PX = 20;
 const NODES_WIDE_MIN_PX = 900;
 const NODES_LAYOUT = {
+  posterFigure: 130,
   sideHeadPx: 224,
   wideHeadPx: 380,
   columnGap: 40,
@@ -18,19 +19,42 @@ const NODES_LAYOUT = {
   stackPaddingX: 32,
   marksGap: 8,
 };
-const RECORDS_WIDE_MIN_PX = 700;
+const RECORDS_STRIP_MIN_PX = 700;
+const RECORDS_GALLERY_MIN_PX = 760;
 const RECORD_THUMB_GAP_PX = 6;
 const RECORDS_LAYOUT = {
-  strip: { headPx: 236, showPx: 270, thumbPx: 72, thumbRows: 1, nameSize: 17 },
+  strip: {
+    figureSize: 70,
+    headPx: 236,
+    showPx: 270,
+    thumbPx: 72,
+    thumbRows: 1,
+    nameSize: 17,
+  },
   gallery: {
+    figureSize: 80,
     headPx: 270,
     showPx: 376,
     thumbPx: 84,
     thumbRows: 4,
     nameSize: 20,
   },
-  stack: { headPx: 0, showPx: 0, thumbPx: 60, thumbRows: 1, nameSize: 18 },
-  pair: { headPx: 0, showPx: 0, thumbPx: 0, thumbRows: 0, nameSize: 17 },
+  stack: {
+    figureSize: 70,
+    headPx: 0,
+    showPx: 0,
+    thumbPx: 60,
+    thumbRows: 1,
+    nameSize: 18,
+  },
+  pair: {
+    figureSize: 70,
+    headPx: 0,
+    showPx: 0,
+    thumbPx: 0,
+    thumbRows: 0,
+    nameSize: 17,
+  },
   paddingX: 26,
   pairHeadShare: 0.45,
 };
@@ -76,7 +100,7 @@ export const NineSolsNodesWidget = nineSolsWidget({
           <Picture view={view} id="ui/roots" className="nine-sols-nodes__map" />
           <Head
             width={stackWidth}
-            size={130}
+            size={NODES_LAYOUT.posterFigure}
             figure={text.number(total)}
             label={text.t("widget_nine_sols_root_nodes")}
             note={text.t("widget_nine_sols_of", { all })}
@@ -135,9 +159,8 @@ export const NineSolsNodesWidget = nineSolsWidget({
 });
 
 const recordsMode = (box: NineSolsView["box"]) => {
-  const isWideCard = box.w >= RECORDS_WIDE_MIN_PX;
-  if (isRow(box)) return isWideCard ? "strip" : "pair";
-  return isWideCard ? "gallery" : "stack";
+  if (isRow(box)) return box.w >= RECORDS_STRIP_MIN_PX ? "strip" : "pair";
+  return box.w >= RECORDS_GALLERY_MIN_PX ? "gallery" : "stack";
 };
 
 /** How many thumbs the card has room for beside the open record. */
@@ -163,7 +186,8 @@ function Records({
   const { art, box, names, text } = view;
   const [picked, setPicked] = useState(0);
   const mode = recordsMode(box);
-  const { headPx, showPx, thumbPx, nameSize } = RECORDS_LAYOUT[mode];
+  const { headPx, showPx, thumbPx, figureSize, nameSize } =
+    RECORDS_LAYOUT[mode];
   const isPair = mode === "pair";
   const pairHeadPx = isPair
     ? box.w * RECORDS_LAYOUT.pairHeadShare
@@ -187,7 +211,7 @@ function Records({
     <div className={`nine-sols-records nine-sols-records--${mode}`}>
       <Head
         width={headPx || pairHeadPx}
-        size={mode === "gallery" ? 80 : 70}
+        size={figureSize}
         isRow={mode === "stack"}
         figure={`${total}/${owned.length}`}
         label={text.t("widget_nine_sols_records_found")}
