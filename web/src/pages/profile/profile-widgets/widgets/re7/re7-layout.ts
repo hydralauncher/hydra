@@ -120,9 +120,16 @@ export function pickLayout<L extends LayoutBox>(
   const legible = options.filter(
     ({ layout, textPx }) => textPx >= MIN_LEGIBLE_PX && !layout.isLastResort
   );
-  return legible.length
-    ? legible.reduce((best, next) => (next.fill > best.fill ? next : best))
-    : options.reduce((best, next) => (next.textPx > best.textPx ? next : best));
+  if (!legible.length) {
+    return options.reduce(
+      (best, next) => (next.textPx > best.textPx ? next : best),
+      options[0]
+    );
+  }
+  return legible.reduce(
+    (best, next) => (next.fill > best.fill ? next : best),
+    legible[0]
+  );
 }
 
 export interface Thing {
