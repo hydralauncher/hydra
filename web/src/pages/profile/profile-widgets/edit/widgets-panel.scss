@@ -211,6 +211,7 @@ $pill-slide: 0.32s $slab-ease;
 }
 
 .widget-game {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
