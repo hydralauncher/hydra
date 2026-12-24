@@ -12,6 +12,10 @@ import {
   getProfileImageErrorMessage,
   isRejectedProfileImage,
 } from "../profile-image-errors";
+import {
+  getBackgroundSettings,
+  type ProfileBackgroundSettings,
+} from "../profile-background/profile-background";
 import { EditProfileMedia, type MediaValue } from "./edit-profile-media";
 import { BIO_MAX, NAME_MAX, NAME_MIN, flattenBio } from "./edit-profile-model";
 import { EditProfilePreview } from "./edit-profile-preview";
@@ -31,6 +35,8 @@ export function EditProfileModal(
   const { showSuccessToast, showErrorToast } = useToast();
   const [photo, setPhoto] = useState<MediaValue>(undefined);
   const [banner, setBanner] = useState<MediaValue>(undefined);
+  const [newBackground, setNewBackground] =
+    useState<ProfileBackgroundSettings | null>(null);
 
   const schema = yup.object({
     displayName: yup
@@ -68,13 +74,21 @@ export function EditProfileModal(
     });
     setPhoto(undefined);
     setBanner(undefined);
+    setNewBackground(null);
   }, [props.visible, reset, userDetails?.displayName, userProfile?.bio]);
 
   const currentPhoto = userDetails?.profileImageUrl ?? null;
   const currentBanner = userProfile?.backgroundImageUrl ?? null;
   const name = watch("displayName");
   const bio = watch("bio");
-  const hasChanges = isDirty || photo !== undefined || banner !== undefined;
+  const currentBackground = getBackgroundSettings(userProfile);
+  const background = newBackground ?? currentBackground;
+  const hasNewBackground =
+    background.mode !== currentBackground.mode ||
+    background.dim !== currentBackground.dim ||
+    background.blur !== currentBackground.blur;
+  const hasChanges =
+    isDirty || photo !== undefined || banner !== undefined || hasNewBackground;
   const canSave = !isSubmitting && hasChanges;
   const bioField = register("bio");
 
@@ -84,6 +98,11 @@ export function EditProfileModal(
       ...(dirtyFields.bio && { bio: flattenBio(values.bio).trim() }),
       ...(photo !== undefined && { profileImageUrl: photo }),
       ...(banner !== undefined && { backgroundImageUrl: banner }),
+      ...(hasNewBackground && {
+        backgroundMode: background.mode,
+        backgroundDim: background.dim,
+        backgroundBlur: background.blur,
+      }),
     };
     try {
       await patchUser(patch);
@@ -119,6 +138,7 @@ export function EditProfileModal(
           bio={bio}
           photo={photo === undefined ? currentPhoto : photo}
           banner={banner === undefined ? currentBanner : banner}
+          background={background}
           userId={userProfile?.id}
         />
 
@@ -156,6 +176,8 @@ export function EditProfileModal(
             banner={banner}
             currentPhoto={currentPhoto}
             currentBanner={currentBanner}
+            background={background}
+            onBackgroundChange={setNewBackground}
             onPhotoChange={setPhoto}
             onBannerChange={setBanner}
           />

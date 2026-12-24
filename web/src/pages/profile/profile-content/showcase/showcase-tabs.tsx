@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
@@ -10,11 +10,8 @@ import {
   CommentDiscussionIcon,
   ImageIcon,
 } from "@primer/octicons-react";
-import {
-  PHONE_LAYOUT_QUERY,
-  useMediaQuery,
-} from "@renderer/components/sidebar/sidebar-state";
 import { useReducedMotion } from "@renderer/hooks/use-reduced-motion";
+import { useStuck } from "@renderer/pages/game-details/hero/use-stuck";
 import {
   buildProfilePath,
   KEEP_SCROLL_STATE,
@@ -46,6 +43,8 @@ interface ShowcaseTabsProps {
   activeTab: ProfileTabType;
   showScreenshots: boolean;
   showMissions: boolean;
+  /** Keeps the tabs under the app header while the page scrolls. */
+  isSticky: boolean;
   actions: ReactNode;
   onTabChange: (tab: ProfileTabType) => void;
 }
@@ -55,14 +54,16 @@ export function ShowcaseTabs({
   activeTab,
   showScreenshots,
   showMissions,
+  isSticky,
   actions,
   onTabChange,
 }: Readonly<ShowcaseTabsProps>) {
   const { t, i18n } = useTranslation(["user_profile", "screenshots"]);
   const isMotionReduced = useReducedMotion();
-  const isPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
   const hasReward = useRewardDot(showMissions, activeTab !== "missions");
   const navRef = useRef<HTMLElement>(null);
+  const [barElement, setBarElement] = useState<HTMLDivElement | null>(null);
+  const isStuck = useStuck(isSticky ? barElement : null) && isSticky;
   const capturesTab = showScreenshots ? "screenshots" : "souvenirs";
 
   const tabs: ShowcaseTab[] = [
@@ -149,13 +150,20 @@ export function ShowcaseTabs({
     showMissions,
   ]);
 
+  // Picking a tab from the stuck bar starts that tab at its top. The content
+  // under the bar tells where the bar sits when it isn't stuck.
+  const scrollToTabStart = () => {
+    const content = barElement?.nextElementSibling;
+    if (!isStuck || !barElement || !content) return;
+    const stuckBottom = barElement.getBoundingClientRect().bottom;
+    window.scrollBy({
+      top: content.getBoundingClientRect().top - stuckBottom,
+      behavior: "instant",
+    });
+  };
+
   const nav = (
-    <nav
-      key="tabs"
-      ref={navRef}
-      className="showcase-tabs__nav"
-      onScroll={markCutEdges}
-    >
+    <nav ref={navRef} className="showcase-tabs__nav" onScroll={markCutEdges}>
       <div className="showcase-tabs__list">
         {tabs.map((tab) => {
           const TabIcon = tab.icon;
@@ -173,7 +181,9 @@ export function ShowcaseTabs({
               })}
               aria-current={tab.isActive ? "page" : undefined}
               onClick={(event) => {
-                if (isPlainLeftClick(event)) onTabChange(tab.id);
+                if (!isPlainLeftClick(event)) return;
+                scrollToTabStart();
+                onTabChange(tab.id);
               }}
             >
               <TabIcon size={16} />
@@ -202,11 +212,19 @@ export function ShowcaseTabs({
       </div>
     </nav>
   );
-  const actionsGroup = <Fragment key="actions">{actions}</Fragment>;
 
   return (
-    <div className="showcase-tabs">
-      {isPhone ? [actionsGroup, nav] : [nav, actionsGroup]}
+    <div
+      ref={setBarElement}
+      className={cn("showcase-tabs", {
+        "showcase-tabs--sticky": isSticky,
+        "showcase-tabs--stuck": isStuck,
+      })}
+    >
+      <div className="showcase-tabs__bar">
+        {nav}
+        {actions}
+      </div>
     </div>
   );
 }

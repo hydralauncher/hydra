@@ -1,3 +1,4 @@
+@use "sass:math";
 @use "../../../../scss/globals.scss";
 @use "./edit-tokens" as *;
 
@@ -19,16 +20,58 @@ $fit-levels: (
   7: "conflict-text",
 );
 
+$bar-text: #e6e7ec;
+$rise-steps: 30;
+$rise-crest: 10px;
+$hidden-below: 106px;
+
+// The bar goes past its place and sinks back, like the widgets on the wave.
+@keyframes edit-bar-rise {
+  @for $step from 0 through $rise-steps {
+    $t: math.div($step, $rise-steps);
+    $left: math.pow(1 - math.min(1, math.div($t, 0.62)), 3);
+    $wave: math.sin(math.$pi * 1rad * math.max(0, math.div($t - 0.18, 0.82)));
+    #{math.percentage($t)} {
+      translate: 0 ($hidden-below * $left - $rise-crest * $wave * $wave);
+    }
+  }
+}
+
 .edit-bar {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px;
   border-radius: 12px;
-  background: $float-bg;
   border: 1px solid $float-border;
   box-shadow: $float-shadow;
   white-space: nowrap;
+  animation: edit-bar-rise 0.8s linear 0.1s backwards;
+
+  // A layer of its own, so that the popovers inside the bar stay independent
+  // of the blur.
+  &::before {
+    content: "";
+    position: absolute;
+    // Reaches under the border, which would else show the art unblurred.
+    inset: -1px;
+    z-index: -1;
+    border-radius: 12px;
+    background-color: rgba(13, 13, 13, 0.8);
+    backdrop-filter: blur($glass-blur) saturate($glass-saturation);
+    pointer-events: none;
+
+    @media (prefers-reduced-transparency: reduce) {
+      background-color: $float-bg;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 
   .button {
     height: 40px;
@@ -58,7 +101,7 @@ $fit-levels: (
 
   &__ghost.button {
     border-color: transparent;
-    color: $soft-text;
+    color: $bar-text;
 
     &:hover {
       background: rgba(255, 255, 255, 0.06);
@@ -95,7 +138,7 @@ $fit-levels: (
     padding: 0 8px;
     font-size: globals.$hint-font-size;
     font-weight: 500;
-    color: #b6b8c0;
+    color: $bar-text;
   }
 
   &__meter-track {
@@ -152,7 +195,7 @@ $fit-levels: (
     padding: 0 10px;
     font-size: globals.$hint-font-size;
     font-weight: 500;
-    color: globals.$subtle-color;
+    color: $bar-text;
   }
 
   &__anchor {

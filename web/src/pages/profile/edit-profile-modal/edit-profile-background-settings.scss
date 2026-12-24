@@ -1,0 +1,141 @@
+@use "../../../scss/globals.scss";
+
+.edit-profile-background {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  &__modes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+
+    @include globals.phone {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  &__mode {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    &--on {
+      border-color: globals.$muted-color;
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid globals.$focus-color;
+      outline-offset: 2px;
+    }
+
+    input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  &__sketch {
+    position: relative;
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: 14px;
+    align-content: end;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 96px;
+    height: 64px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: globals.$dark-background-color;
+    overflow: hidden;
+
+    img {
+      position: absolute;
+      inset: 6px 8px auto;
+      width: 80px;
+      height: 16px;
+      border-radius: 3px;
+      object-fit: cover;
+    }
+
+    i {
+      position: relative;
+      border-radius: 2px;
+      background: rgba(208, 209, 215, 0.22);
+    }
+
+    &--page {
+      img {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
+      }
+
+      i {
+        background: rgba(208, 209, 215, 0.55);
+      }
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: globals.$hint-font-size;
+    line-height: 18px;
+    color: globals.$body-color;
+
+    b {
+      font-size: globals.$body-font-size;
+      color: globals.$muted-color;
+    }
+  }
+
+  &__sliders {
+    display: flex;
+    gap: 24px;
+  }
+
+  &__slider {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    color: globals.$body-color;
+
+    span {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    em {
+      font-style: normal;
+      font-size: globals.$hint-font-size;
+      font-variant-numeric: tabular-nums;
+      color: globals.$soft-color;
+    }
+
+    input {
+      width: 100%;
+      height: 20px;
+      margin: 0;
+      accent-color: globals.$muted-color;
+      cursor: pointer;
+    }
+  }
+}
