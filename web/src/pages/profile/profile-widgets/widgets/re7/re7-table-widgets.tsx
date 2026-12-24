@@ -387,9 +387,10 @@ export const Re7CoinsWidget = re7Widget<Coins>({
   type: "g_re7_coins",
   hasProps: true,
   read: (data) => {
-    const total = data.madhouse === true ? MADHOUSE_COINS_TOTAL : COINS_TOTAL;
     const coins = count(data.coins);
-    return coins ? { coins, total: Math.max(coins, total) } : null;
+    const isMadhouse = data.madhouse === true || coins > COINS_TOTAL;
+    const total = isMadhouse ? MADHOUSE_COINS_TOTAL : COINS_TOTAL;
+    return coins ? { coins, total } : null;
   },
   summary: ({ coins, total }, { t }) =>
     t("widget_re7_coins_summary", { total: coins, all: total }),

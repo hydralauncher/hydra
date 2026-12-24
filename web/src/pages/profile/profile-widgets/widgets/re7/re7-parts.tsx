@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import cn from "classnames";
+import { useReducedMotion } from "@renderer/hooks/use-reduced-motion";
 import { fitFont, fitLines } from "./re7-layout";
 import type { Re7Layout, Re7View } from "./re7-widget";
 
@@ -188,11 +189,13 @@ export function Torch({
   isHeld = false,
 }: Readonly<{ x: number; y: number; reach: number; isHeld?: boolean }>) {
   const ref = useRef<HTMLSpanElement>(null);
+  const isReducedMotion = useReducedMotion();
+  const isFollowing = isHeld && !isReducedMotion;
 
   useEffect(() => {
     const torch = ref.current;
     const card = torch?.closest<HTMLElement>(".re7-fit");
-    if (!isHeld || !torch || !card) return;
+    if (!isFollowing || !torch || !card) return;
     const follow = (event: PointerEvent) => {
       const area = card.getBoundingClientRect();
       const left = (event.clientX - area.left) / area.width;
@@ -207,15 +210,16 @@ export function Torch({
     card.addEventListener("pointermove", follow);
     card.addEventListener("pointerleave", release);
     return () => {
+      release();
       card.removeEventListener("pointermove", follow);
       card.removeEventListener("pointerleave", release);
     };
-  }, [isHeld]);
+  }, [isFollowing]);
 
   return (
     <span
       ref={ref}
-      className={cn("re7-full re7-torch", isHeld && "re7-torch--held")}
+      className={cn("re7-full re7-torch", isFollowing && "re7-torch--held")}
       style={
         {
           "--re7-rest-x": `${x}%`,

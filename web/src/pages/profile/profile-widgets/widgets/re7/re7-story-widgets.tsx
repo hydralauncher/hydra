@@ -19,6 +19,8 @@ import {
 import { re7Widget, type Re7Text, type Re7View } from "./re7-widget";
 
 const EVERYWHERE_TOTAL = 20;
+/** With more scratches than this, they stand closer together. */
+const MAX_WIDE_TALLY = 10;
 const BOBBLEHEAD = { w: 186, h: 502 };
 
 /** Mr. Everywhere, who wobbles when he is tapped. */
@@ -104,7 +106,7 @@ export const Re7EverywhereWidget = re7Widget<number>({
             x={36}
             y={420}
             height={72}
-            step={total > 10 ? 13.5 : 26}
+            step={total > MAX_WIDE_TALLY ? 13.5 : 26}
           />
         </>
       ),
@@ -144,7 +146,7 @@ export const Re7EverywhereWidget = re7Widget<number>({
             x={32}
             y={288}
             height={46}
-            step={total > 10 ? 15 : 20}
+            step={total > MAX_WIDE_TALLY ? 15 : 20}
           />
         </>
       ),
