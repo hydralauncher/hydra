@@ -1,6 +1,7 @@
 import type { WidgetProps } from "../widget-props";
-import { MAX_INSIGHT_LEVEL } from "./hades2-constants";
+import { MAX_INSIGHT_LEVEL, NAT } from "./hades2-constants";
 import { Hx2Video } from "./hades2-media";
+import { coverRect } from "./hades2-parts";
 import { Hades2Widget, type Hades2View } from "./hades2-widget";
 
 const VIDEO_RATIO = 648 / 1152;
@@ -34,6 +35,18 @@ function Head({ view }: Readonly<{ view: Hades2View }>) {
 function render(view: Hades2View) {
   const tall = view.size === "1x3";
   const [width, left, top] = tall ? [956, -612, -20] : [1152, -584, -96];
+  const [natW, natH] = NAT[view.size];
+  const video = coverRect(
+    {
+      left: left + (view.width - natW) / 2,
+      top: top + (view.height - natH) / 2,
+      width,
+      height: width * VIDEO_RATIO,
+    },
+    view,
+    view.width / 2,
+    tall ? 0 : view.height / 2
+  );
   return (
     <>
       <Hx2Video
@@ -41,7 +54,7 @@ function render(view: Hades2View) {
         src={view.src("arc/insight.mp4")}
         poster={view.src("arc/insight.jpg")}
         reduced={view.reduced}
-        style={{ width, height: Math.round(width * VIDEO_RATIO), left, top }}
+        style={video.style}
       />
       <div className={tall ? "ab shade shade--tall" : "ab shade shade--wide"} />
       <div className={tall ? "hd hd--tall" : "hd hd--wide"}>

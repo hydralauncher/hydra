@@ -10,6 +10,7 @@ import {
   type HandRect,
 } from "./hades2-constants";
 import { Hx2Img, Hx2Video } from "./hades2-media";
+import { Hx2Stage } from "./hades2-parts";
 import { Hades2Widget, Hx2Tip, type Hades2View } from "./hades2-widget";
 
 const SCALE = 0.44;
@@ -133,8 +134,7 @@ function render(view: Hades2View) {
     height: Number((HAND_BUTTON[3] * SCALE).toFixed(1)),
   };
   return (
-    <>
-      <div className="gr-bg" />
+    <Hx2Stage view={view}>
       <Hx2Img
         className="hb"
         src={view.src("arc/handback.webp")}
@@ -164,7 +164,7 @@ function render(view: Hades2View) {
         <b>{used}</b>/{grasp}
         <small>{text.L("grasp")}</small>
       </Hx2Tip>
-    </>
+    </Hx2Stage>
   );
 }
 

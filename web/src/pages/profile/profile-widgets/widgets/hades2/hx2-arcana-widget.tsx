@@ -2,11 +2,12 @@ import type { CSSProperties } from "react";
 import type { WidgetProps } from "../widget-props";
 import {
   CARD_NUMBER,
+  NAT,
   TIP_DEFAULT_COLOR,
   TIP_LOCKED_COLOR,
 } from "./hades2-constants";
 import { Hx2Img, Hx2Video } from "./hades2-media";
-import { BannerLabel } from "./hades2-parts";
+import { BannerLabel, coverRect } from "./hades2-parts";
 import { Hades2Widget, Hx2Tip, type Hades2View } from "./hades2-widget";
 import type { Hades2Card } from "./hades2-types";
 
@@ -14,7 +15,8 @@ const DEGREES = 360;
 const CARD_RATIO = 1071 / 689;
 const MAX_LISTED = 9;
 const PERSPECTIVE_RATIO = 3.6;
-const BACKDROP = { width: 1920, left: 1040, top: 650 };
+const BACKDROP = { width: 1920, height: 1080, left: 1040, top: 650 };
+const GLOBE_RADIUS = 348;
 
 const countOn = (cards: readonly Hades2Card[]) =>
   cards.filter((card) => card.on).length;
@@ -74,9 +76,21 @@ function render(view: Hades2View) {
   const total = Math.max(arcana.cards.length, 1);
   const wide = size === "4x3";
   const scale = wide ? 0.6 : 0.5;
-  const cx = wide ? 624 : 284;
-  const cy = wide ? 320 : 350;
-  const globe = Math.round(348 * scale);
+  const [natW, natH] = NAT[size];
+  const cx = (wide ? 624 : 284) + (view.width - natW) / 2;
+  const cy = (wide ? 320 : 350) + (view.height - natH) / 2;
+  const backdrop = coverRect(
+    {
+      left: cx - BACKDROP.left * scale,
+      top: cy - BACKDROP.top * scale,
+      width: BACKDROP.width * scale,
+      height: BACKDROP.height * scale,
+    },
+    view,
+    cx,
+    cy
+  );
+  const globe = Math.round(GLOBE_RADIUS * scale * backdrop.scale);
   const radius = wide ? 680 : 430;
   const cardWidth = wide ? 86 : 74;
   const cardHeight = Math.round(cardWidth * CARD_RATIO);
@@ -97,11 +111,7 @@ function render(view: Hades2View) {
         src={view.src("arc/arcana_bg.mp4")}
         poster={view.src("arc/arcana_bg.jpg")}
         reduced={reduced}
-        style={{
-          width: Math.round(BACKDROP.width * scale),
-          left: Math.round(cx - BACKDROP.left * scale),
-          top: Math.round(cy - BACKDROP.top * scale),
-        }}
+        style={backdrop.style}
       />
       <div
         className="ab"
@@ -112,7 +122,11 @@ function render(view: Hades2View) {
       />
       <div
         className="ttl a"
-        style={{ left: 0, width: wide ? 300 : 568, top: wide ? 30 : 16 }}
+        style={{
+          left: 0,
+          width: wide ? 300 : view.width,
+          top: wide ? 30 : 16,
+        }}
       >
         {text.G("CardTable")}
         <span>

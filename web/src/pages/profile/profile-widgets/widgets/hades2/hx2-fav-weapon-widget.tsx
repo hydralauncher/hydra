@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { WidgetProps } from "../widget-props";
 import { BASE_ASPECTS, NAT, TIP_GOLD_COLOR } from "./hades2-constants";
 import { Hx2Img, Hx2Video } from "./hades2-media";
+import { Hx2Stage } from "./hades2-parts";
 import { Hades2Widget, Hx2Tip, type Hades2View } from "./hades2-widget";
 import type { Hades2Arm, Hades2Aspect } from "./hades2-types";
 
@@ -252,15 +253,20 @@ function render(view: Hades2View) {
     return (
       <>
         {background}
-        <div className="tt a" style={{ left: 0, width, top: 60, fontSize: 24 }}>
-          {text.L("favWeapon")}
-        </div>
-        <div
-          className="tf a"
-          style={{ left: 0, width, top: 100, fontSize: 16 }}
-        >
-          {text.L("none")}
-        </div>
+        <Hx2Stage view={view}>
+          <div
+            className="tt a"
+            style={{ left: 0, width, top: 60, fontSize: 24 }}
+          >
+            {text.L("favWeapon")}
+          </div>
+          <div
+            className="tf a"
+            style={{ left: 0, width, top: 100, fontSize: 16 }}
+          >
+            {text.L("none")}
+          </div>
+        </Hx2Stage>
       </>
     );
   }
@@ -282,57 +288,59 @@ function render(view: Hades2View) {
   return (
     <>
       {background}
-      {fav ? (
-        <Hx2Video
-          className="kit a"
-          src={view.src(`wpn/kit_${fav.id}.webm`)}
-          reduced={reduced}
+      <Hx2Stage view={view}>
+        {fav ? (
+          <Hx2Video
+            className="kit a"
+            src={view.src(`wpn/kit_${fav.id}.webm`)}
+            reduced={reduced}
+            style={{
+              left: kit[0] - kit[2] / 2,
+              top: kit[1] - kit[2] / 2,
+              width: kit[2],
+              height: kit[2],
+            }}
+          />
+        ) : null}
+        <Hx2Img
+          className="sb a"
+          src={view.src("wpn/StatsBacking.webp")}
+          style={{ ...point(geometry, 0, 0), width: panelWidth }}
+        />
+        <div
+          className="tt a"
           style={{
-            left: kit[0] - kit[2] / 2,
-            top: kit[1] - kit[2] / 2,
-            width: kit[2],
-            height: kit[2],
+            left: geometry.left,
+            width: panelWidth,
+            top: geometry.top + PANEL.name * scale,
+            fontSize: fontSize(25),
           }}
-        />
-      ) : null}
-      <Hx2Img
-        className="sb a"
-        src={view.src("wpn/StatsBacking.webp")}
-        style={{ ...point(geometry, 0, 0), width: panelWidth }}
-      />
-      <div
-        className="tt a"
-        style={{
-          left: geometry.left,
-          width: panelWidth,
-          top: geometry.top + PANEL.name * scale,
-          fontSize: fontSize(25),
-        }}
-      >
-        {text.T("wpn", arm.id)}
-      </div>
-      <div
-        className="tf a"
-        style={{
-          left: geometry.left,
-          width: panelWidth,
-          top: geometry.top + PANEL.tagline * scale,
-          fontSize: fontSize(17),
-        }}
-      >
-        {text.T("wpn", arm.id, "d") ?? ""}
-      </div>
-      {arm.on ? <Stats view={view} geometry={geometry} arm={arm} /> : null}
-      {aspects.map((aspect, index) => (
-        <AspectButton
-          key={aspect.id}
-          view={view}
-          aspect={aspect}
-          size={iconSize}
-          center={center(index)}
-          active={aspect.id === fav?.id}
-        />
-      ))}
+        >
+          {text.T("wpn", arm.id)}
+        </div>
+        <div
+          className="tf a"
+          style={{
+            left: geometry.left,
+            width: panelWidth,
+            top: geometry.top + PANEL.tagline * scale,
+            fontSize: fontSize(17),
+          }}
+        >
+          {text.T("wpn", arm.id, "d") ?? ""}
+        </div>
+        {arm.on ? <Stats view={view} geometry={geometry} arm={arm} /> : null}
+        {aspects.map((aspect, index) => (
+          <AspectButton
+            key={aspect.id}
+            view={view}
+            aspect={aspect}
+            size={iconSize}
+            center={center(index)}
+            active={aspect.id === fav?.id}
+          />
+        ))}
+      </Hx2Stage>
     </>
   );
 }

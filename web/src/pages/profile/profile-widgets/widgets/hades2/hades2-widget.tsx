@@ -112,6 +112,8 @@ export function Hx2Tip({
 export interface Hades2View {
   data: Hades2Data;
   size: Hades2SizeKey;
+  width: number;
+  height: number;
   art: GameArt;
   text: Hades2Text;
   reduced: boolean;
@@ -126,7 +128,7 @@ interface Hades2ShellProps {
   size: Hades2SizeKey;
   label: string;
   lang: string;
-  children: ReactNode;
+  children: (width: number, height: number) => ReactNode;
 }
 
 function Hades2Shell({
@@ -178,10 +180,12 @@ function Hades2Shell({
 
   const { handlers, layer } = useGameTip(outerRef, isEditing, HX_TIP);
 
+  const boxWidth = fit ? fit.w / fit.k : natW;
+  const boxHeight = fit ? fit.h / fit.k : natH;
   const scaled: CSSProperties = fit
     ? {
-        width: fit.w / fit.k,
-        height: fit.h / fit.k,
+        width: boxWidth,
+        height: boxHeight,
         transform: `scale(${fit.k})`,
       }
     : { width: natW, height: natH, visibility: "hidden" };
@@ -203,9 +207,9 @@ function Hades2Shell({
         lang={lang}
         style={scaled}
       >
-        <div className="hx2-in" style={{ width: natW, height: natH }}>
+        <div className="hx2-in" style={{ width: boxWidth, height: boxHeight }}>
           <Hx2VisibleContext.Provider value={onScreen}>
-            {children}
+            {children(boxWidth, boxHeight)}
           </Hx2VisibleContext.Provider>
         </div>
       </section>
@@ -271,6 +275,8 @@ export function Hades2Widget({
   const view: Hades2View = {
     data,
     size: sizeKey,
+    width: NAT[sizeKey][0],
+    height: NAT[sizeKey][1],
     art,
     text,
     reduced,
@@ -286,7 +292,7 @@ export function Hades2Widget({
       label={label(view)}
       lang={text.lang}
     >
-      {render(view)}
+      {(width, height) => render({ ...view, width, height })}
     </Hades2Shell>
   );
 }

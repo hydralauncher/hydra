@@ -1,5 +1,4 @@
 import type { WidgetProps } from "../widget-props";
-import { NAT } from "./hades2-constants";
 import { Hx2Img } from "./hades2-media";
 import { StatBar } from "./hades2-parts";
 import { Hades2Widget, type Hades2View } from "./hades2-widget";
@@ -113,7 +112,7 @@ function Half({ view, route, left, width, tall }: Readonly<HalfProps>) {
 
 function render(view: Hades2View) {
   const tall = view.size === "2x2";
-  const width = NAT[tall ? "2x2" : "4x1"][0] / 2;
+  const width = view.width / 2;
   return (
     <>
       {ROUTES.map((route, index) => (

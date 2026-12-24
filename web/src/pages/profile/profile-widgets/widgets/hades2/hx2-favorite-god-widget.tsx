@@ -7,7 +7,7 @@ import {
   godName,
 } from "./hades2-constants";
 import { Hx2Img, Hx2Video } from "./hades2-media";
-import { BoonTile } from "./hades2-parts";
+import { BoonTile, coverRect } from "./hades2-parts";
 import { Hades2Widget, type Hades2View } from "./hades2-widget";
 
 const SCENE_WIDTH = 1152;
@@ -93,18 +93,24 @@ function render(view: Hades2View) {
   const wide = size === "4x2";
   const zoom = wide ? 1.05 : 1;
   const god = fav.id;
+  const video = coverRect(
+    {
+      left: 0,
+      top: wide ? -52 : -50,
+      width: SCENE_WIDTH * zoom,
+      height: SCENE_HEIGHT * zoom,
+    },
+    view,
+    0,
+    0
+  );
   return (
     <>
       <div className="scene">
         <Hx2Video
           src={view.src(`god/fav_${godName(god)}.mp4`)}
           reduced={reduced}
-          style={{
-            left: 0,
-            top: wide ? -52 : -50,
-            width: Math.round(SCENE_WIDTH * zoom),
-            height: Math.round(SCENE_HEIGHT * zoom),
-          }}
+          style={video.style}
         />
       </div>
       <div className={wide ? "shade shade--wide" : "shade shade--compact"} />

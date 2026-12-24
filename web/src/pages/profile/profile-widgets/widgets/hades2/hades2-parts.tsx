@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import cn from "classnames";
+import { NAT } from "./hades2-constants";
 import { Hx2Img } from "./hades2-media";
 import { Hx2Tip, type Hades2View } from "./hades2-widget";
 
@@ -89,6 +90,57 @@ export function BannerLabel({
     </span>
   );
 }
+
+export function Hx2Stage({
+  view,
+  children,
+}: Readonly<{ view: Hades2View; children: ReactNode }>) {
+  const [width, height] = NAT[view.size];
+  const style: CSSProperties = {
+    left: (view.width - width) / 2,
+    top: (view.height - height) / 2,
+    width,
+    height,
+  };
+  return (
+    <div className="hx2-stage" style={style}>
+      {children}
+    </div>
+  );
+}
+
+interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export const coverRect = (
+  rect: Rect,
+  box: Readonly<{ width: number; height: number }>,
+  anchorX: number,
+  anchorY: number
+) => {
+  const reach = (need: number, have: number) =>
+    need > 0 && have > 0 ? need / have : 1;
+  const scale = Math.max(
+    1,
+    reach(anchorX, anchorX - rect.left),
+    reach(box.width - anchorX, rect.left + rect.width - anchorX),
+    reach(anchorY, anchorY - rect.top),
+    reach(box.height - anchorY, rect.top + rect.height - anchorY)
+  );
+  return {
+    scale,
+    style: {
+      left: anchorX - (anchorX - rect.left) * scale,
+      top: anchorY - (anchorY - rect.top) * scale,
+      width: rect.width * scale,
+      height: rect.height * scale,
+    },
+  };
+};
 
 export const fitGrid = (
   count: number,

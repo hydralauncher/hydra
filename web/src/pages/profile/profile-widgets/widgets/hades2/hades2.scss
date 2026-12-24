@@ -1,4 +1,7 @@
 $hx2-tip-max-width: 300px;
+$hx2-frame-margin-x: 8px;
+$hx2-frame-margin-top: 2px;
+$hx2-frame-margin-bottom: 4px;
 $hx2-bar-height: 38px;
 $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
 
@@ -60,7 +63,8 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     position: relative;
     flex: none;
   }
-  .ab {
+  .ab,
+  .hx2-stage {
     position: absolute;
   }
   .hx2 img,
@@ -656,6 +660,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       position: absolute;
       height: auto;
       display: block;
+      mask-image: linear-gradient(#000 88%, transparent);
     }
     .rhr {
       position: absolute;
@@ -1043,7 +1048,11 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       #08060b 100%
     );
     .frame {
-      @include hx2-fill;
+      position: absolute;
+      left: -$hx2-frame-margin-x;
+      top: -$hx2-frame-margin-top;
+      width: calc(100% + #{$hx2-frame-margin-x * 2});
+      height: calc(100% + #{$hx2-frame-margin-top + $hx2-frame-margin-bottom});
       object-fit: fill;
     }
     .bt {
@@ -1236,11 +1245,11 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       }
     }
     .rb {
-      left: 164px;
+      left: calc(50% - 120px);
       bottom: 28px;
     }
     .rb1 {
-      left: 53px;
+      left: calc(50% - 85px);
       bottom: 2px;
       width: 170px;
       height: 30px;
@@ -1413,6 +1422,10 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     }
     .art {
       @include hx2-fill;
+      object-fit: contain;
+    }
+    .ornament {
+      position: absolute;
     }
     .row {
       position: absolute;
@@ -1485,13 +1498,9 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     background: #1b130f;
     .bgimg {
       position: absolute;
-      width: 620px;
-      left: -24px;
-      top: -30px;
     }
     .pg {
       position: absolute;
-      top: 17px;
       display: flex;
       flex-direction: column;
       .t {
@@ -1499,7 +1508,6 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
         color: #2a1c10;
         font-size: 18px;
         white-space: nowrap;
-        height: 37.6px;
         display: flex;
         align-items: center;
       }
@@ -1508,7 +1516,6 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
         justify-content: space-between;
         align-items: center;
         gap: 8px;
-        height: 37.6px;
         @include hx2-ui;
         font-size: 17px;
         color: #33241a;
@@ -1524,14 +1531,6 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
           flex: none;
         }
       }
-    }
-    .pg--left {
-      left: 44px;
-      width: 218px;
-    }
-    .pg--right {
-      left: 300px;
-      width: 228px;
     }
   }
 
@@ -1549,7 +1548,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       height: 144px;
     }
     .rkbadge--small {
-      left: 63px;
+      left: calc(50% - 75px);
       top: 4px;
       width: 150px;
       height: 120px;
