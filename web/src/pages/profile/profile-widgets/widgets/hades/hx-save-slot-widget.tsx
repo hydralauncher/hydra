@@ -35,7 +35,7 @@ function Field({
 }
 
 function render(view: HadesView) {
-  const { sample, size, text, I } = view;
+  const { sample, size, text, I, U } = view;
   const { profile } = sample;
   const fields = (
     <>
@@ -64,23 +64,15 @@ function render(view: HadesView) {
       </div>
     );
   }
-  let layout = "slotbody h";
-  if (size === "1x3") layout = "slotbody v";
-  else if (size === "2x1") layout = "slotbody h two";
-  return (
-    <div className={layout}>
-      {fields}
-      {mode}
-    </div>
-  );
-}
-
-function backdrop({ size, U }: HadesView) {
   if (size === "1x3") {
     return (
       <>
         <img className="slotart" src={U("slot")} alt="" />
         <img className="slotart hi" src={U("slotHi")} alt="" />
+        <div className="slotbody v">
+          {fields}
+          {mode}
+        </div>
       </>
     );
   }
@@ -88,6 +80,10 @@ function backdrop({ size, U }: HadesView) {
     <>
       <div className="slot9" />
       <div className="slot9 hi" />
+      <div className={size === "2x1" ? "slotbody h two" : "slotbody h"}>
+        {fields}
+        {mode}
+      </div>
     </>
   );
 }
@@ -99,7 +95,6 @@ export function HxSaveSlotWidget(props: Readonly<WidgetProps>) {
       type="g_hades_save_slot"
       label={label}
       render={render}
-      backdrop={backdrop}
     />
   );
 }

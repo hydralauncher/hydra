@@ -30,6 +30,7 @@ function render(view: HadesView) {
   const percent = prophecies.total ? (100 * done) / prophecies.total : 0;
   return (
     <>
+      <div className="panel" />
       <div className="body">
         <div className="ttl f-title">{text.G("fated")}</div>
         <div className="prog f-ui num">

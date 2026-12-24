@@ -6,7 +6,6 @@ import {
   NO_PICKS_GOD_COUNT,
 } from "./hades-constants";
 import type { HadesSample } from "./hades-types";
-import { HxGoldFrame } from "./hx-frames";
 import {
   HadesWidget,
   HxSprite,
@@ -17,11 +16,7 @@ import {
 
 const FALLBACK_COLOR = [255, 214, 49] as const;
 const RANK_FALLBACK_COLOR = [200, 200, 200] as const;
-const FRAME_BORDER = 30;
-const PORTRAIT = {
-  wide: { left: -20, bottom: -63, height: 470 },
-  small: { left: -101, bottom: -53, height: 420 },
-};
+const INSET = { top: 23.5, left: 29, right: 29, bottom: 26.5 };
 const ORB_FRAME = { w: 180, h: 405 };
 const ORB_HEIGHT_RATIO = 3.7;
 const ORB_ICON_RATIO = 0.36;
@@ -106,16 +101,26 @@ function render(view: HadesView) {
   const rank = godRank(sample);
   const top = rank[0];
   const wide = size === "4x2";
+  const inset = {
+    top: INSET.top,
+    left: INSET.left,
+    right: INSET.right,
+    bottom: INSET.bottom,
+  };
   if (!top?.n) {
     return (
-      <div className="fg-none">
-        <div className="syms">
-          {GODLIST.slice(0, NO_PICKS_GOD_COUNT).map((id) => (
-            <img key={id} src={I(`sym:${id}`)} alt="" />
-          ))}
+      <>
+        <div className="fg-in" style={{ ...inset, background: "#0d0b0e" }} />
+        <div className="frame-plum s1 over" />
+        <div className="fg-none">
+          <div className="syms">
+            {GODLIST.slice(0, NO_PICKS_GOD_COUNT).map((id) => (
+              <img key={id} src={I(`sym:${id}`)} alt="" />
+            ))}
+          </div>
+          <div className="t f-title">{text.L("noPicks")}</div>
         </div>
-        <div className="t f-title">{text.L("noPicks")}</div>
-      </div>
+      </>
     );
   }
   const color = GOD_COLOR[top.id] ?? FALLBACK_COLOR;
@@ -126,6 +131,24 @@ function render(view: HadesView) {
   const godName = text.R("god", top.id);
   return (
     <>
+      <div
+        className="fg-in"
+        style={{
+          ...inset,
+          background: `radial-gradient(ellipse at ${wide ? "24%" : "26%"} 75%, rgba(${rgb},.30) 0%, rgba(${rgb},.07) 45%, transparent 72%),#0d0b0e`,
+        }}
+      >
+        <img
+          className="fg-port"
+          src={I(`god:${top.id}`)}
+          alt=""
+          style={
+            wide
+              ? { left: -20, bottom: -90, height: 470 }
+              : { left: -130, bottom: -80, height: 420 }
+          }
+        />
+      </div>
       <div className={`fg-main ${wide ? "w" : ""}`}>
         <div className="lb f-ui">{text.L("favGod")}</div>
         <div className="gn" style={{ color: `rgb(${rgb})` }}>
@@ -174,31 +197,7 @@ function render(view: HadesView) {
           })}
         </div>
       ) : null}
-    </>
-  );
-}
-
-function backdrop({ sample, size, I }: HadesView) {
-  const top = godRank(sample)[0];
-  const wide = size === "4x2";
-  let background = "#0d0b0e";
-  if (top?.n) {
-    const rgb = (GOD_COLOR[top.id] ?? FALLBACK_COLOR).join(",");
-    background = `radial-gradient(ellipse at ${wide ? "24%" : "26%"} 75%, rgba(${rgb},.30) 0%, rgba(${rgb},.07) 45%, transparent 72%),#0d0b0e`;
-  }
-  return (
-    <>
-      <div className="fg-scene" style={{ background }}>
-        {top?.n ? (
-          <img
-            className="fg-port"
-            src={I(`god:${top.id}`)}
-            alt=""
-            style={wide ? PORTRAIT.wide : PORTRAIT.small}
-          />
-        ) : null}
-      </div>
-      <HxGoldFrame border={FRAME_BORDER} />
+      <div className="frame-plum s1 over" />
     </>
   );
 }
@@ -210,7 +209,6 @@ export function HxFavoriteGodWidget(props: Readonly<WidgetProps>) {
       type="g_hades_favorite_god"
       label={label}
       render={render}
-      backdrop={backdrop}
     />
   );
 }

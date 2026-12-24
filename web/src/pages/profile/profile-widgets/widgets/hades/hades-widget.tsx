@@ -31,7 +31,6 @@ import { MAX_FIT_SCALE, NAT, RCOL, type HadesSizeKey } from "./hades-constants";
 import { buildHadesSample } from "./hades-data";
 import { useHadesText, type HadesText } from "./hades-text";
 import type { HadesSample, HadesWidgetType } from "./hades-types";
-import { HxPlumFrame, HxRunFrame } from "./hx-frames";
 import { useHadesSection } from "./use-hades";
 import "../widget-text.scss";
 import "./hades.scss";
@@ -46,6 +45,7 @@ const TIP_ACTIVE_COLOR = "#f0273a";
 const TIP_ALTERNATE_COLOR = "#c7ff1b";
 
 const CSS_ASSETS = {
+  house: "ui:house",
   runbox: "ui:runbox9",
   plum: "ui:plum9",
   mpanel: "ui:mirrorpanel",
@@ -82,16 +82,7 @@ const SIZES: Record<HadesWidgetType, readonly HadesSizeKey[]> = {
   g_hades_god_speaks: ["4x2", "2x2"],
 };
 
-type HadesFrame = "run" | "plum-s" | "plum-l" | null;
-
-const PLUM_BORDER = { tiny: 30, small: 40, large: 58 };
-
-export interface HadesBox {
-  w: number;
-  h: number;
-}
-
-type HadesLayer = (box: HadesBox) => ReactNode;
+type HadesFrame = "run" | "plum-s" | null;
 
 const FRAMES: Record<HadesWidgetType, (size: HadesSizeKey) => HadesFrame> = {
   g_hades_save_slot: () => null,
@@ -103,7 +94,7 @@ const FRAMES: Record<HadesWidgetType, (size: HadesSizeKey) => HadesFrame> = {
   g_hades_arms: () => "run",
   g_hades_records: () => "run",
   g_hades_resources: () => "plum-s",
-  g_hades_prophecies: () => "plum-l",
+  g_hades_prophecies: () => null,
   g_hades_escapes: () => "plum-s",
   g_hades_fishing: () => "run",
   g_hades_favorite_god: () => null,
@@ -128,21 +119,15 @@ const CLASSES: Record<HadesWidgetType, (frame: HadesFrame) => string> = {
 };
 
 const FLUID_TYPES: ReadonlySet<HadesWidgetType> = new Set([
-  "g_hades_save_slot",
-  "g_hades_last_escape",
-  "g_hades_keepsakes",
-  "g_hades_arms",
-  "g_hades_records",
-  "g_hades_resources",
-  "g_hades_prophecies",
-  "g_hades_escapes",
-  "g_hades_fishing",
-  "g_hades_favorite_god",
   "g_hades_god_speaks",
 ]);
 
-const MAX_FLUID_STRETCH = 1.5;
-const MAX_ART_STRETCH = 1.15;
+const FULL_CARD_TYPES: ReadonlySet<HadesWidgetType> = new Set([
+  "g_hades_deaths",
+  "g_hades_god_speaks",
+]);
+
+const MAX_FLUID_STRETCH = 1.3;
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
@@ -328,7 +313,6 @@ export interface HadesView {
   slot: number;
   art: GameArt;
   text: HadesText;
-  box: HadesBox;
   I: (key: string) => string | undefined;
   U: (key: string) => string | undefined;
   anim: (key: string) => AssetItem | null;
@@ -341,8 +325,7 @@ interface HadesShellProps {
   art: GameArt;
   label: string;
   lang: string;
-  backdrop: HadesLayer;
-  children: HadesLayer;
+  children: ReactNode;
 }
 
 function HadesShell({
@@ -352,7 +335,6 @@ function HadesShell({
   art,
   label,
   lang,
-  backdrop,
   children,
 }: Readonly<HadesShellProps>) {
   const outerRef = useRef<HTMLDivElement>(null);
@@ -507,14 +489,15 @@ function HadesShell({
   const { handlers, layer } = useGameTip(outerRef, isEditing, HX_TIP);
   const hx = useMemo(() => ({ art, register }), [art, register]);
 
-  const maxStretch =
-    type === "g_hades_keepsakes" ? MAX_ART_STRETCH : MAX_FLUID_STRETCH;
   const stretch = (card: number, natural: number) =>
-    Math.min(Math.max(card, natural), natural * maxStretch);
-  const box: HadesBox =
+    Math.min(Math.max(card, natural), natural * MAX_FLUID_STRETCH);
+  const inner =
     fit && FLUID_TYPES.has(type)
-      ? { w: stretch(fit.w / fit.k, natW), h: stretch(fit.h / fit.k, natH) }
-      : { w: natW, h: natH };
+      ? {
+          width: stretch(fit.w / fit.k, natW),
+          height: stretch(fit.h / fit.k, natH),
+        }
+      : { width: natW, height: natH };
 
   const scaled: CSSProperties = fit
     ? {
@@ -554,19 +537,20 @@ function HadesShell({
         lang={lang}
         style={scaled}
       >
-        {frame === "run" ? <HxRunFrame /> : null}
-        {frame === "plum-s" ? (
-          <HxPlumFrame
-            border={size === "1x1" ? PLUM_BORDER.tiny : PLUM_BORDER.small}
-          />
-        ) : null}
-        {frame === "plum-l" ? <HxPlumFrame border={PLUM_BORDER.large} /> : null}
-        <HxContext.Provider value={hx}>
-          {backdrop(box)}
-          <div className="hx-in" style={{ width: box.w, height: box.h }}>
-            {children(box)}
+        {FULL_CARD_TYPES.has(type) ? null : (
+          <div className="hx-scene" aria-hidden="true">
+            <span className="hx-scene-art" />
+            <span className="hx-embers" />
+            <span className="hx-embers hx-embers--far" />
           </div>
-        </HxContext.Provider>
+        )}
+        <div className="hx-in" style={inner}>
+          {frame === "run" ? <div className="frame-run" /> : null}
+          {frame === "plum-s" ? (
+            <div className={cn("frame-plum", { s1: size === "1x1" })} />
+          ) : null}
+          <HxContext.Provider value={hx}>{children}</HxContext.Provider>
+        </div>
       </section>
       {layer}
     </div>
@@ -577,7 +561,6 @@ interface HadesWidgetProps extends WidgetProps {
   type: HadesWidgetType;
   label: (view: HadesView) => string;
   render?: (view: HadesView) => ReactNode;
-  backdrop?: (view: HadesView) => ReactNode;
 }
 
 export function HadesWidget({
@@ -588,7 +571,6 @@ export function HadesWidget({
   type,
   label,
   render,
-  backdrop,
 }: Readonly<HadesWidgetProps>) {
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
@@ -629,7 +611,6 @@ export function HadesWidget({
 
   const sizeKey = sizeKeyFor(type, size);
   const view: HadesView = {
-    box: { w: NAT[sizeKey][0], h: NAT[sizeKey][1] },
     sample,
     size: sizeKey,
     slot: section.slot ?? 1,
@@ -647,9 +628,8 @@ export function HadesWidget({
       art={art}
       label={label(view)}
       lang={text.lang}
-      backdrop={(box) => (backdrop ? backdrop({ ...view, box }) : null)}
     >
-      {(box) => (render ? render({ ...view, box }) : null)}
+      {render ? render(view) : null}
     </HadesShell>
   );
 }

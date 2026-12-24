@@ -108,6 +108,7 @@ function render(view: HadesView) {
   const cfg = wide ? WIDE : SMALL;
   const W = wide ? 1152 : 568;
   const H = 352;
+  const color = GOD_COLOR[top.id] ?? FALLBACK_COLOR;
   const [pw0, ph0] = GOD_DIM[top.id] ?? [560, 560];
   const fitScale = Math.min(cfg.fitW / pw0, cfg.fitH / ph0);
   const scale =
@@ -121,6 +122,12 @@ function render(view: HadesView) {
   const dialogue = U("dialogue");
   return (
     <>
+      <div
+        className="gs-bg"
+        style={{
+          background: `radial-gradient(ellipse at 22% 70%, rgba(${color.join(",")},.26), transparent 62%),#0d0b0e`,
+        }}
+      />
       <img
         className="gs-port"
         src={I(`god:${top.id}`)}
@@ -181,20 +188,6 @@ function render(view: HadesView) {
   );
 }
 
-function backdrop({ sample }: HadesView) {
-  const top = godRank(sample)[0];
-  if (!top?.n) return null;
-  const color = GOD_COLOR[top.id] ?? FALLBACK_COLOR;
-  return (
-    <div
-      className="gs-bg"
-      style={{
-        background: `radial-gradient(ellipse at 22% 70%, rgba(${color.join(",")},.26), transparent 62%),#0d0b0e`,
-      }}
-    />
-  );
-}
-
 export function HxGodSpeaksWidget(props: Readonly<WidgetProps>) {
   return (
     <HadesWidget
@@ -202,7 +195,6 @@ export function HxGodSpeaksWidget(props: Readonly<WidgetProps>) {
       type="g_hades_god_speaks"
       label={label}
       render={render}
-      backdrop={backdrop}
     />
   );
 }

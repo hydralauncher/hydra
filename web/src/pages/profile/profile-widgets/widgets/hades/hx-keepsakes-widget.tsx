@@ -11,9 +11,6 @@ const ART_TRIM = 100;
 const WIDE_ART_WIDTH = 1400;
 const NARROW_ART_WIDTH = 1014;
 const TRIMMED_HEIGHT = 654;
-const CORNICE_MARGIN = 28;
-const ART_TOP_MARGIN = 5;
-const ART_BOTTOM_MARGIN = 34;
 const COLUMNS = 10;
 const ROW_FRACTIONS = [0.258, 0.421, 0.583];
 const FAV_ICON_STYLE = { opacity: 0.5 } as const;
@@ -116,27 +113,20 @@ function render(view: HadesView) {
   const { sample, size, text, I, U } = view;
   const { items, companions } = sample.keepsakes;
   const wide = size === "4x3";
-  const sourceWidth = wide ? WIDE_ART_WIDTH : NARROW_ART_WIDTH;
-  const artWidth = view.box.w / (1 - (2 * CORNICE_MARGIN) / sourceWidth);
-  const artHeight =
-    view.box.h / (1 - (ART_TOP_MARGIN + ART_BOTTOM_MARGIN) / TRIMMED_HEIGHT);
-  const artLeft = (-artWidth * CORNICE_MARGIN) / sourceWidth;
-  const artTop = (-artHeight * ART_TOP_MARGIN) / TRIMMED_HEIGHT;
-  const sx = artWidth / sourceWidth;
-  const sy = artHeight / TRIMMED_HEIGHT;
-  const natural = NAT[size][0] / sourceWidth;
-  const fw = (v: number) => v * ART_WIDTH * sx;
-  const fx = (v: number) => artLeft + fw(v);
-  const fy = (v: number) => artTop + (v * ART_HEIGHT - ART_TRIM) * sy;
+  const [cw, ch] = NAT[size];
+  const sx = cw / (wide ? WIDE_ART_WIDTH : NARROW_ART_WIDTH);
+  const sy = ch / TRIMMED_HEIGHT;
+  const fx = (v: number) => v * ART_WIDTH * sx;
+  const fy = (v: number) => (v * ART_HEIGHT - ART_TRIM) * sy;
   const fh = (v: number) => v * ART_HEIGHT * sy;
   const col = (i: number) => fx(0.048 + 0.063 * (i + 0.5));
   const rowY = ROW_FRACTIONS.map(fy);
-  const cellW = fw(0.063);
+  const cellW = fx(0.063);
   const cellH = fh(0.152);
-  const iconSize = Math.round(0.063 * ART_WIDTH * natural * 0.8);
-  const compW = fw(0.105);
+  const iconSize = Math.round(cellW * 0.8);
+  const compW = fx(0.105);
   const compY = fy(0.8);
-  const compSize = Math.round(0.105 * ART_WIDTH * natural * 0.66);
+  const compSize = Math.round(compW * 0.66);
   const own = items.filter((item) => item.owned).length;
   const compOwn = companions.filter((item) => item.owned).length;
   const fav = items
@@ -148,12 +138,7 @@ function render(view: HadesView) {
         className="hx-abs"
         src={U(wide ? "cabinetClean" : "cabinetShelves")}
         alt=""
-        style={{
-          left: artLeft,
-          top: artTop,
-          width: artWidth,
-          height: artHeight,
-        }}
+        style={{ left: 0, top: 0, width: cw, height: ch }}
       />
       {items.map((item, i) => (
         <Cell
@@ -187,7 +172,7 @@ function render(view: HadesView) {
           style={{
             left: fx(0.683),
             top: fy(0.185),
-            width: fw(0.27),
+            width: fx(0.27),
             height: fh(0.74),
           }}
         >

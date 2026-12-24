@@ -9,8 +9,11 @@ $hx-orb-duration: 2s;
 $hx-arrow-duration: 1s;
 $hx-glow-duration: 2.4s;
 $hx-tip-fade-duration: 0.12s;
-$hx-slot-bleed: 11px;
-$hx-slot-glow-bleed: 2px;
+$hx-scene-drift-duration: 36s;
+$hx-embers-duration: 9s;
+$hx-embers-far-duration: 15s;
+$hx-embers-tile: 190px;
+$hx-embers-far-tile: 130px;
 
 .hx-fit {
   position: relative;
@@ -86,71 +89,57 @@ $hx-slot-glow-bleed: 2px;
     background-position: center;
     filter: blur(14px) brightness(0.4);
   }
-  .hx-run,
-  .hx-plum {
+  .hx-scene {
     position: absolute;
     inset: 0;
-    pointer-events: none;
-  }
-  .hx-run {
     overflow: hidden;
-    background: #353331;
+    background: #170b0d;
+    pointer-events: none;
 
     > span {
       position: absolute;
-      background-image: var(--runbox);
-      background-repeat: no-repeat;
-      background-size: 480px 277.6px;
     }
   }
-  .hx-run > .hx-run-top {
-    left: 0;
-    right: 0;
-    top: 0;
-    height: 16px;
-    background-size: 200% 277.6px;
-    background-position: 50% -8px;
+  .hx-scene-art {
+    inset: -90px;
+    background-image: linear-gradient(#5e1226, #a5321c), var(--house);
+    background-position: center;
+    background-size: cover;
+    background-blend-mode: color;
+    filter: blur(7px) brightness(0.38) contrast(1.15);
+    animation: hx-scene-drift $hx-scene-drift-duration ease-in-out infinite
+      alternate;
   }
-  .hx-run > .hx-run-bottom {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 33.2px;
-    background-size: 200% 277.6px;
-    background-position: 50% -244px;
+  .hx-embers {
+    inset: 0 0 (-$hx-embers-tile);
+    background-image:
+      radial-gradient(circle at 12% 18%, #ffb14d 0 1.4px, transparent 3.4px),
+      radial-gradient(circle at 78% 34%, #ff7a2e 0 1.8px, transparent 4px),
+      radial-gradient(circle at 42% 63%, #ffd98a 0 1px, transparent 2.8px),
+      radial-gradient(circle at 91% 82%, #ff5a26 0 1.4px, transparent 3.6px),
+      radial-gradient(circle at 4% 91%, #ffa23d 0 1.6px, transparent 3.8px);
+    background-size: $hx-embers-tile $hx-embers-tile;
+    animation: hx-embers-rise $hx-embers-duration linear infinite;
   }
-  .hx-run > .hx-run-left,
-  .hx-run > .hx-run-right {
-    top: 0;
-    bottom: 4px;
-    width: 10.4px;
-    background-size: 480px 231.333%;
-    background-position: -40px 76.142%;
+  .hx-embers--far {
+    bottom: -$hx-embers-far-tile;
+    background-size: $hx-embers-far-tile $hx-embers-far-tile;
+    opacity: 0.45;
+    animation: hx-embers-far-rise $hx-embers-far-duration linear infinite;
   }
-  .hx-run > .hx-run-left {
-    left: 0;
+  @media (prefers-reduced-motion: reduce) {
+    .hx-scene-art,
+    .hx-embers {
+      animation: none;
+    }
   }
-  .hx-run > .hx-run-right {
-    right: 0;
-    background-position: -444px 76.142%;
-  }
-  .hx-run > .hx-run-corner {
-    top: 0;
-  }
-  .hx-plum {
-    overflow: hidden;
-  }
-  .hx-plum--filled {
-    background: linear-gradient(#392d31 50%, #292023 50%);
-  }
-  .hx-plum-panel {
+  .frame-run {
     position: absolute;
+    inset: 0;
     border-style: solid;
-  }
-  .hx-corner {
-    position: absolute;
-    background-image: var(--plum);
-    background-repeat: no-repeat;
+    border-width: 90px 44px 18px 56px;
+    border-image: var(--runbox) 225 110 45 140 fill / 90px 44px 18px 56px
+      stretch;
   }
   .hx .a {
     opacity: 1;
@@ -829,6 +818,13 @@ $hx-slot-glow-bleed: 2px;
   .pr {
     background: #0d0a0c;
   }
+  .pr .panel {
+    position: absolute;
+    inset: 0;
+    border-style: solid;
+    border-width: 58px;
+    border-image: var(--plum) 84 fill / 58px stretch;
+  }
   .pr .body {
     position: absolute;
     inset: 60px 62px 58px 62px;
@@ -1017,21 +1013,25 @@ $hx-slot-glow-bleed: 2px;
   .add {
     mix-blend-mode: plus-lighter;
   }
+  .frame-plum {
+    position: absolute;
+    inset: 0;
+    border-style: solid;
+    border-width: 40px;
+    border-image: var(--plum) 84 fill / 40px stretch;
+  }
+  .frame-plum.s1 {
+    border-width: 30px;
+    border-image: var(--plum) 84 fill / 30px stretch;
+  }
   .ss {
     background: #0c0b0b;
   }
   .ss .slotart {
     position: absolute;
-    left: -$hx-slot-bleed;
-    top: -$hx-slot-bleed;
-    width: calc(100% + #{2 * $hx-slot-bleed});
-    height: calc(100% + #{2 * $hx-slot-bleed});
-  }
-  .ss .slotart.hi {
-    left: -$hx-slot-glow-bleed;
-    top: -$hx-slot-glow-bleed;
-    width: calc(100% + #{2 * $hx-slot-glow-bleed});
-    height: calc(100% + #{2 * $hx-slot-glow-bleed});
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
   .ss .slotart.hi,
   .ss .slot9.hi {
@@ -1044,13 +1044,12 @@ $hx-slot-glow-bleed: 2px;
   }
   .ss .slot9 {
     position: absolute;
-    inset: -$hx-slot-bleed;
+    inset: 0;
     border-style: solid;
     border-width: 12px;
     border-image: var(--slot) 16 fill / 12px stretch;
   }
   .ss .slot9.hi {
-    inset: -$hx-slot-glow-bleed;
     border-image: var(--slotHi) 16 fill / 12px stretch;
   }
   .ss .slotbody {
@@ -1282,10 +1281,14 @@ $hx-slot-glow-bleed: 2px;
     font-size: 19px;
     color: #b6ad9b;
   }
-  .fg-scene {
+  .fg-in {
     position: absolute;
-    inset: 0;
     overflow: hidden;
+  }
+  .frame-plum.over {
+    border-image: var(--plum) 84 / 30px stretch;
+    pointer-events: none;
+    z-index: 3;
   }
   .fg .fg-main {
     z-index: 4;
@@ -1903,5 +1906,24 @@ $hx-slot-glow-bleed: 2px;
   to {
     transform: scale(1.2);
     opacity: 1;
+  }
+}
+
+@keyframes hx-scene-drift {
+  from {
+    transform: translate(-24px, -20px);
+  }
+  to {
+    transform: translate(24px, 20px);
+  }
+}
+@keyframes hx-embers-rise {
+  to {
+    transform: translateY(-$hx-embers-tile);
+  }
+}
+@keyframes hx-embers-far-rise {
+  to {
+    transform: translateY(-$hx-embers-far-tile);
   }
 }
