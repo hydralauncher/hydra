@@ -1,6 +1,6 @@
 //! The Compatibility tab: the Linux defaults (Wine prefix, Proton version,
-//! GameMode / MangoHud) and, on Windows, the common redistributables check
-//! and installer.
+//! GameMode / MangoHud, Proton logs) and, on Windows, the common
+//! redistributables check and installer.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use super::{SettingsPage, group_title};
 use crate::app::{self, tr};
 use crate::components::{ButtonTheme, button};
-use crate::game::compat::{radio_row, tool_toggle};
+use crate::game::compat::{proton_log_toggle, radio_row, tool_toggle};
 use crate::services::prefs;
 use crate::theme::{self, hex};
 use crate::ui_thread;
@@ -451,6 +451,12 @@ impl SettingsPage {
                                 SharedString::default(),
                                 "settings-autoRunMangohud",
                                 toggle("autoRunMangohud"),
+                            ))
+                            .child(proton_log_toggle(
+                                prefs::flag(&p, "protonLogEnabled"),
+                                false,
+                                SharedString::default(),
+                                toggle("protonLogEnabled"),
                             )),
                     ),
             );

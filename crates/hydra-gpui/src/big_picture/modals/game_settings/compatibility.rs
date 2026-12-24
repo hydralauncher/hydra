@@ -1,13 +1,13 @@
 //! The game settings' compatibility tab: the game's Wine prefix (read-only
 //! field, Select through Big Picture's file explorer, Clear), the Proton
-//! version radios and the GameMode / MangoHud checkboxes.
+//! version radios and the GameMode / MangoHud / Proton logs checkboxes.
 //!
 //! Shown on Linux: the main window's `game::compat::available()`, which
 //! `HYDRA_DEV_SHOW_COMPATIBILITY=1` also turns on, to see the layout on
 //! another system. Its loads and writes are
 //! the main window's (`game::compat::bp_*`: the tools on PATH, the Proton
 //! versions, Epic's managed prefix, the record's `winePrefixPath`,
-//! `protonPath`, `autoRunGamemode`, `autoRunMangohud`).
+//! `protonPath`, `autoRunGamemode`, `autoRunMangohud`, `protonLogEnabled`).
 //!
 //! Animations: the radio row's background (0.2s ease-in-out), the
 //! circle's border (0.2s).
@@ -40,6 +40,7 @@ const WINE_CLEAR_ID: &str = "game-compatibility-settings-wine-clear";
 const PROTON_AUTO_ID: &str = "game-compatibility-settings-proton-auto";
 const GAMEMODE_ID: &str = "game-compatibility-settings-gamemode";
 const MANGOHUD_ID: &str = "game-compatibility-settings-mangohud";
+const PROTON_LOG_ID: &str = "game-compatibility-settings-proton-log";
 
 /// A Proton version's focus id.
 fn proton_focus_id(path: &str) -> String {
@@ -261,7 +262,7 @@ impl CompatibilityState {
                     }
                 };
                 let check = |id: &'static str,
-                             label: &'static str,
+                             label: SharedString,
                              key: &'static str,
                              available: bool,
                              global: bool,
@@ -288,7 +289,7 @@ impl CompatibilityState {
                 };
                 let (gamemode, gamemode_h) = check(
                     GAMEMODE_ID,
-                    "GameMode",
+                    "GameMode".into(),
                     "autoRunGamemode",
                     gamemode_available,
                     global_gamemode,
@@ -296,19 +297,35 @@ impl CompatibilityState {
                 );
                 let (mangohud, mangohud_h) = check(
                     MANGOHUD_ID,
-                    "MangoHud",
+                    "MangoHud".into(),
                     "autoRunMangohud",
                     mangohud_available,
                     global_mangohud,
                     "mangohud",
                 );
+                let proton_log =
+                    (!crate::game::compat::is_managed_epic(&shop, record)).then(|| {
+                        check(
+                            PROTON_LOG_ID,
+                            t("game_details.save_proton_logs"),
+                            "protonLogEnabled",
+                            true,
+                            global("protonLogEnabled"),
+                            "proton_logs",
+                        )
+                    });
+                let (proton_log, proton_log_h) = proton_log.unzip();
                 let additional = settings_section(
                     tr("game_details.additional_options"),
                     tr("big_picture.additional_options_description"),
                     width,
                     &mut flow,
-                    gamemode_h + mangohud_h,
-                    div().w_full().child(gamemode).child(mangohud),
+                    gamemode_h + mangohud_h + proton_log_h.unwrap_or_default(),
+                    div()
+                        .w_full()
+                        .child(gamemode)
+                        .child(mangohud)
+                        .children(proton_log),
                     window,
                 );
 

@@ -827,7 +827,7 @@
     "select_executable_path": "Selecionar caminho",
     "clear_executable_path": "Limpar caminho",
     "clear_launch_args": "Limpar argumentos",
-    "additional_options_description": "Configure ajustes por jogo para GameMode e MangoHud",
+    "additional_options_description": "Configure ajustes por jogo para GameMode, MangoHud e logs do Proton",
     "never_played": "Nunca jogado",
     "compact_hours": "{{count}}h",
     "compact_minutes": "{{count}}min",

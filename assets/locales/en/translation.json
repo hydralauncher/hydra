@@ -991,6 +991,8 @@
     "run_with_mangohud_prefix": "Automatically run with",
     "mangohud_not_available_tooltip": "MangoHud is not available in your PATH",
     "mangohud_disabled_due_to_global_setting_tooltip": "This option is disabled because MangoHud is enabled globally",
+    "save_proton_logs": "Save Proton logs to your home folder",
+    "proton_logs_disabled_due_to_global_setting_tooltip": "This option is disabled because Proton logs are enabled globally",
     "run_with_gamemode_prefix": "Automatically run with",
     "gamemode_not_available_tooltip": "GameMode is not available in your PATH",
     "gamemode_disabled_due_to_global_setting_tooltip": "This option is disabled because GameMode is enabled globally",
