@@ -28,6 +28,8 @@ const LANDING_GLOW = 0.7;
 const RIPPLE_MS = 460;
 const RIPPLE_STEPS = 16;
 const RIPPLE_REACH = 1400;
+/** How fast the ripple dies out. */
+const RIPPLE_DECAY = 1.5;
 const RIPPLE_PX_PER_MS = 4.5;
 const LEAVE_RIPPLE = { at: 0.2, height: 1.4 };
 const RETURN_RIPPLE = { at: 0.5, height: 2 };
@@ -189,7 +191,7 @@ export function createBreakUp(
         Array.from({ length: RIPPLE_STEPS + 1 }, (_, step) => {
           const t = step / RIPPLE_STEPS;
           const lift =
-            strength * Math.sin(2 * Math.PI * t) * Math.pow(1 - t, 1.5);
+            strength * Math.sin(2 * Math.PI * t) * Math.pow(1 - t, RIPPLE_DECAY);
           return { transform: `translateY(${(-lift).toFixed(2)}px)` };
         }),
         { duration: RIPPLE_MS, delay: distance / RIPPLE_PX_PER_MS }

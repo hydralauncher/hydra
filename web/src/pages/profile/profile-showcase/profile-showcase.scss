@@ -393,7 +393,7 @@ $dots-fade-height: 180px;
     display: none;
   }
 
-  @for $step from 1 through 3 {
+  @for $step from 1 through 4 {
     &[data-step="#{$step}"] {
       .profile-showcase-actions__long-label {
         display: none;

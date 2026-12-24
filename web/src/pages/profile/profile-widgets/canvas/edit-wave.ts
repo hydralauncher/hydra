@@ -11,6 +11,8 @@ const SWELL_ID = "widget-swell";
 const SWELL_MS = 800;
 const SWELL_STEPS = 36;
 const SWELL_PX = 8;
+/** Below 1, the crest comes earlier than the middle of the swell. */
+const CREST_LEAN = 0.75;
 const FADE_MS = 200;
 const HOVER_MS = 300;
 const SETTLE_MS = 220;
@@ -74,7 +76,7 @@ const waveDelayMs = (progress: number) =>
 // One curve from the ground, over the crest and down to the resting lift.
 const SWELL: Keyframe[] = Array.from({ length: SWELL_STEPS + 1 }, (_, step) => {
   const t = step / SWELL_STEPS;
-  const crest = Math.sin(Math.PI * Math.pow(t, 0.75)) ** 2;
+  const crest = Math.sin(Math.PI * Math.pow(t, CREST_LEAN)) ** 2;
   const lift = REST_PX * smootherStep(t) + SWELL_PX * crest;
   return { translate: `0 ${(-lift).toFixed(2)}px` };
 });
