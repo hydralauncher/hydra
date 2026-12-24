@@ -7,7 +7,7 @@ import {
 } from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
-import { PencilIcon, XIcon } from "@primer/octicons-react";
+import { PencilIcon, TrashIcon } from "@primer/octicons-react";
 import { sizeLabel, type GridRect } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
@@ -25,6 +25,7 @@ interface WidgetFrameProps {
   isResizing: boolean;
   isBad: boolean;
   isNew: boolean;
+  isLeaving: boolean;
   isTour: boolean;
   ghost: GridRect | null;
   onPointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
@@ -56,6 +57,7 @@ export const WidgetFrame = memo(function WidgetFrame({
   isResizing,
   isBad,
   isNew,
+  isLeaving,
   isTour,
   ghost,
   onPointerDown,
@@ -97,7 +99,7 @@ export const WidgetFrame = memo(function WidgetFrame({
 
   return (
     <>
-      {isEditing && (
+      {isEditing && !isLeaving && (
         <div
           className="widget-frame__hold"
           style={style}
@@ -121,6 +123,7 @@ export const WidgetFrame = memo(function WidgetFrame({
         })}
         style={style}
         data-wid={widget.id}
+        inert={isLeaving}
         data-hover={isEditing ? undefined : (hoverKind(widget) ?? undefined)}
         onPointerDown={isEditing ? (e) => onPointerDown(e, widget) : undefined}
         onDragStart={isEditing ? (e) => e.preventDefault() : undefined}
@@ -168,7 +171,7 @@ export const WidgetFrame = memo(function WidgetFrame({
                 aria-label={t("widget_remove_named", { name })}
                 title={t("widget_remove")}
               >
-                <XIcon size={16} />
+                <TrashIcon size={16} />
               </button>
             </div>
             {isBad && (

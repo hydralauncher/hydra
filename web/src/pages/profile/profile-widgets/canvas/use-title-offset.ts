@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import type { LayoutWidget } from "../layout/layout-document";
+import { isSwell } from "./edit-wave";
 import { fitTitles, titleName } from "./title-offset";
 
 const FRAME = ".widget-frame";
@@ -7,7 +8,7 @@ const HELD = ".widget-frame--lift, .widget-frame--sizing";
 
 const motionsOf = (frame: HTMLElement) =>
   (frame.getAnimations?.() ?? []).filter(
-    (motion) => !(motion instanceof CSSTransition)
+    (motion) => !(motion instanceof CSSTransition) && !isSwell(motion)
   );
 
 interface TitleOffsetOptions {
