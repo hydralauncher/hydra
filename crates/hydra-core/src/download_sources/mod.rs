@@ -11,14 +11,17 @@
 //! link of a source is sent to the API.
 
 use std::collections::{BTreeMap, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use hydra_db::{Db, keys};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use url::Url;
 
 use crate::api::HydraApi;
 use crate::library_actions::now_iso;
@@ -43,7 +46,10 @@ use matcher::Matcher;
 const INDEX_VERSION: u32 = 2;
 /// The titles are about 3.5 MB and change most days.
 const TITLES_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// For each host.
 const PARALLEL_FETCHES: usize = 4;
+/// A slow download must not keep the matcher in memory.
+const MATCHER_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Matching leaves processor time for the rest of the computer.
 const MATCHING_CORES_DIVISOR: usize = 2;
 
@@ -317,110 +323,148 @@ impl Store {
 
     /// Downloads the sources that changed (`only` one, or all) and matches the
     /// ones whose downloads or titles are new. An error is the first source
-    /// that failed; the others are still refreshed.
+    /// that failed; the others are still refreshed. `finished` gets the id of
+    /// each source that is done, matched or failed.
     fn refresh(
         &self,
         db: &Db,
         api: &HydraApi,
         only: Option<&str>,
         titles_max_age: Duration,
+        finished: &dyn Fn(&str),
     ) -> Result<(), String> {
         let mut sources = stored(db);
         sources.retain(|source| only.is_none_or(|id| id_of(source) == id));
         if sources.is_empty() {
             return Ok(());
         }
-        // not under the lock: a slow host must not hold up a source being added
-        let fetched = self.fetch_all(sources);
-        let _matching = self.lock();
-        self.refresh_titles(api, titles_max_age)?;
-        let titles = self.read().titles.tag.clone();
-
+        {
+            let _matching = self.lock();
+            self.refresh_titles(api, titles_max_age)?;
+        }
         let mut first_error = None;
-        let mut fail = |id: &str, error: String| {
-            log::warn!("[download-sources] {id}: {error}");
-            set_status(db, id, "FAILED");
-            first_error.get_or_insert(error);
-        };
-        let mut outdated = Vec::new();
-        for (mut source, fetched) in fetched {
-            let id = id_of(&source);
-            match fetched {
-                Ok(fields) => {
-                    update(db, &id, &fields);
-                    if let (Some(source), Value::Object(fields)) = (source.as_object_mut(), fields)
-                    {
-                        source.extend(fields);
+        std::thread::scope(|scope| {
+            let (fetched, arrived) = mpsc::channel();
+            for sources in by_host(sources) {
+                let workers = sources.len().min(PARALLEL_FETCHES);
+                let queue = Arc::new(Mutex::new(sources.into_iter()));
+                for _ in 0..workers {
+                    let (queue, fetched) = (queue.clone(), fetched.clone());
+                    scope.spawn(move || {
+                        loop {
+                            let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+                            let Some(source) = next else {
+                                return;
+                            };
+                            let result = catch_unwind(AssertUnwindSafe(|| self.fetch(&source)))
+                                .unwrap_or_else(|_| {
+                                    Err(FetchError::Unreachable("the download stopped".into()))
+                                });
+                            if fetched.send((source, result)).is_err() {
+                                return;
+                            }
+                        }
+                    });
+                }
+            }
+            drop(fetched);
+            let mut matcher = None;
+            loop {
+                let next = if matcher.is_some() {
+                    arrived.recv_timeout(MATCHER_IDLE_TIMEOUT)
+                } else {
+                    arrived.recv().map_err(RecvTimeoutError::from)
+                };
+                match next {
+                    Ok((source, result)) => {
+                        let id = id_of(&source);
+                        if let Err(error) = self.match_fetched(db, source, result, &mut matcher) {
+                            first_error.get_or_insert(error);
+                        }
+                        finished(&id);
                     }
-                }
-                Err(FetchError::Unreachable(error)) if self.index(&id).is_some() => {
-                    log::warn!("[download-sources] keeping the known downloads of {id}: {error}");
-                }
-                Err(error) => {
-                    fail(&id, error.to_string());
-                    continue;
+                    Err(RecvTimeoutError::Timeout) => matcher = None,
+                    Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            let inputs = Inputs {
-                version: INDEX_VERSION,
-                titles: titles.clone(),
-                feed: text(&source, "feed").to_string(),
-            };
-            let made_from: Option<Inputs> = source
-                .get("inputs")
-                .and_then(|inputs| serde_json::from_value(inputs.clone()).ok());
-            if self.index(&id).is_none() || made_from.as_ref() != Some(&inputs) {
-                set_status(db, &id, "MATCHING");
-                outdated.push((id, inputs));
-            } else if text(&source, "status") != "MATCHED" {
-                set_status(db, &id, "MATCHED");
-            }
-        }
-
-        if !outdated.is_empty() {
-            let catalogue = self.catalogue()?;
-            let matcher = Matcher::new(&catalogue);
-            for (id, inputs) in outdated {
-                let started = std::time::Instant::now();
-                match self.match_source(&id, &matcher) {
-                    Ok(mut fields) => {
-                        fields["status"] = json!("MATCHED");
-                        fields["inputs"] = json!(inputs);
-                        fields["updatedAt"] = json!(now_iso());
-                        update(db, &id, &fields);
-                        log::info!("[download-sources] matched {id} in {:?}", started.elapsed());
-                    }
-                    Err(error) => fail(&id, error),
-                }
-                // removed while it was matched
-                if db.get_in::<Value>(keys::DOWNLOAD_SOURCES, &id).is_none() {
-                    self.delete_files(&id);
-                }
-            }
-        }
+        });
         first_error.map_or(Ok(()), Err)
     }
 
-    fn fetch_all(&self, sources: Vec<Value>) -> Vec<(Value, Result<Value, FetchError>)> {
-        let mut fetched = Vec::with_capacity(sources.len());
-        for group in sources.chunks(PARALLEL_FETCHES) {
-            let results = std::thread::scope(|scope| {
-                let running: Vec<_> = group
-                    .iter()
-                    .map(|source| scope.spawn(|| self.fetch(source)))
-                    .collect();
-                running
-                    .into_iter()
-                    .map(|thread| {
-                        thread.join().unwrap_or_else(|_| {
-                            Err(FetchError::Unreachable("the download stopped".into()))
-                        })
-                    })
-                    .collect::<Vec<_>>()
-            });
-            fetched.extend(group.iter().cloned().zip(results));
+    /// Stores what a source answered and matches it if it is outdated. `matcher`
+    /// is kept for the next source, with the version of its titles.
+    fn match_fetched(
+        &self,
+        db: &Db,
+        mut source: Value,
+        fetched: Result<Value, FetchError>,
+        matcher: &mut Option<(String, Matcher)>,
+    ) -> Result<(), String> {
+        // not held while fetching: a slow host must not hold up a source being added
+        let _matching = self.lock();
+        let id = id_of(&source);
+        let fail = |error: String| {
+            log::warn!("[download-sources] {id}: {error}");
+            set_status(db, &id, "FAILED");
+            Err(error)
+        };
+        match fetched {
+            Ok(fields) => {
+                update(db, &id, &fields);
+                if let (Some(source), Value::Object(fields)) = (source.as_object_mut(), fields) {
+                    source.extend(fields);
+                }
+            }
+            Err(FetchError::Unreachable(error)) if self.index(&id).is_some() => {
+                log::warn!("[download-sources] keeping the known downloads of {id}: {error}");
+            }
+            Err(error) => return fail(error.to_string()),
         }
-        fetched
+        let titles = self.read().titles.tag.clone();
+        let inputs = Inputs {
+            version: INDEX_VERSION,
+            titles: titles.clone(),
+            feed: text(&source, "feed").to_string(),
+        };
+        let made_from: Option<Inputs> = source
+            .get("inputs")
+            .and_then(|inputs| serde_json::from_value(inputs.clone()).ok());
+        if self.index(&id).is_some() && made_from.as_ref() == Some(&inputs) {
+            if text(&source, "status") != "MATCHED" {
+                set_status(db, &id, "MATCHED");
+            }
+            return Ok(());
+        }
+
+        set_status(db, &id, "MATCHING");
+        let (_, matcher) = match matcher {
+            Some(known) if known.0 == titles => known,
+            _ => match self.catalogue() {
+                Ok(catalogue) => matcher.insert((titles, Matcher::new(catalogue))),
+                Err(error) => {
+                    // the API answers "not modified" for as long as the file is there
+                    let _ = std::fs::remove_file(self.folder.join("titles"));
+                    return fail(error);
+                }
+            },
+        };
+        let started = std::time::Instant::now();
+        let result = match self.match_source(&id, matcher) {
+            Ok(mut fields) => {
+                fields["status"] = json!("MATCHED");
+                fields["inputs"] = json!(inputs);
+                fields["updatedAt"] = json!(now_iso());
+                update(db, &id, &fields);
+                log::info!("[download-sources] matched {id} in {:?}", started.elapsed());
+                Ok(())
+            }
+            Err(error) => fail(error),
+        };
+        // removed while it was matched
+        if db.get_in::<Value>(keys::DOWNLOAD_SOURCES, &id).is_none() {
+            self.delete_files(&id);
+        }
+        result
     }
 
     /// Matches a downloaded source and replaces its index.
@@ -465,6 +509,18 @@ impl Store {
             }
         }
     }
+}
+
+/// The sources of each host, so that a slow one holds up only its own.
+fn by_host(sources: Vec<Value>) -> Vec<Vec<Value>> {
+    let mut hosts: BTreeMap<Option<String>, Vec<Value>> = BTreeMap::new();
+    for source in sources {
+        let host = Url::parse(text(&source, "url"))
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_string));
+        hosts.entry(host).or_default().push(source);
+    }
+    hosts.into_values().collect()
 }
 
 fn matching_pool() -> &'static rayon::ThreadPool {
@@ -515,14 +571,14 @@ fn new_id() -> String {
 /// Blocking.
 pub fn refresh(db: &Db, api: &HydraApi) -> Result<(), String> {
     migrate(db);
-    Store::of(db).refresh(db, api, None, TITLES_MAX_AGE)
+    Store::of(db).refresh(db, api, None, TITLES_MAX_AGE, &|_| {})
 }
 
 /// [`refresh`] at the user's request: also asks for new catalogue titles.
-/// Blocking.
-pub fn sync(db: &Db, api: &HydraApi) -> Result<(), String> {
+/// `finished` gets the id of each source that is done. Blocking.
+pub fn sync(db: &Db, api: &HydraApi, finished: &dyn Fn(&str)) -> Result<(), String> {
     migrate(db);
-    Store::of(db).refresh(db, api, None, Duration::ZERO)
+    Store::of(db).refresh(db, api, None, Duration::ZERO, finished)
 }
 
 /// Adds the source at `url` with its downloads. Blocking.
@@ -546,7 +602,7 @@ pub fn add(db: &Db, api: &HydraApi, url: &str) -> Result<(), AddError> {
         .map_err(|error| AddError::Failed(error.to_string()))?;
     drop(adding);
     Store::of(db)
-        .refresh(db, api, Some(&id), TITLES_MAX_AGE)
+        .refresh(db, api, Some(&id), TITLES_MAX_AGE, &|_| {})
         .map_err(|error| {
             let _ = remove(db, Some(&id));
             AddError::Failed(error)
@@ -634,4 +690,147 @@ pub fn games_of(db: &Db, ids: &[String]) -> Vec<String> {
         .flat_map(|index| index.games())
         .collect();
     games.into_iter().cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::Instant;
+
+    use super::*;
+
+    const REQUEST_BUFFER_BYTES: usize = 4096;
+    const MATCH_DEADLINE: Duration = Duration::from_secs(5);
+    const POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+    fn serve(listener: TcpListener, before_answer: impl FnOnce() + Send + 'static) {
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; REQUEST_BUFFER_BYTES]);
+            before_answer();
+            let body = r#"{"name":"Source","downloads":[]}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        });
+    }
+
+    fn open_store(name: &str) -> (Store, Arc<Db>, HydraApi) {
+        let folder = std::env::temp_dir().join(format!("hydra-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let db = Arc::new(Db::open(folder.join("db")).unwrap());
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let api = HydraApi::new(db.clone(), reqwest::blocking::Client::new());
+        let titles = br#"{"steam":[],"epic":[],"launchbox":{}}"#;
+        let titles = zstd::encode_all(&titles[..], 0).unwrap();
+        std::fs::write(folder.join("titles"), titles).unwrap();
+        let store = Store {
+            loaded: RwLock::new(Loaded {
+                titles: Titles {
+                    tag: "1".into(),
+                    ..Titles::default()
+                },
+                ..Loaded::default()
+            }),
+            matching: Mutex::new(()),
+            folder,
+        };
+        (store, db, api)
+    }
+
+    fn add_source(db: &Db, id: &str, host: &str, created_at: &str) -> TcpListener {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let source = json!({
+            "id": id,
+            "url": format!("http://{host}:{port}/list.json"),
+            "status": "PENDING_MATCHING",
+            "createdAt": created_at,
+        });
+        db.put_in(keys::DOWNLOAD_SOURCES, id, &source).unwrap();
+        listener
+    }
+
+    fn has_status(db: &Db, id: &str, status: &str) -> bool {
+        let source: Value = db.get_in(keys::DOWNLOAD_SOURCES, id).unwrap();
+        text(&source, "status") == status
+    }
+
+    /// Refreshes slow sources that answer only once the fast one is matched, and
+    /// asserts that it was.
+    fn assert_not_held_up(name: &str, slow_hosts: &[&str], fast_host: &str) {
+        let (store, db, api) = open_store(name);
+        let is_matched = |db: &Db, id: &str| has_status(db, id, "MATCHED");
+
+        let (seen, matched_first) = mpsc::channel();
+        for (index, host) in slow_hosts.iter().enumerate() {
+            let (seen_db, seen) = (db.clone(), seen.clone());
+            serve(
+                add_source(&db, &format!("slow{index}"), host, "2026-01-02"),
+                move || {
+                    let deadline = Instant::now() + MATCH_DEADLINE;
+                    while !is_matched(&seen_db, "fast") && Instant::now() < deadline {
+                        std::thread::sleep(POLL_INTERVAL);
+                    }
+                    let _ = seen.send(is_matched(&seen_db, "fast"));
+                },
+            );
+        }
+        drop(seen);
+        // the newest is fetched first
+        serve(add_source(&db, "fast", fast_host, "2026-01-01"), || {});
+        let finished = std::cell::RefCell::new(Vec::new());
+        store
+            .refresh(&db, &api, None, TITLES_MAX_AGE, &|id| {
+                assert!(is_matched(&db, id));
+                finished.borrow_mut().push(id.to_string());
+            })
+            .unwrap();
+
+        assert_eq!(
+            matched_first.iter().collect::<Vec<_>>(),
+            vec![true; slow_hosts.len()]
+        );
+        let mut finished = finished.into_inner();
+        assert_eq!(finished.remove(0), "fast");
+        finished.sort();
+        let slow: Vec<_> = (0..slow_hosts.len())
+            .map(|index| format!("slow{index}"))
+            .collect();
+        assert_eq!(finished, slow);
+
+        let folder = store.folder.clone();
+        drop((store, api, db));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn unreadable_titles_fail_the_source_and_are_dropped() {
+        let (store, db, api) = open_store("unreadable-titles");
+        std::fs::write(store.folder.join("titles"), "not titles").unwrap();
+        serve(add_source(&db, "source", "127.0.0.1", "2026-01-01"), || {});
+
+        let refreshed = store.refresh(&db, &api, None, TITLES_MAX_AGE, &|_| {});
+
+        assert!(refreshed.is_err());
+        assert!(has_status(&db, "source", "FAILED"));
+        assert!(!store.folder.join("titles").exists());
+
+        let folder = store.folder.clone();
+        drop((store, api, db));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_slow_host_does_not_hold_up_the_others() {
+        assert_not_held_up("slow-host", &["localhost"; PARALLEL_FETCHES], "127.0.0.1");
+    }
+
+    #[test]
+    fn a_slow_source_does_not_hold_up_its_host() {
+        assert_not_held_up("slow-source", &["127.0.0.1"], "127.0.0.1");
+    }
 }
