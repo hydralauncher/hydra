@@ -163,6 +163,7 @@ function render(view: Hades2View) {
 
   const letter = biomeLetter(night);
   const killer = night.killedBy ? text.T("enemy", night.killedBy) : "?";
+  const codexTop = Math.max(Y(CODEX.y), CODEX.anchorY * scale);
   const codex = fail ? (
     <>
       <CodexCard
@@ -177,7 +178,7 @@ function render(view: Hades2View) {
         sub={text.L("struckDown")}
         place={X}
         scale={scale}
-        top={Y(CODEX.y)}
+        top={codexTop}
       />
       <CodexCard
         image={view.src(
@@ -189,7 +190,7 @@ function render(view: Hades2View) {
         sub={text.L("fellAt")}
         place={X}
         scale={scale}
-        top={Y(CODEX.y)}
+        top={codexTop}
       />
     </>
   ) : null;
