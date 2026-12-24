@@ -172,6 +172,9 @@ export function Frames({
   );
 }
 
+const ROW_HEAD = { figureShare: 0.42, gap: 12, figureSize: 72, labelSize: 24 };
+const COLUMN_LABEL_SIZE = 32;
+
 /** The figure and its label: a column beside the art, or a row above it. */
 export function Head({
   width,
@@ -190,8 +193,8 @@ export function Head({
   isRow?: boolean;
   className?: string;
 }>) {
-  const figureWidth = isRow ? width * 0.42 : width;
-  const textWidth = isRow ? width - figureWidth - 12 : width;
+  const figureWidth = isRow ? width * ROW_HEAD.figureShare : width;
+  const textWidth = isRow ? width - figureWidth - ROW_HEAD.gap : width;
   return (
     <div
       className={cn(
@@ -203,7 +206,7 @@ export function Head({
     >
       <Comic
         width={figureWidth}
-        size={isRow ? 72 : size}
+        size={isRow ? ROW_HEAD.figureSize : size}
         className="nine-sols-head__figure"
       >
         {figure}
@@ -211,7 +214,7 @@ export function Head({
       <span className="nine-sols-head__text">
         <Label
           width={textWidth}
-          size={isRow ? 24 : 32}
+          size={isRow ? ROW_HEAD.labelSize : COLUMN_LABEL_SIZE}
           wraps={label.includes(" ")}
           className="nine-sols-head__label"
         >

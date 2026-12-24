@@ -29,6 +29,37 @@ const MAX_QI = 5;
 const DOSES = Array.from({ length: MAX_HEALS }, (_, index) => index);
 const TALISMANS = Array.from({ length: MAX_QI }, (_, index) => index);
 const TALISMAN_TILT_DEGREES = 7;
+const JADES_LAYOUT = {
+  gap: { x: 6, y: 12 },
+  side: { headMaxPx: 236, headShare: 0.28, paddingX: 36, paddingY: 32 },
+  stack: { paddingX: 24, headHeight: 112 },
+};
+const LOADOUT_LAYOUT = {
+  headMaxPx: 216,
+  headShare: 0.26,
+  narrowHeadPx: 116,
+  paddingX: 34,
+  gap: 6,
+  cellPadding: 6,
+  namedJadeMaxPx: 62,
+  unnamedJadeMaxPx: 74,
+  pipMaxPx: 16,
+  pipGap: 2,
+};
+const SKILLS_LAYOUT = {
+  gap: { x: 3, y: 3 },
+  maxScale: 1,
+  side: { headShare: 0.35, paddingX: 32, paddingY: 14 },
+  stack: { paddingX: 20, headHeight: 104 },
+};
+const HEALS_LAYOUT = {
+  wide: { pipePx: 160, figurePx: 100 },
+  narrow: { pipePx: 74, figurePx: 74 },
+  paddingX: 34,
+  doseMaxPx: 32,
+  doseGap: 2,
+};
+const HEAD_PADDING_X = 32;
 
 const splitClass = (isSide: boolean) =>
   isSide ? "nine-sols-split" : "nine-sols-split nine-sols-split--stack";
@@ -42,11 +73,13 @@ export const NineSolsJadesWidget = nineSolsWidget({
   render: ({ owned, total }, view) => {
     const { box, text } = view;
     const isSide = box.w >= JADES_SIDE_MIN_PX;
-    const headWidth = isSide ? Math.min(236, box.w * 0.28) : box.w - 32;
-    const gap = { x: 6, y: 12 };
+    const { gap, side, stack } = JADES_LAYOUT;
+    const headWidth = isSide
+      ? Math.min(side.headMaxPx, box.w * side.headShare)
+      : box.w - HEAD_PADDING_X;
     const { columns, scale } = fitCells(owned.length, JADE_CELL, gap, {
-      w: isSide ? box.w - headWidth - 36 : box.w - 24,
-      h: isSide ? box.h - 32 : box.h - 112,
+      w: isSide ? box.w - headWidth - side.paddingX : box.w - stack.paddingX,
+      h: box.h - (isSide ? side.paddingY : stack.headHeight),
     });
     const width = JADE_CELL.w * Math.min(scale, JADE_MAX_SCALE);
     return (
@@ -107,16 +140,26 @@ export const NineSolsLoadoutWidget = nineSolsWidget({
     }),
   render: ({ jades, used, power }, view) => {
     const { box, isWide, text } = view;
-    const headWidth = isWide ? Math.min(216, box.w * 0.26) : 116;
-    const area = box.w - headWidth - 34;
-    const gap = 6;
+    const { gap, cellPadding, pipGap } = LOADOUT_LAYOUT;
+    const headWidth = isWide
+      ? Math.min(LOADOUT_LAYOUT.headMaxPx, box.w * LOADOUT_LAYOUT.headShare)
+      : LOADOUT_LAYOUT.narrowHeadPx;
+    const area = box.w - headWidth - LOADOUT_LAYOUT.paddingX;
     const width = Math.min(
       LOADOUT_CELL_MAX_PX,
       (area - gap * (jades.length - 1)) / jades.length
     );
     const hasNames = width >= JADE_NAME_MIN_PX;
-    const pipWidth = Math.min(16, (width - 6) / MAX_JADE_COST - 2);
-    const jadeWidth = Math.min(hasNames ? 62 : 74, width - 6);
+    const pipWidth = Math.min(
+      LOADOUT_LAYOUT.pipMaxPx,
+      (width - cellPadding) / MAX_JADE_COST - pipGap
+    );
+    const jadeWidth = Math.min(
+      hasNames
+        ? LOADOUT_LAYOUT.namedJadeMaxPx
+        : LOADOUT_LAYOUT.unnamedJadeMaxPx,
+      width - cellPadding
+    );
     return (
       <div className="nine-sols-split nine-sols-loadout">
         <Head
@@ -140,7 +183,7 @@ export const NineSolsLoadoutWidget = nineSolsWidget({
                 width={jadeWidth}
               />
               {hasNames && (
-                <Note width={width - 8} size={16}>
+                <Note width={width - cellPadding} size={16}>
                   {name}
                 </Note>
               )}
@@ -171,11 +214,11 @@ export const NineSolsSkillsWidget = nineSolsWidget({
   render: ({ owned, total }, view) => {
     const { box, text } = view;
     const isSide = box.w >= SIDE_HEAD_MIN_PX;
-    const headWidth = isSide ? box.w * 0.35 : box.w - 32;
-    const gap = { x: 3, y: 3 };
+    const { gap, maxScale, side, stack } = SKILLS_LAYOUT;
+    const headWidth = isSide ? box.w * side.headShare : box.w - HEAD_PADDING_X;
     const { columns, scale } = fitCells(owned.length, SKILL_CELL, gap, {
-      w: isSide ? box.w - headWidth - 32 : box.w - 20,
-      h: isSide ? box.h - 14 : box.h - 104,
+      w: isSide ? box.w - headWidth - side.paddingX : box.w - stack.paddingX,
+      h: box.h - (isSide ? side.paddingY : stack.headHeight),
     });
     return (
       <div className={splitClass(isSide)}>
@@ -200,7 +243,7 @@ export const NineSolsSkillsWidget = nineSolsWidget({
               id="sheet/skills"
               {...SKILL_SHEET}
               index={index}
-              width={SKILL_CELL.w * Math.min(scale, 1)}
+              width={SKILL_CELL.w * Math.min(scale, maxScale)}
               className={isOwned ? "nine-sols-pop" : "nine-sols-missing-skill"}
               style={delay(index * CELL_STAGGER_SECONDS)}
             />
@@ -235,7 +278,7 @@ export const NineSolsArrowsWidget = nineSolsWidget({
       <div className="nine-sols-arrows">
         <Picture view={view} id="ui/bow" className="nine-sols-arrows__bow" />
         <Head
-          width={box.w - 32}
+          width={box.w - HEAD_PADDING_X}
           size={84}
           figure={`${total}/${all}`}
           label={text.t("widget_nine_sols_arrow_levels")}
@@ -290,16 +333,13 @@ export const NineSolsHealsWidget = nineSolsWidget({
     }),
   render: ({ charges, pipeLevel }, view) => {
     const { box, isWide, text } = view;
-    const pipeWidth = isWide ? 160 : 74;
-    const figureWidth = isWide ? 100 : 74;
-    const width = box.w - pipeWidth - figureWidth - 34;
+    const { pipePx, figurePx } = isWide
+      ? HEALS_LAYOUT.wide
+      : HEALS_LAYOUT.narrow;
+    const width = box.w - pipePx - figurePx - HEALS_LAYOUT.paddingX;
     return (
       <div className="nine-sols-heals">
-        <Comic
-          width={figureWidth}
-          size={128}
-          className="nine-sols-heals__figure"
-        >
+        <Comic width={figurePx} size={128} className="nine-sols-heals__figure">
           {text.number(charges)}
         </Comic>
         <div className="nine-sols-heals__text" style={{ width }}>
@@ -316,7 +356,10 @@ export const NineSolsHealsWidget = nineSolsWidget({
                   dose < charges ? "nine-sols-dose" : "nine-sols-dose--missing"
                 }
                 style={{
-                  width: Math.min(32, width / MAX_HEALS - 2),
+                  width: Math.min(
+                    HEALS_LAYOUT.doseMaxPx,
+                    width / MAX_HEALS - HEALS_LAYOUT.doseGap
+                  ),
                   height: "auto",
                   ...delay(dose * CELL_STAGGER_SECONDS),
                 }}
@@ -340,7 +383,7 @@ export const NineSolsHealsWidget = nineSolsWidget({
           view={view}
           id="ui/pipe"
           className="nine-sols-heals__pipe"
-          style={{ width: pipeWidth }}
+          style={{ width: pipePx }}
         />
       </div>
     );

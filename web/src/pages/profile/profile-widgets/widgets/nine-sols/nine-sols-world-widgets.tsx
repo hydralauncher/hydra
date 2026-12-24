@@ -8,6 +8,18 @@ const NODE_STEP_PX = 20;
 const MIN_RECORD_TILE_PX = 108;
 const RECORD_GAP_PX = 6;
 const MIN_RECORD_TILES = 2;
+const NODES_LAYOUT = {
+  sideHeadPx: 224,
+  sidePaddingX: 36,
+  stackPaddingX: 32,
+  marksGap: 8,
+};
+const DATABASE_LAYOUT = {
+  headMaxPx: 224,
+  headShare: 0.24,
+  narrowHeadPx: 130,
+  paddingX: 34,
+};
 
 export const NineSolsNodesWidget = nineSolsWidget({
   type: "g_nine_sols_nodes",
@@ -31,10 +43,12 @@ export const NineSolsNodesWidget = nineSolsWidget({
   render: ({ areas, total, all }, view) => {
     const { box, text } = view;
     const isSide = box.w >= NODES_SIDE_MIN_PX;
-    const headWidth = isSide ? 224 : box.w - 32;
-    const listWidth = isSide ? box.w - headWidth - 36 : box.w - 32;
+    const { sideHeadPx, sidePaddingX, stackPaddingX, marksGap } = NODES_LAYOUT;
+    const stackWidth = box.w - stackPaddingX;
+    const headWidth = isSide ? sideHeadPx : stackWidth;
+    const listWidth = isSide ? box.w - headWidth - sidePaddingX : stackWidth;
     const mostNodes = Math.max(...areas.map((area) => area.all));
-    const nameWidth = listWidth - mostNodes * NODE_STEP_PX - 8;
+    const nameWidth = listWidth - mostNodes * NODE_STEP_PX - marksGap;
     return (
       <>
         <Picture view={view} id="ui/roots" className="nine-sols-nodes__map" />
@@ -87,8 +101,11 @@ export const NineSolsDatabaseWidget = nineSolsWidget({
     t("widget_nine_sols_database_summary", { total, all: owned.length }),
   render: ({ owned, total }, view) => {
     const { art, box, isWide, names, text } = view;
-    const headWidth = isWide ? Math.min(224, box.w * 0.24) : 130;
-    const area = box.w - headWidth - 34;
+    const { headMaxPx, headShare, narrowHeadPx, paddingX } = DATABASE_LAYOUT;
+    const headWidth = isWide
+      ? Math.min(headMaxPx, box.w * headShare)
+      : narrowHeadPx;
+    const area = box.w - headWidth - paddingX;
     const count = Math.max(
       MIN_RECORD_TILES,
       Math.floor((area + RECORD_GAP_PX) / (MIN_RECORD_TILE_PX + RECORD_GAP_PX))
