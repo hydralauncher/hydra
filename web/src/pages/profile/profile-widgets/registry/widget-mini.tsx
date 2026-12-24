@@ -518,6 +518,87 @@ const MINI: Partial<Record<WidgetType, readonly Block[]>> = {
       repeat(9, (col) => [["i", 25 + col * 8.2, 12 + row * 42, 7, 34]])
     ),
   ],
+  g_nine_sols_record: [
+    ["i", 24, 4, 52, 54],
+    ["a", 8, 62, 44, 12],
+    ...repeat(3, (index) => [["b", 8 + index * 29, 80, 26, 14]]),
+  ],
+  g_nine_sols_bosses: [
+    ["a", 4, 34, 18, 18],
+    ["l", 5, 60, 16, 5],
+    ...repeat(8, (index) => [["i", 26 + index * 9, 10, 8, 80]]),
+  ],
+  g_nine_sols_deaths: [
+    ["a", 6, 22, 46, 34],
+    ["t", 6, 64, 30, 9],
+    ["i", 60, 12, 34, 82],
+  ],
+  g_nine_sols_pace: [
+    ["a", 6, 24, 44, 26],
+    ["t", 6, 60, 36, 8],
+    ["i", 66, 14, 26, 78],
+  ],
+  g_nine_sols_hours: withArt([
+    ["a", 6, 10, 66, 28],
+    ["t", 6, 82, 44, 9],
+  ]),
+  g_nine_sols_level: [
+    ["c", 22, 14, 56, 42],
+    ["a", 32, 40, 36, 20],
+    ["b", 10, 72, 80, 6],
+    ["l", 24, 84, 52, 5],
+  ],
+  g_nine_sols_jades: [
+    ["a", 5, 34, 20, 20],
+    ["l", 6, 60, 18, 5],
+    ...repeat(4, (row) =>
+      repeat(7, (col) => [["i", 31 + col * 9.4, 7 + row * 22, 7.6, 18]])
+    ),
+  ],
+  g_nine_sols_loadout: [
+    ["a", 5, 30, 20, 22],
+    ["l", 6, 62, 18, 6],
+    ...repeat(5, (index) => [["i", 30 + index * 13.4, 12, 12, 76]]),
+  ],
+  g_nine_sols_skills: [
+    ["a", 7, 30, 22, 24],
+    ["l", 6, 62, 24, 6],
+    ...repeat(6, (row) =>
+      repeat(6, (col) => [["i", 38 + col * 9.8, 6 + row * 15, 8, 13]])
+    ),
+  ],
+  g_nine_sols_arrows: [
+    ["i", 26, 4, 48, 24],
+    ["a", 28, 31, 44, 11],
+    ...repeat(3, (index) => [
+      ["i", 6, 50 + index * 16, 22, 13],
+      ["b", 34, 54 + index * 16, 58, 5],
+    ]),
+  ],
+  g_nine_sols_heals: [
+    ["a", 5, 24, 16, 50],
+    ["t", 25, 20, 40, 14],
+    ...repeat(8, (index) => [["i", 25 + index * 5.4, 44, 4.4, 14]]),
+    ["i", 72, 10, 24, 80],
+  ],
+  g_nine_sols_qi: [
+    ["a", 8, 22, 36, 32],
+    ...repeat(5, (index) => [["i", 50 + index * 8.4, 16, 7, 46]]),
+    ["t", 14, 74, 72, 13],
+  ],
+  g_nine_sols_nodes: [
+    ["a", 6, 34, 32, 22],
+    ["l", 6, 62, 30, 5],
+    ...repeat(8, (index) => [
+      ["l", 46, 9 + index * 11, 24, 4],
+      ["b", 74, 9 + index * 11, 20 - (index % 3) * 5, 4],
+    ]),
+  ],
+  g_nine_sols_database: [
+    ["a", 4, 28, 16, 26],
+    ["l", 4, 64, 16, 8],
+    ...repeat(8, (index) => [["i", 24 + index * 9.4, 10, 8.4, 80]]),
+  ],
   g_re4_story: withArt([
     ["t", 6, 14, 34, 8],
     ...repeat(3, (index) => [
