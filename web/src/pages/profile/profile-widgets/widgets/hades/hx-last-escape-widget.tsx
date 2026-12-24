@@ -8,8 +8,7 @@ const GAUGE_STEPS = 20;
 const GAUGE_RATIO = 60 / 346;
 const GAUGE_SMALL = 150;
 const GAUGE_LARGE = 272;
-const WIDE_CAP = 27;
-const NARROW_CAP = 18;
+const BOON_CAP = 18;
 const KEEPSAKE_ICON_HEIGHT = 34;
 const KEEPSAKE_NAME_STYLE = {
   fontSize: 16,
@@ -118,9 +117,8 @@ function render(view: HadesView) {
   }
 
   const trait = aspectTrait(sample, escape) ?? "";
-  const cap = size === "4x2" ? WIDE_CAP : NARROW_CAP;
   const boons = escape.boons;
-  const shown = boons.length > cap ? boons.slice(0, cap - 1) : boons;
+  const shown = boons.length > BOON_CAP ? boons.slice(0, BOON_CAP - 1) : boons;
   const hidden = boons.length - shown.length;
   const rest = boons.slice(shown.length);
   const message = escape.message ? text.G(`msg:${escape.message}`) : "";
@@ -133,7 +131,7 @@ function render(view: HadesView) {
         <span className="esc f-title">{text.G("escaped")}</span>
         {message ? <span className="msg">{message}</span> : null}
       </div>
-      <div className="cols">
+      <div className={cn("cols", { solo: shown.length === 0 })}>
         <div
           className={cn("who", {
             dense: Boolean(escape.keepsake) && escape.hammers.length > 0,
