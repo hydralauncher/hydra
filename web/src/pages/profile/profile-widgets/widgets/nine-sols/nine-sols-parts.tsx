@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import cn from "classnames";
 import { Picture, type PictureProps } from "../slot-game/stats-parts";
 import { createTextFit } from "../slot-game/text-fit";
@@ -139,17 +139,21 @@ export function SheetCell({
   );
 }
 
-/** Plays a one-row strip of frames. */
+/** Plays a one-row strip of frames, over and over or once. The first frame is the rest pose. */
 export function Frames({
   view,
   id,
   count,
   width,
+  seconds,
+  plays = "loop",
   className,
 }: Readonly<
   Omit<PictureProps, "style"> & {
     count: number;
     width: number;
+    seconds: number;
+    plays?: "loop" | "once" | "still";
   }
 >) {
   const item = view.art.item(id);
@@ -157,13 +161,19 @@ export function Frames({
   if (!item || !src) return null;
   return (
     <span
-      className={cn("nine-sols-cell nine-sols-frames", className)}
+      className={cn(
+        "nine-sols-cell",
+        { "nine-sols-frames": plays !== "still" },
+        className
+      )}
       style={
         {
           width,
           height: (width * item.h) / (item.w / count),
           backgroundImage: `url(${JSON.stringify(src)})`,
           backgroundSize: `${width * count}px 100%`,
+          animationDuration: `${seconds}s`,
+          animationIterationCount: plays === "once" ? 1 : "infinite",
           animationTimingFunction: `steps(${count})`,
           "--nine-sols-strip": `${-width * count}px`,
         } as CSSProperties
@@ -232,5 +242,32 @@ export function Head({
         )}
       </span>
     </div>
+  );
+}
+
+/** Art that plays its motion once on every click. */
+export function Toy({
+  label,
+  className,
+  children,
+}: Readonly<{
+  label: string;
+  className?: string;
+  children: (plays: "once" | "still") => ReactNode;
+}>) {
+  const [clicks, setClicks] = useState(0);
+  return (
+    <button
+      type="button"
+      className={cn("nine-sols-button nine-sols-toy", className, {
+        "is-playing": clicks > 0,
+      })}
+      aria-label={label}
+      onClick={() => setClicks((count) => count + 1)}
+    >
+      <span key={clicks} className="nine-sols-toy__art">
+        {children(clicks > 0 ? "once" : "still")}
+      </span>
+    </button>
   );
 }

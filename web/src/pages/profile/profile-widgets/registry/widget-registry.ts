@@ -166,12 +166,14 @@ import {
 import type { NineSolsWidgetType } from "../widgets/nine-sols/nine-sols-types";
 import {
   NineSolsArrowsWidget,
-  NineSolsHealsWidget,
   NineSolsJadesWidget,
   NineSolsLoadoutWidget,
-  NineSolsQiWidget,
   NineSolsSkillsWidget,
 } from "../widgets/nine-sols/nine-sols-gear-widgets";
+import {
+  NineSolsHealsWidget,
+  NineSolsQiWidget,
+} from "../widgets/nine-sols/nine-sols-pipe-widgets";
 import {
   NineSolsBossesWidget,
   NineSolsDeathsWidget,
