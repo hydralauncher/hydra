@@ -1,12 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { WidgetProps } from "../widget-props";
-import {
-  GODLIST,
-  GOD_COLOR,
-  GOD_DIM,
-  NO_PICKS_GOD_COUNT,
-} from "./hades-constants";
+import { GODLIST, GOD_COLOR, NO_PICKS_GOD_COUNT } from "./hades-constants";
 import { lineParts, plainLine } from "./hades-text";
+import { portraitRect } from "./hades-portrait";
 import { HadesWidget, type HadesView } from "./hades-widget";
 import { godRank } from "./hx-favorite-god-widget";
 
@@ -14,10 +10,27 @@ const FALLBACK_COLOR = [255, 214, 49] as const;
 const ROTATE_MS = 9000;
 const FADE_MS = 260;
 const BOX_ART = { w: 755, h: 357 };
-const PORTRAIT_TOP = 4;
-const WIDE = { fitW: 640, fitH: 560, box: 640, x: 8, left: 12, fs: 20 };
-const SMALL = { fitW: 330, fitH: 430, box: 404, x: 4, left: 4, fs: 14 };
-const MAX_LEN = { wide: 230, small: 140 };
+const CARD_HEIGHT = 352;
+const WIDE = {
+  width: 860,
+  box: 540,
+  x: 8,
+  fs: 18,
+  nameFs: 26,
+  titleFs: 12,
+  maxLen: 190,
+  portrait: { faceX: 200, faceY: 112, scale: 0.95, height: CARD_HEIGHT },
+};
+const SMALL = {
+  width: 568,
+  box: 404,
+  x: 4,
+  fs: 14,
+  nameFs: 19,
+  titleFs: 9.5,
+  maxLen: 140,
+  portrait: { faceX: 170, faceY: 100, scale: 0.8, height: CARD_HEIGHT },
+};
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
@@ -89,10 +102,9 @@ function GodLine({
 
 function render(view: HadesView) {
   const { sample, size, text, I, U } = view;
-  const wide = size === "4x2";
+  const cfg = size === "3x2" ? WIDE : SMALL;
   const top = godRank(sample)[0];
-  const maxLen = wide ? MAX_LEN.wide : MAX_LEN.small;
-  const lines = top && top.n > 0 ? linesThatFit(view, top.id, maxLen) : [];
+  const lines = top && top.n > 0 ? linesThatFit(view, top.id, cfg.maxLen) : [];
   if (!top || lines.length === 0) {
     return (
       <div className="fg-none">
@@ -105,18 +117,9 @@ function render(view: HadesView) {
       </div>
     );
   }
-  const cfg = wide ? WIDE : SMALL;
-  const W = wide ? 1152 : 568;
-  const H = 352;
   const color = GOD_COLOR[top.id] ?? FALLBACK_COLOR;
-  const [pw0, ph0] = GOD_DIM[top.id] ?? [560, 560];
-  const fitScale = Math.min(cfg.fitW / pw0, cfg.fitH / ph0);
-  const scale =
-    ph0 * fitScale < H + 12
-      ? Math.min((H + 12) / ph0, (W - 20) / pw0)
-      : fitScale;
-  const pw = Math.round(pw0 * scale);
-  const ph = Math.round(ph0 * scale);
+  const portrait = portraitRect(top.id, cfg.portrait);
+  const fromCenter = (x: number) => `calc(50% + ${x - cfg.width / 2}px)`;
   const sc = cfg.box / BOX_ART.w;
   const bh = Math.round(BOX_ART.h * sc);
   const dialogue = U("dialogue");
@@ -133,16 +136,16 @@ function render(view: HadesView) {
         src={I(`god:${top.id}`)}
         alt=""
         style={{
-          left: cfg.left,
-          bottom: H - PORTRAIT_TOP - ph,
-          width: pw,
-          height: ph,
+          left: fromCenter(portrait.left),
+          bottom: CARD_HEIGHT - portrait.top - portrait.height,
+          width: portrait.width,
+          height: portrait.height,
         }}
       />
       <div
         className="gs-box"
         style={{
-          right: cfg.x,
+          left: fromCenter(cfg.width - cfg.x - cfg.box),
           bottom: 0,
           width: cfg.box,
           height: bh,
@@ -160,10 +163,10 @@ function render(view: HadesView) {
             height: 79 * sc,
           }}
         >
-          <span className="nm" style={{ fontSize: wide ? 30 : 19 }}>
+          <span className="nm" style={{ fontSize: cfg.nameFs }}>
             {text.R("god", top.id)}
           </span>
-          <span className="tt f-ui" style={{ fontSize: wide ? 13 : 9.5 }}>
+          <span className="tt f-ui" style={{ fontSize: cfg.titleFs }}>
             {text.godTitle(top.id)}
           </span>
         </div>

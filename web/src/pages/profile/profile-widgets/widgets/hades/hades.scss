@@ -341,6 +341,24 @@ $hx-embers-far-tile: 130px;
     flex-direction: column;
     gap: 10px;
   }
+  .le .cols.solo {
+    margin-top: 26px;
+
+    .who {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      align-items: center;
+      gap: 26px 40px;
+    }
+    .asp img {
+      width: 110px;
+      height: 110px;
+    }
+    .grid {
+      display: none;
+    }
+  }
   .le .asp {
     display: flex;
     align-items: center;
@@ -1329,14 +1347,14 @@ $hx-embers-far-tile: 130px;
   }
   .fg .fg-main.w {
     right: auto;
-    left: 470px;
-    width: 240px;
+    left: 312px;
+    width: 220px;
     top: 40px;
     bottom: 44px;
   }
   .fg .rank {
-    left: 740px;
-    right: 48px;
+    left: 548px;
+    right: 46px;
     top: 44px;
     bottom: 42px;
     z-index: 4;

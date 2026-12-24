@@ -17,7 +17,6 @@ type Layout = readonly [scale: number, left: number, top: number];
 
 const LAYOUTS: Partial<Record<Hades2SizeKey, Layout>> = {
   "2x3": [0.617, 0, -22],
-  "4x2": [0.56, 8, 0],
   "3x2": [0.56, 0, 0],
   "1x1": [0.3, 0, 0],
 };

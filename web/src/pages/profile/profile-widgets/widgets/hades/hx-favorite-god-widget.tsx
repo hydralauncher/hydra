@@ -13,6 +13,7 @@ import {
   hxFrameSize,
   type HadesView,
 } from "./hades-widget";
+import { portraitRect } from "./hades-portrait";
 
 const FALLBACK_COLOR = [255, 214, 49] as const;
 const RANK_FALLBACK_COLOR = [200, 200, 200] as const;
@@ -23,6 +24,7 @@ const ORB_ICON_RATIO = 0.36;
 const ORB_FLARE_RATIO = 1.25;
 const ORB_GLOBE = { x: 0.51, y: 0.763 };
 const MIN_BAR = 4;
+const PORTRAIT = { faceX: 140, faceY: 100, scale: 0.81, height: 302 };
 
 export const godRank = (sample: HadesSample) =>
   GODLIST.map((id) => ({ id, n: sample.gods[id] || 0 })).sort(
@@ -100,7 +102,7 @@ function render(view: HadesView) {
   const { sample, size, text, I } = view;
   const rank = godRank(sample);
   const top = rank[0];
-  const wide = size === "4x2";
+  const wide = size === "3x2";
   const inset = {
     top: INSET.top,
     left: INSET.left,
@@ -126,7 +128,7 @@ function render(view: HadesView) {
   const color = GOD_COLOR[top.id] ?? FALLBACK_COLOR;
   const rgb = color.join(",");
   const max = Math.max(1, rank[0].n);
-  const size2 = wide ? 170 : 150;
+  const size2 = 150;
   const orbHeight = Math.round(size2 * ORB_HEIGHT_RATIO);
   const godName = text.R("god", top.id);
   return (
@@ -135,18 +137,14 @@ function render(view: HadesView) {
         className="fg-in"
         style={{
           ...inset,
-          background: `radial-gradient(ellipse at ${wide ? "24%" : "26%"} 75%, rgba(${rgb},.30) 0%, rgba(${rgb},.07) 45%, transparent 72%),#0d0b0e`,
+          background: `radial-gradient(ellipse at ${wide ? "18%" : "26%"} 75%, rgba(${rgb},.30) 0%, rgba(${rgb},.07) 45%, transparent 72%),#0d0b0e`,
         }}
       >
         <img
           className="fg-port"
           src={I(`god:${top.id}`)}
           alt=""
-          style={
-            wide
-              ? { left: -20, bottom: -90, height: 470 }
-              : { left: -130, bottom: -80, height: 420 }
-          }
+          style={portraitRect(top.id, PORTRAIT)}
         />
       </div>
       <div className={`fg-main ${wide ? "w" : ""}`}>

@@ -67,7 +67,7 @@ const cssAssets = (art: GameArt): CSSProperties => {
 
 const SIZES: Record<HadesWidgetType, readonly HadesSizeKey[]> = {
   g_hades_save_slot: ["3x1", "1x3", "2x1"],
-  g_hades_last_escape: ["4x2", "3x2", "1x1"],
+  g_hades_last_escape: ["3x2", "1x1"],
   g_hades_deaths: ["3x2", "3x1"],
   g_hades_keepsakes: ["4x3", "3x3"],
   g_hades_mirror: ["2x3"],
@@ -78,8 +78,8 @@ const SIZES: Record<HadesWidgetType, readonly HadesSizeKey[]> = {
   g_hades_prophecies: ["2x4", "2x3"],
   g_hades_escapes: ["1x1"],
   g_hades_fishing: ["2x2"],
-  g_hades_favorite_god: ["2x2", "4x2"],
-  g_hades_god_speaks: ["4x2", "2x2"],
+  g_hades_favorite_god: ["2x2", "3x2"],
+  g_hades_god_speaks: ["3x2", "2x2"],
 };
 
 type HadesFrame = "run" | "plum-s" | null;
@@ -142,7 +142,8 @@ const sizeKeyFor = (
   const fallback = SIZES[type];
   const ruled = widgetSizes(type)
     .map(([w, h]) => `${w}x${h}`)
-    .filter(isSizeKey);
+    .filter(isSizeKey)
+    .filter((key) => fallback.includes(key));
   const keys = ruled.length > 0 ? ruled : fallback;
   const wanted = `${size.w}x${size.h}`;
   const exact = keys.find((key) => key === wanted);

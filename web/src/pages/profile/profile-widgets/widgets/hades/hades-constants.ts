@@ -37,6 +37,19 @@ export const GOD_DIM: Record<string, readonly [number, number]> = {
   TrialUpgrade: [388, 560],
 };
 
+export const GOD_FACE: Record<string, readonly [number, number]> = {
+  ZeusUpgrade: [0.6, 0.24],
+  PoseidonUpgrade: [0.485, 0.4],
+  AthenaUpgrade: [0.38, 0.33],
+  AphroditeUpgrade: [0.5, 0.22],
+  AresUpgrade: [0.49, 0.17],
+  ArtemisUpgrade: [0.57, 0.33],
+  DionysusUpgrade: [0.4, 0.28],
+  HermesUpgrade: [0.53, 0.31],
+  DemeterUpgrade: [0.455, 0.17],
+  TrialUpgrade: [0.52, 0.26],
+};
+
 export const RCOL: Record<string, string> = {
   Common: "#ffffff",
   Rare: "#008aff",

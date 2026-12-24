@@ -57,7 +57,7 @@ const SIZES: Record<Hades2WidgetType, readonly Hades2SizeKey[]> = {
   g_hades2_arcana: ["2x3", "4x3"],
   g_hades2_grasp: ["1x3"],
   g_hades2_insight: ["1x3", "2x2"],
-  g_hades2_last_night: ["2x3", "4x2", "3x2", "1x1"],
+  g_hades2_last_night: ["2x3", "3x2", "1x1"],
   g_hades2_routes: ["2x2", "4x1"],
   g_hades2_fav_weapon: ["2x3", "2x2"],
   g_hades2_keepsakes: ["4x3", "3x3"],
