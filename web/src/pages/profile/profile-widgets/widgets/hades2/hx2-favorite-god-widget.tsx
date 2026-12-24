@@ -116,7 +116,9 @@ function render(view: Hades2View) {
       <div className={wide ? "shade shade--wide" : "shade shade--compact"} />
       {wide ? (
         <div className="title title--wide">
-          <div className="t a">{text.G(`UpgradeChoiceMenu_Title_${god}`)}</div>
+          <div className="t a">
+            {text.G(`UpgradeChoiceMenu_Title_${god}`) || text.L("favGod")}
+          </div>
           <Hx2Img className="a" src={view.src("god/header.webp")} />
           <div className="ct a">{text.L("picked", { n: text.N(fav.n) })}</div>
         </div>

@@ -4002,7 +4002,14 @@
     "widget_hades2_ui_rarity_epic": "Épica",
     "widget_hades2_ui_rarity_heroic": "Heroica",
     "widget_hades2_ui_rarity_legendary": "Lendária",
-    "widget_hades2_ui_rarity_duo": "Dupla"
+    "widget_hades2_ui_rarity_duo": "Dupla",
+    "widget_hades2_ui_arcana": "Arcanos",
+    "widget_hades2_ui_familiars": "Familiares",
+    "widget_hades2_ui_gathering": "Ferramentas de coleta",
+    "widget_hades2_ui_keepsakes": "Lembranças",
+    "widget_hades2_ui_records": "Recordes",
+    "widget_hades2_ui_flora": "Flora",
+    "widget_hades2_ui_cleared": "Vitória"
   },
   "achievement": {
     "achievement_unlocked": "Conquista desbloqueada",

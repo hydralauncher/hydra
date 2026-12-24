@@ -4,6 +4,16 @@ $hx2-night: #07060a;
 $hx2-tip-max-width: 300px;
 $hx2-tip-fade: 0.12s;
 $hx2-highlight-fade: 0.1s;
+$hx2-enter-duration: 0.42s;
+$hx2-enter-stagger: 22ms;
+$hx2-arcana-ring-duration: 70s;
+$hx2-arcana-glow-duration: 1.6s;
+$hx2-card-lift-duration: 0.2s;
+$hx2-card-light-duration: 0.15s;
+$hx2-card-name-fade: 0.2s;
+$hx2-hover-duration: 0.25s;
+$hx2-pop-duration: 0.18s;
+$hx2-press-duration: 0.1s;
 $hx2-frame-margin-x: 8px;
 $hx2-frame-margin-top: 2px;
 $hx2-frame-margin-bottom: 4px;
@@ -108,8 +118,8 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     opacity: 1;
   }
   .hx2.anim .a {
-    animation: hx2-in 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-    animation-delay: calc(var(--i, 0) * 22ms);
+    animation: hx2-in $hx2-enter-duration cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * #{$hx2-enter-stagger});
   }
   @media (prefers-reduced-motion: reduce) {
     .hx2.anim .a {
@@ -359,7 +369,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     .spin {
       position: absolute;
       transform-style: preserve-3d;
-      animation: hx2-ar-spin 70s linear infinite;
+      animation: hx2-ar-spin $hx2-arcana-ring-duration linear infinite;
     }
     .po {
       position: absolute;
@@ -373,18 +383,18 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       height: var(--ch);
       border-radius: 5px;
       padding: 0;
-      animation: hx2-ar-face 70s linear infinite;
+      animation: hx2-ar-face $hx2-arcana-ring-duration linear infinite;
       transition:
-        translate 0.2s,
-        scale 0.2s;
+        translate $hx2-card-lift-duration,
+        scale $hx2-card-lift-duration;
       img {
         @include hx2-fill;
         object-fit: cover;
         border-radius: 5px;
         box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6);
         transition:
-          filter 0.15s,
-          box-shadow 0.15s;
+          filter $hx2-card-light-duration,
+          box-shadow $hx2-card-light-duration;
       }
       &.eq img {
         box-shadow:
@@ -411,13 +421,13 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
           transparent
         );
         filter: blur(6px);
-        transition: opacity 0.2s;
+        transition: opacity $hx2-card-name-fade;
         z-index: -1;
       }
       &:hover::after,
       &:focus-visible::after {
         opacity: 1;
-        animation: hx2-ar-glow 1.6s ease-in-out infinite;
+        animation: hx2-ar-glow $hx2-arcana-glow-duration ease-in-out infinite;
       }
       &:hover img,
       &:focus-visible img {
@@ -426,7 +436,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
           0 0 0 2px #f4e7ff,
           0 0 18px 3px rgba(196, 150, 255, 0.9),
           0 0 42px 8px rgba(110, 240, 200, 0.45);
-        animation: hx2-ar-glowi 1.6s ease-in-out infinite;
+        animation: hx2-ar-glowi $hx2-arcana-glow-duration ease-in-out infinite;
       }
       &:hover,
       &:focus-visible {
@@ -706,7 +716,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     .rhc {
       position: absolute;
       filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.7));
-      transition: filter 0.25s;
+      transition: filter $hx2-hover-duration;
       img {
         display: block;
       }
@@ -715,7 +725,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
         width: 100%;
         height: 100%;
         object-fit: fill;
-        transition: scale 0.25s;
+        transition: scale $hx2-hover-duration;
       }
       &:hover img,
       &:hover .rhph {
@@ -861,13 +871,13 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     .med {
       position: absolute;
       filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.7));
-      transition: scale 0.18s ease-out;
+      transition: scale $hx2-pop-duration ease-out;
       img {
         @include hx2-fill;
       }
       .hi {
         opacity: 0;
-        transition: opacity 0.18s;
+        transition: opacity $hx2-pop-duration;
       }
     }
     .seam {
@@ -1024,7 +1034,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       .ki {
         z-index: 2;
         object-fit: contain;
-        transition: transform 0.1s ease-out;
+        transition: transform $hx2-press-duration ease-out;
         filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.6));
       }
       &:hover .ki,

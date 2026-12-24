@@ -50,9 +50,32 @@ export const HADES2_UI_KEYS = {
   rarityHeroic: "widget_hades2_ui_rarity_heroic",
   rarityLegendary: "widget_hades2_ui_rarity_legendary",
   rarityDuo: "widget_hades2_ui_rarity_duo",
+  arcana: "widget_hades2_ui_arcana",
+  familiars: "widget_hades2_ui_familiars",
+  gathering: "widget_hades2_ui_gathering",
+  keepsakes: "widget_hades2_ui_keepsakes",
+  records: "widget_hades2_ui_records",
+  flora: "widget_hades2_ui_flora",
+  cleared: "widget_hades2_ui_cleared",
 } as const;
 
 export type Hades2UiKey = keyof typeof HADES2_UI_KEYS;
+
+const GAME_LABEL_FALLBACK: Readonly<Record<string, Hades2UiKey>> = {
+  CardTable: "arcana",
+  FamiliarShopScreen_Title: "familiars",
+  WeaponShop_Tools: "gathering",
+  HarvestPointPlural: "flora",
+  AwardMenu_Title: "keepsakes",
+  GameStatsScreen_Title: "records",
+  RunHistoryScreen_Cleared: "cleared",
+  BountyBoard_UnderworldRun: "underworld",
+  BountyBoard_SurfaceRun: "surface",
+  WeaponUpgradeScreen_Kills: "vanquished",
+  WeaponUpgradeScreen_Clears: "clears",
+  WeaponUpgradeScreen_ClearTimeRecord_Underworld: "fastest",
+  WeaponUpgradeScreen_ShrinePointRecord_Underworld: "fear",
+};
 
 export type Hades2LabelVars = Partial<
   Record<"a" | "b" | "n" | "g" | "p", string | number>
@@ -63,6 +86,7 @@ interface TextEntry {
   d?: string | null;
 }
 
+const GAME_NAME = "Hades II";
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
@@ -109,15 +133,17 @@ export function useHades2Text(assetsBaseUrl: string): Hades2Text {
   const table = (code: string, cat: string) => str[code]?.[cat];
   const formatter = new Intl.NumberFormat(lang);
 
+  const L = (key: Hades2UiKey, vars?: Hades2LabelVars) =>
+    t(HADES2_UI_KEYS[key], { ...vars });
+
   const G = (key: string) => {
     const own = table(lang, "game")?.[key];
     const english = table("en", "game")?.[key];
     if (typeof own === "string" && own) return clean(own);
-    return typeof english === "string" ? clean(english) : "";
+    if (typeof english === "string" && english) return clean(english);
+    const fallback = GAME_LABEL_FALLBACK[key];
+    return fallback ? L(fallback) : "";
   };
-
-  const L = (key: Hades2UiKey, vars?: Hades2LabelVars) =>
-    t(HADES2_UI_KEYS[key], { ...vars });
 
   return {
     lang,
@@ -153,6 +179,6 @@ export function useHades2Text(assetsBaseUrl: string): Hades2Text {
       const key = `rarity${rarity}` as Hades2UiKey;
       return key in HADES2_UI_KEYS ? L(key) : rarity;
     },
-    location: (id) => G(id) || G(DEFAULT_LOCATION),
+    location: (id) => G(id) || G(DEFAULT_LOCATION) || GAME_NAME,
   };
 }

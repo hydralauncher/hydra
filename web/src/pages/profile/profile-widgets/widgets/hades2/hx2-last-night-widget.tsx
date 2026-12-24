@@ -36,13 +36,15 @@ const BIOME_PATTERN = /^([A-Z])_/;
 const biomeLetter = (night: Hades2Night | null) =>
   BIOME_PATTERN.exec(night?.end ?? "")?.[1] ?? DEFAULT_BIOME_LETTER;
 
+const biomeName = (text: Hades2View["text"], letter: string) =>
+  text.G(`Location_Biome${letter}`) ||
+  text.G(`Location_Biome${DEFAULT_BIOME_LETTER}`) ||
+  text.L("underworld");
+
 const placeName = (view: Hades2View, night: Hades2Night) => {
   const { text } = view;
   if (night.cleared) return text.G("RunHistoryScreen_Cleared");
-  const biome =
-    text.G(`Location_Biome${biomeLetter(night)}`) ||
-    text.G(`Location_Biome${DEFAULT_BIOME_LETTER}`);
-  return text.L("failedIn", { p: biome });
+  return text.L("failedIn", { p: biomeName(text, biomeLetter(night)) });
 };
 
 const label = (view: Hades2View) => {
@@ -186,7 +188,7 @@ function render(view: Hades2View) {
         )}
         x={875}
         angle={15}
-        name={text.G(`Location_Biome${letter}`)}
+        name={biomeName(text, letter)}
         sub={text.L("fellAt")}
         place={X}
         scale={scale}

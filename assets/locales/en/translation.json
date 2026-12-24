@@ -4040,7 +4040,14 @@
     "widget_hades2_ui_rarity_epic": "Epic",
     "widget_hades2_ui_rarity_heroic": "Heroic",
     "widget_hades2_ui_rarity_legendary": "Legendary",
-    "widget_hades2_ui_rarity_duo": "Duo"
+    "widget_hades2_ui_rarity_duo": "Duo",
+    "widget_hades2_ui_arcana": "Arcana",
+    "widget_hades2_ui_familiars": "Familiars",
+    "widget_hades2_ui_gathering": "Gathering tools",
+    "widget_hades2_ui_keepsakes": "Keepsakes",
+    "widget_hades2_ui_records": "Records",
+    "widget_hades2_ui_flora": "Flora",
+    "widget_hades2_ui_cleared": "Victory"
   },
   "library": {
     "library": "Library",
