@@ -813,7 +813,7 @@
     "select_executable_path": "Επιλογή διαδρομής",
     "clear_executable_path": "Εκκαθάριση διαδρομής",
     "clear_launch_args": "Εκκαθάριση παραμέτρων",
-    "additional_options_description": "Ρύθμιση παραμέτρων για την παράκαμψη ρυθμίσεων ανά παιχνίδι για τα GameMode και MangoHud",
+    "additional_options_description": "Ρύθμιση παραμέτρων για την παράκαμψη ρυθμίσεων ανά παιχνίδι για τα GameMode, MangoHud και τα αρχεία καταγραφής του Proton",
     "never_played": "Δεν έχει παιχτεί ποτέ",
     "compact_hours": "{{count}}h",
     "compact_minutes": "{{count}} λεπ.",

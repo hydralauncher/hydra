@@ -167,6 +167,7 @@ fn prepare_linux_compatibility(ctx: &Ctx, id: &GameId, executable: &str) -> Prep
                 compat.proton_path.as_deref(),
                 Some(&id.object_id),
                 Some(&status_key),
+                compat.proton_log,
             )
         },
         |prefix| {

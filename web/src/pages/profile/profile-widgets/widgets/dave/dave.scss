@@ -21,20 +21,6 @@ $gold: #ffd409;
 }
 
 .dave-fit {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  color: #ffffff;
-
-  &__box {
-    position: absolute;
-    top: 0;
-    left: 0;
-    overflow: hidden;
-    transform-origin: 0 0;
-    user-select: none;
-  }
-
   &--log {
     background: #2b3242;
   }
@@ -101,19 +87,6 @@ $gold: #ffd409;
 
   &--arcade {
     background: #07104a;
-  }
-}
-
-.dave-card {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-
-  img {
-    display: block;
-    flex: none;
-    max-width: none;
   }
 }
 
@@ -1030,11 +1003,6 @@ $gold: #ffd409;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dave-fit *,
-  .dave-fit *::after {
-    animation: none !important;
-  }
-
   .dave-stars__card > i {
     display: none;
   }
