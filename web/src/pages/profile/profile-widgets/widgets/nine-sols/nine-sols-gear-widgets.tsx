@@ -1,6 +1,9 @@
+import { useState } from "react";
+import cn from "classnames";
 import { fitCells } from "../slot-game/cell-grid";
 import { delay, Picture } from "../slot-game/stats-parts";
 import { amount, ownedOf, readIds } from "./nine-sols-data";
+import { isRow } from "./nine-sols-layout";
 import {
   Backdrop,
   Comic,
@@ -9,7 +12,7 @@ import {
   Note,
   SheetCell,
 } from "./nine-sols-parts";
-import { nineSolsWidget } from "./nine-sols-widget";
+import { nineSolsWidget, type NineSolsView } from "./nine-sols-widget";
 
 const CELL_STAGGER_SECONDS = 0.03;
 const JADE_SHEET = { columns: 7, rows: 4 };
@@ -22,13 +25,7 @@ const SKILL_SHEET = { columns: 6, rows: 6 };
 const SKILL_CELL = { w: 54, h: 54 };
 const SIDE_HEAD_MIN_PX = 500;
 const JADES_SIDE_MIN_PX = 640;
-const MAX_HEALS = 8;
-const STARTING_HEALS = 2;
-const MAX_PIPE_LEVEL = 8;
-const MAX_QI = 5;
-const DOSES = Array.from({ length: MAX_HEALS }, (_, index) => index);
-const TALISMANS = Array.from({ length: MAX_QI }, (_, index) => index);
-const TALISMAN_TILT_DEGREES = 7;
+const JADES_SMALL = { jadePx: 92, figure: 56, label: 33 };
 const JADES_LAYOUT = {
   gap: { x: 6, y: 12 },
   side: { headMaxPx: 236, headShare: 0.28, paddingX: 36, paddingY: 32 },
@@ -44,65 +41,126 @@ const LOADOUT_LAYOUT = {
   namedJadeMaxPx: 62,
   unnamedJadeMaxPx: 74,
   pipMaxPx: 16,
+  tall: { paddingX: 28, jadeMaxPx: 88, pipMaxPx: 22 },
   pipGap: 2,
 };
 const SKILLS_LAYOUT = {
   gap: { x: 3, y: 3 },
   maxScale: 1,
-  side: { headShare: 0.35, paddingX: 32, paddingY: 14 },
+  figure: 138,
+  rowFigure: 88,
+  side: {
+    headMaxPx: 206,
+    rowHeadMaxPx: 270,
+    headShare: 0.35,
+    paddingX: 32,
+    paddingY: 14,
+  },
   stack: { paddingX: 20, headHeight: 104 },
-};
-const HEALS_LAYOUT = {
-  wide: { pipePx: 160, figurePx: 100 },
-  narrow: { pipePx: 74, figurePx: 74 },
-  paddingX: 34,
-  doseMaxPx: 32,
-  doseGap: 2,
 };
 const HEAD_PADDING_X = 32;
 
 const splitClass = (isSide: boolean) =>
   isSide ? "nine-sols-split" : "nine-sols-split nine-sols-split--stack";
 
-export const NineSolsJadesWidget = nineSolsWidget({
-  type: "g_nine_sols_jades",
-  needsNames: true,
-  read: (data, names) => ownedOf(data.ids, names.jades),
-  summary: ({ owned, total }, { t }) =>
-    t("widget_nine_sols_jades_summary", { total, all: owned.length }),
-  render: ({ owned, total }, view) => {
-    const { box, text } = view;
-    const isSide = box.w >= JADES_SIDE_MIN_PX;
-    const { gap, side, stack } = JADES_LAYOUT;
-    const headWidth = isSide
-      ? Math.min(side.headMaxPx, box.w * side.headShare)
-      : box.w - HEAD_PADDING_X;
-    const { columns, scale } = fitCells(owned.length, JADE_CELL, gap, {
-      w: isSide ? box.w - headWidth - side.paddingX : box.w - stack.paddingX,
-      h: box.h - (isSide ? side.paddingY : stack.headHeight),
-    });
-    const width = JADE_CELL.w * Math.min(scale, JADE_MAX_SCALE);
-    return (
-      <>
-        <Backdrop view={view} id="ui/pattern" className="nine-sols-pattern" />
-        <div className={splitClass(isSide)}>
-          <Head
-            width={headWidth}
-            size={168}
-            isRow={!isSide}
-            figure={text.number(total)}
-            label={text.t("widget_nine_sols_of_jades", { all: owned.length })}
-          />
-          <div
-            className="nine-sols-grid"
-            style={{
-              gap: `${gap.y}px ${gap.x}px`,
-              gridTemplateColumns: `repeat(${columns}, max-content)`,
-            }}
+interface JadesValue {
+  owned: boolean[];
+  total: number;
+}
+
+interface JadesProps {
+  value: JadesValue;
+  view: NineSolsView;
+}
+
+/** The costliest jade the player owns. */
+const bestJade = ({ owned }: JadesValue, { names }: NineSolsView) =>
+  names.jades.reduce(
+    (best, [, , cost], index) =>
+      owned[index] && (best < 0 || cost > names.jades[best][2]) ? index : best,
+    -1
+  );
+
+function JadesSmall({ value, view }: Readonly<JadesProps>) {
+  const { box, text } = view;
+  const width = box.w - JADES_SMALL.jadePx - HEAD_PADDING_X;
+  return (
+    <>
+      <Backdrop view={view} id="ui/pattern" className="nine-sols-pattern" />
+      <div className="nine-sols-jades nine-sols-jades--small">
+        <span>
+          <Comic
+            width={width}
+            size={JADES_SMALL.figure}
+            className="nine-sols-jades__figure"
           >
-            {owned.map((isOwned, index) => (
+            {`${value.total}/${value.owned.length}`}
+          </Comic>
+          <Label width={width} size={JADES_SMALL.label}>
+            {text.t("widget_nine_sols_jades")}
+          </Label>
+        </span>
+        <SheetCell
+          view={view}
+          id="sheet/jades"
+          {...JADE_SHEET}
+          index={bestJade(value, view)}
+          width={JADES_SMALL.jadePx}
+          className="nine-sols-pop"
+        />
+      </div>
+    </>
+  );
+}
+
+/** All the jades. The one under the pointer rises and shows its name. */
+function JadesGrid({ value, view }: Readonly<JadesProps>) {
+  const { owned, total } = value;
+  const { box, names, text } = view;
+  const [pointed, setPointed] = useState<number | null>(null);
+  const isSide = box.w >= JADES_SIDE_MIN_PX;
+  const { gap, side, stack } = JADES_LAYOUT;
+  const headWidth = isSide
+    ? Math.min(side.headMaxPx, box.w * side.headShare)
+    : box.w - HEAD_PADDING_X;
+  const { columns, scale } = fitCells(owned.length, JADE_CELL, gap, {
+    w: isSide ? box.w - headWidth - side.paddingX : box.w - stack.paddingX,
+    h: box.h - (isSide ? side.paddingY : stack.headHeight),
+  });
+  const width = JADE_CELL.w * Math.min(scale, JADE_MAX_SCALE);
+  let pointedName = "\u00a0";
+  if (pointed !== null) {
+    pointedName = owned[pointed]
+      ? names.jades[pointed][1]
+      : text.t("widget_nine_sols_jade_missing");
+  }
+  return (
+    <>
+      <Backdrop view={view} id="ui/pattern" className="nine-sols-pattern" />
+      <div className={splitClass(isSide)}>
+        <Head
+          width={headWidth}
+          size={168}
+          isRow={!isSide}
+          figure={text.number(total)}
+          label={text.t("widget_nine_sols_of_jades", { all: owned.length })}
+          note={pointedName}
+        />
+        <div
+          className="nine-sols-grid"
+          onPointerLeave={() => setPointed(null)}
+          style={{
+            gap: `${gap.y}px ${gap.x}px`,
+            gridTemplateColumns: `repeat(${columns}, max-content)`,
+          }}
+        >
+          {owned.map((isOwned, index) => (
+            <span
+              key={index}
+              className="nine-sols-jade"
+              onPointerEnter={() => setPointed(index)}
+            >
               <SheetCell
-                key={index}
                 view={view}
                 id="sheet/jades"
                 {...JADE_SHEET}
@@ -111,12 +169,26 @@ export const NineSolsJadesWidget = nineSolsWidget({
                 className={isOwned ? "nine-sols-pop" : "nine-sols-missing-jade"}
                 style={delay(index * CELL_STAGGER_SECONDS)}
               />
-            ))}
-          </div>
+            </span>
+          ))}
         </div>
-      </>
-    );
-  },
+      </div>
+    </>
+  );
+}
+
+export const NineSolsJadesWidget = nineSolsWidget({
+  type: "g_nine_sols_jades",
+  needsNames: true,
+  read: (data, names) => ownedOf(data.ids, names.jades),
+  summary: ({ owned, total }, { t }) =>
+    t("widget_nine_sols_jades_summary", { total, all: owned.length }),
+  render: (value, view) =>
+    isRow(view.box) ? (
+      <JadesSmall value={value} view={view} />
+    ) : (
+      <JadesGrid value={value} view={view} />
+    ),
 });
 
 export const NineSolsLoadoutWidget = nineSolsWidget({
@@ -140,31 +212,37 @@ export const NineSolsLoadoutWidget = nineSolsWidget({
     }),
   render: ({ jades, used, power }, view) => {
     const { box, isWide, text } = view;
-    const { gap, cellPadding, pipGap } = LOADOUT_LAYOUT;
-    const headWidth = isWide
+    const { gap, cellPadding, pipGap, tall } = LOADOUT_LAYOUT;
+    const isTall = !isRow(box);
+    const sideHeadWidth = isWide
       ? Math.min(LOADOUT_LAYOUT.headMaxPx, box.w * LOADOUT_LAYOUT.headShare)
       : LOADOUT_LAYOUT.narrowHeadPx;
-    const area = box.w - headWidth - LOADOUT_LAYOUT.paddingX;
+    const headWidth = isTall ? box.w - tall.paddingX : sideHeadWidth;
+    const area = isTall
+      ? headWidth
+      : box.w - headWidth - LOADOUT_LAYOUT.paddingX;
     const width = Math.min(
       LOADOUT_CELL_MAX_PX,
       (area - gap * (jades.length - 1)) / jades.length
     );
     const hasNames = width >= JADE_NAME_MIN_PX;
     const pipWidth = Math.min(
-      LOADOUT_LAYOUT.pipMaxPx,
+      isTall ? tall.pipMaxPx : LOADOUT_LAYOUT.pipMaxPx,
       (width - cellPadding) / MAX_JADE_COST - pipGap
     );
+    const rowJadeMax = hasNames
+      ? LOADOUT_LAYOUT.namedJadeMaxPx
+      : LOADOUT_LAYOUT.unnamedJadeMaxPx;
     const jadeWidth = Math.min(
-      hasNames
-        ? LOADOUT_LAYOUT.namedJadeMaxPx
-        : LOADOUT_LAYOUT.unnamedJadeMaxPx,
+      isTall ? tall.jadeMaxPx : rowJadeMax,
       width - cellPadding
     );
     return (
-      <div className="nine-sols-split nine-sols-loadout">
+      <div className={cn(splitClass(!isTall), "nine-sols-loadout")}>
         <Head
           width={headWidth}
           size={78}
+          isRow={isTall}
           figure={`${used}/${power}`}
           label={text.t("widget_nine_sols_jade_power")}
         />
@@ -183,7 +261,7 @@ export const NineSolsLoadoutWidget = nineSolsWidget({
                 width={jadeWidth}
               />
               {hasNames && (
-                <Note width={width - cellPadding} size={16}>
+                <Note width={width - cellPadding} size={16} wraps={isTall}>
                   {name}
                 </Note>
               )}
@@ -213,9 +291,14 @@ export const NineSolsSkillsWidget = nineSolsWidget({
     t("widget_nine_sols_skills_summary", { total, all: owned.length }),
   render: ({ owned, total }, view) => {
     const { box, text } = view;
-    const isSide = box.w >= SIDE_HEAD_MIN_PX;
+    const isSide = box.w >= SIDE_HEAD_MIN_PX || isRow(box);
     const { gap, maxScale, side, stack } = SKILLS_LAYOUT;
-    const headWidth = isSide ? box.w * side.headShare : box.w - HEAD_PADDING_X;
+    const headWidth = isSide
+      ? Math.min(
+          isRow(box) ? side.rowHeadMaxPx : side.headMaxPx,
+          box.w * side.headShare
+        )
+      : box.w - HEAD_PADDING_X;
     const { columns, scale } = fitCells(owned.length, SKILL_CELL, gap, {
       w: isSide ? box.w - headWidth - side.paddingX : box.w - stack.paddingX,
       h: box.h - (isSide ? side.paddingY : stack.headHeight),
@@ -224,7 +307,7 @@ export const NineSolsSkillsWidget = nineSolsWidget({
       <div className={splitClass(isSide)}>
         <Head
           width={headWidth}
-          size={138}
+          size={isRow(box) ? SKILLS_LAYOUT.rowFigure : SKILLS_LAYOUT.figure}
           isRow={!isSide}
           figure={text.number(total)}
           label={text.t("widget_nine_sols_of_skills", { all: owned.length })}
@@ -254,6 +337,46 @@ export const NineSolsSkillsWidget = nineSolsWidget({
   },
 });
 
+const ARROWS_LAYOUT = {
+  poster: { bow: true, isHeadRow: false },
+  side: { bow: true, isHeadRow: false },
+  compact: { bow: false, isHeadRow: true },
+  row: { bow: true, isHeadRow: false },
+  narrowRow: { bow: false, isHeadRow: false },
+};
+const ARROWS_POSTER_MIN_PX = 500;
+const ARROWS_WIDE_MIN_PX = 500;
+const ARROW_TILE_NAME_MIN_PX = 130;
+const ARROW_ICON_SPACE_PX = 92;
+const ARROW_TILE_GAP_PX = 8;
+
+const arrowsMode = ({ w, h }: NineSolsView["box"]) => {
+  const isWideCard = w >= ARROWS_WIDE_MIN_PX;
+  if (h < ARROWS_POSTER_MIN_PX) {
+    if (isRow({ w, h })) return isWideCard ? "row" : "narrowRow";
+    return isWideCard ? "side" : "compact";
+  }
+  return "poster";
+};
+
+/** The widths of the head and of the text in one arrow row. */
+const arrowWidths = (
+  mode: keyof typeof ARROWS_LAYOUT,
+  { w }: NineSolsView["box"],
+  count: number
+) => {
+  if (mode === "side") {
+    return { head: w * 0.44, text: w * 0.47 - ARROW_ICON_SPACE_PX };
+  }
+  if (mode === "row" || mode === "narrowRow") {
+    const head = w * (mode === "row" ? 0.2 : 0.27);
+    const bow = mode === "row" ? w * 0.2 : 0;
+    const area = w - head - bow - HEAD_PADDING_X;
+    return { head, text: area / count - ARROW_TILE_GAP_PX };
+  }
+  return { head: w - HEAD_PADDING_X, text: w - 24 - ARROW_ICON_SPACE_PX };
+};
+
 const ARROW_SUFFIXES = ["", " S", " X"];
 
 export const NineSolsArrowsWidget = nineSolsWidget({
@@ -274,15 +397,29 @@ export const NineSolsArrowsWidget = nineSolsWidget({
     t("widget_nine_sols_arrows_summary", { total, all }),
   render: ({ arrows, total, all }, view) => {
     const { box, text } = view;
+    const mode = arrowsMode(box);
+    const layout = ARROWS_LAYOUT[mode];
+    const widths = arrowWidths(mode, box, arrows.length);
+    const isTile = mode === "row" || mode === "narrowRow";
+    const hasNames = !isTile || widths.text >= ARROW_TILE_NAME_MIN_PX;
     return (
-      <div className="nine-sols-arrows">
-        <Picture view={view} id="ui/bow" className="nine-sols-arrows__bow" />
-        <Head
-          width={box.w - HEAD_PADDING_X}
-          size={84}
-          figure={`${total}/${all}`}
-          label={text.t("widget_nine_sols_arrow_levels")}
-        />
+      <div className={`nine-sols-arrows nine-sols-arrows--${mode}`}>
+        <div className="nine-sols-arrows__lead">
+          {layout.bow && (
+            <Picture
+              view={view}
+              id="ui/bow"
+              className="nine-sols-arrows__bow"
+            />
+          )}
+          <Head
+            width={widths.head}
+            size={84}
+            isRow={layout.isHeadRow}
+            figure={`${total}/${all}`}
+            label={text.t("widget_nine_sols_arrow_levels")}
+          />
+        </div>
         {arrows.map(({ name, level, all: levels }, index) => (
           <div
             key={name}
@@ -299,9 +436,11 @@ export const NineSolsArrowsWidget = nineSolsWidget({
               />
             </span>
             <span className="nine-sols-arrows__text">
-              <Note width={box.w - 116} size={18}>
-                {`${name}${ARROW_SUFFIXES[level - 1] ?? ""}`}
-              </Note>
+              {hasNames && (
+                <Note width={widths.text} size={isTile ? 16 : 18}>
+                  {`${name}${ARROW_SUFFIXES[level - 1] ?? ""}`}
+                </Note>
+              )}
               <span className="nine-sols-arrows__levels">
                 {Array.from({ length: levels }, (_, step) => (
                   <i
@@ -313,115 +452,6 @@ export const NineSolsArrowsWidget = nineSolsWidget({
             </span>
           </div>
         ))}
-      </div>
-    );
-  },
-});
-
-export const NineSolsHealsWidget = nineSolsWidget({
-  type: "g_nine_sols_heals",
-  read: (data) => {
-    const charges = amount(data.charges);
-    return charges ? { charges, pipeLevel: amount(data.pipeLevel) ?? 0 } : null;
-  },
-  summary: ({ charges, pipeLevel }, { t }) =>
-    t("widget_nine_sols_heals_summary", {
-      charges,
-      all: MAX_HEALS,
-      level: pipeLevel,
-      max: MAX_PIPE_LEVEL,
-    }),
-  render: ({ charges, pipeLevel }, view) => {
-    const { box, isWide, text } = view;
-    const { pipePx, figurePx } = isWide
-      ? HEALS_LAYOUT.wide
-      : HEALS_LAYOUT.narrow;
-    const width = box.w - pipePx - figurePx - HEALS_LAYOUT.paddingX;
-    return (
-      <div className="nine-sols-heals">
-        <Comic width={figurePx} size={128} className="nine-sols-heals__figure">
-          {text.number(charges)}
-        </Comic>
-        <div className="nine-sols-heals__text" style={{ width }}>
-          <Label width={width} size={32}>
-            {text.t("widget_nine_sols_heals_loaded")}
-          </Label>
-          <span className="nine-sols-heals__doses">
-            {DOSES.map((dose) => (
-              <Picture
-                key={dose}
-                view={view}
-                id="ui/dose"
-                className={
-                  dose < charges ? "nine-sols-dose" : "nine-sols-dose--missing"
-                }
-                style={{
-                  width: Math.min(
-                    HEALS_LAYOUT.doseMaxPx,
-                    width / MAX_HEALS - HEALS_LAYOUT.doseGap
-                  ),
-                  height: "auto",
-                  ...delay(dose * CELL_STAGGER_SECONDS),
-                }}
-              />
-            ))}
-          </span>
-          <Note width={width} size={18}>
-            {text.t("widget_nine_sols_pipe_vials", {
-              total: Math.max(charges - STARTING_HEALS, 0),
-              all: MAX_HEALS - STARTING_HEALS,
-            })}
-          </Note>
-          <Note width={width} size={18} className="nine-sols-heals__level">
-            {text.t("widget_nine_sols_pipe_level", {
-              level: pipeLevel,
-              all: MAX_PIPE_LEVEL,
-            })}
-          </Note>
-        </div>
-        <Picture
-          view={view}
-          id="ui/pipe"
-          className="nine-sols-heals__pipe"
-          style={{ width: pipePx }}
-        />
-      </div>
-    );
-  },
-});
-
-export const NineSolsQiWidget = nineSolsWidget({
-  type: "g_nine_sols_qi",
-  read: (data) => amount(data.charges) || null,
-  summary: (charges, { t }) =>
-    t("widget_nine_sols_qi_summary", { charges, all: MAX_QI }),
-  render: (charges, view) => {
-    const { box, text } = view;
-    return (
-      <div className="nine-sols-qi">
-        <div className="nine-sols-qi__top">
-          <Comic width={box.w * 0.42} size={68}>
-            {`${charges}/${MAX_QI}`}
-          </Comic>
-          <span className="nine-sols-qi__fan">
-            {TALISMANS.map((index) => (
-              <Picture
-                key={index}
-                view={view}
-                id="ui/talisman"
-                className={
-                  index < charges ? undefined : "nine-sols-qi__missing"
-                }
-                style={{
-                  rotate: `${(index - (MAX_QI - 1) / 2) * TALISMAN_TILT_DEGREES}deg`,
-                }}
-              />
-            ))}
-          </span>
-        </div>
-        <Label width={box.w - 24} size={28}>
-          {text.t("widget_nine_sols_qi_charges")}
-        </Label>
       </div>
     );
   },

@@ -60,6 +60,8 @@ interface StatsWidgetSpec<N, T> {
   type: WidgetType;
   /** The card cannot be drawn without the game's tables. */
   needsNames?: boolean;
+  /** The card holds buttons, so it is a group and not one picture. */
+  hasControls?: boolean;
   /** What the card shows, or null when the player has nothing to show yet. */
   read: (data: Record<string, unknown>, names: N) => T | null;
   /** The card in one sentence, for screen readers. */
@@ -177,7 +179,7 @@ function StatsCard<N, T>({
       {(box, scale) => (
         <div
           className={cn("stats-card", `${kit.name}-card`)}
-          role="img"
+          role={spec.hasControls ? "group" : "img"}
           aria-label={spec.summary(value, text)}
         >
           {spec.render(value, {
