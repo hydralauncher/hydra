@@ -1,3 +1,8 @@
+/** From this width on, a card has room for a second column. */
+export const TWO_COLUMN_MIN_PX = 640;
+/** Letter spacing for labels in a narrow space, in em. */
+export const TIGHT_SPACING = 0.05;
+
 const DIGIT_EM = 0.56;
 const SMALL_EM = 0.48;
 const CAPITAL_EM = 0.6;

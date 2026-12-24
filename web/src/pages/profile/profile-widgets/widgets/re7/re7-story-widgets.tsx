@@ -1,5 +1,6 @@
 import cn from "classnames";
 import { clock, count, orNull, readTotal } from "./re7-data";
+import { TIGHT_SPACING } from "./re7-layout";
 import {
   Backdrop,
   Label,
@@ -46,7 +47,7 @@ export const Re7EverywhereWidget = re7Widget({
               width={width}
               tone="blood"
             />
-            <Label width={width} size={18} spacing={0.05}>
+            <Label width={width} size={18} spacing={TIGHT_SPACING}>
               {name}
             </Label>
           </div>
@@ -86,7 +87,7 @@ export const Re7EverywhereWidget = re7Widget({
             />
           </div>
           <div className="re7-foot">
-            <Label width={box.w - 40} size={28} spacing={0.06}>
+            <Label width={box.w - 40} size={28} spacing={TIGHT_SPACING}>
               {name}
             </Label>
             <Line width={box.w - 40} size={21} className="re7-dim">
@@ -114,7 +115,7 @@ export const Re7EverywhereWidget = re7Widget({
               {of}
             </Label>
           </div>
-          <Label width={NAME_WIDTH} size={29} spacing={0.06}>
+          <Label width={NAME_WIDTH} size={29} spacing={TIGHT_SPACING}>
             {name}
           </Label>
           <Line width={NAME_WIDTH} size={22} className="re7-dim">
@@ -165,7 +166,12 @@ export const Re7ClockWidget = re7Widget({
           <Line width={width} size={66}>
             {clock(seconds)}
           </Line>
-          <Label width={width} size={20} spacing={0.06} className="re7-dim">
+          <Label
+            width={width}
+            size={20}
+            spacing={TIGHT_SPACING}
+            className="re7-dim"
+          >
             {level ? `${title}, ${level}` : title}
           </Label>
         </div>

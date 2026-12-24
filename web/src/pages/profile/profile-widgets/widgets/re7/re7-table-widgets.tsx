@@ -1,5 +1,5 @@
 import { count, jitter, orNull, readIds, readTotal } from "./re7-data";
-import { fitGrid, packThings } from "./re7-layout";
+import { fitGrid, packThings, TWO_COLUMN_MIN_PX } from "./re7-layout";
 import {
   Backdrop,
   Bar,
@@ -8,6 +8,8 @@ import {
   Prop,
   Scratch,
   Tally,
+  TALLY_GROUP,
+  TALLY_GROUP_GAP_STEPS,
   Torch,
 } from "./re7-parts";
 import { re7Widget, type Re7View } from "./re7-widget";
@@ -32,6 +34,7 @@ const WEAPONS: Readonly<Record<string, string>> = {
   LiquidBomb: "Remote Bomb",
 };
 const MAX_WEAPON_SCALE = 1.4;
+const MAX_WEAPON_TURN_DEG = 4;
 
 const artId = (folder: string, id: string) =>
   `${folder}/${id.replace("File_Title_", "").replaceAll("_", "-").toLowerCase()}`;
@@ -79,7 +82,7 @@ export const Re7ArsenalWidget = re7Widget({
             x={x + margin}
             y={y + margin}
             scale={scale}
-            turn={jitter(index + 3) * 4}
+            turn={jitter(index + 3) * MAX_WEAPON_TURN_DEG}
           />
         ))}
         <Torch x="50%" y="42%" reach={Math.max(box.w, box.h) * 0.68} fails />
@@ -99,6 +102,8 @@ export const Re7ArsenalWidget = re7Widget({
 const FILES_TOTAL = 32;
 const PAPER = { w: 104, h: 134 };
 const MAX_PAPER_SCALE = 1.5;
+const MAX_PAPER_TURN_DEG = 7;
+const PAPER_DRIFT_ROWS = 0.05;
 
 export const Re7FilesWidget = re7Widget({
   type: "g_re7_files",
@@ -143,9 +148,11 @@ export const Re7FilesWidget = re7Widget({
               view={view}
               id={id}
               x={area.x + shift + step.x * ((index % columns) + 0.5)}
-              y={area.y + step.y * (row + 0.5 + jitter(index) * 0.05)}
+              y={
+                area.y + step.y * (row + 0.5 + jitter(index) * PAPER_DRIFT_ROWS)
+              }
               scale={scale}
-              turn={jitter(index + 40) * 7}
+              turn={jitter(index + 40) * MAX_PAPER_TURN_DEG}
             />
           );
         })}
@@ -198,6 +205,7 @@ const MADHOUSE_COINS_TOTAL = 33;
 const COIN = { w: 47, h: 41 };
 const COIN_FACES = 3;
 const MAX_COIN_SCALE = 1.25;
+const COIN_DRIFT_PX = 2.5;
 
 export const Re7CoinsWidget = re7Widget({
   type: "g_re7_coins",
@@ -236,8 +244,8 @@ export const Re7CoinsWidget = re7Widget({
               key={index}
               view={view}
               id={`item/coin${index % COIN_FACES}`}
-              x={x + jitter(index) * 2.5}
-              y={y + jitter(index + 60) * 2}
+              x={x + jitter(index) * COIN_DRIFT_PX}
+              y={y + jitter(index + 60) * COIN_DRIFT_PX}
               scale={scale}
             />
           ) : (
@@ -277,6 +285,10 @@ const ROUNDS = [
   { key: "magnum", art: "item/box-magnum" },
 ] as const;
 
+/** Height of the tallest ammo box, and how much of its row it fills. */
+const AMMO_BOX_PX = 122;
+const AMMO_BOX_FILL = 0.9;
+
 export const Re7AmmoWidget = re7Widget({
   type: "g_re7_ammo",
   hasProps: true,
@@ -295,15 +307,15 @@ export const Re7AmmoWidget = re7Widget({
     t("widget_re7_ammo_summary", {
       total: number(total),
       kinds: kinds
-        .map(
-          ({ key, rounds }) =>
-            `${t(`widget_re7_rounds_${key}`)} ${number(rounds)}`
-        )
+        .map(({ key, rounds }) => {
+          const name = t(`widget_re7_rounds_${key}`);
+          return `${name} ${number(rounds)}`;
+        })
         .join(", "),
     }),
   render: ({ kinds, total }, view) => {
     const { box, text } = view;
-    const isBeside = box.w >= 640;
+    const isBeside = box.w >= TWO_COLUMN_MIN_PX;
     const area = isBeside
       ? { x: 372, y: 0, w: box.w - 372, h: box.h }
       : { x: 0, y: 122, w: box.w, h: box.h - 128 };
@@ -325,7 +337,7 @@ export const Re7AmmoWidget = re7Widget({
             id={art}
             x={area.x + boxWidth / 2 + (isBeside ? 0 : 6)}
             y={top + row * (index + 0.5)}
-            scale={(row * 0.9) / 122}
+            scale={(row * AMMO_BOX_FILL) / AMMO_BOX_PX}
           />
         ))}
         <Torch
@@ -404,7 +416,8 @@ export const Re7KnifeWidget = re7Widget({
     const label = text.t("widget_re7_knife_kills", { count: kills });
     const scale = blade / (view.anchors["item/blade"]?.[2] ?? BLADE_PX);
     const tallyLeft = 40 + figure;
-    const groups = kills + Math.floor((kills - 1) / 5) * 0.7;
+    const groups =
+      kills + Math.floor((kills - 1) / TALLY_GROUP) * TALLY_GROUP_GAP_STEPS;
     const hasTally =
       kills >= MIN_TALLY &&
       groups * TALLY_STEP < box.w - tallyLeft - blade - 40 &&
@@ -449,6 +462,7 @@ export const Re7KnifeWidget = re7Widget({
 });
 
 const MAX_STEROIDS = 4;
+const MAX_STEROID_TURN_DEG = 5;
 const HEALTH_EDGES = 28 + 24 + 16;
 
 export const Re7HealthWidget = re7Widget({
@@ -479,7 +493,7 @@ export const Re7HealthWidget = re7Widget({
             x={box.w * 0.5 + (index - (shown - 1) / 2) * spread.x}
             y={box.h - 108 + (index - (shown - 1) / 2) * spread.y}
             scale={scale}
-            turn={jitter(index + 7) * 5}
+            turn={jitter(index + 7) * MAX_STEROID_TURN_DEG}
           />
         ))}
         <Torch x="55%" y="68%" reach={Math.max(box.w, box.h) * 0.72} />

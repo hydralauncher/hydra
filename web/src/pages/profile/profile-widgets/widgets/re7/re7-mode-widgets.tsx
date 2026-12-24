@@ -1,5 +1,5 @@
 import { clock, count, orNull, readStages, readTotal } from "./re7-data";
-import { fitGrid } from "./re7-layout";
+import { fitGrid, TIGHT_SPACING, TWO_COLUMN_MIN_PX } from "./re7-layout";
 import {
   Backdrop,
   Bar,
@@ -79,7 +79,7 @@ export const Re7TrumpsWidget = re7Widget({
             tone="blood"
           />
           {["widget_re7_trumps_1", "widget_re7_trumps_2"].map((key) => (
-            <Label key={key} width={width} size={18} spacing={0.04}>
+            <Label key={key} width={width} size={18} spacing={TIGHT_SPACING}>
               {view.text.t(key, { count: total })}
             </Label>
           ))}
@@ -132,8 +132,9 @@ export const Re7BirthdayWidget = re7Widget({
   read: (data) => {
     const stages = readStages(data.stages).slice(0, MAX_STAGES);
     if (!stages.length) return null;
-    const fastest = stages.reduce((best, stage) =>
-      stage.seconds < best.seconds ? stage : best
+    const fastest = stages.reduce(
+      (best, stage) => (stage.seconds < best.seconds ? stage : best),
+      stages[0]
     );
     return { stages, fastest };
   },
@@ -148,7 +149,7 @@ export const Re7BirthdayWidget = re7Widget({
   render: ({ stages, fastest }, view) => {
     const { box, isWide, text } = view;
     const slowest = Math.max(...stages.map(({ seconds }) => seconds));
-    const isDouble = box.w >= 640;
+    const isDouble = box.w >= TWO_COLUMN_MIN_PX;
     const width = isWide ? 420 : box.w - 48;
     return (
       <>

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import cn from "classnames";
 import { fitFont } from "./re7-layout";
 import type { Re7View } from "./re7-widget";
@@ -8,12 +8,18 @@ const DIGIT_GAP = -0.02;
 const ONE_GAP = 0.05;
 const SLASH_GAP = 0.13;
 const LABEL_SPACING = 0.1;
+/** The label font is taller than the scratched digits it stands in for. */
+const FALLBACK_TEXT_SCALE = 0.8;
+const BAR_STAGGER_S = 0.08;
+export const TALLY_GROUP = 5;
+export const TALLY_GROUP_GAP_STEPS = 0.7;
 
 interface PictureProps {
   view: Re7View;
   id: string;
   className?: string;
   style?: CSSProperties;
+  onError?: () => void;
 }
 
 /** One picture at its own size, or at the size its class or style sets. */
@@ -22,19 +28,22 @@ export function Picture({
   id,
   className,
   style,
+  onError,
 }: Readonly<PictureProps>) {
   const item = view.art.item(id);
   if (!item) return null;
+  const large = view.art.src(`${id}@2x`);
   return (
     <img
       className={className}
       src={view.art.src(id)}
-      srcSet={`${view.art.src(id)} 1x, ${view.art.src(`${id}@2x`)} 2x`}
+      srcSet={`${view.art.src(id)} 1x, ${large} 2x`}
       width={item.w}
       height={item.h}
       alt=""
       draggable={false}
       style={style}
+      onError={onError}
     />
   );
 }
@@ -131,19 +140,21 @@ export function Scratch({
   tone?: Tone;
   className?: string;
 }>) {
+  const [hasFailed, setHasFailed] = useState(false);
   const chars = Array.from(text).map((char, index) => {
     const id = `digit/${tone}-${isSlash(char) ? "1" : char}`;
     const item = view.art.item(id);
     let gap = char === "1" ? DIGIT_GAP + ONE_GAP : DIGIT_GAP;
     if (isSlash(char) || text[index + 1] === "/") gap = SLASH_GAP;
-    return { char, id, em: item ? item.w / DIGIT_ART_PX : 0, gap };
+    const em = item ? item.w / DIGIT_ART_PX : 0;
+    return { key: `${index}${char}`, char, id, em, gap };
   });
-  if (chars.some(({ em }) => !em)) {
+  if (hasFailed || chars.some(({ em }) => !em)) {
     return (
       <Label
         className={cn("re7-scratch-text", className)}
         width={width}
-        size={height * 0.8}
+        size={height * FALLBACK_TEXT_SCALE}
       >
         {text}
       </Label>
@@ -153,11 +164,12 @@ export function Scratch({
   const size = Math.min(height, width / em);
   return (
     <span className={cn("re7-scratch", className)} style={{ height: size }}>
-      {chars.map(({ char, id, em: w, gap }, index) => (
+      {chars.map(({ key, char, id, em: w, gap }) => (
         <Picture
-          key={index}
+          key={key}
           view={view}
           id={id}
+          onError={() => setHasFailed(true)}
           className={isSlash(char) ? "re7-scratch__slash" : undefined}
           style={{ height: size, width: w * size, marginRight: gap * size }}
         />
@@ -242,7 +254,10 @@ export function Tally({
           style={{
             width,
             height,
-            marginRight: step - width + (index % 5 === 4 ? step * 0.7 : 0),
+            marginRight:
+              step -
+              width +
+              ((index + 1) % TALLY_GROUP ? 0 : step * TALLY_GROUP_GAP_STEPS),
           }}
         />
       ))}
@@ -261,7 +276,7 @@ export function Bar({
         className={cn({ "re7-bar--top": isTop })}
         style={{
           width: `max(3px, ${Math.min(1, share) * 100}%)`,
-          animationDelay: `${(index * 0.08).toFixed(2)}s`,
+          animationDelay: `${(index * BAR_STAGGER_S).toFixed(2)}s`,
         }}
       />
     </span>
