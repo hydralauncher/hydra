@@ -13,6 +13,7 @@ const RESUME_FADE_SECONDS = 0.6;
 const FADE_OUT_SECONDS = 4;
 const STOP_FADE_SECONDS = 0.12;
 const TICK_MS = 200;
+const SEEK_END_GAP_SECONDS = 0.5;
 
 interface PlayerState {
   trackId: string | null;
@@ -23,6 +24,8 @@ interface PlayerState {
 }
 
 interface Voice {
+  preview: LoadedPreview;
+  isRecord: boolean;
   position: () => number;
   stop: () => void;
 }
@@ -79,12 +82,14 @@ function halt() {
 }
 
 function playOnce(
-  { buffer, level }: LoadedPreview,
+  preview: LoadedPreview,
   from: number,
+  isRecord: boolean,
   fadeInSeconds: number,
   onEnd: () => void
 ) {
-  const { context, volume } = getOutput(currentVolume());
+  const { buffer, level } = preview;
+  const { context, volume, meter } = getOutput(currentVolume());
   const startedAt = context.currentTime;
   const endsAt = startedAt + buffer.duration - from;
   const fadeInEnd = Math.min(startedAt + fadeInSeconds, endsAt);
@@ -97,6 +102,7 @@ function playOnce(
   gain.gain.linearRampToValueAtTime(0, endsAt);
   const cut = context.createGain();
   gain.connect(cut).connect(volume);
+  cut.connect(meter);
 
   const source = context.createBufferSource();
   source.buffer = buffer;
@@ -114,6 +120,8 @@ function playOnce(
     TICK_MS
   );
   voice = {
+    preview,
+    isRecord,
     position,
     stop: () => {
       window.clearInterval(ticker);
@@ -133,7 +141,7 @@ function playOnce(
 function spin(preview: LoadedPreview, from: number, isRecord: boolean) {
   const fadeIn = isRecord && from === 0 ? FADE_IN_SECONDS : RESUME_FADE_SECONDS;
   endCrackle(fadeIn);
-  const pass = playOnce(preview, from, fadeIn, () => {
+  const pass = playOnce(preview, from, isRecord, fadeIn, () => {
     pass.stopTicking();
     voice = null;
     endCrackle(NEEDLE_LIFT_SECONDS);
@@ -166,10 +174,44 @@ async function start(track: MusicTrack, from: number, isRecord: boolean) {
   }
 }
 
-export function togglePreview(
+interface PlayOptions {
+  isRecord?: boolean;
+}
+
+export const isPreviewPlaying = () => state.isPlaying;
+
+export const previewPosition = (trackId: string) =>
+  state.trackId === trackId ? (voice?.position() ?? state.elapsed) : 0;
+
+export function playPreview(
   track: MusicTrack,
-  { isRecord = false }: { isRecord?: boolean } = {}
+  { isRecord = false }: PlayOptions = {}
 ) {
+  const from = state.trackId === track.id ? state.elapsed : 0;
+  void start(track, from, isRecord);
+}
+
+/** Moves within the song. A stopped song stays stopped and plays from there. */
+export function seekPreview(track: MusicTrack, seconds: number) {
+  const isSame = state.trackId === track.id;
+  const duration = isSame ? state.duration : PREVIEW_SECONDS;
+  const to = Math.max(0, Math.min(seconds, duration - SEEK_END_GAP_SECONDS));
+  if (!isSame || !state.isPlaying) {
+    halt();
+    update({ ...IDLE, trackId: track.id, duration, elapsed: to });
+    return;
+  }
+  if (!voice) {
+    void start(track, to, false);
+    return;
+  }
+  const { preview, isRecord } = voice;
+  halt();
+  update({ elapsed: to });
+  spin(preview, to, isRecord);
+}
+
+export function togglePreview(track: MusicTrack, options: PlayOptions = {}) {
   const isSame = state.trackId === track.id;
   if (isSame && state.isPlaying) {
     const elapsed = voice?.position() ?? 0;
@@ -177,7 +219,7 @@ export function togglePreview(
     update({ isPlaying: false, elapsed });
     return;
   }
-  void start(track, isSame ? state.elapsed : 0, isRecord);
+  playPreview(track, options);
 }
 
 export function stopPreview(shouldStop: (trackId: string) => boolean) {
