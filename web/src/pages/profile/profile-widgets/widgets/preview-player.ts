@@ -13,6 +13,7 @@ const RESUME_FADE_SECONDS = 0.6;
 const FADE_OUT_SECONDS = 4;
 const STOP_FADE_SECONDS = 0.12;
 const TICK_MS = 200;
+const SEEK_END_GAP_SECONDS = 0.5;
 
 interface PlayerState {
   trackId: string | null;
@@ -23,8 +24,16 @@ interface PlayerState {
 }
 
 interface Voice {
+  preview: LoadedPreview;
+  isRecord: boolean;
   position: () => number;
   stop: () => void;
+}
+
+/** A play whose song is still loading. */
+interface PendingPlay {
+  from: number;
+  isRecord: boolean;
 }
 
 const IDLE: PlayerState = {
@@ -38,6 +47,7 @@ const IDLE: PlayerState = {
 let state = IDLE;
 let session = 0;
 let voice: Voice | null = null;
+let pending: PendingPlay | null = null;
 let fadeCrackle: ((seconds: number) => void) | null = null;
 const timers = new Set<number>();
 const listeners = new Set<() => void>();
@@ -75,16 +85,19 @@ function halt() {
   timers.clear();
   voice?.stop();
   voice = null;
+  pending = null;
   endCrackle(STOP_FADE_SECONDS);
 }
 
 function playOnce(
-  { buffer, level }: LoadedPreview,
+  preview: LoadedPreview,
   from: number,
+  isRecord: boolean,
   fadeInSeconds: number,
   onEnd: () => void
 ) {
-  const { context, volume } = getOutput(currentVolume());
+  const { buffer, level } = preview;
+  const { context, volume, meter } = getOutput(currentVolume());
   const startedAt = context.currentTime;
   const endsAt = startedAt + buffer.duration - from;
   const fadeInEnd = Math.min(startedAt + fadeInSeconds, endsAt);
@@ -97,6 +110,7 @@ function playOnce(
   gain.gain.linearRampToValueAtTime(0, endsAt);
   const cut = context.createGain();
   gain.connect(cut).connect(volume);
+  cut.connect(meter);
 
   const source = context.createBufferSource();
   source.buffer = buffer;
@@ -114,6 +128,8 @@ function playOnce(
     TICK_MS
   );
   voice = {
+    preview,
+    isRecord,
     position,
     stop: () => {
       window.clearInterval(ticker);
@@ -133,7 +149,7 @@ function playOnce(
 function spin(preview: LoadedPreview, from: number, isRecord: boolean) {
   const fadeIn = isRecord && from === 0 ? FADE_IN_SECONDS : RESUME_FADE_SECONDS;
   endCrackle(fadeIn);
-  const pass = playOnce(preview, from, fadeIn, () => {
+  const pass = playOnce(preview, from, isRecord, fadeIn, () => {
     pass.stopTicking();
     voice = null;
     endCrackle(NEEDLE_LIFT_SECONDS);
@@ -145,6 +161,8 @@ function spin(preview: LoadedPreview, from: number, isRecord: boolean) {
 async function start(track: MusicTrack, from: number, isRecord: boolean) {
   halt();
   const current = session;
+  const request: PendingPlay = { from, isRecord };
+  pending = request;
   update({ ...IDLE, trackId: track.id, isPlaying: true, elapsed: from });
   try {
     const { context } = getOutput(currentVolume());
@@ -156,8 +174,9 @@ async function start(track: MusicTrack, from: number, isRecord: boolean) {
     }
     const preview = await loading;
     if (current !== session) return;
+    pending = null;
     update({ duration: preview.buffer.duration });
-    spin(preview, from, isRecord);
+    spin(preview, request.from, request.isRecord);
   } catch (error) {
     if (current !== session) return;
     logger.error(error);
@@ -166,10 +185,62 @@ async function start(track: MusicTrack, from: number, isRecord: boolean) {
   }
 }
 
-export function togglePreview(
+/** Goes on from another point with the song already loaded. */
+function respin(from: number, isRecord: boolean) {
+  if (!voice) return;
+  const { preview } = voice;
+  halt();
+  update({ elapsed: from });
+  spin(preview, from, isRecord);
+}
+
+interface PlayOptions {
+  isRecord?: boolean;
+}
+
+export const isPreviewPlaying = () => state.isPlaying;
+
+export const previewPosition = (trackId: string) =>
+  state.trackId === trackId ? (voice?.position() ?? state.elapsed) : 0;
+
+export function playPreview(
   track: MusicTrack,
-  { isRecord = false }: { isRecord?: boolean } = {}
+  { isRecord = false }: PlayOptions = {}
 ) {
+  const from = state.trackId === track.id ? state.elapsed : 0;
+  void start(track, from, isRecord);
+}
+
+/** Moves within the song. A stopped song stays stopped and plays from there. */
+export function seekPreview(track: MusicTrack, seconds: number) {
+  const isSame = state.trackId === track.id;
+  const duration = isSame ? state.duration : PREVIEW_SECONDS;
+  const to = Math.max(0, Math.min(seconds, duration - SEEK_END_GAP_SECONDS));
+  if (!isSame || !state.isPlaying) {
+    halt();
+    update({ ...IDLE, trackId: track.id, duration, elapsed: to });
+    return;
+  }
+  if (pending) {
+    pending.from = to;
+    update({ elapsed: to });
+    return;
+  }
+  if (voice) respin(to, voice.isRecord);
+}
+
+/** Changes how a playing song sounds when the widget's look changes. */
+export function setPreviewRecord(trackId: string, isRecord: boolean) {
+  if (state.trackId !== trackId) return;
+  if (pending) {
+    pending.isRecord = isRecord;
+    if (!isRecord) endCrackle(STOP_FADE_SECONDS);
+  } else if (voice && voice.isRecord !== isRecord) {
+    respin(voice.position(), isRecord);
+  }
+}
+
+export function togglePreview(track: MusicTrack, options: PlayOptions = {}) {
   const isSame = state.trackId === track.id;
   if (isSame && state.isPlaying) {
     const elapsed = voice?.position() ?? 0;
@@ -177,7 +248,7 @@ export function togglePreview(
     update({ isPlaying: false, elapsed });
     return;
   }
-  void start(track, isSame ? state.elapsed : 0, isRecord);
+  playPreview(track, options);
 }
 
 export function stopPreview(shouldStop: (trackId: string) => boolean) {
