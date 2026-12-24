@@ -2,9 +2,9 @@
 @use "sass:math";
 @use "../../../scss/globals.scss";
 
-$profile-showcase-head-height: 400px;
-$profile-showcase-tab-row-height: 64px;
-$profile-showcase-banner-height-phone: 240px;
+// The banner runs on behind the tab row below the hero, and a little past it.
+$tab-row-height: 52px;
+$banner-overhang: 16px;
 $profile-showcase-bio-max-width: 560px;
 $profile-overview-min-height: 480px;
 $profile-showcase-inline-padding: max(
@@ -13,15 +13,17 @@ $profile-showcase-inline-padding: max(
 );
 
 $banner-fade-start-alpha: 0.1;
-$banner-fade-steps: 24;
+$fade-steps: 24;
+// How far below the banner the editor's dots take to reach full strength.
+$dots-fade-height: 180px;
 
-@function banner-fade-stops() {
+@function fade-stops($from, $to) {
   $stops: ();
 
-  @for $step from 0 through $banner-fade-steps {
-    $position: math.div($step, $banner-fade-steps);
+  @for $step from 0 through $fade-steps {
+    $position: math.div($step, $fade-steps);
     $eased: $position * $position * (3 - 2 * $position);
-    $alpha: $banner-fade-start-alpha + (1 - $banner-fade-start-alpha) * $eased;
+    $alpha: $from + ($to - $from) * $eased;
     $stops: list.append(
       $stops,
       rgba(globals.$dark-background-color, $alpha) math.percentage($position),
@@ -32,6 +34,12 @@ $banner-fade-steps: 24;
   @return $stops;
 }
 
+@mixin short-window {
+  @media (max-height: 800px) and (min-width: #{globals.$phone-breakpoint + 1px}) {
+    @content;
+  }
+}
+
 .profile-showcase-hero {
   position: relative;
   isolation: isolate;
@@ -39,54 +47,74 @@ $banner-fade-steps: 24;
   &__banner {
     position: absolute;
     inset: 0 0 auto;
-    height: calc(
-      $profile-showcase-head-height + $profile-showcase-tab-row-height
-    );
+    height: calc(100% + $tab-row-height + $banner-overhang);
     overflow: hidden;
     z-index: -1;
-
-    @include globals.phone {
-      height: $profile-showcase-banner-height-phone;
-    }
 
     img {
       display: block;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: 50% 40%;
-      opacity: 0.6;
+      object-position: 50% 22%;
+      opacity: 0.7;
     }
   }
 
   &__fade {
     position: absolute;
     inset: 0 0 -1px;
-    background: linear-gradient(180deg, banner-fade-stops());
+    background: linear-gradient(
+      180deg,
+      fade-stops($banner-fade-start-alpha, 1)
+    );
+  }
+
+  // The banner ends in the page's colour and hides the editor's dots behind it.
+  // This carries on from there, so they fade in instead of starting at a line.
+  .pw-dots-host &:not(&--full-page)::after {
+    content: "";
+    position: absolute;
+    inset: calc(100% + $tab-row-height + $banner-overhang - 1px) 0 auto;
+    height: $dots-fade-height;
+    background: linear-gradient(180deg, fade-stops(1, 0));
+    pointer-events: none;
   }
 
   &__head {
     display: flex;
     align-items: center;
     box-sizing: border-box;
-    gap: calc(globals.$spacing-unit * 3);
-    min-height: $profile-showcase-head-height;
-    padding: 0 $profile-showcase-inline-padding;
+    gap: 20px;
+    padding: 56px $profile-showcase-inline-padding 36px;
+
+    @include short-window {
+      padding-block: 36px 24px;
+    }
 
     @include globals.phone {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 14px;
-      min-height: 0;
-      padding: calc(globals.$spacing-unit * 3) calc(globals.$spacing-unit * 2)
-        calc(globals.$spacing-unit * 2);
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 32px calc(globals.$spacing-unit * 2) 12px;
+    }
+  }
+
+  &--full-page &__head {
+    padding-block: 32px 8px;
+
+    @include short-window {
+      padding-block: 20px 8px;
+    }
+
+    @include globals.phone {
+      padding-block: 16px 6px;
     }
   }
 
   &__avatar {
     flex: none;
-    width: 160px;
-    height: 160px;
+    width: 104px;
+    height: 104px;
     padding: 0;
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -110,9 +138,14 @@ $banner-fade-steps: 24;
       object-fit: cover;
     }
 
+    @include short-window {
+      width: 88px;
+      height: 88px;
+    }
+
     @include globals.phone {
-      width: 72px;
-      height: 72px;
+      width: 80px;
+      height: 80px;
 
       svg {
         width: 70%;
@@ -123,15 +156,11 @@ $banner-fade-steps: 24;
 
   &__text {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: calc(globals.$spacing-unit * 0.75);
+    gap: 4px;
     min-width: 0;
-
-    @include globals.phone {
-      width: 100%;
-    }
   }
 
   &__name-row {
@@ -143,8 +172,8 @@ $banner-fade-steps: 24;
 
   &__name {
     margin: 0;
-    font-size: 32px;
-    line-height: 40px;
+    font-size: 28px;
+    line-height: 34px;
     font-weight: 800;
     letter-spacing: -0.01em;
     color: globals.$muted-color;
@@ -184,7 +213,7 @@ $banner-fade-steps: 24;
   &__bio {
     display: -webkit-box;
     max-width: $profile-showcase-bio-max-width;
-    margin: 2px 0 0;
+    margin: 0;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
@@ -219,19 +248,19 @@ $banner-fade-steps: 24;
   }
 
   .profile-gamification-pills {
-    row-gap: calc(globals.$spacing-unit * 2.5);
+    gap: 4px calc(globals.$spacing-unit * 1.5);
     max-width: 100%;
-    margin-top: calc(globals.$spacing-unit * 0.75);
+    margin-top: 0;
 
     &__pill {
       gap: calc(globals.$spacing-unit * 1.25);
-      height: 40px;
-      padding: 0 14px;
+      height: 28px;
+      padding: 0 10px;
       border-radius: 8px;
       background-color: rgba(13, 13, 13, 0.4);
       backdrop-filter: blur(18px);
       color: globals.$body-color;
-      font-size: globals.$body-font-size;
+      font-size: globals.$hint-font-size;
       transition: background-color ease 0.2s;
 
       strong {
@@ -240,6 +269,10 @@ $banner-fade-steps: 24;
 
       &--level {
         z-index: 1;
+        height: 24px;
+        padding: 0;
+        background-color: transparent;
+        backdrop-filter: none;
 
         > strong::after {
           content: "";
@@ -250,12 +283,18 @@ $banner-fade-steps: 24;
       }
 
       &--level > span {
-        color: globals.$soft-color;
+        color: globals.$body-color;
         font-variant-numeric: tabular-nums;
+
+        // The buttons beside it take the room. The bar still shows it.
+        @include globals.phone {
+          display: none;
+        }
       }
 
-      &--clickable:hover {
-        background-color: rgba(255, 255, 255, 0.1);
+      &--clickable:hover > strong {
+        text-decoration: underline;
+        text-underline-offset: 3px;
       }
 
       &--clickable:focus-visible {
@@ -379,35 +418,59 @@ $banner-fade-steps: 24;
     }
   }
 
+  &--hero {
+    margin-left: auto;
+
+    .profile-showcase-actions__button.button {
+      background-color: rgba(13, 13, 13, 0.4);
+      border-color: rgba(255, 255, 255, 0.12);
+
+      &:hover:not(:disabled) {
+        background-color: rgba(60, 60, 60, 0.5);
+      }
+    }
+  }
+
+  // A visitor's buttons keep their labels, so they take a row of their own.
+  &--visitor {
+    @include globals.phone {
+      flex: 1 1 100%;
+
+      .button:not(.profile-showcase-actions__more) {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+    }
+  }
+
   @include globals.phone {
-    width: 100%;
-    box-sizing: border-box;
-    flex-wrap: wrap;
-    padding: 12px globals.$spacing-unit 0;
+    &--owner {
+      gap: 4px;
 
-    .button {
-      flex: 1 1 0;
-      height: 30px;
-      min-width: max-content;
-      min-height: 30px;
-      padding: 0 globals.$spacing-unit;
-      gap: 6px;
-      border-radius: 6px;
-      font-size: 13px;
+      .button {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+      }
+
+      .profile-showcase-actions__label {
+        display: none;
+      }
     }
 
-    &__more.button {
-      width: 30px;
-      min-width: 0;
-      padding: 0;
-    }
+    // One icon at the end of the tabs.
+    &--tabs {
+      .button {
+        width: 44px;
+        height: 44px;
+        margin-right: -12px;
+        padding: 0;
+        border-color: transparent;
+      }
 
-    &__long-label {
-      display: none;
-    }
-
-    &__short-label {
-      display: inline;
+      .profile-showcase-actions__label {
+        display: none;
+      }
     }
   }
 }

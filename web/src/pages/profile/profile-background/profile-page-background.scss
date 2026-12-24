@@ -1,0 +1,74 @@
+@use "../../../scss/globals.scss";
+
+$chrome-background: rgba(13, 13, 13, 0.62);
+
+.profile-page-background {
+  position: fixed;
+  inset: 0 0 auto;
+  // The tallest the viewport gets, so a phone's address bar doesn't resize it.
+  height: 100lvh;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+
+  img {
+    // Blur fades out at the edges, so the image reaches past them.
+    --overhang: calc(var(--background-blur) * -2);
+    position: absolute;
+    inset: var(--overhang);
+    display: block;
+    width: calc(100% - 2 * var(--overhang));
+    height: calc(100% - 2 * var(--overhang));
+    object-fit: cover;
+    filter: blur(var(--background-blur));
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: globals.$dark-background-color;
+    opacity: var(--background-dim);
+  }
+}
+
+@mixin frosted {
+  background-color: transparent;
+
+  // On a pseudo-element: a backdrop-filter on the bar itself would change
+  // what the fixed menus inside it are positioned against.
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: $chrome-background;
+    backdrop-filter: blur(20px);
+    pointer-events: none;
+  }
+}
+
+body:has(> .profile-page-background) {
+  background-color: transparent;
+
+  .container__content,
+  .profile__wrapper--showcase {
+    background: transparent;
+  }
+
+  .app-header,
+  .bottom-nav {
+    @include frosted;
+  }
+
+  .app-footer {
+    @include frosted;
+    position: relative;
+    isolation: isolate;
+  }
+
+  .sidebar:not(.sidebar--overlay) {
+    @include frosted;
+    isolation: isolate;
+  }
+}

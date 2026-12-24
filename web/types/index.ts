@@ -546,12 +546,19 @@ export interface SouvenirsResponse {
   hiddenReason: SouvenirsHiddenReason;
 }
 
+export type ProfileBackgroundMode = "BANNER" | "PAGE";
+
 export interface UserProfile {
   id: string;
   displayName: string;
   profileImageUrl: string | null;
   email: string | null;
   backgroundImageUrl: string | null;
+  backgroundMode?: ProfileBackgroundMode;
+  /** Percent, 0 to 90. */
+  backgroundDim?: number;
+  /** Percent, 0 to 100. */
+  backgroundBlur?: number;
   profileVisibility: ProfileVisibility;
   souvenirsVisibility: ProfileVisibility;
   screenshotsVisibility?: ProfileVisibility;
@@ -694,6 +701,9 @@ export interface UpdateProfileRequest {
   screenshotCommentsPolicy?: ScreenshotCommentsPolicy;
   profileImageUrl?: string | null;
   backgroundImageUrl?: string | null;
+  backgroundMode?: ProfileBackgroundMode;
+  backgroundDim?: number;
+  backgroundBlur?: number;
   bio?: string;
   language?: string;
   allowCloudGifts?: boolean;

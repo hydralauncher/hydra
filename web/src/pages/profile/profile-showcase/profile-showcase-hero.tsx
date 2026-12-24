@@ -1,4 +1,12 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, CopyIcon } from "@primer/octicons-react";
 import Skeleton from "react-loading-skeleton";
@@ -12,6 +20,8 @@ import {
   useToast,
 } from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
+import { getBackgroundSettings } from "../profile-background/profile-background";
+import { ProfilePageBackground } from "../profile-background/profile-page-background";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
 import { TipEnabledContext } from "../profile-widgets/tooltip/use-tip";
@@ -26,22 +36,25 @@ const PILL_RADIUS_PX = 8;
 interface ProfileShowcaseHeroProps {
   accent: string | null;
   isEditing: boolean;
+  actions: ReactNode;
 }
 
 export function ProfileShowcaseHero({
   accent,
   isEditing,
+  actions,
 }: Readonly<ProfileShowcaseHeroProps>) {
   return (
     <TipEnabledContext.Provider value={!isEditing}>
-      <ProfileShowcaseHeroContent accent={accent} />
+      <ProfileShowcaseHeroContent accent={accent} actions={actions} />
     </TipEnabledContext.Provider>
   );
 }
 
 function ProfileShowcaseHeroContent({
   accent,
-}: Readonly<{ accent: string | null }>) {
+  actions,
+}: Readonly<Omit<ProfileShowcaseHeroProps, "isEditing">>) {
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const { isMe, userProfile, heroBackground, backgroundImage } =
@@ -80,8 +93,15 @@ function ProfileShowcaseHeroContent({
     ? (currentGame.customIconUrl ?? currentGame.iconUrl)
     : null;
 
+  const { mode, dim, blur } = getBackgroundSettings(userProfile);
+  const isFullPage = mode === "PAGE" && Boolean(backgroundImage);
+
   return (
-    <section className="profile-showcase-hero">
+    <section
+      className={cn("profile-showcase-hero", {
+        "profile-showcase-hero--full-page": isFullPage,
+      })}
+    >
       <CursorTip />
       <FullscreenMediaModal
         visible={showFullscreenAvatar}
@@ -90,13 +110,17 @@ function ProfileShowcaseHeroContent({
         alt={userProfile?.displayName}
       />
 
-      <div
-        className="profile-showcase-hero__banner"
-        style={{ background: backgroundImage ? undefined : heroBackground }}
-      >
-        {backgroundImage && <img src={backgroundImage} alt="" />}
-        <div className="profile-showcase-hero__fade" />
-      </div>
+      {isFullPage ? (
+        <ProfilePageBackground src={backgroundImage} dim={dim} blur={blur} />
+      ) : (
+        <div
+          className="profile-showcase-hero__banner"
+          style={{ background: backgroundImage ? undefined : heroBackground }}
+        >
+          {backgroundImage && <img src={backgroundImage} alt="" />}
+          <div className="profile-showcase-hero__fade" />
+        </div>
+      )}
 
       <div className="profile-showcase-hero__head">
         <button
@@ -106,7 +130,7 @@ function ProfileShowcaseHeroContent({
           disabled={!userProfile?.profileImageUrl}
         >
           <Avatar
-            size={160}
+            size={104}
             alt={userProfile?.displayName}
             src={userProfile?.profileImageUrl}
           />
@@ -139,7 +163,7 @@ function ProfileShowcaseHeroContent({
               </button>
             </div>
           ) : (
-            <Skeleton width={220} height={40} />
+            <Skeleton width={200} height={34} />
           )}
 
           {userProfile?.bio && <ProfileBio text={userProfile.bio} />}
@@ -178,6 +202,8 @@ function ProfileShowcaseHeroContent({
             hideEmptyStreak
           />
         </div>
+
+        {actions}
       </div>
     </section>
   );
