@@ -14,6 +14,7 @@ const FALLBACK_COLOR = [255, 214, 49] as const;
 const ROTATE_MS = 9000;
 const FADE_MS = 260;
 const BOX_ART = { w: 755, h: 357 };
+const PORTRAIT_TOP = 4;
 const WIDE = { fitW: 640, fitH: 560, box: 640, x: 8, left: 12, fs: 20 };
 const SMALL = { fitW: 330, fitH: 430, box: 404, x: 4, left: 4, fs: 14 };
 const MAX_LEN = { wide: 230, small: 140 };
@@ -97,8 +98,6 @@ function render({ sample, size, text, I, U }: HadesView) {
   const ph = Math.round(ph0 * scale);
   const sc = cfg.box / BOX_ART.w;
   const bh = Math.round(BOX_ART.h * sc);
-  const bx = W - cfg.box - cfg.x;
-  const by = H - bh;
   const dialogue = U("dialogue");
   return (
     <>
@@ -112,13 +111,18 @@ function render({ sample, size, text, I, U }: HadesView) {
         className="gs-port"
         src={I(`god:${top.id}`)}
         alt=""
-        style={{ left: cfg.left, top: 4, width: pw, height: ph }}
+        style={{
+          left: cfg.left,
+          bottom: H - PORTRAIT_TOP - ph,
+          width: pw,
+          height: ph,
+        }}
       />
       <div
         className="gs-box"
         style={{
-          left: bx,
-          top: by,
+          right: cfg.x,
+          bottom: 0,
           width: cfg.box,
           height: bh,
           backgroundImage: dialogue

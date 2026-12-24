@@ -117,6 +117,21 @@ const CLASSES: Record<HadesWidgetType, (frame: HadesFrame) => string> = {
   g_hades_god_speaks: () => "gs",
 };
 
+const FLUID_TYPES: ReadonlySet<HadesWidgetType> = new Set([
+  "g_hades_save_slot",
+  "g_hades_last_escape",
+  "g_hades_arms",
+  "g_hades_records",
+  "g_hades_resources",
+  "g_hades_prophecies",
+  "g_hades_escapes",
+  "g_hades_fishing",
+  "g_hades_favorite_god",
+  "g_hades_god_speaks",
+]);
+
+const MAX_FLUID_STRETCH = 1.3;
+
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
   Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -477,6 +492,16 @@ function HadesShell({
   const { handlers, layer } = useGameTip(outerRef, isEditing, HX_TIP);
   const hx = useMemo(() => ({ art, register }), [art, register]);
 
+  const stretch = (card: number, natural: number) =>
+    Math.min(Math.max(card, natural), natural * MAX_FLUID_STRETCH);
+  const inner =
+    fit && FLUID_TYPES.has(type)
+      ? {
+          width: stretch(fit.w / fit.k, natW),
+          height: stretch(fit.h / fit.k, natH),
+        }
+      : { width: natW, height: natH };
+
   const scaled: CSSProperties = fit
     ? {
         width: fit.w / fit.k,
@@ -515,7 +540,7 @@ function HadesShell({
         lang={lang}
         style={scaled}
       >
-        <div className="hx-in" style={{ width: natW, height: natH }}>
+        <div className="hx-in" style={inner}>
           {frame === "run" ? <div className="frame-run" /> : null}
           {frame === "plum-s" ? (
             <div className={cn("frame-plum", { s1: size === "1x1" })} />
