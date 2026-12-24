@@ -507,18 +507,16 @@ fn serial(text: &str) -> String {
         .collect()
 }
 
-struct ConsoleIndex<'a> {
+struct ConsoleIndex {
     titles: TitleIndex,
     serials: HashMap<String, Vec<u32>>,
-    games: &'a [ConsoleGame],
 }
 
-impl<'a> ConsoleIndex<'a> {
-    fn new(games: &'a [ConsoleGame]) -> Self {
+impl ConsoleIndex {
+    fn new(games: &[ConsoleGame]) -> Self {
         let mut index = Self {
             titles: TitleIndex::default(),
             serials: HashMap::new(),
-            games,
         };
         for (page, game) in games.iter().enumerate() {
             let page = page as u32;
@@ -605,7 +603,7 @@ impl<'a> ConsoleIndex<'a> {
             .collect()
     }
 
-    fn matches(&self, title: &str, platform: &str) -> Vec<GameId> {
+    fn matches(&self, title: &str, platform: &str, games: &[ConsoleGame]) -> Vec<GameId> {
         let mut pages = self.by_serial(title, platform);
         for segment in title_segments(title, SegmentOptions::default()) {
             pages.extend(self.by_title(&segment));
@@ -614,29 +612,29 @@ impl<'a> ConsoleIndex<'a> {
         pages.retain(|page| seen.insert(*page));
         pages
             .into_iter()
-            .map(|page| GameId::new("launchbox", &self.games[page as usize].id))
+            .map(|page| GameId::new("launchbox", &games[page as usize].id))
             .collect()
     }
 }
 
 /// Matches downloads against the catalogue. The indexes are built on first
 /// use: a feed without console games needs no console index.
-pub struct Matcher<'a> {
-    catalogue: &'a Catalogue,
+pub struct Matcher {
+    catalogue: Catalogue,
     pc: OnceLock<PcIndex>,
-    consoles: HashMap<&'a str, OnceLock<ConsoleIndex<'a>>>,
+    consoles: HashMap<String, OnceLock<ConsoleIndex>>,
 }
 
-impl<'a> Matcher<'a> {
-    pub fn new(catalogue: &'a Catalogue) -> Self {
+impl Matcher {
+    pub fn new(catalogue: Catalogue) -> Self {
         Self {
-            catalogue,
             pc: OnceLock::new(),
             consoles: catalogue
                 .launchbox
                 .keys()
-                .map(|platform| (platform.as_str(), OnceLock::new()))
+                .map(|platform| (platform.clone(), OnceLock::new()))
                 .collect(),
+            catalogue,
         }
     }
 
@@ -648,17 +646,17 @@ impl<'a> Matcher<'a> {
             return Vec::new();
         }
         let Some(platform) = download.platform.as_deref() else {
-            let index = self.pc.get_or_init(|| PcIndex::new(self.catalogue));
+            let index = self.pc.get_or_init(|| PcIndex::new(&self.catalogue));
             return match_pc(&download.title, index);
         };
-        let Some(index) = self.consoles.get(platform) else {
+        let (Some(index), Some(games)) = (
+            self.consoles.get(platform),
+            self.catalogue.launchbox.get(platform),
+        ) else {
             return Vec::new();
         };
         index
-            .get_or_init(|| {
-                let games = self.catalogue.launchbox.get(platform);
-                ConsoleIndex::new(games.map_or(&[], Vec::as_slice))
-            })
-            .matches(&download.title, platform)
+            .get_or_init(|| ConsoleIndex::new(games))
+            .matches(&download.title, platform, games)
     }
 }

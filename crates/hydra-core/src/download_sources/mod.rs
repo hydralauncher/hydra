@@ -13,7 +13,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock, mpsc};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
 use std::time::{Duration, SystemTime};
 
 use hydra_db::{Db, keys};
@@ -47,6 +48,8 @@ const INDEX_VERSION: u32 = 2;
 const TITLES_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// For each host.
 const PARALLEL_FETCHES: usize = 4;
+/// A slow download must not keep the matcher in memory.
+const MATCHER_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Matching leaves processor time for the rest of the computer.
 const MATCHING_CORES_DIVISOR: usize = 2;
 
@@ -363,90 +366,94 @@ impl Store {
                 }
             }
             drop(fetched);
-            while let Ok(first) = arrived.recv() {
-                let batch = std::iter::once(first).chain(arrived.try_iter()).collect();
-                if let Err(error) = self.match_fetched(db, batch) {
-                    first_error.get_or_insert(error);
+            let mut matcher = None;
+            loop {
+                let next = if matcher.is_some() {
+                    arrived.recv_timeout(MATCHER_IDLE_TIMEOUT)
+                } else {
+                    arrived.recv().map_err(RecvTimeoutError::from)
+                };
+                match next {
+                    Ok((source, result)) => {
+                        if let Err(error) = self.match_fetched(db, source, result, &mut matcher) {
+                            first_error.get_or_insert(error);
+                        }
+                    }
+                    Err(RecvTimeoutError::Timeout) => matcher = None,
+                    Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
         });
         first_error.map_or(Ok(()), Err)
     }
 
-    /// Stores what the sources answered and matches the outdated ones. An error
-    /// is the first source that failed; the others are still matched.
+    /// Stores what a source answered and matches it if it is outdated. `matcher`
+    /// is kept for the next source, with the version of its titles.
     fn match_fetched(
         &self,
         db: &Db,
-        fetched: Vec<(Value, Result<Value, FetchError>)>,
+        mut source: Value,
+        fetched: Result<Value, FetchError>,
+        matcher: &mut Option<(String, Matcher)>,
     ) -> Result<(), String> {
         // not held while fetching: a slow host must not hold up a source being added
         let _matching = self.lock();
-        let titles = self.read().titles.tag.clone();
-
-        let mut first_error = None;
-        let mut fail = |id: &str, error: String| {
+        let id = id_of(&source);
+        let fail = |error: String| {
             log::warn!("[download-sources] {id}: {error}");
-            set_status(db, id, "FAILED");
-            first_error.get_or_insert(error);
+            set_status(db, &id, "FAILED");
+            Err(error)
         };
-        let mut outdated = Vec::new();
-        for (mut source, fetched) in fetched {
-            let id = id_of(&source);
-            match fetched {
-                Ok(fields) => {
-                    update(db, &id, &fields);
-                    if let (Some(source), Value::Object(fields)) = (source.as_object_mut(), fields)
-                    {
-                        source.extend(fields);
-                    }
-                }
-                Err(FetchError::Unreachable(error)) if self.index(&id).is_some() => {
-                    log::warn!("[download-sources] keeping the known downloads of {id}: {error}");
-                }
-                Err(error) => {
-                    fail(&id, error.to_string());
-                    continue;
+        match fetched {
+            Ok(fields) => {
+                update(db, &id, &fields);
+                if let (Some(source), Value::Object(fields)) = (source.as_object_mut(), fields) {
+                    source.extend(fields);
                 }
             }
-            let inputs = Inputs {
-                version: INDEX_VERSION,
-                titles: titles.clone(),
-                feed: text(&source, "feed").to_string(),
-            };
-            let made_from: Option<Inputs> = source
-                .get("inputs")
-                .and_then(|inputs| serde_json::from_value(inputs.clone()).ok());
-            if self.index(&id).is_none() || made_from.as_ref() != Some(&inputs) {
-                set_status(db, &id, "MATCHING");
-                outdated.push((id, inputs));
-            } else if text(&source, "status") != "MATCHED" {
+            Err(FetchError::Unreachable(error)) if self.index(&id).is_some() => {
+                log::warn!("[download-sources] keeping the known downloads of {id}: {error}");
+            }
+            Err(error) => return fail(error.to_string()),
+        }
+        let titles = self.read().titles.tag.clone();
+        let inputs = Inputs {
+            version: INDEX_VERSION,
+            titles: titles.clone(),
+            feed: text(&source, "feed").to_string(),
+        };
+        let made_from: Option<Inputs> = source
+            .get("inputs")
+            .and_then(|inputs| serde_json::from_value(inputs.clone()).ok());
+        if self.index(&id).is_some() && made_from.as_ref() == Some(&inputs) {
+            if text(&source, "status") != "MATCHED" {
                 set_status(db, &id, "MATCHED");
             }
+            return Ok(());
         }
 
-        if !outdated.is_empty() {
-            let catalogue = self.catalogue()?;
-            let matcher = Matcher::new(&catalogue);
-            for (id, inputs) in outdated {
-                let started = std::time::Instant::now();
-                match self.match_source(&id, &matcher) {
-                    Ok(mut fields) => {
-                        fields["status"] = json!("MATCHED");
-                        fields["inputs"] = json!(inputs);
-                        fields["updatedAt"] = json!(now_iso());
-                        update(db, &id, &fields);
-                        log::info!("[download-sources] matched {id} in {:?}", started.elapsed());
-                    }
-                    Err(error) => fail(&id, error),
-                }
-                // removed while it was matched
-                if db.get_in::<Value>(keys::DOWNLOAD_SOURCES, &id).is_none() {
-                    self.delete_files(&id);
-                }
+        set_status(db, &id, "MATCHING");
+        let (_, matcher) = match matcher {
+            Some(known) if known.0 == titles => known,
+            _ => matcher.insert((titles, Matcher::new(self.catalogue()?))),
+        };
+        let started = std::time::Instant::now();
+        let result = match self.match_source(&id, matcher) {
+            Ok(mut fields) => {
+                fields["status"] = json!("MATCHED");
+                fields["inputs"] = json!(inputs);
+                fields["updatedAt"] = json!(now_iso());
+                update(db, &id, &fields);
+                log::info!("[download-sources] matched {id} in {:?}", started.elapsed());
+                Ok(())
             }
+            Err(error) => fail(error),
+        };
+        // removed while it was matched
+        if db.get_in::<Value>(keys::DOWNLOAD_SOURCES, &id).is_none() {
+            self.delete_files(&id);
         }
-        first_error.map_or(Ok(()), Err)
+        result
     }
 
     /// Matches a downloaded source and replaces its index.
@@ -682,10 +689,14 @@ mod tests {
 
     use super::*;
 
+    const REQUEST_BUFFER_BYTES: usize = 4096;
+    const MATCH_DEADLINE: Duration = Duration::from_secs(5);
+    const POLL_INTERVAL: Duration = Duration::from_millis(10);
+
     fn serve(listener: TcpListener, before_answer: impl FnOnce() + Send + 'static) {
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let _ = stream.read(&mut [0; 4096]);
+            let _ = stream.read(&mut [0; REQUEST_BUFFER_BYTES]);
             before_answer();
             let body = r#"{"name":"Source","downloads":[]}"#;
             let _ = write!(
@@ -742,9 +753,9 @@ mod tests {
             serve(
                 add_source(&format!("slow{index}"), host, "2026-01-02"),
                 move || {
-                    let deadline = Instant::now() + Duration::from_secs(5);
+                    let deadline = Instant::now() + MATCH_DEADLINE;
                     while !is_matched(&db, "fast") && Instant::now() < deadline {
-                        std::thread::sleep(Duration::from_millis(10));
+                        std::thread::sleep(POLL_INTERVAL);
                     }
                     let _ = seen.send(is_matched(&db, "fast"));
                 },
