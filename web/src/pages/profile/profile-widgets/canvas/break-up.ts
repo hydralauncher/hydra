@@ -191,7 +191,9 @@ export function createBreakUp(
         Array.from({ length: RIPPLE_STEPS + 1 }, (_, step) => {
           const t = step / RIPPLE_STEPS;
           const lift =
-            strength * Math.sin(2 * Math.PI * t) * Math.pow(1 - t, RIPPLE_DECAY);
+            strength *
+            Math.sin(2 * Math.PI * t) *
+            Math.pow(1 - t, RIPPLE_DECAY);
           return { transform: `translateY(${(-lift).toFixed(2)}px)` };
         }),
         { duration: RIPPLE_MS, delay: distance / RIPPLE_PX_PER_MS }
