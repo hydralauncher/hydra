@@ -1,13 +1,13 @@
 import { isRecord } from "../slot-game/slot-section";
 import { count, orNull, readIds } from "./dave-data";
 import { fitGrid } from "./dave-layout";
+import { Picture } from "../slot-game/stats-parts";
 import {
   Backdrop,
   Frames,
   Label,
   Line,
   Meter,
-  Picture,
   PixelIcon,
   SheetCell,
   Tally,

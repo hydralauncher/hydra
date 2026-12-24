@@ -163,6 +163,27 @@ import {
   DaveStaffWidget,
   DaveTasteWidget,
 } from "../widgets/dave/dave-sushi-widgets";
+import type { NineSolsWidgetType } from "../widgets/nine-sols/nine-sols-types";
+import {
+  NineSolsArrowsWidget,
+  NineSolsHealsWidget,
+  NineSolsJadesWidget,
+  NineSolsLoadoutWidget,
+  NineSolsQiWidget,
+  NineSolsSkillsWidget,
+} from "../widgets/nine-sols/nine-sols-gear-widgets";
+import {
+  NineSolsBossesWidget,
+  NineSolsDeathsWidget,
+  NineSolsHoursWidget,
+  NineSolsLevelWidget,
+  NineSolsPaceWidget,
+  NineSolsRecordWidget,
+} from "../widgets/nine-sols/nine-sols-run-widgets";
+import {
+  NineSolsDatabaseWidget,
+  NineSolsNodesWidget,
+} from "../widgets/nine-sols/nine-sols-world-widgets";
 import { Re4CapsWidget } from "../widgets/re4/re4-caps-widget";
 import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
@@ -177,7 +198,8 @@ export type StatsGame =
   | "hollow-knight"
   | "re4"
   | "dave-the-diver"
-  | "resident-evil-7";
+  | "resident-evil-7"
+  | "nine-sols";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -274,6 +296,12 @@ const re7 = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "resident-evil-7", Component });
+
+const nineSols = (
+  id: NineSolsWidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "nine-sols", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -476,6 +504,20 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   re7("g_re7_nightmare", Re7NightmareWidget),
   re7("g_re7_birthday", Re7BirthdayWidget),
   re7("g_re7_foods", Re7FoodsWidget),
+  nineSols("g_nine_sols_record", NineSolsRecordWidget),
+  nineSols("g_nine_sols_bosses", NineSolsBossesWidget),
+  nineSols("g_nine_sols_deaths", NineSolsDeathsWidget),
+  nineSols("g_nine_sols_pace", NineSolsPaceWidget),
+  nineSols("g_nine_sols_hours", NineSolsHoursWidget),
+  nineSols("g_nine_sols_level", NineSolsLevelWidget),
+  nineSols("g_nine_sols_jades", NineSolsJadesWidget),
+  nineSols("g_nine_sols_loadout", NineSolsLoadoutWidget),
+  nineSols("g_nine_sols_skills", NineSolsSkillsWidget),
+  nineSols("g_nine_sols_arrows", NineSolsArrowsWidget),
+  nineSols("g_nine_sols_nodes", NineSolsNodesWidget),
+  nineSols("g_nine_sols_database", NineSolsDatabaseWidget),
+  nineSols("g_nine_sols_heals", NineSolsHealsWidget),
+  nineSols("g_nine_sols_qi", NineSolsQiWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));
