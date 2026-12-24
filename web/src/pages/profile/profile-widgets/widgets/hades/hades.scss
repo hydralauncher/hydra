@@ -8,6 +8,7 @@ $hx-tray-duration: 0.8s;
 $hx-orb-duration: 2s;
 $hx-arrow-duration: 1s;
 $hx-glow-duration: 2.4s;
+$hx-tip-fade-duration: 0.12s;
 
 .hx-fit {
   position: relative;
@@ -1778,6 +1779,11 @@ $hx-glow-duration: 2.4s;
     color: #e5e5e5;
     font-family: "Alegreya Sans", serif;
     -webkit-font-smoothing: antialiased;
+    animation: hx-tip-in $hx-tip-fade-duration ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
 
     > * {
       max-width: $hx-tip-max-width;
@@ -1808,6 +1814,11 @@ $hx-glow-duration: 2.4s;
   }
 }
 
+@keyframes hx-tip-in {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes hx-in {
   from {
     opacity: 0;
