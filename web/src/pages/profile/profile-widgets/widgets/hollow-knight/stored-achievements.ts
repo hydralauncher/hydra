@@ -1,4 +1,4 @@
-import { bridge, getCurrentUser } from "@renderer/platform";
+import { bridge } from "@renderer/platform";
 import type {
   ComparedAchievements,
   SteamAchievement,
@@ -13,7 +13,7 @@ const QUERY = new URLSearchParams({ ...GAME, language: "en" }).toString();
 
 const cache = new Map<
   string,
-  { generation: number; request: Promise<StoredAchievement[]> }
+  { key: string; request: Promise<StoredAchievement[]> }
 >();
 
 const loadOwn = async (userId: string): Promise<StoredAchievement[]> => {
@@ -49,12 +49,16 @@ const loadCompared = async (userId: string): Promise<StoredAchievement[]> => {
   );
 };
 
-export function loadStoredAchievements(userId: string, generation: number) {
+export function loadStoredAchievements(
+  userId: string,
+  viewerId: string,
+  generation: number
+) {
+  const key = `${viewerId}:${generation}`;
   const cached = cache.get(userId);
-  if (cached?.generation === generation) return cached.request;
-  const isOwn = getCurrentUser()?.id === userId;
-  const request = isOwn ? loadOwn(userId) : loadCompared(userId);
-  cache.set(userId, { generation, request });
+  if (cached?.key === key) return cached.request;
+  const request = viewerId === userId ? loadOwn(userId) : loadCompared(userId);
+  cache.set(userId, { key, request });
   request.catch(() => {
     if (cache.get(userId)?.request === request) cache.delete(userId);
   });

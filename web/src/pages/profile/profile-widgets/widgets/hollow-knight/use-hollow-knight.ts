@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { userProfileContext } from "@renderer/context";
+import { useUserDetails } from "@renderer/hooks";
 import type { WidgetSettings } from "../../layout/layout-document";
 import { useProfileGeneration } from "../use-profile-generation";
 import { readSlotSection } from "../slot-game/slot-section";
@@ -69,6 +70,7 @@ function useLauncherAchievements(
 ): SlotSectionState<HollowKnightSection> {
   const generation = useProfileGeneration();
   const userId = useContext(userProfileContext).userProfile?.id;
+  const viewerId = useUserDetails().userDetails?.id;
   const { section } = state;
   const applies =
     isHollowKnightProfileType(type) &&
@@ -76,23 +78,29 @@ function useLauncherAchievements(
     section.state !== "hidden";
   const [loaded, setLoaded] = useState<{
     userId: string;
+    viewerId: string;
     list: StoredAchievement[];
   } | null>(null);
 
   useEffect(() => {
-    if (!applies || !userId) return;
+    if (!applies || !userId || !viewerId) return;
     let cancelled = false;
-    loadStoredAchievements(userId, generation)
+    loadStoredAchievements(userId, viewerId, generation)
       .then((list) => {
-        if (!cancelled) setLoaded({ userId, list });
+        if (!cancelled) setLoaded({ userId, viewerId, list });
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [applies, userId, generation]);
+  }, [applies, userId, viewerId, generation]);
 
-  if (!applies || !loaded?.list.length || loaded.userId !== userId) {
+  if (
+    !applies ||
+    !loaded?.list.length ||
+    loaded.userId !== userId ||
+    loaded.viewerId !== viewerId
+  ) {
     return state;
   }
   return {
