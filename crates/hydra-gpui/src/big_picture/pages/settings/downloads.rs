@@ -4,6 +4,7 @@
 //!
 //! Sync All downloads and matches the sources that changed.
 
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -56,6 +57,8 @@ pub struct DownloadsState {
     /// The first read is under way.
     pub requested: bool,
     pub syncing: bool,
+    /// The sources that the running sync is done with.
+    synced: HashSet<String>,
     pub removing: bool,
     pub confirm: ModalMotion,
     /// The 5s poll while a source is matching.
@@ -189,15 +192,21 @@ fn poll(_cx: &mut App) {
 
 /// Sync All.
 fn sync(cx: &mut App) {
-    with_state(cx, |state, _| state.syncing = true);
+    with_state(cx, |state, _| {
+        state.syncing = true;
+        state.synced.clear();
+    });
     let (db, api) = (crate::app::db(), crate::app::api());
     crate::ui_thread::spawn(
         "bp-settings-sources-sync",
         move || {
-            let show_finished = |_: &str| {
-                let sources = read_sources();
+            let show_finished = |id: &str| {
+                let (id, sources) = (id.to_string(), read_sources());
                 crate::ui_thread::invoke(move |cx| {
-                    with_state(cx, |state, _| state.sources = sources);
+                    with_state(cx, |state, _| {
+                        state.synced.insert(id);
+                        state.sources = sources;
+                    });
                 });
             };
             match download_sources::sync(&db, &api, &show_finished) {
@@ -523,11 +532,16 @@ fn sources_section(state: &DownloadsState, window: &mut Window) -> AnyElement {
                     None => FocusOverrideTarget::Block,
                 };
                 let id = source.id.clone();
+                let status = if state.syncing && !state.synced.contains(&id) {
+                    "MATCHING"
+                } else {
+                    &source.status
+                };
                 DownloadSourceCard {
                     name: source.name.clone().into(),
                     count_label: options_count_label(source.download_count),
-                    status_label: status_label(&source.status).into(),
-                    status_tone: status_tone(&source.status),
+                    status_label: status_label(status).into(),
+                    status_tone: status_tone(status),
                     url: source.url.clone().into(),
                     remove_focus_id: remove_focus_id(&source.id),
                     remove_overrides: Some(
