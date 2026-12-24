@@ -1,0 +1,236 @@
+@use "../../../../scss/globals.scss";
+
+.music--wave {
+  background: color-mix(in srgb, var(--music-tone) 34%, #141414);
+
+  .music__body {
+    --music-sleeve: 142px;
+    grid-template:
+      "deck . . ." minmax(0, var(--bar-room, 0px))
+      "deck text mute play" 44px
+      "deck wave wave wave" minmax(0, 1fr)
+      "deck times times times" 16px
+      "deck store store store" auto / auto minmax(0, 1fr) 32px 40px;
+    column-gap: 8px;
+    padding: 11px 16px 8px 11px;
+  }
+
+  .music__deck {
+    width: var(--music-sleeve);
+    margin: 0 8px calc(var(--music-sleeve) * -1) 0;
+  }
+
+  .music__sleeve {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  .music__icon {
+    grid-area: mute;
+    align-self: center;
+    width: 32px;
+    height: 32px;
+  }
+
+  .music__play {
+    grid-area: play;
+    align-self: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+  }
+
+  .music__times {
+    grid-area: times;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .music__wave {
+    grid-area: wave;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    border-radius: 4px;
+
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    input {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: min(100%, 32px);
+      margin: 0;
+      padding: 0;
+      opacity: 0;
+      cursor: pointer;
+      touch-action: pan-y;
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid globals.$focus-color;
+      outline-offset: 2px;
+    }
+  }
+
+  .music__wave-rail {
+    fill: rgba(255, 255, 255, 0.2);
+  }
+
+  .music__wave-front,
+  .music__wave-back {
+    fill: color-mix(in srgb, var(--pw-highlight) 32%, #fff);
+  }
+
+  .music__wave-back {
+    fill-opacity: 0.35;
+  }
+
+  .music__wave-thumb {
+    fill: #fff;
+  }
+
+  &.music--tall .music__body {
+    --music-sleeve: 180px;
+    grid-template:
+      "deck text mute" auto
+      "deck store store" minmax(0, 1fr)
+      "wave wave wave" minmax(0, 0.55fr)
+      "times times times" 44px / auto minmax(0, 1fr) 32px;
+    grid-template-rows: auto minmax(0, 1fr) 90px 44px;
+    padding: 16px;
+  }
+
+  &.music--tall .music__deck {
+    place-self: start;
+    margin: 0 12px 0 0;
+    grid-row: 1 / 3;
+  }
+
+  &.music--tall .music__title {
+    font-size: 26px;
+    line-height: 34px;
+  }
+
+  &.music--tall .music__icon {
+    align-self: start;
+  }
+
+  &.music--tall .music__play {
+    grid-area: times;
+    justify-self: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  &.music--tall .music__store {
+    margin: 0;
+  }
+
+  @container (max-width: 479px) {
+    &:not(.music--tall) .music__body {
+      // Phone rows have no spare height for the edit bar.
+      --music-sleeve: calc(56px - var(--bar-room, 0px) / 2);
+      grid-template:
+        ". . . ." minmax(0, var(--bar-room, 0px))
+        "deck text text play" auto
+        "wave wave times mute" minmax(0, 1fr)
+        "store store store store" auto / auto minmax(0, 1fr) 28px 40px;
+      column-gap: 8px;
+      padding: 9px 16px 7px;
+    }
+
+    &:not(.music--tall) .music__deck {
+      width: var(--music-sleeve);
+      margin: 0;
+    }
+
+    &:not(.music--tall) .music__times,
+    &:not(.music--tall) .music__icon {
+      align-self: end;
+    }
+
+    &:not(.music--tall) .music__icon {
+      justify-self: end;
+      margin-bottom: -7px;
+    }
+
+    // Only the time played fits beside the wave.
+    &:not(.music--tall) .music__time + .music__time {
+      display: none;
+    }
+
+    &.music--tall .music__body {
+      --music-sleeve: 140px;
+      grid-template:
+        "deck . mute" 32px
+        "deck . play" auto
+        "text text text" auto
+        "wave wave wave" minmax(0, 1fr)
+        "times times times" 16px
+        "store store store" auto / auto minmax(0, 1fr) 44px;
+    }
+
+    &.music--tall .music__deck {
+      margin: 0 0 8px;
+    }
+
+    &.music--tall .music__icon {
+      justify-self: center;
+    }
+
+    &.music--tall .music__play {
+      grid-area: play;
+      align-self: end;
+      margin-bottom: 8px;
+    }
+
+    &.music--tall .music__title {
+      font-size: 17px;
+      line-height: 24px;
+    }
+  }
+
+  @container (max-width: 479px) and (max-height: 330px) {
+    &.music--tall .music__body {
+      --music-sleeve: 108px;
+    }
+  }
+
+  @container (max-width: 239px) {
+    &.music--tall .music__body {
+      --music-sleeve: 110px;
+    }
+
+    &:not(.music--tall) .music__body {
+      --music-sleeve: 40px;
+      grid-template:
+        ". . ." minmax(0, var(--bar-room, 0px))
+        "deck text play" auto
+        "wave wave mute" minmax(0, 1fr)
+        "store store store" auto / 40px minmax(0, 1fr) 32px;
+      padding: 8px 12px;
+    }
+
+    &:not(.music--tall) .music__deck {
+      width: 40px;
+    }
+
+    &:not(.music--tall) .music__play {
+      width: 32px;
+      height: 32px;
+    }
+
+    &:not(.music--tall) .music__times {
+      display: none;
+    }
+  }
+}

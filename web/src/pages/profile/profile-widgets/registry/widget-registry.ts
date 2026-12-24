@@ -115,6 +115,31 @@ import {
 } from "../widgets/re4/re4-settings-model";
 import type { Re4WidgetType } from "../widgets/re4/re4-types";
 import type { DaveWidgetType } from "../widgets/dave/dave-types";
+import type { Re7WidgetType } from "../widgets/re7/re7-types";
+import {
+  Re7ClockWidget,
+  Re7DoorsWidget,
+  Re7EverywhereWidget,
+  Re7GuardsWidget,
+  Re7HealingWidget,
+  Re7ItemBoxWidget,
+  Re7RestartsWidget,
+} from "../widgets/re7/re7-story-widgets";
+import {
+  Re7AmmoWidget,
+  Re7ArsenalWidget,
+  Re7CoinsWidget,
+  Re7FilesWidget,
+  Re7HealthWidget,
+  Re7KnifeWidget,
+} from "../widgets/re7/re7-table-widgets";
+import {
+  Re7BirthdayWidget,
+  Re7FoodsWidget,
+  Re7NightmareWidget,
+  Re7TrumpsWidget,
+  Re7TwentyOneWidget,
+} from "../widgets/re7/re7-mode-widgets";
 import {
   DaveAliveWidget,
   DaveArcadeWidget,
@@ -163,7 +188,13 @@ import { HxGodSpeaksWidget } from "../widgets/hades/hx-god-speaks-widget";
 export type WidgetCategory = "profile" | "stats" | "games";
 
 export type StatsGame =
-  "balatro" | "cuphead" | "hollow-knight" | "re4" | "dave-the-diver" | "hades";
+  | "balatro"
+  | "cuphead"
+  | "hollow-knight"
+  | "re4"
+  | "dave-the-diver"
+  | "resident-evil-7"
+  | "hades";
 
 export interface WidgetSpec extends WidgetShape {
   id: WidgetType;
@@ -267,6 +298,12 @@ function hades(
     Settings: HadesSettings,
   });
 }
+
+const re7 = (
+  id: Re7WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation =>
+  spec(id, "games", { flush: true, statsGame: "resident-evil-7", Component });
 
 export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   spec("now", "profile", {
@@ -465,6 +502,24 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   hades("g_hades_fishing", HxFishingWidget),
   hades("g_hades_favorite_god", HxFavoriteGodWidget),
   hades("g_hades_god_speaks", HxGodSpeaksWidget),
+  re7("g_re7_arsenal", Re7ArsenalWidget),
+  re7("g_re7_everywhere", Re7EverywhereWidget),
+  re7("g_re7_clock", Re7ClockWidget),
+  re7("g_re7_ammo", Re7AmmoWidget),
+  re7("g_re7_coins", Re7CoinsWidget),
+  re7("g_re7_files", Re7FilesWidget),
+  re7("g_re7_knife", Re7KnifeWidget),
+  re7("g_re7_health", Re7HealthWidget),
+  re7("g_re7_guards", Re7GuardsWidget),
+  re7("g_re7_healing", Re7HealingWidget),
+  re7("g_re7_itembox", Re7ItemBoxWidget),
+  re7("g_re7_doors", Re7DoorsWidget),
+  re7("g_re7_restarts", Re7RestartsWidget),
+  re7("g_re7_twentyone", Re7TwentyOneWidget),
+  re7("g_re7_trumps", Re7TrumpsWidget),
+  re7("g_re7_nightmare", Re7NightmareWidget),
+  re7("g_re7_birthday", Re7BirthdayWidget),
+  re7("g_re7_foods", Re7FoodsWidget),
 ];
 
 const BY_ID = new Map(WIDGET_REGISTRY.map((item) => [item.id, item]));

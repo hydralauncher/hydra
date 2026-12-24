@@ -7,9 +7,13 @@ import {
   XIcon,
 } from "@primer/octicons-react";
 import cn from "classnames";
+import { allowedOptions } from "../layout/layout-rules";
 import { itunesStoreUrl, type MusicTrack } from "../widgets/itunes-api";
 import { ItunesBadge } from "../widgets/itunes-badge";
-import { readMusicSettings } from "../widgets/music-settings-model";
+import {
+  hasMusicSetting,
+  readMusicSettings,
+} from "../widgets/music-settings-model";
 import { PlayGlyph } from "../widgets/play-glyph";
 import {
   stopPreview,
@@ -19,6 +23,7 @@ import {
 } from "../widgets/preview-player";
 import { useMusicTrack } from "../widgets/use-music-track";
 import { ListEmpty, SearchEmpty } from "./list-empty";
+import { CheckRow, Segmented, SettingField } from "./setting-controls";
 import { readRecentTracks, rememberTrack } from "./recent-tracks";
 import type { WidgetSettingsProps } from "./settings-props";
 import { useTrackSearch } from "./use-track-search";
@@ -83,7 +88,7 @@ export function MusicSettings({
   onChange,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
-  const { trackId } = readMusicSettings(settings);
+  const { trackId, look, autoplay } = readMusicSettings(settings);
   const current = useMusicTrack(trackId);
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState(readRecentTracks);
@@ -169,6 +174,44 @@ export function MusicSettings({
       </label>
 
       <div className="music-picker__scroll" ref={scrollRef}>
+        {isIdle && (hasMusicSetting("look") || hasMusicSetting("autoplay")) && (
+          <div className="music-picker__options">
+            {hasMusicSetting("look") && (
+              <SettingField label={t("widget_setting_look")}>
+                <Segmented
+                  label={t("widget_setting_look")}
+                  value={look}
+                  onChange={(next) => onChange({ look: next })}
+                  options={allowedOptions("music", "look", [
+                    {
+                      value: "record",
+                      label: t("widget_look_record"),
+                      glyph: "setting-glyph--music-record",
+                    },
+                    {
+                      value: "wave",
+                      label: t("widget_look_wave"),
+                      glyph: "setting-glyph--music-wave",
+                    },
+                  ])}
+                />
+              </SettingField>
+            )}
+            {hasMusicSetting("autoplay") && (
+              <div>
+                <CheckRow
+                  label={t("widget_music_autoplay")}
+                  checked={autoplay}
+                  onChange={(next) => onChange({ autoplay: next })}
+                />
+                <p className="widget-settings__hint">
+                  {t("widget_music_autoplay_hint")}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {isIdle && picked && (
           <section>
             <h3 className="music-picker__label">{t("widget_music_song")}</h3>
