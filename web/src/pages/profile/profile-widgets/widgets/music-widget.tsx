@@ -9,7 +9,7 @@ import { MarqueeText } from "./marquee-text";
 import { MusicControls } from "./music-controls";
 import { readMusicSettings } from "./music-settings-model";
 import { MusicWaveControls } from "./music-wave-controls";
-import { stopPreview, usePreview } from "./preview-player";
+import { setPreviewRecord, stopPreview, usePreview } from "./preview-player";
 import { useMusicAutoplay } from "./use-music-autoplay";
 import { useMusicTrack } from "./use-music-track";
 import { WidgetEmpty } from "./widget-empty";
@@ -53,6 +53,13 @@ export function MusicWidget({
     () => () => stopPreview((playing) => playing === trackId),
     [trackId]
   );
+
+  const lastLook = useRef(look);
+  useEffect(() => {
+    if (lastLook.current === look) return;
+    lastLook.current = look;
+    if (trackId) setPreviewRecord(trackId, look === "record");
+  }, [look, trackId]);
 
   const label = t("widget_music_name");
 

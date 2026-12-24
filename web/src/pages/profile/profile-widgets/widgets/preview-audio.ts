@@ -42,7 +42,9 @@ export function applyVolume(volume: number) {
 /** Settles once the browser allows sound, which can take a click or a key. */
 export const wakeAudio = (volume: number) => getOutput(volume).context.resume();
 
-const LOUD = TARGET_LOUDNESS * 1.6;
+/** Passages this much louder than the shared loudness fill the meter. */
+const LOUD_FACTOR = 1.6;
+const LOUD = TARGET_LOUDNESS * LOUD_FACTOR;
 let heard: Float32Array<ArrayBuffer> | null = null;
 
 /** How loud the song is right now, from 0 to 1. */
