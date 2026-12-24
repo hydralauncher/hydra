@@ -115,6 +115,7 @@ pub fn prepare_prefix(
                 context.proton_path.as_deref(),
                 Some(&prefix_game_id(slug)),
                 None,
+                context.proton_log,
             )
         },
         |prefix| {
@@ -206,6 +207,7 @@ pub fn launch(
         proton_path: context.proton_path,
         game_id: Some(prefix_game_id(slug)),
         launch_options: (!launch_options.is_empty()).then_some(launch_options),
+        proton_log: context.proton_log,
         preload: overlay.as_ref().and_then(overlay::Prepared::preload),
         extra_env: overlay::launch_environment(overlay.as_ref())
             .into_iter()

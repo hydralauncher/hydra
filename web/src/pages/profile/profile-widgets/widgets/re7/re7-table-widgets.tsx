@@ -1,18 +1,19 @@
-import { count, jitter, orNull, readIds, readTotal } from "./re7-data";
-import { fitGrid, packThings, TWO_COLUMN_MIN_PX } from "./re7-layout";
+import { count, jitter, readIds, readTotal } from "./re7-data";
+import { fitGrid, packThings, textEm } from "./re7-layout";
 import {
   Backdrop,
-  Bar,
+  FootShade,
   Label,
-  Line,
+  LeftShade,
+  NARROW_NUMBER,
+  narrowLayout,
   Prop,
   Scratch,
-  Tally,
-  TALLY_GROUP,
-  TALLY_GROUP_GAP_STEPS,
+  Shade,
   Torch,
+  Words,
 } from "./re7-parts";
-import { re7Widget, type Re7View } from "./re7-widget";
+import { re7Widget, type Re7Layout, type Re7View } from "./re7-widget";
 
 /** In the order they are laid out: long guns first, small things last. */
 const WEAPONS: Readonly<Record<string, string>> = {
@@ -34,18 +35,118 @@ const WEAPONS: Readonly<Record<string, string>> = {
   LiquidBomb: "Remote Bomb",
 };
 const MAX_WEAPON_SCALE = 1.4;
-const MAX_WEAPON_TURN_DEG = 4;
+const TABLE_MARGIN = 16;
+/** Too narrow for the whole label on one line. */
+const LABEL_EMS = 7.6;
+const NAME = { w: 240, size: 20, h: 26 };
 
 const artId = (folder: string, id: string) =>
   `${folder}/${id.replace("File_Title_", "").replaceAll("_", "-").toLowerCase()}`;
 
-const things = (view: Re7View, ids: readonly string[]) =>
-  ids.flatMap((id) => {
-    const anchor = view.anchors[id];
-    return anchor ? [{ id, w: anchor[2], h: anchor[3] }] : [];
-  });
+/** A weapon that lights up and says its name under the pointer. */
+function Weapon({
+  view,
+  id,
+  x,
+  y,
+  scale,
+}: Readonly<{
+  view: Re7View;
+  id: string;
+  x: number;
+  y: number;
+  scale: number;
+}>) {
+  const art = artId("weapon", id);
+  const [, , width, height] = view.anchors[art];
+  const size = { w: width * scale, h: height * scale };
+  const left = x - size.w / 2;
+  const top = y - size.h / 2;
+  const nameLeft = Math.min(Math.max(x - NAME.w / 2, 0), view.box.w - NAME.w);
+  const nameTop = Math.min(top + size.h - 4, view.box.h - NAME.h);
+  return (
+    <span
+      className="re7-weapon"
+      style={{ left, top, width: size.w, height: size.h }}
+    >
+      <Prop view={view} id={art} x={size.w / 2} y={size.h / 2} scale={scale} />
+      <Words
+        x={nameLeft - left}
+        y={nameTop - top}
+        w={NAME.w}
+        size={NAME.size}
+        spacing={0.02}
+        align="center"
+        className="re7-weapon__name"
+      >
+        {WEAPONS[id]}
+      </Words>
+    </span>
+  );
+}
 
-export const Re7ArsenalWidget = re7Widget({
+const arsenalLayout = (
+  size: { w: number; h: number },
+  corner: { w: number; h: number },
+  number: number,
+  label: number,
+  gap: number
+): Re7Layout<string[]> => ({
+  ...size,
+  text: label,
+  isFluid: true,
+  render: (weapons, view) => {
+    const { box } = view;
+    const things = weapons.flatMap((id) => {
+      const anchor = view.anchors[artId("weapon", id)];
+      return anchor ? [{ id, w: anchor[2], h: anchor[3] }] : [];
+    });
+    const { spots, scale } = packThings(
+      things,
+      { w: box.w - TABLE_MARGIN * 2, h: box.h - TABLE_MARGIN * 2, corner },
+      gap,
+      MAX_WEAPON_SCALE
+    );
+    const labelTop = box.h - label * 2.6 - 14;
+    return (
+      <>
+        <Backdrop view={view} id="table/cloth" />
+        {spots.map(({ id, x, y }) => (
+          <Weapon
+            key={id}
+            view={view}
+            id={id}
+            x={x + TABLE_MARGIN}
+            y={y + TABLE_MARGIN}
+            scale={scale}
+          />
+        ))}
+        <Torch x={50} y={42} reach={Math.max(box.w, box.h) * 0.68} isHeld />
+        <Words
+          x={24}
+          y={labelTop - number + 2}
+          w={number * 1.3}
+          h={number * 0.9}
+          size={number}
+        >
+          {String(weapons.length)}
+        </Words>
+        <Label
+          x={26}
+          y={labelTop}
+          w={label * LABEL_EMS}
+          size={label}
+          lines={2}
+          spacing={0.12}
+        >
+          {view.text.t("widget_re7_weapons", { count: weapons.length })}
+        </Label>
+      </>
+    );
+  },
+});
+
+export const Re7ArsenalWidget = re7Widget<string[]>({
   type: "g_re7_arsenal",
   hasProps: true,
   read: (data) => {
@@ -58,54 +159,121 @@ export const Re7ArsenalWidget = re7Widget({
       total: weapons.length,
       weapons: weapons.map((id) => WEAPONS[id]).join(", "),
     }),
-  render: (weapons, view) => {
-    const { box, isWide } = view;
-    const margin = isWide ? 20 : 12;
-    const corner = isWide ? { w: 270, h: 170 } : { w: box.w, h: 128 };
-    const { spots, scale } = packThings(
-      things(
-        view,
-        weapons.map((id) => artId("weapon", id))
-      ),
-      { w: box.w - margin * 2, h: box.h - margin * 2, corner },
-      isWide ? 14 : 8,
-      MAX_WEAPON_SCALE
-    );
-    return (
-      <>
-        <Backdrop view={view} id="table/cloth" />
-        {spots.map(({ id, x, y }, index) => (
-          <Prop
-            key={id}
-            view={view}
-            id={id}
-            x={x + margin}
-            y={y + margin}
-            scale={scale}
-            turn={jitter(index + 3) * MAX_WEAPON_TURN_DEG}
-          />
-        ))}
-        <Torch x="50%" y="42%" reach={Math.max(box.w, box.h) * 0.68} fails />
-        <div className="re7-corner">
-          <Line width={240} size={isWide ? 150 : 96}>
-            {String(weapons.length)}
-          </Line>
-          <Label width={isWide ? 250 : box.w - 48} size={isWide ? 34 : 26}>
-            {view.text.t("widget_re7_weapons", { count: weapons.length })}
-          </Label>
-        </div>
-      </>
-    );
-  },
+  layouts: [
+    arsenalLayout({ w: 860, h: 536 }, { w: 270, h: 170 }, 150, 34, 12),
+    arsenalLayout({ w: 1152, h: 352 }, { w: 300, h: 200 }, 108, 30, 12),
+    arsenalLayout({ w: 568, h: 352 }, { w: 190, h: 140 }, 84, 24, 8),
+    arsenalLayout({ w: 320, h: 350 }, { w: 190, h: 130 }, 76, 22, 8),
+  ],
 });
 
 const FILES_TOTAL = 32;
 const PAPER = { w: 104, h: 134 };
 const MAX_PAPER_SCALE = 1.5;
 const MAX_PAPER_TURN_DEG = 7;
-const PAPER_DRIFT_ROWS = 0.05;
+const PAPER_DRIFT_PX = 4;
 
-export const Re7FilesWidget = re7Widget({
+function Papers({
+  view,
+  files,
+  area,
+}: Readonly<{
+  view: Re7View;
+  files: readonly string[];
+  area: { x: number; y: number; w: number; h: number };
+}>) {
+  const papers = files
+    .map((id) => artId("file", id))
+    .filter((id) => view.anchors[id]);
+  const { columns, rows, scale } = fitGrid(
+    papers.length,
+    PAPER,
+    area,
+    MAX_PAPER_SCALE
+  );
+  const step = { x: area.w / columns, y: area.h / rows };
+  return papers.map((id, index) => {
+    const row = Math.floor(index / columns);
+    const inRow = Math.min(columns, papers.length - row * columns);
+    const shift = ((columns - inRow) * step.x) / 2;
+    return (
+      <Prop
+        key={id}
+        view={view}
+        id={id}
+        x={area.x + shift + step.x * ((index % columns) + 0.5)}
+        y={area.y + step.y * (row + 0.5) + jitter(index) * PAPER_DRIFT_PX}
+        scale={scale}
+        turn={jitter(index + 40) * MAX_PAPER_TURN_DEG}
+      />
+    );
+  });
+}
+
+const filesOf = (files: readonly string[], { text }: Re7View) =>
+  text.t("widget_re7_of", { total: Math.max(files.length, FILES_TOTAL) });
+const filesLabel = (files: readonly string[], { text }: Re7View) =>
+  text.t("widget_re7_files", { count: files.length });
+
+const filesLayout = (
+  size: { w: number; h: number },
+  left: number,
+  number: number,
+  label: number
+): Re7Layout<string[]> => ({
+  ...size,
+  text: label * 0.8,
+  isFluid: true,
+  render: (files, view) => {
+    const { box } = view;
+    const x = size.w * 0.035;
+    const top = box.h * 0.14;
+    const of = top + number + 18;
+    const width = left - x - 6;
+    return (
+      <>
+        <Backdrop view={view} id="table/wood" />
+        <Papers
+          view={view}
+          files={files}
+          area={{ x: left, y: 10, w: box.w - left - 14, h: box.h - 20 }}
+        />
+        <Torch x={60} y={50} reach={box.w * 0.56} isHeld />
+        <Shade
+          from="left"
+          stops={[
+            [left * 0.6, 0.92],
+            [left * 1.05, 0.6],
+            [left * 1.75, 0],
+          ]}
+        />
+        <Scratch
+          view={view}
+          text={String(files.length)}
+          x={x}
+          y={top}
+          w={width}
+          height={number}
+        />
+        <Label x={x} y={of} w={width} size={label} spacing={0.12}>
+          {filesOf(files, view)}
+        </Label>
+        <Label
+          x={x}
+          y={of + label * 1.4}
+          w={width}
+          size={label * 0.8}
+          lines={2}
+          spacing={0.05}
+        >
+          {filesLabel(files, view)}
+        </Label>
+      </>
+    );
+  },
+});
+
+export const Re7FilesWidget = re7Widget<string[]>({
   type: "g_re7_files",
   hasProps: true,
   read: (data) => {
@@ -117,88 +285,60 @@ export const Re7FilesWidget = re7Widget({
       total: files.length,
       all: Math.max(files.length, FILES_TOTAL),
     }),
-  render: (files, view) => {
-    const { box, isWide, text } = view;
-    const total = Math.max(files.length, FILES_TOTAL);
-    const papers = files
-      .map((id) => artId("file", id))
-      .filter((id) => view.anchors[id]);
-    const area = isWide
-      ? { x: 270, y: 12, w: box.w - 290, h: box.h - 24 }
-      : { x: 10, y: 130, w: box.w - 20, h: box.h - 140 };
-    const { columns, rows, scale } = fitGrid(
-      papers.length,
-      PAPER,
-      area,
-      MAX_PAPER_SCALE
-    );
-    const step = { x: area.w / columns, y: area.h / rows };
-    const of = text.t("widget_re7_of", { total });
-    const label = text.t("widget_re7_files_found", { count: files.length });
-    return (
-      <>
-        <Backdrop view={view} id="table/wood" />
-        {papers.map((id, index) => {
-          const row = Math.floor(index / columns);
-          const inRow = row === rows - 1 ? papers.length - row * columns : 0;
-          const shift = inRow ? ((columns - inRow) * step.x) / 2 : 0;
-          return (
-            <Prop
-              key={id}
-              view={view}
-              id={id}
-              x={area.x + shift + step.x * ((index % columns) + 0.5)}
-              y={
-                area.y + step.y * (row + 0.5 + jitter(index) * PAPER_DRIFT_ROWS)
-              }
-              scale={scale}
-              turn={jitter(index + 40) * MAX_PAPER_TURN_DEG}
-            />
-          );
-        })}
-        <Torch
-          x={isWide ? "60%" : "50%"}
-          y={isWide ? "50%" : "66%"}
-          reach={isWide ? box.w * 0.56 : box.w * 0.85}
-          fails
-        />
-        {isWide ? (
-          <div className="re7-side">
-            <Scratch
-              view={view}
-              text={String(files.length)}
-              height={170}
-              width={210}
-            />
-            <Label width={220} size={34}>
-              {of}
-            </Label>
-            <Label width={220} size={25} className="re7-dim">
-              {label}
-            </Label>
-          </div>
-        ) : (
-          <div className="re7-head">
-            <Scratch
-              view={view}
-              text={String(files.length)}
-              height={100}
-              width={150}
-            />
-            <div>
-              <Label width={box.w - 200} size={32}>
-                {of}
-              </Label>
-              <Label width={box.w - 200} size={24} className="re7-dim">
-                {label}
-              </Label>
-            </div>
-          </div>
-        )}
-      </>
-    );
-  },
+  layouts: [
+    filesLayout({ w: 1152, h: 352 }, 262, 152, 32),
+    filesLayout({ w: 568, h: 352 }, 196, 118, 27),
+    {
+      w: 320,
+      h: 300,
+      text: 19,
+      isFluid: true,
+      render: (files, view) => (
+        <>
+          <Backdrop view={view} id="table/wood" />
+          <Papers
+            view={view}
+            files={files}
+            area={{ x: 10, y: 118, w: view.box.w - 20, h: view.box.h - 128 }}
+          />
+          <Torch x={50} y={66} reach={view.box.w * 0.85} isHeld />
+          <TopDark />
+          <Scratch
+            view={view}
+            text={String(files.length)}
+            x={16}
+            y={14}
+            w={110}
+            height={86}
+          />
+          <Label x={136} y={16} w={view.box.w - 148} size={26} spacing={0.08}>
+            {filesOf(files, view)}
+          </Label>
+          <Label
+            x={136}
+            y={50}
+            w={view.box.w - 148}
+            size={19}
+            lines={2}
+            spacing={0.04}
+          >
+            {filesLabel(files, view)}
+          </Label>
+        </>
+      ),
+    },
+  ],
 });
+
+const TopDark = () => (
+  <Shade
+    from="top"
+    stops={[
+      [80, 0.86],
+      [150, 0],
+    ]}
+  />
+);
 
 const COINS_TOTAL = 18;
 const MADHOUSE_COINS_TOTAL = 33;
@@ -206,314 +346,261 @@ const COIN = { w: 47, h: 41 };
 const COIN_FACES = 3;
 const MAX_COIN_SCALE = 1.25;
 const COIN_DRIFT_PX = 2.5;
+const COIN_AREA = { x: 222, y: 182, w: 328, h: 156 };
 
-export const Re7CoinsWidget = re7Widget({
+interface Coins {
+  coins: number;
+  total: number;
+}
+
+function CoinRows({ view, coins, total }: Readonly<Coins & { view: Re7View }>) {
+  const { columns, scale } = fitGrid(total, COIN, COIN_AREA, MAX_COIN_SCALE);
+  const step = { x: COIN_AREA.w / columns, y: COIN.h * scale };
+  return Array.from({ length: total }, (_, index) => {
+    const x = COIN_AREA.x + step.x * ((index % columns) + 0.5);
+    const y = COIN_AREA.y + step.y * (Math.floor(index / columns) + 0.5);
+    return index < coins ? (
+      <Prop
+        key={index}
+        view={view}
+        id={`item/coin${index % COIN_FACES}`}
+        x={x + jitter(index) * COIN_DRIFT_PX}
+        y={y + jitter(index + 60) * COIN_DRIFT_PX}
+        scale={scale}
+      />
+    ) : (
+      <span
+        key={index}
+        className="re7-coin-gap"
+        style={{ left: x, top: y, scale }}
+      />
+    );
+  });
+}
+
+const coinsOf = ({ total }: Coins, { text }: Re7View) =>
+  text.t("widget_re7_of", { total });
+const coinsLabel = ({ coins }: Coins, { text }: Re7View) =>
+  text.t("widget_re7_coins", { count: coins });
+
+export const Re7CoinsWidget = re7Widget<Coins>({
   type: "g_re7_coins",
   hasProps: true,
   read: (data) => {
     const coins = count(data.coins);
-    return coins
-      ? {
-          coins,
-          total: data.madhouse === true ? MADHOUSE_COINS_TOTAL : COINS_TOTAL,
-        }
-      : null;
+    const isMadhouse = data.madhouse === true || coins > COINS_TOTAL;
+    const total = isMadhouse ? MADHOUSE_COINS_TOTAL : COINS_TOTAL;
+    return coins ? { coins, total } : null;
   },
   summary: ({ coins, total }, { t }) =>
     t("widget_re7_coins_summary", { total: coins, all: total }),
-  render: ({ coins, total }, view) => {
-    const { box, isWide } = view;
-    const area = isWide
-      ? { x: 222, y: 182, w: box.w - 240, h: box.h - 196 }
-      : { x: 14, y: 182, w: box.w - 28, h: box.h - 194 };
-    const { columns, scale } = fitGrid(total, COIN, area, MAX_COIN_SCALE);
-    const cage = isWide
-      ? { x: 116, y: box.h / 2 - 6, scale: 1.08 }
-      : { x: 68, y: 92, scale: 0.6 };
-    const right = isWide ? 206 : 132;
-    const head = box.w - right - 14;
-    const step = { x: area.w / columns, y: COIN.h * scale };
-    return (
-      <>
-        <Backdrop view={view} id="table/tabletop" />
-        {Array.from({ length: total }, (_, index) => {
-          const x = area.x + step.x * ((index % columns) + 0.5);
-          const y = area.y + step.y * (Math.floor(index / columns) + 0.5);
-          return index < coins ? (
-            <Prop
-              key={index}
-              view={view}
-              id={`item/coin${index % COIN_FACES}`}
-              x={x + jitter(index) * COIN_DRIFT_PX}
-              y={y + jitter(index + 60) * COIN_DRIFT_PX}
-              scale={scale}
-            />
-          ) : (
-            <span
-              key={index}
-              className="re7-coin-gap"
-              style={{ left: x, top: y, scale }}
-            />
-          );
-        })}
-        <Prop view={view} id="item/cage" {...cage} />
-        <Torch
-          x={isWide ? "52%" : "50%"}
-          y="52%"
-          reach={Math.max(box.w, box.h) * 0.8}
-        />
-        <div className="re7-coins__head" style={{ left: right, width: head }}>
-          <Scratch
-            view={view}
-            text={`${coins}/${total}`}
-            height={isWide ? 112 : 88}
-            width={head}
-          />
-          <Label width={head} size={27}>
-            {view.text.t("widget_re7_antique_coins")}
-          </Label>
-        </div>
-      </>
-    );
-  },
-});
-
-const ROUNDS = [
-  { key: "machineGun", art: "item/box-machine" },
-  { key: "handgun", art: "item/box-handgun" },
-  { key: "shotgun", art: "item/box-shotgun" },
-  { key: "magnum", art: "item/box-magnum" },
-] as const;
-
-/** Height of the tallest ammo box, and how much of its row it fills. */
-const AMMO_BOX_PX = 122;
-const AMMO_BOX_FILL = 0.9;
-
-export const Re7AmmoWidget = re7Widget({
-  type: "g_re7_ammo",
-  hasProps: true,
-  read: (data) => {
-    const kinds = ROUNDS.map((kind) => ({
-      ...kind,
-      rounds: count(data[kind.key]),
-    }))
-      .filter((kind) => kind.rounds > 0)
-      .sort((a, b) => b.rounds - a.rounds);
-    return kinds.length
-      ? { kinds, total: kinds.reduce((sum, { rounds }) => sum + rounds, 0) }
-      : null;
-  },
-  summary: ({ kinds, total }, { t, number }) =>
-    t("widget_re7_ammo_summary", {
-      total: number(total),
-      kinds: kinds
-        .map(({ key, rounds }) => {
-          const name = t(`widget_re7_rounds_${key}`);
-          return `${name} ${number(rounds)}`;
-        })
-        .join(", "),
-    }),
-  render: ({ kinds, total }, view) => {
-    const { box, text } = view;
-    const isBeside = box.w >= TWO_COLUMN_MIN_PX;
-    const area = isBeside
-      ? { x: 372, y: 0, w: box.w - 372, h: box.h }
-      : { x: 0, y: 122, w: box.w, h: box.h - 128 };
-    const row = Math.min(area.h / kinds.length, isBeside ? 118 : 78);
-    const top = area.y + (area.h - row * kinds.length) / 2;
-    const boxWidth = isBeside ? 118 : 74;
-    const head = isBeside ? 290 : box.w - 40;
-    const lines = [
-      text.t("widget_re7_rounds_1", { count: total }),
-      text.t("widget_re7_rounds_2", { count: total }),
-    ];
-    return (
-      <>
-        <Backdrop view={view} id="table/metal" />
-        {kinds.map(({ key, art }, index) => (
-          <Prop
-            key={key}
-            view={view}
-            id={art}
-            x={area.x + boxWidth / 2 + (isBeside ? 0 : 6)}
-            y={top + row * (index + 0.5)}
-            scale={(row * AMMO_BOX_FILL) / AMMO_BOX_PX}
-          />
-        ))}
-        <Torch
-          x={isBeside ? "46%" : "14%"}
-          y={isBeside ? "50%" : "66%"}
-          reach={box.w * (isBeside ? 0.6 : 0.95)}
-        />
-        <div className={isBeside ? "re7-side" : "re7-head"}>
-          <Scratch
-            view={view}
-            text={String(total)}
-            height={isBeside ? 150 : 88}
-            width={isBeside ? head : box.w * 0.44}
-          />
-          <div>
-            {lines.map((line) => (
-              <Label
-                key={line}
-                width={isBeside ? head : box.w * 0.42}
-                size={isBeside ? 34 : 26}
-              >
-                {line}
-              </Label>
-            ))}
-          </div>
-        </div>
-        {kinds.map(({ key, rounds }, index) => (
-          <div
-            key={key}
-            className="re7-ammo__row"
-            style={{
-              left: area.x + boxWidth + 12,
-              right: isBeside ? 30 : 16,
-              top: top + row * index,
-              height: row,
-            }}
+  layouts: [
+    {
+      w: 568,
+      h: 352,
+      text: 23,
+      render: (value, view) => (
+        <>
+          <Backdrop view={view} id="table/tabletop" />
+          <CoinRows view={view} {...value} />
+          <Prop view={view} id="item/cage" x={116} y={170} scale={1.08} />
+          <Torch x={52} y={52} reach={454} />
+          <Words x={236} y={14} w={140} size={116} h={116}>
+            {String(value.coins)}
+          </Words>
+          <Label
+            x={254 + textEm(String(value.coins)) * 116}
+            y={64}
+            w={170}
+            size={42}
+            spacing={0.12}
           >
-            <div>
-              <Line width={area.w * 0.5} size={isBeside ? 21 : 18}>
-                {text.t(`widget_re7_rounds_${key}`)}
-              </Line>
-              <Bar
-                share={rounds / kinds[0].rounds}
-                isTop={index === 0}
-                index={index}
-              />
-            </div>
-            <Line
-              width={isBeside ? 92 : 76}
-              size={isBeside ? 30 : 24}
-              className="re7-ammo__rounds"
-            >
-              {text.number(rounds)}
-            </Line>
-          </div>
-        ))}
-      </>
-    );
-  },
+            {coinsOf(value, view)}
+          </Label>
+          <Label
+            x={206}
+            y={142}
+            w={350}
+            size={23}
+            spacing={0.05}
+            align="center"
+          >
+            {coinsLabel(value, view)}
+          </Label>
+        </>
+      ),
+    },
+    {
+      w: 276,
+      h: 168,
+      text: 18,
+      render: (value, view) => (
+        <>
+          <Backdrop view={view} id="table/tabletop" />
+          <Prop view={view} id="item/cage" x={62} y={86} scale={0.66} />
+          <Shade
+            from="left"
+            stops={[
+              [90, 0],
+              [150, 0.9],
+            ]}
+          />
+          <Words x={130} y={24} w={78} size={68} h={74}>
+            {String(value.coins)}
+          </Words>
+          <Label
+            x={134 + textEm(String(value.coins)) * 68}
+            y={54}
+            w={60}
+            size={21}
+          >
+            {coinsOf(value, view)}
+          </Label>
+          <Label x={130} y={112} w={142} size={18} lines={2} spacing={0.03}>
+            {coinsLabel(value, view)}
+          </Label>
+        </>
+      ),
+    },
+    narrowLayout(
+      (view) => (
+        <>
+          <Backdrop view={view} id="table/tabletop" />
+          <Prop view={view} id="item/cage" x={90} y={84} scale={0.7} />
+        </>
+      ),
+      ({ coins, total }) => (
+        <Words x={10} y={16} w={160} h={78} size={64} align="center">
+          {`${coins}/${total}`}
+        </Words>
+      ),
+      coinsLabel
+    ),
+  ],
 });
 
 const BLADE_PX = 420;
-const TALLY_STEP = 19;
-const MIN_TALLY = 5;
 
-export const Re7KnifeWidget = re7Widget({
+const Blade = ({
+  view,
+  width,
+  ...place
+}: Readonly<{
+  view: Re7View;
+  x: number;
+  y: number;
+  width: number;
+  turn?: number;
+}>) => (
+  <Prop
+    view={view}
+    id="item/blade"
+    scale={width / (view.anchors["item/blade"]?.[2] ?? BLADE_PX)}
+    {...place}
+  />
+);
+
+const knifeLabel = (kills: number, { text }: Re7View) =>
+  text.t("widget_re7_knife", { count: kills });
+
+export const Re7KnifeWidget = re7Widget<number>({
   type: "g_re7_knife",
   hasProps: true,
   read: readTotal,
   summary: (kills, { t, number }) =>
     t("widget_re7_knife_summary", { total: number(kills) }),
-  render: (kills, view) => {
-    const { box, isWide, text } = view;
-    const figure = Math.min(box.w * 0.4, 58 * String(kills).length + 20);
-    const blade = Math.min(BLADE_PX, box.w - figure - 60);
-    const label = text.t("widget_re7_knife_kills", { count: kills });
-    const scale = blade / (view.anchors["item/blade"]?.[2] ?? BLADE_PX);
-    const tallyLeft = 40 + figure;
-    const groups =
-      kills + Math.floor((kills - 1) / TALLY_GROUP) * TALLY_GROUP_GAP_STEPS;
-    const hasTally =
-      kills >= MIN_TALLY &&
-      groups * TALLY_STEP < box.w - tallyLeft - blade - 40 &&
-      isWide;
-    return (
-      <>
-        <Backdrop view={view} id="table/blood" at="70% 50%" />
-        <Prop
-          view={view}
-          id="item/blade"
-          x={box.w - blade / 2 - 24}
-          y={box.h * 0.5}
-          scale={scale}
-        />
-        <Torch x="66%" y="45%" reach={box.w * 0.62} />
-        <div className="re7-strip">
+  layouts: [
+    {
+      w: 860,
+      h: 168,
+      text: 22,
+      render: (kills, view) => (
+        <>
+          <Backdrop view={view} id="table/blood" at={[0.7, 0.5]} />
+          <Blade view={view} x={626} y={84} width={BLADE_PX} />
+          <Torch x={66} y={45} reach={533} />
+          <LeftShade view={view} />
           <Scratch
             view={view}
             text={String(kills)}
-            height={104}
-            width={figure}
+            x={30}
+            y={14}
+            w={320}
+            height={100}
             tone="blood"
           />
-          <Label width={isWide ? 260 : box.w * 0.5} size={25}>
-            {label}
+          <Label x={30} y={124} w={390} size={22} spacing={0.03}>
+            {knifeLabel(kills, view)}
           </Label>
-        </div>
-        {hasTally && (
-          <div className="re7-knife__tally" style={{ left: tallyLeft }}>
-            <Tally
-              view={view}
-              count={kills}
-              height={66}
-              step={TALLY_STEP}
-              tone="blood"
-            />
-          </div>
-        )}
-      </>
-    );
-  },
-});
-
-const MAX_STEROIDS = 4;
-const MAX_STEROID_TURN_DEG = 5;
-const HEALTH_EDGES = 28 + 24 + 16;
-
-export const Re7HealthWidget = re7Widget({
-  type: "g_re7_health",
-  hasProps: true,
-  read: (data) => {
-    const health = Math.round(count(data.health));
-    const steroids = count(data.steroidLevel);
-    return orNull(health) && steroids ? { health, steroids } : null;
-  },
-  summary: ({ health, steroids }, { t, number }) =>
-    t("widget_re7_health_summary", { health: number(health), count: steroids }),
-  render: ({ health, steroids }, view) => {
-    const { box, isWide, text } = view;
-    const shown = Math.min(steroids, MAX_STEROIDS);
-    const scale = (isWide ? 1 : 0.8) * (shown > 2 ? 0.8 : 1);
-    const figure = box.w * 0.48;
-    const label = box.w - figure - HEALTH_EDGES;
-    const spread = { x: isWide ? 70 : 44, y: shown > 2 ? 44 : 70 };
-    return (
-      <>
-        <Backdrop view={view} id="table/mold" />
-        {Array.from({ length: shown }, (_, index) => (
-          <Prop
-            key={index}
-            view={view}
-            id="item/steroid"
-            x={box.w * 0.5 + (index - (shown - 1) / 2) * spread.x}
-            y={box.h - 108 + (index - (shown - 1) / 2) * spread.y}
-            scale={scale}
-            turn={jitter(index + 7) * MAX_STEROID_TURN_DEG}
-          />
-        ))}
-        <Torch x="55%" y="68%" reach={Math.max(box.w, box.h) * 0.72} />
-        <div className="re7-health__head">
+        </>
+      ),
+    },
+    {
+      w: 568,
+      h: 168,
+      text: 20,
+      render: (kills, view) => (
+        <>
+          <Backdrop view={view} id="table/blood" at={[0.8, 0.5]} />
+          <Blade view={view} x={388} y={80} width={330} turn={-4} />
+          <Torch x={66} y={45} reach={360} />
+          <LeftShade view={view} />
           <Scratch
             view={view}
-            text={String(health)}
-            height={isWide ? 130 : 104}
-            width={figure}
+            text={String(kills)}
+            x={28}
+            y={12}
+            w={220}
+            height={92}
+            tone="blood"
           />
-          <div>
-            <Label width={label} size={36}>
-              {text.t("widget_re7_health")}
-            </Label>
-            <Line width={label} size={23} className="re7-dim">
-              {text.t("widget_re7_steroids", { count: steroids })}
-            </Line>
-          </div>
-        </div>
-      </>
-    );
-  },
+          <Label x={28} y={110} w={250} size={20} lines={2} spacing={0.04}>
+            {knifeLabel(kills, view)}
+          </Label>
+        </>
+      ),
+    },
+    {
+      w: 276,
+      h: 168,
+      text: 19,
+      render: (kills, view) => (
+        <>
+          <Backdrop view={view} id="table/blood" at={[0.6, 0.5]} />
+          <Blade view={view} x={176} y={84} width={220} turn={-32} />
+          <span className="re7-full re7-knife__dark" />
+          <FootShade height={96} />
+          <Scratch
+            view={view}
+            text={String(kills)}
+            x={20}
+            y={10}
+            w={170}
+            height={86}
+            tone="blood"
+          />
+          <Label x={20} y={108} w={240} size={19} lines={2} spacing={0.03}>
+            {knifeLabel(kills, view)}
+          </Label>
+        </>
+      ),
+    },
+    narrowLayout(
+      (view) => (
+        <>
+          <Backdrop view={view} id="table/blood" at={[0.6, 0.5]} />
+          <Blade view={view} x={96} y={76} width={190} turn={-32} />
+        </>
+      ),
+      (kills, view) => (
+        <Scratch
+          view={view}
+          text={String(kills)}
+          tone="blood"
+          {...NARROW_NUMBER}
+        />
+      ),
+      knifeLabel
+    ),
+  ],
 });

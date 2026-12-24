@@ -38,6 +38,7 @@ import { hasUsableRe4Save, useRe4Saves } from "../widgets/re4/use-re4";
 import { useHasDaveSave } from "../widgets/dave/use-dave";
 import { hasUsableHadesSlot, useHadesSlots } from "../widgets/hades/use-hades";
 import { useHasRe7Save } from "../widgets/re7/use-re7";
+import { useHasNineSolsSave } from "../widgets/nine-sols/use-nine-sols";
 
 type Filter = "all" | WidgetCategory;
 
@@ -80,6 +81,7 @@ export function WidgetsPanel({
   const hasDaveSave = useHasDaveSave();
   const hadesSlots = useHadesSlots();
   const hasRe7Save = useHasRe7Save();
+  const hasNineSolsSave = useHasNineSolsSave();
   const statsKnown: Record<StatsGame, boolean> = {
     balatro: balatroSlots !== null,
     cuphead: cupheadSlots !== null,
@@ -88,6 +90,7 @@ export function WidgetsPanel({
     "dave-the-diver": hasDaveSave !== null,
     hades: hadesSlots !== null,
     "resident-evil-7": hasRe7Save !== null,
+    "nine-sols": hasNineSolsSave !== null,
   };
   const hasStats: Record<StatsGame, boolean> = {
     balatro: hasBalatroStats,
@@ -99,6 +102,7 @@ export function WidgetsPanel({
     "dave-the-diver": hasDaveSave === true,
     hades: hasUsableHadesSlot(hadesSlots?.slots ?? null),
     "resident-evil-7": hasRe7Save === true,
+    "nine-sols": hasNineSolsSave === true,
   };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");

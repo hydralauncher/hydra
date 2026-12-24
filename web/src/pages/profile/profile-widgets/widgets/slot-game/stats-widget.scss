@@ -1,0 +1,35 @@
+.stats-fit {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #ffffff;
+
+  &__box {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    transform-origin: 0 0;
+    user-select: none;
+  }
+}
+
+.stats-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+
+  img {
+    display: block;
+    flex: none;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-fit *,
+  .stats-fit *::after {
+    animation: none !important;
+  }
+}

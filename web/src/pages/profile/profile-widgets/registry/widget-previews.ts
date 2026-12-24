@@ -5,8 +5,9 @@ import type { StatsGame } from "./widget-registry";
 const GAME_FOLDERS: Readonly<Record<string, string>> = {
   "dave-the-diver": "dave-the-diver/v1",
   hades2: "hades-2",
+  "nine-sols": "nine-sols/v1",
   re4: "resident-evil-4-2005/v2",
-  "resident-evil-7": "resident-evil-7/v1",
+  "resident-evil-7": "resident-evil-7/v2",
 };
 const PROFILE_FOLDER = "profile";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);

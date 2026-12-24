@@ -1,6 +1,7 @@
 import { clock, count, orNull } from "./dave-data";
 import { fitGrid } from "./dave-layout";
-import { Backdrop, delay, Label, Line, Picture, PixelIcon } from "./dave-parts";
+import { delay, Picture } from "../slot-game/stats-parts";
+import { Backdrop, Label, Line, PixelIcon } from "./dave-parts";
 import { daveWidget } from "./dave-widget";
 
 const SHOAL_ENTRY_SECONDS = 1.5;

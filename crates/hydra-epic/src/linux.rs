@@ -294,6 +294,7 @@ pub fn runtime_environment(context: &Context) -> Vec<(String, String)> {
         ("GAMEID", context.game_id.clone()),
         ("STEAM_COMPAT_INSTALL_PATH", path(&context.install_path)),
         ("PROTON_VERB", "waitforexitandrun".into()),
+        // Proton's log holds the launch command, which carries Epic credentials.
         ("PROTON_LOG", "0".into()),
         ("PROTON_DUMP_DEBUG_COMMANDS", "0".into()),
         ("UMU_LOG", "error".into()),

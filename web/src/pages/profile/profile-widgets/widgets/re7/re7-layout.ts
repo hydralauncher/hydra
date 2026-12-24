@@ -1,8 +1,5 @@
-/** From this width on, a card has room for a second column. */
-export const TWO_COLUMN_MIN_PX = 640;
-/** Letter spacing for labels in a narrow space, in em. */
-export const TIGHT_SPACING = 0.05;
-
+const MIN_FONT_PX = 8;
+const FONT_STEP_PX = 0.5;
 const DIGIT_EM = 0.56;
 const SMALL_EM = 0.48;
 const CAPITAL_EM = 0.6;
@@ -58,6 +55,82 @@ export const fitFont = (
   max: number,
   spacing = 0
 ) => Math.min(max, Math.floor(width / Math.max(textEm(text, spacing), 0.1)));
+
+const lineCount = (words: readonly number[], space: number, width: number) => {
+  let lines = 1;
+  let used = 0;
+  for (const word of words) {
+    if (used && used + space + word > width) {
+      lines += 1;
+      used = word;
+    } else {
+      used += used ? space + word : word;
+    }
+  }
+  return lines;
+};
+
+/** The largest font size, up to `max`, that wraps the text in `lines`. */
+export function fitLines(
+  text: string,
+  width: number,
+  max: number,
+  lines: number,
+  spacing = 0
+): number {
+  const words = text.split(" ").map((word) => textEm(word, spacing));
+  const space = textEm(" ", spacing);
+  const longest = Math.max(...words);
+  for (let size = max; size > MIN_FONT_PX; size -= FONT_STEP_PX) {
+    const room = width / size;
+    if (longest <= room && lineCount(words, space, room) <= lines) return size;
+  }
+  return MIN_FONT_PX;
+}
+
+export interface Re7Box {
+  w: number;
+  h: number;
+}
+
+export interface LayoutBox extends Re7Box {
+  /** The size of the smallest text on the card. */
+  text: number;
+  /** The card lays itself out in all the room there is. */
+  isFluid?: boolean;
+  /** Only for when no other layout can be read. */
+  isLastResort?: boolean;
+}
+
+const MIN_LEGIBLE_PX = 10.5;
+const MAX_SCALE = 1.6;
+
+/** The layout that fills the most of a card with text that can be read. */
+export function pickLayout<L extends LayoutBox>(
+  layouts: readonly L[],
+  { w, h }: Re7Box
+): { layout: L; scale: number } {
+  const options = layouts.map((layout) => {
+    const scale = Math.min(w / layout.w, h / layout.h, MAX_SCALE);
+    const fill = layout.isFluid
+      ? Math.min(scale, 1)
+      : (layout.w * layout.h * scale * scale) / (w * h);
+    return { layout, scale, fill, textPx: layout.text * scale };
+  });
+  const legible = options.filter(
+    ({ layout, textPx }) => textPx >= MIN_LEGIBLE_PX && !layout.isLastResort
+  );
+  if (!legible.length) {
+    return options.reduce(
+      (best, next) => (next.textPx > best.textPx ? next : best),
+      options[0]
+    );
+  }
+  return legible.reduce(
+    (best, next) => (next.fill > best.fill ? next : best),
+    legible[0]
+  );
+}
 
 export interface Thing {
   id: string;
