@@ -47,3 +47,11 @@ export const jitter = (seed: number) => {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
   return (value - Math.floor(value)) * 2 - 1;
 };
+
+const MINUTE = 60;
+
+/** Whole hours and minutes, and at least one minute. */
+export const hoursAndMinutes = (seconds: number) => {
+  const total = Math.max(1, Math.round(seconds / MINUTE));
+  return { hours: Math.floor(total / 60), minutes: total % 60 };
+};
