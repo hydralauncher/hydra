@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import type { WidgetProps } from "../widget-props";
+import { SLOT_MARGINS } from "./hades2-constants";
 import { Hx2Img } from "./hades2-media";
 import { Hades2Widget, Hx2Tip, type Hades2View } from "./hades2-widget";
 
@@ -107,12 +114,20 @@ function SlotMedia({ view, label, tip }: Readonly<SlotMediaProps>) {
   const src = view.src(`slot/slot_${size}.webm`);
   const poster = view.src(`slot/slot_${size}.webp`);
   const live = !reduced;
+  const margin = SLOT_MARGINS[size];
+  const bleed: CSSProperties | undefined = margin && {
+    left: -margin.left,
+    top: -margin.top,
+    width: view.width + margin.left + margin.right,
+    height: view.height + margin.top + margin.bottom,
+  };
   return (
     <>
       {src ? (
         <video
           ref={videoRef}
           className="slotv"
+          style={bleed}
           src={src}
           poster={poster}
           muted
@@ -120,7 +135,7 @@ function SlotMedia({ view, label, tip }: Readonly<SlotMediaProps>) {
           preload="auto"
         />
       ) : (
-        <Hx2Img className="slotv" src={poster} />
+        <Hx2Img className="slotv" src={poster} style={bleed} />
       )}
       {tip ? (
         <Hx2Tip

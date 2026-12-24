@@ -75,7 +75,6 @@ function render(view: Hades2View) {
   const [natW, natH] = NAT["4x1"];
   return (
     <>
-      <div className="glow" />
       {ORNAMENT_PARTS.map((part) => (
         <Hx2Img
           key={part.id}

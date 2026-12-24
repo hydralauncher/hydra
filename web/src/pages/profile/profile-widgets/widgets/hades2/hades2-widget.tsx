@@ -20,6 +20,7 @@ import { useGameArt, type GameArt } from "../slot-game/game-art";
 import { useGameTip } from "../slot-game/game-tip-layer";
 import { pickSizeKey } from "../slot-game/size-key";
 import { useFitScale } from "../slot-game/use-fit-scale";
+import { useNarrow } from "../../canvas/use-narrow";
 import {
   MAX_FIT_SCALE,
   NAT,
@@ -36,6 +37,15 @@ import "../widget-text.scss";
 import "./hades2.scss";
 
 const SEEN_THRESHOLD = 0.2;
+const MAX_STRETCH_NARROW = 1.15;
+const MAX_STRETCH_WIDE = 1.3;
+const STRETCHED_ART = new Set<Hades2WidgetType>([
+  "g_hades2_save_slot",
+  "g_hades2_keepsakes",
+  "g_hades2_familiars",
+  "g_hades2_fav_familiar",
+  "g_hades2_records",
+]);
 const MAX_STAGGER = 24;
 const HX_TIP = { host: "hx2-tw", tip: "hx2-tp", layer: "hx2-tip-layer" };
 
@@ -180,12 +190,21 @@ function Hades2Shell({
 
   const { handlers, layer } = useGameTip(outerRef, isEditing, HX_TIP);
 
-  const boxWidth = fit ? fit.w / fit.k : natW;
-  const boxHeight = fit ? fit.h / fit.k : natH;
+  const cardWidth = fit ? fit.w / fit.k : natW;
+  const cardHeight = fit ? fit.h / fit.k : natH;
+  const stretched = STRETCHED_ART.has(type);
+  const maxStretch = useNarrow() ? MAX_STRETCH_NARROW : MAX_STRETCH_WIDE;
+  const reach = (natural: number) => natural * maxStretch;
+  const boxWidth = stretched
+    ? Math.min(cardWidth, reach((cardHeight * natW) / natH))
+    : cardWidth;
+  const boxHeight = stretched
+    ? Math.min(cardHeight, reach((cardWidth * natH) / natW))
+    : cardHeight;
   const scaled: CSSProperties = fit
     ? {
-        width: boxWidth,
-        height: boxHeight,
+        width: cardWidth,
+        height: cardHeight,
         transform: `scale(${fit.k})`,
       }
     : { width: natW, height: natH, visibility: "hidden" };
@@ -207,7 +226,10 @@ function Hades2Shell({
         lang={lang}
         style={scaled}
       >
-        <div className="hx2-in" style={{ width: boxWidth, height: boxHeight }}>
+        <div
+          className={cn("hx2-in", { "hx2-in--boxed": stretched })}
+          style={{ width: boxWidth, height: boxHeight }}
+        >
           <Hx2VisibleContext.Provider value={onScreen}>
             {children(boxWidth, boxHeight)}
           </Hx2VisibleContext.Provider>

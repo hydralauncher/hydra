@@ -39,7 +39,7 @@ function render(view: Hades2View) {
   const video = coverRect(
     {
       left: left + (view.width - natW) / 2,
-      top: top + (view.height - natH) / 2,
+      top: tall ? top : top + (view.height - natH) / 2,
       width,
       height: width * VIDEO_RATIO,
     },

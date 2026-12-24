@@ -1,3 +1,6 @@
+$hx2-surface: #0d0d0d;
+$hx2-slate: #1c1c1c;
+$hx2-night: #07060a;
 $hx2-tip-max-width: 300px;
 $hx2-tip-fade: 0.12s;
 $hx2-highlight-fade: 0.1s;
@@ -35,7 +38,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0d0a12;
+  background: $hx2-surface;
 
   .tipcover {
     position: absolute;
@@ -56,7 +59,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background: #0d0a12;
+    background: $hx2-surface;
     color: #e8e2d6;
     font-family: "Lato", sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -64,6 +67,9 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   .hx2-in {
     position: relative;
     flex: none;
+  }
+  .hx2-in--boxed {
+    overflow: hidden;
   }
   .ab,
   .hx2-stage {
@@ -657,12 +663,21 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   }
 
   .hx2.ln {
-    background: #0d0b13;
+    background: $hx2-night;
     .rhv {
       position: absolute;
       height: auto;
       display: block;
-      mask-image: linear-gradient(#000 88%, transparent);
+      mask-image:
+        linear-gradient(
+          90deg,
+          transparent 1.5%,
+          #000 9%,
+          #000 90%,
+          transparent 97.5%
+        ),
+        linear-gradient(#000 52%, transparent 68%);
+      mask-composite: intersect;
     }
     .rhr {
       position: absolute;
@@ -1044,12 +1059,6 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   }
 
   .hx2.fm {
-    background: radial-gradient(
-      ellipse at 60% 40%,
-      #2a1f3a 0%,
-      #120d1a 60%,
-      #08060b 100%
-    );
     .frame {
       position: absolute;
       left: -$hx2-frame-margin-x;
@@ -1417,15 +1426,11 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   }
 
   .hx2.ga {
-    background: linear-gradient(180deg, #160f1f, #0c0911);
-    .glow {
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(ellipse at 50% 40%, #211a2c, #120e18 75%);
-    }
+    background: $hx2-slate;
     .art {
       @include hx2-fill;
       object-fit: contain;
+      mask-image: linear-gradient(#000 90%, transparent 97%);
     }
     .ornament {
       position: absolute;
