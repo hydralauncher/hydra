@@ -118,27 +118,24 @@ import type { DaveWidgetType } from "../widgets/dave/dave-types";
 import type { Re7WidgetType } from "../widgets/re7/re7-types";
 import {
   Re7ClockWidget,
-  Re7DoorsWidget,
   Re7EverywhereWidget,
   Re7GuardsWidget,
   Re7HealingWidget,
   Re7ItemBoxWidget,
   Re7RestartsWidget,
+  Re7SurvivalWidget,
 } from "../widgets/re7/re7-story-widgets";
 import {
-  Re7AmmoWidget,
   Re7ArsenalWidget,
   Re7CoinsWidget,
   Re7FilesWidget,
-  Re7HealthWidget,
   Re7KnifeWidget,
 } from "../widgets/re7/re7-table-widgets";
 import {
   Re7BirthdayWidget,
-  Re7FoodsWidget,
   Re7NightmareWidget,
-  Re7TrumpsWidget,
   Re7TwentyOneWidget,
+  Re7WinsWidget,
 } from "../widgets/re7/re7-mode-widgets";
 import {
   DaveAliveWidget,
@@ -489,21 +486,18 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   re7("g_re7_arsenal", Re7ArsenalWidget),
   re7("g_re7_everywhere", Re7EverywhereWidget),
   re7("g_re7_clock", Re7ClockWidget),
-  re7("g_re7_ammo", Re7AmmoWidget),
   re7("g_re7_coins", Re7CoinsWidget),
   re7("g_re7_files", Re7FilesWidget),
   re7("g_re7_knife", Re7KnifeWidget),
-  re7("g_re7_health", Re7HealthWidget),
   re7("g_re7_guards", Re7GuardsWidget),
   re7("g_re7_healing", Re7HealingWidget),
   re7("g_re7_itembox", Re7ItemBoxWidget),
-  re7("g_re7_doors", Re7DoorsWidget),
+  re7("g_re7_survival", Re7SurvivalWidget),
   re7("g_re7_restarts", Re7RestartsWidget),
   re7("g_re7_twentyone", Re7TwentyOneWidget),
-  re7("g_re7_trumps", Re7TrumpsWidget),
+  re7("g_re7_wins", Re7WinsWidget),
   re7("g_re7_nightmare", Re7NightmareWidget),
   re7("g_re7_birthday", Re7BirthdayWidget),
-  re7("g_re7_foods", Re7FoodsWidget),
   nineSols("g_nine_sols_record", NineSolsRecordWidget),
   nineSols("g_nine_sols_bosses", NineSolsBossesWidget),
   nineSols("g_nine_sols_deaths", NineSolsDeathsWidget),

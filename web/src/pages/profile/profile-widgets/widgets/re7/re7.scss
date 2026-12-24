@@ -1,8 +1,26 @@
 $re7-bar-duration: 0.9s;
-$re7-blackout-duration: 2.4s;
+$re7-wobble-duration: 1.1s;
+$re7-swing-duration: 1.1s;
+$re7-static-duration: 0.5s;
+$re7-roll-duration: 6s;
+$re7-torch-follow: 0.12s;
+$re7-torch-return: 0.8s;
+$re7-name-fade: 0.2s;
 $bone: #efe5cb;
-$dim: #cbbd9b;
+$screen: #fffbee;
 $red: #c4170c;
+
+@property --re7-x {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
+
+@property --re7-y {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
 
 .re7-fit {
   position: absolute;
@@ -11,20 +29,6 @@ $red: #c4170c;
   background: #050403;
   color: $bone;
 
-  &__box {
-    position: absolute;
-    top: 0;
-    left: 0;
-    overflow: hidden;
-    transform-origin: 0 0;
-    user-select: none;
-  }
-}
-
-.re7-card {
-  position: absolute;
-  inset: 0;
-
   img {
     display: block;
     flex: none;
@@ -32,11 +36,22 @@ $red: #c4170c;
   }
 }
 
+.re7-stage {
+  position: absolute;
+  transform-origin: 0 0;
+  user-select: none;
+}
+
+/** Up to the edges of the card, also when the layout is smaller. */
+.re7-full {
+  position: absolute;
+  inset: calc(var(--re7-edge-y) * -1) calc(var(--re7-edge-x) * -1);
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .re7-backdrop {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   object-fit: cover;
 }
 
@@ -44,104 +59,79 @@ $red: #c4170c;
   position: absolute;
 }
 
-.re7-torch,
-.re7-blackout,
-[class^="re7-shade-"] {
-  position: absolute;
-  inset: 0;
-}
-
-.re7-torch {
+.re7-dark {
   background: radial-gradient(
-    circle var(--re7-reach) at var(--re7-x) var(--re7-y),
-    transparent 18%,
-    rgba(4, 3, 2, 0.28) 45%,
-    rgba(4, 3, 2, 0.74) 74%,
-    rgba(4, 3, 2, 0.94)
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.78) 20%,
+    rgba(0, 0, 0, 0.55)
   );
 }
 
-.re7-blackout {
-  background: #000000;
-  opacity: 0;
-  animation: re7-blackout $re7-blackout-duration linear;
+.re7-torch {
+  --re7-x: var(--re7-aim-x, var(--re7-rest-x));
+  --re7-y: var(--re7-aim-y, var(--re7-rest-y));
+
+  z-index: 1;
+  background: radial-gradient(
+    circle var(--re7-reach) at var(--re7-x) var(--re7-y),
+    transparent 18%,
+    rgba(4, 3, 2, 0.3) 45%,
+    rgba(4, 3, 2, 0.78) 74%,
+    rgba(4, 3, 2, 0.95)
+  );
+
+  ~ * {
+    z-index: 1;
+  }
+
+  &--held {
+    transition:
+      --re7-x $re7-torch-return ease-out,
+      --re7-y $re7-torch-return ease-out;
+  }
+
+  .re7-fit:hover &--held {
+    transition-duration: $re7-torch-follow;
+  }
 }
 
-.re7-shade {
+.re7-to {
   &-left {
-    background: linear-gradient(
-      90deg,
-      rgba(0, 0, 0, 0.82),
-      rgba(0, 0, 0, 0.5) 38%,
-      transparent 64%
-    );
+    justify-content: flex-start;
+    text-align: left;
   }
 
-  &-top {
-    background: linear-gradient(
-      180deg,
-      rgba(0, 0, 0, 0.88),
-      rgba(0, 0, 0, 0.66) 26%,
-      transparent 46%
-    );
+  &-center {
+    justify-content: center;
+    text-align: center;
   }
 
-  &-foot {
-    background: linear-gradient(0deg, rgba(0, 0, 0, 0.92), transparent 96px);
-  }
-
-  &-low {
-    background: linear-gradient(
-      0deg,
-      rgba(0, 0, 0, 0.92) 190px,
-      transparent 330px
-    );
-  }
-
-  &-birthday {
-    background: linear-gradient(
-      180deg,
-      rgba(0, 0, 0, 0.3),
-      rgba(0, 0, 0, 0.12) 30%,
-      rgba(4, 2, 0, 0.92) 60%
-    );
+  &-right {
+    justify-content: flex-end;
+    text-align: right;
   }
 }
 
-.re7-line {
-  display: block;
+.re7-words {
+  position: absolute;
+  display: flex;
+  align-items: center;
   font-family: HydraRe7Label, "Century Gothic", Futura, sans-serif;
   font-weight: 400;
-  line-height: 1.12;
-  white-space: nowrap;
+  line-height: 1.05;
   text-shadow:
     0 0 3px #000000,
     0 1px 6px #000000,
     0 0 14px rgba(0, 0, 0, 0.8);
-}
-
-.re7-note {
-  text-align: center;
   text-wrap: balance;
-  white-space: normal;
-
-  &--caps {
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-}
-
-.re7-dim {
-  color: $dim;
-}
-
-.re7-unlit {
-  opacity: 0.2;
+  pointer-events: none;
 }
 
 .re7-scratch {
+  position: absolute;
   display: flex;
-  flex: none;
+  align-items: center;
+  pointer-events: none;
 
   img {
     filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.75));
@@ -153,23 +143,16 @@ $red: #c4170c;
 }
 
 .re7-tally {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: 6px;
-
-  img {
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
-  }
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
 }
 
 .re7-bar {
-  display: block;
-  height: 16px;
+  position: absolute;
 
   > span {
     display: block;
     height: 100%;
-    background: #a8925f;
+    background: #b39a68;
     transform-origin: 0 0;
     animation: re7-grow $re7-bar-duration cubic-bezier(0.2, 0.8, 0.2, 1)
       backwards;
@@ -180,92 +163,131 @@ $red: #c4170c;
   }
 }
 
-.re7-corner {
-  position: absolute;
-  bottom: 18px;
-  left: 28px;
+.re7-fastest {
+  color: #ff8a78;
+}
 
-  > .re7-line:first-child {
-    line-height: 0.94;
+.re7-bob {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(8px 10px 8px rgba(0, 0, 0, 0.85));
+
+  &:focus-visible {
+    outline: 2px solid $bone;
+    outline-offset: 3px;
+  }
+
+  &__head {
+    transform-origin: 50% 90%;
+
+    &--odd {
+      animation: re7-wobble-odd $re7-wobble-duration ease-out;
+    }
+
+    &--even {
+      animation: re7-wobble-even $re7-wobble-duration ease-out;
+    }
   }
 }
 
-.re7-side {
-  position: absolute;
-  inset: 0 auto 0 30px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+.re7-clock {
+  filter: drop-shadow(18px 8px 12px rgba(0, 0, 0, 0.9));
 
-  > .re7-scratch {
-    margin-bottom: 18px;
+  &__window {
+    position: absolute;
+    overflow: hidden;
+  }
+
+  &__pendulum {
+    transform-origin: 50% 0;
+    animation: re7-swing $re7-swing-duration ease-in-out infinite alternate;
   }
 }
 
-.re7-head {
-  position: absolute;
-  top: 16px;
-  left: 20px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
+.re7-tv {
+  filter: brightness(0.5) sepia(0.35) contrast(1.15)
+    drop-shadow(10px 14px 14px rgba(0, 0, 0, 0.9));
 
-.re7-strip {
-  position: absolute;
-  inset: 0 auto 0 26px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-}
+  &__screen {
+    position: absolute;
+    overflow: hidden;
+    background: radial-gradient(
+      ellipse at 50% 45%,
+      #2b3532,
+      #0f1513 62%,
+      #030404
+    );
+    box-shadow: 0 0 40px rgba(150, 190, 180, 0.4);
+    transform: skewY(1.75deg);
+    transform-origin: 0 0;
+  }
 
-.re7-beside {
-  position: absolute;
-  inset: 0 8px 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  &__static,
+  &__lines {
+    position: absolute;
+    inset: 0;
+  }
 
-  > .re7-scratch {
-    margin-bottom: 8px;
+  &__static {
+    filter: brightness(0.62) contrast(3.6);
+    opacity: 0.38;
+    mix-blend-mode: screen;
+    animation: re7-static $re7-static-duration steps(1) infinite;
+  }
+
+  &__lines {
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.34) 0 1px,
+      transparent 1px 3px
+    );
+  }
+
+  &__roll {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 26%;
+    background: linear-gradient(
+      180deg,
+      rgba(210, 235, 228, 0),
+      rgba(210, 235, 228, 0.13),
+      rgba(210, 235, 228, 0)
+    );
+    animation: re7-roll $re7-roll-duration linear infinite;
+  }
+
+  &__text {
+    color: $screen;
   }
 }
 
-.re7-top,
-.re7-foot {
+.re7-itembox {
+  filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.95));
+}
+
+.re7-playing-card {
+  border-radius: 9px;
+  box-shadow: 6px 12px 16px rgba(0, 0, 0, 0.7);
+}
+
+.re7-weapon {
   position: absolute;
-  right: 12px;
-  left: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
 
-.re7-top {
-  top: 18px;
-
-  > .re7-scratch {
-    margin-bottom: 14px;
+  &__name {
+    opacity: 0;
+    transition: opacity $re7-name-fade;
   }
-}
 
-.re7-foot {
-  bottom: 14px;
+  &:hover {
+    z-index: 2;
 
-  > .re7-scratch {
-    margin-bottom: 8px;
+    .re7-weapon__name {
+      opacity: 1;
+    }
   }
-}
-
-.re7-coins__head {
-  position: absolute;
-  top: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
 }
 
 .re7-coin-gap {
@@ -280,179 +302,21 @@ $red: #c4170c;
     0 1px 0 rgba(255, 214, 160, 0.22);
 }
 
-.re7-ammo {
-  &__row {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-
-    > div {
-      display: flex;
-      min-width: 0;
-      flex: 1;
-      flex-direction: column;
-      gap: 6px;
-    }
-  }
-
-  &__rounds {
-    width: 92px;
-    text-align: right;
-  }
+.re7-knife__dark {
+  background: radial-gradient(
+    circle at 70% 40%,
+    rgba(0, 0, 0, 0.1),
+    rgba(0, 0, 0, 0.8) 85%
+  );
 }
 
-.re7-knife__tally {
-  position: absolute;
-  top: 40px;
-}
-
-.re7-health__head {
-  position: absolute;
-  top: 22px;
-  left: 28px;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-
-.re7-everywhere {
-  position: absolute;
-  inset: 26px auto 26px 32px;
-  display: flex;
-  flex-direction: column;
-
-  &__figure {
-    display: flex;
-    align-items: flex-end;
-    gap: 10px;
-    margin-bottom: 40px;
-
-    > .re7-line {
-      margin-bottom: 8px;
-    }
-  }
-
-  &__tally {
-    width: 310px;
-    margin-top: auto;
-  }
-
-  &__near {
-    width: 112%;
-  }
-
-  &__column {
-    position: absolute;
-    top: 24px;
-    left: 24px;
-    display: flex;
-    width: 118px;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  &__face {
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 100%;
-    max-height: 210px;
-    width: auto;
-
-    &--tall {
-      right: 0;
-      height: 60%;
-      margin: 0 auto;
-    }
-  }
-}
-
-.re7-twentyone__cards {
-  top: 100px;
-  height: calc(100% - 100px);
-  mask-image: linear-gradient(transparent, #000000 72px);
-}
-
-.re7-restarts {
-  position: absolute;
-  inset: 14px 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-
-  &__dead {
-    width: 220px;
-    height: auto;
-  }
-
-  &__dark {
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(
-      ellipse at 50% 50%,
-      rgba(0, 0, 0, 0.88) 20%,
-      rgba(0, 0, 0, 0.4) 90%
-    );
-  }
-}
-
-.re7-nightmare > .re7-dim {
-  margin-top: 12px;
-}
-
-.re7-birthday {
-  &__head {
-    position: absolute;
-    top: 22px;
-    left: 34px;
-  }
-
-  &__stages {
-    position: absolute;
-    right: 34px;
-    bottom: 22px;
-    left: 34px;
-    display: grid;
-    grid-auto-flow: column;
-    column-gap: 44px;
-
-    > div {
-      display: grid;
-      grid-template-columns: 90px 1fr 62px;
-      align-items: center;
-      gap: 12px;
-
-      > .re7-line:last-child {
-        text-align: right;
-      }
-    }
-  }
-
-  &__fastest > .re7-line:last-child {
-    color: #ff8a78;
-  }
-}
-
-.re7-foods {
-  &__head {
-    position: absolute;
-    inset: 0 auto 0 14px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-  }
-
-  &__plates {
-    position: absolute;
-    inset: 0 12px 0 auto;
-    display: grid;
-    align-content: center;
-    justify-content: center;
-  }
+.re7-birthday__dark {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.3),
+    rgba(0, 0, 0, 0.15) 30%,
+    rgba(4, 2, 0, 0.92) 60%
+  );
 }
 
 @keyframes re7-grow {
@@ -461,29 +325,68 @@ $red: #c4170c;
   }
 }
 
-@keyframes re7-blackout {
-  0%,
-  7%,
-  13%,
-  100% {
-    opacity: 0;
+@keyframes re7-swing {
+  from {
+    transform: rotate(6deg);
   }
 
-  3% {
-    opacity: 0.75;
+  to {
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes re7-static {
+  20% {
+    background-position: -90px 60px;
   }
 
-  9% {
-    opacity: 0.5;
+  40% {
+    background-position: 70px -110px;
   }
 
-  11% {
-    opacity: 0.85;
+  60% {
+    background-position: -140px -40px;
+  }
+
+  80% {
+    background-position: 120px 90px;
+  }
+}
+
+@keyframes re7-roll {
+  from {
+    transform: translateY(-120%);
+  }
+
+  to {
+    transform: translateY(420%);
+  }
+}
+
+// Two names for one wobble, so each tap starts it again.
+@each $name in (odd, even) {
+  @keyframes re7-wobble-#{$name} {
+    14% {
+      transform: rotate(-4deg);
+    }
+
+    34% {
+      transform: rotate(3.2deg);
+    }
+
+    54% {
+      transform: rotate(-2.2deg);
+    }
+
+    74% {
+      transform: rotate(1.2deg);
+    }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .re7-fit * {
     animation: none !important;
+    transition: none !important;
   }
 }
