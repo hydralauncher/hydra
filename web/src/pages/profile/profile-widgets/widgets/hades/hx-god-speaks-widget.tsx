@@ -23,6 +23,26 @@ const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
   Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
+const shorten = (line: string, maxLen: number) => {
+  const cut = line.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${lastSpace > 0 ? cut.slice(0, lastSpace) : cut}…`;
+};
+
+const linesThatFit = (
+  { sample, text }: HadesView,
+  godId: string,
+  maxLen: number
+) => {
+  const fitting = text.heardLines(sample, godId, maxLen);
+  if (fitting.length > 0) return fitting;
+  const shortest = text
+    .heardLines(sample, godId)
+    .map(plainLine)
+    .sort((a, b) => a.length - b.length)[0];
+  return shortest ? [shorten(shortest, maxLen)] : [];
+};
+
 const label = ({ sample, text }: HadesView) => {
   const top = godRank(sample)[0];
   const first = top ? text.heardLines(sample, top.id)[0] : undefined;
@@ -67,11 +87,12 @@ function GodLine({
   );
 }
 
-function render({ sample, size, text, I, U }: HadesView) {
+function render(view: HadesView) {
+  const { sample, size, text, I, U } = view;
   const wide = size === "4x2";
   const top = godRank(sample)[0];
   const maxLen = wide ? MAX_LEN.wide : MAX_LEN.small;
-  const lines = top && top.n > 0 ? text.heardLines(sample, top.id, maxLen) : [];
+  const lines = top && top.n > 0 ? linesThatFit(view, top.id, maxLen) : [];
   if (!top || lines.length === 0) {
     return (
       <div className="fg-none">
