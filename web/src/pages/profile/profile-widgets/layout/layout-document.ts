@@ -11,6 +11,7 @@ import type { CupheadWidgetType } from "../widgets/cuphead/cuphead-types";
 import type { HollowKnightWidgetType } from "../widgets/hollow-knight/hollow-knight-types";
 import type { Re4WidgetType } from "../widgets/re4/re4-types";
 import type { DaveWidgetType } from "../widgets/dave/dave-types";
+import type { HadesWidgetType } from "../widgets/hades/hades-types";
 import type { Hades2WidgetType } from "../widgets/hades2/hades2-types";
 import type { Re7WidgetType } from "../widgets/re7/re7-types";
 import type { NineSolsWidgetType } from "../widgets/nine-sols/nine-sols-types";
@@ -40,6 +41,7 @@ export type WidgetType =
   | HollowKnightWidgetType
   | Re4WidgetType
   | DaveWidgetType
+  | HadesWidgetType
   | Hades2WidgetType
   | Re7WidgetType
   | NineSolsWidgetType;
