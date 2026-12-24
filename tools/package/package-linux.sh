@@ -118,6 +118,9 @@ if want appimage; then
     echo "linuxdeploy not found: set LINUXDEPLOY to linuxdeploy-x86_64.AppImage" >&2
     exit 1
   fi
+  for tool in cmake nasm; do
+    command -v "$tool" >/dev/null || { echo "$tool not found (build-libjpeg-linux.sh needs it)" >&2; exit 1; }
+  done
 fi
 if want deb; then
   for tool in dpkg-deb dpkg-shlibdeps patchelf; do
