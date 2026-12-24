@@ -9,6 +9,8 @@ $hx-orb-duration: 2s;
 $hx-arrow-duration: 1s;
 $hx-glow-duration: 2.4s;
 $hx-tip-fade-duration: 0.12s;
+$hx-slot-bleed: 11px;
+$hx-slot-glow-bleed: 2px;
 
 .hx-fit {
   position: relative;
@@ -84,13 +86,71 @@ $hx-tip-fade-duration: 0.12s;
     background-position: center;
     filter: blur(14px) brightness(0.4);
   }
-  .frame-run {
+  .hx-run,
+  .hx-plum {
     position: absolute;
     inset: 0;
+    pointer-events: none;
+  }
+  .hx-run {
+    overflow: hidden;
+    background: #353331;
+
+    > span {
+      position: absolute;
+      background-image: var(--runbox);
+      background-repeat: no-repeat;
+      background-size: 480px 277.6px;
+    }
+  }
+  .hx-run > .hx-run-top {
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 16px;
+    background-size: 200% 277.6px;
+    background-position: 50% -8px;
+  }
+  .hx-run > .hx-run-bottom {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 33.2px;
+    background-size: 200% 277.6px;
+    background-position: 50% -244px;
+  }
+  .hx-run > .hx-run-left,
+  .hx-run > .hx-run-right {
+    top: 0;
+    bottom: 4px;
+    width: 10.4px;
+    background-size: 480px 231.333%;
+    background-position: -40px 76.142%;
+  }
+  .hx-run > .hx-run-left {
+    left: 0;
+  }
+  .hx-run > .hx-run-right {
+    right: 0;
+    background-position: -444px 76.142%;
+  }
+  .hx-run > .hx-run-corner {
+    top: 0;
+  }
+  .hx-plum {
+    overflow: hidden;
+  }
+  .hx-plum--filled {
+    background: linear-gradient(#392d31 50%, #292023 50%);
+  }
+  .hx-plum-panel {
+    position: absolute;
     border-style: solid;
-    border-width: 90px 44px 18px 56px;
-    border-image: var(--runbox) 225 110 45 140 fill / 90px 44px 18px 56px
-      stretch;
+  }
+  .hx-corner {
+    position: absolute;
+    background-image: var(--plum);
+    background-repeat: no-repeat;
   }
   .hx .a {
     opacity: 1;
@@ -769,13 +829,6 @@ $hx-tip-fade-duration: 0.12s;
   .pr {
     background: #0d0a0c;
   }
-  .pr .panel {
-    position: absolute;
-    inset: 0;
-    border-style: solid;
-    border-width: 58px;
-    border-image: var(--plum) 84 fill / 58px stretch;
-  }
   .pr .body {
     position: absolute;
     inset: 60px 62px 58px 62px;
@@ -964,25 +1017,21 @@ $hx-tip-fade-duration: 0.12s;
   .add {
     mix-blend-mode: plus-lighter;
   }
-  .frame-plum {
-    position: absolute;
-    inset: 0;
-    border-style: solid;
-    border-width: 40px;
-    border-image: var(--plum) 84 fill / 40px stretch;
-  }
-  .frame-plum.s1 {
-    border-width: 30px;
-    border-image: var(--plum) 84 fill / 30px stretch;
-  }
   .ss {
     background: #0c0b0b;
   }
   .ss .slotart {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    left: -$hx-slot-bleed;
+    top: -$hx-slot-bleed;
+    width: calc(100% + #{2 * $hx-slot-bleed});
+    height: calc(100% + #{2 * $hx-slot-bleed});
+  }
+  .ss .slotart.hi {
+    left: -$hx-slot-glow-bleed;
+    top: -$hx-slot-glow-bleed;
+    width: calc(100% + #{2 * $hx-slot-glow-bleed});
+    height: calc(100% + #{2 * $hx-slot-glow-bleed});
   }
   .ss .slotart.hi,
   .ss .slot9.hi {
@@ -995,12 +1044,13 @@ $hx-tip-fade-duration: 0.12s;
   }
   .ss .slot9 {
     position: absolute;
-    inset: 0;
+    inset: -$hx-slot-bleed;
     border-style: solid;
     border-width: 12px;
     border-image: var(--slot) 16 fill / 12px stretch;
   }
   .ss .slot9.hi {
+    inset: -$hx-slot-glow-bleed;
     border-image: var(--slotHi) 16 fill / 12px stretch;
   }
   .ss .slotbody {
@@ -1232,14 +1282,10 @@ $hx-tip-fade-duration: 0.12s;
     font-size: 19px;
     color: #b6ad9b;
   }
-  .fg-in {
+  .fg-scene {
     position: absolute;
+    inset: 0;
     overflow: hidden;
-  }
-  .frame-plum.over {
-    border-image: var(--plum) 84 / 30px stretch;
-    pointer-events: none;
-    z-index: 3;
   }
   .fg .fg-main {
     z-index: 4;
