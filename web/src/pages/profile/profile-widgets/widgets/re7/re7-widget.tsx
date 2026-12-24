@@ -4,7 +4,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import cn from "classnames";
 import type { TFunction } from "i18next";
@@ -15,23 +17,11 @@ import type { SlotSection } from "../slot-game/slot-section";
 import { WidgetEmpty } from "../widget-empty";
 import type { WidgetProps } from "../widget-props";
 import { hasAnchors, useRe7Anchors, type Anchor } from "./re7-anchors";
+import { pickLayout, type LayoutBox, type Re7Box } from "./re7-layout";
 import type { Re7WidgetType } from "./re7-types";
 import { useRe7Section } from "./use-re7";
 import "../widget-text.scss";
 import "./re7.scss";
-
-const ROW_PX = 168;
-const GAP_PX = 16;
-const ONE_COLUMN_MIN_PX = 250;
-const WIDE_MIN_PX = 350;
-const MAX_SCALE = 1.6;
-const SCALE_EPSILON = 0.0005;
-const WIDE_LAYOUT_PX = 480;
-
-export interface Re7Box {
-  w: number;
-  h: number;
-}
 
 export interface Re7Text {
   t: TFunction<"user_profile">;
@@ -39,24 +29,29 @@ export interface Re7Text {
 }
 
 export interface Re7View {
+  /** The room the layout has, which is its own size unless it is fluid. */
   box: Re7Box;
-  /** The card is as wide as its columns on a desktop. */
-  isWide: boolean;
-  isSmall: boolean;
   art: GameArt;
   anchors: Record<string, Anchor>;
   text: Re7Text;
+}
+
+export interface Re7Layout<T> extends LayoutBox {
+  render: (value: T, view: Re7View) => ReactNode;
 }
 
 interface Re7WidgetSpec<T> {
   type: Re7WidgetType;
   /** The card lays out objects of the game, so it needs their sizes. */
   hasProps?: boolean;
+  /** The card holds a button, so its parts are not one picture. */
+  hasButton?: boolean;
   /** What the card shows, or null when the player has nothing to show yet. */
   read: (data: Record<string, unknown>) => T | null;
   /** The card in one sentence, for screen readers. */
   summary: (value: T, text: Re7Text) => string;
-  render: (value: T, view: Re7View) => ReactNode;
+  /** For each size, the largest first. */
+  layouts: readonly Re7Layout<T>[];
 }
 
 function useRe7Text(): Re7Text {
@@ -69,56 +64,75 @@ function useRe7Text(): Re7Text {
   }, [t, i18n.language]);
 }
 
-function Re7Fit({
-  className,
-  size,
-  isEditing,
-  children,
-}: Readonly<{
-  className: string;
-  size: WidgetProps["size"];
-  isEditing: boolean;
-  children: (box: Re7Box) => ReactNode;
-}>) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState<(Re7Box & { k: number }) | null>(null);
-  const minWidth = size.w === 1 ? ONE_COLUMN_MIN_PX : WIDE_MIN_PX;
-  const designHeight = size.h * ROW_PX + (size.h - 1) * GAP_PX;
-
+function useBoxSize(ref: RefObject<HTMLElement | null>): Re7Box | null {
+  const [box, setBox] = useState<Re7Box | null>(null);
   useLayoutEffect(() => {
-    const outer = ref.current;
-    if (!outer) return;
+    const element = ref.current;
+    if (!element) return;
     const measure = () => {
-      const { clientWidth: width, clientHeight: height } = outer;
-      if (!width || !height) return;
-      const k = Math.min(width / minWidth, height / designHeight, MAX_SCALE);
-      const next = { k, w: width / k, h: height / k };
-      setFit((current) =>
-        current &&
-        Math.abs(current.k - next.k) < SCALE_EPSILON &&
-        Math.abs(current.w - next.w) < 1 &&
-        Math.abs(current.h - next.h) < 1
-          ? current
-          : next
+      const { clientWidth: w, clientHeight: h } = element;
+      if (!w || !h) return;
+      setBox((current) =>
+        current?.w === w && current.h === h ? current : { w, h }
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(outer);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, [minWidth, designHeight]);
+  }, [ref]);
+  return box;
+}
 
+/** Draws the best layout in the middle, with its scene up to every edge. */
+function Re7Stage<T>({
+  className,
+  layouts,
+  isEditing,
+  role,
+  label,
+  children,
+}: Readonly<{
+  className: string;
+  layouts: readonly Re7Layout<T>[];
+  isEditing: boolean;
+  role: "img" | "group";
+  label: string;
+  children: (layout: Re7Layout<T>, box: Re7Box) => ReactNode;
+}>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const size = useBoxSize(ref);
+  let content: ReactNode = null;
+  if (size) {
+    const { layout, scale } = pickLayout(layouts, size);
+    const full = { w: size.w / scale, h: size.h / scale };
+    const box = layout.isFluid ? full : { w: layout.w, h: layout.h };
+    const edge = { x: (full.w - box.w) / 2, y: (full.h - box.h) / 2 };
+    content = (
+      <div
+        className="re7-stage"
+        role={role}
+        aria-label={label}
+        inert={isEditing}
+        style={
+          {
+            left: edge.x * scale,
+            top: edge.y * scale,
+            width: box.w,
+            height: box.h,
+            transform: `scale(${scale})`,
+            "--re7-edge-x": `${edge.x}px`,
+            "--re7-edge-y": `${edge.y}px`,
+          } as CSSProperties
+        }
+      >
+        {children(layout, box)}
+      </div>
+    );
+  }
   return (
     <div ref={ref} className={cn("re7-fit", className)}>
-      {fit && (
-        <div
-          className="re7-fit__box"
-          inert={isEditing}
-          style={{ width: fit.w, height: fit.h, transform: `scale(${fit.k})` }}
-        >
-          {children({ w: fit.w, h: fit.h })}
-        </div>
-      )}
+      {content}
     </div>
   );
 }
@@ -126,12 +140,10 @@ function Re7Fit({
 function Re7Card<T>({
   spec,
   section,
-  size,
   isEditing,
 }: Readonly<{
   spec: Re7WidgetSpec<T>;
   section: SlotSection & { data: Record<string, unknown> };
-  size: WidgetProps["size"];
   isEditing: boolean;
 }>) {
   const text = useRe7Text();
@@ -158,24 +170,17 @@ function Re7Card<T>({
     );
   }
   return (
-    <Re7Fit className={className} size={size} isEditing={isEditing}>
-      {(box) => (
-        <div
-          className="re7-card"
-          role="img"
-          aria-label={spec.summary(value, text)}
-        >
-          {spec.render(value, {
-            box,
-            isWide: box.w >= WIDE_LAYOUT_PX,
-            isSmall: size.w === 1 && size.h === 1,
-            art,
-            anchors: table.anchors,
-            text,
-          })}
-        </div>
-      )}
-    </Re7Fit>
+    <Re7Stage
+      className={className}
+      layouts={spec.layouts}
+      isEditing={isEditing}
+      role={spec.hasButton ? "group" : "img"}
+      label={spec.summary(value, text)}
+    >
+      {(layout, box) =>
+        layout.render(value, { box, art, anchors: table.anchors, text })
+      }
+    </Re7Stage>
   );
 }
 
@@ -183,7 +188,6 @@ export function re7Widget<T>(spec: Re7WidgetSpec<T>) {
   return function Re7Widget({
     widgetId,
     settings,
-    size,
     isEditing,
   }: Readonly<WidgetProps>) {
     const { isMe } = useContext(userProfileContext);
@@ -221,7 +225,6 @@ export function re7Widget<T>(spec: Re7WidgetSpec<T>) {
       <Re7Card
         spec={spec}
         section={{ ...section, data }}
-        size={size}
         isEditing={isEditing}
       />
     );

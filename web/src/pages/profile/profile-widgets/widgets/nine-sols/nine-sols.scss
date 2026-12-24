@@ -6,9 +6,13 @@ $gold: #eeb12f;
 $muted: #c8c4b8;
 $pop-duration: 0.4s;
 $drop-duration: 0.55s;
-$dying-duration: 0.9s;
 $blink-duration: 6s;
 $flame-duration: 3.2s;
+$float-duration: 5s;
+$fan-duration: 1.1s;
+$spark-duration: 0.37s;
+$lift-duration: 0.2s;
+$zoom-duration: 0.35s;
 
 @mixin outline($width, $color) {
   text-shadow:
@@ -119,12 +123,32 @@ $flame-duration: 3.2s;
 }
 
 .nine-sols-frames {
-  animation: nine-sols-frames $dying-duration infinite;
+  animation-name: nine-sols-frames;
 }
 
 .nine-sols-pop {
   animation: nine-sols-pop $pop-duration cubic-bezier(0.2, 1.4, 0.4, 1)
     backwards;
+}
+
+.nine-sols-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: -3px;
+  }
+}
+
+.nine-sols-toy__art {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
 }
 
 .nine-sols-split {
@@ -183,6 +207,44 @@ $flame-duration: 3.2s;
   justify-content: center;
 }
 
+.nine-sols-jades {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 14px;
+
+  &__figure {
+    margin-bottom: 8px;
+    color: $jade;
+  }
+}
+
+.nine-sols-jade:hover .nine-sols-cell {
+  z-index: 1;
+  filter: drop-shadow(0 0 10px $jade);
+  scale: 1.14;
+  translate: 0 -6px;
+}
+
+.nine-sols-jade:hover .nine-sols-missing-jade {
+  filter: grayscale(1) brightness(0.6);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nine-sols-jade .nine-sols-cell {
+    transition:
+      scale $lift-duration,
+      translate $lift-duration,
+      filter $lift-duration;
+  }
+
+  .nine-sols-boss__art {
+    transition: scale $zoom-duration cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
 .nine-sols-missing-jade {
   filter: grayscale(1) brightness(0.34);
 }
@@ -205,6 +267,10 @@ $flame-duration: 3.2s;
   .nine-sols-split--stack & {
     margin: 0;
   }
+}
+
+.nine-sols-boss:hover .nine-sols-boss__art {
+  scale: 1.12;
 }
 
 .nine-sols-boss {
@@ -340,29 +406,41 @@ $flame-duration: 3.2s;
   &__note {
     @include outline(2px, $ink);
   }
+
+  &--column {
+    .nine-sols-deaths__text {
+      align-items: center;
+      justify-content: flex-start;
+      padding: 10px 0 0;
+    }
+
+    .nine-sols-deaths__yi {
+      right: 14px;
+    }
+  }
 }
 
 .nine-sols-pace {
   position: absolute;
   inset: 0;
 
+  &__yi {
+    position: absolute;
+    right: 10px;
+    bottom: 6px;
+  }
+
   &__spark {
     position: absolute;
     top: 50%;
-    right: -62px;
-    width: 320px;
-    height: auto;
-    translate: 0 -50%;
-    animation: nine-sols-spark $pop-duration cubic-bezier(0.1, 0.8, 0.2, 1)
-      backwards;
+    left: 50%;
+    width: auto;
+    height: 210%;
+    translate: -50% -52%;
   }
 
-  &__yi {
-    position: absolute;
-    right: 12px;
-    bottom: 8px;
-    width: auto;
-    height: 146px;
+  .is-playing &__spark {
+    animation: nine-sols-spark $spark-duration cubic-bezier(0.1, 0.8, 0.2, 1) 3;
   }
 
   &__text {
@@ -371,7 +449,9 @@ $flame-duration: 3.2s;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding-left: 20px;
+    gap: 4px;
+    padding-left: 14px;
+    pointer-events: none;
     @include outline(2px, $ink);
   }
 
@@ -382,6 +462,12 @@ $flame-duration: 3.2s;
   &__note {
     margin-top: 4px;
     color: $muted;
+  }
+
+  &--tall &__text {
+    justify-content: space-between;
+    padding: 6px 0 22px 20px;
+    @include outline(3px, $ink);
   }
 }
 
@@ -410,22 +496,45 @@ $flame-duration: 3.2s;
   &__label {
     color: $red;
   }
+
+  &--wide &__figure {
+    align-self: center;
+  }
+
+  &--row {
+    align-items: center;
+
+    .nine-sols-backdrop {
+      object-position: 50% 88%;
+    }
+  }
+
+  &--small {
+    justify-content: center;
+    gap: 6px;
+    padding: 0 10px;
+
+    // The hillside is enlarged until only Heng is in view.
+    .nine-sols-backdrop {
+      inset: auto 0 -17px auto;
+      width: 175%;
+      height: auto;
+      min-height: calc(100% + 17px);
+    }
+  }
 }
 
 .nine-sols-level {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  align-content: center;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
 
   &__art {
     position: relative;
     display: grid;
-    width: 240px;
-    height: 226px;
+    aspect-ratio: 240 / 222;
     place-items: center;
   }
 
@@ -440,14 +549,23 @@ $flame-duration: 3.2s;
   }
 
   &__figure {
-    margin-top: 72px;
+    margin-top: 30%;
     z-index: 1;
-    @include outline(5px, #0a0d0c);
+    @include outline(4px, #0a0d0c);
+  }
+
+  &__label {
+    display: grid;
+    gap: 4px;
+    color: $jade;
+  }
+
+  &__note {
+    color: $muted;
   }
 
   &__bar {
     display: flex;
-    width: calc(100% - 36px);
     height: 22px;
     gap: 3px;
 
@@ -462,8 +580,49 @@ $flame-duration: 3.2s;
     }
   }
 
-  &__label {
-    color: $jade;
+  &--tall {
+    justify-items: center;
+    gap: 10px;
+
+    .nine-sols-level__bar {
+      width: calc(100% - 36px);
+      order: 1;
+    }
+
+    .nine-sols-level__label {
+      order: 2;
+    }
+  }
+
+  &--row {
+    grid-template-columns: max-content 1fr;
+    gap: 14px 20px;
+    padding: 0 20px 0 14px;
+
+    .nine-sols-level__art {
+      grid-row: 1 / 3;
+    }
+
+    .nine-sols-level__label {
+      align-self: end;
+    }
+
+    .nine-sols-level__bar {
+      height: 34px;
+      align-self: start;
+    }
+  }
+
+  &--small {
+    grid-template-columns: max-content 1fr;
+    gap: 6px 8px;
+    padding: 0 14px 0 6px;
+
+    .nine-sols-level__bar {
+      height: 18px;
+      grid-column: 1 / 3;
+      margin-left: 8px;
+    }
   }
 }
 
@@ -480,6 +639,15 @@ $flame-duration: 3.2s;
 }
 
 .nine-sols-loadout {
+  &.nine-sols-split--stack {
+    padding-bottom: 0;
+
+    .nine-sols-loadout__jades {
+      width: 100%;
+      padding-top: 0;
+    }
+  }
+
   &__jades {
     display: flex;
     flex: 1;
@@ -495,6 +663,7 @@ $flame-duration: 3.2s;
     align-items: center;
     justify-content: space-evenly;
     background: #170a2a;
+    text-align: center;
   }
 
   &__cost {
@@ -523,6 +692,12 @@ $flame-duration: 3.2s;
   &__bow {
     width: auto;
     height: 122px;
+  }
+
+  &__lead {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
   }
 
   .nine-sols-head {
@@ -584,6 +759,78 @@ $flame-duration: 3.2s;
       }
     }
   }
+
+  &--compact .nine-sols-head {
+    gap: 14px;
+    margin: 0;
+  }
+
+  &--side {
+    display: grid;
+    align-content: space-evenly;
+    align-items: center;
+    grid-template-columns: 47% 1fr;
+    padding: 12px 14px;
+
+    .nine-sols-arrows__lead {
+      grid-row: 1 / 4;
+    }
+
+    .nine-sols-arrows__bow {
+      height: 156px;
+    }
+
+    .nine-sols-head {
+      margin-top: 4px;
+    }
+  }
+
+  &--row,
+  &--narrowRow {
+    flex-direction: row;
+    gap: 8px;
+    padding: 12px;
+
+    .nine-sols-arrows__lead {
+      flex: none;
+      flex-direction: row;
+    }
+
+    .nine-sols-arrows__bow {
+      height: 196px;
+      margin: -14px 0 -14px -44px;
+    }
+
+    .nine-sols-head {
+      margin: 0;
+    }
+
+    .nine-sols-arrows__row {
+      height: 100%;
+      min-width: 0;
+      flex: 1 1 0;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 6px;
+    }
+
+    .nine-sols-arrows__icon {
+      height: 72px;
+    }
+
+    .nine-sols-arrows__text {
+      width: 100%;
+      flex: none;
+      justify-items: center;
+      gap: 8px;
+    }
+
+    .nine-sols-arrows__levels {
+      width: 88%;
+      padding: 0;
+    }
+  }
 }
 
 .nine-sols-heals {
@@ -614,8 +861,52 @@ $flame-duration: 3.2s;
     color: #b8f5dc;
   }
 
-  &__pipe {
-    height: auto;
+  &__yi {
+    flex: none;
+  }
+
+  &--small {
+    padding: 0 4px 0 10px;
+
+    .nine-sols-heals__text {
+      flex: none;
+      gap: 2px;
+      justify-items: center;
+    }
+
+    .nine-sols-heals__yi {
+      align-self: flex-end;
+      margin-bottom: 4px;
+    }
+  }
+
+  &--column {
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 12px 4px;
+
+    .nine-sols-heals__top {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 12px;
+    }
+  }
+
+  &--tall {
+    padding: 0 4px 0 20px;
+
+    .nine-sols-heals__text {
+      flex: none;
+      justify-items: start;
+      gap: 8px;
+    }
+
+    .nine-sols-heals__yi {
+      align-self: flex-end;
+      margin-bottom: 14px;
+      margin-left: -12px;
+    }
   }
 }
 
@@ -631,33 +922,63 @@ $flame-duration: 3.2s;
 .nine-sols-qi {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  align-content: center;
   align-items: center;
-  justify-content: center;
+  justify-items: center;
   gap: 8px;
+  grid-template-columns: 45% 1fr;
   color: #0b2b22;
 
-  &__top {
-    display: flex;
-    align-items: center;
-    gap: 22px;
+  &__label {
+    grid-column: 1 / 3;
+  }
+
+  &__toy {
+    grid-area: 1 / 2;
   }
 
   &__fan {
     display: flex;
-    padding-right: 14px;
+    align-self: center;
+    padding: 10px 14px 6px 0;
 
     img {
       width: auto;
-      height: 66px;
-      margin-right: -14px;
+      height: 62px;
+      margin-right: -12px;
       transform-origin: 50% 130%;
     }
   }
 
+  .is-playing &__fan img {
+    animation: nine-sols-fan $fan-duration cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+
   &__missing {
     opacity: 0.25;
+  }
+
+  &--throw {
+    grid-template-columns: 37% 1fr;
+
+    .nine-sols-qi__label {
+      grid-column: 1;
+    }
+
+    .nine-sols-qi__toy {
+      width: 100%;
+      grid-area: 1 / 2 / 3;
+    }
+
+    .nine-sols-toy__art {
+      justify-content: space-between;
+      padding: 0 10px 0 26px;
+    }
+
+    .nine-sols-qi__fan img {
+      height: 80px;
+    }
   }
 }
 
@@ -678,6 +999,7 @@ $flame-duration: 3.2s;
     width: auto;
     height: 440px;
     translate: -50% 0;
+    animation: nine-sols-float $float-duration ease-in-out infinite;
   }
 
   &__panel {
@@ -732,6 +1054,78 @@ $flame-duration: 3.2s;
   &__fact {
     color: $gold;
   }
+
+  &--side {
+    .nine-sols-backdrop {
+      width: 56%;
+      height: 100%;
+    }
+
+    .nine-sols-record__yi {
+      top: 14px;
+      left: 27%;
+      height: 400px;
+    }
+
+    .nine-sols-record__panel {
+      inset: -1px -1px -1px auto;
+      height: auto;
+      justify-content: space-evenly;
+      padding: 8px 20px 8px 0;
+      clip-path: polygon(62px 0, 100% 0, 100% 100%, 0 100%);
+    }
+
+    .nine-sols-record__top {
+      padding-left: 78px;
+    }
+
+    .nine-sols-record__facts {
+      padding-left: 44px;
+    }
+  }
+
+  &--list {
+    .nine-sols-backdrop {
+      width: 58%;
+    }
+
+    .nine-sols-record__yi {
+      left: 25%;
+      height: 390px;
+    }
+
+    .nine-sols-record__panel {
+      padding: 8px 14px 10px 0;
+      clip-path: polygon(48px 0, 100% 0, 100% 100%, 0 100%);
+    }
+
+    .nine-sols-record__top {
+      justify-content: flex-end;
+      padding-left: 46px;
+      text-align: right;
+
+      .nine-sols-line {
+        width: fit-content;
+        margin-left: auto;
+      }
+    }
+
+    .nine-sols-record__facts {
+      flex-direction: column;
+      gap: 6px;
+      padding-left: 34px;
+
+      > span {
+        display: flex;
+        height: 44px;
+        flex: none;
+        flex-direction: row-reverse;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 10px;
+      }
+    }
+  }
 }
 
 .nine-sols-nodes {
@@ -754,6 +1148,20 @@ $flame-duration: 3.2s;
       flex: 1;
       padding: 0;
     }
+
+    &--wide {
+      grid-auto-flow: column;
+      grid-template-rows: repeat(6, 1fr);
+      column-gap: 40px;
+    }
+  }
+
+  &__poster {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    justify-content: center;
+    padding-top: 70px;
   }
 
   &__area {
@@ -797,27 +1205,105 @@ $flame-duration: 3.2s;
 }
 
 .nine-sols-records {
+  position: absolute;
+  inset: 0;
   display: flex;
-  flex: 1;
   align-items: center;
-  align-self: stretch;
-  justify-content: flex-end;
-  padding: 12px 0;
 
-  &__tile {
-    display: grid;
-    height: 144px;
+  .nine-sols-head {
+    padding: 0 8px;
+  }
+
+  &__show {
+    display: flex;
+    min-width: 0;
+    height: 100%;
     flex: none;
-    overflow: hidden;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px 10px;
+    background: #0c2a55;
+  }
+
+  &__art {
+    display: grid;
+    width: 100%;
+    min-height: 0;
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
     place-items: center;
+    animation: nine-sols-show $pop-duration cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    img {
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      filter: brightness(1.25);
+      object-fit: contain;
+    }
+  }
+
+  &__thumbs {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+  }
+
+  &__thumb {
+    display: grid;
+    height: 120px;
+    padding: 7px;
     background: #0c2a55;
 
     img {
-      width: auto;
-      max-width: calc(100% - 4px);
-      height: auto;
-      max-height: 140px;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
       filter: brightness(1.25);
+      object-fit: contain;
+    }
+
+    &:hover {
+      background: #12386f;
+    }
+
+    &[aria-pressed="true"] {
+      box-shadow: inset 0 0 0 3px #a9d2ff;
+    }
+  }
+
+  &--gallery &__thumb {
+    height: 78px;
+  }
+
+  &--gallery &__show {
+    padding: 16px 14px;
+  }
+
+  &--pair &__show {
+    flex: 1;
+  }
+
+  &--stack {
+    flex-direction: column;
+    padding: 8px 0;
+    gap: 6px;
+
+    .nine-sols-records__show {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .nine-sols-records__thumbs {
+      flex: none;
+    }
+
+    .nine-sols-records__thumb {
+      height: 60px;
     }
   }
 }
@@ -862,6 +1348,28 @@ $flame-duration: 3.2s;
   from {
     opacity: 0;
     scale: 0.4;
+  }
+}
+
+@keyframes nine-sols-float {
+  50% {
+    rotate: -1.2deg;
+    translate: -50% -9px;
+  }
+}
+
+@keyframes nine-sols-fan {
+  35%,
+  70% {
+    rotate: var(--open);
+  }
+}
+
+@keyframes nine-sols-show {
+  from {
+    opacity: 0.2;
+    scale: 0.94;
+    translate: 0 16px;
   }
 }
 

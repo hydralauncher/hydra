@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import cn from "classnames";
 import { delay, Picture } from "../slot-game/stats-parts";
 import {
   amount,
@@ -7,26 +8,133 @@ import {
   playtime,
   playtimeParts,
 } from "./nine-sols-data";
-import { Backdrop, Comic, Frames, Head, Label, Note } from "./nine-sols-parts";
+import { isNarrow, isRow } from "./nine-sols-layout";
+import {
+  Backdrop,
+  Comic,
+  Frames,
+  Head,
+  Label,
+  Note,
+  Toy,
+} from "./nine-sols-parts";
 import { nineSolsWidget, type NineSolsView } from "./nine-sols-widget";
 
 const BOSS_STAGGER_SECONDS = 0.09;
-const BOSSES_WIDE_PX = 760;
+const BOSSES_STRIP_MIN_PX = 960;
+const BOSSES_SIDE_MIN_PX = 700;
 const BOSS_GAP_PX = 8;
 const BOSS_COUNT = 8;
 const BOSSES_LAYOUT = {
-  wide: { columns: 8, slant: 34, paddingX: 36, paddingY: 28 },
-  narrow: { columns: 4, slant: 14, paddingX: 20, paddingY: 108 },
+  strip: { columns: 8, slant: 34, paddingX: 36, paddingY: 28 },
+  side: { columns: 4, slant: 24, paddingX: 36, paddingY: 28 },
+  stack: { columns: 4, slant: 14, paddingX: 20, paddingY: 108 },
   headMaxPx: 230,
   headShare: 0.21,
-  narrowHeadPadding: 28,
+  stackHeadPadding: 28,
 };
 const DEATHS_LAYOUT = {
-  wide: { yiPx: 376, figureShare: 0.56, figureSize: 220, noteShare: 0.52 },
-  narrow: { yiPx: 204, figureShare: 0.84, figureSize: 150, noteShare: 0.46 },
+  wide: {
+    labelShare: 0.5,
+    yiPx: 376,
+    figureShare: 0.56,
+    figureSize: 220,
+    noteShare: 0.52,
+  },
+  medium: {
+    labelShare: 0.5,
+    yiPx: 258,
+    figureShare: 0.64,
+    figureSize: 180,
+    noteShare: 0.48,
+  },
+  narrow: {
+    labelShare: 0.4,
+    yiPx: 178,
+    figureShare: 0.84,
+    figureSize: 150,
+    noteShare: 0.42,
+  },
+  column: {
+    labelShare: 0.5,
+    yiPx: 218,
+    figureShare: 0.84,
+    figureSize: 112,
+    noteShare: 0,
+  },
 };
-const PACE_YI_PX = 176;
-const PACE_TEXT_MAX_PX = 360;
+const DEATHS_WIDE_MIN_PX = 700;
+const PACE_LAYOUT = {
+  small: {
+    yiPx: 125,
+    figure: 74,
+    label: 25,
+    figureShare: 0.62,
+    textShare: 0.5,
+    hasNote: false,
+  },
+  row: {
+    yiPx: 158,
+    figure: 96,
+    label: 28,
+    figureShare: 0.6,
+    textShare: 0.6,
+    hasNote: true,
+  },
+  narrowRow: {
+    yiPx: 140,
+    figure: 96,
+    label: 28,
+    figureShare: 0.52,
+    textShare: 0.5,
+    hasNote: false,
+  },
+  tall: {
+    yiPx: 273,
+    figure: 136,
+    label: 38,
+    figureShare: 0.66,
+    textShare: 0.46,
+    hasNote: true,
+  },
+  narrowTall: {
+    yiPx: 212,
+    figure: 136,
+    label: 38,
+    figureShare: 0.66,
+    textShare: 0.36,
+    hasNote: true,
+  },
+};
+const PACE_NOTE_SIZE = 17;
+const PARRY = { frames: 14, seconds: 1.1 };
+const HOURS_WIDE_MIN_PX = 700;
+const HOURS_LAYOUT = {
+  small: { figureShare: 0.64, figure: 60, labelShare: 0.45, label: 28 },
+  row: { figureShare: 0.48, figure: 96, labelShare: 0.44, label: 31 },
+  tall: { figureShare: 0.9, figure: 150, labelShare: 0.88, label: 36 },
+  wide: { figureShare: 0.56, figure: 176, labelShare: 0.6, label: 42 },
+};
+const LEVEL_LAYOUT = {
+  small: { artPx: 118, figure: 70, label: 36 },
+  row: { artPx: 164, figure: 96, label: 42 },
+  tall: { artPx: 240, figure: 124, label: 27 },
+  figureShare: 0.84,
+  paddingX: 48,
+  tallPaddingX: 32,
+  note: 18,
+};
+const RECORD_TALL_MIN_PX = 600;
+const RECORD_SIDE_WIDE_PX = 760;
+const RECORD_SIDE = {
+  wide: { panelShare: 0.56, time: 122, label: 31 },
+  list: { panelShare: 0.55, time: 86, label: 24 },
+  paddingX: 60,
+  level: 62,
+  levelNote: 20,
+  tile: { label: 20, value: 48 },
+  row: { label: 18, value: 34 },
+};
 const RECORD_LAYOUT = {
   paddingX: 48,
   factGap: 12,
@@ -34,17 +142,38 @@ const RECORD_LAYOUT = {
   timeShare: 0.62,
   levelShare: 0.34,
 };
-const DYING_FRAMES = 4;
+const DYING = { frames: 4, seconds: 0.9 };
 const MIN_DEATHS_FOR_PACE = 5;
 const MAX_LEVEL = 30;
 const LEVELS = Array.from({ length: MAX_LEVEL }, (_, index) => index + 1);
 
-const bossStrip = (isWide: boolean, area: { w: number; h: number }) => {
-  const { columns, slant } = isWide ? BOSSES_LAYOUT.wide : BOSSES_LAYOUT.narrow;
+const bossMode = (width: number) => {
+  if (width >= BOSSES_STRIP_MIN_PX) return "strip";
+  return width >= BOSSES_SIDE_MIN_PX ? "side" : "stack";
+};
+
+const bossStrip = (
+  { columns, slant }: { columns: number; slant: number },
+  area: { w: number; h: number }
+) => {
   const rows = BOSS_COUNT / columns;
   const step = (area.w + BOSS_GAP_PX - slant) / columns;
   const height = (area.h - BOSS_GAP_PX * (rows - 1)) / rows;
   return { columns, slant, step, height, width: step - BOSS_GAP_PX + slant };
+};
+
+const deathsLayout = (box: NineSolsView["box"], isWide: boolean) => {
+  if (isNarrow(box)) return DEATHS_LAYOUT.column;
+  if (!isWide) return DEATHS_LAYOUT.narrow;
+  return box.w >= DEATHS_WIDE_MIN_PX
+    ? DEATHS_LAYOUT.wide
+    : DEATHS_LAYOUT.medium;
+};
+
+const paceLayout = (box: NineSolsView["box"], isWide: boolean) => {
+  if (!isRow(box)) return isWide ? PACE_LAYOUT.tall : PACE_LAYOUT.narrowTall;
+  if (isNarrow(box)) return PACE_LAYOUT.small;
+  return isWide ? PACE_LAYOUT.row : PACE_LAYOUT.narrowRow;
 };
 
 const bossesLeft = ({ t }: NineSolsView["text"], total: number, all: number) =>
@@ -93,27 +222,26 @@ export const NineSolsBossesWidget = nineSolsWidget({
         </div>
       );
     }
-    const isWide = box.w >= BOSSES_WIDE_PX;
-    const { paddingX, paddingY } = isWide
-      ? BOSSES_LAYOUT.wide
-      : BOSSES_LAYOUT.narrow;
-    const headWidth = isWide
+    const mode = bossMode(box.w);
+    const isSide = mode !== "stack";
+    const layout = BOSSES_LAYOUT[mode];
+    const headWidth = isSide
       ? Math.min(BOSSES_LAYOUT.headMaxPx, box.w * BOSSES_LAYOUT.headShare)
-      : box.w - BOSSES_LAYOUT.narrowHeadPadding;
-    const strip = bossStrip(isWide, {
-      w: box.w - paddingX - (isWide ? headWidth : 0),
-      h: box.h - paddingY,
+      : box.w - BOSSES_LAYOUT.stackHeadPadding;
+    const strip = bossStrip(layout, {
+      w: box.w - layout.paddingX - (isSide ? headWidth : 0),
+      h: box.h - layout.paddingY,
     });
     return (
       <div
         className={
-          isWide ? "nine-sols-split" : "nine-sols-split nine-sols-split--stack"
+          isSide ? "nine-sols-split" : "nine-sols-split nine-sols-split--stack"
         }
       >
         <Head
           width={headWidth}
           size={124}
-          isRow={!isWide}
+          isRow={!isSide}
           figure={figure}
           label={text.t("widget_nine_sols_bosses_beaten")}
           note={left}
@@ -142,14 +270,19 @@ export const NineSolsBossesWidget = nineSolsWidget({
             >
               <Backdrop
                 view={view}
-                id={`boss/${id}`}
-                style={{ objectPosition: `50% ${faceY}%` }}
+                id={mode === "strip" ? `boss/${id}` : `boss-wide/${id}`}
+                className="nine-sols-boss__art"
+                style={
+                  mode === "strip"
+                    ? { objectPosition: `50% ${faceY}%` }
+                    : undefined
+                }
               />
               <span
                 className="nine-sols-boss__name"
                 style={{ right: strip.slant }}
               >
-                {isWide && owned[index] && (
+                {mode === "strip" && owned[index] && (
                   <Picture view={view} id={`boss-name/${id}`} />
                 )}
                 <Note width={strip.width - strip.slant - 2} size={16}>
@@ -195,14 +328,19 @@ export const NineSolsDeathsWidget = nineSolsWidget({
         </div>
       );
     }
-    const layout = isWide ? DEATHS_LAYOUT.wide : DEATHS_LAYOUT.narrow;
+    const layout = deathsLayout(box, isWide);
     return (
-      <div className="nine-sols-deaths">
+      <div
+        className={cn("nine-sols-deaths", {
+          "nine-sols-deaths--column": isNarrow(box),
+        })}
+      >
         <Backdrop view={view} id="ui/ink" />
         <Frames
           view={view}
           id="ui/dying"
-          count={DYING_FRAMES}
+          count={DYING.frames}
+          seconds={DYING.seconds}
           width={layout.yiPx}
           className="nine-sols-deaths__yi"
         />
@@ -214,10 +352,10 @@ export const NineSolsDeathsWidget = nineSolsWidget({
           >
             {number(deaths)}
           </Comic>
-          <Label width={box.w * 0.5} size={50}>
+          <Label width={box.w * layout.labelShare} size={50}>
             {label}
           </Label>
-          {seconds !== null && deaths > 0 && (
+          {layout.noteShare > 0 && seconds !== null && deaths > 0 && (
             <Note
               width={box.w * layout.noteShare}
               size={20}
@@ -235,6 +373,7 @@ export const NineSolsDeathsWidget = nineSolsWidget({
 
 export const NineSolsPaceWidget = nineSolsWidget({
   type: "g_nine_sols_pace",
+  hasControls: true,
   read: (data) => {
     const deaths = amount(data.deaths);
     const seconds = amount(data.playtimeSeconds);
@@ -246,27 +385,74 @@ export const NineSolsPaceWidget = nineSolsWidget({
   summary: (pace, { t }) =>
     t("widget_nine_sols_pace_summary", { time: clock(pace) }),
   render: (pace, view) => {
-    const { box, text } = view;
-    const width = Math.min(box.w - PACE_YI_PX, PACE_TEXT_MAX_PX);
+    const { box, isWide, text } = view;
+    const layout = paceLayout(box, isWide);
+    const width = box.w * layout.textShare;
     return (
-      <div className="nine-sols-pace">
-        <Picture view={view} id="ui/spark" className="nine-sols-pace__spark" />
-        <Picture view={view} id="ui/parry" className="nine-sols-pace__yi" />
+      <div
+        className={cn("nine-sols-pace", {
+          "nine-sols-pace--tall": !isRow(box),
+        })}
+      >
+        <Toy
+          label={text.t("widget_nine_sols_parry")}
+          className="nine-sols-pace__yi"
+        >
+          {(plays) => (
+            <>
+              <Picture
+                view={view}
+                id="ui/spark"
+                className="nine-sols-pace__spark"
+              />
+              <Frames
+                view={view}
+                id="strip/parry"
+                count={PARRY.frames}
+                seconds={PARRY.seconds}
+                width={layout.yiPx}
+                plays={plays}
+              />
+            </>
+          )}
+        </Toy>
         <div className="nine-sols-pace__text">
-          <Comic width={width} size={96} className="nine-sols-pace__figure">
+          <Comic
+            width={box.w * layout.figureShare}
+            size={layout.figure}
+            className="nine-sols-pace__figure"
+          >
             {clock(pace)}
           </Comic>
-          <Label width={width} size={28}>
-            {text.t("widget_nine_sols_between_deaths")}
-          </Label>
-          <Note width={width} size={17} className="nine-sols-pace__note">
-            {text.t("widget_nine_sols_pace_note")}
-          </Note>
+          <span>
+            <Label
+              width={width}
+              size={layout.label}
+              wraps={layout !== PACE_LAYOUT.row}
+            >
+              {text.t("widget_nine_sols_between_deaths")}
+            </Label>
+            {layout.hasNote && (
+              <Note
+                width={width}
+                size={PACE_NOTE_SIZE}
+                wraps
+                className="nine-sols-pace__note"
+              >
+                {text.t("widget_nine_sols_pace_note")}
+              </Note>
+            )}
+          </span>
         </div>
       </div>
     );
   },
 });
+
+const hoursLayout = (box: NineSolsView["box"]) => {
+  if (isRow(box)) return isNarrow(box) ? "small" : "row";
+  return box.w >= HOURS_WIDE_MIN_PX ? "wide" : "tall";
+};
 
 export const NineSolsHoursWidget = nineSolsWidget({
   type: "g_nine_sols_hours",
@@ -275,23 +461,35 @@ export const NineSolsHoursWidget = nineSolsWidget({
     t("widget_nine_sols_hours_summary", playtimeParts(seconds)),
   render: (seconds, view) => {
     const { box, text } = view;
+    const mode = hoursLayout(box);
+    const { figureShare, figure, labelShare, label } = HOURS_LAYOUT[mode];
     return (
-      <div className="nine-sols-hours">
+      <div className={`nine-sols-hours nine-sols-hours--${mode}`}>
         <Backdrop view={view} id="ui/hillside" />
         <Comic
-          width={box.w - 48}
-          size={150}
+          width={box.w * figureShare}
+          size={figure}
           className="nine-sols-hours__figure"
         >
           {playtime(seconds)}
         </Comic>
-        <Label width={box.w - 60} size={36} className="nine-sols-hours__label">
+        <Label
+          width={box.w * labelShare}
+          size={label}
+          wraps={mode === "small"}
+          className="nine-sols-hours__label"
+        >
           {text.t("widget_nine_sols_hours_played")}
         </Label>
       </div>
     );
   },
 });
+
+const levelMode = (box: NineSolsView["box"]) => {
+  if (!isRow(box)) return "tall";
+  return isNarrow(box) ? "small" : "row";
+};
 
 export const NineSolsLevelWidget = nineSolsWidget({
   type: "g_nine_sols_level",
@@ -300,31 +498,49 @@ export const NineSolsLevelWidget = nineSolsWidget({
     t("widget_nine_sols_level_summary", { level, max: MAX_LEVEL }),
   render: (level, view) => {
     const { box, text } = view;
+    const mode = levelMode(box);
+    const { artPx, figure, label } = LEVEL_LAYOUT[mode];
+    const labelWidth =
+      mode === "tall"
+        ? box.w - LEVEL_LAYOUT.tallPaddingX
+        : box.w - artPx - LEVEL_LAYOUT.paddingX;
     return (
-      <div className="nine-sols-level">
-        <span className="nine-sols-level__art">
-          {" "}
+      <div className={`nine-sols-level nine-sols-level--${mode}`}>
+        <span className="nine-sols-level__art" style={{ width: artPx }}>
           <Picture
             view={view}
             id="ui/flame"
             className="nine-sols-level__flame"
           />
           <Comic
-            width={box.w - 40}
-            size={124}
+            width={artPx * LEVEL_LAYOUT.figureShare}
+            size={figure}
             className="nine-sols-level__figure"
           >
             {text.number(level)}
           </Comic>
+        </span>
+        <span className="nine-sols-level__label">
+          <Label width={labelWidth} size={label}>
+            {mode === "small"
+              ? text.t("widget_nine_sols_level")
+              : text.t("widget_nine_sols_level_of", { max: MAX_LEVEL })}
+          </Label>
+          {mode === "small" && (
+            <Note
+              width={labelWidth}
+              size={LEVEL_LAYOUT.note}
+              className="nine-sols-level__note"
+            >
+              {text.t("widget_nine_sols_of", { all: MAX_LEVEL })}
+            </Note>
+          )}
         </span>
         <span className="nine-sols-level__bar">
           {LEVELS.map((step) => (
             <i key={step} className={step <= level ? "is-lit" : undefined} />
           ))}
         </span>
-        <Label width={box.w - 32} size={27} className="nine-sols-level__label">
-          {text.t("widget_nine_sols_level_of", { max: MAX_LEVEL })}
-        </Label>
       </div>
     );
   },
@@ -334,6 +550,170 @@ const countOf = (value: unknown, table: Parameters<typeof ownedOf>[1]) => ({
   total: ownedOf(value, table)?.total ?? 0,
   all: table.length,
 });
+
+interface RecordValue {
+  seconds: number;
+  deaths: number | null;
+  level: number | null;
+  bosses: { total: number; all: number };
+  jades: { total: number; all: number };
+}
+
+interface RecordProps {
+  value: RecordValue;
+  view: NineSolsView;
+}
+
+const isTallRecord = ({ h }: NineSolsView["box"]) => h >= RECORD_TALL_MIN_PX;
+
+const recordFacts = (
+  { deaths, bosses, jades }: RecordValue,
+  { t, number }: NineSolsView["text"]
+) => {
+  const facts: [label: string, value: string][] = [
+    [t("widget_nine_sols_bosses"), `${bosses.total}/${bosses.all}`],
+    [t("widget_nine_sols_jades"), `${jades.total}/${jades.all}`],
+  ];
+  if (deaths !== null) {
+    facts.unshift([
+      t("widget_nine_sols_deaths", { count: deaths }),
+      number(deaths),
+    ]);
+  }
+  return facts;
+};
+
+function RecordPoster({ value, view }: Readonly<RecordProps>) {
+  const { seconds, level } = value;
+  const { box } = view;
+  const { t } = view.text;
+  const facts = recordFacts(value, view.text);
+  const { factGap, factPadding, timeShare, levelShare } = RECORD_LAYOUT;
+  const inner = box.w - RECORD_LAYOUT.paddingX;
+  const factWidth =
+    (inner - factGap * (facts.length - 1)) / facts.length - factPadding;
+  return (
+    <div className="nine-sols-record">
+      <Backdrop view={view} id="ui/record" />
+      <Picture view={view} id="ui/yi" className="nine-sols-record__yi" />
+      <div className="nine-sols-record__panel">
+        <div className="nine-sols-record__top">
+          <span>
+            <Comic
+              width={inner * timeShare}
+              size={96}
+              className="nine-sols-record__time"
+            >
+              {playtime(seconds)}
+            </Comic>
+            <Label width={inner * timeShare} size={26}>
+              {t("widget_nine_sols_hours_with_yi")}
+            </Label>
+          </span>
+          {level !== null && (
+            <span className="nine-sols-record__level">
+              <Comic width={inner * levelShare} size={52}>
+                {t("widget_nine_sols_level_short", { level })}
+              </Comic>
+              <Note width={inner * levelShare} size={19}>
+                {t("widget_nine_sols_of", { all: MAX_LEVEL })}
+              </Note>
+            </span>
+          )}
+        </div>
+        <div className="nine-sols-record__facts">
+          {facts.map(([label, value]) => (
+            <span key={label}>
+              <Comic width={factWidth} size={48}>
+                {value}
+              </Comic>
+              <Note
+                width={factWidth}
+                size={19}
+                className="nine-sols-record__fact"
+              >
+                {label}
+              </Note>
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The record beside Yi: tiles on a wide card, a list on a small one. */
+function RecordSide({ value, view }: Readonly<RecordProps>) {
+  const { seconds, level } = value;
+  const { box } = view;
+  const { t, number } = view.text;
+  const isTiles = box.w >= RECORD_SIDE_WIDE_PX;
+  const layout = isTiles ? RECORD_SIDE.wide : RECORD_SIDE.list;
+  const factSize = isTiles ? RECORD_SIDE.tile : RECORD_SIDE.row;
+  const panelWidth = box.w * layout.panelShare;
+  const inner = panelWidth - RECORD_SIDE.paddingX;
+  const facts = recordFacts(value, view.text);
+  if (!isTiles && level !== null) {
+    facts.unshift([t("widget_nine_sols_level"), number(level)]);
+  }
+  const { factGap, factPadding, timeShare, levelShare } = RECORD_LAYOUT;
+  const topWidth = isTiles ? inner * timeShare : inner;
+  const factWidth = isTiles
+    ? (inner - factGap * (facts.length - 1)) / facts.length - factPadding
+    : inner / 2 - factPadding;
+  return (
+    <div
+      className={cn("nine-sols-record nine-sols-record--side", {
+        "nine-sols-record--list": !isTiles,
+      })}
+    >
+      <Backdrop view={view} id="ui/record" />
+      <Picture view={view} id="ui/yi" className="nine-sols-record__yi" />
+      <div className="nine-sols-record__panel" style={{ width: panelWidth }}>
+        <div className="nine-sols-record__top">
+          <span>
+            <Comic
+              width={topWidth}
+              size={layout.time}
+              className="nine-sols-record__time"
+            >
+              {playtime(seconds)}
+            </Comic>
+            <Label width={topWidth} size={layout.label}>
+              {t("widget_nine_sols_hours_with_yi")}
+            </Label>
+          </span>
+          {isTiles && level !== null && (
+            <span className="nine-sols-record__level">
+              <Comic width={inner * levelShare} size={RECORD_SIDE.level}>
+                {t("widget_nine_sols_level_short", { level })}
+              </Comic>
+              <Note width={inner * levelShare} size={RECORD_SIDE.levelNote}>
+                {t("widget_nine_sols_of", { all: MAX_LEVEL })}
+              </Note>
+            </span>
+          )}
+        </div>
+        <div className="nine-sols-record__facts">
+          {facts.map(([label, fact]) => (
+            <span key={label}>
+              <Comic width={factWidth} size={factSize.value}>
+                {fact}
+              </Comic>
+              <Note
+                width={factWidth}
+                size={factSize.label}
+                className="nine-sols-record__fact"
+              >
+                {label}
+              </Note>
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export const NineSolsRecordWidget = nineSolsWidget({
   type: "g_nine_sols_record",
@@ -363,70 +743,10 @@ export const NineSolsRecordWidget = nineSolsWidget({
     ]
       .filter(Boolean)
       .join(" "),
-  render: ({ seconds, deaths, level, bosses, jades }, view) => {
-    const { box } = view;
-    const { t, number } = view.text;
-    const facts: [label: string, value: string][] = [
-      [t("widget_nine_sols_bosses"), `${bosses.total}/${bosses.all}`],
-      [t("widget_nine_sols_jades"), `${jades.total}/${jades.all}`],
-    ];
-    if (deaths !== null) {
-      facts.unshift([
-        t("widget_nine_sols_deaths", { count: deaths }),
-        number(deaths),
-      ]);
-    }
-    const { factGap, factPadding, timeShare, levelShare } = RECORD_LAYOUT;
-    const inner = box.w - RECORD_LAYOUT.paddingX;
-    const factWidth =
-      (inner - factGap * (facts.length - 1)) / facts.length - factPadding;
-    return (
-      <div className="nine-sols-record">
-        <Backdrop view={view} id="ui/record" />
-        <Picture view={view} id="ui/yi" className="nine-sols-record__yi" />
-        <div className="nine-sols-record__panel">
-          <div className="nine-sols-record__top">
-            <span>
-              <Comic
-                width={inner * timeShare}
-                size={96}
-                className="nine-sols-record__time"
-              >
-                {playtime(seconds)}
-              </Comic>
-              <Label width={inner * timeShare} size={26}>
-                {t("widget_nine_sols_hours_with_yi")}
-              </Label>
-            </span>
-            {level !== null && (
-              <span className="nine-sols-record__level">
-                <Comic width={inner * levelShare} size={52}>
-                  {t("widget_nine_sols_level_short", { level })}
-                </Comic>
-                <Note width={inner * levelShare} size={19}>
-                  {t("widget_nine_sols_of", { all: MAX_LEVEL })}
-                </Note>
-              </span>
-            )}
-          </div>
-          <div className="nine-sols-record__facts">
-            {facts.map(([label, value]) => (
-              <span key={label}>
-                <Comic width={factWidth} size={48}>
-                  {value}
-                </Comic>
-                <Note
-                  width={factWidth}
-                  size={19}
-                  className="nine-sols-record__fact"
-                >
-                  {label}
-                </Note>
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  },
+  render: (value, view) =>
+    isTallRecord(view.box) ? (
+      <RecordPoster value={value} view={view} />
+    ) : (
+      <RecordSide value={value} view={view} />
+    ),
 });
