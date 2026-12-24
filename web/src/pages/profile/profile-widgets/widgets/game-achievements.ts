@@ -87,7 +87,11 @@ export function loadGameAchievements(
             `/games/${game.shop}/${game.objectId}/achievements?language=${language}`,
             { needsAuth: false }
           )
-          .catch(() => []),
+          .catch((error) => {
+            // A comparison can't be matched without them, so it must retry.
+            if (!isOwn) throw error;
+            return [];
+          }),
       ])
     )
       .then(([unlocked, definitions]) =>
