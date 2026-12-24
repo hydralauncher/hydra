@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import type { UserAchievement } from "@types";
 import { userProfileContext } from "@renderer/context";
 import type { WidgetSettings } from "../../layout/layout-document";
-import { loadGameAchievements } from "../game-achievements";
 import { readSlotSection } from "../slot-game/slot-section";
 import { makeSlotSettings } from "../slot-game/slot-settings";
 import {
@@ -24,8 +23,7 @@ import {
   type HollowKnightSection,
   type HollowKnightSlot,
 } from "./hollow-knight-types";
-
-const HOLLOW_KNIGHT = { shop: "steam", objectId: "367520" };
+import { loadStoredAchievements } from "./stored-achievements";
 
 export const HOLLOW_KNIGHT_SLOTS = [1, 2, 3, 4] as const;
 
@@ -83,7 +81,7 @@ function useLauncherAchievements(
   useEffect(() => {
     if (!applies || !userId) return;
     let cancelled = false;
-    loadGameAchievements(userId, HOLLOW_KNIGHT, i18n.language)
+    loadStoredAchievements(userId, i18n.language)
       .then((all) => {
         if (cancelled) return;
         const list = all.filter(

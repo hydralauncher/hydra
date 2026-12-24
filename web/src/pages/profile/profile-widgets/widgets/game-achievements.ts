@@ -1,9 +1,5 @@
-import { bridge, getCurrentUser } from "@renderer/platform";
-import type {
-  ComparedAchievements,
-  SteamAchievement,
-  UserAchievement,
-} from "@types";
+import { bridge } from "@renderer/platform";
+import type { SteamAchievement, UserAchievement } from "@types";
 
 const MAX_CONCURRENT_LOADS = 4;
 
@@ -43,23 +39,6 @@ const withDefinitions = (
   });
 };
 
-// The comparison names no ids, so its entries are matched by icon and title.
-const comparedUnlocks = (
-  compared: Partial<ComparedAchievements> | null,
-  definitions: SteamAchievement[]
-): UserAchievement[] =>
-  (compared?.achievements ?? []).flatMap(
-    ({ icon, displayName, targetStat }) => {
-      const definition = definitions.find(
-        (item) => item.icon === icon && item.displayName === displayName
-      );
-      if (!definition || !targetStat.unlocked) return [];
-      return [
-        { ...definition, unlocked: true, unlockTime: targetStat.unlockTime },
-      ];
-    }
-  );
-
 export function loadGameAchievements(
   userId: string,
   game: { shop: string; objectId: string },
@@ -73,31 +52,22 @@ export function loadGameAchievements(
       objectId: game.objectId,
       language,
     });
-    // The API lists another user's unlocks only to Cloud subscribers. Comparing
-    // needs just the profile owner to have Cloud.
-    const isOwn = getCurrentUser()?.id === userId;
-    const path = `/users/${userId}/games/achievements${isOwn ? "" : "/compare"}`;
     request = withLoadSlot(() =>
       Promise.all([
-        bridge.hydraApi.get(`${path}?${params.toString()}`, {
-          needsAuth: true,
-        }),
+        bridge.hydraApi.get<UserAchievement[]>(
+          `/users/${userId}/games/achievements?${params.toString()}`,
+          { needsAuth: true }
+        ),
         bridge.hydraApi
           .get<SteamAchievement[]>(
             `/games/${game.shop}/${game.objectId}/achievements?language=${language}`,
             { needsAuth: false }
           )
-          .catch((error) => {
-            // A comparison can't be matched without them, so it must retry.
-            if (!isOwn) throw error;
-            return [];
-          }),
+          .catch(() => []),
       ])
     )
       .then(([unlocked, definitions]) =>
-        isOwn
-          ? withDefinitions(unlocked ?? [], definitions ?? [])
-          : comparedUnlocks(unlocked, definitions ?? [])
+        withDefinitions(unlocked ?? [], definitions ?? [])
       )
       .catch(() => {
         cache.delete(key);
