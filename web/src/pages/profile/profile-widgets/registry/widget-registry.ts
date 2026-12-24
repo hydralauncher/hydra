@@ -204,6 +204,22 @@ import { HxPropheciesWidget } from "../widgets/hades/hx-prophecies-widget";
 import { HxFishingWidget } from "../widgets/hades/hx-fishing-widget";
 import { HxFavoriteGodWidget } from "../widgets/hades/hx-favorite-god-widget";
 import { HxGodSpeaksWidget } from "../widgets/hades/hx-god-speaks-widget";
+import { Hades2Settings } from "../settings/hades2-settings";
+import { normalizeHades2Settings } from "../widgets/hades2/use-hades2";
+import { HxSaveSlotWidget as Hx2SaveSlotWidget } from "../widgets/hades2/hx2-save-slot-widget";
+import { HxArcanaWidget as Hx2ArcanaWidget } from "../widgets/hades2/hx2-arcana-widget";
+import { HxGraspWidget as Hx2GraspWidget } from "../widgets/hades2/hx2-grasp-widget";
+import { HxInsightWidget as Hx2InsightWidget } from "../widgets/hades2/hx2-insight-widget";
+import { HxLastNightWidget as Hx2LastNightWidget } from "../widgets/hades2/hx2-last-night-widget";
+import { HxRoutesWidget as Hx2RoutesWidget } from "../widgets/hades2/hx2-routes-widget";
+import { HxFavWeaponWidget as Hx2FavWeaponWidget } from "../widgets/hades2/hx2-fav-weapon-widget";
+import { HxKeepsakesWidget as Hx2KeepsakesWidget } from "../widgets/hades2/hx2-keepsakes-widget";
+import { HxFamiliarsWidget as Hx2FamiliarsWidget } from "../widgets/hades2/hx2-familiars-widget";
+import { HxFavFamiliarWidget as Hx2FavFamiliarWidget } from "../widgets/hades2/hx2-fav-familiar-widget";
+import { HxFavoriteGodWidget as Hx2FavoriteGodWidget } from "../widgets/hades2/hx2-favorite-god-widget";
+import { HxGatheringWidget as Hx2GatheringWidget } from "../widgets/hades2/hx2-gathering-widget";
+import { HxRecordsWidget as Hx2RecordsWidget } from "../widgets/hades2/hx2-records-widget";
+import { HxRankWidget as Hx2RankWidget } from "../widgets/hades2/hx2-rank-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
@@ -215,6 +231,7 @@ export type StatsGame =
   | "dave-the-diver"
   | "resident-evil-7"
   | "hades"
+  | "hades2"
   | "nine-sols";
 
 export interface WidgetSpec extends WidgetShape {
@@ -317,6 +334,19 @@ function hades(
     normalizeSettings: normalizeHadesSettings,
     Component,
     Settings: HadesSettings,
+  });
+}
+
+function hades2(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hades2",
+    normalizeSettings: normalizeHades2Settings,
+    Component,
+    Settings: Hades2Settings,
   });
 }
 
@@ -529,6 +559,20 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   hades("g_hades_fishing", HxFishingWidget),
   hades("g_hades_favorite_god", HxFavoriteGodWidget),
   hades("g_hades_god_speaks", HxGodSpeaksWidget),
+  hades2("g_hades2_save_slot", Hx2SaveSlotWidget),
+  hades2("g_hades2_arcana", Hx2ArcanaWidget),
+  hades2("g_hades2_grasp", Hx2GraspWidget),
+  hades2("g_hades2_insight", Hx2InsightWidget),
+  hades2("g_hades2_last_night", Hx2LastNightWidget),
+  hades2("g_hades2_routes", Hx2RoutesWidget),
+  hades2("g_hades2_fav_weapon", Hx2FavWeaponWidget),
+  hades2("g_hades2_keepsakes", Hx2KeepsakesWidget),
+  hades2("g_hades2_familiars", Hx2FamiliarsWidget),
+  hades2("g_hades2_fav_familiar", Hx2FavFamiliarWidget),
+  hades2("g_hades2_favorite_god", Hx2FavoriteGodWidget),
+  hades2("g_hades2_gathering", Hx2GatheringWidget),
+  hades2("g_hades2_records", Hx2RecordsWidget),
+  hades2("g_hades2_rank", Hx2RankWidget),
   re7("g_re7_arsenal", Re7ArsenalWidget),
   re7("g_re7_everywhere", Re7EverywhereWidget),
   re7("g_re7_clock", Re7ClockWidget),
