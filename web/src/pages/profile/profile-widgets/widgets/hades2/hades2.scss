@@ -1,4 +1,6 @@
 $hx2-tip-max-width: 300px;
+$hx2-tip-fade: 0.12s;
+$hx2-highlight-fade: 0.1s;
 $hx2-frame-margin-x: 8px;
 $hx2-frame-margin-top: 2px;
 $hx2-frame-margin-bottom: 4px;
@@ -1024,6 +1026,7 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       .hl {
         z-index: 1;
         mix-blend-mode: screen;
+        animation: hx2-fade $hx2-highlight-fade ease;
       }
       .eqw {
         z-index: 1;
@@ -1628,6 +1631,11 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
     color: #e8e2d6;
     font-family: "Lato", sans-serif;
     -webkit-font-smoothing: antialiased;
+    animation: hx2-fade $hx2-tip-fade ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
 
     > * {
       max-width: $hx2-tip-max-width;
@@ -1657,6 +1665,11 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   }
 }
 
+@keyframes hx2-fade {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes hx2-in {
   from {
     opacity: 0;
