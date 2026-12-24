@@ -17,15 +17,13 @@ type Layout = readonly [scale: number, left: number, top: number];
 
 const LAYOUTS: Partial<Record<Hades2SizeKey, Layout>> = {
   "2x3": [0.617, 0, -22],
-  "4x2": [0.56, 0, 0],
+  "4x2": [0.56, 8, 0],
   "3x2": [0.56, 0, 0],
   "1x1": [0.3, 0, 0],
 };
 const DEFAULT_LAYOUT: Layout = [0.56, 0, 0];
 const SCENE_WIDTH = 920;
 const SCENE_ORIGIN = 300;
-const SCENE_CROP = { left: 10, right: 23 };
-const SCENE_SEEN = SCENE_WIDTH - SCENE_CROP.left - SCENE_CROP.right;
 const RIBBON = { x: 310, y: 378, w: 884, textY: 452, textH: 98, timeY: 556 };
 const CODEX = { y: 310, w: 295, h: 394, anchorX: 148, anchorY: 197 };
 const MAX_BOONS = 40;
@@ -105,13 +103,8 @@ function CodexCard({
 function render(view: Hades2View) {
   const { data, size, text, reduced } = view;
   const night = data.last;
-  const [baseScale, baseLeft, baseTop] = LAYOUTS[size] ?? DEFAULT_LAYOUT;
+  const [scale, ox, oy] = LAYOUTS[size] ?? DEFAULT_LAYOUT;
   const { width, height } = view;
-  const stretched = size === "2x3" || size === "1x1";
-  const scale = stretched ? Math.max(baseScale, width / SCENE_SEEN) : baseScale;
-  const ox = baseLeft - SCENE_CROP.left * scale;
-  const anchor = size === "1x1" ? RIBBON.textY + RIBBON.textH : RIBBON.y;
-  const oy = baseTop - (scale - baseScale) * anchor;
   const X = (x: number) => ox + (x - SCENE_ORIGIN) * scale;
   const Y = (y: number) => oy + y * scale;
   const route = night?.route ?? "underworld";
@@ -122,12 +115,7 @@ function render(view: Hades2View) {
       src={view.src(`rh/${state}.mp4`, `rh/${route}.mp4`)}
       poster={view.src(`rh/${state}.jpg`, `rh/${route}.jpg`)}
       reduced={reduced}
-      style={{
-        left: ox,
-        top: oy,
-        width: SCENE_WIDTH * scale,
-        clipPath: `inset(0 ${(SCENE_CROP.right / SCENE_WIDTH) * 100}% 0 ${(SCENE_CROP.left / SCENE_WIDTH) * 100}%)`,
-      }}
+      style={{ left: ox, top: oy, width: SCENE_WIDTH * scale }}
     />
   );
   const fail = !night?.cleared;
@@ -227,7 +215,7 @@ function render(view: Hades2View) {
   }
 
   const tall = size === "2x3";
-  const sceneEnd = X(SCENE_ORIGIN + SCENE_WIDTH - SCENE_CROP.right);
+  const sceneEnd = X(SCENE_ORIGIN + SCENE_WIDTH);
   const box = tall
     ? {
         left: X(362),

@@ -1,5 +1,10 @@
 $hx2-surface: #0d0d0d;
-$hx2-slate: #1c1c1c;
+$hx2-scene-drift-duration: 40s;
+$hx2-frame-edge-fade: 7px;
+$hx2-motes-duration: 14s;
+$hx2-motes-far-duration: 23s;
+$hx2-motes-tile: 200px;
+$hx2-motes-far-tile: 140px;
 $hx2-night: #07060a;
 $hx2-tip-max-width: 300px;
 $hx2-tip-fade: 0.12s;
@@ -14,9 +19,6 @@ $hx2-card-name-fade: 0.2s;
 $hx2-hover-duration: 0.25s;
 $hx2-pop-duration: 0.18s;
 $hx2-press-duration: 0.1s;
-$hx2-frame-margin-x: 8px;
-$hx2-frame-margin-top: 2px;
-$hx2-frame-margin-bottom: 4px;
 $hx2-bar-height: 38px;
 $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
 
@@ -77,6 +79,50 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   .hx2-in {
     position: relative;
     flex: none;
+  }
+  .hx2-scene {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #071417;
+    pointer-events: none;
+  }
+  .hx2-scene .hx2-scene-art {
+    position: absolute;
+    left: -40px;
+    top: -40px;
+    width: calc(100% + 80px);
+    height: calc(100% + 80px);
+    max-width: none;
+    object-fit: cover;
+    filter: blur(5px) brightness(0.42);
+    animation: hx2-scene-drift $hx2-scene-drift-duration ease-in-out infinite
+      alternate;
+  }
+  .hx2-motes {
+    position: absolute;
+    inset: 0 0 (-$hx2-motes-tile);
+    background-image:
+      radial-gradient(circle at 14% 22%, #9dffe0 0 1.3px, transparent 3.4px),
+      radial-gradient(circle at 73% 38%, #4fe3b6 0 1.7px, transparent 4px),
+      radial-gradient(circle at 39% 67%, #c9b6ff 0 1px, transparent 2.8px),
+      radial-gradient(circle at 93% 84%, #6fd8ff 0 1.3px, transparent 3.4px),
+      radial-gradient(circle at 4% 90%, #4fe3b6 0 1.4px, transparent 3.6px);
+    background-size: $hx2-motes-tile $hx2-motes-tile;
+    opacity: 0.8;
+    animation: hx2-motes-rise $hx2-motes-duration linear infinite;
+  }
+  .hx2-motes--far {
+    bottom: -$hx2-motes-far-tile;
+    background-size: $hx2-motes-far-tile $hx2-motes-far-tile;
+    opacity: 0.4;
+    animation: hx2-motes-far-rise $hx2-motes-far-duration linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hx2-scene .hx2-scene-art,
+    .hx2-motes {
+      animation: none;
+    }
   }
   .hx2-in--boxed {
     overflow: hidden;
@@ -674,20 +720,16 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
 
   .hx2.ln {
     background: $hx2-night;
+    align-items: flex-start;
     .rhv {
       position: absolute;
       height: auto;
       display: block;
-      mask-image:
-        linear-gradient(
-          90deg,
-          transparent 1.5%,
-          #000 9%,
-          #000 90%,
-          transparent 97.5%
-        ),
-        linear-gradient(#000 52%, transparent 68%);
-      mask-composite: intersect;
+      mask-image: radial-gradient(
+        circle at 49.6% 13%,
+        #000 48%,
+        transparent 49.6%
+      );
     }
     .rhr {
       position: absolute;
@@ -1071,10 +1113,16 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   .hx2.fm {
     .frame {
       position: absolute;
-      left: -$hx2-frame-margin-x;
-      top: -$hx2-frame-margin-top;
-      width: calc(100% + #{$hx2-frame-margin-x * 2});
-      height: calc(100% + #{$hx2-frame-margin-top + $hx2-frame-margin-bottom});
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 $hx2-frame-edge-fade,
+        #000 calc(100% - #{$hx2-frame-edge-fade}),
+        transparent
+      );
       object-fit: fill;
     }
     .bt {
@@ -1436,11 +1484,9 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
   }
 
   .hx2.ga {
-    background: $hx2-slate;
     .art {
       @include hx2-fill;
       object-fit: contain;
-      mask-image: linear-gradient(#000 90%, transparent 97%);
     }
     .ornament {
       position: absolute;
@@ -1735,5 +1781,24 @@ $hx2-bar-cap: calc(#{$hx2-bar-height} * 110 / 75);
       0 0 0 2px #fff,
       0 0 24px 5px rgba(214, 176, 255, 1),
       0 0 56px 12px rgba(110, 240, 200, 0.55);
+  }
+}
+
+@keyframes hx2-scene-drift {
+  from {
+    transform: translate(-18px, -12px);
+  }
+  to {
+    transform: translate(18px, 12px);
+  }
+}
+@keyframes hx2-motes-rise {
+  to {
+    transform: translateY(-$hx2-motes-tile);
+  }
+}
+@keyframes hx2-motes-far-rise {
+  to {
+    transform: translateY(-$hx2-motes-far-tile);
   }
 }

@@ -28,7 +28,7 @@ import {
   type Hades2SizeKey,
 } from "./hades2-constants";
 import { buildHades2Data } from "./hades2-data";
-import { LOOP_VIDEO_CLASS } from "./hades2-media";
+import { Hx2Img, LOOP_VIDEO_CLASS } from "./hades2-media";
 import { Hx2VisibleContext } from "./hades2-sprite";
 import { useHades2Text, type Hades2Text } from "./hades2-text";
 import type { Hades2Data, Hades2WidgetType } from "./hades2-types";
@@ -39,13 +39,16 @@ import "./hades2.scss";
 const SEEN_THRESHOLD = 0.2;
 const MAX_STRETCH_NARROW = 1.15;
 const MAX_STRETCH_WIDE = 1.3;
-const STRETCHED_ART = new Set<Hades2WidgetType>([
+const STRETCHED_ART = new Set<Hades2WidgetType>(["g_hades2_records"]);
+const FRAMED_ART = new Set<Hades2WidgetType>([
   "g_hades2_save_slot",
+  "g_hades2_last_night",
   "g_hades2_keepsakes",
   "g_hades2_familiars",
   "g_hades2_fav_familiar",
-  "g_hades2_records",
+  "g_hades2_gathering",
 ]);
+const SCENE_ART = "bg/talent.jpg";
 const MAX_STAGGER = 24;
 const HX_TIP = { host: "hx2-tw", tip: "hx2-tp", layer: "hx2-tip-layer" };
 
@@ -138,6 +141,7 @@ interface Hades2ShellProps {
   size: Hades2SizeKey;
   label: string;
   lang: string;
+  scene?: string;
   children: (width: number, height: number) => ReactNode;
 }
 
@@ -147,6 +151,7 @@ function Hades2Shell({
   size,
   label,
   lang,
+  scene,
   children,
 }: Readonly<Hades2ShellProps>) {
   const outerRef = useRef<HTMLDivElement>(null);
@@ -195,12 +200,16 @@ function Hades2Shell({
   const stretched = STRETCHED_ART.has(type);
   const maxStretch = useNarrow() ? MAX_STRETCH_NARROW : MAX_STRETCH_WIDE;
   const reach = (natural: number) => natural * maxStretch;
-  const boxWidth = stretched
-    ? Math.min(cardWidth, reach((cardHeight * natW) / natH))
-    : cardWidth;
-  const boxHeight = stretched
-    ? Math.min(cardHeight, reach((cardWidth * natH) / natW))
-    : cardHeight;
+  const framed = FRAMED_ART.has(type);
+  let boxWidth = cardWidth;
+  let boxHeight = cardHeight;
+  if (framed) {
+    boxWidth = natW;
+    boxHeight = natH;
+  } else if (stretched) {
+    boxWidth = Math.min(cardWidth, reach((cardHeight * natW) / natH));
+    boxHeight = Math.min(cardHeight, reach((cardWidth * natH) / natW));
+  }
   const scaled: CSSProperties = fit
     ? {
         width: cardWidth,
@@ -226,6 +235,13 @@ function Hades2Shell({
         lang={lang}
         style={scaled}
       >
+        {framed ? (
+          <div className="hx2-scene" aria-hidden="true">
+            <Hx2Img className="hx2-scene-art" src={scene} />
+            <span className="hx2-motes" />
+            <span className="hx2-motes hx2-motes--far" />
+          </div>
+        ) : null}
         <div
           className={cn("hx2-in", { "hx2-in--boxed": stretched })}
           style={{ width: boxWidth, height: boxHeight }}
@@ -313,6 +329,7 @@ export function Hades2Widget({
       size={sizeKey}
       label={label(view)}
       lang={text.lang}
+      scene={view.src(SCENE_ART)}
     >
       {(width, height) => render({ ...view, width, height })}
     </Hades2Shell>

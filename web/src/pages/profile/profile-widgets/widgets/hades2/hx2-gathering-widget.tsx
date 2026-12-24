@@ -1,15 +1,7 @@
 import type { WidgetProps } from "../widget-props";
-import { NAT } from "./hades2-constants";
 import { Hx2Img } from "./hades2-media";
-import { Hx2Stage } from "./hades2-parts";
 import { Hades2Widget, type Hades2View } from "./hades2-widget";
 import type { Hades2Gather } from "./hades2-types";
-
-const ORNAMENT_PARTS = [
-  { id: "left", shift: 0, clip: "inset(0 66.67% 0 0)" },
-  { id: "middle", shift: 0.5, clip: "inset(0 33.33% 0 33.33%)" },
-  { id: "right", shift: 1, clip: "inset(0 0 0 66.67%)" },
-];
 
 const total = (gather: Hades2Gather) =>
   gather.harvest +
@@ -64,31 +56,15 @@ function render(view: Hades2View) {
   if (view.size === "2x2") {
     return (
       <>
-        <Hx2Stage view={view}>
-          <Hx2Img className="art" src={view.src("ui/pause_2x2.webp")} />
-          <div className="heading a">{text.G("WeaponShop_Tools")}</div>
-          <div className="grid">{items}</div>
-        </Hx2Stage>
+        <Hx2Img className="art" src={view.src("ui/pause_2x2.webp")} />
+        <div className="heading a">{text.G("WeaponShop_Tools")}</div>
+        <div className="grid">{items}</div>
       </>
     );
   }
-  const [natW, natH] = NAT["4x1"];
   return (
     <>
-      {ORNAMENT_PARTS.map((part) => (
-        <Hx2Img
-          key={part.id}
-          className="ornament"
-          src={view.src("ui/tools_4x1.webp")}
-          style={{
-            left: (view.width - natW) * part.shift,
-            top: (view.height - natH) / 2,
-            width: natW,
-            height: natH,
-            clipPath: part.clip,
-          }}
-        />
-      ))}
+      <Hx2Img className="art" src={view.src("ui/tools_4x1.webp")} />
       <div className="row">{items}</div>
     </>
   );

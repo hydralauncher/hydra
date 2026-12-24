@@ -2,7 +2,6 @@ import { useState, type CSSProperties } from "react";
 import type { WidgetProps } from "../widget-props";
 import {
   KEEPSAKE_CELL,
-  NAT,
   TIP_KEEPSAKE_COLOR,
   keepsakeX,
   keepsakeY,
@@ -15,7 +14,6 @@ import type { Hades2Keepsake } from "./hades2-types";
 
 const RACK_WIDTH = 1321;
 const RACK_CROP = 40;
-const RACK_HEIGHT = { shelves: (574 / 1152) * 1321, panel: 891 };
 const ICON_SIZE = 82.5;
 const ITEM_OFFSET = { x: KEEPSAKE_CELL.w / 2, y: 82 };
 const RANK_OFFSET = { x: -3, y: 66.5 };
@@ -55,7 +53,7 @@ interface CellProps {
   view: Hades2View;
   item: Hades2Keepsake;
   index: number;
-  scale: { x: number; y: number };
+  scale: number;
   origin: { x: number; y: number };
   equipped: boolean;
   hot: boolean;
@@ -74,28 +72,27 @@ function Cell({
 }: Readonly<CellProps>) {
   const left0 = keepsakeX(index) - KEEPSAKE_CELL.w / 2;
   const top0 = keepsakeY(index) - ITEM_OFFSET.y;
-  const art = Math.min(scale.x, scale.y);
   const at = (cx: number, cy: number, w: number, h: number): CSSProperties => ({
-    left: cssPx(cx * scale.x - (w * art) / 2),
-    top: cssPx(cy * scale.y - (h * art) / 2),
-    width: cssPx(w * art),
-    height: cssPx(h * art),
+    left: cssPx((cx - w / 2) * scale),
+    top: cssPx((cy - h / 2) * scale),
+    width: cssPx(w * scale),
+    height: cssPx(h * scale),
   });
   const info = describe(view, item);
   const classes = ["k", "a", item.on ? "" : "off", equipped ? "eq" : ""];
   const rank = view.icon(`ks_rank_${item.lv}`);
   const spriteSize = (w: number, h: number) => ({
-    width: Math.round(w * art),
-    height: Math.round(h * art),
+    width: Math.round(w * scale),
+    height: Math.round(h * scale),
   });
   return (
     <Hx2Tip
       className={classes.filter(Boolean).join(" ")}
       style={{
-        left: origin.x + left0 * scale.x,
-        top: origin.y + top0 * scale.y,
-        width: KEEPSAKE_CELL.w * scale.x,
-        height: KEEPSAKE_CELL.h * scale.y,
+        left: origin.x + left0 * scale,
+        top: origin.y + top0 * scale,
+        width: KEEPSAKE_CELL.w * scale,
+        height: KEEPSAKE_CELL.h * scale,
       }}
       name={info.name}
       sub={info.sub}
@@ -171,15 +168,12 @@ function Rack({ view }: Readonly<{ view: Hades2View }>) {
   const { items, equipped } = data.keepsakes;
   const [hot, setHot] = useState<Hades2Keepsake | null>(null);
   const wide = size === "4x3";
-  const [natW, natH] = NAT[size];
-  const scale = {
-    x: view.width / RACK_WIDTH,
-    y: wide
-      ? ((natW / RACK_WIDTH) * view.height) / natH
-      : view.height / (RACK_HEIGHT.panel - RACK_CROP),
+  const scale = wide ? 1152 / RACK_WIDTH : 536 / (891 - RACK_CROP);
+  const width = RACK_WIDTH * scale;
+  const origin = {
+    x: wide ? 0 : Math.round((860 - width) / 2),
+    y: -RACK_CROP * scale,
   };
-  const rackHeight = wide ? RACK_HEIGHT.shelves : RACK_HEIGHT.panel;
-  const origin = { x: 0, y: -RACK_CROP * scale.y };
   const current = hot ?? items.find((item) => item.id === equipped) ?? null;
   const info = current ? describe(view, current) : null;
   let subtitle = "";
@@ -193,12 +187,7 @@ function Rack({ view }: Readonly<{ view: Hades2View }>) {
       <Hx2Img
         className="rack"
         src={view.src(wide ? "ks/rack_shelves.webp" : "ks/rack_panel.webp")}
-        style={{
-          width: view.width,
-          height: rackHeight * scale.y,
-          left: origin.x,
-          top: origin.y,
-        }}
+        style={{ width, left: origin.x, top: origin.y }}
       />
       {items.map((item, index) => (
         <Cell
@@ -217,10 +206,10 @@ function Rack({ view }: Readonly<{ view: Hades2View }>) {
         <div
           className="panel"
           style={{
-            left: origin.x + 70 * scale.x,
-            width: (RACK_WIDTH - 140) * scale.x,
-            top: origin.y + 640 * scale.y,
-            height: 210 * scale.y,
+            left: origin.x + 70 * scale,
+            width: (RACK_WIDTH - 140) * scale,
+            top: origin.y + 640 * scale,
+            height: 210 * scale,
           }}
         >
           <div className="t a">{info?.name ?? text.G("AwardMenu_Title")}</div>

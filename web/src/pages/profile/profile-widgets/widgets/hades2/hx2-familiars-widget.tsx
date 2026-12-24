@@ -1,13 +1,11 @@
 import type { WidgetProps } from "../widget-props";
-import { FAMILIAR_STATS, NAT } from "./hades2-constants";
+import { FAMILIAR_STATS } from "./hades2-constants";
 import { Hx2Img, Hx2Video } from "./hades2-media";
 import { BannerLabel } from "./hades2-parts";
 import { Hades2Widget, Hx2Tip, type Hades2View } from "./hades2-widget";
 import type { Hades2Familiar } from "./hades2-types";
 
 const WINDOW_RATIO = 213 / 200;
-const TITLE_TOP = { small: 5, large: 20 };
-const ROW_TOP = { small: 46, large: 98 };
 const FAMILIAR_SUFFIX = "Familiar";
 
 const nameKey = (id: string) => id.replace(FAMILIAR_SUFFIX, "").toLowerCase();
@@ -92,8 +90,6 @@ function FamiliarButton({
 function render(view: Hades2View) {
   const small = view.size === "2x1";
   const frame = small ? "fam_2x1" : "fam_3x2";
-  const [, natH] = NAT[small ? "2x1" : "3x2"];
-  const kind = small ? "small" : "large";
   return (
     <>
       <Hx2Video
@@ -102,16 +98,10 @@ function render(view: Hades2View) {
         poster={view.src(`ui/${frame}.jpg`)}
         reduced={view.reduced}
       />
-      <div
-        className={small ? "bt bt--small a" : "bt a"}
-        style={{ top: (TITLE_TOP[kind] * view.height) / natH }}
-      >
+      <div className={small ? "bt bt--small a" : "bt a"}>
         {view.text.G("FamiliarShopScreen_Title")}
       </div>
-      <div
-        className={small ? "row row--small" : "row"}
-        style={{ top: ROW_TOP[kind] + (view.height - natH) / 2 }}
-      >
+      <div className={small ? "row row--small" : "row"}>
         {view.data.familiars.items.map((familiar) => (
           <FamiliarButton
             key={familiar.id}

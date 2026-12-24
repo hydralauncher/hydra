@@ -172,16 +172,8 @@ export const FALLBACK_FAMILIAR = "FrogFamiliar";
 
 export const KEEPSAKE_COLUMNS = 11;
 export const KEEPSAKE_CELL = { w: 115.5, h: 176 } as const;
-const KEEPSAKE_FIRST_X = 82;
-const KEEPSAKE_POST_NUDGE = { first: 10, last: -6 } as const;
-
-export const keepsakeX = (index: number) => {
-  const column = index % KEEPSAKE_COLUMNS;
-  let nudge = 0;
-  if (column === 0) nudge = KEEPSAKE_POST_NUDGE.first;
-  if (column === KEEPSAKE_COLUMNS - 1) nudge = KEEPSAKE_POST_NUDGE.last;
-  return KEEPSAKE_FIRST_X + column * KEEPSAKE_CELL.w + nudge;
-};
+export const keepsakeX = (index: number) =>
+  82 + (index % KEEPSAKE_COLUMNS) * KEEPSAKE_CELL.w;
 export const keepsakeY = (index: number) =>
   155 + Math.floor(index / KEEPSAKE_COLUMNS) * KEEPSAKE_CELL.h;
 
@@ -258,14 +250,3 @@ export const HAND_BONES: readonly (HandRect | null)[] = [
 export const HAND_BACKING: HandRect = [71, 56, 484, 1084];
 export const HAND_BUTTON: HandRect = [56, 42, 140, 191];
 export const HAND_VIDEO: HandRect = [19, 0, 576, 1080];
-
-export const SLOT_MARGINS: Partial<
-  Record<
-    Hades2SizeKey,
-    { left: number; top: number; right: number; bottom: number }
-  >
-> = {
-  "1x3": { left: 2.5, top: 2, right: 3, bottom: 9.5 },
-  "2x1": { left: 5.5, top: 2, right: 1.5, bottom: 2 },
-  "3x1": { left: 5.5, top: 2, right: 1.5, bottom: 2 },
-};
