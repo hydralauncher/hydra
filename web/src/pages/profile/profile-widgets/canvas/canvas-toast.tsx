@@ -4,6 +4,7 @@ export interface ToastState {
   id: number;
   text: string;
   undo: boolean;
+  problem?: "error" | "conflict";
 }
 
 interface CanvasToastProps {
@@ -18,12 +19,23 @@ export function CanvasToast({
   onUndo,
 }: Readonly<CanvasToastProps>) {
   const { t } = useTranslation("user_profile");
+  let action: { label: string; run: () => void } | null = null;
+  if (toast.undo && canUndo) {
+    action = { label: t("widgets_undo"), run: onUndo };
+  } else if (toast.problem === "conflict") {
+    action = { label: t("reload"), run: () => window.location.reload() };
+  }
+
   return (
-    <div className="canvas-toast" role="status" key={toast.id}>
+    <div
+      className="canvas-toast"
+      role={toast.problem ? "alert" : "status"}
+      key={toast.id}
+    >
       <span>{toast.text}</span>
-      {toast.undo && canUndo ? (
-        <button type="button" onClick={onUndo}>
-          {t("widgets_undo")}
+      {action ? (
+        <button type="button" onClick={action.run}>
+          {action.label}
         </button>
       ) : (
         <span className="canvas-toast__spacer" />

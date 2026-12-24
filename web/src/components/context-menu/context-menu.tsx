@@ -259,8 +259,12 @@ export function ContextMenu({
     const width = submenu.offsetWidth;
     const height = submenu.offsetHeight;
 
-    const flip = rowRight + SUBMENU_INSET + width > window.innerWidth - MARGIN;
-    const x = flip ? rowLeft - SUBMENU_INSET - width : rowRight + SUBMENU_INSET;
+    const right = rowRight + SUBMENU_INSET;
+    const left = rowLeft - SUBMENU_INSET - width;
+    const maxX = window.innerWidth - MARGIN - width;
+    const flip =
+      right > maxX && (left >= MARGIN || MARGIN - left <= right - maxX);
+    const x = Math.max(flip ? left : Math.min(right, maxX), MARGIN);
 
     const top = rowTop - SUBMENU_INSET;
     const overflow = top + height - (window.innerHeight - MARGIN);

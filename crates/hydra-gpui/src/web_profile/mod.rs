@@ -5,14 +5,16 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, KeyUpEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, Render, ScrollWheelEvent, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window, canvas, div, px,
+    App, Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollWheelEvent,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, canvas, div, px,
 };
 use reqwest::Url;
 
+use crate::app::tr;
 use crate::components::skeleton::skeleton;
+use crate::components::{ButtonTheme, button};
 use crate::nav::{Location, NavEvent};
 use crate::theme;
 
@@ -22,12 +24,25 @@ const BRIDGE: &str = include_str!("bridge.js");
 
 const REFRESH: &str = "window.__hydraHost && window.__hydraHost.refresh()";
 
+const LEAVE: &str = "window.__hydraHost && window.__hydraHost.leave()";
+
 const SKELETON_LIMIT: Duration = Duration::from_secs(10);
+
+const SAVE_LIMIT: Duration = Duration::from_secs(8);
+
+const ERROR_GAP: f32 = 8.;
+const ERROR_BUTTON_OFFSET: f32 = 8.;
 
 const BLANK_PAGE: &str = "about:blank";
 
 const HOST_CSS: &str = ".app-header, .app-footer, .bottom-nav, .chat-dock, \
-main.app-shell > :not(article.container) { display: none !important; }";
+main.app-shell > :not(article.container) { display: none !important; } \
+html { cursor: default; } \
+*:not(input, textarea, [contenteditable='true'], [contenteditable='true'] *) { \
+user-select: none !important; -webkit-user-select: none !important; } \
+img, a { -webkit-user-drag: none; } \
+.user-reviews__review-content, .pending-moderation-badge, .profile-souvenir-lightbox__other-count { \
+cursor: inherit !important; }";
 
 thread_local! {
     static PAGE: RefCell<Option<WeakEntity<WebProfilePage>>> = const { RefCell::new(None) };
@@ -94,9 +109,10 @@ pub fn native_query(location: &Location) -> Vec<(String, String)> {
 }
 
 fn page_url(pathname: &str) -> Option<String> {
-    let mut url = Url::parse(&format!("{}{pathname}", hydra_core::config::web_url())).ok()?;
+    let mut url = Url::parse(&hydra_core::config::web_url()).ok()?;
     let language = crate::app::i18n().language().to_string();
     url.query_pairs_mut().append_pair("lng", &language);
+    url.set_fragment(Some(pathname));
     Some(url.into())
 }
 
@@ -129,6 +145,11 @@ fn app_path(web_path: &str, title: Option<&str>) -> String {
     }
 }
 
+fn same_user(a: &str, b: &str) -> bool {
+    let user = |path: &str| path.split('/').nth(2).map(str::to_string);
+    user(a) == user(b)
+}
+
 fn current_page() -> Option<gpui::Entity<WebProfilePage>> {
     PAGE.with(|p| p.borrow().as_ref().and_then(WeakEntity::upgrade))
 }
@@ -158,8 +179,6 @@ pub fn library_changed(cx: &mut App) {
     };
     if page.read(cx).shown {
         backend::evaluate(REFRESH);
-    } else {
-        page.update(cx, |page, _| page.stale = true);
     }
 }
 
@@ -212,9 +231,40 @@ fn page_ready(message: &serde_json::Value, cx: &mut App) {
 fn page_rendered(cx: &mut App) {
     if let Some(page) = current_page() {
         page.update(cx, |page, cx| {
-            if page.ready {
+            if !page.shown {
+                page.unload(cx);
+            } else if page.ready {
                 page.loading = None;
                 cx.notify();
+            }
+        });
+    }
+}
+
+fn page_idle(cx: &mut App) {
+    match current_page() {
+        Some(page) => page.update(cx, |page, cx| page.finish_leaving(cx)),
+        None => backend::open(BLANK_PAGE, &bridge_script(), cx),
+    }
+}
+
+fn reload(cx: &mut App) {
+    if let Some(page) = current_page() {
+        page.update(cx, |page, cx| page.reload(cx));
+    }
+}
+
+fn load_failed(cx: &mut App) {
+    if let Some(page) = current_page() {
+        page.update(cx, |page, cx| {
+            page.ready = false;
+            page.leaving = None;
+            page.loading = None;
+            if page.shown {
+                page.failed = true;
+                cx.notify();
+            } else {
+                page.path = None;
             }
         });
     }
@@ -253,6 +303,8 @@ fn on_message(message: &str, cx: &mut App) {
         Some("profile-saved") => crate::app::reload_user(cx),
         Some("ready") => page_ready(&message, cx),
         Some("rendered") => page_rendered(cx),
+        Some("idle") => page_idle(cx),
+        Some("reload") => reload(cx),
         Some("location") => location_changed(&message, cx),
         _ => {}
     }
@@ -268,7 +320,8 @@ pub struct WebProfilePage {
     path: Option<String>,
     ready: bool,
     shown: bool,
-    stale: bool,
+    failed: bool,
+    leaving: Option<Instant>,
     loading: Option<Instant>,
     focus: FocusHandle,
     origin: Rc<Cell<Point<Pixels>>>,
@@ -285,7 +338,8 @@ impl WebProfilePage {
             path: None,
             ready: false,
             shown: false,
-            stale: false,
+            failed: false,
+            leaving: None,
             loading: None,
             focus: cx.focus_handle(),
             origin: Rc::new(Cell::new(Point::default())),
@@ -294,44 +348,92 @@ impl WebProfilePage {
     }
 
     pub fn open(&mut self, pathname: &str, cx: &mut Context<Self>) {
-        let moved = self.path.as_deref() != Some(pathname);
-        if moved && !self.ready {
+        let current = self.path.clone().unwrap_or_default();
+        let kept = self.shown || self.loading.is_some();
+        if !kept || (current != pathname && !(self.ready && same_user(&current, pathname))) {
             self.load(pathname, cx);
-        } else {
-            if moved {
-                let path = serde_json::Value::from(pathname);
-                backend::evaluate(&format!(
-                    "window.__hydraHost && window.__hydraHost.open({path})"
-                ));
-                self.path = Some(pathname.to_string());
-            }
-            if self.stale {
-                backend::evaluate(REFRESH);
-            }
+        } else if current != pathname {
+            let path = serde_json::Value::from(pathname);
+            backend::evaluate(&format!(
+                "window.__hydraHost && window.__hydraHost.open({path})"
+            ));
+            self.path = Some(pathname.to_string());
         }
-        self.stale = false;
         self.shown = true;
         backend::show(cx);
         cx.notify();
     }
 
     fn load(&mut self, pathname: &str, cx: &mut Context<Self>) {
-        if let Some(url) = page_url(pathname) {
-            backend::open(&url, &bridge_script(), cx);
-            self.path = Some(pathname.to_string());
-            let started = Instant::now();
-            self.loading = Some(started);
-            cx.spawn(async move |page, cx| {
-                cx.background_executor().timer(SKELETON_LIMIT).await;
-                let _ = page.update(cx, |page, cx| {
-                    if page.loading == Some(started) {
-                        page.loading = None;
-                        cx.notify();
-                    }
-                });
-            })
-            .detach();
+        self.path = Some(pathname.to_string());
+        self.failed = false;
+        self.start_loading(cx);
+        self.leave(cx);
+    }
+
+    fn start_loading(&mut self, cx: &mut Context<Self>) {
+        let started = Instant::now();
+        self.loading = Some(started);
+        cx.spawn(async move |page, cx| {
+            cx.background_executor().timer(SKELETON_LIMIT).await;
+            let _ = page.update(cx, |page, cx| {
+                if page.loading == Some(started) {
+                    page.loading = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        if self.shown
+            && let Some(path) = self.path.clone()
+        {
+            self.load(&path, cx);
+            cx.notify();
         }
+    }
+
+    fn unload(&mut self, cx: &mut Context<Self>) {
+        self.path = None;
+        self.failed = false;
+        self.loading = None;
+        self.leave(cx);
+    }
+
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.leaving.is_some() {
+            return;
+        }
+        let started = Instant::now();
+        self.leaving = Some(started);
+        if !std::mem::take(&mut self.ready) {
+            self.finish_leaving(cx);
+            return;
+        }
+        backend::evaluate(LEAVE);
+        cx.spawn(async move |page, cx| {
+            cx.background_executor().timer(SAVE_LIMIT).await;
+            let _ = page.update(cx, |page, cx| {
+                if page.leaving == Some(started) {
+                    page.finish_leaving(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn finish_leaving(&mut self, cx: &mut Context<Self>) {
+        if self.leaving.take().is_none() {
+            return;
+        }
+        let url = self.path.as_deref().and_then(page_url);
+        if url.is_some() {
+            self.start_loading(cx);
+        }
+        backend::open(url.as_deref().unwrap_or(BLANK_PAGE), &bridge_script(), cx);
+        cx.notify();
     }
 
     pub fn prefetch(&mut self, user_id: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -351,6 +453,7 @@ impl WebProfilePage {
             return;
         };
         self.ready = false;
+        self.leaving = None;
         if self.shown {
             self.load(&path, cx);
         } else {
@@ -358,8 +461,10 @@ impl WebProfilePage {
         }
     }
 
-    pub fn close(&mut self, cx: &mut App) {
-        self.shown = false;
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.shown) {
+            self.unload(cx);
+        }
         backend::hide(cx);
     }
 }
@@ -396,6 +501,12 @@ impl Render for WebProfilePage {
             .on_any_mouse_down({
                 let local = local.clone();
                 move |event: &MouseDownEvent, window, cx| {
+                    if matches!(event.button, MouseButton::Navigate(_)) {
+                        return;
+                    }
+                    if event.button == MouseButton::Middle {
+                        cx.stop_propagation();
+                    }
                     window.focus(&focus, cx);
                     backend::mouse_button(
                         local(event.position),
@@ -445,7 +556,43 @@ impl Render for WebProfilePage {
                 .size_full()
             })
             .children(self.loading.map(loading_skeleton))
+            .children(self.failed.then(|| load_error(cx)))
     }
+}
+
+fn load_error(cx: &mut Context<WebProfilePage>) -> impl IntoElement {
+    div()
+        .absolute()
+        .inset_0()
+        .occlude()
+        .cursor_default()
+        .bg(theme::hex(theme::BACKGROUND))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(ERROR_GAP))
+        .child(
+            div()
+                .text_size(px(theme::HINT_SIZE))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::hex(theme::MUTED))
+                .child(tr("leaderboards.error_title")),
+        )
+        .child(
+            div()
+                .text_size(px(theme::SMALL_SIZE))
+                .text_color(theme::hex(theme::BODY))
+                .child(tr("leaderboards.error_description")),
+        )
+        .child(
+            div().pt(px(ERROR_BUTTON_OFFSET)).child(
+                button("web-profile-retry", ButtonTheme::Outline)
+                    .small(true)
+                    .label(tr("leaderboards.retry"))
+                    .on_click(cx.listener(|page, _, _, cx| page.reload(cx))),
+            ),
+        )
 }
 
 fn loading_skeleton(started: Instant) -> impl IntoElement {

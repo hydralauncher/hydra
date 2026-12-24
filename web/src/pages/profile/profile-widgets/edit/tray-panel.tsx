@@ -42,7 +42,12 @@ export function TrayPanel({
           </button>
         )}
         <div className="tray-panel__titles">
-          <h2 className="tray-panel__title">{title}</h2>
+          <h2
+            className="tray-panel__title"
+            title={typeof title === "string" ? title : undefined}
+          >
+            {title}
+          </h2>
           <p className="tray-panel__subtitle">{subtitle}</p>
         </div>
         <button

@@ -29,25 +29,40 @@ const TONES = [
 
 export const genreTone = (index: number) => TONES[index % TONES.length];
 
-const HEAD_HEIGHT = { strip: 100, radial: 28, bars: 28 };
-const ROW_HEIGHT = { strip: 30, radial: 30, bars: 36 };
+const STRIP_TOPS: Record<string, number> = { "1x1": 98, "2x1": 96 };
+const STRIP_TOP = 118;
+const BARS_TOP = 30;
+const ROW = {
+  strip: { height: 28, gap: 2 },
+  bars: { height: 36, gap: 8 },
+};
+const MORE_HEIGHT = 18;
 
 export function fitGenreRows(
   look: GenresLook,
   size: { w: number; h: number },
   height: number,
   count: number
-) {
+): { rows: number; hasMore: boolean } {
   if (look === "radial") {
     if (size.w >= 2) {
-      return Math.min(count, Math.max(1, Math.floor((height - 28) / 30)));
+      const fit = Math.max(1, Math.floor((height - 28) / 30));
+      return { rows: Math.min(count, fit), hasMore: false };
     }
-    return size.h >= 2 ? Math.min(count, 4) : 0;
+    return { rows: size.h >= 2 ? Math.min(count, 4) : 0, hasMore: false };
   }
   const columns = size.w >= 2 ? 2 : 1;
-  const fit = Math.max(
-    1,
-    Math.floor((height - HEAD_HEIGHT[look]) / ROW_HEIGHT[look])
-  );
-  return Math.min(count, fit * columns);
+  const top =
+    look === "bars"
+      ? BARS_TOP
+      : (STRIP_TOPS[`${size.w}x${size.h}`] ?? STRIP_TOP);
+  const row = ROW[look];
+  const room = height - top + row.gap;
+  const lines = Math.max(0, Math.floor(room / (row.height + row.gap)));
+  const rows = Math.min(count, lines * columns);
+  const left = room - Math.ceil(rows / columns) * (row.height + row.gap);
+  return {
+    rows,
+    hasMore: rows > 0 && rows < count && left >= MORE_HEIGHT,
+  };
 }

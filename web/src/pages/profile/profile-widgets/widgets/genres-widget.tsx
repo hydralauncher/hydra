@@ -59,9 +59,13 @@ export function GenresWidget({
       ? t("widget_genres_games_unit", { count: genres.totalGames })
       : t("widget_hours_suffix");
   const isHalf = look === "radial" && size.w === 1 && size.h === 1;
-  const rowCount = fitGenreRows(look, size, box.height, items.length);
+  const { rows: rowCount, hasMore } = fitGenreRows(
+    look,
+    size,
+    box.height,
+    items.length
+  );
   const rows = items.slice(0, rowCount);
-  const more = look === "radial" ? 0 : items.length - rowCount;
   const focus = items[hovered > -1 ? hovered : 0];
   const pieceProps = (index: number) => {
     const genre = items[index];
@@ -196,9 +200,9 @@ export function GenresWidget({
         </div>
       )}
 
-      {more > 0 && (
+      {hasMore && (
         <span className="genres__more">
-          {t("widget_genres_more", { count: more })}
+          {t("widget_genres_more", { count: items.length - rowCount })}
         </span>
       )}
     </div>

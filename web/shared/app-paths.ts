@@ -210,6 +210,17 @@ export const buildProfilePath = (
   return itemId ? `${base}/${tab}/${encode(itemId)}` : `${base}/${tab}`;
 };
 
+export const PROFILE_COLLECTION_PARAM = "collection";
+
+export const buildProfileCollectionPath = (
+  userId: string,
+  collectionId: string
+) =>
+  withQuery(
+    buildProfilePath(userId, "library"),
+    queryOf({ [PROFILE_COLLECTION_PARAM]: collectionId })
+  );
+
 /** The user id in a `/profile/:userId/...` path, or null. */
 export const getProfilePathUserId = (path: string) => {
   const match = /^\/profile\/([^/?#]+)/.exec(path);

@@ -1,4 +1,4 @@
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
@@ -8,12 +8,15 @@ import { itunesStoreUrl, largeArtwork, type MusicTrack } from "./itunes-api";
 import { MarqueeText } from "./marquee-text";
 import { MusicControls } from "./music-controls";
 import { readMusicSettings } from "./music-settings-model";
-import { stopPreview, usePreview } from "./preview-player";
+import { MusicWaveControls } from "./music-wave-controls";
+import { setPreviewRecord, stopPreview, usePreview } from "./preview-player";
+import { useMusicAutoplay } from "./use-music-autoplay";
 import { useMusicTrack } from "./use-music-track";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./music-widget.scss";
+import "./music-wave.scss";
 
 const albumLabel = ({ title, album }: MusicTrack) => {
   const name = album
@@ -31,14 +34,32 @@ export function MusicWidget({
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
   const tip = useTip();
-  const { trackId } = readMusicSettings(settings);
+  const { trackId, look, autoplay } = readMusicSettings(settings);
   const loaded = useMusicTrack(trackId);
   const player = usePreview(trackId);
+  const track = loaded.status === "ready" ? loaded.track : null;
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const isWave = look === "wave";
+
+  useMusicAutoplay({
+    track,
+    isEnabled: autoplay,
+    isEditing,
+    isRecord: !isWave,
+    widgetRef,
+  });
 
   useEffect(
     () => () => stopPreview((playing) => playing === trackId),
     [trackId]
   );
+
+  const lastLook = useRef(look);
+  useEffect(() => {
+    if (lastLook.current === look) return;
+    lastLook.current = look;
+    if (trackId) setPreviewRecord(trackId, look === "record");
+  }, [look, trackId]);
 
   const label = t("widget_music_name");
 
@@ -50,8 +71,6 @@ export function MusicWidget({
       />
     );
   }
-
-  const track = loaded.status === "ready" ? loaded.track : null;
 
   if (loaded.status !== "loading" && !track) {
     return <WidgetEmpty label={label} text={t("widget_music_unavailable")} />;
@@ -65,16 +84,21 @@ export function MusicWidget({
 
   return (
     <div
+      ref={widgetRef}
       className={cn("music", {
+        "music--wave": isWave,
         "music--tall": size.h > 1,
         "music--playing": player.isPlaying,
         "music--loading": !track,
       })}
       aria-busy={!track}
     >
-      <div className="music__body">
+      <div
+        className="music__body"
+        data-under-bar={size.h > 1 ? undefined : "room"}
+      >
         <div className="music__deck">
-          <div className="music__record" aria-hidden />
+          {!isWave && <div className="music__record" aria-hidden />}
           {track?.artworkUrl && (
             <img
               key={track.id}
@@ -112,7 +136,11 @@ export function MusicWidget({
                 <MarqueeText isRunning={player.isPlaying}>{byline}</MarqueeText>
               </span>
             </div>
-            <MusicControls track={track} />
+            {isWave ? (
+              <MusicWaveControls track={track} />
+            ) : (
+              <MusicControls track={track} />
+            )}
             <div className="music__store">
               <ItunesBadge
                 track={track}

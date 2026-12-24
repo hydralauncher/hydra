@@ -1,5 +1,6 @@
 import type { UserGame } from "@types";
 import type { PlayActivityGame } from "../../../leaderboards/global-leaderboard";
+import type { WidgetFriend } from "../widgets/friends-api";
 
 export interface AchTipInfo {
   game: string | null;
@@ -20,6 +21,7 @@ export type TipContent =
       earnedAt: string | null;
       description: string;
     }
+  | { kind: "friend"; friend: WidgetFriend }
   | { kind: "plat"; userId: string; game: UserGame }
   | { kind: "shelf"; userId: string; games: UserGame[] }
   | {

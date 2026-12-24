@@ -1,0 +1,65 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.showcase-chips {
+  display: flex;
+  gap: globals.$spacing-unit;
+  margin: -8px -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &__chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    box-sizing: border-box;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid globals.$border-color;
+    border-radius: 8px;
+    color: globals.$soft-color;
+    font-size: globals.$body-font-size;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      border-color ease 0.2s,
+      background-color ease 0.2s,
+      color ease 0.2s;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.16);
+      color: globals.$muted-color;
+    }
+
+    &:active {
+      opacity: globals.$active-opacity;
+    }
+
+    &--counted {
+      padding-right: 8px;
+    }
+
+    &--selected,
+    &--selected:hover {
+      border-color: globals.$muted-color;
+      background-color: globals.$muted-color;
+      color: globals.$dark-background-color;
+    }
+  }
+
+  &__count {
+    @include theme.count-badge;
+
+    .showcase-chips__chip--selected & {
+      background-color: rgba(13, 13, 13, 0.1);
+      color: #3a3b40;
+    }
+  }
+}

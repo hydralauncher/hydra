@@ -3,9 +3,13 @@ import type { WidgetType } from "../layout/layout-document";
 import type { StatsGame } from "./widget-registry";
 
 const GAME_FOLDERS: Readonly<Record<string, string>> = {
+  "dave-the-diver": "dave-the-diver/v1",
   hades2: "hades-2",
+  "nine-sols": "nine-sols/v1",
   re4: "resident-evil-4-2005/v2",
+  "resident-evil-7": "resident-evil-7/v1",
 };
+const PROFILE_FOLDER = "profile";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const listeners = new Set<() => void>();
 let baseUrl = "";
@@ -55,7 +59,9 @@ export function useWidgetPreviewUrl(
   game: StatsGame | undefined
 ): string | null {
   const base = useBaseUrl();
-  return base && game ? `${gameFolderUrl(base, game)}/${type}.webp` : null;
+  if (!base) return null;
+  const folder = game ? gameFolderUrl(base, game) : `${base}/${PROFILE_FOLDER}`;
+  return `${folder}/${type}.webp`;
 }
 
 export function useGameIconUrl(game: StatsGame): string | null {

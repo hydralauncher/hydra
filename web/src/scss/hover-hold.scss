@@ -1,0 +1,8 @@
+@mixin hover-hold($inset, $pseudo: "after") {
+  &:hover::#{$pseudo} {
+    content: "";
+    position: absolute;
+    inset: $inset;
+    z-index: -1;
+  }
+}

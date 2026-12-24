@@ -1,8 +1,9 @@
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
+import {
+  memo,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import cn from "classnames";
 import { useTranslation } from "react-i18next";
@@ -11,16 +12,20 @@ import { sizeLabel, type GridRect } from "../layout/grid-model";
 import type { LayoutWidget } from "../layout/layout-document";
 import { widgetSpec } from "../registry/widget-registry";
 import { usePreviewedWidget } from "../widgets/use-previewed-widget";
+import { hoverKind } from "./widget-hover";
 import "./widget-frame.scss";
+import "./widget-hover.scss";
 
 interface WidgetFrameProps {
   widget: LayoutWidget;
+  savedWidth: number;
   isEditing: boolean;
   isSelected: boolean;
   isDragging: boolean;
   isResizing: boolean;
   isBad: boolean;
   isNew: boolean;
+  isTour: boolean;
   ghost: GridRect | null;
   onPointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
   onResizePointerDown: (event: ReactPointerEvent, widget: LayoutWidget) => void;
@@ -42,14 +47,16 @@ function GripIcon() {
   );
 }
 
-export function WidgetFrame({
+export const WidgetFrame = memo(function WidgetFrame({
   widget,
+  savedWidth,
   isEditing,
   isSelected,
   isDragging,
   isResizing,
   isBad,
   isNew,
+  isTour,
   ghost,
   onPointerDown,
   onResizePointerDown,
@@ -89,84 +96,101 @@ export function WidgetFrame({
   };
 
   return (
-    <article
-      className={cn("widget-frame", {
-        "widget-frame--flush": spec.flush,
-        "widget-frame--editing": isEditing,
-        "widget-frame--selected": isEditing && isSelected,
-        "widget-frame--bad": isBad,
-        "widget-frame--lift": isDragging,
-        "widget-frame--sizing": isResizing,
-        "widget-frame--new": isNew,
-        "widget-frame--arriving": waited,
-        "widget-frame--highlight": spec.usesHighlight,
-      })}
-      style={style}
-      data-wid={widget.id}
-      onPointerDown={isEditing ? (e) => onPointerDown(e, widget) : undefined}
-      onClick={isEditing ? (e) => onSelect(widget, e.shiftKey) : undefined}
-      onKeyDown={isEditing ? handleKeyDown : undefined}
-      tabIndex={isEditing ? 0 : undefined}
-      aria-label={isEditing ? name : undefined}
-    >
-      {!Component && <div className="widget-frame__placeholder">{name}</div>}
-      {Component && shown && (
-        <Component
-          widgetId={shown.id}
-          settings={shown.settings}
-          size={shown.size}
-          isEditing={isEditing}
+    <>
+      {isEditing && (
+        <div
+          className="widget-frame__hold"
+          style={style}
+          aria-hidden="true"
+          onPointerDown={(e) => onPointerDown(e, widget)}
+          onClick={(e) => onSelect(widget, e.shiftKey)}
         />
       )}
-      {isEditing && (
-        <>
-          <div className="widget-frame__bar">
-            <span
-              className="widget-frame__grip"
-              title={t("widget_drag_move")}
-              aria-hidden
-            >
-              <GripIcon />
-            </span>
-            <span className="widget-frame__name">{name}</span>
-            <button
-              type="button"
-              className="widget-frame__action"
-              onClick={edit}
-              aria-label={t("widget_edit_named", { name })}
-              title={t("widget_edit")}
-            >
-              <PencilIcon size={16} />
-            </button>
-            <button
-              type="button"
-              className="widget-frame__action widget-frame__action--remove"
-              onClick={remove}
-              aria-label={t("widget_remove_named", { name })}
-              title={t("widget_remove")}
-            >
-              <XIcon size={16} />
-            </button>
-          </div>
-          {isBad && (
-            <span className="widget-frame__bad">{t("widget_overlaps")}</span>
-          )}
-          {isResizing && (
-            <span className="widget-frame__size">
-              {sizeLabel(shownSize.w, shownSize.h)}
-            </span>
-          )}
-          {spec.sizes.length > 1 && (
-            <span
-              className="widget-frame__resize"
-              title={t("widget_resize")}
-              aria-hidden
-              onPointerDown={(e) => onResizePointerDown(e, widget)}
-              onClick={(e) => e.stopPropagation()}
-            />
-          )}
-        </>
-      )}
-    </article>
+      <article
+        className={cn("widget-frame", {
+          "widget-frame--flush": spec.flush,
+          "widget-frame--editing": isEditing,
+          "widget-frame--selected": isEditing && isSelected,
+          "widget-frame--bad": isBad,
+          "widget-frame--lift": isDragging,
+          "widget-frame--sizing": isResizing,
+          "widget-frame--new": isNew,
+          "widget-frame--tour": isTour,
+          "widget-frame--arriving": waited,
+          "widget-frame--highlight": spec.usesHighlight,
+        })}
+        style={style}
+        data-wid={widget.id}
+        data-hover={isEditing ? undefined : (hoverKind(widget) ?? undefined)}
+        onPointerDown={isEditing ? (e) => onPointerDown(e, widget) : undefined}
+        onDragStart={isEditing ? (e) => e.preventDefault() : undefined}
+        onClick={isEditing ? (e) => onSelect(widget, e.shiftKey) : undefined}
+        onKeyDown={isEditing ? handleKeyDown : undefined}
+        tabIndex={isEditing ? 0 : undefined}
+        aria-label={isEditing ? name : undefined}
+      >
+        {!Component && <div className="widget-frame__placeholder">{name}</div>}
+        {Component && shown && (
+          <Component
+            widgetId={shown.id}
+            settings={shown.settings}
+            size={shown.size}
+            savedWidth={savedWidth}
+            isEditing={isEditing}
+          />
+        )}
+        {isEditing && (
+          <>
+            <div className="widget-frame__bar">
+              <span
+                className="widget-frame__grip"
+                title={t("widget_drag_move")}
+                aria-hidden
+              >
+                <GripIcon />
+              </span>
+              <span className="widget-frame__name" title={name}>
+                {name}
+              </span>
+              <button
+                type="button"
+                className="widget-frame__action"
+                onClick={edit}
+                aria-label={t("widget_edit_named", { name })}
+                title={t("widget_edit")}
+              >
+                <PencilIcon size={16} />
+              </button>
+              <button
+                type="button"
+                className="widget-frame__action widget-frame__action--remove"
+                onClick={remove}
+                aria-label={t("widget_remove_named", { name })}
+                title={t("widget_remove")}
+              >
+                <XIcon size={16} />
+              </button>
+            </div>
+            {isBad && (
+              <span className="widget-frame__bad">{t("widget_overlaps")}</span>
+            )}
+            {isResizing && (
+              <span className="widget-frame__size">
+                {sizeLabel(shownSize.w, shownSize.h)}
+              </span>
+            )}
+            {spec.sizes.length > 1 && (
+              <span
+                className="widget-frame__resize"
+                title={t("widget_resize")}
+                aria-hidden
+                onPointerDown={(e) => onResizePointerDown(e, widget)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+          </>
+        )}
+      </article>
+    </>
   );
-}
+});

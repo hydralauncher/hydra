@@ -44,6 +44,7 @@
 .coll {
   position: absolute;
   inset: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -65,6 +66,9 @@
     top: 16px;
     z-index: 4;
     pointer-events: none;
+    text-shadow:
+      0 0 2px rgba(0, 0, 0, 0.7),
+      0 1px 8px rgba(0, 0, 0, 0.8);
   }
 
   &__stack {
@@ -186,7 +190,7 @@
   }
 
   &--wide#{&}--fan .coll-stack__cover {
-    height: 100%;
+    height: min(100%, 46cqw);
   }
 
   &--wide#{&}--grid &__stack {
@@ -216,12 +220,22 @@
     margin: 0;
   }
 
+  @container (max-width: 479px) {
+    &--wide &__text b {
+      font-size: 18px;
+      line-height: 24px;
+    }
+  }
+
   &--tall &__stack {
     inset: 48px 0 92px;
   }
 
   &--tall &__text {
-    padding: 0 16px 16px;
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(5% + 83px);
+    padding: 0 16px;
     align-items: center;
 
     b {
@@ -240,6 +254,10 @@
     grid-template-rows: repeat(2, minmax(0, 1fr));
     justify-items: center;
     padding: 0 28px;
+  }
+
+  &--tall#{&}--grid &__text {
+    height: 89px;
   }
 
   &--tall#{&}--grid .coll-stack__cover {

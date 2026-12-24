@@ -74,7 +74,7 @@ export function ActivityWidget({ widgetId, settings }: Readonly<WidgetProps>) {
       <div className="activity__head">
         <span className="widget-text__label">{label}</span>
         {visible.length > 0 && (
-          <span className="widget-text__meta">
+          <span className="widget-text__meta" data-under-bar>
             {t("widget_activity_summary", { range, count: played })}
           </span>
         )}

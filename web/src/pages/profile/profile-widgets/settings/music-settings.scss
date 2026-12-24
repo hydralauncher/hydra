@@ -141,6 +141,28 @@
   }
 }
 
+.setting-glyph--music-record::after {
+  inset: 2px 7px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 0 2px,
+    currentColor 2.5px 4px,
+    transparent 4.5px 6px,
+    currentColor 6.5px
+  );
+}
+
+.setting-glyph--music-wave::after {
+  inset: 4px 3px;
+  background: currentColor;
+  clip-path: path("M0 11h26v3H0zM0 11C5 11 6 2 11 2S16 8 19 8S22 11 26 11z");
+}
+
+.widget-settings--inner-scroll:has(> .music-picker) {
+  min-height: 360px;
+}
+
 .widget-settings--inner-scroll > .music-picker {
   flex: 1 1 0;
 }
@@ -172,6 +194,13 @@
       outline: 2px solid globals.$focus-color;
       outline-offset: -2px;
     }
+  }
+
+  &__options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 8px;
   }
 
   &__scroll {

@@ -552,6 +552,9 @@ fn exact(id: &str) -> Option<&'static str> {
         | "souvenir-sort"
         | "profile-screenshots-filter"
         | "profile-screenshots-sort" => "profile_sort",
+        "profile-screenshots-retry"
+        | "profile-screenshots-more-retry"
+        | "profile-screenshots-load-more-retry" => "profile_tab_retry",
         "profile-section" => "profile_section",
         "profile-add" | "add-friend-send" | "friends-send" => "friend_request_send",
         "profile-accept" => "friend_request_accept",

@@ -37,8 +37,10 @@ export function useGamificationMissions() {
     try {
       const response = await bridge.hydraApi.get<Trail[]>("/profile/trails");
       dispatch(setGamificationTrails(response));
+      return true;
     } catch (error) {
       logger.error("Failed to load trails", error);
+      return false;
     }
   }, [dispatch]);
 

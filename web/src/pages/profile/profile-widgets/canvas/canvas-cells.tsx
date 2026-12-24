@@ -40,7 +40,10 @@ export function CanvasCells({
           "widget-canvas__cell--target": isTarget,
         })}
         style={{ gridColumn: cell.col, gridRow: cell.row }}
-        onClick={() => onPick(cell)}
+        onClick={(event) => {
+          if (event.detail > 0) event.currentTarget.blur();
+          onPick(cell);
+        }}
         aria-label={t("widgets_cell_aria", cell)}
         title={t("widgets_cell_title")}
       >

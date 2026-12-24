@@ -1,7 +1,7 @@
 import { allowedOptions } from "../layout/layout-rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, StackIcon } from "@primer/octicons-react";
+import { AlertIcon, CheckIcon, StackIcon } from "@primer/octicons-react";
 import { CreateCollectionModal } from "@renderer/components";
 import cn from "classnames";
 import { CollStack } from "../widgets/coll-stack";
@@ -20,8 +20,7 @@ export function CollSettings({
   onChange,
 }: Readonly<WidgetSettingsProps>) {
   const { t } = useTranslation("user_profile");
-  const loaded = useProfileCollections();
-  const collections = loaded ?? [];
+  const { status, collections, isStale, retry } = useProfileCollections();
   const config = readCollSettings(settings);
   const current = config.collectionId ?? collections[0]?.id ?? null;
   const [isCreating, setIsCreating] = useState(false);
@@ -32,7 +31,15 @@ export function CollSettings({
         label={t("widget_coll_name")}
         hint={t("widget_coll_pick_hint")}
       >
-        {loaded?.length === 0 ? (
+        {status === "failed" && (
+          <ListEmpty
+            icon={AlertIcon}
+            title={t("widget_coll_failed_title")}
+            text={t("widget_case_failed_text")}
+            action={{ label: t("widget_case_retry"), onClick: retry }}
+          />
+        )}
+        {status === "ready" && !isStale && collections.length === 0 && (
           <ListEmpty
             icon={StackIcon}
             title={t("widget_coll_empty_title")}
@@ -42,7 +49,8 @@ export function CollSettings({
               onClick: () => setIsCreating(true),
             }}
           />
-        ) : (
+        )}
+        {collections.length > 0 && (
           <div
             className="coll-list"
             role="radiogroup"

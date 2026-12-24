@@ -44,6 +44,7 @@
     small {
       margin-left: 6px;
       font-size: 16px;
+      line-height: normal;
       font-weight: 600;
       letter-spacing: 0;
       color: globals.$body-color;
@@ -60,7 +61,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
 
     i {
       display: block;
@@ -71,8 +72,8 @@
     }
 
     em {
-      font-size: globals.$small-font-size;
-      line-height: 16px;
+      font-size: 10px;
+      line-height: 12px;
       font-weight: 500;
       font-style: normal;
       color: globals.$subtle-color;

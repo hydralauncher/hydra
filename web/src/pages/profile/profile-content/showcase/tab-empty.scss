@@ -1,0 +1,45 @@
+@use "../../../../scss/globals.scss";
+@use "./showcase-theme" as theme;
+
+.showcase-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: globals.$spacing-unit;
+  box-sizing: border-box;
+  padding: 56px 24px;
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background-color: #111111;
+  text-align: center;
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: globals.$spacing-unit;
+    border-radius: 12px;
+    background-color: theme.$menu;
+    color: globals.$body-color;
+  }
+
+  &__title {
+    margin: 0;
+    max-width: 100%;
+    color: globals.$muted-color;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 22px;
+    overflow-wrap: anywhere;
+  }
+
+  &__text {
+    margin: 0 0 globals.$spacing-unit;
+    max-width: 360px;
+    color: globals.$subtle-color;
+    font-size: globals.$body-font-size;
+    line-height: 20px;
+  }
+}

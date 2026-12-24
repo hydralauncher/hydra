@@ -26,11 +26,12 @@ $music-soft-text: rgba(240, 241, 247, 0.85);
     height: 100%;
     display: grid;
     grid-template:
+      "deck . ." minmax(0, var(--bar-room, 0px))
       "deck text text" auto
       "deck play player" auto
       "deck store store" 1fr / auto 32px minmax(0, 1fr);
     column-gap: 10px;
-    padding: 16px;
+    padding: 16px 16px max(8px, 16px - var(--bar-room, 0px));
   }
 
   &__deck {
@@ -38,7 +39,7 @@ $music-soft-text: rgba(240, 241, 247, 0.85);
     position: relative;
     width: calc(var(--music-sleeve) * 1.36);
     height: var(--music-sleeve);
-    margin-right: 10px;
+    margin: 0 10px calc(var(--music-sleeve) * -1) 0;
   }
 
   // Apple's cover stays whole: no crop, tint or control on top of it.
@@ -153,7 +154,7 @@ $music-soft-text: rgba(240, 241, 247, 0.85);
 
   &__play,
   &__player {
-    margin-top: 8px;
+    margin-top: max(4px, 8px - var(--bar-room, 0px));
   }
 
   &__store {
@@ -328,6 +329,7 @@ $music-soft-text: rgba(240, 241, 247, 0.85);
     &:not(.music--tall) &__body {
       --music-sleeve: 56px;
       grid-template:
+        ". . ." minmax(0, var(--bar-room, 0px))
         "deck text play" auto
         "player player player" 1fr
         "store store store" auto / 56px minmax(0, 1fr) 32px;
@@ -351,7 +353,7 @@ $music-soft-text: rgba(240, 241, 247, 0.85);
     }
 
     &:not(.music--tall) &__player {
-      margin: 0;
+      margin: -2px 0;
     }
 
     &:not(.music--tall) &__title {
@@ -390,6 +392,7 @@ $music-soft-text: rgba(240, 241, 247, 0.85);
     &:not(.music--tall) &__body {
       --music-sleeve: 40px;
       grid-template:
+        ". . ." minmax(0, var(--bar-room, 0px))
         "deck text text" auto
         "play player player" 1fr
         "store store store" auto / 40px 0 minmax(0, 1fr);
