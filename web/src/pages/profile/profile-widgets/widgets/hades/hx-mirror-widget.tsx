@@ -5,6 +5,8 @@ import { HadesWidget, HxTip, type HadesView } from "./hades-widget";
 
 const FRAME_WIDTH = 568;
 const FRAME_HEIGHT = 536;
+const FRAME_STRAY_PIXELS_CLIP =
+  "polygon(0 6.2%, 4.4% 0, 65% 0, 65% 0.7%, 83% 0.7%, 83% 0, 100% 0, 100% 100%, 0 100%)";
 
 const pick = (row: HadesMirrorRow) =>
   row.active === "a"
@@ -29,7 +31,13 @@ function render({ sample, text, I, U }: HadesView) {
         className="hx-abs"
         src={U("mirrorTall")}
         alt=""
-        style={{ left: 0, top: 0, width: fw, height: fh }}
+        style={{
+          left: 0,
+          top: 0,
+          width: fw,
+          height: fh,
+          clipPath: FRAME_STRAY_PIXELS_CLIP,
+        }}
       />
       <div
         className="ttl f-title hx-abs"
