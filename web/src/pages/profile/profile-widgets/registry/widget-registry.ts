@@ -188,6 +188,22 @@ import { Re4CaseWidget } from "../widgets/re4/re4-case-widget";
 import { Re4MercenariesWidget } from "../widgets/re4/re4-mercenaries-widget";
 import { Re4StoryWidget } from "../widgets/re4/re4-story-widget";
 import { Re4TypewriterWidget } from "../widgets/re4/re4-typewriter-widget";
+import { HadesSettings } from "../settings/hades-settings";
+import { normalizeHadesSettings } from "../widgets/hades/use-hades";
+import { HxSaveSlotWidget } from "../widgets/hades/hx-save-slot-widget";
+import { HxEscapesWidget } from "../widgets/hades/hx-escapes-widget";
+import { HxResourcesWidget } from "../widgets/hades/hx-resources-widget";
+import { HxDeathsWidget } from "../widgets/hades/hx-deaths-widget";
+import { HxLastEscapeWidget } from "../widgets/hades/hx-last-escape-widget";
+import { HxKeepsakesWidget } from "../widgets/hades/hx-keepsakes-widget";
+import { HxMirrorWidget } from "../widgets/hades/hx-mirror-widget";
+import { HxBondsWidget } from "../widgets/hades/hx-bonds-widget";
+import { HxArmsWidget } from "../widgets/hades/hx-arms-widget";
+import { HxRecordsWidget } from "../widgets/hades/hx-records-widget";
+import { HxPropheciesWidget } from "../widgets/hades/hx-prophecies-widget";
+import { HxFishingWidget } from "../widgets/hades/hx-fishing-widget";
+import { HxFavoriteGodWidget } from "../widgets/hades/hx-favorite-god-widget";
+import { HxGodSpeaksWidget } from "../widgets/hades/hx-god-speaks-widget";
 
 export type WidgetCategory = "profile" | "stats" | "games";
 
@@ -198,6 +214,7 @@ export type StatsGame =
   | "re4"
   | "dave-the-diver"
   | "resident-evil-7"
+  | "hades"
   | "nine-sols";
 
 export interface WidgetSpec extends WidgetShape {
@@ -289,6 +306,19 @@ const dave = (
   Component: ComponentType<WidgetProps>
 ): WidgetPresentation =>
   spec(id, "games", { flush: true, statsGame: "dave-the-diver", Component });
+
+function hades(
+  id: WidgetType,
+  Component: ComponentType<WidgetProps>
+): WidgetPresentation {
+  return spec(id, "games", {
+    flush: true,
+    statsGame: "hades",
+    normalizeSettings: normalizeHadesSettings,
+    Component,
+    Settings: HadesSettings,
+  });
+}
 
 const re7 = (
   id: Re7WidgetType,
@@ -485,6 +515,20 @@ export const WIDGET_REGISTRY: readonly WidgetPresentation[] = [
   dave("g_dave_arcade", DaveArcadeWidget),
   dave("g_dave_taste", DaveTasteWidget),
   dave("g_dave_alive", DaveAliveWidget),
+  hades("g_hades_save_slot", HxSaveSlotWidget),
+  hades("g_hades_last_escape", HxLastEscapeWidget),
+  hades("g_hades_deaths", HxDeathsWidget),
+  hades("g_hades_keepsakes", HxKeepsakesWidget),
+  hades("g_hades_mirror", HxMirrorWidget),
+  hades("g_hades_bonds", HxBondsWidget),
+  hades("g_hades_arms", HxArmsWidget),
+  hades("g_hades_records", HxRecordsWidget),
+  hades("g_hades_resources", HxResourcesWidget),
+  hades("g_hades_prophecies", HxPropheciesWidget),
+  hades("g_hades_escapes", HxEscapesWidget),
+  hades("g_hades_fishing", HxFishingWidget),
+  hades("g_hades_favorite_god", HxFavoriteGodWidget),
+  hades("g_hades_god_speaks", HxGodSpeaksWidget),
   re7("g_re7_arsenal", Re7ArsenalWidget),
   re7("g_re7_everywhere", Re7EverywhereWidget),
   re7("g_re7_clock", Re7ClockWidget),
