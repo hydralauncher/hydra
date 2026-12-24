@@ -83,9 +83,15 @@ function useLauncherAchievements(
   useEffect(() => {
     if (!applies || !userId) return;
     let cancelled = false;
-    loadGameAchievements(userId, HOLLOW_KNIGHT, i18n.language).then((list) => {
-      if (!cancelled) setLoaded({ userId, list });
-    });
+    loadGameAchievements(userId, HOLLOW_KNIGHT, i18n.language)
+      .then((all) => {
+        if (cancelled) return;
+        const list = all.filter(
+          (achievement) => achievement.unlocked !== false
+        );
+        setLoaded({ userId, list });
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
