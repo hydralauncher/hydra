@@ -188,9 +188,18 @@ pub fn check(cx: &mut App) {
 /// The controllers changed: the offer's share of their input.
 pub(super) fn pump(cx: &mut App) {
     let Some(entity) = entity(cx) else { return };
+    if !is_open(cx) {
+        return;
+    }
+    // a dialog is drawn over the offer, which waits under it
+    let covered = crate::shell::main_window(cx).is_some_and(|window| {
+        window
+            .update(cx, |_, window, cx| focus::layer_focused(window, cx))
+            .unwrap_or(false)
+    });
     let inputs = entity.update(cx, |offer, _| {
         let shown = offer.shown.as_mut().filter(|s| !s.motion.closing())?;
-        let inputs = super::with_hub(|hub| shown.stream.pump(hub, true))?;
+        let inputs = super::with_hub(|hub| shown.stream.pump(hub, !covered))?;
         (shown.since.elapsed() >= SHIELD).then_some(inputs)
     });
     for input in inputs.unwrap_or_default() {

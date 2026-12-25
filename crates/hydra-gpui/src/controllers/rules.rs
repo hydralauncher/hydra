@@ -166,6 +166,8 @@ struct Connected {
     id: String,
     since: u64,
     guide_down: Option<u64>,
+    /// It just connected and nothing was decided about it yet.
+    waits: bool,
 }
 
 /// What an event of the hub means.
@@ -186,6 +188,9 @@ pub struct Tracker {
     /// By id: a controller that reconnects has a new index, and two of the
     /// same model count as one.
     known: HashSet<String>,
+    /// The setting opens Big Picture on every connection, not once per
+    /// controller.
+    pub every_time: bool,
     listening_since: u64,
     /// When the controllers that just connected have settled.
     settles_at: Option<u64>,
@@ -202,23 +207,27 @@ impl Tracker {
                 self.listening_since = at;
             }
             HubEventKind::Connected { index, id } => {
+                let already_there = at < self.listening_since + ALREADY_THERE_MS;
+                let waits = !already_there && self.asks_about(id);
                 self.connected.insert(
                     *index,
                     Connected {
                         id: id.clone(),
                         since: at,
                         guide_down: None,
+                        waits,
                     },
                 );
-                if at < self.listening_since + ALREADY_THERE_MS {
+                if already_there {
                     self.known.insert(id.clone());
-                } else if self.asks_about(id) {
+                }
+                if waits {
                     self.settles_at = Some(at + SETTLE_MS);
                 }
             }
             HubEventKind::Disconnected { index } => {
                 self.connected.remove(index);
-                if !self.any_new() {
+                if !self.connected.values().any(|pad| pad.waits) {
                     self.settles_at = None;
                 }
             }
@@ -249,11 +258,8 @@ impl Tracker {
     }
 
     fn asks_about(&self, id: &str) -> bool {
-        !self.known.contains(id) && !id.to_ascii_lowercase().contains(STEAM_VIRTUAL_ID)
-    }
-
-    fn any_new(&self) -> bool {
-        self.connected.values().any(|pad| self.asks_about(&pad.id))
+        (self.every_time || !self.known.contains(id))
+            && !id.to_ascii_lowercase().contains(STEAM_VIRTUAL_ID)
     }
 
     /// When to ask [`connected`] about the new controllers.
@@ -266,17 +272,25 @@ impl Tracker {
         if action == ConnectAction::Wait {
             return;
         }
-        self.settles_at = None;
-        if action != ConnectAction::Nothing {
+        if action == ConnectAction::Nothing {
+            self.stop_waiting();
+        } else {
             self.know_connected();
         }
     }
 
     /// The connected controllers need no offer any more.
     pub fn know_connected(&mut self) {
-        self.settles_at = None;
+        self.stop_waiting();
         self.known
             .extend(self.connected.values().map(|pad| pad.id.clone()));
+    }
+
+    fn stop_waiting(&mut self) {
+        self.settles_at = None;
+        for pad in self.connected.values_mut() {
+            pad.waits = false;
+        }
     }
 
     /// How many controllers are connected.
@@ -776,6 +790,28 @@ mod tests {
         tracker.know_connected();
         disconnect(&mut tracker, 20_000, 0);
         connect(&mut tracker, 30_000, 1, XBOX);
+        assert_eq!(tracker.settles_at(), None);
+    }
+
+    #[test]
+    fn the_open_setting_counts_every_connection() {
+        let mut tracker = tracker();
+        tracker.every_time = true;
+        // connected at start: Big Picture doesn't open by itself
+        connect(&mut tracker, 0, 0, XBOX);
+        assert_eq!(tracker.settles_at(), None);
+        // another one that only blinks
+        connect(&mut tracker, 10_000, 1, PS5);
+        disconnect(&mut tracker, 10_500, 1);
+        assert_eq!(tracker.settles_at(), None);
+        for at in [20_000, 40_000] {
+            disconnect(&mut tracker, at, 0);
+            connect(&mut tracker, at + 5_000, 0, XBOX);
+            assert_eq!(tracker.settles_at(), Some(at + 6_500));
+            tracker.answered(ConnectAction::OpenBigPicture);
+            assert_eq!(tracker.settles_at(), None);
+        }
+        connect(&mut tracker, 60_000, 2, STEAM);
         assert_eq!(tracker.settles_at(), None);
     }
 

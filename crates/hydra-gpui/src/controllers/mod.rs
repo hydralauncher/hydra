@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::time::Duration;
 
 use gpui::{App, Window};
-use hydra_core::big_picture::BigPicturePreferences;
+use hydra_core::big_picture::{BigPicturePreferences, OnControllerConnect};
 use hydra_gamepad::{GamepadHub, Pace};
 
 use crate::big_picture;
@@ -120,6 +120,8 @@ pub fn refresh(cx: &mut App) {
 /// The hub has something to read.
 fn wake(cx: &mut App) {
     let events = with_hub(GamepadHub::take_events).unwrap_or_default();
+    let every_time = settings().on_connect == OnControllerConnect::Open;
+    with(|state| state.tracker.every_time = every_time);
     for event in &events {
         match with(|state| state.tracker.on_event(event)) {
             Press::None => {}

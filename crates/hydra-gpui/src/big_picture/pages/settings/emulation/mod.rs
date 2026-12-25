@@ -69,6 +69,13 @@ pub fn binary_label(binary: &str) -> &'static str {
     }
 }
 
+/// The narrowest a card gets, also with the larger text of a TV.
+const CARD_MIN_WIDTH: f32 = 260.;
+const CARD_MIN_WIDTH_LARGE: f32 = 330.;
+/// Notes above this size count as larger text.
+const LARGE_NOTE: f32 = 16.;
+const CARD_GAP: f32 = 16.;
+
 /// RetroArch's tagline: its first two cores and how many more.
 const RETROARCH_CORES_TAGLINE: &str = "FCEUmm \u{b7} Snes9x +3";
 
@@ -809,15 +816,14 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
         last_scan_at: retroarch.last_scan_at,
     });
 
-    // as many columns of 260px or more as fit (more for larger text); 44px
-    // row gap, 16px column gap
-    let least = if crate::big_picture::components::copy_size::note(12.) > 16. {
-        330.
+    // as many columns as fit; 44px row gap
+    let least = if crate::big_picture::components::copy_size::note(12.) > LARGE_NOTE {
+        CARD_MIN_WIDTH_LARGE
     } else {
-        260.
+        CARD_MIN_WIDTH
     };
-    let columns = (((width + 16.) / (least + 16.)).floor() as usize).max(1);
-    let card_w = (width - 16. * (columns - 1) as f32) / columns as f32;
+    let columns = (((width + CARD_GAP) / (least + CARD_GAP)).floor() as usize).max(1);
+    let card_w = (width - CARD_GAP * (columns - 1) as f32) / columns as f32;
     let order: Vec<&str> = cards.iter().map(|c| c.system).collect();
     let grid = Group::grid(REGION_ID)
         .navigation_overrides(FocusOverrides::new().with(FocusDirection::Up, header_return()))
@@ -838,7 +844,7 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
                     rows.push(
                         div()
                             .flex()
-                            .gap(px(16.))
+                            .gap(px(CARD_GAP))
                             .children(std::mem::take(&mut row))
                             .into_any_element(),
                     );
@@ -859,7 +865,13 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
                             .into_any_element(),
                     );
                 }
-                rows.push(div().flex().gap(px(16.)).children(row).into_any_element());
+                rows.push(
+                    div()
+                        .flex()
+                        .gap(px(CARD_GAP))
+                        .children(row)
+                        .into_any_element(),
+                );
             }
             div()
                 .relative()

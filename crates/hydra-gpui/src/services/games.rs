@@ -75,6 +75,11 @@ fn note_launch() {
     *LAUNCHED.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
 }
 
+/// The last launch failed or is held: no game is about to show up.
+fn forget_launch() {
+    *LAUNCHED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// A game, an emulator or a port runs.
 pub fn any_running() -> bool {
     crate::controllers::dev::game()
@@ -385,7 +390,10 @@ pub fn play_member(
         },
         move |result, cx| match result {
             // held by the cloud save gate (it opened the game page if needed)
-            None => crate::game_launcher::close(cx),
+            None => {
+                forget_launch();
+                crate::game_launcher::close(cx);
+            }
             Some(Ok(hydra_launch::Launch::ExecutableNotFound)) => {
                 crate::game_launcher::close(cx);
                 // a Steam game Steam moved or uninstalled: its executable is found again
@@ -414,6 +422,8 @@ pub fn play_member(
 pub fn track_launch(shop: Shop, started: bool) {
     if started {
         note_launch();
+    } else {
+        forget_launch();
     }
     hydra_analytics::track(hydra_analytics::Event::GameLaunch {
         shop,
@@ -456,7 +466,10 @@ fn play_managed_epic(
                 refresh_running();
             }
             // Hydra's cloud save gate held it
-            Ok(None) => crate::game_launcher::close(cx),
+            Ok(None) => {
+                forget_launch();
+                crate::game_launcher::close(cx);
+            }
             Err(code) => {
                 track_launch(Shop::Epic, false);
                 crate::game_launcher::close(cx);
