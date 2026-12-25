@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, Task, Window, div, prelude::*, px,
+    ScrollHandle, SharedString, Styled, Task, Window, div, prelude::*, px,
 };
 
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
@@ -21,7 +21,8 @@ use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::modal::{Modal, ModalMotion, ModalStyle};
 use crate::big_picture::components::tv_dialog::{
-    Hint, OUTLINE, Pad, Rows, Sizes, TvButton, TvDialog, game_list_row, hints, paragraph, spinner,
+    Hint, OUTLINE, Pad, Rows, Sizes, TvButton, TvDialog, game_list_row, hints, paragraph, scrolled,
+    spinner,
 };
 use crate::big_picture::components::{css, exact, icon, outline_around_border};
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
@@ -83,8 +84,11 @@ const CANCEL_ID: &str = "power-question-cancel";
 const CONFIRM_ID: &str = "power-question-confirm";
 const LAYER_ID: &str = "navigation-layer-power-menu";
 const QUESTION_LAYER_ID: &str = "navigation-layer-power-confirmation";
-/// More games than this would push the buttons out of a small screen.
+/// More games than this scroll, to keep the buttons on a small screen.
 const MAX_ROWS: usize = 5;
+/// The rows that a scrolling list shows: the cut one says that more follow.
+const ROWS_SHOWN: f32 = 4.5;
+const LIST_ID: &str = "power-question-games";
 /// How often the open question looks at what still runs.
 const REFRESH: Duration = Duration::from_secs(1);
 /// "Closing Hydra" shows at least this long: with no Epic operation to stop,
@@ -102,6 +106,8 @@ pub struct PowerMenuState {
     motion: ModalMotion,
     question: Option<Question>,
     question_motion: ModalMotion,
+    /// The question's games, when they don't fit.
+    scroll: ScrollHandle,
     /// The confirmed system action runs.
     loading: bool,
     /// Hydra quits: nothing can be pressed.
@@ -118,6 +124,7 @@ impl PowerMenuState {
             motion,
             question: None,
             question_motion: ModalMotion::new(),
+            scroll: ScrollHandle::new(),
             loading: false,
             closing: false,
             update: false,
@@ -127,6 +134,7 @@ impl PowerMenuState {
     fn ask(&mut self, question: Question) {
         self.question = Some(question);
         self.question_motion = ModalMotion::new();
+        self.scroll = ScrollHandle::new();
         self.question_motion.set_visible(true, Instant::now());
     }
 }
@@ -503,11 +511,15 @@ impl BigPicture {
                 busy,
                 narrow: true,
                 // the focus stays on the button that says what happens
-                rows: Rows::new([if busy {
-                    vec![CONFIRM_ID]
+                rows: Rows::new(if busy {
+                    vec![vec![CONFIRM_ID.to_string()]]
                 } else {
-                    vec![CANCEL_ID, CONFIRM_ID]
-                }]),
+                    let mut rows: Vec<_> = (0..scrolling_rows(question))
+                        .map(|at| vec![game_id(at)])
+                        .collect();
+                    rows.push(vec![CANCEL_ID.into(), CONFIRM_ID.into()]);
+                    rows
+                }),
                 footer: vec![
                     TvButton::new(CANCEL_ID, exact("Cancel")).on_click(on_close),
                     TvButton::new(CONFIRM_ID, exact(label))
@@ -516,35 +528,91 @@ impl BigPicture {
                         .on_click(handler(BigPicture::power_confirm)),
                 ],
             }
-            .element(
-                &menu.question_motion,
-                window,
-                |sizes, _, window| match question {
+            .element(&menu.question_motion, window, |sizes, buttons, window| {
+                match question {
                     Question::System(action) => {
                         vec![paragraph(exact(action.option().description), sizes)]
                     }
+                    Question::Quit(rows, _) if rows.len() > MAX_ROWS => {
+                        vec![game_list(rows, &menu.scroll, buttons, sizes, window)]
+                    }
                     Question::Quit(rows, _) => rows
                         .iter()
-                        .take(MAX_ROWS)
-                        .map(|row| {
-                            game_list_row(
-                                row.picture.clone(),
-                                row.name.clone(),
-                                exact(row.work.line()),
-                                sizes,
-                                window,
-                            )
-                        })
-                        .chain(
-                            (rows.len() > MAX_ROWS)
-                                .then(|| paragraph(format!("+{}", rows.len() - MAX_ROWS), sizes)),
-                        )
+                        .map(|row| quit_row(row, sizes, window))
                         .collect(),
-                },
-            ),
+                }
+            }),
         );
         portals
     }
+}
+
+fn game_id(at: usize) -> String {
+    format!("{LIST_ID}-{at}")
+}
+
+/// How many of the question's rows take the focus: all, when they scroll.
+fn scrolling_rows(question: &Question) -> usize {
+    match question {
+        Question::Quit(rows, _) if rows.len() > MAX_ROWS => rows.len(),
+        _ => 0,
+    }
+}
+
+fn quit_row(row: &Row, sizes: &Sizes, window: &Window) -> AnyElement {
+    game_list_row(
+        row.picture.clone(),
+        row.name.clone(),
+        exact(row.work.line()),
+        sizes,
+        window,
+    )
+}
+
+/// The games in a box that scrolls with the focus.
+fn game_list(
+    rows: &[Row],
+    scroll: &ScrollHandle,
+    buttons: &Rows,
+    sizes: &Sizes,
+    window: &Window,
+) -> AnyElement {
+    const RADIUS: f32 = 4.;
+    let games: Vec<AnyElement> = nav::elements::in_scroll(LIST_ID, || {
+        rows.iter()
+            .enumerate()
+            .map(|(at, row)| {
+                let id = game_id(at);
+                let el = div()
+                    .id(SharedString::from(id.clone()))
+                    .relative()
+                    .flex_none()
+                    .rounded(px(RADIUS))
+                    .child(quit_row(row, sizes, window))
+                    .when(nav::is_focus_visible(&id), |d| {
+                        d.child(outline_around_border(3., 4., RADIUS, 0., white(1.)))
+                    });
+                FocusItem::new(id.clone())
+                    .label(row.name.to_string())
+                    .navigation_overrides(buttons.overrides(&id))
+                    .wrap(el)
+                    .into_any_element()
+            })
+            .collect()
+    });
+    let content = div()
+        .flex()
+        .flex_col()
+        .gap(px(sizes.gap))
+        .p(px(OUTLINE))
+        .children(games)
+        .into_any_element();
+    div()
+        .flex()
+        .flex_col()
+        .max_h(px(((sizes.picture() + sizes.gap) * ROWS_SHOWN).round()))
+        .child(scrolled(LIST_ID, scroll, 0., content))
+        .into_any_element()
 }
 
 /// Looks at what still runs while the question is open.

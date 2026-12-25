@@ -114,11 +114,14 @@ pub fn detach_window_procs() {
     }
 }
 
+/// How long the `quit-refused` sample tries to stop Epic.
+const SAMPLE_REFUSAL_DELAY: Duration = Duration::from_secs(2);
+
 /// The quit's first step: the managed Epic integration shuts down, bounded
 /// like the other steps. `Err` when it failed or didn't finish.
 fn shutdown_epic() -> Result<(), String> {
     if crate::big_picture::pages::game_dev_open("quit-refused") {
-        std::thread::sleep(Duration::from_secs(2));
+        std::thread::sleep(SAMPLE_REFUSAL_DELAY);
         return Err("test".into());
     }
     let (done, finished) = mpsc::channel();

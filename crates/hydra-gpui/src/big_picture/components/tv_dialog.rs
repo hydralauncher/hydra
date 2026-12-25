@@ -147,7 +147,7 @@ impl Rows {
         found.map(String::as_str)
     }
 
-    fn overrides(&self, id: &str) -> FocusOverrides {
+    pub fn overrides(&self, id: &str) -> FocusOverrides {
         [
             FocusDirection::Up,
             FocusDirection::Down,

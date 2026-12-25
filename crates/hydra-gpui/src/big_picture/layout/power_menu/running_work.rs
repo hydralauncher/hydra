@@ -4,11 +4,17 @@
 //! `HYDRA_BP_DEV_OPEN=quit-<name>` (test mode only) stands work in, see
 //! [`sample`].
 
+use std::time::Duration;
+
 use gpui::{App, SharedString};
 use serde_json::{Map, Value};
 
 use crate::big_picture::prompts;
 use crate::services::{downloads, game_transfer};
+
+/// When the `ends` sample's download, then its extraction, are over.
+const SAMPLE_DOWNLOAD: Duration = Duration::from_secs(4);
+const SAMPLE_EXTRACTION: Duration = Duration::from_secs(8);
 
 /// Work that quitting stops, or stops watching.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +67,7 @@ impl Work {
 /// One game in the question.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
-    /// `shop:objectId`.
+    /// `shop:objectId`, or the name of an emulator save without a game.
     game: String,
     pub name: SharedString,
     pub picture: Option<String>,
@@ -146,6 +152,21 @@ fn running(rows: &[Row], cx: &App) -> Vec<(String, Work)> {
             },
         ));
     }
+    for transfer in hydra_emulators::emulation_saves::transfers() {
+        let game = transfer
+            .object_id
+            .map(|id| format!("launchbox:{id}"))
+            .filter(|game| prompts::record(game).is_some());
+        now.push((
+            // a save without a game in the library goes by its own name
+            game.unwrap_or(transfer.name),
+            if transfer.restores {
+                Work::SaveRestore
+            } else {
+                Work::SaveUpload
+            },
+        ));
+    }
     now.extend(
         game_transfer::running()
             .into_iter()
@@ -191,7 +212,7 @@ fn describe(game: &str) -> (SharedString, Option<String>) {
 /// made-up work about the library's first games. `ends` finishes by itself
 /// and adds a game, `refused` has a running game and the quit fails.
 fn sample() -> Option<Vec<(String, Work)>> {
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
     static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     let open = |name: &str| crate::big_picture::pages::game_dev_open(&format!("quit-{name}"));
     let game = Work::Game { uploads_save: true };
@@ -223,8 +244,8 @@ fn sample() -> Option<Vec<(String, Work)>> {
     } else if open("ends") {
         let elapsed = STARTED.get_or_init(Instant::now).elapsed();
         match elapsed {
-            t if t < Duration::from_secs(4) => vec![download],
-            t if t < Duration::from_secs(8) => vec![Work::Extraction, game],
+            t if t < SAMPLE_DOWNLOAD => vec![download],
+            t if t < SAMPLE_EXTRACTION => vec![Work::Extraction, game],
             _ => Vec::new(),
         }
     } else {
