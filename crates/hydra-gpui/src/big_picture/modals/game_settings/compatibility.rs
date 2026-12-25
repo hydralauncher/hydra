@@ -16,7 +16,6 @@ use serde_json::Value;
 
 use super::{Access, handler, update};
 use crate::app::{tr, tr_with};
-use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::exact;
 use crate::big_picture::components::modal::ModalMotion;
 use crate::big_picture::components::prefix_question;
@@ -172,9 +171,7 @@ impl CompatibilityState {
                         .icon("folder-open")
                         .on_click(Handler::new(move |_, cx| {
                             let start = Some(start.clone()).filter(|path| !path.is_empty());
-                            update(access, cx, move |m, cx| {
-                                m.open_wine_prefix_picker(start, cx)
-                            })
+                            update(access, cx, move |m, _| m.open_wine_prefix_picker(start))
                         }))
                         .render(&sizes, &rows, window),
                 ];
@@ -430,19 +427,13 @@ impl CompatibilityState {
 impl super::GameSettingsModal {
     /// Select: Big Picture's folder list at the shown prefix. A folder that
     /// isn't a prefix keeps the list open.
-    fn open_wine_prefix_picker(
-        &mut self,
-        start: Option<String>,
-        cx: &mut gpui::Context<BigPicture>,
-    ) {
+    fn open_wine_prefix_picker(&mut self, start: Option<String>) {
         let access = self.access;
-        self.explorer.open_large(
+        self.explorer.open(
             crate::big_picture::modals::file_explorer::FileExplorerOptions {
                 title: t("game_details.wine_prefix"),
                 initial_path: start,
-                filters: Vec::new(),
                 select_directory: true,
-                select_file_and_directory: false,
                 on_select: std::rc::Rc::new(move |path, cx| {
                     match compat::bp_set_wine_prefix(Some(path.clone()), cx) {
                         Ok(()) => {
@@ -454,8 +445,8 @@ impl super::GameSettingsModal {
                         }
                     }
                 }),
+                ..Default::default()
             },
-            cx,
         );
     }
 }

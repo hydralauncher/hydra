@@ -230,14 +230,12 @@ fn choose_folder(cx: &mut App) {
             FileExplorerOptions {
                 title: exact(&tr("settings.default_wine_prefix")),
                 initial_path,
-                filters: Vec::new(),
                 select_directory: true,
-                select_file_and_directory: false,
                 on_select: std::rc::Rc::new(folder_chosen),
+                ..Default::default()
             },
             None,
             places,
-            cx,
         );
         cx.notify();
     });

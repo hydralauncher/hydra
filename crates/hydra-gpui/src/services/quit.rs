@@ -209,24 +209,34 @@ fn start(force: bool, quiet: Option<Quiet>, refused: Option<Refused>) {
                 if let Some(refused) = refused {
                     refused(cx);
                 }
-                let (title, description) = (
-                    crate::app::tr("settings.epic_games").to_string(),
-                    crate::app::tr("settings.epic_shutdown_failed").to_string(),
-                );
-                std::thread::Builder::new()
-                    .name("epic-shutdown-error".into())
-                    .spawn(move || {
-                        rfd::MessageDialog::new()
-                            .set_level(rfd::MessageLevel::Error)
-                            .set_title(title)
-                            .set_description(description)
-                            .set_buttons(rfd::MessageButtons::Ok)
-                            .show();
-                    })
-                    .ok();
+                if !crate::big_picture::prompts::tell_quit_refused(cx) {
+                    show_refused();
+                }
             }
         },
     );
+}
+
+/// The system's error box: Hydra stays open.
+pub fn show_refused() {
+    if hydra_core::test_mode::block("the system's error box") {
+        return;
+    }
+    let (title, description) = (
+        crate::app::tr("settings.epic_games").to_string(),
+        crate::app::tr("settings.epic_shutdown_failed").to_string(),
+    );
+    std::thread::Builder::new()
+        .name("epic-shutdown-error".into())
+        .spawn(move || {
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title(title)
+                .set_description(description)
+                .set_buttons(rfd::MessageButtons::Ok)
+                .show();
+        })
+        .ok();
 }
 
 /// After the social windows' session is saved: the watchdog, then pause the

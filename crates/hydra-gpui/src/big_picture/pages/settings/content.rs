@@ -1,13 +1,13 @@
 //! The Content settings tab: the Preferences checkboxes and, for a
 //! subscribed account, the souvenirs' screenshots folder (change, reset,
-//! open). Local preferences only.
+//! open, with a mouse only). Local preferences only.
 //!
 //! Turning souvenirs on in a Wayland session asks first (the Wayland
-//! souvenirs warning). The folder is chosen with the system dialog.
+//! souvenirs warning).
 
 use gpui::{
-    AnyElement, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, prelude::*, px,
+    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, Window, div, prelude::*, px,
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::Value;
@@ -36,26 +36,13 @@ fn tr(key: &str) -> SharedString {
     crate::app::tr(&format!("settings.{key}"))
 }
 
-/// Change: the system folder dialog, then the preference.
-fn choose_directory(current: String) {
-    crate::ui_thread::spawn(
-        "bp-settings-screenshots-folder",
-        move || {
-            let mut dialog = crate::services::file_dialog::FileDialog::new();
-            if !current.is_empty() {
-                dialog = dialog.set_directory(&current);
-            }
-            dialog.pick_folder()
-        },
-        |picked, cx| {
-            if let Some(path) = picked {
-                update_preference(
-                    "achievementScreenshotsPath",
-                    Value::String(path.to_string_lossy().into_owned()),
-                    cx,
-                );
-            }
-        },
+/// Change: the file explorer in the current folder, then the preference.
+fn choose_directory(current: String, cx: &mut App) {
+    super::section::pick_preference_folder(
+        "achievementScreenshotsPath",
+        tr("screenshots_directory"),
+        current,
+        cx,
     );
 }
 
@@ -195,12 +182,17 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
         let boxes: Vec<AnyElement> = items.into_iter().map(checkbox).collect();
         let directory = supports_souvenirs.then(|| {
             let change_overrides = overrides_for(CHANGE_DIRECTORY_ID);
+            let shows_open =
+                super::section::shows_open_folder(OPEN_DIRECTORY_ID, CHANGE_DIRECTORY_ID, window);
+            let last_overrides = change_overrides
+                .clone()
+                .with(FocusDirection::Right, FocusOverrideTarget::Block);
             let focus_visible = nav::is_focus_visible(CHANGE_DIRECTORY_ID);
             let pointer = nav::pointer_events();
             let path = screenshots_path.clone();
-            let choose = Handler::new(move |_, _| {
+            let choose = Handler::new(move |_, cx| {
                 if can_manage {
-                    choose_directory(path.clone());
+                    choose_directory(path.clone(), cx);
                 }
             });
             // the screenshots path
@@ -242,7 +234,11 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                 .focusable(can_manage)
                 .primary(choose.clone())
                 .on_click(choose)
-                .navigation_overrides(change_overrides.clone())
+                .navigation_overrides(if has_custom_path || shows_open {
+                    change_overrides.clone()
+                } else {
+                    last_overrides.clone()
+                })
                 .wrap(path_el);
             let reset = has_custom_path.then(|| {
                 Button::new(RESET_DIRECTORY_ID, "")
@@ -259,7 +255,11 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                             )
                             .with(
                                 FocusDirection::Right,
-                                FocusOverrideTarget::item(OPEN_DIRECTORY_ID),
+                                if shows_open {
+                                    FocusOverrideTarget::item(OPEN_DIRECTORY_ID)
+                                } else {
+                                    FocusOverrideTarget::Block
+                                },
                             ),
                     )
                     .on_click(Handler::new(move |_, cx| {
@@ -270,30 +270,28 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                     .render(window)
             });
             let open_path = screenshots_path.clone();
-            let open = Button::new(OPEN_DIRECTORY_ID, tr("open_screenshots_directory"))
-                .variant(Variant::Secondary)
-                .icon("folder-open", 18.)
-                .disabled(!can_manage)
-                .navigation_overrides(
-                    change_overrides
-                        .with(
-                            FocusDirection::Left,
-                            FocusOverrideTarget::item(if has_custom_path {
-                                RESET_DIRECTORY_ID
-                            } else {
-                                CHANGE_DIRECTORY_ID
-                            }),
-                        )
-                        .with(FocusDirection::Right, FocusOverrideTarget::Block),
-                )
-                .on_click(Handler::new(move |_, _| {
-                    if can_manage {
-                        let path = std::path::PathBuf::from(&open_path);
-                        let _ = std::fs::create_dir_all(&path);
-                        crate::game::options::reveal(&path);
-                    }
-                }))
-                .render(window);
+            let open = shows_open.then(|| {
+                Button::new(OPEN_DIRECTORY_ID, tr("open_screenshots_directory"))
+                    .variant(Variant::Secondary)
+                    .icon("folder-open", 18.)
+                    .disabled(!can_manage)
+                    .navigation_overrides(last_overrides.with(
+                        FocusDirection::Left,
+                        FocusOverrideTarget::item(if has_custom_path {
+                            RESET_DIRECTORY_ID
+                        } else {
+                            CHANGE_DIRECTORY_ID
+                        }),
+                    ))
+                    .on_click(Handler::new(move |_, _| {
+                        if can_manage {
+                            let path = std::path::PathBuf::from(&open_path);
+                            let _ = std::fs::create_dir_all(&path);
+                            crate::game::options::reveal(&path);
+                        }
+                    }))
+                    .render(window)
+            });
             // the screenshots folder
             div()
                 .flex()
@@ -315,7 +313,7 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                         .w_full()
                         .child(path_el)
                         .children(reset)
-                        .child(open),
+                        .children(open),
                 )
         });
         let trailing: Vec<AnyElement> = trailing.into_iter().map(checkbox).collect();

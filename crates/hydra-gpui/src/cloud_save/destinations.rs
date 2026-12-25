@@ -267,82 +267,128 @@ pub(crate) fn bp_remove(raw_path: String, kind: String) {
     page::refresh();
 }
 
-/// Big Picture's destination button: the folder picker, the binding, then
-/// a sync and the "linked" toast (no approval modal there).
-pub(crate) fn bp_select(destination: Destination) {
+/// Big Picture's destination button: the file explorer, the binding, then a
+/// sync and the "linked" toast (no approval modal there). `region` holds the
+/// button: the explorer only opens while that is there.
+pub(crate) fn bp_select(destination: Destination, region: &'static str) {
     if flow(|f| f.busy) {
         return;
     }
     let (Some(game), Some(ctx)) = (with(|c| c.state.game.clone()), page::ctx()) else {
         return;
     };
+    let opener = crate::big_picture::modals::file_explorer::Opener::new(region);
+    // not busy yet: that disables the button, and the focus would leave it
+    let (worker_game, kind) = (game.clone(), destination.kind.clone());
+    spawn(
+        &game,
+        move || store::assert_can_select(&ctx, &worker_game, &kind),
+        move |result| match result {
+            Ok(()) if opener.is_there() => {
+                crate::ui_thread::invoke(move |cx| bp_browse(destination, cx))
+            }
+            Ok(()) => {}
+            Err(error) => error_toast(Some(bp_problem(&error.to_string()))),
+        },
+    );
+}
+
+fn bp_browse(destination: Destination, cx: &mut gpui::App) {
+    use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
+    file_explorer::pick(
+        FileExplorerOptions {
+            title: t(if destination.kind == "state" {
+                "cloud_save_v2_emulator_destination_states"
+            } else {
+                "cloud_save_v2_emulator_destination_saves"
+            })
+            .into(),
+            initial_path: destination.path_hint.clone(),
+            start_on_places: true,
+            select_directory: true,
+            on_select: std::rc::Rc::new(move |path, _| bp_bind(destination.clone(), path)),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+/// Binds the picked folder, or the explorer says why it can't.
+fn bp_bind(destination: Destination, path: String) {
+    use crate::big_picture::modals::file_explorer;
+    let (Some(game), Some(ctx)) = (with(|c| c.state.game.clone()), page::ctx()) else {
+        return;
+    };
     flow(|f| f.busy = true);
-    refresh_ui();
-    let worker_game = game.clone();
+    let (worker_game, folder) = (game.clone(), path.clone());
     spawn(
         &game,
         move || {
-            store::assert_can_select(&ctx, &worker_game, &destination.kind)?;
-            let mut dialog = crate::services::file_dialog::FileDialog::new();
-            if let Some(hint) = &destination.path_hint {
-                dialog = dialog.set_directory(hint);
-            }
-            let Some(picked) = dialog.pick_folder() else {
-                return Ok(false);
-            };
             store::select(
                 &ctx,
                 &worker_game,
                 &destination.raw_path,
                 &destination.kind,
-                &picked,
+                std::path::Path::new(&folder),
             )
-            .map(|_| true)
+            .map(|_| ())
         },
-        move |result: Result<bool, hydra_cloud_save::Error>| {
+        move |result: Result<(), hydra_cloud_save::Error>| {
             flow(|f| f.busy = false);
             match result {
-                Ok(true) => {
+                Ok(()) => {
+                    crate::ui_thread::invoke(move |cx| file_explorer::close(&path, cx));
                     page::refresh_file_details();
-                    flow(|f| {
-                        f.busy = true;
-                        f.attempted = true;
-                    });
-                    page::file_browser_operation(
-                        |ctx, game, progress| {
-                            hydra_cloud_save::sync::sync_game(
-                                &ctx,
-                                &game,
-                                SyncTrigger::Manual,
-                                Some(progress),
-                                None,
-                                None,
-                            )
-                        },
-                        |result| {
-                            flow(|f| f.busy = false);
-                            if matches!(&result, Ok(r) if r.final_state == CloudSaveState::Synced) {
-                                page::refresh_file_details();
-                                cloud_save_ui::toast_later(
-                                    toast::Kind::Success,
-                                    t("cloud_save_v2_emulator_destination_linked"),
-                                    None,
-                                );
-                            }
-                            refresh_ui();
-                        },
-                    );
+                    bp_sync();
                 }
-                Ok(false) => {}
                 Err(error) => {
-                    if error.contains("cloud_save_emulator_destination_config") {
-                        // the picked folder isn't the emulator's: the user picks again
-                        log::warn!("[Cloud Save] Emulator destination failed: {error}");
-                    } else {
-                        log::error!("[Cloud Save] Emulator destination failed: {error}");
-                    }
-                    error_toast(Some("cloud_save_v2_emulator_destination_error"));
+                    let why = t(bp_problem(&error.to_string())).into();
+                    crate::ui_thread::invoke(move |cx| file_explorer::refuse(&path, why, cx));
                 }
+            }
+            refresh_ui();
+        },
+    );
+}
+
+/// The text for a failed binding.
+fn bp_problem(error: &str) -> &'static str {
+    if error.contains("cloud_save_emulator_destination_config") {
+        // the picked folder isn't the emulator's: the user picks again
+        log::warn!("[Cloud Save] Emulator destination failed: {error}");
+        "cloud_save_v2_emulator_destination_config_error"
+    } else {
+        log::error!("[Cloud Save] Emulator destination failed: {error}");
+        "cloud_save_v2_emulator_destination_error"
+    }
+}
+
+/// The sync into the folder just bound.
+fn bp_sync() {
+    flow(|f| {
+        f.busy = true;
+        f.attempted = true;
+    });
+    page::file_browser_operation(
+        |ctx, game, progress| {
+            hydra_cloud_save::sync::sync_game(
+                &ctx,
+                &game,
+                SyncTrigger::Manual,
+                Some(progress),
+                None,
+                None,
+            )
+        },
+        |result| {
+            flow(|f| f.busy = false);
+            if matches!(&result, Ok(r) if r.final_state == CloudSaveState::Synced) {
+                page::refresh_file_details();
+                cloud_save_ui::toast_later(
+                    toast::Kind::Success,
+                    t("cloud_save_v2_emulator_destination_linked"),
+                    None,
+                );
             }
             refresh_ui();
         },

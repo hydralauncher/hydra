@@ -103,6 +103,8 @@ enum Question {
     NoExecutable { game: String },
     /// Play on a PS4 package that has to be extracted first.
     ExtractPs4 { object_id: String },
+    /// Hydra stays open: Epic's operations couldn't be stopped.
+    QuitRefused,
 }
 
 /// What keeps the queue waiting.
@@ -348,6 +350,11 @@ pub fn ask_ps4_extraction(object_id: &str, cx: &mut App) {
     redraw(cx);
 }
 
+/// The quit failed. False while Big Picture is closed.
+pub fn tell_quit_refused(cx: &mut App) -> bool {
+    ask(Question::QuitRefused, cx)
+}
+
 fn ask(question: Question, cx: &mut App) -> bool {
     if !super::is_open() {
         return false;
@@ -386,6 +393,7 @@ pub fn closed(cx: &mut App) {
             }
             Question::NoExecutable { .. } => no_executable_desktop(cx),
             Question::ExtractPs4 { .. } => {}
+            Question::QuitRefused => crate::services::quit::show_refused(),
         }
     }
 }
@@ -442,7 +450,7 @@ impl State {
             _ => None,
         };
         let game = match &question {
-            Question::Archives { .. } => None,
+            Question::Archives { .. } | Question::QuitRefused => None,
             Question::NoExecutable { game } => record(game),
             Question::ExtractPs4 { object_id } => record(&format!("launchbox:{object_id}")),
         };
@@ -537,9 +545,7 @@ impl BigPicture {
             .detach();
         }
         render_question(window);
-        if let Some(explorer) = self.prompt_explorer.render(window, cx) {
-            super::components::modal::layer_portal(explorer);
-        }
+        self.prompt_explorer.render(window);
         let choosing = self.prompt_explorer.is_open();
         with(|s| {
             if s.resolved && !choosing {
@@ -672,10 +678,14 @@ fn render_question(window: &mut Window) {
                     )],
                 ),
                 tr("downloads.no"),
-                TvButton::new(ACCEPT, tr("downloads.yes")).on_click(Handler::new(move |_, cx| {
-                    close(cx);
-                    crate::services::downloads::delete_archives(paths.clone());
-                })),
+                Some(
+                    TvButton::new(ACCEPT, tr("downloads.yes")).on_click(Handler::new(
+                        move |_, cx| {
+                            close(cx);
+                            crate::services::downloads::delete_archives(paths.clone());
+                        },
+                    )),
+                ),
             )
         }
         Question::NoExecutable { game } => {
@@ -683,9 +693,11 @@ fn render_question(window: &mut Window) {
             (
                 tr("downloads.installed_game_not_found_title"),
                 exact("Close"),
-                TvButton::new(ACCEPT, tr("downloads.select_executable"))
-                    .icon("file")
-                    .on_click(Handler::new(move |_, cx| choose_executable(&id, cx))),
+                Some(
+                    TvButton::new(ACCEPT, tr("downloads.select_executable"))
+                        .icon("file")
+                        .on_click(Handler::new(move |_, cx| choose_executable(&id, cx))),
+                ),
             )
         }
         Question::ExtractPs4 { object_id } => {
@@ -693,34 +705,42 @@ fn render_question(window: &mut Window) {
             (
                 tr("game_details.ps4_pkg_extract_title"),
                 exact("Cancel"),
-                TvButton::new(ACCEPT, tr("game_details.ps4_pkg_extract_confirm"))
-                    .icon("archive")
-                    .on_click(Handler::new(move |_, cx| {
-                        close(cx);
-                        crate::services::ps4_pkg::extract_game(&object_id);
-                    })),
+                Some(
+                    TvButton::new(ACCEPT, tr("game_details.ps4_pkg_extract_confirm"))
+                        .icon("archive")
+                        .on_click(Handler::new(move |_, cx| {
+                            close(cx);
+                            crate::services::ps4_pkg::extract_game(&object_id);
+                        })),
+                ),
             )
         }
+        Question::QuitRefused => (tr("settings.epic_games"), exact("Close"), None),
     };
     TvDialog {
         layer_id: "app-prompt",
         title,
         // only deleting is not to be undone
         initial_focus: match open.question {
-            Question::Archives { .. } => CLOSE,
+            Question::Archives { .. } | Question::QuitRefused => CLOSE,
             _ => ACCEPT,
         }
         .into(),
         back_label: match open.question {
             Question::Archives { .. } => "No",
-            Question::NoExecutable { .. } => "Close",
+            Question::NoExecutable { .. } | Question::QuitRefused => "Close",
             Question::ExtractPs4 { .. } => "Cancel",
         },
         on_close: on_close.clone(),
         busy: false,
         narrow: true,
-        rows: Rows::new([vec![CLOSE, ACCEPT]]),
-        footer: vec![TvButton::new(CLOSE, back).on_click(on_close), accept],
+        rows: Rows::new([match accept {
+            Some(_) => vec![CLOSE, ACCEPT],
+            None => vec![CLOSE],
+        }]),
+        footer: std::iter::once(TvButton::new(CLOSE, back).on_click(on_close))
+            .chain(accept)
+            .collect(),
     }
     .render(&motion, window, |sizes, _, window| {
         let row = |detail: SharedString, window: &mut Window| {
@@ -767,6 +787,9 @@ fn render_question(window: &mut Window) {
                     sizes,
                 ));
             }
+            Question::QuitRefused => {
+                content.push(paragraph(tr("settings.epic_shutdown_failed"), sizes));
+            }
         }
         content
     });
@@ -781,7 +804,7 @@ fn choose_executable(id: &str, cx: &mut App) {
         return;
     };
     let saved = id.to_string();
-    super::modals::executable_picker::open_large(
+    super::modals::executable_picker::open(
         explorer,
         shop,
         object_id,
@@ -793,7 +816,7 @@ fn choose_executable(id: &str, cx: &mut App) {
     );
 }
 
-/// `HYDRA_BP_DEV_OPEN=prompt-<archives|executable|ps4|extraction|disk|installed|complete|many>`
+/// `HYDRA_BP_DEV_OPEN=prompt-<archives|executable|ps4|extraction|disk|installed|complete|quit|many>`
 /// about the first game with a download (else the first one), once. The archives are made-up files
 /// of the test's data folder.
 pub(super) fn dev_samples(cx: &mut App) {
@@ -876,6 +899,9 @@ pub(super) fn dev_samples(cx: &mut App) {
             ),
             cx,
         );
+    }
+    if open("prompt-quit") {
+        tell_quit_refused(cx);
     }
     if open("prompt-complete") {
         tell_download_complete(&id, cx);

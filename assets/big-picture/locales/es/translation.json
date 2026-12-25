@@ -775,7 +775,21 @@
     "Use default": "Usar predeterminada",
     "Use the default folder?": "¿Usar la carpeta predeterminada?",
     "Now": "Ahora",
-    "Keep current folder": "Mantener carpeta actual"
+    "Keep current folder": "Mantener carpeta actual",
+    "Tick": "Marcar",
+    "Untick": "Desmarcar",
+    "Letter": "Letra",
+    "Show programs only": "Mostrar solo programas",
+    "Show matching files only": "Mostrar solo archivos compatibles",
+    "No programs in this folder": "No hay programas en esta carpeta",
+    "No memory cards in this folder": "No hay tarjetas de memoria en esta carpeta",
+    "No matching files in this folder": "No hay archivos compatibles en esta carpeta",
+    "Pick memory cards": "Elegir tarjetas de memoria",
+    "Pick a memory card": "Elegir una tarjeta de memoria",
+    "The save is written to the card you choose.": "La partida se guarda en la tarjeta que elijas.",
+    "Export a save": "Exportar una partida",
+    "Its files are no longer ticked.": "Sus archivos ya no están marcados.",
+    "Choose a data.bin file exported from Dolphin.": "Elige un archivo data.bin exportado desde Dolphin."
   },
   "format": {
     "space_free": "{{free}} libres",
@@ -850,7 +864,6 @@
     "settings_diagnostics_position_bottom_center": "Inferior Centro",
     "settings_diagnostics_position_bottom_right": "Inferior Derecha",
     "file_explorer_path_placeholder": "Selecciona una ubicación",
-    "file_explorer_drives": "Unidades",
     "file_explorer_empty_folder": "Esta carpeta está vacía",
     "file_explorer_empty_directory": "No se encontraron carpetas",
     "file_explorer_error_eacces": "No tienes permiso para abrir esta ubicación.",
@@ -1082,6 +1095,20 @@
     "compat_tool_ready": "{{tool}} está listo",
     "compat_tool_global": "{{tool}} está activado para todos los juegos",
     "compat_use_default_description": "Las partidas guardadas en la carpeta propia del juego permanecen en este dispositivo, pero {{game}} no las verá en la carpeta predeterminada.",
-    "additional_options_description": "Configura los ajustes de este juego para GameMode, MangoHud y los registros de Proton"
+    "additional_options_description": "Configura los ajustes de este juego para GameMode, MangoHud y los registros de Proton",
+    "file_explorer_show_all_one": "Mostrar todos los archivos ({{count}} oculto)",
+    "file_explorer_show_all_other": "Mostrar todos los archivos ({{count}} ocultos)",
+    "file_explorer_use_cards_one": "Usar {{count}} tarjeta",
+    "file_explorer_use_cards_other": "Usar {{count}} tarjetas",
+    "file_explorer_position": "{{position}} de {{total}}",
+    "file_explorer_elsewhere": "{{count}} en otras carpetas",
+    "file_explorer_only_files": "Aquí solo se muestran archivos {{extensions}}.",
+    "file_explorer_disconnected": "{{place}} ya no está conectado.",
+    "file_explorer_disconnected_here": "{{place}} ya no está conectado. Elige otro lugar.",
+    "file_explorer_rom_folder": "Añadir una carpeta de ROMs de {{system}}",
+    "file_explorer_program_of": "Elige el archivo del programa {{emulator}}.",
+    "file_explorer_cards_of": "Tarjetas de {{emulator}}",
+    "file_explorer_pick_cards": "Elige una o más tarjetas de {{system}}. Hydra muestra sus partidas guardadas.",
+    "file_explorer_export": "Elige la carpeta para {{file}}."
   }
 }

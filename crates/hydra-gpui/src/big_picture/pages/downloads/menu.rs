@@ -19,6 +19,9 @@ pub(super) struct DownloadMenu {
     pub restore_focus_id: String,
 }
 
+const MENU_KEY: &str = "downloads";
+const OPEN_FOLDER: &str = "open-folder";
+
 /// A handler that runs on the downloads page (and repaints it).
 pub(super) fn page_handler(
     this: &WeakEntity<BigPicture>,
@@ -76,9 +79,16 @@ impl DownloadsPage {
         if items.is_empty() {
             return None;
         }
+        // the entry that opens a folder went with the mouse
+        if !nav::pointer_events()
+            && nav::is_focused(&context_menu::item_focus_id(MENU_KEY, OPEN_FOLDER))
+        {
+            let first = context_menu::item_focus_id(MENU_KEY, &items[0].id);
+            nav::request_focus_when_available(&first, window);
+        }
         Some(
             ContextMenu {
-                key: "downloads".into(),
+                key: MENU_KEY.into(),
                 items,
                 position: menu.at,
                 on_close: page_handler(&self.this, |page, _, _| page.close_menu()),
@@ -186,10 +196,11 @@ impl DownloadsPage {
                         })),
                     );
                 }
-                if !is_epic {
+                // a controller can't use the desktop's window
+                if !is_epic && nav::pointer_events() {
                     let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
                     items.push(
-                        ContextMenuItem::new("open-folder", tr("game_details.open_folder"))
+                        ContextMenuItem::new(OPEN_FOLDER, tr("game_details.open_folder"))
                             .disabled(locked)
                             .on_select(Handler::new(move |_, _| {
                                 crate::services::installer::open_installer_path(&shop, &object_id)

@@ -266,10 +266,7 @@ fn choose_folder(cx: &mut App) {
     use crate::big_picture::modals::file_explorer::FileExplorerOptions;
     let options = FileExplorerOptions {
         title: tr("game_details.epic_save_folder"),
-        initial_path: None,
-        filters: Vec::new(),
         select_directory: true,
-        select_file_and_directory: false,
         on_select: std::rc::Rc::new(|path: String, cx: &mut App| {
             if let Some(root) = crate::big_picture::root() {
                 root.update(cx, |root, _| root.pages.game.picker_explorer.close());
@@ -277,11 +274,10 @@ fn choose_folder(cx: &mut App) {
             save_folder(path);
             redraw(cx);
         }),
+        ..Default::default()
     };
     if let Some(root) = crate::big_picture::root() {
-        root.update(cx, |root, cx| {
-            root.pages.game.picker_explorer.open_large(options, cx)
-        });
+        root.update(cx, |root, _| root.pages.game.picker_explorer.open(options));
     }
 }
 

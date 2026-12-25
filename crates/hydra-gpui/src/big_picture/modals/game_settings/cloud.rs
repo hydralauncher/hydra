@@ -37,6 +37,7 @@ use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
 
 const GENERAL_REGION_ID: &str = "big-picture-cloud-save-general";
+const DESTINATIONS_REGION_ID: &str = "big-picture-cloud-save-destinations";
 /// The toggle, the tab's primary control.
 pub(super) const TOGGLE_BUTTON_ID: &str = "big-picture-cloud-save-toggle";
 const PRIMARY_ACTION_ID: &str = "big-picture-cloud-save-primary-action";
@@ -989,15 +990,13 @@ impl CloudState {
             // (the folder picker, then a sync) or Remove
             let (destinations, binding) = crate::cloud_save::destinations::bp_destinations();
             let destinations_card = (!setup_blocked && !destinations.is_empty()).then(|| {
-                let rows = Group::vertical("big-picture-cloud-save-destinations").scope(|| {
+                let rows = Group::vertical(DESTINATIONS_REGION_ID).scope(|| {
                     let mut rows = div()
                         .relative()
                         .flex()
                         .flex_col()
                         .gap(px(theme::spacing(2.)))
-                        .child(nav::elements::region_probe(
-                            "big-picture-cloud-save-destinations",
-                        ));
+                        .child(nav::elements::region_probe(DESTINATIONS_REGION_ID));
                     for (index, destination) in destinations.iter().enumerate() {
                         let unavailable = destination.status == "unavailable";
                         let selected = destination.selected_path.is_some();
@@ -1021,7 +1020,10 @@ impl CloudState {
                                     picked.kind.clone(),
                                 );
                             } else {
-                                crate::cloud_save::destinations::bp_select(picked.clone());
+                                crate::cloud_save::destinations::bp_select(
+                                    picked.clone(),
+                                    DESTINATIONS_REGION_ID,
+                                );
                             }
                         });
                         let button = Button::new(

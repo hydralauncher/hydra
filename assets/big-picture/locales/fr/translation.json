@@ -785,7 +785,21 @@
     "Use default": "Par défaut",
     "Use the default folder?": "Utiliser le dossier par défaut ?",
     "Now": "Actuel",
-    "Keep current folder": "Garder le dossier actuel"
+    "Keep current folder": "Garder le dossier actuel",
+    "Tick": "Cocher",
+    "Untick": "Décocher",
+    "Letter": "Lettre",
+    "Show programs only": "Afficher seulement les programmes",
+    "Show matching files only": "Afficher seulement les fichiers compatibles",
+    "No programs in this folder": "Aucun programme dans ce dossier",
+    "No memory cards in this folder": "Aucune carte mémoire dans ce dossier",
+    "No matching files in this folder": "Aucun fichier compatible dans ce dossier",
+    "Pick memory cards": "Choisir des cartes mémoire",
+    "Pick a memory card": "Choisir une carte mémoire",
+    "The save is written to the card you choose.": "La sauvegarde est écrite sur la carte choisie.",
+    "Export a save": "Exporter une sauvegarde",
+    "Its files are no longer ticked.": "Ses fichiers ne sont plus cochés.",
+    "Choose a data.bin file exported from Dolphin.": "Choisissez un fichier data.bin exporté depuis Dolphin."
   },
   "format": {
     "space_free": "{{free}} libres",
@@ -866,7 +880,6 @@
     "settings_diagnostics_position_bottom_center": "En Bas au Centre",
     "settings_diagnostics_position_bottom_right": "En Bas à Droite",
     "file_explorer_path_placeholder": "Sélectionner un emplacement",
-    "file_explorer_drives": "Lecteurs",
     "file_explorer_empty_folder": "Ce dossier est vide",
     "file_explorer_empty_directory": "Aucun dossier trouvé",
     "file_explorer_error_eacces": "Vous n'avez pas l'autorisation d'ouvrir cet emplacement.",
@@ -903,6 +916,20 @@
     "compat_tool_still_missing": "{{tool}} est toujours introuvable.",
     "compat_tool_ready": "{{tool}} est prêt",
     "compat_tool_global": "{{tool}} est activé pour tous les jeux",
-    "compat_use_default_description": "Les sauvegardes du dossier propre au jeu restent sur cet appareil, mais {{game}} ne les verra pas dans le dossier par défaut."
+    "compat_use_default_description": "Les sauvegardes du dossier propre au jeu restent sur cet appareil, mais {{game}} ne les verra pas dans le dossier par défaut.",
+    "file_explorer_show_all_one": "Afficher tous les fichiers ({{count}} masqué)",
+    "file_explorer_show_all_other": "Afficher tous les fichiers ({{count}} masqués)",
+    "file_explorer_use_cards_one": "Utiliser {{count}} carte",
+    "file_explorer_use_cards_other": "Utiliser {{count}} cartes",
+    "file_explorer_position": "{{position}} sur {{total}}",
+    "file_explorer_elsewhere": "{{count}} dans d'autres dossiers",
+    "file_explorer_only_files": "Seuls les fichiers {{extensions}} s'affichent ici.",
+    "file_explorer_disconnected": "{{place}} n'est plus connecté.",
+    "file_explorer_disconnected_here": "{{place}} n'est plus connecté. Choisissez un autre emplacement.",
+    "file_explorer_rom_folder": "Ajouter un dossier de ROM {{system}}",
+    "file_explorer_program_of": "Choisissez le fichier du programme {{emulator}}.",
+    "file_explorer_cards_of": "Cartes de {{emulator}}",
+    "file_explorer_pick_cards": "Choisissez une ou plusieurs cartes {{system}}. Hydra affiche leurs sauvegardes.",
+    "file_explorer_export": "Choisissez le dossier pour {{file}}."
   }
 }

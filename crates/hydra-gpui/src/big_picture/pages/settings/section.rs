@@ -2,8 +2,8 @@
 //! made of.
 
 use gpui::{
-    AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*,
-    px, relative,
+    AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    prelude::*, px, relative,
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::{Map, Value};
@@ -179,4 +179,38 @@ pub fn checkbox_list_with(
             .children(extra(()))
             .into_any_element()
     })
+}
+
+/// Picks a folder for the preference `key`, starting in `current`.
+pub fn pick_preference_folder(
+    key: &'static str,
+    title: SharedString,
+    current: String,
+    cx: &mut App,
+) {
+    use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
+    file_explorer::pick(
+        FileExplorerOptions {
+            title,
+            initial_path: Some(current),
+            select_directory: true,
+            on_select: std::rc::Rc::new(move |path, cx| {
+                file_explorer::close(&path, cx);
+                update_preference(key, Value::String(path), cx);
+            }),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+/// Whether a button that opens a folder on the desktop shows: a controller
+/// can't use the desktop's window. `beside` gets the focus the button
+/// leaves behind when the player goes from the mouse to the controller.
+pub fn shows_open_folder(id: &str, beside: &str, window: &mut Window) -> bool {
+    let shown = nav::pointer_events();
+    if !shown && nav::is_focused(id) {
+        nav::request_focus_when_available(beside, window);
+    }
+    shown
 }

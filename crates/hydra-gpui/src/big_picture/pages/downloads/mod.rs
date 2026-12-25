@@ -432,7 +432,7 @@ impl DownloadsPage {
         );
     }
 
-    pub fn render(&mut self, window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+    pub fn render(&mut self, window: &mut Window, _cx: &mut Context<BigPicture>) -> AnyElement {
         // the header's title, "Downloads", goes through the shell's `exact`
         // ("Download" in English)
 
@@ -528,7 +528,7 @@ impl DownloadsPage {
         });
         let ghost = self.render_drag_ghost(window);
         art::end_frame(window);
-        let picker = self.picker_explorer.render(window, cx);
+        self.picker_explorer.render(window);
         let menu = self.render_menu(window);
         let drag_layer = self.drag_layer(window);
         self.render_pause_warning(window);
@@ -562,7 +562,6 @@ impl DownloadsPage {
                     .bg(theme::background())
                     .child(scroll),
             )
-            .children(picker)
             .children(menu)
             .children(drag_layer)
             .children(ghost)

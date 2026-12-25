@@ -628,13 +628,9 @@ pub const WII_DATA_BIN_KEY: &str = "wii-data-bin";
 
 /// "Browse files": a data.bin Dolphin exported, uploaded for the game; its
 /// error message is the toast.
-pub fn upload_wii(cx: &mut App) {
-    upload_wii_with(main_window_notify(), cx);
-}
-
-/// [`upload_wii`] that ends through `notify` (Big Picture's toasts).
-pub fn upload_wii_with(notify: Notify, _cx: &mut App) {
-    let (object_id, generation) = with(|s| (s.game.object_id.clone(), s.game.generation));
+pub fn upload_wii(_cx: &mut App) {
+    let game = wii_game();
+    let notify = main_window_notify();
     ui_thread::spawn(
         "emulation-save-pick-wii",
         move || {
@@ -646,40 +642,60 @@ pub fn upload_wii_with(notify: Notify, _cx: &mut App) {
                 .pick_file()
         },
         move |picked, cx| {
-            let Some(picked) = picked else { return };
+            if let Some(picked) = picked {
+                upload_wii_file(picked, game, notify, cx);
+            }
+        },
+    );
+}
+
+/// The game whose saves show, for [`upload_wii_file`]: its object id, and
+/// which showing of it.
+pub type WiiGame = (String, u64);
+
+pub fn wii_game() -> WiiGame {
+    with(|s| (s.game.object_id.clone(), s.game.generation))
+}
+
+/// Uploads the picked data.bin for `game`; ends through `notify`. Shared
+/// with Big Picture.
+pub fn upload_wii_file(
+    picked: PathBuf,
+    (object_id, generation): WiiGame,
+    notify: Notify,
+    cx: &mut App,
+) {
+    with(|s| {
+        if s.game.generation == generation {
+            s.game.uploading_key = Some(WII_DATA_BIN_KEY.into());
+        }
+    });
+    cx.refresh_windows();
+    let h = handles();
+    ui_thread::spawn(
+        "emulation-save-upload-wii",
+        move || cloud::upload_wii(&h.api, &h.db, http(), &picked, &object_id),
+        move |result, cx| {
             with(|s| {
-                if s.game.generation == generation {
-                    s.game.uploading_key = Some(WII_DATA_BIN_KEY.into());
+                if s.game.uploading_key.as_deref() == Some(WII_DATA_BIN_KEY) {
+                    s.game.uploading_key = None;
                 }
             });
+            match result {
+                Ok(_) => {
+                    notify(Ok(()), cx);
+                    game_load(cx);
+                }
+                Err(e) => {
+                    log::error!("Failed to upload the Wii data.bin: {e}");
+                    let message = match e {
+                        cloud::Error::Other(message) => message,
+                        _ => t("cloud_backup_failed"),
+                    };
+                    notify(Err(message), cx);
+                }
+            }
             cx.refresh_windows();
-            let h = handles();
-            ui_thread::spawn(
-                "emulation-save-upload-wii",
-                move || cloud::upload_wii(&h.api, &h.db, http(), &picked, &object_id),
-                move |result, cx| {
-                    with(|s| {
-                        if s.game.uploading_key.as_deref() == Some(WII_DATA_BIN_KEY) {
-                            s.game.uploading_key = None;
-                        }
-                    });
-                    match result {
-                        Ok(_) => {
-                            notify(Ok(()), cx);
-                            game_load(cx);
-                        }
-                        Err(e) => {
-                            log::error!("Failed to upload the Wii data.bin: {e}");
-                            let message = match e {
-                                cloud::Error::Other(message) => message,
-                                _ => t("cloud_backup_failed"),
-                            };
-                            notify(Err(message), cx);
-                        }
-                    }
-                    cx.refresh_windows();
-                },
-            );
         },
     );
 }
@@ -827,11 +843,20 @@ pub fn export(record: &SaveRecord, cx: &mut App) {
     );
 }
 
+/// The file type a save of `console` is exported as.
+pub fn export_extension(console: Console) -> &'static str {
+    match console {
+        Console::Ps1 => "mcs",
+        Console::Ps2 => "psu",
+    }
+}
+
 /// The export's save dialog (`<suggested>.mcs` / `.psu`). Blocking.
 pub fn pick_export_destination(console: Console, suggested: &str) -> Option<PathBuf> {
-    let (ext, name) = match console {
-        Console::Ps1 => ("mcs", "PS1 Save"),
-        Console::Ps2 => ("psu", "PS2 Save"),
+    let ext = export_extension(console);
+    let name = match console {
+        Console::Ps1 => "PS1 Save",
+        Console::Ps2 => "PS2 Save",
     };
     crate::services::file_dialog::FileDialog::new()
         .set_file_name(format!("{suggested}.{ext}"))
@@ -840,18 +865,62 @@ pub fn pick_export_destination(console: Console, suggested: &str) -> Option<Path
 }
 
 /// The export after the dialog: the save's `.mcs` / `.psu` written to
-/// `dest`; its path, or the error. Blocking. Shared with Big Picture.
+/// `dest`; its path, or the error. Blocking.
 pub fn export_save_to(
     console: Console,
     card: &str,
     folder: &str,
     dest: &std::path::Path,
 ) -> Result<String, String> {
+    std::fs::write(dest, exported(console, card, folder)?).map_err(|e| e.to_string())?;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+fn exported(console: Console, card: &str, folder: &str) -> Result<Vec<u8>, String> {
     let (bytes, _) = console
         .export(std::path::Path::new(card), folder)
         .ok_or_else(|| format!("Save \"{folder}\" not found on {card}"))?;
-    std::fs::write(dest, bytes).map_err(|e| e.to_string())?;
-    Ok(dest.to_string_lossy().into_owned())
+    Ok(bytes)
+}
+
+/// The file name Hydra gives an exported save, without its extension. The
+/// save's name comes from the card's file: it must not lead elsewhere.
+pub fn export_stem(record: &SaveRecord) -> String {
+    let name = record.sku.as_deref().unwrap_or(&record.folder_name);
+    hydra_core::screenshots::paths::sanitize_path_segment(name)
+}
+
+/// Why [`export_save_into`] failed.
+pub enum ExportError {
+    /// The save can't be read off the card.
+    Save(String),
+    /// Nothing can be written in the folder.
+    Folder(std::io::Error),
+}
+
+/// Exports a save into `into` under a free name (`stem`, `stem (2)`, ...):
+/// no file is ever replaced. Its path. Blocking. Big Picture's export.
+pub fn export_save_into(
+    console: Console,
+    record: &SaveRecord,
+    into: &std::path::Path,
+) -> Result<String, ExportError> {
+    use std::io::Write;
+    let bytes = exported(console, &record.card_file_path, &record.folder_name)
+        .map_err(ExportError::Save)?;
+    let (mut file, path) = hydra_core::file_explorer::create_numbered(
+        into,
+        &export_stem(record),
+        export_extension(console),
+    )
+    .map_err(ExportError::Folder)?;
+    if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+        // a half-written save is worse than none; the file is ours
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        return Err(ExportError::Folder(error));
+    }
+    Ok(path.to_string_lossy().into_owned())
 }
 
 /// The forget-card confirmation (Hydra's list only; the card is untouched).
