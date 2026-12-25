@@ -475,8 +475,15 @@ fn chosen(access: Access, kind: For, session: u64, path: String, cx: &mut App) {
                     return;
                 }
                 let path = directory.path.clone();
-                if !m.directories.iter().any(|d| d.path == path) {
-                    m.other = Some(directory);
+                match m.directories.iter_mut().find(|d| d.path == path) {
+                    // picked again: its space may have changed
+                    Some(known) => {
+                        *known = Directory {
+                            rom: known.rom,
+                            ..directory
+                        }
+                    }
+                    None => m.other = Some(directory),
                 }
                 m.pick_folder(kind, path);
             })

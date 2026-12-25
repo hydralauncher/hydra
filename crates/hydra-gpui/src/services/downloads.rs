@@ -679,6 +679,21 @@ pub fn cancel_and_remove(shop: &str, object_id: &str) {
     );
 }
 
+/// [`cancel_and_remove`] for a caller that waits for it on a worker.
+pub fn cancel_and_remove_blocking(
+    shop: &str,
+    object_id: &str,
+) -> impl FnOnce() -> Result<(), String> + Send + use<> {
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    let key = hydra_db::keys::game(&shop, &object_id);
+    let remove = super::epic::removal_with(&key, false, true);
+    move || {
+        let manager = manager().ok_or("Downloads are not ready")?;
+        cancel_counted(&manager, &shop, &object_id);
+        remove(&app::db())
+    }
+}
+
 /// Moves the download up or down the queue.
 pub fn move_in_queue(shop: &str, object_id: &str, up: bool) {
     let (shop, object_id) = (shop.to_string(), object_id.to_string());

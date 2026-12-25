@@ -85,6 +85,8 @@ pub struct FileExplorerModal {
     /// [`FileExplorerModal::open_for_download`].
     space: Option<Space>,
     drives_free: Vec<Option<u64>>,
+    /// The free space where the current folder is.
+    free: Option<u64>,
     loading: bool,
     error: Option<String>,
     /// Bumped on every load: late answers are dropped.
@@ -138,6 +140,7 @@ impl FileExplorerModal {
             drives: Vec::new(),
             space: None,
             drives_free: Vec::new(),
+            free: None,
             loading: false,
             error: None,
             request: 0,
@@ -163,15 +166,6 @@ impl FileExplorerModal {
     ) {
         self.open_large(options, cx);
         self.space = Some(Space { needed, drives });
-    }
-
-    /// The free space of the drive that holds `path`.
-    fn free_at(&self, path: &str) -> Option<u64> {
-        let at = self.drives.iter().position(|drive| {
-            path.get(..drive.len())
-                .is_some_and(|start| start.eq_ignore_ascii_case(drive))
-        })?;
-        self.drives_free.get(at).copied().flatten()
     }
 
     /// The drive that gets the focus first.
@@ -249,6 +243,7 @@ impl FileExplorerModal {
         self.current_path = path.clone();
         self.request += 1;
         self.error = None;
+        self.free = None;
         if path.is_empty() {
             self.entries.clear();
             self.loading = false;
@@ -256,15 +251,23 @@ impl FileExplorerModal {
         }
         self.loading = true;
         let (access, request) = (self.access, self.request);
+        let space = self.space.is_some();
         crate::ui_thread::spawn(
             "bp-file-explorer-read",
-            move || fe::read_directory(&path).map_err(|e| e.kind()),
-            move |result, cx| {
+            move || {
+                let entries = fe::read_directory(&path).map_err(|e| e.kind());
+                // another drive can be mounted at any folder
+                let usage = space
+                    .then(|| hydra_downloads::manager::disk_usage(std::path::Path::new(&path)));
+                (entries, usage.flatten().map(|usage| usage.free))
+            },
+            move |(result, free), cx| {
                 update(access, cx, |m| {
                     if m.request != request {
                         return;
                     }
                     m.loading = false;
+                    m.free = free;
                     match result {
                         Ok(entries) => m.entries = entries,
                         Err(kind) => {
@@ -664,18 +667,14 @@ impl FileExplorerModal {
                             )
                         }
                     })
-                    .children(
-                        self.space
-                            .and_then(|_| self.free_at(&self.current_path))
-                            .map(|free| {
-                                div()
-                                    .flex_none()
-                                    .pl(px(theme::spacing(4.)))
-                                    .text_size(px(large.map_or(12., |s| s.small)))
-                                    .text_color(theme::text_secondary())
-                                    .child(free_label(free))
-                            }),
-                    ),
+                    .children(self.free.map(|free| {
+                        div()
+                            .flex_none()
+                            .pl(px(theme::spacing(4.)))
+                            .text_size(px(large.map_or(12., |s| s.small)))
+                            .text_color(theme::text_secondary())
+                            .child(free_label(free))
+                    })),
             )
             .child(
                 div()
@@ -820,14 +819,16 @@ impl FileExplorerModal {
                             ))
                             .into_any_element(),
                     );
-                    for drive in &self.drives {
+                    for (at, drive) in self.drives.iter().enumerate() {
                         let target = drive.clone();
                         items.push(row(
                             drive_focus_id(drive),
                             "fe-folder",
                             SharedString::from(drive.clone()),
-                            self.space
-                                .and_then(|_| self.free_at(drive))
+                            self.drives_free
+                                .get(at)
+                                .copied()
+                                .flatten()
                                 .map(|free| free_label(free).to_string()),
                             handler(access, move |m| m.navigate(target.clone())),
                         ));

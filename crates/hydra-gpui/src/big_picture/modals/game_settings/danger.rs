@@ -661,30 +661,35 @@ impl super::GameSettingsModal {
         match action {
             Action::RemoveFromLibrary => {
                 // Remove from Library: every member of the group (an
-                // unfinished download goes with its files first), then close
-                let members: Vec<(String, String)> = members(game)
+                // unfinished download goes with its files first), then close.
+                // A game whose files can't be deleted stays in the library
+                let members: Vec<_> = members(game)
                     .iter()
                     .map(|m| {
                         let (shop, object_id) = (m.shop(), m.object_id());
-                        if unfinished(m) {
-                            crate::services::downloads::cancel_and_remove(shop, object_id);
-                        } else {
+                        let delete = unfinished(m).then(|| {
+                            crate::services::downloads::cancel_and_remove_blocking(shop, object_id)
+                        });
+                        if delete.is_none() {
                             crate::services::downloads::cancel(shop, object_id);
                         }
-                        (shop.to_string(), object_id.to_string())
+                        (shop.to_string(), object_id.to_string(), delete)
                     })
                     .collect();
                 let (db, api) = (crate::app::db(), crate::app::api());
                 crate::ui_thread::spawn(
                     "bp-remove-from-library",
                     move || {
-                        members.iter().try_for_each(|(shop, object_id)| {
-                            hydra_core::library_actions::remove_from_library(
-                                &db, &api, shop, object_id,
-                            )
-                            .map(|_| ())
-                            .map_err(|e| format!("{e:?}"))
-                        })
+                        members
+                            .into_iter()
+                            .try_for_each(|(shop, object_id, delete)| {
+                                delete.map_or(Ok(()), |delete| delete())?;
+                                hydra_core::library_actions::remove_from_library(
+                                    &db, &api, &shop, &object_id,
+                                )
+                                .map(|_| ())
+                                .map_err(|e| format!("{e:?}"))
+                            })
                     },
                     move |result, cx| {
                         if let Err(error) = &result {
@@ -705,6 +710,7 @@ impl super::GameSettingsModal {
                             );
                         }
                         crate::big_picture::library::reload(cx);
+                        crate::shell::reload_library(cx);
                         update(access, cx, |m, cx| {
                             m.danger.clear();
                             if ok {
