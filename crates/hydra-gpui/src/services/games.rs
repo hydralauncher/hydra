@@ -477,6 +477,7 @@ pub fn refresh_running() {
 
 /// At quit: every running session closes as if its game had exited.
 pub fn close_all_for_quit(timeout: std::time::Duration) {
+    hydra_emulators::session::save_playtime_on_quit(&app::db());
     if let Some(watcher) = WATCHER.get() {
         watcher.close_all_for_quit(timeout);
     }
