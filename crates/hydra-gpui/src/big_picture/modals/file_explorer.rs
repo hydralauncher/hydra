@@ -265,6 +265,9 @@ pub struct FileExplorerModal {
     /// What the opener got last (of several files the first): a late answer
     /// about another pick changes nothing.
     picked: Option<String>,
+    /// `picked` has no answer yet. Moving on ends `checking`, but the opener may
+    /// still save that pick, so another one waits for the answer.
+    unanswered: bool,
     /// Why a folder didn't open, a pick was refused or a drive left.
     message: Option<SharedString>,
     /// The drive `message` is about: it goes when the drive is back.
@@ -310,9 +313,10 @@ fn choose(access: Access, paths: Vec<String>) -> Handler {
         };
         let callbacks = root.update(cx, |root, cx| {
             let m = access(root);
-            if m.busy() {
+            if m.busy() || m.unanswered {
                 return None;
             }
+            m.unanswered = true;
             m.checking = Some(Instant::now());
             m.picked = paths.first().cloned();
             m.message = None;
@@ -379,6 +383,7 @@ impl FileExplorerModal {
             loading: None,
             checking: None,
             picked: None,
+            unanswered: false,
             message: None,
             gone: None,
             ticked: Vec::new(),
@@ -523,7 +528,11 @@ impl FileExplorerModal {
     /// The opener can't use `path`: the list stays open and says why, unless
     /// the player went on since.
     pub fn refuse(&mut self, path: &str, why: SharedString) {
-        if self.checking.is_some() && self.picked.as_deref() == Some(path) {
+        if self.picked.as_deref() != Some(path) {
+            return;
+        }
+        self.unanswered = false;
+        if self.checking.is_some() {
             self.checking = None;
             self.message = Some(why);
             self.gone = None;
@@ -2209,6 +2218,21 @@ mod tests {
             there,
             probing: there.is_none(),
         }
+    }
+
+    #[test]
+    fn a_pick_waits_for_its_answer_after_the_player_moves_on() {
+        let mut m = FileExplorerModal::new(|_| unreachable!(), "test");
+        m.picked = Some("/a".into());
+        m.unanswered = true;
+
+        // another pick's answer changes nothing
+        m.refuse("/b", "no".into());
+        assert!(m.unanswered);
+
+        // its own ends the wait, and no longer shows: the player left
+        m.refuse("/a", "no".into());
+        assert!(!m.unanswered && m.message.is_none());
     }
 
     #[test]

@@ -265,6 +265,7 @@ fn folder_chosen(path: String, cx: &mut App) {
                 let picker = &mut root.pages.settings.file_picker;
                 // closed or moved on while this ran
                 if !picker.is_open() || picker.visit() != visit {
+                    picker.refuse(&path, gpui::SharedString::default());
                     return false;
                 }
                 match check {

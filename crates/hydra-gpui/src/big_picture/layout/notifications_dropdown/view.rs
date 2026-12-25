@@ -458,6 +458,8 @@ impl BigPicture {
                 let update =
                     button(CONFIRM_ID, exact("Update Now")).on_click(press(cx, |root, _, cx| {
                         root.notifications_close_dialog(cx);
+                        // a refused restart is told once no list is open
+                        root.notifications_close(cx);
                         cx.defer(crate::services::app_update::restart);
                     }));
                 (
