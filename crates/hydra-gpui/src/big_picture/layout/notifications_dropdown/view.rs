@@ -46,6 +46,25 @@ const MARGIN: f32 = 24.;
 const WIDTH: f32 = 1080.;
 const WIDTH_HANDHELD: f32 = 912.;
 const RADIUS: f32 = 4.;
+const PANEL_RADIUS: f32 = 12.;
+const SHADOW_Y: f32 = 24.;
+const SHADOW_BLUR: f32 = 40.;
+/// Buttons this high or higher are a TV's.
+const TV_BUTTON: f32 = 60.;
+/// Above and below a row, as a share of the gap.
+const ROW_PADDING: f32 = 0.6;
+/// Line heights, as a share of the text size.
+const TITLE_LINE: f32 = 1.2;
+const BODY_LINE: f32 = 1.3;
+const SMALL_LINE: f32 = 1.35;
+const EMPTY_LINE: f32 = 1.45;
+/// An icon and a badge, as a share of the picture they are in.
+const ICON_SHARE: f32 = 0.5;
+const BADGE_SHARE: f32 = 0.68;
+/// The unread dot, as a share of the small text.
+const DOT_SHARE: f32 = 0.9;
+/// The bell of the empty list, as a share of an icon.
+const EMPTY_ICON: f32 = 1.6;
 
 const UNREAD_TITLE: u32 = 0xffffff;
 const UNREAD_TEXT: u32 = 0xb4b4b4;
@@ -64,7 +83,7 @@ struct Panel {
 impl Panel {
     fn of(window: &Window) -> Self {
         let sizes = Sizes::of(window);
-        let tv = sizes.button >= 60.;
+        let tv = sizes.button >= TV_BUTTON;
         Panel {
             sizes,
             width: if tv { WIDTH } else { WIDTH_HANDHELD },
@@ -97,7 +116,7 @@ fn row_box(id: &str, sizes: &Sizes, click: Option<Handler>) -> gpui::Stateful<gp
         .items_center()
         .gap(px(sizes.gap))
         .px(px(sizes.gap))
-        .py(px((sizes.gap * 0.6).round()))
+        .py(px((sizes.gap * ROW_PADDING).round()))
         .rounded(px(8.))
         .when(focused, |d| {
             d.bg(hex(FOCUSED_ROW))
@@ -111,7 +130,7 @@ fn row_box(id: &str, sizes: &Sizes, click: Option<Handler>) -> gpui::Stateful<gp
 fn title_text(text: impl IntoElement, sizes: &Sizes) -> gpui::Div {
     div()
         .text_size(px(sizes.body))
-        .line_height(px((sizes.body * 1.3).round()))
+        .line_height(px((sizes.body * BODY_LINE).round()))
         .font_weight(FontWeight::BOLD)
         .child(text)
 }
@@ -119,7 +138,7 @@ fn title_text(text: impl IntoElement, sizes: &Sizes) -> gpui::Div {
 fn small_text(text: impl IntoElement, sizes: &Sizes) -> gpui::Div {
     div()
         .text_size(px(sizes.small))
-        .line_height(px((sizes.small * 1.35).round()))
+        .line_height(px((sizes.small * SMALL_LINE).round()))
         .child(text)
 }
 
@@ -129,12 +148,12 @@ fn glyph(row: &Row, content: &Content, size: f32) -> AnyElement {
     let asset = |path: SharedString| {
         svg()
             .path(path)
-            .size(px((size * 0.5).round()))
+            .size(px((size * ICON_SHARE).round()))
             .text_color(color)
             .into_any_element()
     };
     if content.glyph == "ra" {
-        let side = px((size * 0.68).round());
+        let side = px((size * BADGE_SHARE).round());
         return img(SharedString::from("icons/retroachievements.png"))
             .size(side)
             .into_any_element();
@@ -161,7 +180,7 @@ fn glyph(row: &Row, content: &Content, size: f32) -> AnyElement {
         "download" => "download-simple",
         _ => "bell",
     };
-    icon(name, (size * 0.5).round(), color).into_any_element()
+    icon(name, (size * ICON_SHARE).round(), color).into_any_element()
 }
 
 fn leaderboard_info(row: &Row) -> Option<leaderboard::Info> {
@@ -603,7 +622,7 @@ impl BigPicture {
                 root.notifications_open_menu(key.clone(), at, cx);
             })
         };
-        let dot = (sizes.small * 0.9).round();
+        let dot = (sizes.small * DOT_SHARE).round();
         let picture = div()
             .relative()
             .flex_none()
@@ -736,7 +755,7 @@ impl BigPicture {
             .child(
                 div()
                     .text_size(px(sizes.title))
-                    .line_height(px((sizes.title * 1.2).round()))
+                    .line_height(px((sizes.title * TITLE_LINE).round()))
                     .font_weight(FontWeight::BOLD)
                     .text_color(white(1.))
                     .child(exact("Notifications")),
@@ -790,11 +809,15 @@ impl BigPicture {
             .items_center()
             .justify_center()
             .gap(px(sizes.gap))
-            .child(icon("bell", (sizes.icon * 1.6).round(), hex(0xa6a6a6)))
+            .child(icon(
+                "bell",
+                (sizes.icon * EMPTY_ICON).round(),
+                hex(0xa6a6a6),
+            ))
             .child(
                 div()
                     .text_size(px(sizes.title))
-                    .line_height(px((sizes.title * 1.2).round()))
+                    .line_height(px((sizes.title * TITLE_LINE).round()))
                     .font_weight(FontWeight::BOLD)
                     .text_color(white(1.))
                     .child(tr("notifications_page.empty_title")),
@@ -802,7 +825,7 @@ impl BigPicture {
             .child(
                 div()
                     .text_size(px(sizes.body))
-                    .line_height(px((sizes.body * 1.45).round()))
+                    .line_height(px((sizes.body * EMPTY_LINE).round()))
                     .text_center()
                     .text_color(hex(0xa6a6a6))
                     .child(tr("notifications_page.empty_description")),
@@ -905,7 +928,7 @@ impl BigPicture {
                                 .gap(px(sizes.gap))
                                 .min_h(px(sizes.button))
                                 .px(px(sizes.pad))
-                                .py(px((sizes.gap * 0.6).round()))
+                                .py(px((sizes.gap * ROW_PADDING).round()))
                                 .border_t_1()
                                 .border_color(white(0.1))
                                 .child(div().flex_1().min_w_0().children(status.map(|status| {
@@ -922,13 +945,13 @@ impl BigPicture {
                             .flex()
                             .flex_col()
                             .overflow_hidden()
-                            .rounded(px(12.))
+                            .rounded(px(PANEL_RADIUS))
                             .bg(theme::background())
                             .border_1()
                             .border_color(hex(0x222222))
                             .shadow(vec![
-                                gpui::BoxShadow::new(px(0.), px(24.), theme::black(0.55))
-                                    .blur_radius(px(80. / 2.)),
+                                gpui::BoxShadow::new(px(0.), px(SHADOW_Y), theme::black(0.55))
+                                    .blur_radius(px(SHADOW_BLUR)),
                             ])
                             // a press inside reaches nothing under it
                             .map(crate::overlay::block_presses)
@@ -938,7 +961,7 @@ impl BigPicture {
                             })
                             .child(nav::elements::region_probe(REGION_ID))
                             .child(header)
-                            .child(div().flex_none().h(px(1.)).mx(px(24.)).bg(white(0.1)))
+                            .child(div().flex_none().h(px(1.)).mx(px(MARGIN)).bg(white(0.1)))
                             .child(
                                 div()
                                     .relative()

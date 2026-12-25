@@ -42,6 +42,10 @@ const RETRY_OLDER_ID: &str = "sidebar-notifications-retry-older";
 const CLOSE_ID: &str = "sidebar-notifications-close";
 /// The next page loads when this few rows are left after the focused one.
 const ROWS_AHEAD: usize = 6;
+/// The same for the wheel, as a share of the list's height.
+const HEIGHT_AHEAD: f32 = 0.5;
+/// A row that moved less than this (px) is in its place.
+const SETTLED: f32 = 0.5;
 const STATUS_TIME: Duration = Duration::from_secs(6);
 /// Frames drawn after the list closed on a page, for the page's own focus.
 const LEAVE_FRAMES: u8 = 10;
@@ -716,7 +720,7 @@ impl BigPicture {
             && let Some(bounds) = nav::item_bounds(&id)
         {
             let moved = f32::from(bounds.top()) - top;
-            if moved.abs() > 0.5 {
+            if moved.abs() > SETTLED {
                 let offset = state.scroll.offset();
                 let lowest = -f32::from(state.scroll.max_offset().y);
                 let y = (f32::from(offset.y) - moved).clamp(lowest.min(0.), 0.);
@@ -745,7 +749,7 @@ impl BigPicture {
         let height = f32::from(state.scroll.bounds().size.height);
         let below = f32::from(state.scroll.max_offset().y + state.scroll.offset().y);
         let scrolled = f32::from(state.scroll.offset().y) < 0.;
-        if left <= ROWS_AHEAD || (scrolled && below < height / 2.) {
+        if left <= ROWS_AHEAD || (scrolled && below < height * HEIGHT_AHEAD) {
             self.notifications_load_older(cx);
         }
     }
