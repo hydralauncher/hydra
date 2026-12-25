@@ -203,13 +203,46 @@ pub fn speed_limit(prefs: &Map<String, Value>) -> Option<u64> {
         .map(|v| v.floor() as u64)
 }
 
+/// The prefix a game without its own one runs in.
+pub fn default_wine_prefix(
+    roots: &hydra_launch::wine::Roots,
+    prefs: &Map<String, Value>,
+    object_id: &str,
+    game: &Map<String, Value>,
+) -> Option<std::path::PathBuf> {
+    use hydra_launch::wine;
+    match managed_epic_install(game) {
+        // a managed Epic install has its own folder under the root
+        Some((owner, artifact)) => wine::default_root(roots, Some(prefs))
+            .map(|root| hydra_epic::linux::default_prefix(&root, &owner, artifact)),
+        None => wine::default_prefix_for_game(roots, Some(prefs), object_id),
+    }
+}
+
+/// The owner and artifact of a managed Epic install that runs in Wine.
+fn managed_epic_install(game: &Map<String, Value>) -> Option<(hydra_epic::managed::Owner, &str)> {
+    if game.get("shop").and_then(Value::as_str) != Some("epic") {
+        return None;
+    }
+    let installation = game.get("epicInstallation")?;
+    if installation.get("platform").and_then(Value::as_str) != Some("Windows") {
+        return None;
+    }
+    Some((
+        hydra_epic::installation::parse_owner(installation.get("owner"))?,
+        installation.get("artifactId")?.as_str()?,
+    ))
+}
+
 /// For every game: a Windows executable without its own prefix keeps the
 /// one the old default gave it.
 fn pin_wine_prefixes(db: &hydra_db::Db, old: &Map<String, Value>) {
     let Some(roots) = hydra_launch::wine::Roots::current() else {
         return;
     };
-    let games = db.entries::<Value>(keys::GAMES).unwrap_or_default();
+    let games = db
+        .entries::<Map<String, Value>>(keys::GAMES)
+        .unwrap_or_default();
     for (key, game) in games {
         let text = |field: &str| {
             game.get(field)
@@ -231,9 +264,7 @@ fn pin_wine_prefixes(db: &hydra_db::Db, old: &Map<String, Value>) {
         if !is_exe {
             continue;
         }
-        if let Some(prefix) =
-            hydra_launch::wine::default_prefix_for_game(&roots, Some(old), object_id)
-        {
+        if let Some(prefix) = default_wine_prefix(&roots, old, object_id, &game) {
             let prefix = prefix.to_string_lossy().into_owned();
             let _ = hydra_core::library_actions::update_game_record(db, &key, |g| {
                 g.insert("winePrefixPath".into(), json!(prefix));
@@ -254,4 +285,93 @@ pub fn dev_seed() {
     let mut prefs = get();
     prefs.extend(patch);
     let _ = app::db().put(keys::USER_PREFERENCES, &prefs);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A database in a temporary folder, removed with it.
+    struct TempDb(std::path::PathBuf, Option<hydra_db::Db>);
+
+    impl TempDb {
+        fn new(name: &str) -> Self {
+            let folder =
+                std::env::temp_dir().join(format!("hydra-prefs-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&folder);
+            let db = hydra_db::Db::open(&folder).unwrap();
+            TempDb(folder, Some(db))
+        }
+
+        fn db(&self) -> &hydra_db::Db {
+            self.1.as_ref().unwrap()
+        }
+
+        fn prefix_of(&self, key: &str) -> Option<String> {
+            let game = self.db().get_in::<Value>(keys::GAMES, key)?;
+            Some(game.get("winePrefixPath")?.as_str()?.to_string())
+        }
+    }
+
+    impl Drop for TempDb {
+        fn drop(&mut self) {
+            self.1.take();
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn joined(parts: &[&str]) -> String {
+        let path: std::path::PathBuf = parts.iter().collect();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn a_new_default_folder_keeps_the_prefix_every_game_uses() {
+        let temp = TempDb::new("pin");
+        let db = temp.db();
+        let owner = json!({"environment": "production", "userId": "u", "epicAccountId": "e"});
+        let put = |key: &str, game: Value| db.put_in(keys::GAMES, key, &game).unwrap();
+        put(
+            "steam:10",
+            json!({"shop": "steam", "objectId": "10", "executablePath": "/games/a.exe"}),
+        );
+        put(
+            "epic:managed",
+            json!({
+                "shop": "epic", "objectId": "managed", "executablePath": "/games/b.exe",
+                "epicInstallation": {"owner": owner, "artifactId": "Art", "platform": "Windows"},
+            }),
+        );
+        put(
+            "epic:own",
+            json!({
+                "shop": "epic", "objectId": "own", "executablePath": "/games/c.exe",
+                "winePrefixPath": "/mine",
+                "epicInstallation": {"owner": owner, "artifactId": "Own", "platform": "Windows"},
+            }),
+        );
+        // an executable the user picked: Hydra launches it as any other game
+        put(
+            "epic:picked",
+            json!({"shop": "epic", "objectId": "picked", "executablePath": "/games/d.exe"}),
+        );
+
+        let old = json!({"defaultWinePrefixPath": "/old"});
+        pin_wine_prefixes(db, old.as_object().unwrap());
+
+        let key = hydra_epic::linux::prefix_key(
+            &hydra_epic::installation::parse_owner(Some(&owner)).unwrap(),
+            "Art",
+        );
+        assert_eq!(temp.prefix_of("steam:10"), Some(joined(&["/old", "10"])));
+        assert_eq!(
+            temp.prefix_of("epic:managed"),
+            Some(joined(&["/old", "epic", &key]))
+        );
+        assert_eq!(temp.prefix_of("epic:own").as_deref(), Some("/mine"));
+        assert_eq!(
+            temp.prefix_of("epic:picked"),
+            Some(joined(&["/old", "picked"]))
+        );
+    }
 }
