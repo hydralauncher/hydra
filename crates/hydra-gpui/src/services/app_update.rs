@@ -648,11 +648,17 @@ fn has_update() -> bool {
 /// Restarts into the update: quit; the install and the new start happen on
 /// the way out ([`on_exit`]).
 pub fn restart(cx: &mut App) {
+    restart_or(cx, |_| {});
+}
+
+/// [`restart`], and `refused` when Hydra has to stay open. False when it
+/// didn't start.
+pub fn restart_or(cx: &mut App, refused: impl FnOnce(&mut App) + Send + 'static) -> bool {
     if !has_update() {
         log::warn!("Auto-update: restart asked with nothing staged");
-        return;
+        return false;
     }
-    restart_app(cx, |_| {});
+    restart_app(cx, refused)
 }
 
 pub fn restart_app(cx: &mut App, refused: impl FnOnce(&mut App) + Send + 'static) -> bool {

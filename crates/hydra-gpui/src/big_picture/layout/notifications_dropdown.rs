@@ -559,6 +559,11 @@ impl BigPicture {
         cx.notify();
     }
 
+    /// A question over the open list closed: its row takes the focus again.
+    pub(super) fn notifications_refocus_row(&mut self) {
+        self.notifications().want_row = true;
+    }
+
     /// A page opened while the list is open: the list closes, and going back
     /// from the page opens it again.
     pub(in crate::big_picture) fn notifications_page_opened(&mut self) -> bool {

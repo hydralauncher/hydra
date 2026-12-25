@@ -106,6 +106,8 @@ pub struct PowerMenuState {
     loading: bool,
     /// Hydra quits: nothing can be pressed.
     closing: bool,
+    /// Only the question, for an update that restarts Hydra.
+    update: bool,
 }
 
 impl PowerMenuState {
@@ -118,6 +120,7 @@ impl PowerMenuState {
             question_motion: ModalMotion::new(),
             loading: false,
             closing: false,
+            update: false,
         }
     }
 
@@ -214,15 +217,31 @@ impl BigPicture {
             self.power_quit_now(cx);
             return;
         }
-        let refresh = cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(REFRESH).await;
-                if this.update(cx, Self::power_refresh).is_err() {
-                    return;
-                }
-            }
-        });
-        menu.ask(Question::Quit(rows, refresh));
+        menu.ask(Question::Quit(rows, power_refreshes(cx)));
+        cx.notify();
+    }
+
+    /// Restarts Hydra into its update, or asks first when that interrupts
+    /// something. The question opens over the notifications.
+    pub(super) fn update_restart(&mut self, cx: &mut Context<Self>) {
+        if self.sidebar.power.is_some() {
+            return;
+        }
+        let mut rows = Vec::new();
+        running_work::refresh(&mut rows, cx);
+        if rows.is_empty() {
+            cx.defer(|cx| {
+                crate::services::app_update::restart_or(cx, update_refused);
+            });
+            return;
+        }
+        let mut menu = PowerMenuState {
+            motion: ModalMotion::new(),
+            update: true,
+            ..PowerMenuState::new()
+        };
+        menu.ask(Question::Quit(rows, power_refreshes(cx)));
+        self.sidebar.power = Some(menu);
         cx.notify();
     }
 
@@ -243,10 +262,17 @@ impl BigPicture {
         if std::mem::replace(&mut menu.closing, true) {
             return;
         }
+        let update = menu.update;
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(CLOSING_SHOWN).await;
-            let started = cx.update(|cx| main_window::quit_or(cx, Box::new(quit_refused)));
+            let started = cx.update(|cx| {
+                if update {
+                    crate::services::app_update::restart_or(cx, update_refused)
+                } else {
+                    main_window::quit_or(cx, Box::new(quit_refused))
+                }
+            });
             // another quit runs, and it may end with Hydra still open
             if !started {
                 let _ = this.update(cx, |root, cx| {
@@ -266,6 +292,10 @@ impl BigPicture {
             && !menu.closing
         {
             menu.question = None;
+            if menu.update {
+                self.sidebar.power = None;
+                self.notifications_refocus_row();
+            }
             cx.notify();
         }
     }
@@ -449,6 +479,15 @@ impl BigPicture {
                 let option = action.option();
                 (option.title, option.label, option.icon)
             }
+            Question::Quit(..) if menu.update => (
+                "Restart Hydra to update?",
+                if menu.closing {
+                    "Closing Hydra"
+                } else {
+                    "Update Now"
+                },
+                "arrow-clockwise",
+            ),
             Question::Quit(..) if menu.closing => ("Quit Hydra?", "Closing Hydra", "x-circle"),
             Question::Quit(..) => ("Quit Hydra?", "Quit Hydra", "x-circle"),
         };
@@ -508,6 +547,18 @@ impl BigPicture {
     }
 }
 
+/// Looks at what still runs while the question is open.
+fn power_refreshes(cx: &mut Context<BigPicture>) -> Task<()> {
+    cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor().timer(REFRESH).await;
+            if this.update(cx, BigPicture::power_refresh).is_err() {
+                return;
+            }
+        }
+    })
+}
+
 /// Hydra stays open: the message takes the menu's place.
 fn quit_refused(cx: &mut App) {
     if let Some(root) = crate::big_picture::root() {
@@ -516,7 +567,22 @@ fn quit_refused(cx: &mut App) {
             cx.notify();
         });
     }
-    crate::big_picture::prompts::show_quit_refused(cx);
+    crate::big_picture::prompts::show_quit_refused(nav::layout::BIG_PICTURE_SIDEBAR_POWER_ID, cx);
+}
+
+/// [`quit_refused`] for an update: the notifications close too.
+fn update_refused(cx: &mut App) {
+    if let Some(root) = crate::big_picture::root() {
+        root.update(cx, |root, cx| {
+            root.sidebar.power = None;
+            root.notifications_set_open(false, cx);
+            cx.notify();
+        });
+    }
+    crate::big_picture::prompts::show_quit_refused(
+        nav::layout::BIG_PICTURE_SIDEBAR_NOTIFICATIONS_ID,
+        cx,
+    );
 }
 
 fn menu_style(sizes: &Sizes, window: &Window) -> ModalStyle {
