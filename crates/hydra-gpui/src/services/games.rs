@@ -65,6 +65,30 @@ pub fn running_keys() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// How long a launch may take until its game shows up in the watcher.
+const LAUNCH_TIME: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The last launch, from any thread.
+static LAUNCHED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+fn note_launch() {
+    *LAUNCHED.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+}
+
+/// A game, an emulator or a port runs.
+pub fn any_running() -> bool {
+    crate::controllers::dev::game()
+        .unwrap_or_else(|| WATCHER.get().is_some_and(|w| !w.running().is_empty()))
+}
+
+/// [`any_running`], or one was launched a moment ago.
+pub fn running_or_starting() -> bool {
+    let launched = LAUNCHED.lock().unwrap_or_else(|e| e.into_inner());
+    any_running()
+        || launched.is_some_and(|at| at.elapsed() < LAUNCH_TIME)
+        || crate::game_launcher::is_open()
+}
+
 /// The running games' keys and session lengths (ms), from any thread
 /// (Big Picture's running games store).
 pub fn running_sessions() -> Vec<(String, u64)> {
@@ -206,6 +230,9 @@ fn on_running(running: Vec<Running>, cx: &mut App) {
         super::main_window::mark_in_tray();
     }
     if changed {
+        // the controllers are the game's while it runs
+        crate::controllers::refresh(cx);
+        crate::controllers::offer::check(cx);
         super::downloads::touch(cx);
         shell::reload_library(cx);
     }
@@ -292,6 +319,7 @@ pub fn play_member(
         super::classics::play(object_id, cx);
         return;
     }
+    note_launch();
     let db = app::db();
     let key = keys::game(shop, object_id);
     let game: Option<Value> = db.get_in(keys::GAMES, &key);
@@ -384,6 +412,9 @@ pub fn play_member(
 
 /// Analytics' `game_launch` (a launch the cloud save gate holds isn't one).
 pub fn track_launch(shop: Shop, started: bool) {
+    if started {
+        note_launch();
+    }
     hydra_analytics::track(hydra_analytics::Event::GameLaunch {
         shop,
         result: if started {

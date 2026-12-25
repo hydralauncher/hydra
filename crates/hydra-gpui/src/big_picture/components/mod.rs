@@ -10,6 +10,7 @@ pub mod chip;
 pub mod confetti;
 pub mod context_menu;
 pub mod controller_button_glyph;
+pub mod copy_size;
 pub mod diagnostics;
 pub mod divider;
 pub mod download_source_card;

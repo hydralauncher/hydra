@@ -286,14 +286,9 @@ fn open_with(startup: bool, cx: &mut App) {
         }
         cx.activate(true);
     }
-    // the controllers, for this window; the sampler stops before the app
-    // quits (not in the thread-local teardown at exit)
+    // the controllers, for this window
     nav::gamepad::start(handle.into());
-    cx.on_app_quit(|_| {
-        nav::gamepad::stop();
-        async {}
-    })
-    .detach();
+    crate::controllers::big_picture_opened(cx);
     // the library's first load
     library::reload(cx);
     crate::services::notifications::refresh_count(cx);
@@ -360,6 +355,7 @@ fn closed(cx: &mut App) {
         return;
     };
     nav::gamepad::stop();
+    crate::controllers::refresh(cx);
     prompts::closed(cx);
     // what was read or dismissed here
     crate::services::notifications::on_remote_change(cx);

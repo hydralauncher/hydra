@@ -393,7 +393,10 @@ impl Tabs {
             .map(|d| match variant {
                 Variant::Default if fill => d.items_start(),
                 Variant::Default => d.items_start().gap(px(theme::spacing(12.))),
-                Variant::Settings => d.items_end().gap(px(theme::spacing(10.))),
+                Variant::Settings => {
+                    d.items_end()
+                        .gap(px(super::copy_size::tab(16., theme::spacing(10.)).1))
+                }
                 Variant::Segmented => d
                     .when(!content_width, |d| d.w_full().justify_between())
                     .items_center()
@@ -663,6 +666,7 @@ impl Tabs {
                 } else {
                     theme::primary()
                 };
+                let size = super::copy_size::tab(16., 0.).0;
                 div()
                     .id(SharedString::from(id.to_string()))
                     .relative()
@@ -671,8 +675,8 @@ impl Tabs {
                     .items_end()
                     .justify_center()
                     .pb(px(theme::spacing(2.)))
-                    .text_size(px(16.))
-                    .line_height(px(16.))
+                    .text_size(px(size))
+                    .line_height(px(size))
                     .whitespace_nowrap()
                     .font_weight(if active {
                         FontWeight::BOLD

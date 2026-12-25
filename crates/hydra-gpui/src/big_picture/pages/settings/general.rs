@@ -255,9 +255,6 @@ fn directories_section(state: &GeneralState, width: f32, window: &mut Window) ->
                     .iter()
                     .map(|d| DropdownOption::new(d.path.clone(), d.title.clone()))
                     .collect();
-                // the add button: secondary small, 152px at least
-                let add_w = 179.27;
-                let select_w = (width - add_w - 16.).max(320.);
                 let select = DropdownSelect::new(
                     DOWNLOAD_DIRECTORIES_DEFAULT_SELECT_ID,
                     state.default_path.clone(),
@@ -281,7 +278,6 @@ fn directories_section(state: &GeneralState, width: f32, window: &mut Window) ->
                 .hide_label(true)
                 // the select's trigger
                 .trigger_size(40., theme::spacing(2.))
-                .width(select_w)
                 .navigation_overrides(select_overrides)
                 .render(window);
                 let mut add_overrides = FocusOverrides::new()
@@ -435,6 +431,7 @@ fn language_section(window: &mut Window) -> AnyElement {
         .unwrap_or("en")
         .to_string();
     let (name, flag) = language_option(&language);
+    let name_size = crate::big_picture::components::copy_size::label(14.);
     let focus_visible = nav::is_focus_visible(LANGUAGE_SECTION_BUTTON_ID);
     let pointer = nav::pointer_events();
     let description = div()
@@ -470,7 +467,7 @@ fn language_section(window: &mut Window) -> AnyElement {
         .gap(px(theme::spacing(3.)))
         .w_full()
         .min_w(px(240.))
-        .h(px(40.))
+        .h(px(crate::big_picture::components::copy_size::field(40.)))
         .px(px(theme::spacing(4.)))
         .rounded(px(theme::SPACING_UNIT))
         .bg(theme::secondary())
@@ -503,8 +500,8 @@ fn language_section(window: &mut Window) -> AnyElement {
                         .min_w_0()
                         .overflow_hidden()
                         .text_ellipsis()
-                        .text_size(px(14.))
-                        .line_height(px(16.59))
+                        .text_size(px(name_size))
+                        .line_height(px(name_size * 1.185))
                         .child(name),
                 ),
         )

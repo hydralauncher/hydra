@@ -340,11 +340,16 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                 .render()
         };
     // the label and the hint
-    let label = |key: &str| div().font_weight(FontWeight::SEMIBOLD).child(t(key));
+    let label = |key: &str| {
+        div()
+            .text_size(px(crate::big_picture::components::copy_size::label(16.)))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(t(key))
+    };
     let hint = |text: SharedString| {
         div()
             .text_color(theme::text_secondary())
-            .text_size(px(13.))
+            .text_size(px(crate::big_picture::components::copy_size::note(13.)))
             .line_height(relative(1.4))
             .child(text)
     };
@@ -386,7 +391,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .items_center()
             .gap(px(theme::spacing(2.)))
             .min_w(px(180.))
-            .h(px(40.))
+            .h(px(crate::big_picture::components::copy_size::field(40.)))
             .px(px(theme::spacing(4.)))
             .border_1()
             .border_color(if recording {
@@ -401,7 +406,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             } else {
                 theme::text()
             })
-            .text_size(px(14.))
+            .text_size(px(crate::big_picture::components::copy_size::label(14.)))
             .font_weight(FontWeight::SEMIBOLD)
             .when(settings_disabled, |d| d.opacity(0.5))
             .when(pointer && !settings_disabled, |d| {
@@ -589,7 +594,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             combo_children.push(
                 div()
                     .text_color(theme::error())
-                    .text_size(px(13.))
+                    .text_size(px(crate::big_picture::components::copy_size::note(13.)))
                     .child(t("screenshots_settings_gamepad_duplicate"))
                     .into_any_element(),
             );
@@ -651,7 +656,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .items_center()
             .flex_1()
             .min_w_0()
-            .h(px(44.))
+            .h(px(crate::big_picture::components::copy_size::field(44.)))
             .px(px(theme::spacing(4.)))
             .py(px(theme::spacing(2.)))
             .border_1()
@@ -659,7 +664,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .rounded(px(theme::spacing(2.)))
             .bg(theme::background())
             .text_color(theme::text())
-            .text_size(px(14.))
+            .text_size(px(crate::big_picture::components::copy_size::label(14.)))
             .whitespace_nowrap()
             .overflow_hidden()
             .text_ellipsis()

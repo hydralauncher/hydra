@@ -12,7 +12,7 @@ use gpui::{
 use hydra_bp_nav::NavigationNodeState;
 
 use crate::big_picture::components::tooltip::Tooltip;
-use crate::big_picture::components::{css, icon, outline_around_border};
+use crate::big_picture::components::{copy_size, css, icon, outline_around_border};
 use crate::big_picture::nav::{self, Handler, elements::FocusItem};
 use crate::big_picture::theme;
 
@@ -70,11 +70,12 @@ impl UserDiskItem {
             theme::secondary_border()
         };
         let line = |text: SharedString, color: gpui::Rgba| {
+            let size = copy_size::note(14.);
             div()
-                .text_size(px(14.))
+                .text_size(px(size))
                 // `line-height: 1.35`: 18.9, floored to Chromium's 1/64px
                 // (18.890625; 18.89 floored to 18.875)
-                .line_height(px(14. * 1.35))
+                .line_height(px(size * 1.35))
                 .text_color(color)
                 .whitespace_nowrap()
                 .child(text)

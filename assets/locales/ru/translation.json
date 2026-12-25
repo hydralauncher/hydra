@@ -1301,6 +1301,18 @@
     "applying_dlc": "Установка DLC…",
     "extraction_pkg_keys_unavailable_description": "Подключитесь к интернету, чтобы распаковать PKG в первый раз."
   },
+  "controller_offer": {
+    "title": "Геймпад подключён",
+    "made_for_the_controller": "Big Picture создан для геймпада.",
+    "or_the_xbox_button": "Его также можно открыть кнопкой Xbox.",
+    "or_the_ps_button": "Его также можно открыть кнопкой PS.",
+    "open_big_picture": "Открыть Big Picture",
+    "not_now": "Не сейчас",
+    "dont_ask_again": "Больше не спрашивать",
+    "select": "Выбрать",
+    "wont_ask_again": "Hydra больше не будет спрашивать",
+    "change_in_settings": "Это можно изменить в разделе Настройки > Основные > Big Picture."
+  },
   "settings": {
     "epic_sync_partial": "Игры и время игры синхронизированы; синхронизация достижений для {{count}} игр будет повторена.",
     "epic_games": "Epic Games",
@@ -1988,6 +2000,14 @@
     "big_picture": "Big Picture",
     "big_picture_startup": "Запуск",
     "launch_big_picture_in_library_page": "Запускать Big Picture на странице библиотеки",
+    "guide_button_opens_big_picture": "Открывать Big Picture кнопкой Guide",
+    "guide_button_opens_big_picture_hint_xbox": "Кнопка Guide — это кнопка Xbox. Она работает, даже если Hydra свёрнута или находится в трее, но никогда во время игры. Если запущен Steam, окно Hydra должно быть активным.",
+    "guide_button_opens_big_picture_hint_ps": "Кнопка Guide — это кнопка PS. Она работает, даже если Hydra свёрнута или находится в трее, но никогда во время игры. Если запущен Steam, окно Hydra должно быть активным.",
+    "guide_button_opens_big_picture_hint_linux": "Кнопка Guide — это кнопка Xbox или кнопка PS. Она работает, когда окно Hydra активно, но никогда во время игры.",
+    "on_controller_connect": "При подключении геймпада",
+    "on_controller_connect_ask": "Спрашивать",
+    "on_controller_connect_open": "Открывать Big Picture",
+    "on_controller_connect_nothing": "Ничего не делать",
     "big_picture_audio": "Звук",
     "big_picture_input": "Ввод",
     "big_picture_diagnostics": "Диагностика",

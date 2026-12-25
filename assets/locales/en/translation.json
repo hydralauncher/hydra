@@ -1404,6 +1404,18 @@
     "applying_dlc": "Applying DLC…",
     "extraction_pkg_keys_unavailable_description": "Connect to the internet to extract a PKG for the first time."
   },
+  "controller_offer": {
+    "title": "Controller connected",
+    "made_for_the_controller": "Big Picture is made for the controller.",
+    "or_the_xbox_button": "You can also open it with the Xbox button.",
+    "or_the_ps_button": "You can also open it with the PS button.",
+    "open_big_picture": "Open Big Picture",
+    "not_now": "Not now",
+    "dont_ask_again": "Don't ask again",
+    "select": "Select",
+    "wont_ask_again": "Hydra won't ask again",
+    "change_in_settings": "You can change this in Settings > General > Big Picture."
+  },
   "settings": {
     "developer": "Developer",
     "environment_use_staging": "Use staging",
@@ -1659,6 +1671,14 @@
     "launch_hydra_in_library_page": "Launch Hydra in the Library page",
     "launch_hydra_in_big_picture": "Launch Hydra in Big Picture mode",
     "launch_big_picture_in_library_page": "Launch Big Picture in the Library page",
+    "guide_button_opens_big_picture": "Open Big Picture with the Guide button",
+    "guide_button_opens_big_picture_hint_xbox": "The Guide button is the Xbox button. This also works while Hydra is minimized or in the tray, but never while a game is running. While Steam is running, Hydra must be in front.",
+    "guide_button_opens_big_picture_hint_ps": "The Guide button is the PS button. This also works while Hydra is minimized or in the tray, but never while a game is running. While Steam is running, Hydra must be in front.",
+    "guide_button_opens_big_picture_hint_linux": "The Guide button is the Xbox button or the PS button. It works while Hydra is in front, but never while a game is running.",
+    "on_controller_connect": "When a controller connects",
+    "on_controller_connect_ask": "Ask",
+    "on_controller_connect_open": "Open Big Picture",
+    "on_controller_connect_nothing": "Do nothing",
     "disable_nsfw_alert": "Disable NSFW alert in game pages and souvenirs",
     "seed_after_download_complete": "Seed after download complete",
     "show_hidden_achievement_description": "Show hidden achievements before unlocking them",

@@ -40,6 +40,8 @@
 //!     `…` is the ellipsis
 //!   - `cursor`: prints whether the OS cursor is showing (the display count
 //!     of the UI thread) and the input mode
+//!   - `controller ..`, `around ..`: pretend controllers and surroundings
+//!     (`crate::controllers::dev`)
 //!   - `quit`
 
 use std::cell::Cell;
@@ -581,7 +583,11 @@ pub fn run_script(window: AnyWindowHandle, cx: &mut App) {
                     let _ = cx.update(|cx| cx.quit());
                     return;
                 }
-                other => eprintln!("bp script: unknown command {other:?}"),
+                other => {
+                    if !crate::controllers::dev::run(other, arg, cx).await {
+                        eprintln!("bp script: unknown command {other:?}");
+                    }
+                }
             }
         }
     })
@@ -1023,7 +1029,7 @@ pub fn main_test_bounds(
 /// handling; a `move` between a `down` and its `up` has the left button
 /// held, a drag), `key <keystroke>`, `type <text>`, `shot <png>`,
 /// `notifshot <prefix> <count> <ms>` (the achievement notification host),
-/// `quit`.
+/// `controller ..` and `around ..` (`crate::controllers::dev`), `quit`.
 pub fn run_main_script(cx: &mut App) {
     let Ok(script) = std::env::var("HYDRA_MAIN_SCRIPT") else {
         return;
@@ -1224,7 +1230,11 @@ pub fn run_main_script(cx: &mut App) {
                     let _ = cx.update(|cx| cx.quit());
                     return;
                 }
-                other => eprintln!("main script: unknown command {other}"),
+                other => {
+                    if !crate::controllers::dev::run(other, &arg, cx).await {
+                        eprintln!("main script: unknown command {other}");
+                    }
+                }
             }
         }
     })

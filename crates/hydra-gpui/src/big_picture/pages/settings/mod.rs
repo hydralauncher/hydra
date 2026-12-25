@@ -30,6 +30,7 @@ use gpui::{
 
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::bumper_badge;
+use crate::big_picture::components::copy_size;
 use crate::big_picture::components::tabs::{Tabs, TabsItem, Variant as TabsVariant};
 use crate::big_picture::motion::{Tween, ease_out};
 use crate::big_picture::nav::{
@@ -348,8 +349,8 @@ impl SettingsPage {
         )
         .variant(TabsVariant::Settings)
         .before_tabs(bumper_badge::bumper_badge("LB", false).into_any_element())
-        .after_tabs(bumper_badge::bumper_badge("RB", false).into_any_element())
-        .render(window, cx);
+        .after_tabs(bumper_badge::bumper_badge("RB", false).into_any_element());
+        let tabs_el = copy_size::scope(window, |window| tabs_el.render(window, cx));
         language_modal::ensure_search(&mut self.language, cx);
         // the download directories' `FileExplorerModal` (in the modal layer)
         if let Some(picker) = self.file_picker.render(window, cx) {
@@ -368,7 +369,7 @@ impl SettingsPage {
         }
         let content = nav::elements::in_scroll(SCROLL_ID, || {
             Group::vertical(nav_ids::SETTINGS_PAGE_REGION_ID).scope(|| {
-                let panel = match shown.as_str() {
+                let build = |window: &mut Window| match shown.as_str() {
                     "general" => general::render(general, content_w, window),
                     "downloads" => downloads::render(downloads, window),
                     "notifications" => notifications::render(content_w, window),
@@ -382,6 +383,12 @@ impl SettingsPage {
                         account_privacy::render(account_privacy_state, content_w, window)
                     }
                     _ => div().into_any_element(),
+                };
+                // the Compatibility tab sets its own sizes
+                let panel = if shown == "compatibility" {
+                    build(window)
+                } else {
+                    copy_size::scope(window, build)
                 };
                 // the stack: as wide as its content, centered
                 div()
@@ -497,7 +504,7 @@ fn initial_focus(tab: &str) -> Option<String> {
         "notifications" => Some(notifications::DOWNLOAD_NOTIFICATIONS.into()),
         "content" => Some(content::AUTOPLAY_GAME_TRAILERS.into()),
         "screenshots" => Some(screenshots::ENABLED.into()),
-        "big-picture" => Some(bigpicture::ENABLE_VIRTUAL_KEYBOARD.into()),
+        "big-picture" => Some(bigpicture::LAUNCH_IN_BIG_PICTURE.into()),
         "emulation" => Some(emulation::card_focus_id("ps1")),
         "integrations" => integrations::first_checkbox().map(Into::into),
         "compatibility" => Some(compatibility::COMMON_REDIST_BUTTON_ID.into()),

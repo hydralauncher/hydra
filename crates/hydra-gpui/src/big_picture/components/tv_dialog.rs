@@ -70,6 +70,11 @@ impl Sizes {
         Self::for_width(f32::from(window.viewport_size().width))
     }
 
+    /// Whether this window gets the TV's sizes.
+    pub fn is_tv(window: &Window) -> bool {
+        f32::from(window.viewport_size().width) >= TV_FROM
+    }
+
     /// A game's picture in a dialog or a toast.
     pub fn picture(&self) -> f32 {
         self.button * 1.25

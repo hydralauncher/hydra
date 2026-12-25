@@ -425,9 +425,11 @@ fn render_card(
                 .gap(px(8.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(px(crate::big_picture::components::copy_size::note(13.)))
                         .font_weight(FontWeight::MEDIUM)
-                        .line_height(theme::normal_line_height(13.))
+                        .line_height(theme::normal_line_height(
+                            crate::big_picture::components::copy_size::note(13.),
+                        ))
                         .text_color(soft)
                         .child(data.emulator.clone()),
                 )
@@ -439,8 +441,10 @@ fn render_card(
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_size(px(13.))
-                                .line_height(theme::normal_line_height(13.))
+                                .text_size(px(crate::big_picture::components::copy_size::note(13.)))
+                                .line_height(theme::normal_line_height(
+                                    crate::big_picture::components::copy_size::note(13.),
+                                ))
                                 .text_color(muted)
                                 .child(format!("v{version}")),
                         )
@@ -463,17 +467,21 @@ fn render_card(
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .text_size(px(13.))
+                    .text_size(px(crate::big_picture::components::copy_size::note(13.)))
                     .font_weight(FontWeight::MEDIUM)
-                    .line_height(theme::normal_line_height(13.))
+                    .line_height(theme::normal_line_height(
+                        crate::big_picture::components::copy_size::note(13.),
+                    ))
                     .text_color(soft)
                     .child(octicon("alert-14", 14., soft))
                     .child(title),
             )
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(18.))
+                    .text_size(px(crate::big_picture::components::copy_size::note(12.)))
+                    .line_height(px(
+                        crate::big_picture::components::copy_size::note(12.) * 1.5
+                    ))
                     .text_color(muted)
                     .child(body),
             )
@@ -521,16 +529,20 @@ fn render_card(
                         )
                         .child(
                             div()
-                                .text_size(px(14.))
-                                .line_height(theme::normal_line_height(14.))
+                                .text_size(px(crate::big_picture::components::copy_size::note(14.)))
+                                .line_height(theme::normal_line_height(
+                                    crate::big_picture::components::copy_size::note(14.),
+                                ))
                                 .text_color(soft)
                                 .child(label),
                         ),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(theme::normal_line_height(12.))
+                        .text_size(px(crate::big_picture::components::copy_size::note(12.)))
+                        .line_height(theme::normal_line_height(
+                            crate::big_picture::components::copy_size::note(12.),
+                        ))
                         .text_color(muted)
                         .child(tr_with(
                             "settings.last_scan_relative",
@@ -579,8 +591,10 @@ fn render_card(
                 .pr(px(12.))
                 .rounded(px(8.))
                 .bg(theme::rgba8(0xc0, 0xc1, 0xc7, 0.12))
-                .text_size(px(12.))
-                .line_height(theme::normal_line_height(12.))
+                .text_size(px(crate::big_picture::components::copy_size::note(12.)))
+                .line_height(theme::normal_line_height(
+                    crate::big_picture::components::copy_size::note(12.),
+                ))
                 .text_color(soft)
                 .child(div().flex_none().size(px(7.)).rounded_full().bg(if ready {
                     soft
@@ -602,9 +616,11 @@ fn render_card(
                 .items_center()
                 .gap(px(4.))
                 .py(px(4.))
-                .text_size(px(13.))
+                .text_size(px(crate::big_picture::components::copy_size::note(13.)))
                 .font_weight(FontWeight::MEDIUM)
-                .line_height(theme::normal_line_height(13.))
+                .line_height(theme::normal_line_height(
+                    crate::big_picture::components::copy_size::note(13.),
+                ))
                 .text_color(cta_color)
                 .when(nav::pointer_events(), |d| d.cursor_pointer())
                 .child(octicon("gear", 14., cta_color))
@@ -720,7 +736,7 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
             .flex_col()
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(px(crate::big_picture::components::copy_size::note(13.)))
                     .text_color(theme::rgba8(0x8e, 0x91, 0x9b, 1.))
                     .child("\u{2026}"),
             )
@@ -793,8 +809,14 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
         last_scan_at: retroarch.last_scan_at,
     });
 
-    // as many columns of 260px or more as fit; 44px row gap, 16px column gap
-    let columns = (((width + 16.) / (260. + 16.)).floor() as usize).max(1);
+    // as many columns of 260px or more as fit (more for larger text); 44px
+    // row gap, 16px column gap
+    let least = if crate::big_picture::components::copy_size::note(12.) > 16. {
+        330.
+    } else {
+        260.
+    };
+    let columns = (((width + 16.) / (least + 16.)).floor() as usize).max(1);
     let card_w = (width - 16. * (columns - 1) as f32) / columns as f32;
     let order: Vec<&str> = cards.iter().map(|c| c.system).collect();
     let grid = Group::grid(REGION_ID)

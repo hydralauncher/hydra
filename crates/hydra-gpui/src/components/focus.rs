@@ -193,6 +193,25 @@ pub fn register_field(state: EntityId, handle: FocusHandle) {
     });
 }
 
+/// Something else has the keys: a dialog or a menu is open, or the user is
+/// typing.
+pub fn keys_taken(window: &Window, cx: &App) -> bool {
+    let layer = LAYERS.with(|layers| {
+        layers.borrow().iter().any(|(layer, _)| {
+            layer
+                .upgrade()
+                .is_some_and(|l| l.contains_focused(window, cx))
+        })
+    });
+    layer
+        || FIELDS.with(|fields| {
+            fields
+                .borrow()
+                .values()
+                .any(|field| field.upgrade().is_some_and(|f| f.is_focused(window)))
+        })
+}
+
 pub fn field_handle(state: EntityId) -> Option<FocusHandle> {
     FIELDS.with(|f| f.borrow().get(&state).and_then(|h| h.upgrade()))
 }

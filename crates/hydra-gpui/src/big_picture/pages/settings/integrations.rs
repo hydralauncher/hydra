@@ -463,7 +463,11 @@ fn render_provider(
                     .child(div().flex_1().min_w_0().children(field))
                     .child(div().flex_none().w(px(220.)).child(save)),
             )
-            .child(helper.text_size(px(14.)).line_height(gpui::relative(1.4)))
+            .child(
+                helper
+                    .text_size(px(crate::big_picture::components::copy_size::note(14.)))
+                    .line_height(gpui::relative(1.4)),
+            )
             .into_any_element()
     });
     settings_section(provider.title, text(provider.description), Some(content))

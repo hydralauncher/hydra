@@ -1295,6 +1295,18 @@
     "applying_dlc": "Aplicando DLC…",
     "extraction_pkg_keys_unavailable_description": "Conéctate a internet para extraer un PKG por primera vez."
   },
+  "controller_offer": {
+    "title": "Mando conectado",
+    "made_for_the_controller": "Big Picture está hecho para el mando.",
+    "or_the_xbox_button": "También puedes abrirlo con el botón Xbox.",
+    "or_the_ps_button": "También puedes abrirlo con el botón PS.",
+    "open_big_picture": "Abrir Big Picture",
+    "not_now": "Ahora no",
+    "dont_ask_again": "No volver a preguntar",
+    "select": "Seleccionar",
+    "wont_ask_again": "Hydra no volverá a preguntar",
+    "change_in_settings": "Puedes cambiarlo en Ajustes > General > Big Picture."
+  },
   "settings": {
     "epic_sync_partial": "Juegos y tiempo de juego sincronizados; se volverá a intentar sincronizar los logros de {{count}} juegos.",
     "epic_games": "Epic Games",
@@ -1974,6 +1986,14 @@
     "big_picture": "Big Picture",
     "big_picture_startup": "Inicio",
     "launch_big_picture_in_library_page": "Iniciar Big Picture en la página de Biblioteca",
+    "guide_button_opens_big_picture": "Abrir Big Picture con el botón Guía",
+    "guide_button_opens_big_picture_hint_xbox": "El botón Guía es el botón Xbox. También funciona con Hydra minimizado o en la bandeja, pero nunca durante un juego. Con Steam abierto, Hydra debe estar en primer plano.",
+    "guide_button_opens_big_picture_hint_ps": "El botón Guía es el botón PS. También funciona con Hydra minimizado o en la bandeja, pero nunca durante un juego. Con Steam abierto, Hydra debe estar en primer plano.",
+    "guide_button_opens_big_picture_hint_linux": "El botón Guía es el botón Xbox o el botón PS. Funciona con Hydra en primer plano, pero nunca durante un juego.",
+    "on_controller_connect": "Cuando se conecte un mando",
+    "on_controller_connect_ask": "Preguntar",
+    "on_controller_connect_open": "Abrir Big Picture",
+    "on_controller_connect_nothing": "No hacer nada",
     "big_picture_audio": "Audio",
     "big_picture_input": "Entrada",
     "big_picture_diagnostics": "Diagnóstico",

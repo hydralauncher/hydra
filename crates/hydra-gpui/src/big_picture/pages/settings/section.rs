@@ -9,6 +9,7 @@ use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::{Map, Value};
 
 use crate::big_picture::components::checkbox::Checkbox;
+use crate::big_picture::components::copy_size;
 use crate::big_picture::nav::{self, elements::Group, layout as nav_ids};
 use crate::big_picture::theme;
 
@@ -18,6 +19,8 @@ pub fn settings_section(
     description: AnyElement,
     content: Option<AnyElement>,
 ) -> AnyElement {
+    let title_size = copy_size::label(16.);
+    let note_size = copy_size::note(14.);
     div()
         .flex()
         .flex_col()
@@ -38,20 +41,21 @@ pub fn settings_section(
                     div()
                         .text_color(theme::text())
                         .opacity(0.8)
-                        .text_size(px(16.))
+                        .text_size(px(title_size))
                         .font_weight(FontWeight::BOLD)
-                        .line_height(px(16.))
+                        .line_height(px(title_size))
                         .child(crate::big_picture::components::exact(title)),
                 )
                 .child(
                     // .settings-section__description: 14px, line-height 1.4,
                     // max-width 72ch
                     div()
+                        .w_full()
                         // 1ch: Space Grotesk's "0", 641 / 1000 em
-                        .max_w(px(72. * 0.641 * 14.))
+                        .max_w(px(72. * 0.641 * note_size))
                         .text_color(theme::text())
                         .opacity(0.5)
-                        .text_size(px(14.))
+                        .text_size(px(note_size))
                         .line_height(relative(1.4))
                         .child(description),
                 ),
