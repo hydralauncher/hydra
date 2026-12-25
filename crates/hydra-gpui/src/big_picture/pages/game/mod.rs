@@ -1201,6 +1201,13 @@ impl GamePage {
         modal.map(|m| crate::big_picture::components::window_portal(m, window))
     }
 
+    /// The cloud save state is another game's (a settings modal left open took
+    /// it): the page opens its own again.
+    pub(in crate::big_picture) fn recheck_cloud_game(&mut self) {
+        self.cloud_game
+            .take_if(|g| !crate::cloud_save::page::shows_game(&g.shop, &g.object_id));
+    }
+
     /// The cloud save state for the game (the main window's cloud save
     /// state, opened for this game). While it refreshes the page polls it, so
     /// its updates redraw.

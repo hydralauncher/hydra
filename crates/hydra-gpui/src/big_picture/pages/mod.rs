@@ -73,6 +73,7 @@ impl Pages {
 
     /// The location changed (a page is created, kept or dropped).
     pub fn location_changed(&mut self, location: &Location, cx: &mut Context<BigPicture>) {
+        self.game.recheck_cloud_game();
         // the profile's `?screenshot=` (a screenshot notification): the
         // screenshot opens by id, then the parameter (and `tab`) leaves the
         // location (a replace)
