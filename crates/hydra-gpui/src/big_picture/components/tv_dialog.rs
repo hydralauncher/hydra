@@ -60,6 +60,10 @@ const HANDHELD: Sizes = Sizes {
 };
 /// Windows from this width on get the TV's sizes.
 const TV_FROM: f32 = 1600.;
+/// The room left beside a dialog in a narrow window.
+const WINDOW_MARGIN: f32 = 32.;
+/// One turn of a loading button's spinner.
+const SPIN_MS: f64 = 1000.;
 
 impl Sizes {
     pub fn of(window: &Window) -> Self {
@@ -73,8 +77,8 @@ impl Sizes {
 
     fn for_width(viewport: f32) -> Self {
         let mut sizes = if viewport >= TV_FROM { TV } else { HANDHELD };
-        sizes.width = sizes.width.min(viewport - 32.);
-        sizes.explorer = sizes.explorer.min(viewport - 32.);
+        sizes.width = sizes.width.min(viewport - WINDOW_MARGIN);
+        sizes.explorer = sizes.explorer.min(viewport - WINDOW_MARGIN);
         sizes
     }
 }
@@ -261,7 +265,7 @@ impl TvButton {
         };
         let glyph = if self.loading {
             window.request_animation_frame();
-            let turn = ((crate::big_picture::motion::clock_ms() % 1000.) / 1000.) as f32;
+            let turn = (crate::big_picture::motion::clock_ms() / SPIN_MS).fract() as f32;
             Some(
                 div()
                     .flex_none()
@@ -640,6 +644,7 @@ impl TvDialog {
                 content_padding: (pad, pad, pad, pad),
                 title_size: sizes.title,
                 title_opacity: 1.,
+                follow_focus: true,
                 ..ModalStyle::default()
             },
             cover_image: None,

@@ -33,6 +33,12 @@ use crate::app::{tr, tr_count, tr_with};
 const IDLE: Duration = Duration::from_millis(1500);
 /// How long such a question ignores the buttons once it opened.
 const SHIELD: Duration = Duration::from_millis(300);
+/// How often a waiting queue looks again.
+const RECHECK: Duration = Duration::from_millis(200);
+/// The same while a game or another window holds it.
+const RECHECK_BUSY: Duration = Duration::from_secs(1);
+/// How long the Downloads page may take to show the game to focus.
+const FOCUS_TIMEOUT: Duration = Duration::from_secs(2);
 const WITH_ACTION_MS: u64 = 8000;
 const PLAIN_MS: u64 = 5000;
 
@@ -522,11 +528,9 @@ impl BigPicture {
         }) {
             // a game or another window can hold the queue for hours, and
             // nothing else redraws the page then
-            let wait = if busy { 1000 } else { 200 };
+            let wait = if busy { RECHECK_BUSY } else { RECHECK };
             cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(wait))
-                    .await;
+                cx.background_executor().timer(wait).await;
                 with(|s| s.timer = false);
                 let _ = this.update(cx, |_, cx| cx.notify());
             })
@@ -586,7 +590,7 @@ impl BigPicture {
         }
         // the page and its list may take a moment
         if let Some((id, asked)) = with(|s| s.focus_download.take())
-            && asked.elapsed() < Duration::from_secs(2)
+            && asked.elapsed() < FOCUS_TIMEOUT
             && !(route == Route::Downloads && self.pages.focus_download(&id, window))
         {
             with(|s| s.focus_download = Some((id, asked)));

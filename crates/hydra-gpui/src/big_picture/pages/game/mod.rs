@@ -1105,6 +1105,7 @@ impl GamePage {
                 Some(EpicHero::Available(version)) => version.as_deref(),
                 _ => None,
             },
+            self.epic_update.checking(),
             epic_update_handler(view.game.as_ref()),
             window,
         );

@@ -189,6 +189,8 @@ pub struct InputState {
     focus_seen: Option<String>,
     /// The last press or move of any controller, key or mouse button.
     last_input: Option<Instant>,
+    /// Where the pointer was last seen.
+    pointer: Option<Point<Pixels>>,
     /// Presses do nothing until then.
     shield: Option<Instant>,
     /// One step back in the history.
@@ -214,6 +216,11 @@ pub(super) fn input_active(window: &Window) -> bool {
 /// [`input_active`], for the queue of `prompts`.
 pub fn active(window: &Window) -> bool {
     input_active(window)
+}
+
+/// The mouse pressed or scrolled ([`pointer_activity`] sees it move).
+pub fn pointer_used() {
+    touch();
 }
 
 fn touch() {
@@ -810,6 +817,10 @@ pub fn press_blur(window: &mut Window, cx: &mut App) {
 /// The pointer moved, pressed, scrolled or opened a menu: it can switch to
 /// mouse mode, and in mouse mode the focus follows the pointer.
 pub fn pointer_activity(position: Point<Pixels>, window: &mut Window) {
+    // a redraw can report the pointer where it already was
+    if with(|nav| nav.input.pointer.replace(position)) != Some(position) {
+        touch();
+    }
     let target = focus_item_at(position);
     let recent = gamepad_recently_active();
     let entered = with(|nav| {

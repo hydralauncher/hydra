@@ -51,6 +51,8 @@ pub struct ModalMotion {
     y: Tween,
     scale: Tween,
     backdrop: Tween,
+    /// Scrolls a body taller than the window ([`ModalStyle::follow_focus`]).
+    scroll: gpui::ScrollHandle,
 }
 
 impl Default for ModalMotion {
@@ -67,6 +69,7 @@ impl ModalMotion {
             y: Tween::new(24., 220., out_quint),
             scale: Tween::new(0.96, 220., out_quint),
             backdrop: Tween::new(0., 200., ease_in_out),
+            scroll: gpui::ScrollHandle::new(),
         }
     }
 
@@ -85,6 +88,7 @@ impl ModalMotion {
             self.y.animate(24., 0., now);
             self.scale.animate(0.96, 1., now);
             self.backdrop.animate(0., 1., now);
+            self.scroll.set_offset(gpui::Point::default());
         } else {
             self.opacity.set(0., now);
             self.y.set(16., now);
@@ -172,6 +176,9 @@ pub struct ModalStyle {
     /// The close button's distance from the corner and the divider's from
     /// the sides.
     pub inset: f32,
+    /// The body scrolls to the focused item when it is taller than the
+    /// window.
+    pub follow_focus: bool,
 }
 
 /// The modal titles' `text-shadow: 0 0 20px var(--background)`.
@@ -208,6 +215,7 @@ impl Default for ModalStyle {
             header_content: None,
             height: None,
             inset: p,
+            follow_focus: false,
         }
     }
 }
@@ -285,7 +293,14 @@ impl Modal {
             if let Some(initial) = &self.initial_focus_id {
                 layer = layer.initial_focus(initial.clone());
             }
-            let content = layer.scope(|| body(window));
+            let scroll_id = format!("modal-scroll-{layer_id}");
+            let content = layer.scope(|| {
+                if style.follow_focus {
+                    nav::elements::in_dialog_scroll(&scroll_id, || body(window))
+                } else {
+                    body(window)
+                }
+            });
 
             // the back button's translateX(-2px) on hover, 200ms ease-in-out
             let back_shift = super::fx::level(
@@ -401,12 +416,19 @@ impl Modal {
                         .flex_basis(content_basis)
                         .min_h(px(0.))
                         .overflow_y_scroll()
+                        .when(style.follow_focus, |d| d.track_scroll(&motion.scroll))
                         .pt(px(ct))
                         .pr(px(cr))
                         .pb(px(cb))
                         .pl(px(cl))
                         .child(content),
-                );
+                )
+                .when(style.follow_focus, |d| {
+                    d.child(nav::elements::tracked_scroll_probe(
+                        &scroll_id,
+                        &motion.scroll,
+                    ))
+                });
 
             let opacity = motion.opacity.value(now);
             // max-height: min(100%, calc(100vh - 4rem)) inside the 12px padding

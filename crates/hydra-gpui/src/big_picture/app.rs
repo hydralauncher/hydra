@@ -431,9 +431,11 @@ impl Render for BigPicture {
             })
             .on_mouse_move(|event, window, _| nav::input::pointer_activity(event.position, window))
             .capture_any_mouse_down(|event, window, _| {
+                nav::input::pointer_used();
                 nav::input::pointer_activity(event.position, window)
             })
             .on_scroll_wheel(|event, window, _| {
+                nav::input::pointer_used();
                 nav::input::pointer_activity(event.position, window)
             })
             .size_full()

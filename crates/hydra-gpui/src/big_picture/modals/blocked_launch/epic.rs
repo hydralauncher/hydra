@@ -278,10 +278,11 @@ fn play(options: EpicLaunch, cx: &mut App) {
 
 /// The dialog. `ready`: the page is loaded and focused, so a waiting
 /// question can open over it. `version`: the update's, once known;
-/// `on_update` starts or resumes it.
+/// `checking`: the page still looks for it. `on_update` starts or resumes it.
 pub(in crate::big_picture) fn render(
     ready: bool,
     version: Option<&str>,
+    checking: bool,
     on_update: Handler,
     window: &mut Window,
 ) {
@@ -342,6 +343,8 @@ pub(in crate::big_picture) fn render(
             footer.push(
                 TvButton::new(UPDATE, tr("game_details.epic_update"))
                     .icon("download-simple")
+                    // nothing can start before the check has an answer
+                    .loading(checking)
                     .on_click(update),
             );
             ids.extend([SKIP, UPDATE]);
