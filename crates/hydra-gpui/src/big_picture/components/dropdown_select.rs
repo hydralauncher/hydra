@@ -30,6 +30,8 @@ const MENU_OFFSET: f32 = 8.;
 const MIN_WIDTH: f32 = 220.;
 const VIEWPORT_MARGIN: f32 = 16.;
 const MAX_HEIGHT: f32 = 360.;
+/// An option with a second line.
+const RICH_ROW_HEIGHT: f32 = 60.;
 
 thread_local! {
     /// The trigger whose menu is open.
@@ -424,7 +426,13 @@ impl DropdownSelect {
         let content_h: f32 = self
             .options
             .iter()
-            .map(|o| if o.rich() { 60. } else { self.row_height() })
+            .map(|o| {
+                if o.rich() {
+                    RICH_ROW_HEIGHT
+                } else {
+                    self.row_height()
+                }
+            })
             .sum::<f32>()
             + 2.;
         let below = vh - (f32::from(anchor.bottom()) + MENU_OFFSET);
@@ -504,7 +512,11 @@ impl DropdownSelect {
                                         .justify_between()
                                         .gap(px(if rich { 0. } else { theme::spacing(3.) }))
                                         .w_full()
-                                        .min_h(px(if rich { 60. } else { self.row_height() }))
+                                        .min_h(px(if rich {
+                                            RICH_ROW_HEIGHT
+                                        } else {
+                                            self.row_height()
+                                        }))
                                         .px(px(theme::spacing(4.)))
                                         .py(px(theme::spacing(2.)))
                                         .text_color(theme::text())

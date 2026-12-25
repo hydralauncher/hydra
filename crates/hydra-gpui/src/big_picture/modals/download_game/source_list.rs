@@ -80,7 +80,7 @@ impl DownloadGameModal {
     ) -> AnyElement {
         let access = self.access;
         let sizes = Sizes::of(window);
-        let pad = (sizes.pad * 0.7).round();
+        let pad = super::dialog_pad(&sizes);
         let term = self
             .search
             .as_ref()

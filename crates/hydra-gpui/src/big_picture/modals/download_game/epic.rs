@@ -35,6 +35,10 @@ const CHOICES_ID: &str = "epic-install-choices";
 /// The dialog's height without its two lists (title, game, space line,
 /// footer and the gaps).
 const FIXED_HEIGHT: f32 = 460.;
+/// The least height the two lists share, in a window too low for them.
+const MIN_LISTS_HEIGHT: f32 = 240.;
+/// The most of the window's height the folders take.
+const MAX_FOLDERS_SHARE: f32 = 0.36;
 
 fn state(access: Access) -> EpicAccess<BigPicture> {
     shared::epic_access(move |root: &mut BigPicture| access(root).epic.as_mut())
@@ -350,7 +354,7 @@ impl DownloadGameModal {
             });
             let viewport = f32::from(window.viewport_size().height);
             // the two lists share the height the rest leaves
-            let room = (viewport - FIXED_HEIGHT).max(240.);
+            let room = (viewport - FIXED_HEIGHT).max(MIN_LISTS_HEIGHT);
             let share = if choices.is_some() { room / 2. } else { room };
             let boxed = |id: &str, handle, content| {
                 div()
@@ -368,7 +372,7 @@ impl DownloadGameModal {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .max_h(px(share.min(viewport * 0.36).round()))
+                    .max_h(px(share.min(viewport * MAX_FOLDERS_SHARE).round()))
                     .child(label(exact("Download directory")).flex_none())
                     .child(folders)
                     .into_any_element(),

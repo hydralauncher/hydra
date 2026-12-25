@@ -525,7 +525,7 @@ impl DownloadGameModal {
         let layer_id = self.layer_id.clone();
         let on_options = self.step == Step::Options;
         let sizes = Sizes::of(window);
-        let pad = (sizes.pad * 0.7).round();
+        let pad = dialog_pad(&sizes);
         let pointer = nav::pointer_events();
 
         let element = nav::elements::without_region(|| {
@@ -775,7 +775,7 @@ impl DownloadGameModal {
                 .w_full()
                 .min_h_0()
                 .when(self.step == Step::Options, |d| {
-                    d.p(px((Sizes::of(window).pad * 0.7).round()))
+                    d.p(px(dialog_pad(&Sizes::of(window))))
                 })
                 .child(step),
             &self.measured,
@@ -827,6 +827,13 @@ fn track_exact_bounds(el: impl IntoElement, cell: &crate::game::BoundsCell) -> g
         .absolute()
         .inset_0(),
     )
+}
+
+/// This dialog's padding, as a share of the other dialogs'.
+const PAD_SHARE: f32 = 0.7;
+
+fn dialog_pad(sizes: &Sizes) -> f32 {
+    (sizes.pad * PAD_SHARE).round()
 }
 
 /// The session counter: one number for every modal (a late answer of a
