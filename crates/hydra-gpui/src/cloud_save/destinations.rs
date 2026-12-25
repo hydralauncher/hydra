@@ -243,18 +243,38 @@ fn remove_binding(raw_path: String, kind: String, announce: bool) {
 
 // ---- Big Picture's panel
 
-/// The emulator destinations for Big Picture's panel (loaded once when
-/// nothing is there yet) and whether a binding is running.
-pub(crate) fn bp_destinations() -> (Vec<Destination>, bool) {
-    let (details, loading) = super::ui::with(|s| (s.browser.details.clone(), s.browser.loading))
-        .unwrap_or((None, false));
-    if details.is_none() && !loading {
+/// A binding is running.
+pub(crate) fn bp_binding() -> bool {
+    flow(|f| f.busy)
+}
+
+/// The emulator destinations for Big Picture's panel, for the panel on screen
+/// only: the first call for an emulator's game loads them. A failed load waits
+/// for the next refresh, so drawing the panel never repeats it.
+pub(crate) fn bp_destinations() -> Vec<Destination> {
+    let first = with(|c| {
+        let first = c.state.provider.is_some() && c.state.can_check() && !c.destinations_shown;
+        c.destinations_shown |= first;
+        first
+    });
+    if first {
         page::refresh_file_details();
     }
-    let list = details
-        .and_then(|d| d.emulator_destinations)
-        .unwrap_or_default();
-    (list, flow(|f| f.busy))
+    super::ui::with(|s| {
+        s.browser
+            .details
+            .as_ref()
+            .and_then(|d| d.emulator_destinations.clone())
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// Big Picture's panel opened: a list it loaded before is loaded again.
+pub(crate) fn bp_panel_opened() {
+    if with(|c| c.destinations_shown) {
+        page::refresh_file_details();
+    }
 }
 
 /// Big Picture's Remove: unbind, then the details and the overview again,

@@ -473,7 +473,12 @@ impl GameSettingsModal {
         modal.content_overflow_hidden = true;
         modal.on_active_tab_change = Some(Rc::new(move |key, _, cx| {
             if let Some(id) = TabId::from_key(key) {
-                update(access, cx, |m, _| m.active = id);
+                update(access, cx, |m, _| {
+                    if id == TabId::HydraCloud && m.active != id {
+                        crate::cloud_save::destinations::bp_panel_opened();
+                    }
+                    m.active = id;
+                });
             }
         }));
         // the content column: the dialog less its border and the 256px

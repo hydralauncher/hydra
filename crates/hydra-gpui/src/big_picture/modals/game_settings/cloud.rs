@@ -155,6 +155,7 @@ impl HeroModal {
         }
         // not opened from a launch conflict
         crate::cloud_save::ui::set_launch_conflict_warning(false);
+        crate::cloud_save::destinations::bp_panel_opened();
         self.motion.set_visible(true, std::time::Instant::now());
     }
 
@@ -169,7 +170,7 @@ impl HeroModal {
     pub(in crate::big_picture) fn render(&mut self, window: &mut Window) {
         use crate::big_picture::components::modal::{Modal, ModalStyle};
         let p = crate::cloud_save::ui::panel_state();
-        let (_, binding) = crate::cloud_save::destinations::bp_destinations();
+        let binding = crate::cloud_save::destinations::bp_binding();
         // the backdrop and B close it, not while syncing or binding
         let busy = p.syncing || binding;
         let viewport_w = f32::from(window.viewport_size().width);
@@ -988,7 +989,8 @@ impl CloudState {
             // the emulator destinations (the file details'
             // `emulatorDestinations`): "Saves: <hint>", unavailable, Select
             // (the folder picker, then a sync) or Remove
-            let (destinations, binding) = crate::cloud_save::destinations::bp_destinations();
+            let destinations = crate::cloud_save::destinations::bp_destinations();
+            let binding = crate::cloud_save::destinations::bp_binding();
             let destinations_card = (!setup_blocked && !destinations.is_empty()).then(|| {
                 let rows = Group::vertical(DESTINATIONS_REGION_ID).scope(|| {
                     let mut rows = div()
