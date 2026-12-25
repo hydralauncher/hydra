@@ -27,7 +27,7 @@ use crate::app::tr;
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::empty_state::EmptyState;
 use crate::big_picture::components::modal::ModalMotion;
-use crate::big_picture::components::tv_dialog::{Hint, Pad, Sizes, hints};
+use crate::big_picture::components::tv_dialog::{Hint, Pad, Sizes, Tone, hints, notice};
 use crate::big_picture::components::{css, exact, icon};
 use crate::big_picture::nav::{
     self, Handler,
@@ -89,6 +89,13 @@ pub struct FileExplorerModal {
     free: Option<u64>,
     loading: bool,
     error: Option<String>,
+    /// Why the current folder was refused ([`FileExplorerModal::refuse`]).
+    refused: Option<SharedString>,
+    /// The folder B just left: it gets the focus.
+    left: Option<String>,
+    /// `left`'s row waits for the focus: "Select this directory" is in both
+    /// lists, so the focus may stay on it.
+    focus_left: bool,
     /// Bumped on every load: late answers are dropped.
     request: u64,
     scroll: gpui::ScrollHandle,
@@ -143,6 +150,9 @@ impl FileExplorerModal {
             free: None,
             loading: false,
             error: None,
+            refused: None,
+            left: None,
+            focus_left: false,
             request: 0,
             scroll: gpui::ScrollHandle::new(),
         }
@@ -154,8 +164,8 @@ impl FileExplorerModal {
         self.large = true;
     }
 
-    /// [`FileExplorerModal::open_large`] for a download's folder: it shows
-    /// the free space. `drives` opens it on the list of drives, on the first
+    /// [`FileExplorerModal::open_large`] for a folder that will hold games: it
+    /// shows the free space. `drives` opens it on the list of drives, on the first
     /// one with `needed` bytes free.
     pub fn open_for_download(
         &mut self,
@@ -227,6 +237,14 @@ impl FileExplorerModal {
         );
     }
 
+    /// The opener can't use `path`: the list stays open and says why, unless
+    /// it shows another folder by now.
+    pub fn refuse(&mut self, path: &str, why: SharedString) {
+        if self.current_path == path {
+            self.refused = Some(why);
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.motion.visible()
     }
@@ -244,6 +262,9 @@ impl FileExplorerModal {
         self.request += 1;
         self.error = None;
         self.free = None;
+        self.refused = None;
+        self.left = None;
+        self.focus_left = false;
         if path.is_empty() {
             self.entries.clear();
             self.loading = false;
@@ -294,29 +315,49 @@ impl FileExplorerModal {
         );
     }
 
+    /// The folder above, None on a drive or a place of the list of drives.
+    fn parent(&self) -> Option<String> {
+        if self.drives.contains(&self.current_path) {
+            return None;
+        }
+        fe::parent_path(&self.current_path)
+    }
+
     /// B: the parent, else the drives, else close.
     fn back(&mut self) {
-        if let Some(parent) = fe::parent_path(&self.current_path) {
-            self.navigate(parent);
-        } else if self.current_path.is_empty() || self.drives.is_empty() {
-            self.close();
+        if self.has_parent() {
+            self.go_to_parent();
         } else {
-            self.navigate(String::new());
+            self.close();
         }
     }
 
     fn has_parent(&self) -> bool {
-        !self.current_path.is_empty()
-            && (fe::parent_path(&self.current_path).is_some() || !self.drives.is_empty())
+        !self.current_path.is_empty() && (self.parent().is_some() || !self.drives.is_empty())
     }
 
     /// The header's back button: the parent, else the drives.
     fn go_to_parent(&mut self) {
-        if let Some(parent) = fe::parent_path(&self.current_path) {
+        let left = self.current_path.clone();
+        if let Some(parent) = self.parent() {
             self.navigate(parent);
         } else if !self.drives.is_empty() {
             self.navigate(String::new());
         }
+        self.left = Some(left);
+        self.focus_left = true;
+    }
+
+    /// The row of the folder B left, when the list shows it.
+    fn left_focus_id(&self, entries: &[DirectoryEntry]) -> Option<String> {
+        let left = self.left.as_ref()?;
+        if self.current_path.is_empty() {
+            return self.drives.contains(left).then(|| drive_focus_id(left));
+        }
+        entries
+            .iter()
+            .any(|e| e.path == *left)
+            .then(|| entry_focus_id(left))
     }
 
     fn filtered(&self) -> Vec<DirectoryEntry> {
@@ -363,7 +404,15 @@ impl FileExplorerModal {
         let show_select_dir = select_directory && !self.current_path.is_empty();
         let show_drives = self.current_path.is_empty() && !self.drives.is_empty();
         // the first focus
-        let initial_focus = if show_select_dir {
+        let initial_focus = if let Some(left) = self.left_focus_id(&entries) {
+            if std::mem::take(&mut self.focus_left) {
+                let left = left.clone();
+                window.on_next_frame(move |window, _| {
+                    nav::set_focus(&left, window);
+                });
+            }
+            Some(left)
+        } else if show_select_dir {
             Some(SELECT_DIR_ID.to_string())
         } else if show_drives {
             self.first_drive().map(|d| drive_focus_id(d))
@@ -532,17 +581,14 @@ impl FileExplorerModal {
                                 .gap(px(pad))
                                 .child(content)
                                 .children(large.map(|sizes| {
-                                    div().flex_none().child(hints(
-                                        vec![
-                                            Hint::new(Pad::Confirm, "Select"),
-                                            Hint::new(
-                                                Pad::Back,
-                                                if has_parent { "Back" } else { "Close" },
-                                            ),
-                                            Hint::new(Pad::Back, "Close").hold(),
-                                        ],
-                                        &sizes,
-                                    ))
+                                    let mut list = vec![Hint::new(Pad::Confirm, "Select")];
+                                    if has_parent {
+                                        list.push(Hint::new(Pad::Back, "Back"));
+                                        list.push(Hint::new(Pad::Back, "Close").hold());
+                                    } else {
+                                        list.push(Hint::new(Pad::Back, "Close"));
+                                    }
+                                    div().flex_none().child(hints(list, &sizes))
                                 })),
                         ),
                 );
@@ -812,7 +858,7 @@ impl FileExplorerModal {
                         div()
                             .py(px(theme::spacing(2.)))
                             .px(px(theme::spacing(3.)))
-                            .text_size(px(12.))
+                            .text_size(px(large.map_or(12., |s| s.small)))
                             .text_color(theme::text_secondary())
                             .child(SharedString::from(
                                 exact(&tr("big_picture.file_explorer_drives")).to_uppercase(),
@@ -896,7 +942,16 @@ impl FileExplorerModal {
                     )
             })
         });
-        body.child(path_field).child(list).into_any_element()
+        body.child(path_field)
+            .children(self.refused.clone().map(|why| {
+                div().flex_none().py(px(theme::spacing(2.))).child(notice(
+                    Tone::Error,
+                    why,
+                    &Sizes::of(window),
+                ))
+            }))
+            .child(list)
+            .into_any_element()
     }
 }
 

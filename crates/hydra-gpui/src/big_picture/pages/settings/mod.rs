@@ -21,6 +21,8 @@ mod notifications;
 mod screenshots;
 mod section;
 
+pub(in crate::big_picture) use section::update_preference;
+
 use std::time::Instant;
 
 use gpui::{
@@ -74,6 +76,9 @@ pub struct SettingsPage {
     shown: Option<String>,
     leaving: Option<String>,
     panel_opacity: Tween,
+    /// `&focus=` of the location: the item to focus instead of the tab's
+    /// first one.
+    link_focus: Option<String>,
     /// The initial focus target waiting for its panel.
     pending_focus: Option<String>,
     general: general::GeneralState,
@@ -100,6 +105,7 @@ impl SettingsPage {
             shown: None,
             leaving: None,
             panel_opacity: Tween::new(1., 180., ease_out),
+            link_focus: None,
             pending_focus: None,
             general: Default::default(),
             downloads: Default::default(),
@@ -137,6 +143,7 @@ impl SettingsPage {
             self.select(tab);
         }
         self.search_tab = tab;
+        self.link_focus = crate::big_picture::router::search_param(search, "focus");
         // the section's effect on the deep link: that detail view
         self.emulation_link = emulation::deep_link_system(search);
         if self.emulation.requested {
@@ -150,6 +157,7 @@ impl SettingsPage {
             .iter()
             .copied()
             .filter(|(id, _)| *id != "account-privacy" || signed_in)
+            .filter(|(id, _)| *id != "compatibility" || compatibility::available())
             // every debrid service turned off: nothing to show
             .filter(|(id, _)| *id != "integrations" || integrations::first_checkbox().is_some())
             .collect()
@@ -162,7 +170,7 @@ impl SettingsPage {
         if let Some(tab) = self.search_tab.clone() {
             self.tab = tab;
         }
-        self.pending_focus = self.initial_focus();
+        self.pending_focus = self.link_focus.take().or_else(|| self.initial_focus());
         reload_general_with(self.this.clone(), cx);
     }
 
@@ -249,11 +257,11 @@ impl SettingsPage {
         } else if !self.integrations.inputs.is_empty() {
             self.integrations = Default::default();
         }
-        // Compatibility: the common redistributables' check on mount, then every 5s
+        // Compatibility: reads what it shows on mount
         if self.shown.as_deref() == Some("compatibility") {
             if !self.compatibility.requested {
                 self.compatibility.requested = true;
-                compatibility::poll(true, cx);
+                compatibility::mounted(cx);
             }
         } else if self.compatibility.requested {
             self.compatibility = Default::default();
@@ -271,7 +279,18 @@ impl SettingsPage {
         if self.leaving.is_none()
             && let Some(id) = self.pending_focus.take()
         {
-            window.on_next_frame(move |window, _| {
+            window.on_next_frame(move |window, cx| {
+                // the route's own entry focus comes first: coming from an
+                // open dialog, it lands some frames later
+                if let Some(root) = crate::big_picture::root()
+                    && root.read(cx).route_focus_pending()
+                {
+                    root.update(cx, |root, cx| {
+                        root.pages.settings.pending_focus.get_or_insert(id);
+                        cx.notify();
+                    });
+                    return;
+                }
                 nav::set_focus(&id, window);
             });
         }
@@ -284,8 +303,12 @@ impl SettingsPage {
             Handler::new(move |_, cx| {
                 let ids = ids.clone();
                 let _ = this.update(cx, |root, cx| {
-                    // the bumpers are the virtual keyboard's while it is open
-                    if root.keyboard.is_open() {
+                    // the bumpers are the virtual keyboard's while it is open,
+                    // and a dialog keeps its tab
+                    if root.keyboard.is_open()
+                        || nav::active_layer_id().as_deref()
+                            != Some(nav_ids::BIG_PICTURE_APP_LAYER_ID)
+                    {
                         return;
                     }
                     let page = &mut root.pages.settings;
@@ -356,6 +379,8 @@ impl SettingsPage {
         if let Some(picker) = self.file_picker.render(window, cx) {
             crate::big_picture::components::modal::layer_portal(picker);
         }
+        // the default Proton version's dialog
+        compatibility::render_dialog(&self.compatibility, window);
         // the download directories' context menu (Remove), a portal
         if shown == "general"
             && let Some(menu) = general::render_directory_menu(window)
@@ -507,7 +532,7 @@ fn initial_focus(tab: &str) -> Option<String> {
         "big-picture" => Some(bigpicture::LAUNCH_IN_BIG_PICTURE.into()),
         "emulation" => Some(emulation::card_focus_id("ps1")),
         "integrations" => integrations::first_checkbox().map(Into::into),
-        "compatibility" => Some(compatibility::COMMON_REDIST_BUTTON_ID.into()),
+        "compatibility" => Some(compatibility::initial_focus().into()),
         "account-privacy" => crate::app::user_details()
             .is_some()
             .then(|| account_privacy::PRIVACY_SELECT_ID.into()),

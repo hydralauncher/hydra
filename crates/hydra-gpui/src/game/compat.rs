@@ -3,7 +3,9 @@
 //! stored on the game record, where launches read them.
 //!
 //! `HYDRA_DEV_SHOW_COMPATIBILITY=1` shows the tab on other systems so its
-//! layout can be checked.
+//! layout can be checked. In test mode it can name a folder instead, which
+//! then stands in for the home folder: the Proton versions are read from it,
+//! a tool is there when `bin/<command>` is, and `slow` delays the answer.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -27,12 +29,90 @@ use crate::services::epic_linux::{self, GameCompatibility};
 use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
 
-/// A Proton choice: its name, folder ("" is Auto) and where it comes from.
+/// An installed Proton version: its name, folder and where it comes from.
 #[derive(Clone)]
-struct ProtonOption {
-    name: SharedString,
-    path: String,
-    description: SharedString,
+pub(crate) struct Proton {
+    pub name: SharedString,
+    pub path: String,
+    pub source: SharedString,
+}
+
+/// Where a Proton folder comes from.
+pub(crate) fn proton_source(path: &str, compatibility_tool: bool) -> SharedString {
+    if compatibility_tool || path.contains("compatibilitytools.d") {
+        t("game_details.proton_source_compatibility_tools")
+    } else {
+        t("game_details.proton_source_steam")
+    }
+}
+
+/// What launches can use on this device.
+#[derive(Clone)]
+pub(crate) struct Tools {
+    pub gamemode: bool,
+    pub mangohud: bool,
+    winetricks: bool,
+    pub proton: Vec<Proton>,
+    /// The home folder's real path, as the versions' paths are.
+    pub home: Option<PathBuf>,
+}
+
+/// The folder that stands in for the home folder in a test run.
+fn dev_home() -> Option<PathBuf> {
+    hydra_core::test_mode::account_writes_blocked()
+        .then(|| std::env::var_os("HYDRA_DEV_SHOW_COMPATIBILITY"))
+        .flatten()
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_dir())
+}
+
+/// Looks for GameMode, MangoHud and Winetricks (the checks a launch makes)
+/// and the installed Proton versions, Flatpak tools included, on a worker.
+pub(crate) fn read_tools(done: impl FnOnce(Tools, &mut App) + Send + 'static) {
+    ui_thread::spawn(
+        "compat-tools",
+        || {
+            let dev = dev_home();
+            if dev.as_ref().is_some_and(|dev| dev.join("slow").exists()) {
+                std::thread::sleep(std::time::Duration::from_secs(4));
+            }
+            let found = |command: &str, real: fn() -> bool| match &dev {
+                Some(dev) => dev.join("bin").join(command).exists(),
+                None => real(),
+            };
+            let gamemode = found("gamemoderun", hydra_launch::tools::gamemode_available);
+            let mangohud = found("mangohud", hydra_launch::tools::mangohud_available);
+            let winetricks = found("winetricks", hydra_launch::tools::winetricks_available);
+            let home = dev.or_else(dirs::home_dir);
+            let versions = home
+                .as_deref()
+                .map(hydra_launch::umu::installed_proton_versions)
+                .unwrap_or_default();
+            let home = home.map(|home| home.canonicalize().unwrap_or(home));
+            (gamemode, mangohud, winetricks, versions, home)
+        },
+        move |(gamemode, mangohud, winetricks, versions, home), cx| {
+            let proton = versions
+                .into_iter()
+                .map(|v| {
+                    let path = v.path.to_string_lossy().into_owned();
+                    Proton {
+                        source: proton_source(&path, v.source == "compatibility_tools"),
+                        name: v.name.into(),
+                        path,
+                    }
+                })
+                .collect();
+            let tools = Tools {
+                gamemode,
+                mangohud,
+                winetricks,
+                proton,
+                home,
+            };
+            done(tools, cx);
+        },
+    );
 }
 
 #[derive(Default)]
@@ -40,11 +120,8 @@ struct State {
     shop: String,
     object_id: String,
     generation: u64,
-    /// GameMode / MangoHud / Winetricks on PATH.
-    gamemode: bool,
-    mangohud: bool,
-    winetricks: bool,
-    proton: Vec<ProtonOption>,
+    /// None until the first answer.
+    tools: Option<Tools>,
     /// A managed Epic install's compatibility: the answer and the scope it
     /// was asked for, and the scope being asked.
     linux: Option<(String, Option<GameCompatibility>)>,
@@ -82,65 +159,49 @@ fn update(f: impl FnOnce(&mut Map<String, Value>), cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// The tab opened on a game: whether GameMode, MangoHud and Winetricks are
-/// installed, and the installed Proton versions, off the UI thread.
+/// The tab opened on a game.
 fn opened(shop: &str, object_id: &str) {
-    let generation = with(|s| {
+    with(|s| {
         s.shop = shop.to_string();
         s.object_id = object_id.to_string();
-        s.generation += 1;
-        s.proton.clear();
         s.linux = None;
         s.linux_pending = None;
+    });
+    load_tools();
+}
+
+/// Reads the tools and the Proton versions again; [`tools`] is None until
+/// they answer.
+pub(crate) fn load_tools() {
+    with(|s| s.tools = None);
+    check_tools(|_, _| ());
+}
+
+/// [`load_tools`] that keeps the last answer until the new one, which `done`
+/// gets too.
+pub(crate) fn check_tools(done: impl FnOnce(&Tools, &mut App) + Send + 'static) {
+    let generation = with(|s| {
+        s.generation += 1;
         s.generation
     });
-    ui_thread::spawn(
-        "compat-tools",
-        || {
-            // the same checks a launch makes
-            let gamemode = hydra_launch::tools::gamemode_available();
-            let mangohud = hydra_launch::tools::mangohud_available();
-            let winetricks = hydra_launch::tools::winetricks_available();
-            // the installed Proton versions, Flatpak tools included
-            let versions = dirs::home_dir()
-                .map(|home| hydra_launch::umu::installed_proton_versions(&home))
-                .unwrap_or_default();
-            (gamemode, mangohud, winetricks, versions)
-        },
-        move |(gamemode, mangohud, winetricks, versions), cx| {
-            if with(|s| s.generation) != generation {
-                return;
-            }
-            let mut options = vec![ProtonOption {
-                name: t("game_details.proton_version_auto"),
-                path: String::new(),
-                description: t("game_details.proton_source_umu_default"),
-            }];
-            options.extend(versions.into_iter().map(|v| ProtonOption {
-                description: if v.source == "compatibility_tools"
-                    || v.path.to_string_lossy().contains("compatibilitytools.d")
-                {
-                    t("game_details.proton_source_compatibility_tools")
-                } else {
-                    t("game_details.proton_source_steam")
-                },
-                name: v.name.into(),
-                path: v.path.to_string_lossy().into_owned(),
-            }));
-            with(|s| {
-                s.gamemode = gamemode;
-                s.mangohud = mangohud;
-                s.winetricks = winetricks;
-                s.proton = options;
-            });
-            cx.refresh_windows();
-        },
-    );
+    read_tools(move |tools, cx| {
+        if with(|s| s.generation) != generation {
+            return;
+        }
+        with(|s| s.tools = Some(tools.clone()));
+        done(&tools, cx);
+        cx.refresh_windows();
+    });
+}
+
+/// What launches can use, once it was read.
+pub(crate) fn tools() -> Option<Tools> {
+    with(|s| s.tools.clone())
 }
 
 /// The default prefix folder: the `defaultWinePrefixPath` preference, else
 /// `<userData>/wine-prefixes`.
-fn default_prefix_root() -> Option<PathBuf> {
+pub(crate) fn default_prefix_root() -> Option<PathBuf> {
     let configured = app::preferences()
         .get("defaultWinePrefixPath")
         .and_then(Value::as_str)
@@ -213,11 +274,22 @@ fn displayed_prefix(shop: &str, object_id: &str, game: &Map<String, Value>) -> O
         .map(str::to_string);
     custom.or_else(|| {
         (shop != "epic")
-            .then(|| {
-                default_prefix_root().map(|root| root.join(object_id).to_string_lossy().to_string())
-            })
+            .then(|| default_prefix(object_id, game))
             .flatten()
     })
+}
+
+/// The prefix the game runs in without one of its own.
+pub(crate) fn default_prefix(object_id: &str, game: &Map<String, Value>) -> Option<String> {
+    let preferences = app::preferences();
+    hydra_launch::wine::Roots::current()
+        .and_then(|roots| {
+            let preferences = preferences.as_object()?;
+            crate::services::prefs::default_wine_prefix(&roots, preferences, object_id, game)
+        })
+        // other systems have no built-in root: only to see the tab there
+        .or_else(|| default_prefix_root().map(|root| root.join(object_id)))
+        .map(|prefix| prefix.to_string_lossy().into_owned())
 }
 
 /// Picks the game's Wine prefix folder (the real path, which must be a
@@ -280,19 +352,6 @@ pub(crate) fn bp_opened(shop: &str, object_id: &str) {
     opened(shop, object_id);
 }
 
-/// GameMode / MangoHud on PATH and the Proton options (title, folder ("" is
-/// Auto), description) once [`bp_opened`]'s load has answered.
-pub(crate) fn bp_tools() -> (bool, bool, Vec<(SharedString, String, SharedString)>) {
-    with(|s| {
-        let options = s
-            .proton
-            .iter()
-            .map(|o| (o.name.clone(), o.path.clone(), o.description.clone()))
-            .collect();
-        (s.gamemode, s.mangohud, options)
-    })
-}
-
 /// What a managed Epic install runs with (`linux_compatibility`).
 pub(crate) fn bp_linux_compatibility(
     shop: &str,
@@ -340,6 +399,11 @@ pub(crate) fn bp_set_flag(key: &'static str, checked: bool, cx: &mut App) {
         },
         cx,
     );
+}
+
+/// The game's own GameMode, MangoHud or Proton log flag.
+pub(crate) fn flag(key: &str) -> bool {
+    record().get(key).and_then(Value::as_bool) == Some(true)
 }
 
 /// Flips the game's GameMode, MangoHud or Proton log flag.
@@ -658,8 +722,25 @@ pub(crate) fn panel(
     } else {
         t("game_details.no_directory_selected")
     };
-    let (gamemode, mangohud, winetricks, proton) =
-        with(|s| (s.gamemode, s.mangohud, s.winetricks, s.proton.clone()));
+    let tools = tools();
+    let has = |tool: fn(&Tools) -> bool| tools.as_ref().is_some_and(tool);
+    let (gamemode, mangohud, winetricks) = (
+        has(|t| t.gamemode),
+        has(|t| t.mangohud),
+        has(|t| t.winetricks),
+    );
+    // Auto first; nothing until the versions are read
+    let proton: Vec<Proton> = tools
+        .into_iter()
+        .flat_map(|tools| {
+            let auto = Proton {
+                name: t("game_details.proton_version_auto"),
+                path: String::new(),
+                source: t("game_details.proton_source_umu_default"),
+            };
+            std::iter::once(auto).chain(tools.proton)
+        })
+        .collect();
     let global_gamemode = app::preference("autoRunGamemode");
     let global_mangohud = app::preference("autoRunMangohud");
     let global_proton_log = app::preference("protonLogEnabled");
@@ -843,7 +924,7 @@ pub(crate) fn panel(
                         // Auto's source: the Proton Epic runs with, else umu's default
                         let description = match compatibility.as_ref() {
                             Some(c) if option.path.is_empty() => c.proton_name.clone().into(),
-                            _ => option.description.clone(),
+                            _ => option.source.clone(),
                         };
                         radio_row(
                             i,

@@ -157,14 +157,62 @@ pub fn path_info(file_path: impl AsRef<Path>) -> PathInfo {
     }
 }
 
-/// The drives: on Windows the drive roots that answer (`C:\`, ...),
-/// elsewhere `/`.
+/// The drives: on Windows the drive roots that answer (`C:\`, ...); on
+/// Linux the home folder, the mounted cards and drives, then `/`; elsewhere
+/// `/`.
 pub fn list_drives() -> Vec<String> {
     if cfg!(windows) {
-        list_drives_with(|root| fs::metadata(root).is_ok())
-    } else {
-        vec!["/".to_string()]
+        return list_drives_with(|root| fs::metadata(root).is_ok());
     }
+    let mut places = Vec::new();
+    if cfg!(target_os = "linux") {
+        let home = std::env::var("HOME").unwrap_or_default();
+        if path_info(&home).is_directory {
+            places.push(home.trim_end_matches('/').to_string());
+        }
+        let mounts = fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+        places.extend(removable_mounts(&mounts));
+    }
+    places.retain(|place| !place.is_empty());
+    places.push("/".to_string());
+    places
+}
+
+/// Where cards and drives are mounted, from `/proc/self/mounts`: the folders
+/// under `/run/media`, `/media` and `/mnt`.
+pub fn removable_mounts(mounts: &str) -> Vec<String> {
+    let mut folders: Vec<String> = mounts
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(' ').skip(1);
+            let (folder, kind) = (fields.next()?, fields.next()?);
+            // autofs only waits for the real mount
+            (kind != "autofs").then(|| unescape_mount(folder))
+        })
+        .filter(|folder| {
+            ["/run/media/", "/media/", "/mnt/"]
+                .iter()
+                .any(|parent| folder.starts_with(parent))
+        })
+        .collect();
+    folders.sort();
+    folders.dedup();
+    folders
+}
+
+/// `/proc/self/mounts` writes a space, a tab, a newline and a backslash as
+/// three octal digits after a backslash.
+fn unescape_mount(folder: &str) -> String {
+    [
+        ("\\040", " "),
+        ("\\011", "\t"),
+        ("\\012", "\n"),
+        ("\\134", "\\"),
+    ]
+    .into_iter()
+    .fold(folder.to_string(), |text, (from, to)| {
+        text.replace(from, to)
+    })
 }
 
 /// The Windows half of [`list_drives`], with the access check as a
@@ -317,6 +365,22 @@ pub fn matches_filters(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cards_and_drives_come_from_the_mounts() {
+        let mounts = "\
+/dev/nvme0n1p8 / btrfs rw 0 0
+/dev/nvme0n1p8 /home ext4 rw 0 0
+systemd-1 /mnt/auto autofs rw 0 0
+/dev/sda1 /run/media/deck/USB exfat rw 0 0
+/dev/mmcblk0p1 /run/media/deck/Games\\040SD ext4 rw 0 0
+/dev/mmcblk0p1 /run/media/deck/Games\\040SD ext4 rw 0 0
+";
+        assert_eq!(
+            removable_mounts(mounts),
+            ["/run/media/deck/Games SD", "/run/media/deck/USB"]
+        );
+    }
 
     #[test]
     fn a_missing_folder_starts_at_the_nearest_one_above_it() {

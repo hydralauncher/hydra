@@ -1903,6 +1903,8 @@
     "hide_to_tray_on_game_start": "Hide Hydra to tray on game startup",
     "downloads": "Downloads",
     "create_shortcuts_on_download": "Create shortcuts when a game finishes downloading",
+    "wine_prefix_folder_not_writable": "Hydra can't save files in this folder. Choose another folder.",
+    "wine_prefix_folder_no_links": "Games can't run from this drive because of its format. Choose a folder on another drive.",
     "default_wine_prefix": "Default Wine prefix location",
     "default_proton_version_description": "Select the Proton version used by Auto mode when a game has no custom override",
     "emulation": "Emulation",

@@ -1681,6 +1681,8 @@
     "hide_to_tray_on_game_start": "Скрывать Hydra в трей при запуске игры",
     "downloads": "Загрузки",
     "create_shortcuts_on_download": "Создавать ярлыки после завершения загрузки игры",
+    "wine_prefix_folder_not_writable": "Hydra не может сохранять файлы в этой папке. Выберите другую папку.",
+    "wine_prefix_folder_no_links": "Игры не могут работать с этого диска из-за его формата. Выберите папку на другом диске.",
     "default_wine_prefix": "Расположение префикса Wine по умолчанию",
     "default_proton_version_description": "Выберите версию Proton, которую использует автоматический режим, если для игры не задана отдельная настройка",
     "emulation": "Эмуляция",

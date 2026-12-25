@@ -4,7 +4,7 @@
 
 use gpui::{
     AnyElement, ElementTransform, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, Styled, Window, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 
@@ -95,6 +95,8 @@ pub struct Rows {
     rows: Vec<Vec<String>>,
     /// Up and down stay in the column ([`Rows::columns`]).
     columns: bool,
+    /// Where the outermost buttons lead ([`Rows::edge`]).
+    edges: Vec<(FocusDirection, Option<FocusOverrideTarget>)>,
 }
 
 impl Rows {
@@ -106,7 +108,16 @@ impl Rows {
                 .filter(|row| !row.is_empty())
                 .collect(),
             columns: false,
+            edges: Vec::new(),
         }
+    }
+
+    /// Where `direction` leads from a button with none on that side: `target`,
+    /// or (None) what the page around the buttons says. The focus stays
+    /// without this.
+    pub fn edge(mut self, direction: FocusDirection, target: Option<FocusOverrideTarget>) -> Self {
+        self.edges.push((direction, target));
+        self
     }
 
     /// Up and down keep the column, or take the last button of a shorter
@@ -149,13 +160,14 @@ impl Rows {
         ]
         .into_iter()
         .fold(FocusOverrides::new(), |overrides, direction| {
-            overrides.with(
-                direction,
-                match self.neighbour(id, direction) {
-                    Some(target) => FocusOverrideTarget::item(target),
-                    None => FocusOverrideTarget::Block,
-                },
-            )
+            let edge = || self.edges.iter().find(|(at, _)| *at == direction);
+            let target = match (self.neighbour(id, direction), edge()) {
+                (Some(target), _) => FocusOverrideTarget::item(target),
+                (None, Some((_, Some(target)))) => target.clone(),
+                (None, Some((_, None))) => return overrides,
+                (None, None) => FocusOverrideTarget::Block,
+            };
+            overrides.with(direction, target)
         })
     }
 }
@@ -171,6 +183,10 @@ pub struct TvButton {
     /// An icon at the row's end.
     trailing: Option<&'static str>,
     checked: Option<bool>,
+    /// The mark is a radio's circle.
+    radio: bool,
+    /// The mark is dimmed: a press doesn't change it.
+    locked: bool,
     /// The label is a path: one line, cut at its start.
     path: bool,
     disabled: bool,
@@ -192,6 +208,8 @@ impl TvButton {
             icon: None,
             trailing: None,
             checked: None,
+            radio: false,
+            locked: false,
             path: false,
             disabled: false,
             loading: false,
@@ -222,6 +240,24 @@ impl TvButton {
     pub fn checkbox(mut self, checked: bool) -> Self {
         self.row = true;
         self.checked = Some(checked);
+        self
+    }
+
+    /// One of a list of choices, with a circle before its label.
+    pub fn radio(mut self, checked: bool) -> Self {
+        self.radio = true;
+        self.checkbox(checked)
+    }
+
+    /// The second line of a [`TvButton::checkbox`] or [`TvButton::radio`].
+    pub fn detail(mut self, detail: Option<SharedString>) -> Self {
+        self.detail = detail;
+        self
+    }
+
+    /// Dims the mark: a press explains why it can't change.
+    pub fn locked(mut self, locked: bool) -> Self {
+        self.locked = locked;
         self
     }
 
@@ -294,11 +330,20 @@ impl TvButton {
                     .items_center()
                     .justify_center()
                     .size(px(sizes.icon))
-                    .rounded(px(6.))
                     .border_2()
                     .border_color(color)
-                    .when(checked, |d| {
-                        d.child(icon("check-bold", (sizes.icon * 0.6).round(), color))
+                    .when(self.locked, |d| d.opacity(0.5))
+                    .map(|d| {
+                        if self.radio {
+                            let dot = (sizes.icon * 0.5).round();
+                            d.rounded_full().when(checked, |d| {
+                                d.child(div().size(px(dot)).rounded_full().bg(color))
+                            })
+                        } else {
+                            d.rounded(px(6.)).when(checked, |d| {
+                                d.child(icon("check-bold", (sizes.icon * 0.6).round(), color))
+                            })
+                        }
                     }),
             )
         } else {
@@ -306,7 +351,7 @@ impl TvButton {
                 .map(|name| div().flex_none().child(icon(name, sizes.icon, color)))
         };
         // a list row with a second line under its label
-        let lines = self.row && self.checked.is_none();
+        let lines = self.row && (self.checked.is_none() || self.detail.is_some());
         let label = div()
             .flex()
             .flex_col()
@@ -451,6 +496,37 @@ pub fn paragraph(text: impl Into<SharedString>, sizes: &Sizes) -> AnyElement {
         .text_size(px(sizes.body))
         .line_height(px(sizes.body * 1.45))
         .child(text.into())
+        .into_any_element()
+}
+
+/// The room the focus outline needs around a [`scrolled`] list.
+pub const OUTLINE: f32 = 8.;
+
+/// `content` in a box that scrolls with the focus, at least `min_height`
+/// tall. It keeps the outline of the first and last items visible.
+pub fn scrolled(
+    id: &str,
+    handle: &gpui::ScrollHandle,
+    min_height: f32,
+    content: AnyElement,
+) -> AnyElement {
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .flex_shrink(1.)
+        .min_h(px(min_height))
+        .m(px(-OUTLINE))
+        .child(nav::elements::scroll_probe(id, handle))
+        .child(
+            div()
+                .id(gpui::SharedString::from(id.to_string()))
+                .flex_shrink(1.)
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(handle)
+                .child(content),
+        )
         .into_any_element()
 }
 
@@ -630,7 +706,18 @@ impl TvDialog {
         window: &mut Window,
         content: impl FnOnce(&Sizes, &Rows, &mut Window) -> Vec<AnyElement>,
     ) {
-        if let Some(element) = self.element(motion, window, content) {
+        self.render_with_note(None, motion, window, content);
+    }
+
+    /// [`TvDialog::render`] with a small text at the footer's end.
+    pub fn render_with_note(
+        self,
+        note: Option<SharedString>,
+        motion: &ModalMotion,
+        window: &mut Window,
+        content: impl FnOnce(&Sizes, &Rows, &mut Window) -> Vec<AnyElement>,
+    ) {
+        if let Some(element) = self.element_with_note(note, motion, window, content) {
             super::modal::layer_portal(element);
         }
     }
@@ -639,6 +726,16 @@ impl TvDialog {
     /// for it.
     pub fn element(
         self,
+        motion: &ModalMotion,
+        window: &mut Window,
+        content: impl FnOnce(&Sizes, &Rows, &mut Window) -> Vec<AnyElement>,
+    ) -> Option<AnyElement> {
+        self.element_with_note(None, motion, window, content)
+    }
+
+    fn element_with_note(
+        self,
+        note: Option<SharedString>,
         motion: &ModalMotion,
         window: &mut Window,
         content: impl FnOnce(&Sizes, &Rows, &mut Window) -> Vec<AnyElement>,
@@ -722,6 +819,12 @@ impl TvDialog {
                                 .justify_end()
                                 .ml_auto()
                                 .gap(px(sizes.gap * 2. / 3.))
+                                .children(note.map(|note| {
+                                    div()
+                                        .text_size(px(sizes.small))
+                                        .text_color(theme::text_secondary())
+                                        .child(note)
+                                }))
                                 .children(buttons),
                         ),
                 )
@@ -766,6 +869,30 @@ mod tests {
         ] {
             assert_eq!(overrides.get(direction), Some(&FocusOverrideTarget::Block));
         }
+    }
+
+    #[test]
+    fn an_edge_leads_out_of_the_buttons() {
+        let rows = conflict()
+            .edge(
+                FocusDirection::Up,
+                Some(FocusOverrideTarget::item("search")),
+            )
+            .edge(FocusDirection::Left, None);
+        let first = rows.overrides("local");
+        assert_eq!(
+            first.get(FocusDirection::Up),
+            Some(&FocusOverrideTarget::item("search"))
+        );
+        assert_eq!(first.get(FocusDirection::Left), None);
+        assert_eq!(
+            rows.overrides("cloud").get(FocusDirection::Left),
+            Some(&FocusOverrideTarget::item("local"))
+        );
+        assert_eq!(
+            first.get(FocusDirection::Right),
+            Some(&FocusOverrideTarget::item("cloud"))
+        );
     }
 
     #[test]

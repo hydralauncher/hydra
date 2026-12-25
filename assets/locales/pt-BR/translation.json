@@ -1846,6 +1846,8 @@
     "global_trackers_url_placeholder": "https://example.com/trackers.txt",
     "global_trackers_save_error": "Falha ao salvar trackers. Tente novamente.",
     "create_shortcuts_on_download": "Criar atalhos quando o jogo terminar de baixar",
+    "wine_prefix_folder_not_writable": "O Hydra não consegue salvar arquivos nesta pasta. Escolha outra pasta.",
+    "wine_prefix_folder_no_links": "Os jogos não rodam nesta unidade por causa do formato dela. Escolha uma pasta em outra unidade.",
     "default_wine_prefix": "Local padrão do prefixo Wine",
     "default_proton_version_description": "Selecione a versão do Proton usada pelo modo Automático quando um jogo não tiver substituição personalizada",
     "emulation": "Emulação",
