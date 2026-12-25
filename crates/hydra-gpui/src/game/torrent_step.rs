@@ -312,7 +312,7 @@ impl GamePage {
             t.files.len()
         );
         let enough = free.is_none_or(|free| {
-            selected_size == 0 || free >= selected_size + repacks::MINIMUM_FREE_DISK_SPACE_BYTES
+            selected_size == 0 || free >= repacks::required_free_space(selected_size)
         });
         let space_error = (!enough).then(|| {
             tr_with(
@@ -320,7 +320,9 @@ impl GamePage {
                 &[
                     (
                         "required",
-                        format_bytes(selected_size as f64).as_str().into(),
+                        format_bytes(repacks::required_free_space(selected_size) as f64)
+                            .as_str()
+                            .into(),
                     ),
                     (
                         "available",

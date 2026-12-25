@@ -1291,11 +1291,10 @@ impl GamePage {
             .repack
             .get("fileSize")
             .and_then(Value::as_str)
-            .and_then(repacks::parse_bytes);
+            .and_then(repacks::parse_bytes)
+            .map(repacks::required_free_space);
         let enough_space = match (s.free_space, required) {
-            (Some(free), Some(required)) => {
-                free >= required + repacks::MINIMUM_FREE_DISK_SPACE_BYTES
-            }
+            (Some(free), Some(required)) => free >= required,
             _ => true,
         };
         let option_ok = s
