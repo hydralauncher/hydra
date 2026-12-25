@@ -531,7 +531,7 @@ impl GameSettingsModal {
         {
             crate::big_picture::components::modal::layer_portal(modal);
         }
-        self.launch.render_port_confirmation(access, game, window);
+        self.launch.render_port_confirmation(access, window);
         let download = self.download_modal.render(window, cx);
         let explorer = self.explorer.render(window, cx);
         // (None from each: they are in the layer)
