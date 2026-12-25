@@ -784,7 +784,8 @@
     "This game uses the default folder.": "Ce jeu utilise le dossier par défaut.",
     "Use default": "Par défaut",
     "Use the default folder?": "Utiliser le dossier par défaut ?",
-    "Now": "Actuel"
+    "Now": "Actuel",
+    "Keep current folder": "Garder le dossier actuel"
   },
   "format": {
     "space_free": "{{free}} libres",

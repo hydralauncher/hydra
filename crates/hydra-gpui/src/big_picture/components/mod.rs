@@ -27,6 +27,7 @@ pub mod inline_text_field;
 pub mod input;
 pub mod list_card;
 pub mod modal;
+pub mod prefix_question;
 pub mod proton_choices;
 pub mod route_anchor;
 pub mod scroll_area;

@@ -779,7 +779,8 @@
     "This game uses the default folder.": "Эта игра использует папку по умолчанию.",
     "Use default": "По умолчанию",
     "Use the default folder?": "Использовать папку по умолчанию?",
-    "Now": "Сейчас"
+    "Now": "Сейчас",
+    "Keep current folder": "Оставить текущую папку"
   },
   "format": {
     "space_free": "Свободно {{free}}",

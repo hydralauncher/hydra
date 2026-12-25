@@ -26,6 +26,7 @@ use crate::components::selectable_text::SelectableText;
 use crate::components::tooltip::{self, Place};
 use crate::components::{ButtonTheme, button, toast};
 use crate::services::epic_linux::{self, GameCompatibility};
+use crate::services::epic_prefix::{self, Repair};
 use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
 
@@ -126,6 +127,9 @@ struct State {
     /// was asked for, and the scope being asked.
     linux: Option<(String, Option<GameCompatibility>)>,
     linux_pending: Option<String>,
+    /// The older prefix the game can go back to, for the scope it was asked
+    /// for (the answer is None until the folders are read).
+    older_prefix: Option<(String, Option<Repair>)>,
 }
 
 thread_local! {
@@ -166,6 +170,7 @@ fn opened(shop: &str, object_id: &str) {
         s.object_id = object_id.to_string();
         s.linux = None;
         s.linux_pending = None;
+        s.older_prefix = None;
     });
     load_tools();
 }
@@ -262,6 +267,49 @@ fn linux_compatibility(
         );
     }
     None
+}
+
+/// The older prefix a managed Epic game can go back to, read on a worker.
+/// Not while the game runs.
+pub(crate) fn older_prefix(
+    shop: &str,
+    object_id: &str,
+    game: &Map<String, Value>,
+) -> Option<Repair> {
+    if shop != "epic" || epic_prefix::in_use(object_id) {
+        return None;
+    }
+    let scope = compatibility_scope(shop, object_id, game);
+    if let Some((asked, repair)) = with(|s| s.older_prefix.clone())
+        && asked == scope
+    {
+        return repair;
+    }
+    with(|s| s.older_prefix = Some((scope.clone(), None)));
+    epic_prefix::check(object_id, game, move |repair, cx| {
+        let current = with(|s| match &mut s.older_prefix {
+            Some((asked, answer)) if *asked == scope => {
+                *answer = repair;
+                true
+            }
+            _ => false,
+        });
+        if current {
+            cx.refresh_windows();
+        }
+    });
+    None
+}
+
+/// The tab's question was answered.
+pub(crate) fn answer_older_prefix(object_id: &str, repair: &Repair, use_older: bool, cx: &mut App) {
+    // the game may have started while the question was open
+    if epic_prefix::in_use(object_id) {
+        return;
+    }
+    if epic_prefix::answer(object_id, repair, use_older, cx) {
+        crate::services::cloud_saves::sync_environment_changed("epic", object_id);
+    }
 }
 
 /// The prefix the tab shows: the game's prefix, else Hydra's default for it
@@ -848,6 +896,35 @@ pub(crate) fn panel(
                             )
                         }),
                 )
+                .children(older_prefix(shop, object_id, &game).map(|repair| {
+                    let object_id = object_id.to_string();
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(16.))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_size(px(theme::BODY_SIZE))
+                                .text_color(hex(theme::BODY))
+                                .child(t("game_details.epic_prefix_found")),
+                        )
+                        .child(
+                            button("compat-prefix-older", ButtonTheme::Outline)
+                                .label(t("game_details.epic_prefix_use_older"))
+                                .on_click(move |_, _, cx| {
+                                    let id = object_id.clone();
+                                    epic_prefix::ask(
+                                        repair.clone(),
+                                        move |repair, use_older, cx| {
+                                            answer_older_prefix(&id, repair, use_older, cx)
+                                        },
+                                        cx,
+                                    )
+                                }),
+                        )
+                }))
                 .child(div().flex().child(if winetricks {
                     winetricks_button.into_any_element()
                 } else {

@@ -783,7 +783,8 @@
     "This game uses the default folder.": "Trò chơi này dùng thư mục mặc định.",
     "Use default": "Dùng mặc định",
     "Use the default folder?": "Dùng thư mục mặc định?",
-    "Now": "Hiện tại"
+    "Now": "Hiện tại",
+    "Keep current folder": "Giữ thư mục hiện tại"
   },
   "format": {
     "space_free": "Còn trống {{free}}",

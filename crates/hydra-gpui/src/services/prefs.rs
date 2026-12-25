@@ -220,7 +220,9 @@ pub fn default_wine_prefix(
 }
 
 /// The owner and artifact of a managed Epic install that runs in Wine.
-fn managed_epic_install(game: &Map<String, Value>) -> Option<(hydra_epic::managed::Owner, &str)> {
+pub(super) fn managed_epic_install(
+    game: &Map<String, Value>,
+) -> Option<(hydra_epic::managed::Owner, &str)> {
     if game.get("shop").and_then(Value::as_str) != Some("epic") {
         return None;
     }

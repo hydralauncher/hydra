@@ -19,6 +19,7 @@ use crate::app::{tr, tr_with};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::exact;
 use crate::big_picture::components::modal::ModalMotion;
+use crate::big_picture::components::prefix_question;
 use crate::big_picture::components::proton_choices::{choices, folder_name, is_gone};
 use crate::big_picture::components::tv_dialog::{
     Hint, OUTLINE, Pad, Rows, Sizes, TvButton, TvDialog, hints, paragraph, scrolled,
@@ -27,6 +28,7 @@ use crate::big_picture::components::tv_section::{column, folder_row, section, sm
 use crate::big_picture::modals::compat_tool::{Switch, row};
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::game::compat;
+use crate::services::epic_prefix::Repair;
 
 /// The tab's primary control: the folder's Select button.
 pub(super) const PRIMARY_CONTROL_ID: &str = "game-compatibility-settings-primary-control";
@@ -36,6 +38,9 @@ const REGION_ID: &str = "game-compatibility-settings-tab";
 const SCROLL_ID: &str = "game-compatibility-settings-scroll";
 const KEEP_ID: &str = "game-compatibility-default-cancel";
 const USE_DEFAULT_ID: &str = "game-compatibility-default-accept";
+const OLDER_ID: &str = "game-compatibility-settings-wine-older";
+const KEEP_CURRENT_ID: &str = "game-compatibility-older-keep";
+const USE_OLDER_ID: &str = "game-compatibility-older-accept";
 
 fn t(key: &str) -> SharedString {
     exact(&tr(key))
@@ -49,6 +54,9 @@ pub(super) struct CompatibilityState {
     /// "Use the default folder?" and the two folders it shows.
     question: ModalMotion,
     folders: Option<(String, String)>,
+    /// The question about the older prefix, and what it shows.
+    older_question: ModalMotion,
+    older: Option<Repair>,
     /// The question's Yes took away the button under it.
     focus_select: bool,
 }
@@ -111,6 +119,7 @@ impl CompatibilityState {
         let sizes = Sizes::of(window);
         let tools = compat::tools();
         let own = own_prefix(game);
+        let older = compat::older_prefix(&shop, &object_id, record);
         // a managed Epic install says itself where it runs
         let shown = own
             .clone()
@@ -147,6 +156,7 @@ impl CompatibilityState {
         }
         let rows = Rows::new(
             std::iter::once(folder_ids)
+                .chain(older.iter().map(|_| vec![OLDER_ID.to_string()]))
                 .chain(versions.iter().map(|v| vec![v.id(PROTON_LIST)]))
                 .chain(switches.iter().map(|(_, id)| vec![id.to_string()])),
         )
@@ -192,24 +202,48 @@ impl CompatibilityState {
                             .render(&sizes, &rows, window),
                     );
                 }
-                let folder = section(
-                    t("game_details.wine_prefix"),
-                    Some(t("game_details.wine_prefix_description")),
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(sizes.gap / 3.))
-                        .child(folder_row(shown.clone().into(), false, buttons, &sizes))
-                        .child(small_text(
-                            exact(if own.is_some() {
-                                "This game has its own folder."
-                            } else {
-                                "This game uses the default folder."
-                            }),
-                            &sizes,
-                        )),
-                    &sizes,
-                );
+                let folder =
+                    section(
+                        t("game_details.wine_prefix"),
+                        Some(t("game_details.wine_prefix_description")),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(sizes.gap / 3.))
+                            .child(folder_row(shown.clone().into(), false, buttons, &sizes))
+                            .child(small_text(
+                                exact(if own.is_some() {
+                                    "This game has its own folder."
+                                } else {
+                                    "This game uses the default folder."
+                                }),
+                                &sizes,
+                            ))
+                            .children(older.map(|repair| {
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap(px(sizes.gap * 2. / 3.))
+                                    .pt(px(sizes.gap / 3.))
+                                    .child(div().flex_1().min_w(px(sizes.body * 17.)).child(
+                                        small_text(t("game_details.epic_prefix_found"), &sizes),
+                                    ))
+                                    .child(
+                                        TvButton::new(
+                                            OLDER_ID,
+                                            t("game_details.epic_prefix_use_older"),
+                                        )
+                                        .on_click(handler(access, move |m, _, _| {
+                                            let state = &mut m.compatibility;
+                                            state.older = Some(repair.clone());
+                                            state.older_question.set_visible(true, Instant::now());
+                                        }))
+                                        .render(&sizes, &rows, window),
+                                    )
+                            })),
+                        &sizes,
+                    );
                 let versions = versions
                     .iter()
                     .map(|choice| {
@@ -281,13 +315,56 @@ impl CompatibilityState {
             .into_any_element()
     }
 
-    /// "Use the default folder?", over the settings.
+    /// "Use this game's older folder?", over the settings.
+    fn render_older_question(&mut self, access: Access, game: &LibraryGame, window: &mut Window) {
+        if !self.older_question.mounted(Instant::now()) {
+            self.older = None;
+            return;
+        }
+        let Some(repair) = self.older.clone() else {
+            return;
+        };
+        let choose = |use_older: bool| {
+            let (object_id, repair) = (game.object_id().to_string(), repair.clone());
+            Handler::new(move |_, cx| {
+                let mut asked = false;
+                update(access, cx, |m, _| {
+                    let state = &mut m.compatibility;
+                    // a second press while the question closes
+                    asked = state.older_question.visible();
+                    state.older_question.set_visible(false, Instant::now());
+                    // the button under the question goes
+                    state.focus_select = asked && use_older;
+                });
+                if asked {
+                    compat::answer_older_prefix(&object_id, &repair, use_older, cx);
+                }
+            })
+        };
+        TvDialog {
+            layer_id: "game-compatibility-older",
+            title: tr("game_details.epic_prefix_title"),
+            initial_focus: KEEP_CURRENT_ID.into(),
+            back_label: prefix_question::KEEP,
+            on_close: choose(false),
+            busy: false,
+            narrow: false,
+            rows: Rows::new([vec![KEEP_CURRENT_ID, USE_OLDER_ID]]),
+            footer: prefix_question::buttons((KEEP_CURRENT_ID, USE_OLDER_ID), choose),
+        }
+        .render(&self.older_question, window, |sizes, _, _| {
+            prefix_question::content(&repair, sizes)
+        });
+    }
+
+    /// The questions over the settings.
     pub(super) fn render_question(
         &mut self,
         access: Access,
         game: &LibraryGame,
         window: &mut Window,
     ) {
+        self.render_older_question(access, game, window);
         if !self.question.mounted(Instant::now()) {
             self.folders = None;
             return;

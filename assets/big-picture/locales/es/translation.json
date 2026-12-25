@@ -774,7 +774,8 @@
     "This game uses the default folder.": "Este juego usa la carpeta predeterminada.",
     "Use default": "Usar predeterminada",
     "Use the default folder?": "¿Usar la carpeta predeterminada?",
-    "Now": "Ahora"
+    "Now": "Ahora",
+    "Keep current folder": "Mantener carpeta actual"
   },
   "format": {
     "space_free": "{{free}} libres",

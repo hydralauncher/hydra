@@ -783,7 +783,8 @@
     "This game uses the default folder.": "Αυτό το παιχνίδι χρησιμοποιεί τον προεπιλεγμένο φάκελο.",
     "Use default": "Προεπιλογή",
     "Use the default folder?": "Χρήση του προεπιλεγμένου φακέλου;",
-    "Now": "Τώρα"
+    "Now": "Τώρα",
+    "Keep current folder": "Διατήρηση τρέχοντος φακέλου"
   },
   "format": {
     "space_free": "{{free}} ελεύθερα",

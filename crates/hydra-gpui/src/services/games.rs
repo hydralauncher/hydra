@@ -333,12 +333,19 @@ pub fn play_member(
             .as_ref()
             .and_then(|g| g.get("epicInstallation"))
             .is_some_and(|i| !i.is_null());
-    // the game launcher window
-    crate::game_launcher::open(shop, object_id, cx);
     if managed_epic {
-        play_managed_epic(db, game, object_id, epic, on_epic_failure);
+        let id = object_id.to_string();
+        super::epic_prefix::before_launch(
+            object_id,
+            game.as_ref().and_then(Value::as_object),
+            epic,
+            Box::new(move |cx| start_managed_epic(&id, epic, on_epic_failure, cx)),
+            cx,
+        );
         return;
     }
+    // the game launcher window
+    crate::game_launcher::open(shop, object_id, cx);
     let executable = game
         .as_ref()
         .and_then(|g| g.get("executablePath"))
@@ -437,13 +444,15 @@ pub fn track_launch(shop: Shop, started: bool) {
 
 /// A managed Epic install: the launch through Legendary, then the error
 /// toast.
-fn play_managed_epic(
-    db: std::sync::Arc<hydra_db::Db>,
-    game: Option<Value>,
+pub(crate) fn start_managed_epic(
     object_id: &str,
     epic: EpicLaunch,
     on_failure: Option<EpicLaunchFailed>,
+    cx: &mut App,
 ) {
+    crate::game_launcher::open("epic", object_id, cx);
+    let db = app::db();
+    let game: Option<Value> = db.get_in(keys::GAMES, &keys::game("epic", object_id));
     let text = |key: &str| {
         game.as_ref()
             .and_then(|g| g.get(key))
