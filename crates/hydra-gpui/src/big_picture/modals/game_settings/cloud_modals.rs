@@ -12,21 +12,27 @@
 use std::cell::RefCell;
 use std::time::Instant;
 
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
+use gpui::{App, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
 use hydra_cloud_save::model::CustomPathApproval;
 
 use crate::app::{tr, tr_count};
-use crate::big_picture::components::button::{Button, Variant};
-use crate::big_picture::components::modal::{Modal, ModalMotion, ModalStyle};
-use crate::big_picture::components::{exact, icon};
-use crate::big_picture::nav::{self, Handler, elements::Group};
+use crate::big_picture::components::exact;
+use crate::big_picture::components::modal::ModalMotion;
+use crate::big_picture::components::tv_dialog::{
+    Rows, Tone, TvButton, TvDialog, notice, paragraph, summary,
+};
+use crate::big_picture::modals::blocked_launch;
+use crate::big_picture::nav::Handler;
 use crate::big_picture::theme;
 
 const APPROVAL_LAYER_ID: &str = "big-picture-cloud-save-path-modal-layer";
-const APPROVAL_REGION_ID: &str = "big-picture-cloud-save-path-approval";
 const SELECT_BUTTON_ID: &str = "big-picture-cloud-save-path-select";
+const CONFIRM_BUTTON_ID: &str = "big-picture-cloud-save-path-confirm";
 const BATTERY_LAYER_ID: &str = "big-picture-retroarch-battery-modal-layer";
-const BATTERY_REGION_ID: &str = "big-picture-retroarch-battery-choices";
+const BATTERY_CLOSE_ID: &str = "big-picture-retroarch-battery-close";
+const KEEP_LAYER_ID: &str = "big-picture-retroarch-battery-keep-layer";
+const KEEP_CANCEL_ID: &str = "big-picture-retroarch-battery-keep-cancel";
+const KEEP_CONFIRM_ID: &str = "big-picture-retroarch-battery-keep-confirm";
 
 #[derive(Default)]
 struct State {
@@ -35,6 +41,13 @@ struct State {
     approval: Option<(CustomPathApproval, Option<&'static str>, bool, bool)>,
     battery_motion: ModalMotion,
     battery: Option<(bool, Vec<String>, bool)>,
+    /// The save the second question asks about.
+    keep: Option<usize>,
+    keep_motion: ModalMotion,
+    /// The game whose launch asked for the battery save, and whether one
+    /// was picked: its sync then shows, and Play after it.
+    launch: Option<(String, String)>,
+    picked: bool,
 }
 
 thread_local! {
@@ -89,7 +102,7 @@ fn open_explorer(approval: &CustomPathApproval, cx: &mut App) {
     };
     if let Some(root) = crate::big_picture::root() {
         root.update(cx, |root, cx| {
-            root.pages.game.picker_explorer.open(options, cx)
+            root.pages.game.picker_explorer.open_large(options, cx)
         });
     }
 }
@@ -149,153 +162,144 @@ fn render_approval(window: &mut Window) {
         (_, _, true) => "cloud_save_v2_path_approval_restoring",
         _ => "cloud_save_v2_path_approval_confirm",
     };
-    let viewport_w = f32::from(window.viewport_size().width);
+    let can_confirm = !busy && approval.selected_path.is_some();
+    let mut buttons = Rows::new([vec![SELECT_BUTTON_ID], vec![CONFIRM_BUTTON_ID]]);
+    if !can_confirm && !confirming {
+        buttons = Rows::new([vec![SELECT_BUTTON_ID]]);
+    }
     let motion = STATE.with(|s| std::mem::take(&mut s.borrow_mut().approval_motion));
-    let element = Modal {
-        layer_id: APPROVAL_LAYER_ID.into(),
+    TvDialog {
+        layer_id: APPROVAL_LAYER_ID,
         title: t("cloud_save_v2_path_approval_title"),
-        description: None,
-        initial_focus_id: Some(SELECT_BUTTON_ID.into()),
+        initial_focus: SELECT_BUTTON_ID.into(),
+        back_label: "Close",
         on_close: Handler::new(|_, cx| {
             crate::cloud_save::page::approval_close();
             redraw(cx);
         }),
-        close_on_backdrop: !busy,
-        close_on_b: !busy,
         busy,
-        // width: min(704px, the window's less 96px)
-        style: ModalStyle {
-            width: 704f32.min(viewport_w - 96.),
-            ..ModalStyle::default()
-        },
-        cover_image: None,
+        narrow: false,
+        rows: buttons,
+        footer: vec![
+            TvButton::new(CONFIRM_BUTTON_ID, t(confirm_key))
+                .disabled(!can_confirm && !confirming)
+                .loading(confirming)
+                .on_click(Handler::new(|_, cx| {
+                    crate::cloud_save::page::approval_confirm();
+                    redraw(cx);
+                })),
+        ],
     }
-    .render(&motion, window, |window| {
-        Group::vertical(APPROVAL_REGION_ID).scope(|| {
-            let row = |glyph: &'static str, size: f32, color, text: String| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(theme::spacing(3.)))
-                    .p(px(theme::spacing(4.)))
-                    .rounded(px(theme::spacing(2.)))
-                    .child(icon(glyph, size, color))
-                    .child(div().text_color(color).child(text))
-            };
-            let warning = has_remote.then(|| {
-                row(
-                    "warning-circle-fill",
-                    22.,
-                    crate::theme::hex(0xffd43b),
-                    t("cloud_save_v2_path_approval_warning").to_string(),
-                )
-                .border_1()
-                .border_color(theme::rgba8(255, 212, 59, 0.45))
-                .bg(theme::rgba8(255, 184, 0, 0.12))
-            });
-            let summary = has_remote.then(|| {
-                row(
-                    "cloud-arrow-down-duotone",
-                    24.,
-                    theme::text(),
-                    tr_count(
-                        "game_details.cloud_save_v2_path_approval_file_summary",
-                        approval.file_count as f64,
-                        &[("size", bytes(approval.total_size_bytes).into())],
-                    )
-                    .to_string(),
-                )
-                .border_1()
-                .border_color(theme::white(0.12))
-                .bg(theme::secondary())
-            });
-            let target = approval.clone();
-            let choose = Button::new(SELECT_BUTTON_ID, t("cloud_save_v2_path_approval_choose"))
-                .variant(Variant::Secondary)
-                .icon("folder-open", 22.)
-                .disabled(busy)
-                .loading(selecting)
-                .on_click(Handler::new(move |_, cx| open_explorer(&target, cx)))
-                .render(window);
-            let small = |text: gpui::SharedString, color| {
-                div()
-                    .text_size(px(13.12))
-                    .line_height(theme::normal_line_height(13.12))
-                    .text_color(color)
-                    .child(text)
-            };
-            let destination = div()
+    .render(&motion, window, |sizes, buttons, window| {
+        let mut content = Vec::new();
+        if let Some(key) = error {
+            content.push(notice(Tone::Error, t(key), sizes));
+        } else if has_remote {
+            content.push(notice(
+                Tone::Warning,
+                t("cloud_save_v2_path_approval_warning"),
+                sizes,
+            ));
+        }
+        content.push(paragraph(trans_lines(&t(description_key)), sizes));
+        if has_remote {
+            content.push(summary(
+                "cloud-arrow-down",
+                tr_count(
+                    "game_details.cloud_save_v2_path_approval_file_summary",
+                    approval.file_count as f64,
+                    &[("size", bytes(approval.total_size_bytes).into())],
+                ),
+                sizes,
+            ));
+        }
+        let target = approval.clone();
+        let choose = TvButton::new(SELECT_BUTTON_ID, t("cloud_save_v2_path_approval_choose"))
+            .icon("folder-open")
+            .disabled(confirming)
+            .loading(selecting)
+            .on_click(Handler::new(move |_, cx| open_explorer(&target, cx)))
+            .render(sizes, buttons, window);
+        let unavailable = t("cloud_save_v2_path_approval_destination_unavailable");
+        content.push(
+            div()
                 .flex()
                 .flex_col()
-                .gap(px(theme::spacing(2.)))
+                .gap(px(sizes.gap / 2.))
+                .text_size(px(sizes.body))
+                .line_height(px(sizes.body * 1.35))
                 .child(
                     div()
-                        .text_size(px(13.6))
                         .font_weight(gpui::FontWeight::BOLD)
                         .child(t("cloud_save_v2_path_approval_destination")),
                 )
                 .child(
                     div()
                         .flex()
-                        .gap(px(theme::spacing(3.)))
+                        .gap(px(sizes.gap * 2. / 3.))
                         .child(
                             div()
+                                .flex()
                                 .flex_1()
                                 .min_w_0()
-                                .overflow_hidden()
-                                .p(px(theme::spacing(3.5)))
+                                .items_center()
+                                .px(px(sizes.gap * 2. / 3.))
                                 .border_1()
                                 .border_color(theme::white(0.2))
-                                .rounded(px(theme::spacing(2.)))
+                                .rounded(px(12.))
                                 .bg(theme::black(0.2))
-                                .text_color(theme::text())
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child(if displayed.is_empty() {
-                                    t("cloud_save_v2_path_approval_destination_unavailable")
-                                        .to_string()
-                                } else {
-                                    displayed.clone()
-                                }),
+                                .when(approval.selected_path.is_none(), |d| {
+                                    d.text_color(theme::text_secondary())
+                                })
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis()
+                                        .child(displayed.clone()),
+                                ),
                         )
-                        .child(div().flex_none().child(choose)),
+                        .child(choose),
                 )
                 .when(approval.selected_path.is_none(), |d| {
-                    d.child(small(
-                        t("cloud_save_v2_path_approval_destination_unavailable"),
-                        theme::text_secondary(),
-                    ))
+                    d.child(
+                        div()
+                            .text_size(px(sizes.small))
+                            .line_height(px(sizes.small * 1.35))
+                            .text_color(theme::text_secondary())
+                            .child(unavailable),
+                    )
                 })
-                .children(error.map(|key| small(t(key), crate::theme::hex(0xff6b7a))));
-            let confirm = Button::new("big-picture-cloud-save-path-confirm", t(confirm_key))
-                .disabled(busy || approval.selected_path.is_none())
-                .loading(confirming)
-                .on_click(Handler::new(|_, cx| {
-                    crate::cloud_save::page::approval_confirm();
-                    redraw(cx);
-                }))
-                .render(window);
-            div()
-                .relative()
-                .flex()
-                .flex_col()
-                .gap(px(theme::spacing(7.)))
-                .child(nav::elements::region_probe(APPROVAL_REGION_ID))
-                .children(warning)
-                .child(
-                    div()
-                        .line_height(gpui::relative(1.55))
-                        .child(trans_lines(&t(description_key))),
-                )
-                .children(summary)
-                .child(destination)
-                .child(div().flex().justify_end().child(confirm))
-                .into_any_element()
-        })
+                .into_any_element(),
+        );
+        content
     });
     STATE.with(|s| s.borrow_mut().approval_motion = motion);
-    if let Some(element) = element {
-        crate::big_picture::components::modal::layer_portal(element);
+}
+
+/// The battery question of a launch it stopped.
+pub(in crate::big_picture) fn open_battery_from_launch(
+    shop: &str,
+    object_id: &str,
+    kind: &'static str,
+) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.launch = Some((shop.to_string(), object_id.to_string()));
+        s.picked = false;
+    });
+    crate::cloud_save::emulator::open_battery_conflict(Some(kind));
+}
+
+/// A ROM's path as its file's name over its folder; anything else whole.
+fn battery_label(legacy: bool, label: &str) -> (SharedString, Option<SharedString>) {
+    match label.rfind(['/', '\\']).filter(|_| !legacy) {
+        Some(at) => (
+            label[at + 1..].to_string().into(),
+            Some(label[..at].to_string().into()),
+        ),
+        None => (label.to_string().into(), None),
     }
 }
 
@@ -312,6 +316,15 @@ fn render_battery(window: &mut Window) {
             Some(_) if !s.battery_motion.visible() => s.battery_motion.set_visible(true, now),
             None if s.battery_motion.visible() => s.battery_motion.set_visible(false, now),
             _ => {}
+        }
+        if live.is_none() {
+            s.keep_motion.set_visible(false, now);
+            // the pick went through: its sync shows, then Play
+            if std::mem::take(&mut s.picked)
+                && let Some((shop, object_id)) = s.launch.take()
+            {
+                blocked_launch::conflict::follow_sync(&shop, &object_id);
+            }
         }
         if let Some((legacy, list, busy)) = &live {
             s.battery = Some((
@@ -343,55 +356,151 @@ fn render_battery(window: &mut Window) {
             "cloud_save_v2_local_battery_conflict_description",
         )
     };
-    let element = Modal {
-        layer_id: BATTERY_LAYER_ID.into(),
-        title: t(title),
-        description: Some(t(description)),
-        initial_focus_id: Some("big-picture-retroarch-battery-0".into()),
-        on_close: Handler::new(|_, cx| {
-            crate::cloud_save::emulator::bp_battery_close();
-            redraw(cx);
-        }),
-        close_on_backdrop: true,
-        close_on_b: true,
-        busy: false,
-        style: ModalStyle::default(),
-        cover_image: None,
+    let ids: Vec<String> = (0..labels.len())
+        .map(|index| format!("big-picture-retroarch-battery-{index}"))
+        .collect();
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    if !busy {
+        rows.extend(ids.iter().map(|id| vec![id.clone()]));
     }
-    .render(&motion, window, |window| {
-        Group::vertical(BATTERY_REGION_ID).scope(|| {
-            let buttons: Vec<AnyElement> = labels
-                .iter()
-                .enumerate()
-                .map(|(index, label)| {
-                    let pick = picks.get(index).cloned();
-                    Button::new(
-                        format!("big-picture-retroarch-battery-{index}"),
-                        label.clone(),
-                    )
+    rows.push(vec![BATTERY_CLOSE_ID.into()]);
+    let close = Handler::new(|_, cx| {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.picked = false;
+            s.launch = None;
+        });
+        crate::cloud_save::emulator::bp_battery_close();
+        redraw(cx);
+    });
+    let failed = crate::cloud_save::page::state().sync_error;
+    TvDialog {
+        layer_id: BATTERY_LAYER_ID,
+        title: t(title),
+        initial_focus: BATTERY_CLOSE_ID.into(),
+        back_label: "Close",
+        on_close: close.clone(),
+        busy: false,
+        narrow: false,
+        rows: Rows::new(rows),
+        footer: vec![TvButton::new(BATTERY_CLOSE_ID, exact("Close")).on_click(close)],
+    }
+    .render(&motion, window, |sizes, rows, window| {
+        let mut content = Vec::new();
+        if failed {
+            content.push(notice(Tone::Error, t("cloud_save_v2_sync_error"), sizes));
+        }
+        content.push(paragraph(t(description), sizes));
+        let list: Vec<_> = labels
+            .iter()
+            .zip(&ids)
+            .enumerate()
+            .map(|(index, (label, id))| {
+                let (name, folder) = battery_label(legacy, label);
+                TvButton::new(id.clone(), name)
+                    .icon("floppy-disk")
+                    .row(folder)
                     .disabled(busy)
-                    .full_width()
                     .on_click(Handler::new(move |_, cx| {
-                        if let Some(pick) = &pick {
-                            pick();
-                        }
+                        STATE.with(|s| {
+                            let mut s = s.borrow_mut();
+                            s.keep = Some(index);
+                            s.keep_motion.set_visible(true, Instant::now());
+                        });
                         redraw(cx);
                     }))
-                    .render(window)
-                })
-                .collect();
+                    .render(sizes, rows, window)
+            })
+            .collect();
+        content.push(
             div()
-                .relative()
                 .flex()
                 .flex_col()
-                .gap(px(theme::spacing(3.)))
-                .child(nav::elements::region_probe(BATTERY_REGION_ID))
-                .children(buttons)
-                .into_any_element()
-        })
+                .gap(px(sizes.gap * 2. / 3.))
+                .children(list)
+                .into_any_element(),
+        );
+        content
     });
     STATE.with(|s| s.borrow_mut().battery_motion = motion);
-    if let Some(element) = element {
-        crate::big_picture::components::modal::layer_portal(element);
+    render_keep(legacy, &labels, &picks, window);
+}
+
+/// "Keep this battery save?": the pick acts only after it.
+fn render_keep(
+    legacy: bool,
+    labels: &[String],
+    picks: &[std::rc::Rc<dyn Fn()>],
+    window: &mut Window,
+) {
+    let (mounted, keep) = STATE.with(|s| {
+        let s = s.borrow();
+        (s.keep_motion.mounted(Instant::now()), s.keep)
+    });
+    let Some(index) = keep.filter(|_| mounted) else {
+        return;
+    };
+    let name = labels
+        .get(index)
+        .map(|label| battery_label(legacy, label).0)
+        .unwrap_or_default();
+    let pick = picks.get(index).cloned();
+    let back = Handler::new(|_, cx| {
+        STATE.with(|s| {
+            s.borrow_mut()
+                .keep_motion
+                .set_visible(false, Instant::now())
+        });
+        redraw(cx);
+    });
+    let motion = STATE.with(|s| std::mem::take(&mut s.borrow_mut().keep_motion));
+    TvDialog {
+        layer_id: KEEP_LAYER_ID,
+        title: exact("Keep this battery save?"),
+        initial_focus: KEEP_CANCEL_ID.into(),
+        back_label: "Cancel",
+        on_close: back.clone(),
+        busy: false,
+        narrow: true,
+        rows: Rows::new([vec![KEEP_CANCEL_ID, KEEP_CONFIRM_ID]]),
+        footer: vec![
+            TvButton::new(KEEP_CANCEL_ID, exact("Cancel")).on_click(back),
+            TvButton::new(KEEP_CONFIRM_ID, exact("Keep this save")).on_click(Handler::new(
+                move |_, cx| {
+                    STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.keep_motion.set_visible(false, Instant::now());
+                        s.picked = true;
+                    });
+                    if let Some(pick) = &pick {
+                        pick();
+                    }
+                    redraw(cx);
+                },
+            )),
+        ],
+    }
+    .render(&motion, window, |sizes, _, _| {
+        let mut content = vec![paragraph(name, sizes)];
+        if !legacy {
+            content.push(paragraph(exact("The others will be archived."), sizes));
+        }
+        content
+    });
+    STATE.with(|s| s.borrow_mut().keep_motion = motion);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rom_shows_its_name_over_its_folder() {
+        let (name, folder) = battery_label(false, "D:\\ROMs\\GBA\\Metroid Fusion (USA).gba");
+        assert_eq!(name.as_ref(), "Metroid Fusion (USA).gba");
+        assert_eq!(folder.as_deref(), Some("D:\\ROMs\\GBA"));
+        let (name, folder) = battery_label(true, "Cloud save 1 - 10/02/2026");
+        assert_eq!(name.as_ref(), "Cloud save 1 - 10/02/2026");
+        assert_eq!(folder, None);
     }
 }

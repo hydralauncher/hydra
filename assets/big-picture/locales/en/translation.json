@@ -738,7 +738,17 @@
     "Return to desktop mode": "Return to desktop mode",
     "Put the system to sleep": "Put the system to sleep",
     "Restart your device": "Restart your device",
-    "Shut down your device": "Shut down your device"
+    "Shut down your device": "Shut down your device",
+    "Hold": "Hold",
+    "Back": "Back",
+    "Keep this battery save?": "Keep this battery save?",
+    "The others will be archived.": "The others will be archived.",
+    "Keep this save": "Keep this save",
+    "The last update stopped before it finished. Resume it to play.": "The last update stopped before it finished. Resume it to play.",
+    "Update complete": "Update complete",
+    "To sign in, leave Big Picture and open Settings > Integrations.": "To sign in, leave Big Picture and open Settings > Integrations.",
+    "Until then, you can play in Epic's offline mode.": "Until then, you can play in Epic's offline mode.",
+    "Epic needs to know where this game keeps its saves.": "Epic needs to know where this game keeps its saves."
   },
   "format": {
     "playtime_hours_one": "{{count}} hour",
@@ -1039,6 +1049,7 @@
     "screenshots_sensitive_modal_description": "It may show nudity or sexual content.",
     "screenshots_sensitive_modal_description_spoiler": "It may show nudity or sexual content, and it's marked as a spoiler.",
     "screenshots_sensitive_modal_dont_hide": "Disable NSFW alert in screenshots",
-    "screenshots_sensitive_modal_settings_hint": "You can change this in Settings"
+    "screenshots_sensitive_modal_settings_hint": "You can change this in Settings",
+    "epic_update_ready": "{{game}} is ready to play."
   }
 }

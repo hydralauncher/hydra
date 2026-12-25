@@ -280,7 +280,7 @@ pub fn play_with(shop: &str, object_id: &str, epic: EpicLaunch, cx: &mut App) {
 pub type EpicLaunchFailed = Box<dyn FnOnce(String, &mut App) + Send + 'static>;
 
 /// play_with whose managed Epic failure goes to `on_epic_failure` instead of
-/// the plain toast.
+/// Big Picture's dialogs while it is open, or the plain toast.
 pub fn play_member(
     shop: &str,
     object_id: &str,
@@ -414,6 +414,8 @@ fn play_managed_epic(
         text("launchOptions"),
     );
     let object_id = object_id.to_string();
+    let failed_id = object_id.clone();
+    let title = text("title").unwrap_or_else(|| object_id.clone());
     ui_thread::spawn(
         "launch-epic-game",
         move || super::epic_launch::launch(&db, &object_id, &executable, options.as_deref(), epic),
@@ -445,6 +447,9 @@ fn play_managed_epic(
                 }
                 match on_failure {
                     Some(on_failure) => on_failure(code, cx),
+                    None if crate::big_picture::is_open() => {
+                        crate::big_picture::epic_launch_failed(&failed_id, &title, epic, &code, cx)
+                    }
                     None => toast::error(tr(&super::epic_launch::launch_error_key(&code)), cx),
                 }
             }

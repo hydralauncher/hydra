@@ -7,7 +7,9 @@
 //! Legendary). `HYDRA_DEV_EPIC_UPDATE=<version>` pretends an update to that
 //! version is available for any managed Epic install, to look at the buttons.
 
-use gpui::{Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled};
+use std::sync::Arc;
+
+use gpui::{App, Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled};
 use hydra_core::library::LibraryGame;
 use hydra_epic::Cancel;
 use hydra_epic::service::{InstallOption, StartPayload};
@@ -35,7 +37,22 @@ pub struct EpicUpdate {
     last_status: Option<String>,
 }
 
+/// Changes a page's [`EpicUpdate`] from outside its render, if the page is
+/// still there.
+type Access = dyn Fn(&mut App, Box<dyn FnOnce(&mut EpicUpdate)>) + Send + Sync;
+
+/// The page an [`EpicUpdate`] belongs to: the main window's game page or
+/// Big Picture's.
+#[derive(Clone)]
+pub struct Host {
+    pub access: Arc<Access>,
+    /// Shows a failure: its title and its message.
+    pub error: fn(String, Option<String>, &mut App),
+    pub reload_library: fn(&mut App),
+}
+
 /// What the hero shows for an Epic member with an executable.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EpicHero {
     /// The update downloads or waits in the queue: a disabled "Updating…".
     Updating,
@@ -94,15 +111,16 @@ fn installation(member: &LibraryGame) -> Option<(String, String)> {
     ))
 }
 
-impl GamePage {
+impl EpicUpdate {
+    /// An update is being started.
+    pub fn starting(&self) -> bool {
+        self.starting
+    }
+
     /// The update check for the operational member: check again when the
     /// member, its build or the link changes, and after its download
     /// completes. Then what the hero should show instead of Play.
-    pub(crate) fn epic_hero(
-        &mut self,
-        member: &LibraryGame,
-        cx: &mut Context<Self>,
-    ) -> Option<EpicHero> {
+    pub(crate) fn hero(&mut self, member: &LibraryGame, host: &Host) -> Option<EpicHero> {
         let dev = std::env::var("HYDRA_DEV_EPIC_UPDATE").ok();
         // the dev hook shows the buttons on any library game
         if member.shop() != "epic" && dev.is_none() {
@@ -122,18 +140,13 @@ impl GamePage {
             .and_then(|d| d.get("status"))
             .and_then(Value::as_str)
             .map(str::to_string);
-        let state = &mut self.download.epic_update;
         let finished = status.as_deref() == Some("complete")
-            && state
-                .last_status
-                .as_deref()
-                .is_some_and(|s| s != "complete");
-        state.last_status = status;
-        if state.key != key || finished {
-            state.key = key.clone();
-            self.refresh_epic_update(false, cx);
+            && self.last_status.as_deref().is_some_and(|s| s != "complete");
+        self.last_status = status;
+        if self.key != key || finished {
+            self.key = key.clone();
+            self.refresh(false, host);
         }
-        let state = &self.download.epic_update;
         // the download's `epic.update`: an update download exists
         let updating = download
             .and_then(|d| d.get("epic"))
@@ -151,38 +164,41 @@ impl GamePage {
                 return Some(EpicHero::Resume);
             }
         }
+        match dev.as_deref() {
+            Some("updating") => return Some(EpicHero::Updating),
+            Some("resume") => return Some(EpicHero::Resume),
+            _ => {}
+        }
         if let Some(version) = dev.filter(|_| key.is_some()) {
             return Some(EpicHero::Available(Some(version)));
         }
-        state
-            .update
+        self.update
             .as_ref()
             .filter(|_| !hydra_core::library::is_downloading(member))
             .map(|u| EpicHero::Available(u.published_version.clone()))
     }
 
     /// Checks again (`discard`: without the cached preview).
-    pub(crate) fn refresh_epic_update(&mut self, discard: bool, cx: &mut Context<Self>) {
-        let state = &mut self.download.epic_update;
-        state.generation += 1;
-        if let Some(cancel) = state.cancel.take() {
+    pub(crate) fn refresh(&mut self, discard: bool, host: &Host) {
+        self.generation += 1;
+        if let Some(cancel) = self.cancel.take() {
             cancel.cancel();
         }
-        let generation = state.generation;
+        let generation = self.generation;
         let (Some((object_id, artifact, platform)), Some(managed)) =
-            (state.key.clone(), epic_managed::managed())
+            (self.key.clone(), epic_managed::managed())
         else {
-            state.update = None;
+            self.update = None;
             return;
         };
         if std::env::var_os("HYDRA_DEV_EPIC_UPDATE").is_some() {
-            state.connection_id = Some("dev".into());
+            self.connection_id = Some("dev".into());
             return;
         }
         let cancel = Cancel::new();
-        state.cancel = Some(cancel.clone());
+        self.cancel = Some(cancel.clone());
         let installation = managed.installation.clone();
-        let weak = cx.entity().downgrade();
+        let access = host.access.clone();
         ui_thread::spawn(
             "epic-update-check",
             move || {
@@ -192,62 +208,54 @@ impl GamePage {
                 installation.get_options(&object_id, &cancel)
             },
             move |result, cx| {
-                let _ = weak.update(cx, |page, cx| {
-                    let state = &mut page.download.epic_update;
-                    if state.generation != generation {
-                        return;
-                    }
-                    state.cancel = None;
-                    state.connection_id = result.connection_id.clone();
-                    state.update = if result.error.is_none() {
-                        game_update(&result.options, &artifact, &platform)
-                    } else {
-                        None
-                    };
-                    cx.notify();
-                });
+                access(
+                    cx,
+                    Box::new(move |state| {
+                        if state.generation != generation {
+                            return;
+                        }
+                        state.cancel = None;
+                        state.connection_id = result.connection_id.clone();
+                        state.update = if result.error.is_none() {
+                            game_update(&result.options, &artifact, &platform)
+                        } else {
+                            None
+                        };
+                    }),
+                );
             },
         );
     }
 
     /// Starts the update (`resume`: the installed build when no update is
-    /// known).
-    fn start_epic_update(&mut self, resume: bool, cx: &mut Context<Self>) {
+    /// known). `Err`: why it can't start.
+    pub(crate) fn start(
+        &mut self,
+        resume: bool,
+        host: &Host,
+        cx: &App,
+    ) -> Result<(), &'static str> {
         let add_to_queue_only = downloads::has_active_download(cx);
-        let state = &mut self.download.epic_update;
-        let Some((object_id, artifact, platform)) = state.key.clone() else {
-            return;
+        let Some((object_id, artifact, platform)) = self.key.clone() else {
+            return Ok(());
         };
-        let target = match (&state.update, resume) {
+        let target = match (&self.update, resume) {
             (Some(update), _) => Some((update.artifact_id.clone(), update.platform.clone())),
             (None, true) => Some((artifact, platform)),
             (None, false) => None,
         };
-        let fail = |error: &str, cx: &mut Context<Self>| {
-            crate::components::toast::error_with(
-                tr("game_details.epic_update_failed"),
-                tr(&managed_error_key(error)),
-                crate::components::toast::DEFAULT_MS,
-                cx,
-            );
-        };
         let (Some((artifact_id, platform)), Some(connection_id)) =
-            (target, state.connection_id.clone())
+            (target, self.connection_id.clone())
         else {
-            fail("stale-connection", cx);
-            return;
+            return Err("stale-connection");
         };
-        if state.starting {
-            fail("operation-in-progress", cx);
-            return;
+        if self.starting {
+            return Err("operation-in-progress");
         }
-        let Some(managed) = epic_managed::managed() else {
-            fail("api-unavailable", cx);
-            return;
-        };
-        state.starting = true;
+        let managed = epic_managed::managed().ok_or("api-unavailable")?;
+        self.starting = true;
         let payload = StartPayload {
-            preparation_id: state.update.as_ref().and_then(|u| u.preparation_id.clone()),
+            preparation_id: self.update.as_ref().and_then(|u| u.preparation_id.clone()),
             epic_object_id: object_id,
             connection_id,
             artifact_id,
@@ -256,59 +264,115 @@ impl GamePage {
             ..Default::default()
         };
         let downloads = managed.downloads.clone();
-        let weak = cx.entity().downgrade();
+        let host = host.clone();
         ui_thread::spawn(
             "epic-update-start",
             move || downloads.start_update(&payload),
             move |result, cx| {
-                let _ = weak.update(cx, |page, cx| {
-                    page.download.epic_update.starting = false;
-                    match result {
-                        Ok(()) => crate::shell::reload_library(cx),
-                        Err(error) => {
-                            if !matches!(
-                                error.as_str(),
-                                "game-running"
-                                    | "operation-in-progress"
-                                    | "insufficient-space"
-                                    | "prerequisites-required"
-                            ) {
-                                log::error!(target: "renderer", "Failed to start the Epic update: {error}");
-                            }
-                            crate::components::toast::error_with(
-                                tr("game_details.epic_update_failed"),
-                                tr(&managed_error_key(&error)),
-                                crate::components::toast::DEFAULT_MS,
-                                cx,
-                            );
+                (host.access)(cx, Box::new(|state| state.starting = false));
+                match result {
+                    Ok(()) => (host.reload_library)(cx),
+                    Err(error) => {
+                        if !matches!(
+                            error.as_str(),
+                            "game-running"
+                                | "operation-in-progress"
+                                | "insufficient-space"
+                                | "prerequisites-required"
+                        ) {
+                            log::error!(target: "renderer", "Failed to start the Epic update: {error}");
                         }
+                        host.update_failed(&error, cx);
                     }
-                    cx.notify();
-                });
+                }
             },
         );
+        Ok(())
+    }
+}
+
+impl Host {
+    pub(crate) fn update_failed(&self, error: &str, cx: &mut App) {
+        (self.error)(
+            tr("game_details.epic_update_failed").to_string(),
+            Some(tr(&managed_error_key(error)).to_string()),
+            cx,
+        );
+    }
+}
+
+/// Resume update: a paused or failed update resumes in the queue (true),
+/// anything else is started again by the caller (false).
+pub(crate) fn resume_queued(member: &LibraryGame, host: &Host) -> bool {
+    if !matches!(member.download_status(), Some("paused" | "error")) {
+        return false;
+    }
+    let host = host.clone();
+    downloads::resume_then(
+        member.shop(),
+        member.object_id(),
+        "queueIfActive",
+        move |resumed, cx| {
+            if !resumed {
+                (host.error)(tr("game_details.epic_update_failed").to_string(), None, cx);
+            }
+            (host.reload_library)(cx);
+        },
+    );
+    true
+}
+
+/// The main window's game page as a [`Host`].
+fn page_host(cx: &Context<GamePage>) -> Host {
+    let weak = cx.entity().downgrade();
+    Host {
+        access: Arc::new(move |cx, change| {
+            let _ = weak.update(cx, |page, cx| {
+                change(&mut page.download.epic_update);
+                cx.notify();
+            });
+        }),
+        error: |title, message, cx| match message {
+            Some(message) => crate::components::toast::error_with(
+                title,
+                message,
+                crate::components::toast::DEFAULT_MS,
+                cx,
+            ),
+            None => crate::components::toast::error(title, cx),
+        },
+        reload_library: crate::shell::reload_library,
+    }
+}
+
+impl GamePage {
+    pub(crate) fn epic_hero(
+        &mut self,
+        member: &LibraryGame,
+        cx: &mut Context<Self>,
+    ) -> Option<EpicHero> {
+        let host = page_host(cx);
+        self.download.epic_update.hero(member, &host)
+    }
+
+    /// Checks for the update again, without the cached preview.
+    pub(crate) fn recheck_epic_update(&mut self, cx: &mut Context<Self>) {
+        let host = page_host(cx);
+        self.download.epic_update.refresh(true, &host);
+    }
+
+    fn start_epic_update(&mut self, resume: bool, cx: &mut Context<Self>) {
+        let host = page_host(cx);
+        if let Err(error) = self.download.epic_update.start(resume, &host, cx) {
+            host.update_failed(error, cx);
+        }
         cx.notify();
     }
 
-    /// Resume update: a paused or failed update resumes in the queue,
-    /// anything else starts it again.
     fn resume_epic_update(&mut self, member: &LibraryGame, cx: &mut Context<Self>) {
-        let status = member.download_status().map(str::to_string);
-        if !matches!(status.as_deref(), Some("paused" | "error")) {
+        if !resume_queued(member, &page_host(cx)) {
             self.start_epic_update(true, cx);
-            return;
         }
-        downloads::resume_then(
-            member.shop(),
-            member.object_id(),
-            "queueIfActive",
-            |resumed, cx| {
-                if !resumed {
-                    crate::components::toast::error(tr("game_details.epic_update_failed"), cx);
-                }
-                crate::shell::reload_library(cx);
-            },
-        );
     }
 
     /// The hero buttons for `state` (`deleting` disables them).

@@ -86,6 +86,16 @@ pub fn left_stick_x() -> f64 {
     })
 }
 
+/// The active controller has PlayStation symbols on its buttons.
+pub fn active_is_playstation() -> bool {
+    PAD.with(|pad| {
+        pad.borrow()
+            .as_ref()
+            .and_then(|pad| pad.stream.service.active_gamepad())
+            .is_some_and(|pad| pad.layout == "PlayStation Controller")
+    })
+}
+
 /// What the diagnostics overlay reads of the controllers.
 #[derive(Default)]
 pub struct PadDebug {

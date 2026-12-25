@@ -20,6 +20,7 @@ use crate::big_picture::components::button::{Button, Size, Variant};
 use crate::big_picture::components::exact;
 use crate::big_picture::nav::{self, Handler, elements::Group, layout as nav_ids};
 use crate::big_picture::theme;
+use crate::game::epic_update::EpicHero;
 
 /// The hero's height.
 pub const HERO_HEIGHT: f32 = 620.;
@@ -52,6 +53,12 @@ pub struct HeroProps<'a> {
     pub on_extract: Handler,
     pub on_install: Handler,
     pub on_select_executable: Handler,
+    /// The Epic build's update, which takes Play's place.
+    pub epic: Option<EpicHero>,
+    /// The update is being started.
+    pub epic_starting: bool,
+    /// Starts or resumes it.
+    pub on_epic_update: Handler,
 }
 
 pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> AnyElement {
@@ -235,6 +242,60 @@ fn is_downloading(game: Option<&LibraryGame>) -> bool {
     game.is_some_and(hydra_core::library::is_downloading)
 }
 
+/// The buttons in Play's place while the Epic build has an update: Update
+/// and Play without updating, Updating…, or Resume update.
+fn epic_buttons(
+    epic: &EpicHero,
+    props: &HeroProps,
+    primary: FocusOverrides,
+    second: FocusOverrides,
+    settings: Option<Button>,
+) -> (Option<Button>, Option<Button>, Option<Button>) {
+    use crate::app::tr;
+    let label = match epic {
+        EpicHero::Available(_) => "game_details.epic_update",
+        EpicHero::Updating => "game_details.epic_updating",
+        EpicHero::Resume => "game_details.epic_update_resume",
+    };
+    let updating = *epic == EpicHero::Updating;
+    let update = Button::new(ids::HERO_PRIMARY_ACTION_ID, tr(label))
+        .variant(if updating {
+            Variant::Secondary
+        } else {
+            Variant::Primary
+        })
+        .icon("download-simple", 24.)
+        .disabled(updating || props.epic_starting)
+        .on_click(props.on_epic_update.clone())
+        .navigation_overrides(primary);
+    let skip = matches!(epic, EpicHero::Available(_)).then(|| {
+        let object_id = props.operational.map(|g| g.object_id().to_string());
+        Button::new(
+            ids::HERO_DOWNLOAD_OPTIONS_ID,
+            tr("game_details.epic_play_without_update"),
+        )
+        .variant(Variant::Secondary)
+        .icon("play-fill", 24.)
+        .disabled(props.epic_starting)
+        .on_click(Handler::new(move |_, cx| {
+            if let Some(object_id) = &object_id {
+                nav::audio::play(nav::audio::Cue::Launch);
+                crate::services::games::play_with(
+                    "epic",
+                    object_id,
+                    crate::services::games::EpicLaunch {
+                        skip_update_check: true,
+                        ..Default::default()
+                    },
+                    cx,
+                );
+            }
+        }))
+        .navigation_overrides(second)
+    });
+    (Some(update), skip, settings)
+}
+
 /// The hero's actions.
 fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> AnyElement {
     let game = props.operational;
@@ -250,7 +311,11 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
         || is_playable_classics
         || game.is_some()
         || props.can_add_to_library;
+    let epic = props.epic.as_ref().filter(|_| !props.is_game_running);
     let catalog_actions = game.is_none() && props.can_add_to_library;
+    // a second button between the primary one and the options
+    let has_second = catalog_actions || matches!(epic, Some(EpicHero::Available(_)));
+    let primary_disabled = matches!(epic, Some(EpicHero::Updating)) || props.epic_starting;
     let show_favorite = game.is_some();
     let show_cloud = props.cloud.is_some();
     let last_right = props.sidebar_entry.clone();
@@ -264,7 +329,7 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             .with(FocusDirection::Right, right)
             .with(FocusDirection::Down, down.clone())
     };
-    let primary_right = if catalog_actions {
+    let primary_right = if has_second {
         item(ids::HERO_DOWNLOAD_OPTIONS_ID)
     } else if show_favorite {
         item(ids::HERO_OPEN_SETTINGS_ID)
@@ -272,9 +337,9 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
         last_right.clone()
     };
     let primary_overrides = overrides(home.clone(), primary_right);
-    let settings_left = if catalog_actions {
+    let settings_left = if has_second && !primary_disabled {
         item(ids::HERO_DOWNLOAD_OPTIONS_ID)
-    } else if has_primary {
+    } else if has_primary && !primary_disabled {
         item(ids::HERO_PRIMARY_ACTION_ID)
     } else {
         home.clone()
@@ -330,6 +395,17 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
                     .navigation_overrides(primary_overrides.clone()),
             ),
             None,
+            options_button(show_favorite),
+        )
+    } else if let Some(epic) = epic {
+        epic_buttons(
+            epic,
+            props,
+            primary_overrides.clone(),
+            overrides(
+                item(ids::HERO_PRIMARY_ACTION_ID),
+                item(ids::HERO_OPEN_SETTINGS_ID),
+            ),
             options_button(show_favorite),
         )
     } else if game.and_then(|g| g.str("executablePath")).is_some() || is_playable_classics {

@@ -736,7 +736,17 @@
     "Return to desktop mode": "Επιστροφή στη λειτουργία επιφάνειας εργασίας",
     "Put the system to sleep": "Θέστε το σύστημα σε αναστολή",
     "Restart your device": "Επανεκκινήστε τη συσκευή σας",
-    "Shut down your device": "Τερματίστε τη συσκευή σας"
+    "Shut down your device": "Τερματίστε τη συσκευή σας",
+    "Hold": "Κράτημα",
+    "Back": "Πίσω",
+    "Keep this battery save?": "Διατήρηση αυτής της αποθήκευσης μπαταρίας;",
+    "The others will be archived.": "Οι υπόλοιπες θα αρχειοθετηθούν.",
+    "Keep this save": "Διατήρηση αυτής της αποθήκευσης",
+    "The last update stopped before it finished. Resume it to play.": "Η τελευταία ενημέρωση σταμάτησε πριν ολοκληρωθεί. Συνεχίστε την για να παίξετε.",
+    "Update complete": "Η ενημέρωση ολοκληρώθηκε",
+    "To sign in, leave Big Picture and open Settings > Integrations.": "Για να συνδεθείτε, κλείστε το Big Picture και ανοίξτε Ρυθμίσεις > Ενσωματώσεις.",
+    "Until then, you can play in Epic's offline mode.": "Μέχρι τότε, μπορείτε να παίξετε στη λειτουργία εκτός σύνδεσης της Epic.",
+    "Epic needs to know where this game keeps its saves.": "Η Epic πρέπει να γνωρίζει πού κρατά το παιχνίδι τις αποθηκεύσεις του."
   },
   "format": {
     "playtime_hours_one": "{{count}} ώρα",
@@ -818,6 +828,7 @@
     "compact_hours": "{{count}}h",
     "compact_minutes": "{{count}} λεπ.",
     "screenshots_uploaded": "Μεταφορτώθηκε",
-    "screenshots_under_review": "Μεταφορτώθηκε · Υπό έλεγχο"
+    "screenshots_under_review": "Μεταφορτώθηκε · Υπό έλεγχο",
+    "epic_update_ready": "Το {{game}} είναι έτοιμο για παιχνίδι."
   }
 }

@@ -157,14 +157,6 @@ impl HeroModal {
         self.motion.set_visible(true, std::time::Instant::now());
     }
 
-    /// `?openCloudSaveConflict=1` (a launch blocked by a conflict sends the
-    /// game page there): opens the modal with the launch conflict warning,
-    /// with no subscription check.
-    pub(in crate::big_picture) fn open_from_launch_conflict(&mut self) {
-        crate::cloud_save::ui::set_launch_conflict_warning(true);
-        self.motion.set_visible(true, std::time::Instant::now());
-    }
-
     /// Closes the modal.
     fn close(&mut self) {
         crate::cloud_save::ui::set_launch_conflict_warning(false);
@@ -287,7 +279,7 @@ fn t(key: &str) -> SharedString {
 }
 
 /// An ISO date as a local date and time.
-fn date_time(iso: &str) -> String {
+pub(in crate::big_picture) fn date_time(iso: &str) -> String {
     let language = crate::app::i18n().language().to_string();
     hydra_bp_data::helpers::date::parse_iso(iso)
         .map(|ms| hydra_bp_data::format::format_date_time(&language, ms as i64))

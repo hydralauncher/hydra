@@ -169,6 +169,9 @@ pub struct ModalStyle {
     /// A page's fixed height for the dialog (still capped by the
     /// max-height).
     pub height: Option<f32>,
+    /// The close button's distance from the corner and the divider's from
+    /// the sides.
+    pub inset: f32,
 }
 
 /// The modal titles' `text-shadow: 0 0 20px var(--background)`.
@@ -204,6 +207,7 @@ impl Default for ModalStyle {
             title_shadow: Some(title_shadow()),
             header_content: None,
             height: None,
+            inset: p,
         }
     }
 }
@@ -298,8 +302,8 @@ impl Modal {
                 div()
                     .id("modal-close")
                     .absolute()
-                    .right(px(theme::spacing(6.)))
-                    .top(px(theme::spacing(6.)))
+                    .right(px(style.inset))
+                    .top(px(style.inset))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -385,7 +389,7 @@ impl Modal {
                             .h(px(1.))
                             .flex_shrink(1.)
                             .min_h(px(0.))
-                            .mx(px(theme::spacing(6.)))
+                            .mx(px(style.inset))
                             .bg(crate::big_picture::theme::white(0.1)),
                     )
                 })

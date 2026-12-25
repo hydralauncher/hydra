@@ -27,6 +27,7 @@ use crate::app::tr;
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::empty_state::EmptyState;
 use crate::big_picture::components::modal::ModalMotion;
+use crate::big_picture::components::tv_dialog::{Hint, Pad, Sizes, hints};
 use crate::big_picture::components::{css, exact, icon};
 use crate::big_picture::nav::{
     self, Handler,
@@ -65,6 +66,9 @@ pub struct FileExplorerModal {
     layer_id: String,
     motion: ModalMotion,
     options: Option<FileExplorerOptions>,
+    /// Opened from a sofa-sized dialog: its sizes, and a white row under
+    /// the focus.
+    large: bool,
     current_path: String,
     entries: Vec<DirectoryEntry>,
     drives: Vec<String>,
@@ -114,6 +118,7 @@ impl FileExplorerModal {
             layer_id: layer_id.into(),
             motion: ModalMotion::new(),
             options: None,
+            large: false,
             current_path: String::new(),
             entries: Vec::new(),
             drives: Vec::new(),
@@ -123,12 +128,15 @@ impl FileExplorerModal {
         }
     }
 
-    pub fn visible(&self) -> bool {
-        self.motion.visible()
+    /// [`FileExplorerModal::open`] over a [`TvDialog`](crate::big_picture::components::tv_dialog::TvDialog).
+    pub fn open_large(&mut self, options: FileExplorerOptions, cx: &mut Context<BigPicture>) {
+        self.open(options, cx);
+        self.large = true;
     }
 
     /// Opens the explorer: resolve the start folder, list the drives.
     pub fn open(&mut self, options: FileExplorerOptions, _cx: &mut Context<BigPicture>) {
+        self.large = false;
         let initial = options.initial_path.clone();
         self.options = Some(options);
         self.current_path.clear();
@@ -293,6 +301,9 @@ impl FileExplorerModal {
         } else {
             entries.first().map(|e| entry_focus_id(&e.path))
         };
+        let large = self.large.then(|| Sizes::of(window));
+        let pad = large.map_or(theme::spacing(6.), |s| s.pad);
+        let title_size = large.map_or(16., |s| s.title);
         let title = self
             .options
             .as_ref()
@@ -330,8 +341,8 @@ impl FileExplorerModal {
             let close = div()
                 .id("file-explorer-close")
                 .absolute()
-                .right(px(theme::spacing(6.)))
-                .top(px(theme::spacing(6.)))
+                .right(px(pad))
+                .top(px(pad))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -367,7 +378,7 @@ impl FileExplorerModal {
                 .flex()
                 .flex_col()
                 .flex_none()
-                .p(px(theme::spacing(6.)))
+                .p(px(pad))
                 .gap(px(theme::spacing(2.)))
                 .child(
                     div()
@@ -375,8 +386,8 @@ impl FileExplorerModal {
                         .items_center()
                         .gap(px(theme::SPACING_UNIT))
                         .opacity(0.8)
-                        .text_size(px(16.))
-                        .line_height(theme::normal_line_height(16.))
+                        .text_size(px(title_size))
+                        .line_height(theme::normal_line_height(title_size))
                         .font_weight(FontWeight::BOLD)
                         .children(back)
                         .child(title.clone()),
@@ -387,7 +398,8 @@ impl FileExplorerModal {
             // max height: the window's less 64px, at most 60% of it
             let max_h = (viewport_h - theme::spacing(6.))
                 .min(viewport_h - 64.)
-                .min(viewport_h * 0.6);
+                .min(viewport_h * if large.is_some() { 0.8 } else { 0.6 });
+            let width = large.map_or(672., |s| s.explorer);
             let opacity = self.motion.opacity(now);
             let aside = div()
                 .id(SharedString::from(format!("modal-{layer_id}")))
@@ -395,7 +407,7 @@ impl FileExplorerModal {
                 .flex()
                 .flex_col()
                 .overflow_hidden()
-                .w(px(672f32.min(viewport_w - 24.)))
+                .w(px(width.min(viewport_w - 24.)))
                 .max_h(px(max_h))
                 .rounded(px(theme::spacing(3.)))
                 .bg(theme::background())
@@ -434,7 +446,7 @@ impl FileExplorerModal {
                                 .h(px(1.))
                                 .flex_shrink(1.)
                                 .min_h(px(0.))
-                                .mx(px(theme::spacing(6.)))
+                                .mx(px(pad))
                                 .bg(theme::white(0.1)),
                         )
                         .child(
@@ -447,8 +459,22 @@ impl FileExplorerModal {
                                 .flex_basis(gpui::Length::Auto)
                                 .min_h(px(0.))
                                 .overflow_hidden()
-                                .p(px(theme::spacing(6.)))
-                                .child(content),
+                                .p(px(pad))
+                                .gap(px(pad))
+                                .child(content)
+                                .children(large.map(|sizes| {
+                                    div().flex_none().child(hints(
+                                        vec![
+                                            Hint::new(Pad::Confirm, "Select"),
+                                            Hint::new(
+                                                Pad::Back,
+                                                if has_parent { "Back" } else { "Close" },
+                                            ),
+                                            Hint::new(Pad::Back, "Close").hold(),
+                                        ],
+                                        &sizes,
+                                    ))
+                                })),
                         ),
                 );
             let layer = layer_id.clone();
@@ -490,6 +516,9 @@ impl FileExplorerModal {
         window: &mut Window,
     ) -> AnyElement {
         let access = self.access;
+        let large = self.large.then(|| Sizes::of(window));
+        let text = large.map_or(14., |s| s.body);
+        let glyph_size = large.map_or(22., |s| s.icon);
         let body = div()
             .flex()
             .flex_col()
@@ -499,7 +528,7 @@ impl FileExplorerModal {
         if self.loading {
             let skeletons = (0..SKELETON_COUNT).map(|_| {
                 crate::big_picture::components::skeleton::skeleton(1500., window)
-                    .h(px(36.))
+                    .h(px(large.map_or(36., |s| s.button)))
                     .rounded(px(theme::spacing(1.5)))
                     .into_any_element()
             });
@@ -522,7 +551,7 @@ impl FileExplorerModal {
                         .items_center()
                         .justify_center()
                         .p(px(theme::spacing(8.)))
-                        .text_size(px(14.))
+                        .text_size(px(text))
                         .text_color(theme::text_error())
                         .child(SharedString::from(error.clone())),
                 )
@@ -538,16 +567,16 @@ impl FileExplorerModal {
                     .flex()
                     .items_center()
                     .w_full()
-                    .h(px(44.))
+                    .h(px(large.map_or(44., |s| s.button)))
                     .py(px(theme::spacing(2.)))
                     .pr(px(theme::spacing(4.)))
-                    .pl(px(46.))
+                    .pl(px(large.map_or(46., |s| s.icon + 26.)))
                     .rounded(px(theme::spacing(2.)))
                     .border_1()
                     .border_color(theme::secondary_border())
                     .bg(theme::background())
-                    .text_size(px(14.))
-                    .line_height(px(16.59))
+                    .text_size(px(text))
+                    .line_height(px(large.map_or(16.59, |s| s.body * 1.35)))
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .map(|d| {
@@ -566,18 +595,33 @@ impl FileExplorerModal {
                     .left(px(10.))
                     .flex()
                     .items_center()
-                    .child(icon("folder-open-fill-24", 24., theme::text_secondary())),
+                    .child(icon(
+                        "folder-open-fill-24",
+                        large.map_or(24., |s| s.icon),
+                        theme::text_secondary(),
+                    )),
             );
         let list_region = format!("file-explorer-region-{}", self.layer_id);
         let list = Group::vertical(list_region.clone()).scope(|| {
             let row = |focus_id: String,
-                       glyph: AnyElement,
+                       glyph: &str,
                        name: SharedString,
                        meta: Option<String>,
                        action: Handler| {
                 let focus_visible = nav::is_focus_visible(&focus_id);
+                // white under the focus, as the dialog's buttons
+                let white = large.is_some() && focus_visible;
                 let pointer = nav::pointer_events();
                 let group = SharedString::from(format!("{focus_id}-row"));
+                let glyph = icon(
+                    glyph,
+                    glyph_size,
+                    if white {
+                        theme::background()
+                    } else {
+                        theme::text()
+                    },
+                );
                 FocusItem::new(focus_id.clone())
                     .label(name.to_string())
                     .primary(action.clone())
@@ -593,19 +637,36 @@ impl FileExplorerModal {
                             .py(px(theme::spacing(2.)))
                             .px(px(theme::spacing(3.)))
                             .rounded(px(theme::spacing(1.5)))
-                            .text_size(px(14.))
-                            .text_color(theme::text())
+                            .text_size(px(text))
+                            .text_color(if white {
+                                theme::background()
+                            } else {
+                                theme::text()
+                            })
+                            .when_some(large, |d, s| {
+                                d.flex_none()
+                                    .min_h(px(s.button))
+                                    .px(px(s.gap))
+                                    .gap(px(s.gap))
+                                    .bg(theme::secondary())
+                            })
                             .when(focus_visible, |d| d.bg(theme::secondary_hover()))
+                            .when(white, |d| d.bg(theme::white(1.)))
                             .transitions(|t| t.bg(css(150, crate::theme::ease)))
                             .when(pointer, |d| {
-                                d.cursor_pointer().hover(|s| s.bg(theme::secondary_hover()))
+                                let hover = if white {
+                                    theme::white(1.)
+                                } else {
+                                    theme::secondary_hover()
+                                };
+                                d.cursor_pointer().hover(move |s| s.bg(hover))
                             })
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
                                     .flex_none()
-                                    .opacity(0.7)
+                                    .when(!white, |d| d.opacity(0.7))
                                     .child(glyph),
                             )
                             .child(
@@ -614,6 +675,8 @@ impl FileExplorerModal {
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .text_ellipsis()
+                                    // room for the descenders
+                                    .when(large.is_some(), |d| d.line_height(px(text * 1.35)))
                                     .child(name),
                             )
                             .children(meta.map(|meta| {
@@ -636,7 +699,7 @@ impl FileExplorerModal {
             if show_select_dir {
                 items.push(row(
                     SELECT_DIR_ID.to_string(),
-                    icon("check-circle-fill-22", 22., theme::text()).into_any_element(),
+                    "check-circle-fill-22",
                     exact(&tr("big_picture.file_explorer_select_this_directory")),
                     None,
                     select(access, self.current_path.clone()),
@@ -658,7 +721,7 @@ impl FileExplorerModal {
                     let target = drive.clone();
                     items.push(row(
                         drive_focus_id(drive),
-                        icon("fe-folder", 22., theme::text()).into_any_element(),
+                        "fe-folder",
                         SharedString::from(drive.clone()),
                         None,
                         handler(access, move |m| m.navigate(target.clone())),
@@ -691,8 +754,7 @@ impl FileExplorerModal {
                 let picked = entry.clone();
                 items.push(row(
                     entry_focus_id(&entry.path),
-                    icon(&format!("fe-{}", glyph.phosphor_name()), 22., theme::text())
-                        .into_any_element(),
+                    &format!("fe-{}", glyph.phosphor_name()),
                     SharedString::from(entry.name.clone()),
                     meta,
                     // a folder opens, a file is picked

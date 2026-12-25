@@ -81,12 +81,12 @@ fn hex_of(c: Rgba) -> String {
 
 /// The stats panels' state, from the active download and the network
 /// stats.
-struct LiveStats {
+pub(in crate::big_picture) struct LiveStats {
     title: String,
-    progress: f64,
-    progress_label: String,
-    transfer: String,
-    eta: String,
+    pub(in crate::big_picture) progress: f64,
+    pub(in crate::big_picture) progress_label: String,
+    pub(in crate::big_picture) transfer: String,
+    pub(in crate::big_picture) eta: String,
     speed: String,
     peak: String,
     /// The speed history's samples, zeros first.
@@ -106,7 +106,7 @@ fn format_speed(value: f64) -> String {
 
 /// The active download's stats against Big Picture's downloads store (the
 /// live packet, the speed history and the peak).
-fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
+pub(in crate::big_picture) fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
     let (packet, mut history, peak) = crate::big_picture::with_downloads_store(|store| {
         let id = active.map(|g| g.id()).unwrap_or_default();
         (

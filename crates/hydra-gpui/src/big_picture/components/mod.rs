@@ -35,6 +35,7 @@ pub mod source_anchor;
 pub mod tabs;
 pub mod toast;
 pub mod tooltip;
+pub mod tv_dialog;
 pub mod typography;
 pub mod user_profile;
 pub mod vertical_game_card;
