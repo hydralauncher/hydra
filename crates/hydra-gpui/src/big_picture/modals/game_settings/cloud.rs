@@ -62,6 +62,18 @@ pub(in crate::big_picture) enum Host {
     Hero,
 }
 
+/// The automatic sync switch waits for its answer while this lives. The answer
+/// is dropped once the cloud save state goes to another game: the switch works
+/// again then too.
+struct Updating(Host);
+
+impl Drop for Updating {
+    fn drop(&mut self) {
+        let host = self.0;
+        crate::ui_thread::invoke(move |cx| host.update(cx, |c| c.updating = false));
+    }
+}
+
 impl Host {
     /// Runs `f` on this host's panel state, then redraws.
     fn update(self, cx: &mut App, f: impl FnOnce(&mut CloudState)) {
@@ -511,20 +523,8 @@ impl CloudState {
                         c.toggle = Some(next);
                         c.updating = true;
                     });
-                    crate::cloud_save::page::set_automatic(
-                        next,
-                        Box::new(move |result| {
-                            let failed = result.is_err();
-                            crate::ui_thread::invoke(move |cx| {
-                                host.update(cx, move |c| {
-                                    c.updating = false;
-                                    if failed {
-                                        c.toggle = Some(!next);
-                                    }
-                                });
-                            });
-                        }),
-                    );
+                    let updating = Updating(host);
+                    crate::cloud_save::page::set_automatic(next, Box::new(move |_| drop(updating)));
                 }));
             toggle.label = None;
             let toggle_card = card()
