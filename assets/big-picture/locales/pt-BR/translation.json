@@ -1,5 +1,11 @@
 {
   "exact": {
+    "Another folder": "Outra pasta",
+    "Browse this device": "Procurar neste dispositivo",
+    "Can't save files here": "Não é possível salvar arquivos aqui",
+    "Hydra can't save files in this folder. Choose another folder.": "O Hydra não consegue salvar arquivos nesta pasta. Escolha outra pasta.",
+    "Size not known": "Tamanho desconhecido",
+    "Keep": "Manter",
     "Open Downloads": "Abrir downloads",
     "No": "Não",
     "The installer has closed": "O instalador foi fechado",
@@ -754,6 +760,17 @@
     "Epic needs to know where this game keeps its saves.": "A Epic precisa saber onde este jogo guarda os saves."
   },
   "format": {
+    "space_free": "{{free}} livres",
+    "space_free_of": "{{free}} livres de {{total}}",
+    "space_free_short": "{{free}} livres, não é suficiente",
+    "space_free_rom": "Pasta de ROMs, {{free}} livres",
+    "space_needed": "{{needed}} necessários, {{available}} disponíveis.",
+    "space_extraction": "O download cabe, mas a extração pode não caber. Até {{needed}} necessários, {{available}} disponíveis.",
+    "space_unknown_size": "O tamanho deste download é desconhecido. {{free}} livres nesta unidade.",
+    "no_rom_folder": "Ainda não há pasta de ROMs para {{platform}}, então o Hydra usa suas pastas de download.",
+    "downloaded_of": "{{done}} de {{total}} baixados",
+    "files_in": "{{size}} em {{folder}}",
+    "remove_unfinished_download": "O download não concluído será cancelado e excluído.",
     "playtime_hours_one": "{{count}} hora",
     "playtime_hours_other": "{{count}} horas",
     "playtime_minutes_one": "{{count}} minuto",

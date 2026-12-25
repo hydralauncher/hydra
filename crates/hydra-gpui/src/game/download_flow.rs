@@ -461,10 +461,7 @@ impl GamePage {
             move || {
                 let folder = PathBuf::from(&path);
                 let free = existing_ancestor(&folder).and_then(|p| fs2::available_space(p).ok());
-                let writable = !check_write || {
-                    let test = folder.join(".hydra-write-test");
-                    std::fs::write(&test, b"").is_ok() && std::fs::remove_file(&test).is_ok()
-                };
+                let writable = !check_write || { can_write(&folder) };
                 (free, writable)
             },
             move |(free, writable), cx| {
@@ -1770,36 +1767,50 @@ pub fn default_downloads_path() -> String {
 /// Where a download goes by default: classics into the first ROM folder of
 /// their platform's emulator, the rest into the downloads folder.
 pub fn download_directory(db: &hydra_db::Db, prefs: &Value, platform: Option<&str>) -> String {
-    rom_folder(db, platform).unwrap_or_else(|| {
-        prefs
-            .get("downloadsPath")
-            .and_then(Value::as_str)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(default_downloads_path)
-    })
+    rom_folders(db, platform)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| {
+            prefs
+                .get("downloadsPath")
+                .and_then(Value::as_str)
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(default_downloads_path)
+        })
 }
 
-/// The first ROM folder of the emulator (or RetroArch) a classics platform uses.
-fn rom_folder(db: &hydra_db::Db, platform: Option<&str>) -> Option<String> {
-    let first = |config: Option<Value>| {
-        config?
-            .get("romFolders")?
-            .as_array()?
-            .first()?
-            .get("path")?
-            .as_str()
+/// The ROM folders of the emulator (or RetroArch) a classics platform uses,
+/// the preferred one first.
+pub fn rom_folders(db: &hydra_db::Db, platform: Option<&str>) -> Vec<String> {
+    let paths = |config: Option<Value>| -> Vec<String> {
+        config
+            .as_ref()
+            .and_then(|c| c.get("romFolders"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|folder| folder.get("path")?.as_str())
             .map(str::to_string)
+            .collect()
     };
     if let Some(system) = hydra_core::emulation::platform_to_system(platform) {
-        return first(db.get_in(keys::EMULATORS, system));
+        return paths(db.get_in(keys::EMULATORS, system));
     }
-    hydra_core::emulation::platform_to_retroarch_platform(platform)?;
-    first(db.get_in(keys::RETROARCH, "config"))
+    if hydra_core::emulation::platform_to_retroarch_platform(platform).is_none() {
+        return Vec::new();
+    }
+    paths(db.get_in(keys::RETROARCH, "config"))
+}
+
+/// Whether files can be made in `folder`.
+pub fn can_write(folder: &Path) -> bool {
+    let test = folder.join(".hydra-write-test");
+    std::fs::write(&test, b"").is_ok() && std::fs::remove_file(&test).is_ok()
 }
 
 /// The last existing folder of `path`.
-fn existing_ancestor(path: &Path) -> Option<PathBuf> {
+pub fn existing_ancestor(path: &Path) -> Option<PathBuf> {
     path.ancestors()
         .find(|p| !p.as_os_str().is_empty() && p.exists())
         .map(Path::to_path_buf)

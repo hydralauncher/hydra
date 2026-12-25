@@ -24,8 +24,9 @@ use crate::big_picture::components::button::Button;
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
 use crate::big_picture::components::empty_state::EmptyState;
 use crate::big_picture::components::exact;
-use crate::big_picture::components::input::Input;
+use crate::big_picture::components::input::{Input, InputExtras, InputField};
 use crate::big_picture::components::source_anchor::{Size as AnchorSize, SourceAnchor};
+use crate::big_picture::components::tv_dialog::Sizes;
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
 use hydra_bp_data::helpers::download_options::DownloadOptionsSortBy;
@@ -78,6 +79,8 @@ impl DownloadGameModal {
         cx: &mut Context<BigPicture>,
     ) -> AnyElement {
         let access = self.access;
+        let sizes = Sizes::of(window);
+        let pad = (sizes.pad * 0.7).round();
         let term = self
             .search
             .as_ref()
@@ -167,7 +170,7 @@ impl DownloadGameModal {
             match &key {
                 ListKey::Loading => {
                     for _ in 0..5 {
-                        items.push(option_skeleton(window));
+                        items.push(option_skeleton(&sizes, window));
                     }
                 }
                 ListKey::Empty(_) => {
@@ -251,6 +254,7 @@ impl DownloadGameModal {
                                 steal_focus_on_appear: true,
                                 overrides: up_to_sources(true),
                                 on_select: select,
+                                sizes,
                             }
                             .render(),
                         );
@@ -271,6 +275,7 @@ impl DownloadGameModal {
                                 steal_focus_on_appear: steam.is_none(),
                                 overrides: None,
                                 on_select: select,
+                                sizes,
                             }
                             .render(),
                         );
@@ -318,6 +323,7 @@ impl DownloadGameModal {
                                 steal_focus_on_appear: first,
                                 overrides: up_to_sources(first),
                                 on_select: select,
+                                sizes,
                             }
                             .render(),
                         );
@@ -377,7 +383,7 @@ impl DownloadGameModal {
                             div()
                                 .flex_none()
                                 .p(px(3.))
-                                .child(anchor_skeleton_large(window))
+                                .child(anchor_skeleton_large(&sizes, window))
                                 .into_any_element()
                         })
                         .collect()
@@ -411,6 +417,7 @@ impl DownloadGameModal {
                                     SourceAnchor::new(name.clone())
                                         .link(focus_id, Some(toggle))
                                         .size(AnchorSize::Large)
+                                        .text_size(sizes.small)
                                         .selected(self.selected_sources.contains(id))
                                         .render(),
                                 )
@@ -467,13 +474,19 @@ impl DownloadGameModal {
             .then(|| self.search.as_ref())
             .flatten()
             .map(|state| {
-                Input {
-                    state,
-                    focus_id: SEARCH_ID,
-                    placeholder: exact("Search options"),
-                    icon_left: Some("magnifying-glass"),
-                    navigation_overrides: None,
-                    collapsed: false,
+                InputField {
+                    input: Input {
+                        state,
+                        focus_id: SEARCH_ID,
+                        placeholder: exact("Search options"),
+                        icon_left: Some("magnifying-glass"),
+                        navigation_overrides: None,
+                        collapsed: false,
+                    },
+                    extras: InputExtras {
+                        size: Some((sizes.small, sizes.button)),
+                        ..Default::default()
+                    },
                 }
                 .render(window)
             });
@@ -486,8 +499,8 @@ impl DownloadGameModal {
                     .flex_1()
                     .min_h_0()
                     .gap(px(theme::spacing(4.)))
-                    .pt(px(theme::spacing(6.)))
-                    .px(px(theme::spacing(6.)))
+                    .pt(px(pad))
+                    .px(px(pad))
                     .children(search)
                     .children(toolbar)
                     .child(options)
@@ -541,8 +554,9 @@ impl DownloadGameModal {
             .unwrap_or_default();
         // (a set width is rounded before layout: rounded down, "Newest"
         // lost its last letters to the ellipsis)
-        let width =
-            (94. + crate::big_picture::pages::library::filters::text_width(&label, window)).ceil();
+        let text = Sizes::of(window).small;
+        let label = crate::big_picture::pages::library::filters::text_width(&label, window);
+        let width = (94. + label * text / 14.).ceil();
         let options = SORT_OPTIONS
             .iter()
             .map(|(sort, label)| DropdownOption::new(sort.as_str(), exact(label)))
@@ -558,6 +572,7 @@ impl DownloadGameModal {
             },
         )
         .leading_icon("sort-ascending", 22.)
+        .text_size(text)
         .width(width)
         .render(window)
     }

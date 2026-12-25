@@ -3,26 +3,31 @@
 //! extraction checkboxes and Start Download / Add to Queue.
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
+    px,
 };
 use hydra_bp_data::helpers::downloaders::downloader_availability_options;
 use hydra_core::repacks::Downloader;
 use serde_json::Value;
 
+use super::folders::{For, Verdict, folders_label};
 use super::{DownloadGameModal, handler, update};
 use crate::big_picture::app::BigPicture;
-use crate::big_picture::components::button::Button;
-use crate::big_picture::components::checkbox::Checkbox;
 use crate::big_picture::components::tabs::{Tabs, TabsItem, Variant as TabsVariant};
-use crate::big_picture::components::{css, exact, icon};
-use crate::big_picture::modals::user_disk_item::UserDiskItem;
-use crate::big_picture::nav::{self, Handler, elements::Group};
+use crate::big_picture::components::tv_dialog::{
+    Hint, Pad, Rows, Sizes, Tone, TvButton, bumper_glyph, game_row, hints, notice,
+};
+use crate::big_picture::components::{exact, icon};
+use crate::big_picture::nav::{
+    Handler,
+    elements::{Group, region_probe},
+};
 use crate::big_picture::theme;
 
 const EXTRACT_ID: &str = "download-game-modal-automatic-extract";
 const DELETE_ARCHIVE_ID: &str = "download-game-modal-delete-archive";
 const START_ID: &str = "download-game-modal-start";
+const REGION_ID: &str = "download-game-modal-options-region";
 
 /// A downloader's display name.
 fn downloader_name(downloader: Downloader) -> &'static str {
@@ -44,27 +49,6 @@ fn downloader_name(downloader: Downloader) -> &'static str {
         Downloader::Epic => "Epic Games",
         Downloader::FileKeeper => "FileKeeper",
     }
-}
-
-fn label(size: f32, weight: FontWeight, color: gpui::Rgba, text: SharedString) -> gpui::Div {
-    div()
-        .text_size(px(size))
-        .line_height(theme::normal_line_height(size))
-        .font_weight(weight)
-        .text_color(color)
-        .child(text)
-}
-
-/// A label over its secondary line (`gap: 4px`).
-fn copy(title: &str, title_opacity: f32, description: gpui::Div) -> gpui::Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_start()
-        .gap(px(theme::SPACING_UNIT))
-        .w_full()
-        .child(label(16., FontWeight::BOLD, theme::text(), exact(title)).opacity(title_opacity))
-        .child(description)
 }
 
 impl DownloadGameModal {
@@ -111,245 +95,196 @@ impl DownloadGameModal {
         cx: &mut Context<BigPicture>,
     ) -> AnyElement {
         let access = self.access;
+        let sizes = Sizes::of(window);
         let locked = self.submitting;
-        let title = self
-            .selected_option
-            .as_ref()
-            .and_then(|o| o.get("title"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
         let downloaders = self.downloaders();
-        let selected = self.downloader;
-        let selected_uri = downloaders
+        let has_source = downloaders
             .iter()
-            .find(|(d, _)| Some(*d) == selected)
-            .and_then(|(_, uri)| uri.clone());
+            .any(|(d, uri)| Some(*d) == self.downloader && uri.is_some());
+        let verdict = self.verdict(For::Download);
+        let fits = verdict.is_some_and(|v| !v.blocks());
+        let can_start = has_source && fits;
 
-        let chosen = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(theme::SPACING_UNIT))
-            .w_full()
-            .max_w(gpui::relative(0.8))
-            .child(label(
-                16.,
-                FontWeight::BOLD,
-                theme::text(),
-                exact("Chosen Option"),
-            ))
-            .child(
-                label(
-                    14.,
-                    FontWeight::NORMAL,
-                    theme::text_secondary(),
-                    title.into(),
-                )
-                .opacity(0.8),
-            );
-
-        let tabs = if downloaders.is_empty() {
-            div()
-                .w_full()
-                .p(px(theme::spacing(3.)))
-                .rounded(px(theme::spacing(2.)))
-                // color-mix(secondary 80%, black 20%)
-                .bg(theme::rgba8(16, 16, 16, 1.))
-                .text_color(theme::text_secondary())
-                .text_size(px(14.))
-                .line_height(px(14. * 1.4))
-                .child(exact(
-                    "No download methods are available for your current setup.",
-                ))
-                .into_any_element()
+        let mut rows = self.folder_rows(For::Download);
+        rows.push(vec![EXTRACT_ID.into()]);
+        rows.push(vec![DELETE_ARCHIVE_ID.into()]);
+        if can_start {
+            rows.push(vec![START_ID.into()]);
+        }
+        let rows = Rows::new(rows).columns();
+        // Start, or a folder with room when the picked one has none
+        // (once: a folder picked later keeps the focus)
+        let focus = if std::mem::replace(&mut self.options_focused, true) {
+            String::new()
+        } else if can_start {
+            START_ID.to_string()
         } else {
-            self.render_downloader_tabs(&downloaders, locked, window, cx)
+            self.folder_with_room(For::Download)
         };
-        let downloader = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(theme::spacing(2.)))
-            .w_full()
-            .max_w(px(720.))
-            .child(copy(
-                "Downloader",
-                1.,
-                label(
-                    14.,
-                    FontWeight::NORMAL,
-                    theme::text_secondary(),
-                    exact("Choose a download method"),
-                )
-                .opacity(0.8),
-            ))
-            .child(tabs);
 
-        let count = self.directories.len();
-        let disks = Group::grid("download-game-modal-directory-disks")
-            .generated()
-            .scope(|| {
-                let mut rows: Vec<AnyElement> = Vec::new();
-                let cards: Vec<AnyElement> = self
-                    .directories
-                    .iter()
-                    .enumerate()
-                    .map(|(index, directory)| {
-                        let path = directory.path.clone();
-                        let pick = handler(access, move |m, _| {
-                            m.path_touched = true;
-                            m.path = path.clone();
-                        });
-                        UserDiskItem {
-                            focus_id: format!("download-game-modal-disk-{index}"),
-                            title: exact(&directory.title),
-                            path: directory.path.clone().into(),
-                            free_bytes: directory.free,
-                            total_bytes: directory.total,
-                            selected: self.path == directory.path,
-                            show_selected_indicator: true,
-                            steal_focus_on_appear: index == 0,
-                            disabled: locked,
-                            on_click: Some(pick),
-                            margin_top: theme::SPACING_UNIT,
-                        }
-                        .render()
-                    })
-                    .collect();
-                // repeat(2, minmax(0, 1fr)); an odd last one spans both
-                let mut cards = cards.into_iter();
-                let mut index = 0;
-                while index < count {
-                    let full = count % 2 == 1 && index == count - 1;
-                    if full {
-                        rows.push(div().w_full().children(cards.next()).into_any_element());
-                        index += 1;
-                    } else {
-                        let a = cards.next();
-                        let b = cards.next();
-                        rows.push(
-                            div()
-                                .flex()
-                                .gap(px(theme::spacing(2.)))
-                                .w_full()
-                                .child(div().flex_1().min_w_0().children(a))
-                                .child(div().flex_1().min_w_0().children(b))
-                                .into_any_element(),
-                        );
-                        index += 2;
-                    }
-                }
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(theme::spacing(2.)))
-                    .w_full()
-                    .children(rows)
-                    .into_any_element()
-            });
-        let directory = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(theme::spacing(2.)))
-            .w_full()
-            .max_w(px(720.))
-            .child(copy(
-                "Download directory",
-                0.8,
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .text_size(px(14.))
-                    .line_height(theme::normal_line_height(14.))
-                    .text_color(theme::text_secondary())
-                    .child(exact(
-                        "To create or change the default download folders, go to",
-                    ))
-                    .child(
-                        div()
-                            .pl(px(3.9))
-                            .text_color(theme::text())
-                            .child(exact("Settings")),
-                    ),
-            ))
-            .child(disks);
-
-        let checkbox = |id: &'static str, text: &str, checked: bool, extract: bool| {
-            Checkbox::new(id, checked)
-                .label(exact(text))
-                .block(true)
-                .disabled(locked)
-                .on_change(move |value, _, cx| {
-                    update(access, cx, |m| {
+        let about = self.render_about(&sizes, window);
+        let tabs = if downloaders.is_empty() {
+            notice(
+                Tone::Error,
+                exact("No download methods are available for your current setup."),
+                &sizes,
+            )
+        } else {
+            self.render_downloader_tabs(&downloaders, locked, &sizes, window, cx)
+        };
+        let label = |text: SharedString| {
+            div()
+                .text_size(px(sizes.small))
+                .line_height(px(sizes.small * 1.4))
+                .text_color(theme::text_secondary())
+                .child(text)
+        };
+        let folders_label = folders_label(self);
+        Group::vertical(REGION_ID).scope(|| {
+            let folders = self.render_folders(For::Download, &focus, locked, &sizes, &rows, window);
+            let checkbox = |id: &str, text: &str, checked: bool, extract: bool| {
+                TvButton::new(id, exact(text))
+                    .checkbox(checked)
+                    .disabled(locked)
+                    .on_click(handler(access, move |m, _| {
                         if extract {
                             m.extract_touched = true;
-                            m.extract = value;
+                            m.extract = !checked;
                         } else {
                             m.delete_touched = true;
-                            m.delete_archives = value;
+                            m.delete_archives = !checked;
                         }
-                    })
-                })
-                .render()
-        };
-        let checkboxes = div()
-            .flex()
-            .flex_col()
-            .gap(px(theme::spacing(2.)))
-            .w_full()
-            .child(checkbox(
+                    }))
+            };
+            let extract = checkbox(
                 EXTRACT_ID,
                 "Automatically extract downloaded files",
                 self.extract,
                 true,
-            ))
-            .child(checkbox(
+            )
+            .render(&sizes, &rows, window);
+            let delete = checkbox(
                 DELETE_ARCHIVE_ID,
                 "Always delete archive files after extraction",
                 self.delete_archives,
                 false,
-            ));
-
-        let disabled =
-            self.submitting || self.path.is_empty() || selected.is_none() || selected_uri.is_none();
-        let start = {
-            let label = if self.has_active_download {
-                "Add to Queue"
-            } else {
-                "Start Download"
-            };
-            let mut button = Button::new(START_ID, exact(label))
-                .icon("download-simple", 20.)
-                .loading(self.submitting)
-                .disabled(disabled)
-                .on_click(Handler::new(move |_, cx| start_download(access, cx)));
-            button.focusable = true;
-            div()
-                .flex()
-                .justify_end()
-                .gap(px(theme::spacing(2.)))
-                .w_full()
-                .child(button.render(window))
-        };
-
-        {
-            {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(theme::spacing(4.)))
-                    .w_full()
-                    .min_w_0()
-                    .child(chosen)
-                    .child(downloader)
-                    .child(directory)
-                    .child(checkboxes)
-                    .child(start)
-                    .into_any_element()
+            )
+            .render(&sizes, &rows, window);
+            let mut start = TvButton::new(
+                START_ID,
+                exact(if self.has_active_download {
+                    "Add to Queue"
+                } else {
+                    "Start Download"
+                }),
+            )
+            .icon("download-simple")
+            .loading(self.submitting)
+            .disabled(!can_start)
+            .on_click(Handler::new(move |_, cx| start_download(access, cx)));
+            if focus == START_ID {
+                start = start.steal_focus();
             }
-        }
+            let start = start.render(&sizes, &rows, window);
+            let gap = sizes.gap * 0.85;
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .gap(px(gap))
+                .w_full()
+                .min_w_0()
+                .min_h_0()
+                .child(region_probe(REGION_ID))
+                .child(div().flex_none().child(about))
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(label(exact("Downloader")))
+                        .child(tabs),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_shrink(1.)
+                        .min_h_0()
+                        .gap(px(8.))
+                        .child(label(folders_label).flex_none())
+                        .child(folders),
+                )
+                .children(
+                    verdict
+                        .and_then(|v| v.line(&sizes))
+                        .map(|line| div().flex_none().child(line)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .flex_col()
+                        .gap(px(sizes.gap / 2.))
+                        .child(extract)
+                        .child(delete),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(sizes.gap))
+                        .child(hints(
+                            vec![
+                                Hint::new(Pad::Confirm, "Select"),
+                                Hint::new(Pad::Back, "Back"),
+                            ],
+                            &sizes,
+                        ))
+                        .child(start),
+                )
+                .into_any_element()
+        })
+    }
+
+    /// The game, its console and the chosen option with its size.
+    fn render_about(&self, sizes: &Sizes, window: &Window) -> AnyElement {
+        let id = format!("{}:{}", self.game.shop, self.game.object_id);
+        let picture = crate::big_picture::prompts::record(&id)
+            .as_ref()
+            .and_then(crate::big_picture::prompts::picture)
+            .or_else(|| self.game.library_hero_image_url.clone());
+        let option = self
+            .selected_option
+            .as_ref()
+            .and_then(|o| o.get("title"))
+            .and_then(Value::as_str)
+            .filter(|title| *title != self.game.title)
+            .map(str::to_string);
+        // the size as its source writes it
+        let size = self
+            .option_size()
+            .and_then(|_| self.selected_option.as_ref()?.get("fileSize")?.as_str())
+            .map_or_else(|| exact("Size not known").to_string(), str::to_string);
+        let detail = self
+            .game
+            .platform
+            .clone()
+            .into_iter()
+            .chain(option)
+            .chain([size])
+            .collect::<Vec<_>>()
+            .join(" \u{b7} ");
+        game_row(
+            picture,
+            self.game.title.clone().into(),
+            detail.into(),
+            sizes,
+            window,
+        )
     }
 
     /// The downloader tabs (`.download-game-modal__downloader-tabs`): the
@@ -360,10 +295,12 @@ impl DownloadGameModal {
         &mut self,
         downloaders: &[(Downloader, Option<String>)],
         locked: bool,
+        sizes: &Sizes,
         window: &mut Window,
         cx: &mut gpui::App,
     ) -> AnyElement {
         let access = self.access;
+        let glyph = (sizes.small * 0.9).round();
         let items = downloaders
             .iter()
             .map(|(downloader, _)| {
@@ -381,24 +318,24 @@ impl DownloadGameModal {
                             .w_full()
                             .child(
                                 div()
-                                    .w(px(16.))
+                                    .w(px(glyph))
                                     .flex_none()
                                     .when(downloader == Downloader::Hydra, |d| {
-                                        d.child(icon("star-fill", 14., theme::text()))
+                                        d.child(icon("star-fill", glyph, theme::text()))
                                     }),
                             )
                             .child(div().flex_1().min_w_0().flex().justify_center().child(name))
                             .child(
                                 div()
-                                    .w(px(16.))
-                                    .h(px(16.))
+                                    .w(px(glyph))
+                                    .h(px(glyph))
                                     .flex_none()
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     // the check's spring presence is instant
                                     .when(state.active, |d| {
-                                        d.child(icon("check-circle-fill", 16., theme::text()))
+                                        d.child(icon("check-circle-fill", glyph, theme::text()))
                                     }),
                             )
                             .into_any_element()
@@ -435,9 +372,22 @@ impl DownloadGameModal {
         .items_focusable(false);
         tabs.animate_segmented_indicator = self.tabs_interacted;
         tabs.label_fill = true;
-        tabs.max_width = Some(720.);
-        tabs.render(window, cx)
-            .unwrap_or_else(|| div().into_any_element())
+        tabs.text_size = sizes.small;
+        // LB and RB change the downloader from anywhere in the options
+        tabs.parent_region_id = Some(REGION_ID.into());
+        let tabs = tabs
+            .render(window, cx)
+            .unwrap_or_else(|| div().into_any_element());
+        let several = downloaders.len() > 1;
+        div()
+            .flex()
+            .items_center()
+            .gap(px(sizes.gap / 2.))
+            .w_full()
+            .children(several.then(|| bumper_glyph(false, sizes)))
+            .child(div().flex_1().min_w_0().child(tabs))
+            .children(several.then(|| bumper_glyph(true, sizes)))
+            .into_any_element()
     }
 }
 /// Starts the download (`services::downloads::start`), or queues it
@@ -453,7 +403,7 @@ fn start_download(access: super::Access, cx: &mut gpui::App) {
         let downloader = m.downloader?;
         let option = m.selected_option.clone()?;
         let map = option.as_object()?;
-        if m.path.is_empty() || m.submitting {
+        if m.submitting || m.verdict(For::Download).is_none_or(Verdict::blocks) {
             return None;
         }
         let uri = m

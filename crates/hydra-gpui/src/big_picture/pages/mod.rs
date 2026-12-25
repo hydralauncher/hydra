@@ -44,6 +44,12 @@ pub struct Pages {
 }
 
 impl Pages {
+    pub fn home_download_modal(
+        &mut self,
+    ) -> &mut crate::big_picture::modals::download_game::DownloadGameModal {
+        self.home.download_modal()
+    }
+
     pub fn achievements_updated(
         &mut self,
         shop: &str,

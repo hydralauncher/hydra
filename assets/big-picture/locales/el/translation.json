@@ -1,5 +1,11 @@
 {
   "exact": {
+    "Another folder": "Άλλος φάκελος",
+    "Browse this device": "Αναζήτηση σε αυτήν τη συσκευή",
+    "Can't save files here": "Δεν είναι δυνατή η αποθήκευση αρχείων εδώ",
+    "Hydra can't save files in this folder. Choose another folder.": "Το Hydra δεν μπορεί να αποθηκεύσει αρχεία σε αυτόν τον φάκελο. Επιλέξτε άλλον φάκελο.",
+    "Size not known": "Άγνωστο μέγεθος",
+    "Keep": "Διατήρηση",
     "Open Downloads": "Άνοιγμα λήψεων",
     "No": "Όχι",
     "The installer has closed": "Το πρόγραμμα εγκατάστασης έκλεισε",
@@ -752,6 +758,17 @@
     "Epic needs to know where this game keeps its saves.": "Η Epic πρέπει να γνωρίζει πού κρατά το παιχνίδι τις αποθηκεύσεις του."
   },
   "format": {
+    "space_free": "{{free}} ελεύθερα",
+    "space_free_of": "{{free}} ελεύθερα από {{total}}",
+    "space_free_short": "{{free}} ελεύθερα, δεν επαρκούν",
+    "space_free_rom": "Φάκελος ROM, {{free}} ελεύθερα",
+    "space_needed": "Απαιτούνται {{needed}}, διαθέσιμα {{available}}.",
+    "space_extraction": "Η λήψη χωράει, αλλά η αποσυμπίεση ίσως όχι. Απαιτούνται έως {{needed}}, διαθέσιμα {{available}}.",
+    "space_unknown_size": "Το μέγεθος αυτής της λήψης είναι άγνωστο. Απομένουν {{free}} σε αυτόν τον δίσκο.",
+    "no_rom_folder": "Δεν υπάρχει ακόμη φάκελος ROM για {{platform}}, οπότε το Hydra χρησιμοποιεί τους φακέλους λήψεών σας.",
+    "downloaded_of": "Λήφθηκαν {{done}} από {{total}}",
+    "files_in": "{{size}} στο {{folder}}",
+    "remove_unfinished_download": "Η ημιτελής λήψη του θα ακυρωθεί και θα διαγραφεί.",
     "playtime_hours_one": "{{count}} ώρα",
     "playtime_hours_other": "{{count}} ώρες",
     "playtime_minutes_one": "{{count}} λεπτό",

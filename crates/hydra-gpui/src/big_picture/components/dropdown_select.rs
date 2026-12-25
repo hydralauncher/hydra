@@ -134,6 +134,8 @@ pub struct DropdownSelect {
     /// A stylesheet that sizes the select to its value (`width:
     /// fit-content`, the trigger `max-content`: the library toolbar's).
     pub content_width: bool,
+    /// The text's size (14 by default); the menu's rows grow with it.
+    pub text_size: f32,
 }
 
 impl DropdownSelect {
@@ -158,7 +160,13 @@ impl DropdownSelect {
             trigger_size: None,
             min_width: None,
             content_width: false,
+            text_size: 14.,
         }
+    }
+
+    pub fn text_size(mut self, size: f32) -> Self {
+        self.text_size = size;
+        self
     }
 
     /// A stylesheet's own `.dropdown-select__trigger { height; padding-inline }`.
@@ -221,6 +229,10 @@ impl DropdownSelect {
             })
             .collect();
         format!("{}-option-{suffix}", self.focus_id)
+    }
+
+    fn row_height(&self) -> f32 {
+        (44. * self.text_size / 14.).round()
     }
 
     pub fn render(self, window: &mut Window) -> AnyElement {
@@ -311,8 +323,8 @@ impl DropdownSelect {
                 theme::background()
             })
             .text_color(text_color)
-            .text_size(px(14.))
-            .line_height(px(16.59))
+            .text_size(px(self.text_size))
+            .line_height(px(self.text_size * 1.185))
             .when(self.disabled, |d| d.opacity(0.72))
             .transitions(|t| {
                 t.border_color(css(200, crate::theme::ease_in_out))
@@ -412,7 +424,7 @@ impl DropdownSelect {
         let content_h: f32 = self
             .options
             .iter()
-            .map(|o| if o.rich() { 60. } else { 44. })
+            .map(|o| if o.rich() { 60. } else { self.row_height() })
             .sum::<f32>()
             + 2.;
         let below = vh - (f32::from(anchor.bottom()) + MENU_OFFSET);
@@ -492,12 +504,12 @@ impl DropdownSelect {
                                         .justify_between()
                                         .gap(px(if rich { 0. } else { theme::spacing(3.) }))
                                         .w_full()
-                                        .min_h(px(if rich { 60. } else { 44. }))
+                                        .min_h(px(if rich { 60. } else { self.row_height() }))
                                         .px(px(theme::spacing(4.)))
                                         .py(px(theme::spacing(2.)))
                                         .text_color(theme::text())
-                                        .text_size(px(14.))
-                                        .line_height(px(16.59))
+                                        .text_size(px(self.text_size))
+                                        .line_height(px(self.text_size * 1.185))
                                         .when_some(bg, |d, bg| d.bg(bg))
                                         .transitions(|t| t.bg(css(180, crate::theme::ease)))
                                         .when(pointer, |d| d.hover(move |s| s.bg(hover_bg)))

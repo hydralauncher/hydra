@@ -32,6 +32,8 @@ pub struct BigPicture {
     pub(super) portals: Vec<AnyElement>,
     /// The executable's file list over a question (`prompts`).
     pub(super) prompt_explorer: super::modals::file_explorer::FileExplorerModal,
+    /// The folder list of the open download dialog.
+    pub(super) download_explorer: super::modals::file_explorer::FileExplorerModal,
     prompts_dev: bool,
     /// The on-screen keyboard.
     pub(super) keyboard: super::components::virtual_keyboard::VirtualKeyboardState,
@@ -121,6 +123,7 @@ impl BigPicture {
             keyboard: Default::default(),
             toast: Default::default(),
             prompt_explorer: super::prompts::new_explorer(),
+            download_explorer: super::modals::download_game::new_explorer(),
             prompts_dev: false,
             router,
             root_focus,
@@ -271,6 +274,7 @@ impl Render for BigPicture {
         if !self.prompts_dev && !super::library::games().is_empty() {
             self.prompts_dev = true;
             super::prompts::dev_samples(cx);
+            super::modals::download_game::dev_samples(self, cx);
         }
         self.notifications_effects(window);
         self.keyboard_effects(window, cx);
@@ -320,6 +324,8 @@ impl Render for BigPicture {
                             .scope(|| {
                                 let header = self.render_header(window, cx);
                                 let page = self.pages.render(&route, window, cx);
+                                // over the download dialog of the page
+                                self.download_explorer.render(window, cx);
                                 self.render_prompts(window, cx);
                                 // the on-screen keyboard after the
                                 // content; its dock is drawn over the shell

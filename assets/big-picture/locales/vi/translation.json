@@ -1,5 +1,11 @@
 {
   "exact": {
+    "Another folder": "Thư mục khác",
+    "Browse this device": "Duyệt thiết bị này",
+    "Can't save files here": "Không thể lưu tệp tại đây",
+    "Hydra can't save files in this folder. Choose another folder.": "Hydra không thể lưu tệp trong thư mục này. Hãy chọn thư mục khác.",
+    "Size not known": "Không rõ dung lượng",
+    "Keep": "Giữ lại",
     "Open Downloads": "Mở mục tải xuống",
     "No": "Không",
     "The installer has closed": "Trình cài đặt đã đóng",
@@ -752,6 +758,17 @@
     "Epic needs to know where this game keeps its saves.": "Epic cần biết trò chơi này giữ bản lưu ở đâu."
   },
   "format": {
+    "space_free": "Còn trống {{free}}",
+    "space_free_of": "Còn trống {{free}} trên {{total}}",
+    "space_free_short": "Còn trống {{free}}, không đủ",
+    "space_free_rom": "Thư mục ROM, còn trống {{free}}",
+    "space_needed": "Cần {{needed}}, hiện có {{available}}.",
+    "space_extraction": "Bản tải xuống vừa đủ chỗ, nhưng giải nén có thể thiếu. Cần tối đa {{needed}}, hiện có {{available}}.",
+    "space_unknown_size": "Không rõ dung lượng của bản tải xuống này. Ổ đĩa còn trống {{free}}.",
+    "no_rom_folder": "Chưa có thư mục ROM cho {{platform}}, nên Hydra dùng các thư mục tải xuống của bạn.",
+    "downloaded_of": "Đã tải {{done}} trên {{total}}",
+    "files_in": "{{size}} trong {{folder}}",
+    "remove_unfinished_download": "Bản tải xuống chưa hoàn tất sẽ bị hủy và xóa.",
     "playtime_hours_one": "{{count}} giờ",
     "playtime_hours_other": "{{count}} giờ",
     "playtime_minutes_one": "{{count}} phút",

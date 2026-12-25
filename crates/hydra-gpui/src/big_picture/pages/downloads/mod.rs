@@ -13,6 +13,7 @@
 mod chart;
 mod menu;
 mod moves;
+mod question;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -298,6 +299,9 @@ pub struct DownloadsPage {
     /// The pending pause warning.
     pause_warning: Option<(LibraryGame, PauseRequest)>,
     pause_motion: crate::big_picture::components::modal::ModalMotion,
+    /// The question before files go, and its motion.
+    question: Option<question::Question>,
+    question_motion: crate::big_picture::components::modal::ModalMotion,
     /// The hero's background layers: the base, and an incoming one (another
     /// game's art) hidden until its picture (and the accent taken from it) is
     /// ready, then faded in over the base (0.3s cubic-bezier(0.33, 1, 0.68, 1))
@@ -336,6 +340,8 @@ impl DownloadsPage {
             scroll_tween: None,
             pause_warning: None,
             pause_motion: Default::default(),
+            question: None,
+            question_motion: Default::default(),
             hero_bg: Default::default(),
             hero_accent: None,
         }
@@ -526,6 +532,7 @@ impl DownloadsPage {
         let menu = self.render_menu(window);
         let drag_layer = self.drag_layer(window);
         self.render_pause_warning(window);
+        self.render_question(window);
         self.move_effects(window);
         let scroll = div()
             .id("scroll-area-page")
@@ -740,7 +747,6 @@ impl DownloadsPage {
         window: &mut Window,
     ) -> AnyElement {
         let paused = game.download_status() == Some("paused");
-        let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
         let pause_resume = {
             let game = game.clone();
             menu::page_handler(&self.this, move |page, _, cx| {
@@ -763,8 +769,12 @@ impl DownloadsPage {
                 }
             })
         };
-        let cancel =
-            Handler::new(move |_, _| crate::services::downloads::cancel(&shop, &object_id));
+        let cancel = {
+            let game = game.clone();
+            menu::page_handler(&self.this, move |page, _, cx| {
+                page.ask_cancel(&game, None, cx)
+            })
+        };
         // the first visible list item: the first queued, else paused, else
         // completed download
         let next_list = self

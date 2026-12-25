@@ -1,5 +1,11 @@
 {
   "exact": {
+    "Another folder": "Another folder",
+    "Browse this device": "Browse this device",
+    "Can't save files here": "Can't save files here",
+    "Hydra can't save files in this folder. Choose another folder.": "Hydra can't save files in this folder. Choose another folder.",
+    "Size not known": "Size not known",
+    "Keep": "Keep",
     "Open Downloads": "Open Downloads",
     "No": "No",
     "The installer has closed": "The installer has closed",
@@ -754,6 +760,17 @@
     "Epic needs to know where this game keeps its saves.": "Epic needs to know where this game keeps its saves."
   },
   "format": {
+    "space_free": "{{free}} free",
+    "space_free_of": "{{free}} free of {{total}}",
+    "space_free_short": "{{free}} free, not enough",
+    "space_free_rom": "ROM folder, {{free}} free",
+    "space_needed": "{{needed}} needed, {{available}} available.",
+    "space_extraction": "The download fits, but extracting it may not. Up to {{needed}} needed, {{available}} available.",
+    "space_unknown_size": "The size of this download is not known. {{free}} left on this drive.",
+    "no_rom_folder": "No ROM folder for {{platform}} yet, so Hydra uses your download folders.",
+    "downloaded_of": "{{done}} of {{total}} downloaded",
+    "files_in": "{{size}} in {{folder}}",
+    "remove_unfinished_download": "Its unfinished download will be cancelled and deleted.",
     "playtime_hours_one": "{{count}} hour",
     "playtime_hours_other": "{{count}} hours",
     "playtime_minutes_one": "{{count}} minute",

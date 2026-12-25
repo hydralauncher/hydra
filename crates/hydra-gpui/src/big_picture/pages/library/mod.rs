@@ -27,7 +27,7 @@ use serde_json::Value;
 
 use super::super::app::BigPicture;
 use crate::big_picture::components::input::InputState;
-use crate::big_picture::modals::download_game::{DownloadGame, DownloadGameModal};
+use crate::big_picture::modals::download_game::DownloadGameModal;
 
 use crate::big_picture::components::exact;
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
@@ -979,15 +979,7 @@ pub(in crate::big_picture::pages) fn launch_or_download(
         return launch_handler(game);
     }
     let restore = restore_focus.map(str::to_string);
-    let props = DownloadGame {
-        object_id: game.object_id().to_string(),
-        shop: game.shop().to_string(),
-        title: game.title().to_string(),
-        library_hero_image_url: game
-            .str("libraryHeroImageUrl")
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
-    };
+    let props = crate::big_picture::layout::sidebar::download_game_props(game);
     Handler::new(move |_, cx| {
         let (props, restore) = (props.clone(), restore.clone());
         if let Some(root) = crate::big_picture::root() {

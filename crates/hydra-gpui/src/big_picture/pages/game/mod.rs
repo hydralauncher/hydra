@@ -712,7 +712,12 @@ impl GamePage {
             self.title = Some(title.clone());
         }
         // the download modal's game
-        let download_props = download_game_props(&view, shop, object_id, &title, &preferred);
+        let platform = shop_details
+            .as_ref()
+            .and_then(|details| details.get("platform"))
+            .and_then(serde_json::Value::as_str);
+        let download_props =
+            download_game_props(&view, shop, object_id, &title, platform, &preferred);
 
         // (a frame without a focused item is not a change: the effect keys
         // on the current focus, which keeps its value through a re-render)
@@ -1838,6 +1843,7 @@ fn download_game_props(
     shop: &str,
     object_id: &str,
     title: &str,
+    platform: Option<&str>,
     preferred: &hydra_bp_data::helpers::preferred_assets::ResolvedPreferredGameAssets,
 ) -> DownloadGame {
     let identity = view.download_game.as_ref().or(view.game.as_ref());
@@ -1850,6 +1856,10 @@ fn download_game_props(
             .unwrap_or_else(|| shop.to_string()),
         title: title.to_string(),
         library_hero_image_url: Some(preferred.hero_src.clone()).filter(|s| !s.is_empty()),
+        platform: identity
+            .and_then(|g| g.str("platform"))
+            .or(platform)
+            .map(str::to_string),
     }
 }
 

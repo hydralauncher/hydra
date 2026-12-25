@@ -29,6 +29,7 @@ pub struct SourceAnchor {
     /// A page stylesheet's own `.source-anchor { background-color }`
     /// (the catalogue card's `--secondary`).
     pub background: Option<gpui::Rgba>,
+    pub text_size: f32,
 }
 
 impl SourceAnchor {
@@ -41,6 +42,7 @@ impl SourceAnchor {
             on_click: None,
             selected: false,
             background: None,
+            text_size: 12.,
         }
     }
 
@@ -53,6 +55,11 @@ impl SourceAnchor {
 
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
+        self
+    }
+
+    pub fn text_size(mut self, size: f32) -> Self {
+        self.text_size = size;
         self
     }
 
@@ -125,8 +132,8 @@ impl SourceAnchor {
             })
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(theme::normal_line_height(12.))
+                    .text_size(px(self.text_size))
+                    .line_height(theme::normal_line_height(self.text_size))
                     .text_color(if self.selected {
                         theme::text()
                     } else {

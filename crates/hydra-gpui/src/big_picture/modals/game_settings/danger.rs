@@ -451,7 +451,16 @@ impl DangerState {
         let (heading, description, confirm) = match &pending {
             Action::RemoveFromLibrary => (
                 tr("big_picture.remove_from_library"),
-                with_game("big_picture.remove_from_library_description", &title),
+                {
+                    let question = with_game("big_picture.remove_from_library_description", &title);
+                    if members(game).iter().any(unfinished) {
+                        let download = tr("big_picture.remove_unfinished_download");
+                        let question = question.trim_end_matches('.');
+                        format!("{question}. {download}").into()
+                    } else {
+                        question
+                    }
+                },
                 tr("big_picture.remove_from_library"),
             ),
             Action::ResetAchievements => (
@@ -497,7 +506,7 @@ impl DangerState {
             title: exact(&heading),
             description: exact(&description),
             confirm_label: exact(&confirm),
-            cancel_label: exact(&tr("big_picture.cancel")),
+            cancel_label: tr("downloads.cancel"),
             on_close: Handler::new(move |_, cx| update(access, cx, |m, _| m.danger.clear())),
             on_confirm: Handler::new(move |_, cx| {
                 let game = game_for_confirm.clone();
@@ -551,7 +560,7 @@ impl DangerState {
             title: t(&format!("{label}_title")),
             description: t(&format!("{label}_description")),
             confirm_label: t("delete"),
-            cancel_label: t("cancel"),
+            cancel_label: tr("downloads.cancel"),
             on_close: Handler::new(move |_, cx| {
                 if !crate::game::my_screenshots::counts().2 {
                     update(access, cx, |m, _| {
@@ -618,6 +627,28 @@ impl DangerState {
     }
 }
 
+/// The games of `game`'s group in the library.
+fn members(game: &LibraryGame) -> Vec<LibraryGame> {
+    let library = crate::big_picture::library::with_store(|s| s.download_library().to_vec());
+    hydra_bp_data::library::find_library_game_presentation(
+        &library,
+        game.shop(),
+        game.object_id(),
+        &[],
+    )
+    .map_or_else(|| vec![game.clone()], |p| p.members)
+}
+
+/// Whether `game` has a download that isn't on the disk yet.
+fn unfinished(game: &LibraryGame) -> bool {
+    game.download().is_some_and(|download| {
+        !matches!(
+            game.download_status(),
+            Some("complete" | "removed" | "seeding" | "extracting")
+        ) && download.get("progress").and_then(|p| p.as_f64()) != Some(1.)
+    })
+}
+
 impl super::GameSettingsModal {
     /// The confirmed danger action. Account writes and file deletions:
     /// only ever run by the user's own confirmation.
@@ -630,26 +661,19 @@ impl super::GameSettingsModal {
         match action {
             Action::RemoveFromLibrary => {
                 // Remove from Library: every member of the group (an
-                // active download cancelled first), then close
-                let library =
-                    crate::big_picture::library::with_store(|s| s.download_library().to_vec());
-                let members: Vec<(String, String)> =
-                    hydra_bp_data::library::find_library_game_presentation(
-                        &library,
-                        &shop,
-                        &object_id,
-                        &[],
-                    )
-                    .map(|p| {
-                        p.members
-                            .iter()
-                            .map(|m| (m.shop().to_string(), m.object_id().to_string()))
-                            .collect()
+                // unfinished download goes with its files first), then close
+                let members: Vec<(String, String)> = members(game)
+                    .iter()
+                    .map(|m| {
+                        let (shop, object_id) = (m.shop(), m.object_id());
+                        if unfinished(m) {
+                            crate::services::downloads::cancel_and_remove(shop, object_id);
+                        } else {
+                            crate::services::downloads::cancel(shop, object_id);
+                        }
+                        (shop.to_string(), object_id.to_string())
                     })
-                    .unwrap_or_else(|| vec![(shop.clone(), object_id.clone())]);
-                for (shop, object_id) in &members {
-                    crate::services::downloads::cancel(shop, object_id);
-                }
+                    .collect();
                 let (db, api) = (crate::app::db(), crate::app::api());
                 crate::ui_thread::spawn(
                     "bp-remove-from-library",
