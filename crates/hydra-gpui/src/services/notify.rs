@@ -504,8 +504,52 @@ pub fn download_complete(game_id: &str) {
     );
 }
 
-/// A download halted for lack of disk space (when enabled).
+/// An extraction failed: the list keeps it for who missed the message.
+pub fn extraction_failed(game_id: &str, title: &str, reason: &str) {
+    create_about_game("EXTRACTION_FAILED", game_id, title, reason);
+}
+
+/// An installer closed and Hydra doesn't know what it installed.
+pub fn executable_not_found(game_id: &str) {
+    create_about_game(
+        "EXECUTABLE_NOT_FOUND",
+        game_id,
+        &crate::app::tr_string("downloads.installed_game_not_found_title"),
+        &crate::app::tr_string("downloads.installed_game_not_found_description"),
+    );
+}
+
+/// A list entry with the game's icon that opens its page.
+fn create_about_game(kind: &str, game_id: &str, title: &str, body: &str) {
+    let Some(game) = game(game_id) else { return };
+    let icon = Some(text(&game, "iconUrl")).filter(|u| !u.is_empty());
+    let url = format!("/game/{}/{}", text(&game, "shop"), text(&game, "objectId"));
+    // the list names the game only here
+    let body = match text(&game, "title") {
+        name if name.is_empty() => body.to_string(),
+        name => format!("{name}: {body}"),
+    };
+    create_local(kind, title, &body, icon.as_deref(), Some(&url));
+}
+
+/// A download halted for lack of disk space (the system notification when
+/// enabled).
 pub fn download_halted(game_id: &str) {
+    if let Some(game) = game(game_id) {
+        let url = format!("/game/{}/{}", text(&game, "shop"), text(&game, "objectId"));
+        create_local(
+            "DOWNLOAD_HALTED",
+            &crate::app::tr_string("notifications.download_halted"),
+            &crate::app::tr_with_string(
+                "notifications.download_halted_no_disk_space",
+                &[("title", text(&game, "title").into())],
+            ),
+            Some(text(&game, "iconUrl"))
+                .filter(|u| !u.is_empty())
+                .as_deref(),
+            Some(&url),
+        );
+    }
     if !crate::app::preference("downloadNotificationsEnabled") {
         return;
     }

@@ -736,7 +736,14 @@ impl BigPicture {
         }
         if url.is_some()
             && n.source == Source::Local
-            && matches!(n.kind(), "DOWNLOAD_COMPLETE" | "EXTRACTION_COMPLETE")
+            && matches!(
+                n.kind(),
+                "DOWNLOAD_COMPLETE"
+                    | "EXTRACTION_COMPLETE"
+                    | "EXTRACTION_FAILED"
+                    | "DOWNLOAD_HALTED"
+                    | "EXECUTABLE_NOT_FOUND"
+            )
         {
             items.push(
                 ContextMenuItem::new("open-game", "Open Game")

@@ -681,7 +681,7 @@ impl NotificationsPage {
         let kind = text(n, "type");
         let (title, description, glyph, amber, _chip, friend_request, unread) = if local {
             let glyph = match kind.as_str() {
-                "EXTRACTION_COMPLETE" => "package",
+                "EXTRACTION_COMPLETE" | "EXTRACTION_FAILED" => "package",
                 "UPDATE_AVAILABLE" | "SCAN_GAMES_COMPLETE" => "sync",
                 "ACHIEVEMENT_UNLOCKED" => "trophy",
                 _ => "download",

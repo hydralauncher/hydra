@@ -14,7 +14,7 @@
 //! The mouse switches the input mode ([`pointer_activity`]).
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     App, AppContext, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, Pixels, Point, Window,
@@ -187,6 +187,10 @@ pub struct InputState {
     left_key_held: bool,
     /// The focus the hold sessions last saw (they reset when it changes).
     focus_seen: Option<String>,
+    /// The last press or move of any controller, key or mouse button.
+    last_input: Option<Instant>,
+    /// Presses do nothing until then.
+    shield: Option<Instant>,
     /// One step back in the history.
     pub go_back: Option<Handler>,
     /// Blur the focused text field (Escape inside an editable).
@@ -205,6 +209,35 @@ fn editable_focused(window: &Window) -> bool {
 pub(super) fn input_active(window: &Window) -> bool {
     (window.is_window_active() || crate::big_picture::dev::input_always_active())
         && !with(|nav| nav.input.system_switcher)
+}
+
+/// [`input_active`], for the queue of `prompts`.
+pub fn active(window: &Window) -> bool {
+    input_active(window)
+}
+
+fn touch() {
+    with(|nav| nav.input.last_input = Some(Instant::now()));
+}
+
+/// How long ago the last press was. None while a button or a direction key
+/// is down. Before the first press it counts from the first call.
+pub fn idle_for() -> Option<Duration> {
+    with(|nav| {
+        let input = &mut nav.input;
+        let last = *input.last_input.get_or_insert_with(Instant::now);
+        (input.pressed.is_empty() && input.held_direction.is_none()).then(|| last.elapsed())
+    })
+}
+
+/// Presses do nothing for `time`: a dialog opened by itself, and the user
+/// may have been about to press something else.
+pub fn shield(time: Duration) {
+    with(|nav| nav.input.shield = Some(Instant::now() + time));
+}
+
+pub(super) fn shielded() -> bool {
+    with(|nav| nav.input.shield.is_some_and(|until| Instant::now() < until))
 }
 
 /// Recovers the gamepad focus: true when the input only brought the focus
@@ -340,6 +373,10 @@ pub fn key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool
     if let Some(interceptor) = KEY_INTERCEPTOR.with(|slot| slot.borrow().clone())
         && interceptor(event, window, cx)
     {
+        return true;
+    }
+    touch();
+    if shielded() {
         return true;
     }
     let keystroke = &event.keystroke;
@@ -518,7 +555,7 @@ fn dispatch_press(button: HoldButton, window: &mut Window, cx: &mut App) -> bool
 
 /// The hold-session effect, for one button edge.
 fn hold_button_changed(button: HoldButton, pressed: bool, window: &mut Window, cx: &mut App) {
-    if !input_active(window) {
+    if !input_active(window) || shielded() {
         with(|nav| {
             if pressed {
                 nav.input.ignored.insert(button);
@@ -614,9 +651,12 @@ pub fn dispatch(input: NavInput, window: &mut Window, cx: &mut App) {
             reset_hold_sessions(&mut nav.input);
         }
     });
+    if !matches!(input, NavInput::ActiveGamepadChanged) {
+        touch();
+    }
     match input {
         NavInput::Direction(direction) => {
-            if !input_active(window) {
+            if !input_active(window) || shielded() {
                 return;
             }
             run_direction(direction, window, cx);

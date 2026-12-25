@@ -1,5 +1,8 @@
 {
   "exact": {
+    "Open Downloads": "Άνοιγμα λήψεων",
+    "No": "Όχι",
+    "The installer has closed": "Το πρόγραμμα εγκατάστασης έκλεισε",
     ", using the same surface and expand animation as the migrated component.": ", using the same surface and expand animation as the migrated component.",
     "0 B": "0 B",
     "17.9 GB left on disk": "Απομένουν 17,9 GB στον δίσκο",
@@ -829,6 +832,8 @@
     "compact_minutes": "{{count}} λεπ.",
     "screenshots_uploaded": "Μεταφορτώθηκε",
     "screenshots_under_review": "Μεταφορτώθηκε · Υπό έλεγχο",
-    "epic_update_ready": "Το {{game}} είναι έτοιμο για παιχνίδι."
+    "epic_update_ready": "Το {{game}} είναι έτοιμο για παιχνίδι.",
+    "archive_files_one": "{{formattedCount}} αρχείο συμπίεσης, {{size}}",
+    "archive_files_other": "{{formattedCount}} αρχεία συμπίεσης, {{size}}"
   }
 }

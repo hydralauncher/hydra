@@ -23,6 +23,7 @@ pub mod modals;
 pub mod motion;
 pub mod nav;
 pub mod pages;
+pub mod prompts;
 pub mod router;
 pub mod theme;
 
@@ -359,6 +360,7 @@ fn closed(cx: &mut App) {
         return;
     };
     nav::gamepad::stop();
+    prompts::closed(cx);
     if open.restore_main {
         crate::services::deeplink::show_main_window(cx);
     }

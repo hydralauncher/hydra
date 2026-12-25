@@ -1,5 +1,8 @@
 {
   "exact": {
+    "Open Downloads": "Открыть загрузки",
+    "No": "Нет",
+    "The installer has closed": "Установщик закрыт",
     ", using the same surface and expand animation as the migrated component.": ", используя ту же поверхность и анимацию раскрытия, что и перенесенный компонент.",
     "0 B": "0 Б",
     "0 B/s": "0 Б/с",
@@ -1042,6 +1045,10 @@
     "screenshots_sensitive_modal_description_spoiler": "На нём может быть обнажённость или сексуальный контент, и он отмечен как спойлер.",
     "screenshots_sensitive_modal_dont_hide": "Отключить предупреждение о непристойном контенте на скриншотах",
     "screenshots_sensitive_modal_settings_hint": "Это можно изменить в настройках",
-    "epic_update_ready": "{{game}}: можно играть."
+    "epic_update_ready": "{{game}}: можно играть.",
+    "archive_files_one": "{{formattedCount}} файл архива, {{size}}",
+    "archive_files_few": "{{formattedCount}} файла архива, {{size}}",
+    "archive_files_many": "{{formattedCount}} файлов архива, {{size}}",
+    "archive_files_other": "{{formattedCount}} файла архива, {{size}}"
   }
 }

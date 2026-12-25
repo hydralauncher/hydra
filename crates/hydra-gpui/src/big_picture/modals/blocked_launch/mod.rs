@@ -59,7 +59,7 @@ fn redraw(cx: &mut App) {
 }
 
 /// Starts the game again once what stopped it is settled.
-fn play(shop: &str, object_id: &str, cx: &mut App) {
+pub(in crate::big_picture) fn play(shop: &str, object_id: &str, cx: &mut App) {
     nav::audio::play(nav::audio::Cue::Launch);
     let classic = (shop == "launchbox")
         .then(|| {

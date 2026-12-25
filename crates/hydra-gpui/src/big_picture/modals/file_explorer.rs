@@ -173,6 +173,10 @@ impl FileExplorerModal {
     }
 
     /// Closes the explorer.
+    pub fn is_open(&self) -> bool {
+        self.motion.visible()
+    }
+
     pub fn close(&mut self) {
         self.motion.set_visible(false, Instant::now());
         self.request += 1;

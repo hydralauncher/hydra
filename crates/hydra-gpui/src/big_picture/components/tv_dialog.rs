@@ -9,7 +9,7 @@ use gpui::{
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 
 use super::modal::{Modal, ModalMotion, ModalStyle};
-use super::{exact, icon, outline_around_border};
+use super::{exact, icon, outline_around_border, toast};
 use crate::big_picture::nav::{
     self, Handler,
     elements::{FocusItem, Group, region_probe},
@@ -28,6 +28,8 @@ pub struct Sizes {
     pub icon: f32,
     pub width: f32,
     pub explorer: f32,
+    pub toast: f32,
+    pub toast_title: f32,
 }
 
 const TV: Sizes = Sizes {
@@ -40,6 +42,8 @@ const TV: Sizes = Sizes {
     icon: 30.,
     width: 1152.,
     explorer: 1008.,
+    toast: 768.,
+    toast_title: 24.,
 };
 const HANDHELD: Sizes = Sizes {
     title: 24.,
@@ -51,6 +55,8 @@ const HANDHELD: Sizes = Sizes {
     icon: 24.,
     width: 920.,
     explorer: 800.,
+    toast: 560.,
+    toast_title: 18.,
 };
 /// Windows from this width on get the TV's sizes.
 const TV_FROM: f32 = 1600.;
@@ -58,6 +64,11 @@ const TV_FROM: f32 = 1600.;
 impl Sizes {
     pub fn of(window: &Window) -> Self {
         Self::for_width(f32::from(window.viewport_size().width))
+    }
+
+    /// A game's picture in a dialog or a toast.
+    pub fn picture(&self) -> f32 {
+        self.button * 1.25
     }
 
     fn for_width(viewport: f32) -> Self {
@@ -341,6 +352,50 @@ pub fn paragraph(text: impl Into<SharedString>, sizes: &Sizes) -> AnyElement {
         .into_any_element()
 }
 
+/// The game a dialog is about: its picture, its name and a line about it.
+pub fn game_row(
+    picture: Option<String>,
+    name: SharedString,
+    detail: SharedString,
+    sizes: &Sizes,
+    window: &Window,
+) -> AnyElement {
+    let size = sizes.picture();
+    let picture = picture.and_then(|url| toast::cover(&url, size, window).image());
+    div()
+        .flex()
+        .items_center()
+        .gap(px(sizes.gap))
+        .children(picture.map(|image| {
+            gpui::img(gpui::ImageSource::Render(image))
+                .flex_none()
+                .size(px(size))
+                .rounded(px(4.))
+        }))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(sizes.body))
+                        .line_height(px(sizes.body * 1.3))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(white(1.))
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .text_size(px(sizes.small))
+                        .line_height(px(sizes.small * 1.45))
+                        .text_color(theme::text_secondary())
+                        .child(detail),
+                ),
+        )
+        .into_any_element()
+}
+
 /// The controller buttons the hints name.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Pad {
@@ -348,6 +403,8 @@ pub enum Pad {
     Confirm,
     /// The right button: B, or the circle.
     Back,
+    /// The small right button: Menu, or Options.
+    Menu,
 }
 
 /// What a button does, for the footer.
@@ -372,8 +429,32 @@ impl Hint {
     }
 }
 
+/// The button as the active controller draws it.
+pub fn pad_glyph(pad: Pad, sizes: &Sizes) -> AnyElement {
+    let dark = theme::background();
+    let glyph = match (nav::gamepad::active_is_playstation(), pad) {
+        (_, Pad::Menu) => icon("pad-menu", sizes.small * 0.85, dark).into_any_element(),
+        (true, Pad::Confirm) => icon("ps-cross", sizes.small, dark).into_any_element(),
+        (true, Pad::Back) => icon("ps-circle", sizes.small, dark).into_any_element(),
+        (false, Pad::Confirm) => "A".into_any_element(),
+        (false, Pad::Back) => "B".into_any_element(),
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px((sizes.small * 1.6).round()))
+        .rounded_full()
+        .bg(white(1.))
+        .text_color(dark)
+        .text_size(px(sizes.small * 0.85))
+        .font_weight(FontWeight::BOLD)
+        .child(glyph)
+        .into_any_element()
+}
+
 pub fn hints(list: Vec<Hint>, sizes: &Sizes) -> AnyElement {
-    let playstation = nav::gamepad::active_is_playstation();
     let size = (sizes.small * 1.6).round();
     div()
         .flex()
@@ -384,32 +465,12 @@ pub fn hints(list: Vec<Hint>, sizes: &Sizes) -> AnyElement {
         .line_height(px(size))
         .text_color(theme::text_secondary())
         .children(list.into_iter().map(|hint| {
-            let dark = theme::background();
-            let glyph = match (playstation, hint.pad) {
-                (true, Pad::Confirm) => icon("ps-cross", sizes.small, dark).into_any_element(),
-                (true, Pad::Back) => icon("ps-circle", sizes.small, dark).into_any_element(),
-                (false, Pad::Confirm) => "A".into_any_element(),
-                (false, Pad::Back) => "B".into_any_element(),
-            };
             div()
                 .flex()
                 .items_center()
                 .gap(px(10.))
                 .when(hint.hold, |d| d.child(exact("Hold")))
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .size(px(size))
-                        .rounded_full()
-                        .bg(white(1.))
-                        .text_color(dark)
-                        .text_size(px(sizes.small * 0.85))
-                        .font_weight(FontWeight::BOLD)
-                        .child(glyph),
-                )
+                .child(pad_glyph(hint.pad, sizes))
                 .child(hint.label)
         }))
         .into_any_element()

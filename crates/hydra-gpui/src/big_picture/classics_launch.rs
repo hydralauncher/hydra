@@ -199,6 +199,9 @@ pub fn game_page_error(object_id: &str, disc: Option<String>, error: LaunchError
         }
         // The port is already open: nothing failed.
         LaunchError::RecompilationAlreadyRunning => {}
+        LaunchError::Ps4PkgNeedsExtraction(_) | LaunchError::Ps4PkgJobRunning => {
+            ps4_package(&error, cx);
+        }
         error => {
             let notice = game_notice(&error);
             let mut options: ToastOptions<Handler> = ToastOptions {
@@ -226,6 +229,23 @@ pub fn game_page_error(object_id: &str, disc: Option<String>, error: LaunchError
     }
 }
 
+/// A PS4 package that can't be played yet: asks to extract it, or says that
+/// another job runs. False for the other errors.
+fn ps4_package(error: &LaunchError, cx: &mut App) -> bool {
+    match error {
+        LaunchError::Ps4PkgNeedsExtraction(object_id) => {
+            crate::big_picture::prompts::ask_ps4_extraction(object_id, cx);
+        }
+        LaunchError::Ps4PkgJobRunning => toast::show_warning(
+            crate::app::tr("game_details.ps4_pkg_busy"),
+            Default::default(),
+            cx,
+        ),
+        _ => return false,
+    }
+    true
+}
+
 /// A failed launch from the library.
 pub fn library_error(error: &LaunchError, cx: &mut App) {
     log::error!(
@@ -234,6 +254,9 @@ pub fn library_error(error: &LaunchError, cx: &mut App) {
     );
     // The port is already open: nothing failed.
     if *error == LaunchError::RecompilationAlreadyRunning {
+        return;
+    }
+    if ps4_package(error, cx) {
         return;
     }
     let (title, message) = library_toast(error);

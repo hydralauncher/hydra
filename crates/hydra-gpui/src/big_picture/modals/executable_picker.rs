@@ -52,6 +52,17 @@ pub fn executable_filters() -> Vec<hydra_core::file_explorer::FileFilter> {
     }
 }
 
+/// [`open`] over a dialog of the TV's size.
+pub fn open_large(
+    access: Access,
+    shop: &str,
+    object_id: &str,
+    on_saved: Option<Rc<dyn Fn(&mut App)>>,
+    cx: &mut App,
+) {
+    open_sized(access, shop, object_id, on_saved, true, cx);
+}
+
 /// Opens the picker for a game: resolves the initial path on a worker,
 /// then opens the explorer. `on_saved` runs after a saved pick.
 pub fn open(
@@ -59,6 +70,17 @@ pub fn open(
     shop: &str,
     object_id: &str,
     on_saved: Option<Rc<dyn Fn(&mut App)>>,
+    cx: &mut App,
+) {
+    open_sized(access, shop, object_id, on_saved, false, cx);
+}
+
+fn open_sized(
+    access: Access,
+    shop: &str,
+    object_id: &str,
+    on_saved: Option<Rc<dyn Fn(&mut App)>>,
+    large: bool,
     cx: &mut App,
 ) {
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
@@ -81,7 +103,11 @@ pub fn open(
                 }),
             };
             root.update(cx, |root, cx| {
-                access(root).open(options, cx);
+                if large {
+                    access(root).open_large(options, cx);
+                } else {
+                    access(root).open(options, cx);
+                }
                 cx.notify();
             });
         },

@@ -30,6 +30,9 @@ pub struct BigPicture {
     /// What this render put in portals: built in tree order, drawn over the
     /// app.
     pub(super) portals: Vec<AnyElement>,
+    /// The executable's file list over a question (`prompts`).
+    pub(super) prompt_explorer: super::modals::file_explorer::FileExplorerModal,
+    prompts_dev: bool,
     /// The on-screen keyboard.
     pub(super) keyboard: super::components::virtual_keyboard::VirtualKeyboardState,
     /// The toast host and its store.
@@ -117,6 +120,8 @@ impl BigPicture {
             portals: Vec::new(),
             keyboard: Default::default(),
             toast: Default::default(),
+            prompt_explorer: super::prompts::new_explorer(),
+            prompts_dev: false,
             router,
             root_focus,
             pending_route_focus: Some(pathname),
@@ -262,6 +267,11 @@ impl Render for BigPicture {
             window.focus(&self.root_focus, cx);
         }
         self.focus_route_entry(window);
+        // test samples, once the library is there
+        if !self.prompts_dev && !super::library::games().is_empty() {
+            self.prompts_dev = true;
+            super::prompts::dev_samples(cx);
+        }
         self.notifications_effects(window);
         self.keyboard_effects(window, cx);
         self.header_effects(window, cx);
@@ -310,6 +320,7 @@ impl Render for BigPicture {
                             .scope(|| {
                                 let header = self.render_header(window, cx);
                                 let page = self.pages.render(&route, window, cx);
+                                self.render_prompts(window, cx);
                                 // the on-screen keyboard after the
                                 // content; its dock is drawn over the shell
                                 let (dock, keyboard_spacer) =

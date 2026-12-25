@@ -1977,3 +1977,18 @@ fn card_logo(src: &str, w: u32, h: u32, scale: f32) -> art::Art {
 fn _unused(_: BoxShadow, _: Rc<()>) {
     let _ = black(0.);
 }
+
+impl crate::big_picture::pages::Pages {
+    /// Focuses the hero's Resume button, or the game's card. False until
+    /// the Downloads page has it.
+    pub(in crate::big_picture) fn focus_download(&self, id: &str, window: &mut Window) -> bool {
+        let hero = self.downloads.shown.active.as_ref();
+        let button = if hero.is_some_and(|game| game.id() == id) {
+            hero_primary_focus_id()
+        } else {
+            // the card: its X button does what is next (Extract files, ...)
+            main_focus_id(id)
+        };
+        nav::set_focus(&button, window).as_deref() == Some(button.as_str())
+    }
+}
