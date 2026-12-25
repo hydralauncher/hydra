@@ -131,6 +131,34 @@ pub fn end_frame(window: &mut Window) {
     }
 }
 
+/// Lets go of the pictures whose key starts with `prefix`, past the `keep`
+/// used last: large ones that [`KEEP`] would hold for too long.
+pub fn trim(prefix: &str, keep: usize) {
+    STORE.with(|store| {
+        let mut store = store.borrow_mut();
+        let frame = store.frame;
+        let mut kept: Vec<(u64, String)> = store
+            .entries
+            .iter()
+            .filter(|(key, entry)| {
+                key.starts_with(prefix) && !matches!(entry.art, Art::Loading) && entry.used < frame
+            })
+            .map(|(key, entry)| (entry.used, key.clone()))
+            .collect();
+        kept.sort();
+        let excess = kept.len().saturating_sub(keep);
+        for (_, key) in kept.into_iter().take(excess) {
+            if let Some(Entry {
+                art: Art::Ready { image, .. },
+                ..
+            }) = store.entries.remove(&key)
+            {
+                store.to_drop.push(image);
+            }
+        }
+    });
+}
+
 /// The picture `key` if it was asked for and is still kept (marked used),
 /// without starting anything.
 pub fn peek(key: &str) -> Option<Art> {
@@ -213,18 +241,21 @@ pub fn picture(
     process: impl FnOnce(DynamicImage) -> Made + Send + 'static,
 ) -> Art {
     let url = url.to_string();
-    art(key, move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-        };
-        let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
-        if image.is_none() {
-            log::warn!(target: "renderer", "big picture: failed to load {url}");
-        }
-        image.map(process)
-    })
+    art(key, move |http| open(http, &url).map(process))
+}
+
+/// The picture at `url` decoded. Blocking: an [`art`] job.
+pub fn open(http: &reqwest::blocking::Client, url: &str) -> Option<DynamicImage> {
+    let source: Source = if url.starts_with("http") {
+        url.to_string().into()
+    } else {
+        std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(url)).into()
+    };
+    let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
+    if image.is_none() {
+        log::warn!(target: "renderer", "big picture: failed to load {url}");
+    }
+    image
 }
 
 /// An image whose picture may move (GIF / WebP / APNG): played through

@@ -1,36 +1,41 @@
-//! The library page: the hero, the filters and the games in a grid (or a
-//! list), each fading in when the tab, the view, the sort, the filter or
-//! the search changes.
-//!
-//! The grid is virtualized: every card is declared to the navigation with
-//! its rectangle, only the rows near the viewport are built.
+//! The library page: the hero (a collection has its art and name instead),
+//! the filters and the games in a grid or a list (grid.rs). The collections
+//! are screens over it (collections/).
 
 pub(in crate::big_picture) mod art;
 pub(in crate::big_picture::pages) mod cards;
+mod collections;
 mod context_menu;
 pub(in crate::big_picture) mod filters;
+mod grid;
 pub(in crate::big_picture) mod hero;
+mod stage;
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, Bounds, Context, ElementTransform, InteractiveElement, IntoElement, ParentElement,
     Pixels, Rgba, ScrollHandle, Styled, Task, WeakEntity, Window, canvas, div, point, prelude::*,
-    px, size,
+    px,
 };
 use hydra_bp_data::collections::CollectionsState;
-use hydra_bp_data::library_page::{self as data, PageData, SecondaryFilter, SortOption, ViewMode};
-use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
+use hydra_bp_data::library_page::{
+    self as data, CONCEALED_TAB, PageData, SecondaryFilter, SortOption, ViewMode,
+};
+use hydra_bp_nav::screen_actions::{ScreenActionDefinition, ScreenActions};
 use hydra_core::library::{LibraryGame, Presentation};
-use serde_json::Value;
 
 use super::super::app::BigPicture;
+use crate::big_picture::components::empty_state::EmptyState;
 use crate::big_picture::components::input::InputState;
 use crate::big_picture::modals::download_game::DownloadGameModal;
 
 use crate::big_picture::components::exact;
-use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
+use crate::big_picture::components::tv_dialog::Sizes;
+use crate::big_picture::motion::{Tween, ease_in_out};
+use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
 
 /// The library page's navigation ids.
@@ -44,10 +49,16 @@ pub(super) mod ids_local {
     pub const FILTERS_SEARCH_INPUT_ID: &str = "library-filters-search-input";
     pub const FILTERS_SORT_SELECT_ID: &str = "library-filters-sort-select";
     pub const FILTERS_FILTER_SELECT_ID: &str = "library-filters-filter-select";
+    pub const FILTERS_CONSOLE_SELECT_ID: &str = "library-filters-console-select";
+    pub const FILTERS_COLLECTIONS_BUTTON_ID: &str = "library-filters-collections-button";
     pub const FILTERS_LIST_VIEW_BUTTON_ID: &str = "library-filters-list-view-button";
     pub const FILTERS_GRID_VIEW_BUTTON_ID: &str = "library-filters-grid-view-button";
     pub const FOCUS_GRID_REGION_ID: &str = "library-focus-grid";
     pub const FOCUS_LIST_REGION_ID: &str = "library-focus-list";
+    pub const FILTERS_PREFIX: &str = "library-filters-";
+    pub const HERO_PREFIX: &str = "library-hero-";
+    pub const GRID_ITEM_PREFIX: &str = "library-focus-grid-item-";
+    pub const LIST_ITEM_PREFIX: &str = "library-focus-list-item-";
 
     /// The focus id of a filters tab.
     pub fn tab_focus_id(value: &str) -> String {
@@ -60,11 +71,11 @@ pub(super) mod ids_local {
     }
 
     pub fn grid_item_id(game_id: &str) -> String {
-        format!("library-focus-grid-item-{game_id}")
+        format!("{GRID_ITEM_PREFIX}{game_id}")
     }
 
     pub fn list_item_id(game_id: &str) -> String {
-        format!("library-focus-list-item-{game_id}")
+        format!("{LIST_ITEM_PREFIX}{game_id}")
     }
 }
 use ids_local as ids;
@@ -72,17 +83,24 @@ use ids_local as ids;
 /// The page's scroll container (the test script's `scroll page`).
 const SCROLL_ID: &str = "page";
 const FEATURED_GAME_INTERVAL: Duration = Duration::from_secs(60);
-/// The content's fade (opacity and y, 0.18s ease-out).
-const CONTENT_FADE_MS: f32 = 180.;
-/// The grid's side padding, then its row gap.
-const GRID_PADDING: f32 = 64.;
-const ROW_GAP: f32 = 64.;
-/// Gaps of the page's focus group, the filters' height and the bottom padding.
-const SECTION_GAP: f32 = 16.;
-const FILTERS_HEIGHT: f32 = 176.;
+/// The page's left edge in the window: the collapsed sidebar and its gap.
+const PAGE_LEFT: f32 = 88.;
 const PAGE_PADDING_BOTTOM: f32 = 32.;
-/// Rows built beyond the viewport, each side.
-const OVERSCAN_ROWS: usize = 1;
+/// A collection's header, on a TV and on a handheld.
+const COLLECTION_HEAD: (f32, f32) = (370., 236.);
+/// (name, count, the space under them)
+const HEAD_TEXT: ((f32, f32), f32) = ((84., 26.), 22.);
+/// Low enough to stay clear of the header when the first row is in view.
+const HEAD_TEXT_HANDHELD: ((f32, f32), f32) = ((40., 19.), 4.);
+/// The header's words slide this far with the tabs.
+const HEAD_TRAVEL: f32 = 90.;
+const HEAD_OUT_MS: f32 = 90.;
+const HEAD_IN_DELAY_MS: f32 = 70.;
+/// The empty state's fade.
+const EMPTY_FADE_MS: f32 = 280.;
+/// An empty collection's title and text.
+const EMPTY_TEXT: (f32, f32) = (40., 22.);
+const EMPTY_TEXT_HANDHELD: (f32, f32) = (28., 16.);
 
 /// A CSS color string (`#rrggbb`, `rgb()`) as an Rgba.
 pub(super) fn string_color(value: &str) -> Option<Rgba> {
@@ -148,12 +166,27 @@ pub(super) fn page_handler(
     })
 }
 
-/// The grid's content swap: the old content fades out, then the new one
-/// fades in.
-enum Phase {
-    Idle,
-    Exit(Instant),
-    Enter(Instant),
+/// How high the page's head is on `tab`.
+fn head_height(tab: &str, tv: bool) -> f32 {
+    match (collections::is_collection_tab(tab), tv) {
+        (false, _) => hero::HERO_HEIGHT,
+        (true, true) => COLLECTION_HEAD.0,
+        (true, false) => COLLECTION_HEAD.1,
+    }
+}
+
+/// A collection's name and count over its art.
+#[derive(Clone)]
+struct HeadText {
+    tab: String,
+    name: gpui::SharedString,
+    count: gpui::SharedString,
+}
+
+impl PartialEq for HeadText {
+    fn eq(&self, other: &Self) -> bool {
+        self.tab == other.tab
+    }
 }
 
 pub struct LibraryPage {
@@ -171,15 +204,46 @@ pub struct LibraryPage {
     data: Rc<PageData>,
     data_key: String,
     collections: CollectionsState,
-    collections_requested: bool,
+    /// The page was drawn since it was entered.
+    entered: bool,
+    /// The last frame's sign-in state.
+    signed_in: bool,
+    /// The user asked for the collections again.
+    retrying: bool,
+    /// The collections' screens.
+    shelf: collections::Collections,
+    /// The chosen console (empty: all).
+    console: String,
     featured: usize,
     rotation: Option<Task<()>>,
     hero: hero::HeroState,
-    /// What the content area shows (its rows) and under which key.
+    /// The rows on the page, and what they were taken from.
     shown: Rc<Vec<Presentation>>,
-    shown_view: ViewMode,
-    shown_key: Option<String>,
-    phase: Phase,
+    shown_of: Option<Rc<PageData>>,
+    shown_key: Option<(String, ViewMode)>,
+    shown_tab: String,
+    /// How the cards get to their places, once they are laid out.
+    grid_motion: Option<grid::GridMotion>,
+    flights: HashMap<String, stage::Flight>,
+    /// The cards as drawn last, and the ones on their way out.
+    drawn: Vec<grid::DrawnCard>,
+    leaving: stage::Stage<grid::Leaver>,
+    leave_count: usize,
+    /// The words under the cards fade in from here.
+    labels_from: Option<Instant>,
+    /// The focused game and its place, for when it leaves the list.
+    grid_focus: Option<(String, usize)>,
+    /// The focus the page last scrolled for.
+    focus_seen: Option<String>,
+    /// The tab changed to the right (1) or to the left (-1) this frame.
+    slide: Option<f32>,
+    /// How far (0..=1) a collection's light replaced the page's background.
+    glow: Tween,
+    head: stage::Swap<HeadText>,
+    head_side: f32,
+    /// The controls move to their new place under another head.
+    chrome_shift: Tween,
+    empty_since: Option<Instant>,
     card_fx: cards::CardFx,
     context_menu: Option<context_menu::ContextMenu>,
     /// The remove confirmation.
@@ -195,6 +259,7 @@ pub struct LibraryPage {
 
 impl LibraryPage {
     pub fn new(this: WeakEntity<BigPicture>, cx: &mut Context<BigPicture>) -> Self {
+        hydra_core::collections_dev::seed(&crate::app::db());
         let stored = |key: &str| crate::app::storage_get(key);
         LibraryPage {
             this,
@@ -215,14 +280,32 @@ impl LibraryPage {
             data: Rc::new(PageData::default()),
             data_key: String::new(),
             collections: CollectionsState::default(),
-            collections_requested: false,
+            entered: false,
+            signed_in: false,
+            retrying: false,
+            shelf: collections::Collections::new(cx),
+            console: stored(data::CONSOLE_STORAGE_KEY).unwrap_or_default(),
             featured: 0,
             rotation: None,
             hero: hero::HeroState::default(),
             shown: Rc::new(Vec::new()),
-            shown_view: ViewMode::Grid,
+            shown_of: None,
             shown_key: None,
-            phase: Phase::Idle,
+            shown_tab: String::new(),
+            grid_motion: None,
+            flights: HashMap::new(),
+            drawn: Vec::new(),
+            leaving: stage::Stage::default(),
+            leave_count: 0,
+            labels_from: None,
+            grid_focus: None,
+            focus_seen: None,
+            slide: None,
+            glow: level_tween(),
+            head: stage::Swap::default(),
+            head_side: 0.,
+            chrome_shift: level_tween(),
+            empty_since: None,
             card_fx: cards::CardFx::default(),
             context_menu: None,
             pending: context_menu::PendingState::default(),
@@ -240,7 +323,86 @@ impl LibraryPage {
 
     fn set_tab(&mut self, tab: &str) {
         self.tab = tab.to_string();
-        crate::app::storage_set(data::TAB_STORAGE_KEY, tab);
+        self.shelf.forget_opened(tab);
+        // the concealed games never open by themselves
+        if tab != CONCEALED_TAB {
+            crate::app::storage_set(data::TAB_STORAGE_KEY, tab);
+        }
+    }
+
+    /// LB / RB, or a click on a tab: its games slide in from its side.
+    fn step_tab(&mut self, tab: &str, window: &mut Window) {
+        let tabs = self.tab_specs();
+        let at = |tab: &str| tabs.iter().position(|spec| spec.value == tab);
+        let from = self.active_tab();
+        if from == tab {
+            return;
+        }
+        let side = if at(tab) > at(&from) { 1. } else { -1. };
+        self.set_tab(tab);
+        self.slide = Some(side);
+        self.head_side = side;
+        self.grid_motion = Some(grid::GridMotion::Slide(side));
+        let tv = Sizes::is_tv(window);
+        let grows = head_height(tab, tv) - head_height(&from, tv);
+        let focused = nav::current_focus_id().unwrap_or_default();
+        let scroll = if self.grid_focus.is_some() {
+            0.
+        } else {
+            (self.scroll_y() + grows).max(0.)
+        };
+        // the controls go on from where they are in the window
+        let moved = grows - (scroll - self.scroll_y());
+        self.chrome_shift.animate(-moved, 0., Instant::now());
+        self.scroll.set_offset(point(px(0.), px(-scroll)));
+        if collections::is_collection_tab(tab) && focused.starts_with(ids::HERO_PREFIX) {
+            nav::request_focus_when_available(ids::FILTERS_SEARCH_INPUT_ID, window);
+        }
+        if tab == "moderns" && focused == ids::FILTERS_CONSOLE_SELECT_ID {
+            nav::request_focus_when_available(ids::FILTERS_FILTER_SELECT_ID, window);
+        }
+    }
+
+    fn scroll_y(&self) -> f32 {
+        -f32::from(self.scroll.offset().y)
+    }
+
+    fn choose_console(&mut self, console: &str) {
+        self.console = console.to_string();
+        crate::app::storage_set(data::CONSOLE_STORAGE_KEY, console);
+    }
+
+    /// The page is left: it comes back without a screen, without the
+    /// concealed games and without a motion.
+    pub(in crate::big_picture) fn leave(&mut self) {
+        if !self.entered {
+            return;
+        }
+        self.entered = false;
+        self.shelf.leave();
+        if self.tab == CONCEALED_TAB {
+            self.tab = "all".into();
+        }
+        self.drawn.clear();
+        self.flights.clear();
+        self.leaving.clear();
+        self.grid_motion = None;
+        self.shown_key = None;
+        self.labels_from = None;
+        self.grid_focus = None;
+        self.slide = None;
+        self.head = stage::Swap::default();
+        self.chrome_shift.jump(0.);
+    }
+
+    /// The backdrop of the collections, drawn under the whole shell.
+    pub(in crate::big_picture) fn take_backdrop(&mut self) -> Option<AnyElement> {
+        self.shelf.take_backdrop()
+    }
+
+    /// How far (0..=1) the sidebar and the header are out of the way.
+    pub(in crate::big_picture) fn chrome_level(&self) -> f32 {
+        self.shelf.chrome_level(Instant::now())
     }
 
     fn set_view_mode(&mut self, mode: ViewMode) {
@@ -288,28 +450,20 @@ impl LibraryPage {
         }
     }
 
-    /// Fetches the game collections (signed in only; a failure keeps the tab
-    /// row to the built-in tabs).
-    fn request_collections(&mut self) {
-        if self.collections_requested {
-            return;
+    /// Loads the collections when the page is entered and after a sign-in; a
+    /// sign-out lets go of them.
+    fn follow_account(&mut self, cx: &mut Context<BigPicture>) {
+        let signed_in = crate::app::api().is_logged_in();
+        if !signed_in && self.signed_in {
+            self.collections = CollectionsState::default();
+            self.data_key.clear();
         }
-        self.collections_requested = true;
-        let api = crate::app::api();
-        crate::ui_thread::spawn(
-            "bp-collections",
-            // the main window's fetcher; the page's own state below
-            move || crate::services::collections::fetch(&api),
-            |result, cx| {
-                if let Some(root) = crate::big_picture::root() {
-                    root.update(cx, |root, cx| {
-                        root.pages.library.collections.apply(result);
-                        root.pages.library.data_key.clear();
-                        cx.notify();
-                    });
-                }
-            },
-        );
+        if signed_in && (!self.entered || !self.signed_in) {
+            // it answers through the root, which this frame holds
+            cx.defer(crate::services::collections::load);
+        }
+        self.entered = true;
+        self.signed_in = signed_in;
     }
 
     /// The featured game moves on every minute.
@@ -337,29 +491,38 @@ impl LibraryPage {
         }));
     }
 
-    /// The tab shown: a collection that failed to load falls back to "all".
+    /// The tab shown: All in place of a collection that can't show.
     fn active_tab(&self) -> String {
-        let available = data::is_builtin_tab(&self.tab)
-            || self
-                .collections
-                .collections
-                .iter()
-                .any(|c| c.get("id").and_then(|v| v.as_str()) == Some(self.tab.as_str()));
-        if available || !self.collections.has_failed_to_load_collections {
+        let known = !collections::is_collection_tab(&self.tab)
+            || self.tab == CONCEALED_TAB
+            || self.collection_name(&self.tab).is_some();
+        let may_come = self.signed_in
+            && !self.collections.has_loaded_collections
+            && !self.collections.has_failed_to_load_collections;
+        if known || may_come {
             self.tab.clone()
         } else {
             "all".into()
         }
     }
 
-    fn refresh_data(&mut self, cx: &Context<BigPicture>) {
+    fn refresh_data(&mut self, cx: &gpui::App) {
+        // a remembered collection that is gone: the page opens on All from
+        // now on
+        if self.collections.has_loaded_collections
+            && collections::is_collection_tab(&self.tab)
+            && self.collection_name(&self.tab).is_none()
+        {
+            self.set_tab("all");
+        }
         let library = crate::big_picture::library::games();
         let search = self.search.value(cx);
         let tab = self.active_tab();
         let key = format!(
-            "{tab}:{}:{}:{search}",
+            "{tab}:{}:{}:{}:{search}",
             self.sort_by.as_str(),
-            self.filter_by.as_str()
+            self.filter_by.as_str(),
+            self.console,
         );
         // a running game groups first (a change regroups)
         let running = super::game::running_games().running_game_ids();
@@ -371,23 +534,24 @@ impl LibraryPage {
         if same_library && key == self.data_key {
             return;
         }
+        let view = data::View {
+            tab: &tab,
+            search: &search,
+            sort_by: self.sort_by,
+            filter: self.filter_by,
+            console: &self.console,
+        };
         self.data = Rc::new(if same_library {
-            data::regroup(
-                self.data.grouped.clone(),
-                &tab,
-                &search,
-                self.sort_by,
-                self.filter_by,
-            )
+            data::regroup(self.data.grouped.clone(), self.data.concealed.clone(), view)
         } else {
-            data::page_data(
-                &library,
-                &running,
-                &tab,
-                &search,
-                self.sort_by,
-                self.filter_by,
-            )
+            let concealed: Vec<LibraryGame> = crate::big_picture::library::with_store(|store| {
+                let games = store.download_library().iter();
+                games
+                    .filter(|game| game.flag("isConcealed"))
+                    .cloned()
+                    .collect()
+            });
+            data::page_data(&library, &concealed, &running, view)
         });
         self.source = Some(library);
         self.data_key = key;
@@ -395,59 +559,6 @@ impl LibraryPage {
         if self.featured >= self.data.last_played.len() {
             self.featured = 0;
         }
-    }
-
-    /// Advances the content fade; returns (opacity, y).
-    fn content_motion(&mut self, window: &mut Window) -> (f32, f32) {
-        let now = Instant::now();
-        let key = format!("{}:{}", self.data_key, self.view_mode.as_str());
-        let current: Rc<Vec<Presentation>> = Rc::new(self.data.filtered_rows().cloned().collect());
-        match &self.shown_key {
-            None => {
-                // the first render doesn't animate
-                self.shown = current;
-                self.shown_view = self.view_mode;
-                self.shown_key = Some(key);
-                self.phase = Phase::Idle;
-            }
-            Some(shown) if *shown == key => {
-                // same key, maybe a new library: shown in place
-                if !matches!(self.phase, Phase::Exit(_)) {
-                    self.shown = current;
-                }
-            }
-            Some(_) => match self.phase {
-                Phase::Exit(at) => {
-                    if now.duration_since(at).as_secs_f32() * 1000. >= CONTENT_FADE_MS {
-                        self.shown = current;
-                        self.shown_view = self.view_mode;
-                        self.shown_key = Some(key);
-                        self.phase = Phase::Enter(now);
-                    }
-                }
-                _ => self.phase = Phase::Exit(now),
-            },
-        }
-        let ease = crate::big_picture::motion::ease_out;
-        let (opacity, y) = match self.phase {
-            Phase::Idle => (1., 0.),
-            // The leaving content holds, opaque and in place, until the
-            // new one mounts (it has no exit while the key is unchanged);
-            // the new content appears at opacity 0, y 10.
-            Phase::Exit(_) => (1., 0.),
-            Phase::Enter(at) => {
-                let t = (now.duration_since(at).as_secs_f32() * 1000. / CONTENT_FADE_MS).min(1.);
-                if t >= 1. {
-                    self.phase = Phase::Idle;
-                }
-                let v = ease(t);
-                (v, 10. * (1. - v))
-            }
-        };
-        if !matches!(self.phase, Phase::Idle) {
-            window.request_animation_frame();
-        }
-        (opacity, y)
     }
 
     fn tab_specs(&self) -> Vec<filters::TabSpec> {
@@ -469,19 +580,7 @@ impl LibraryPage {
             label,
         })
         .collect::<Vec<_>>();
-        let mut collections: Vec<(String, String)> = self
-            .collections
-            .collections
-            .iter()
-            .filter_map(|c| {
-                Some((
-                    c.get("id")?.as_str()?.to_string(),
-                    c.get("name")?.as_str()?.to_string(),
-                ))
-            })
-            .collect();
-        collections.sort_by(|a, b| hydra_core::library::compare_titles(&a.1, &b.1));
-        for (id, name) in collections {
+        for (id, name) in self.collections.sorted() {
             let count = data::count_games_in_collection(&self.data.grouped, &id);
             tabs.push(filters::TabSpec {
                 focus_id: ids::tab_focus_id(&id),
@@ -489,23 +588,41 @@ impl LibraryPage {
                 value: id,
             });
         }
+        if self.tab == CONCEALED_TAB {
+            let count = self.data.concealed.len();
+            tabs.push(filters::TabSpec {
+                focus_id: ids::tab_focus_id(CONCEALED_TAB),
+                label: format!("{} ({count})", exact("Concealed games")).into(),
+                value: CONCEALED_TAB.into(),
+            });
+        }
         tabs
     }
 
     /// The page for `/library`.
     pub fn render(&mut self, window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+        let now = Instant::now();
         art::begin_frame();
-        self.request_collections();
+        self.follow_account(cx);
         self.ensure_rotation(cx);
         self.refresh_data(cx);
-        let tabs = self.tab_specs();
-        let searching = !self.search.value(cx).is_empty();
+        self.shelf.follow_wanted_focus(window);
+        self.follow_grid_focus(window);
+        self.refresh_shown(window);
+        let tab = self.active_tab();
+        self.glow = retimed(&self.glow, now);
+        if self.shelf.covers_page(now) {
+            self.glow.jump(self.glow_target(&tab));
+        } else {
+            self.glow.set(self.glow_target(&tab), now);
+        }
+        if self.glow.running(now) || self.chrome_shift.running(now) {
+            window.request_animation_frame();
+        }
+        self.place_shelf(now, window);
+        self.offer_way_back();
 
-        let empty = self.data.grouped.is_empty() && self.data.last_played.is_empty();
-        let viewport = window.viewport_size();
-        let page_w = f32::from(viewport.width) - 88.;
-        let page_h = f32::from(viewport.height);
-        let scroll_y = -f32::from(self.scroll.offset().y);
+        let tv = Sizes::is_tv(window);
         let origin = self.origin.clone();
         let probe = canvas(
             move |bounds: Bounds<Pixels>, _, _| origin.set(bounds.origin),
@@ -515,121 +632,26 @@ impl LibraryPage {
         .top_0()
         .left_0()
         .size_full();
-
+        // the page's own background goes while the collections' shows
+        let solid = (1. - self.glow.value(now)) * self.shelf.page_level(now);
         // built inside the scroll box: the focus items know their scroll container
         let content = nav::elements::in_scroll(SCROLL_ID, || {
-            if empty {
-                Group::vertical(ids::PAGE_REGION_ID).scope(|| {
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .child(nav::elements::region_probe(ids::PAGE_REGION_ID))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_1()
-                                .items_center()
-                                .justify_center()
-                                .min_h(px(page_h))
-                                .text_color(theme::text_secondary())
-                                .child(exact("No games in library")),
-                        )
-                        .into_any_element()
-                })
+            if self.shelf.covers_page(now) {
+                self.drawn.clear();
+                self.grid_motion = None;
+                // as high as the page: it keeps its scroll
+                let games = self.games_height(window);
+                let height = head_height(&tab, tv) + filters::height(&tab, tv) + games;
+                div().h(px(height + PAGE_PADDING_BOTTOM)).into_any_element()
+            } else if self.data.grouped.is_empty() && self.data.last_played.is_empty() {
+                render_no_games(window)
             } else {
-                let (opacity, y) = self.content_motion(window);
-                let first_item = self.shown.first().map(|row| match self.shown_view {
-                    ViewMode::Grid => ids::grid_item_id(row.game.id()),
-                    ViewMode::List => ids::list_item_id(row.game.id()),
-                });
-                let this = self.this.clone();
-                let featured = self
-                    .data
-                    .last_played_rows()
-                    .nth(self.featured)
-                    .map(|row| row.game.clone());
-                let language = crate::app::i18n().language().to_string();
-                let now_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as f64)
-                    .unwrap_or(0.);
-                Group::vertical(ids::PAGE_REGION_ID).scope(|| {
-                    let hero = {
-                        let game = featured.clone();
-                        let primary = match &game {
-                            Some(game) => {
-                                launch_or_download(game, Some(ids::HERO_LAUNCH_BUTTON_ID))
-                            }
-                            None => Handler::new(|_, _| {}),
-                        };
-                        hero::render(
-                            &mut self.hero,
-                            hero::HeroProps {
-                                game: featured.as_ref(),
-                                language: &language,
-                                now_ms,
-                                favorite_loading: featured.as_ref().is_some_and(|g| {
-                                    self.favorite_loading.as_deref() == Some(g.id())
-                                }),
-                                on_primary: primary,
-                                // Options: the featured game's settings
-                                on_options: {
-                                    let game = featured.clone();
-                                    Handler::new(move |_, cx| {
-                                        let Some(game) = game.clone() else { return };
-                                        if let Some(root) = crate::big_picture::root() {
-                                            root.update(cx, |root, cx| {
-                                                let modal = &mut root.pages.library.settings_modal;
-                                                modal.open(&game, cx);
-                                                modal.set_unmount_on_close(true);
-                                            });
-                                        }
-                                    })
-                                },
-                                // the featured game's favorite
-                                on_favorite: match featured.as_ref() {
-                                    Some(game) => favorite_handler(game),
-                                    None => Handler::new(|_, _| {}),
-                                },
-                            },
-                            window,
-                        )
-                    };
-                    let filters = self.render_filters(&tabs, first_item, window, cx);
-                    let body = if self.shown.is_empty() {
-                        self.render_empty(searching, window)
-                    } else {
-                        self.render_grid(page_w, scroll_y, page_h, window)
-                    };
-                    let _ = this;
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .gap(px(SECTION_GAP))
-                        .pb(px(PAGE_PADDING_BOTTOM))
-                        .child(nav::elements::region_probe(ids::PAGE_REGION_ID))
-                        .child(hero)
-                        .child(filters)
-                        .child(
-                            // the content transition is its own layer, with no
-                            // opaque box under the cards' text: every card and
-                            // row label is grayscale there (the lit card too)
-                            div()
-                                .grayscale_text()
-                                .w_full()
-                                .opacity(opacity)
-                                .when(y != 0., |d| {
-                                    d.transform(ElementTransform::translate(px(0.), px(y)))
-                                })
-                                .child(body),
-                        )
-                        .into_any_element()
-                })
+                self.render_content(&tab, now, window, cx)
             }
         });
+        self.slide = None;
 
+        self.draw_shelf(now, window);
         let context_menu = self.render_context_menu(window);
         self.render_pending(window);
         let download_modal = self.download_modal.render(window, cx);
@@ -660,7 +682,13 @@ impl LibraryPage {
                     .track_scroll(&self.scroll)
                     // the page's background painted inside the scroller's
                     // layer (text on it is LCD)
-                    .child(div().min_h_full().bg(theme::background()).child(content)),
+                    .child(
+                        div()
+                            .min_h_full()
+                            .when(solid == 1., |d| d.bg(theme::background()))
+                            .when(solid < 1., |d| d.grayscale_text())
+                            .child(content),
+                    ),
             );
         art::end_frame(window);
         div()
@@ -673,7 +701,7 @@ impl LibraryPage {
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .bg(theme::background())
+                    .bg(fade(theme::background(), solid))
                     .child(probe)
                     .child(scroll),
             )
@@ -683,188 +711,318 @@ impl LibraryPage {
             .into_any_element()
     }
 
-    /// The empty state (a 28px bold open-folder icon) under the filters.
-    fn render_empty(&self, searching: bool, window: &mut Window) -> AnyElement {
-        crate::big_picture::components::empty_state::EmptyState::new(exact(if searching {
-            "No results found"
-        } else {
-            "Empty collection"
-        }))
-        .icon("folder-open-bold")
-        .description(exact(if searching {
-            "Try adjusting your search terms or filters."
-        } else {
-            "Add games to this collection to see them here."
-        }))
-        .render(window)
+    fn games_height(&self, window: &Window) -> f32 {
+        let viewport_w = f32::from(window.viewport_size().width);
+        grid::Layout::new(self.view_mode, viewport_w).height(self.shown.len())
     }
-    /// The grid: rows of vertical cards, only the visible ones built.
-    fn render_grid(
+
+    fn glow_target(&self, tab: &str) -> f32 {
+        if collections::is_collection_tab(tab) {
+            1.
+        } else {
+            0.
+        }
+    }
+
+    /// B goes from an opened collection back to its card.
+    fn offer_way_back(&self) {
+        if self.shelf.is_open()
+            || !self.goes_back_to_card()
+            || !nav::focus_within_region(ids::PAGE_REGION_ID)
+            || crate::big_picture::components::dropdown_select::any_open()
+        {
+            return;
+        }
+        let mut actions = ScreenActions::default();
+        actions.press.b = Some(ScreenActionDefinition::Handler(page_handler(
+            &self.this,
+            |page, window, cx| page.open_browser(window, cx),
+        )));
+        nav::screen_actions("library-back-to-collections", actions);
+    }
+
+    /// The head, the controls and the games.
+    fn render_content(
         &mut self,
-        page_w: f32,
-        scroll_y: f32,
-        viewport_h: f32,
+        tab: &str,
+        now: Instant,
         window: &mut Window,
+        cx: &mut Context<BigPicture>,
     ) -> AnyElement {
-        let viewport_w = page_w + 88.;
-        let list = self.shown_view == ViewMode::List;
-        // the list: 24px, 2 columns 16px apart; 3 columns from 1281px, 4 from
-        // 2240px, 64px and 32px apart
-        let padding = if list && viewport_w < 1281. {
-            24.
-        } else {
-            GRID_PADDING
-        };
-        let grid_w = page_w - 2. * padding;
-        let row_gap = if list { 32. } else { ROW_GAP };
-        let (region, item_id): (&str, fn(&str) -> String) = if list {
-            (ids::FOCUS_LIST_REGION_ID, ids::list_item_id)
-        } else {
-            (ids::FOCUS_GRID_REGION_ID, ids::grid_item_id)
-        };
-        // the grid's layout
-        let (columns, gap) = if list {
-            if viewport_w >= 2240. {
-                (4usize, 32.)
-            } else if viewport_w >= 1281. {
-                (3, 32.)
-            } else {
-                (2, 16.)
-            }
-        } else if viewport_w >= 2560. {
-            (6usize, 32.)
-        } else if viewport_w >= 1920. {
-            (5, 32.)
-        } else if viewport_w >= 1280. {
-            (4, 32.)
-        } else {
-            let gap = if viewport_w <= 720. { 16. } else { 24. };
-            (
-                ((grid_w + 24.) / (260. + 24.)).floor().max(1.) as usize,
-                gap,
-            )
-        };
-        let card_w = (grid_w - gap * (columns - 1) as f32) / columns as f32;
-        let geom = if list {
-            cards::CardGeom::horizontal(card_w)
-        } else {
-            cards::CardGeom::new(card_w)
-        };
-        let rows = self.shown.len().div_ceil(columns);
-        let pitch = geom.height + row_gap;
-        let grid_h = rows as f32 * pitch - row_gap;
-        // the grid's top in the page (hero, gap, filters, gap)
-        // (the toolbar's second row up to 1440px wide: 16px gap + 44px)
-        let filters_h = if viewport_w <= 1440. {
-            FILTERS_HEIGHT + 60.
-        } else {
-            FILTERS_HEIGHT
-        };
-        let grid_top = hero::HERO_HEIGHT + SECTION_GAP + filters_h + SECTION_GAP;
-        let first_visible = ((scroll_y - grid_top) / pitch).floor().max(0.) as usize;
-        let last_visible = (((scroll_y + viewport_h - grid_top) / pitch).floor().max(0.) as usize)
-            .min(rows.saturating_sub(1));
-        let from = first_visible.saturating_sub(OVERSCAN_ROWS);
-        let to = (last_visible + OVERSCAN_ROWS).min(rows.saturating_sub(1));
-        let origin = self.origin.get();
-        let shown = self.shown.clone();
-
-        let overrides_for = |index: usize| -> FocusOverrides {
-            // row navigation over the grid's measured rows
-            let (row, col) = (index / columns, index % columns);
-            let id_at = |i: usize| item_id(shown[i].game.id());
-            let mut o = FocusOverrides::new();
-            if col > 0 {
-                o = o.with(
-                    FocusDirection::Left,
-                    FocusOverrideTarget::item(id_at(index - 1)),
-                );
-            }
-            o = o.with(
-                FocusDirection::Right,
-                if col + 1 < columns && index + 1 < shown.len() {
-                    FocusOverrideTarget::item(id_at(index + 1))
-                } else {
-                    FocusOverrideTarget::Block
-                },
-            );
-            o = o.with(
-                FocusDirection::Up,
-                if row > 0 {
-                    FocusOverrideTarget::item(id_at(index - columns))
-                } else {
-                    FocusOverrideTarget::Region {
-                        region_id: ids::FILTERS_TOOLBAR_REGION_ID.into(),
-                        entry_direction: Some(FocusDirection::Down),
-                        initial_focus_id: None,
-                        prefer_remembered_focus: None,
-                    }
-                },
-            );
-            o.with(
-                FocusDirection::Down,
-                if row + 1 < rows {
-                    let below = ((row + 1) * columns + col).min(shown.len() - 1);
-                    FocusOverrideTarget::item(id_at(below))
-                } else {
-                    FocusOverrideTarget::Block
-                },
-            )
-        };
-
-        Group::grid(region).scope(|| {
-            let mut built: Vec<AnyElement> = Vec::new();
-            for (index, row) in shown.iter().enumerate() {
-                let (r, c) = (index / columns, index % columns);
-                let x = padding + c as f32 * (card_w + gap);
-                let y = r as f32 * pitch;
-                if r >= from && r <= to {
-                    // the grid's origin is on a whole pixel, the cards'
-                    // aren't (fractional columns and rows). The scroll
-                    // offset is left out: it would make a new picture on
-                    // every frame of a scroll.
-                    let geom = cards::CardGeom {
-                        origin: Some((x, y)),
-                        img_dest: true,
-                        ..geom
-                    };
-                    let card = self.vertical_card(row, geom, overrides_for(index), window);
-                    built.push(
-                        div()
-                            .absolute()
-                            .left(px(x))
-                            .top(px(y))
-                            .child(card)
-                            .into_any_element(),
-                    );
-                } else {
-                    // mounted but not drawn: its rectangle for the navigation
-                    let bounds = Bounds::new(
-                        point(origin.x + px(x), origin.y + px(grid_top + y - scroll_y)),
-                        size(px(card_w), px(geom.height)),
-                    );
-                    FocusItem::new(item_id(row.game.id()))
-                        .navigation_overrides(overrides_for(index))
-                        .declare(Some(bounds));
+        let tv = Sizes::is_tv(window);
+        let tabs = self.tab_specs();
+        let level = self.shelf.page_level(now);
+        let first_item = self.shown.first().map(|row| self.item_id(row.game.id()));
+        let head_h = head_height(tab, tv);
+        let grid_top = head_h + filters::height(tab, tv);
+        Group::vertical(ids::PAGE_REGION_ID).scope(|| {
+            let head = self.render_head(tab, head_h, now, window);
+            let filters = self.render_filters(tab, &tabs, first_item, window, cx);
+            let shift = self.chrome_shift.value(now);
+            let body = if self.shelf.is_full() {
+                // the cards are on their way to the browser
+                self.grid_motion = None;
+                self.drawn.clear();
+                div().h(px(self.games_height(window))).into_any_element()
+            } else if self.shown.is_empty() {
+                let grid = self.render_grid(grid_top, now, window);
+                let since = *self.empty_since.get_or_insert(now);
+                let t = now.duration_since(since).as_secs_f32() * 1000. / EMPTY_FADE_MS;
+                if t < 1. {
+                    window.request_animation_frame();
                 }
-            }
+                div()
+                    .opacity(t.min(1.))
+                    .child(grid)
+                    .child(self.render_empty(tab, now, window, cx))
+                    .into_any_element()
+            } else {
+                self.empty_since = None;
+                self.render_grid(grid_top, now, window)
+            };
+            let leaving = self.render_leaving(now, window);
             div()
                 .relative()
-                .w_full()
-                .h(px(grid_h))
+                .flex()
+                .flex_col()
+                .pb(px(PAGE_PADDING_BOTTOM))
+                .child(nav::elements::region_probe(ids::PAGE_REGION_ID))
+                .child(head)
                 .child(
                     div()
-                        .absolute()
-                        .top_0()
-                        .left(px(padding))
-                        .w(px(grid_w))
-                        .h(px(grid_h))
-                        .child(nav::elements::region_probe(region)),
+                        .flex_none()
+                        .opacity(level)
+                        .when(shift != 0., |d| {
+                            d.transform(ElementTransform::translate(px(0.), px(shift)))
+                        })
+                        .child(filters),
                 )
-                .children(built)
+                // the cards' labels are grayscale (the lit card too)
+                .child(div().grayscale_text().w_full().child(body))
+                .children(leaving)
                 .into_any_element()
         })
     }
+
+    /// The hero on the built-in tabs, the name over its art on a collection.
+    fn render_head(
+        &mut self,
+        tab: &str,
+        height: f32,
+        now: Instant,
+        window: &mut Window,
+    ) -> AnyElement {
+        let level = self.shelf.page_level(now);
+        let hero_level = (1. - self.glow.value(now)) * level;
+        let collection = collections::is_collection_tab(tab);
+        let featured = self
+            .data
+            .last_played_rows()
+            .nth(self.featured)
+            .map(|row| row.game.clone());
+        let hero = if !collection {
+            Some(self.render_hero(featured.as_ref(), window))
+        } else if hero_level > 0. {
+            // it fades out behind the collection's
+            Some(hero::render_art(&mut self.hero, featured.as_ref(), window).into_any_element())
+        } else {
+            None
+        };
+        let text = collection.then(|| HeadText {
+            tab: tab.to_string(),
+            name: self.collection_name(tab).unwrap_or_default().into(),
+            count: collections::games_text(self.data.tab_rows(tab).len()),
+        });
+        self.head.set(text, now);
+        let elapsed = self.head.elapsed(now).unwrap_or(f32::MAX);
+        let part = |from: f32, ms: f32| ((elapsed - from) / ms).clamp(0., 1.);
+        if elapsed < stage::SLIDE.ms {
+            window.request_animation_frame();
+        }
+        let travel = if crate::theme::reduced_motion() {
+            0.
+        } else {
+            self.head_side * HEAD_TRAVEL
+        };
+        let moved = stage::quint(part(0., stage::SLIDE.ms));
+        let tv = Sizes::is_tv(window);
+        let words = |text: &HeadText, x: f32, opacity: f32| {
+            let ((name, count), bottom) = if tv { HEAD_TEXT } else { HEAD_TEXT_HANDHELD };
+            div()
+                .absolute()
+                .left(px(theme::spacing(16.)))
+                .right(px(theme::spacing(16.)))
+                .bottom(px(height - head_height(&text.tab, tv) + bottom))
+                .grayscale_text()
+                .opacity(opacity * level)
+                .transform(ElementTransform::translate(px(x), px(0.)))
+                .child(collections::title_text(text.name.clone(), name))
+                .child(
+                    div()
+                        .text_size(px(count))
+                        .line_height(px((count * 1.35).round()))
+                        .text_color(collections::light_text())
+                        .child(text.count.clone()),
+                )
+        };
+        let old = (elapsed < HEAD_OUT_MS)
+            .then_some(self.head.previous.as_ref())
+            .flatten()
+            .map(|text| words(text, -travel * moved, 1. - part(0., HEAD_OUT_MS)));
+        let new = self.head.current.as_ref().map(|text| {
+            let shown = ease_in_out(part(HEAD_IN_DELAY_MS, stage::SLIDE.fade_ms));
+            words(text, travel * (1. - moved), shown)
+        });
+        div()
+            .relative()
+            .flex_none()
+            .w_full()
+            .h(px(height))
+            .children(hero.map(|hero| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .when(hero_level < 1., |d| d.opacity_group().opacity(hero_level))
+                    .child(hero)
+            }))
+            .children(old)
+            .children(new)
+            .into_any_element()
+    }
+
+    fn render_hero(&mut self, game: Option<&LibraryGame>, window: &mut Window) -> AnyElement {
+        let language = crate::app::i18n().language().to_string();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as f64)
+            .unwrap_or(0.);
+        let none = || Handler::new(|_, _| {});
+        hero::render(
+            &mut self.hero,
+            hero::HeroProps {
+                game,
+                language: &language,
+                now_ms,
+                favorite_loading: game
+                    .is_some_and(|g| self.favorite_loading.as_deref() == Some(g.id())),
+                on_primary: game.map_or_else(none, |game| {
+                    launch_or_download(game, Some(ids::HERO_LAUNCH_BUTTON_ID))
+                }),
+                // Options: the featured game's settings
+                on_options: {
+                    let game = game.cloned();
+                    page_handler(&self.this, move |page, _, cx| {
+                        let Some(game) = &game else { return };
+                        page.settings_modal.open(game, cx);
+                        page.settings_modal.set_unmount_on_close(true);
+                    })
+                },
+                // the featured game's favorite
+                on_favorite: game.map_or_else(none, favorite_handler),
+            },
+            window,
+        )
+    }
+
+    /// Why the page shows no game.
+    fn render_empty(
+        &mut self,
+        tab: &str,
+        now: Instant,
+        window: &mut Window,
+        cx: &gpui::App,
+    ) -> AnyElement {
+        let console = data::active_console(&self.tab, &self.console, &self.data.consoles);
+        let narrowed = !self.search.value(cx).is_empty()
+            || self.filter_by != SecondaryFilter::AllGames
+            || !console.is_empty();
+        let (title, text) = if narrowed {
+            (
+                "No results found",
+                "Try adjusting your search terms or filters.",
+            )
+        } else {
+            match tab {
+                CONCEALED_TAB => ("No concealed games", "Concealed games appear here."),
+                "favorites" => (
+                    "No favorite games",
+                    "Mark games as favorites to keep them handy here.",
+                ),
+                tab if collections::is_collection_tab(tab) => (
+                    "Empty collection",
+                    "Add games to this collection to see them here.",
+                ),
+                _ => (
+                    "No results found",
+                    "Try adjusting your search terms or filters.",
+                ),
+            }
+        };
+        if narrowed || !collections::is_collection_tab(tab) {
+            return EmptyState::new(exact(title))
+                .description(exact(text))
+                .icon("folder-open-bold")
+                .render(window);
+        }
+        let (title_size, text_size) = if Sizes::is_tv(window) {
+            EMPTY_TEXT
+        } else {
+            EMPTY_TEXT_HANDHELD
+        };
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .pt(px(theme::spacing(6.)))
+            .child(self.empty_frames(tab, now, window))
+            .child(collections::title_text(exact(title), title_size).mt(px(theme::spacing(6.))))
+            .child(
+                div()
+                    .mt(px(theme::spacing(2.)))
+                    .text_size(px(text_size))
+                    .line_height(theme::normal_line_height(text_size))
+                    .text_color(collections::light_text())
+                    .child(exact(text)),
+            )
+            .into_any_element()
+    }
+}
+
+fn render_no_games(window: &Window) -> AnyElement {
+    let page_h = f32::from(window.viewport_size().height);
+    Group::vertical(ids::PAGE_REGION_ID).scope(|| {
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .child(nav::elements::region_probe(ids::PAGE_REGION_ID))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .min_h(px(page_h))
+                    .text_color(theme::text_secondary())
+                    .child(exact("No games in library")),
+            )
+            .into_any_element()
+    })
+}
+
+/// A level (0..=1) that goes with the tabs.
+fn level_tween() -> Tween {
+    Tween::new(0., stage::SLIDE.ms, stage::SLIDE.ease)
+}
+
+/// With reduced motion a level only fades, for a shorter time.
+fn retimed(level: &Tween, now: Instant) -> Tween {
+    if level.running(now) || !crate::theme::reduced_motion() {
+        return *level;
+    }
+    Tween::new(level.value(now), stage::FADE.ms, stage::FADE.ease)
 }
 
 /// The library page's download modal, from the root.

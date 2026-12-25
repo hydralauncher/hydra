@@ -1088,6 +1088,8 @@ impl HomePage {
                         }),
                         view_achievements: Some(view_achievements),
                         share: None,
+                        collection: None,
+                        conceal: None,
                         // Options: the game settings modal
                         options: Some(with_game(|page, game, _, cx| {
                             page.open_settings_from_menu(game, cx)

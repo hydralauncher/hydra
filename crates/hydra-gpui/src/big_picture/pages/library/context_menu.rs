@@ -11,7 +11,7 @@ use super::{LibraryPage, page_handler};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::context_menu::ContextMenu as SharedContextMenu;
 use crate::big_picture::components::game_context_menu_items::{
-    LibraryMenuHandlers, library_game_items,
+    ConcealItem, LibraryMenuHandlers, library_game_items,
 };
 use crate::big_picture::components::modal::ModalMotion;
 use crate::big_picture::nav::{self, Handler};
@@ -46,13 +46,7 @@ impl LibraryPage {
     /// The library game's context menu, over the window.
     pub(super) fn render_context_menu(&mut self, window: &mut Window) -> Option<AnyElement> {
         let menu = self.context_menu.as_ref()?;
-        let game: LibraryGame = self
-            .data
-            .grouped
-            .iter()
-            .find(|row| row.game.id() == menu.game_id)?
-            .game
-            .clone();
+        let game: LibraryGame = self.data.row(&menu.game_id)?.game.clone();
         let this = self.this.clone();
         // the menu gives the focus back itself (restore_focus_id)
         let close = page_handler(&this, |page, window, _| {
@@ -82,6 +76,14 @@ impl LibraryPage {
                     page.settings_modal.open(game, cx);
                     page.settings_modal.set_unmount_on_close(true);
                 })),
+                collection: Some(with_game(|page, game, window, cx| {
+                    page.open_picker(game.id(), window, cx)
+                })),
+                conceal: Some(ConcealItem {
+                    concealed: self.is_concealed(game.id()),
+                    disabled: !crate::app::api().is_logged_in(),
+                    toggle: with_game(|page, game, _, _| page.toggle_concealed(game)),
+                }),
                 uninstall: Some(with_game(|page, game, _, _| {
                     page.request_pending(game, true)
                 })),
