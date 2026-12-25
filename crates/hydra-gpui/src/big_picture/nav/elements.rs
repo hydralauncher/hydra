@@ -58,6 +58,16 @@ pub fn in_scroll<R>(id: &str, f: impl FnOnce() -> R) -> R {
     scoped(scope, f)
 }
 
+/// [`in_scroll`] for a dialog's own scroll: it never moves the page under it.
+pub fn in_dialog_scroll<R>(id: &str, f: impl FnOnce() -> R) -> R {
+    let mut scope = current_scope();
+    scope.scroll = Some(id.to_string());
+    with(|nav| {
+        nav.scroll_parents.insert(id.to_string(), None);
+    });
+    scoped(scope, f)
+}
+
 /// Records where the scroll container `id` is and the handle that moves it.
 /// Put it in the scrolling element's parent (it covers the viewport).
 pub fn scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
@@ -83,6 +93,33 @@ pub fn scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
     .top_0()
     .left_0()
     .size_full()
+    .into_any_element()
+}
+
+/// [`scroll_probe`] next to the scrolling element, which tracks `handle`:
+/// put it after that element in their parent.
+pub fn tracked_scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
+    let id = id.to_string();
+    let handle = handle.clone();
+    canvas(
+        move |_, _, _| {
+            with(|nav| {
+                let parent = nav.scroll_parents.get(&id).cloned().flatten();
+                let bounds = handle.bounds();
+                nav.scrolls.insert(
+                    id,
+                    super::ScrollEntry {
+                        bounds,
+                        handle,
+                        parent,
+                    },
+                );
+            })
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size(px(0.))
     .into_any_element()
 }
 

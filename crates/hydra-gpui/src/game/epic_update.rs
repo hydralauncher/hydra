@@ -117,6 +117,11 @@ impl EpicUpdate {
         self.starting
     }
 
+    /// The update check has not answered yet.
+    pub fn checking(&self) -> bool {
+        self.cancel.is_some()
+    }
+
     /// The update check for the operational member: check again when the
     /// member, its build or the link changes, and after its download
     /// completes. Then what the hero should show instead of Play.
