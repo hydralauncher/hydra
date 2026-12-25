@@ -79,6 +79,37 @@ pub fn collection_order_revision(collection_id: Option<&str>) -> u64 {
     }
 }
 
+/// Visibility revisions: a merge that read the account's library before a
+/// game was hidden or shown keeps the local flags.
+static VISIBILITY_REVISIONS: Mutex<(u64, Vec<(String, u64)>)> = Mutex::new((0, Vec::new()));
+
+pub fn mark_visibility_changed(key: &str) {
+    let mut state = VISIBILITY_REVISIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state.0 += 1;
+    let revision = state.0;
+    match state.1.iter_mut().find(|(k, _)| k == key) {
+        Some(entry) => entry.1 = revision,
+        None => state.1.push((key.to_string(), revision)),
+    }
+}
+
+/// The latest revision overall (`None`) or of one game.
+pub fn visibility_revision(key: Option<&str>) -> u64 {
+    let state = VISIBILITY_REVISIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    match key {
+        None => state.0,
+        Some(key) => state
+            .1
+            .iter()
+            .find(|(k, _)| k == key)
+            .map_or(0, |(_, r)| *r),
+    }
+}
+
 /// The positions of the collections the game is in, finite numbers only.
 pub fn pick_collection_positions(positions: Option<&Value>, collection_ids: &[String]) -> Value {
     let Some(Value::Object(positions)) = positions else {
@@ -358,6 +389,7 @@ pub fn set_visibility(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     update_game_record(db, &key, |game| {
+        mark_visibility_changed(&key);
         game.insert("isHiddenFromOthers".into(), Value::Bool(hidden));
         game.insert("isConcealed".into(), Value::Bool(concealed));
     })?;

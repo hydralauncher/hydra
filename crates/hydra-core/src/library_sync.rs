@@ -974,6 +974,25 @@ pub struct MergeReport {
     pub artwork_selections_changed: usize,
 }
 
+/// The local change revisions from before a merge read the account: a value
+/// changed after that wins over the one the merge brought.
+#[derive(Clone, Copy)]
+pub struct LocalRevisions {
+    pub hydra_playtime: u64,
+    pub collection_order: u64,
+    pub visibility: u64,
+}
+
+impl LocalRevisions {
+    pub fn current() -> Self {
+        Self {
+            hydra_playtime: library_actions::hydra_playtime_revision(None),
+            collection_order: library_actions::collection_order_revision(None),
+            visibility: library_actions::visibility_revision(None),
+        }
+    }
+}
+
 /// Read the local rows, write the merged rows and their shop assets in one
 /// batch, under the library write lock.
 fn merge_chunk(
@@ -981,8 +1000,7 @@ fn merge_chunk(
     remote_games: &[&Obj],
     ctx: &MergeContext<'_>,
     epic_connection_id: Option<&str>,
-    hydra_revision: u64,
-    collection_order_revision: u64,
+    revisions: LocalRevisions,
     report: &mut MergeReport,
 ) -> Result<(), MergeStop> {
     let artwork: Vec<(String, Obj, Option<Obj>, Obj)> = library_actions::with_write_lock(|| {
@@ -996,7 +1014,7 @@ fn merge_chunk(
             let mut merged =
                 build_merged_game(remote, local.as_ref(), ctx.can_reconcile_custom_artwork);
             if let Some(local) = &local
-                && library_actions::hydra_playtime_revision(Some(&key)) > hydra_revision
+                && library_actions::hydra_playtime_revision(Some(&key)) > revisions.hydra_playtime
             {
                 for field in [
                     "playTimeInMilliseconds",
@@ -1006,9 +1024,16 @@ fn merge_chunk(
                     assign(&mut merged, field, local.get(field).cloned());
                 }
             }
+            if let Some(local) = &local
+                && library_actions::visibility_revision(Some(&key)) > revisions.visibility
+            {
+                for field in ["isHiddenFromOthers", "isConcealed"] {
+                    assign(&mut merged, field, local.get(field).cloned());
+                }
+            }
             if let Some(local) = &local {
                 let positions =
-                    keep_newer_local_collection_orders(&merged, local, collection_order_revision);
+                    keep_newer_local_collection_orders(&merged, local, revisions.collection_order);
                 merged.insert("collectionPositions".into(), positions);
             }
             if truthy(remote.get("hasActiveEpicImport"))
@@ -1191,20 +1216,12 @@ pub fn merge_with_remote_games(
     if !(ctx.current)() {
         return Err(MergeStop::Stale);
     }
-    let hydra_revision = library_actions::hydra_playtime_revision(None);
-    let collection_order_revision = library_actions::collection_order_revision(None);
+    let revisions = LocalRevisions::current();
     let remote_games = fetch_remote_profile_games(api).map_err(MergeStop::Api)?;
     if !(ctx.current)() {
         return Err(MergeStop::Stale);
     }
-    merge_fetched_games(
-        db,
-        api,
-        &remote_games,
-        ctx,
-        hydra_revision,
-        collection_order_revision,
-    )
+    merge_fetched_games(db, api, &remote_games, ctx, revisions)
 }
 
 /// The merge over rows already fetched (tests and dry runs reuse it).
@@ -1213,8 +1230,7 @@ pub fn merge_fetched_games(
     api: &HydraApi,
     remote_games: &[Value],
     ctx: &MergeContext<'_>,
-    hydra_revision: u64,
-    collection_order_revision: u64,
+    revisions: LocalRevisions,
 ) -> Result<MergeReport, MergeStop> {
     let remote: Vec<&Obj> = remote_games.iter().filter_map(Value::as_object).collect();
     let mut epic_connection_id: Option<String> = ctx.epic_connection_id.map(str::to_string);
@@ -1260,8 +1276,7 @@ pub fn merge_fetched_games(
             chunk,
             ctx,
             epic_connection_id.as_deref(),
-            hydra_revision,
-            collection_order_revision,
+            revisions,
             &mut report,
         )?;
         if !(ctx.current)() {
