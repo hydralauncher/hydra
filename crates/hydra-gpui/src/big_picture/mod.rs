@@ -35,6 +35,8 @@ use gpui::{
 
 use crate::services::prefs;
 
+const HIDE_TIME: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The open window and its root.
 #[derive(Clone)]
 struct Open {
@@ -347,6 +349,22 @@ pub fn close(cx: &mut App) {
     };
     let _ = window.update(cx, |_, window, _| window.remove_window());
     closed(cx);
+}
+
+/// Hydra quits: the cleanup runs after the last frame and can take a while,
+/// which would leave a frozen full screen picture.
+pub fn hide_and_quit(cx: &mut App) {
+    let Some(window) = window() else {
+        cx.quit();
+        return;
+    };
+    let _ = window.update(cx, |_, window, _| window.set_visible(false));
+    // the window only goes away in the event loop, which the quit ends
+    cx.spawn(async |cx| {
+        cx.background_executor().timer(HIDE_TIME).await;
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
 }
 
 /// The window closed: the controllers stop and the main window comes back.

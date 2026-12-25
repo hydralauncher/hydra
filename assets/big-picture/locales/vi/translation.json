@@ -798,7 +798,21 @@
     "The save is written to the card you choose.": "Bản lưu được ghi vào thẻ bạn chọn.",
     "Export a save": "Xuất bản lưu",
     "Its files are no longer ticked.": "Các tệp của ổ này không còn được đánh dấu.",
-    "Choose a data.bin file exported from Dolphin.": "Chọn tệp data.bin được xuất từ Dolphin."
+    "Choose a data.bin file exported from Dolphin.": "Chọn tệp data.bin được xuất từ Dolphin.",
+    "Quit Hydra": "Đóng Hydra",
+    "Close Hydra completely": "Tắt hẳn Hydra",
+    "Closing Hydra": "Đang đóng Hydra",
+    "Quit Hydra?": "Đóng Hydra?",
+    "It keeps running. Play time stops counting and its save is not uploaded.": "Trò chơi vẫn chạy. Thời gian chơi ngừng được tính và bản lưu không được tải lên.",
+    "It keeps running. Play time stops counting.": "Trò chơi vẫn chạy. Thời gian chơi ngừng được tính.",
+    "The save upload stops. The cloud keeps your older save.": "Việc tải bản lưu lên sẽ dừng. Đám mây giữ bản lưu cũ hơn.",
+    "The save restore stops. Old and new save files can end up mixed.": "Việc khôi phục bản lưu sẽ dừng. Tệp lưu cũ và mới có thể bị lẫn lộn.",
+    "The move stops. The game stays where it was. Delete the unfinished copy in the new folder.": "Việc di chuyển sẽ dừng. Trò chơi vẫn ở chỗ cũ. Hãy xóa bản sao chưa hoàn tất trong thư mục mới.",
+    "The extraction stops. Use Extract files in Downloads to start it again.": "Việc giải nén sẽ dừng. Dùng Giải nén tệp trong Tải về để bắt đầu lại.",
+    "The extraction stops. You have to start it again.": "Việc giải nén sẽ dừng. Bạn phải bắt đầu lại.",
+    "The download stops. It continues when you open Hydra again.": "Việc tải xuống sẽ dừng. Nó tiếp tục khi bạn mở lại Hydra.",
+    "The download stops. This server makes it start again from the beginning.": "Việc tải xuống sẽ dừng. Máy chủ này buộc phải tải lại từ đầu.",
+    "Finished. Quitting no longer affects it.": "Đã xong. Đóng Hydra không còn ảnh hưởng nữa."
   },
   "format": {
     "space_free": "Còn trống {{free}}",

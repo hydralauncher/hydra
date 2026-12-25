@@ -800,7 +800,21 @@
     "The save is written to the card you choose.": "The save is written to the card you choose.",
     "Export a save": "Export a save",
     "Its files are no longer ticked.": "Its files are no longer ticked.",
-    "Choose a data.bin file exported from Dolphin.": "Choose a data.bin file exported from Dolphin."
+    "Choose a data.bin file exported from Dolphin.": "Choose a data.bin file exported from Dolphin.",
+    "Quit Hydra": "Quit Hydra",
+    "Close Hydra completely": "Close Hydra completely",
+    "Closing Hydra": "Closing Hydra",
+    "Quit Hydra?": "Quit Hydra?",
+    "It keeps running. Play time stops counting and its save is not uploaded.": "It keeps running. Play time stops counting and its save is not uploaded.",
+    "It keeps running. Play time stops counting.": "It keeps running. Play time stops counting.",
+    "The save upload stops. The cloud keeps your older save.": "The save upload stops. The cloud keeps your older save.",
+    "The save restore stops. Old and new save files can end up mixed.": "The save restore stops. Old and new save files can end up mixed.",
+    "The move stops. The game stays where it was. Delete the unfinished copy in the new folder.": "The move stops. The game stays where it was. Delete the unfinished copy in the new folder.",
+    "The extraction stops. Use Extract files in Downloads to start it again.": "The extraction stops. Use Extract files in Downloads to start it again.",
+    "The extraction stops. You have to start it again.": "The extraction stops. You have to start it again.",
+    "The download stops. It continues when you open Hydra again.": "The download stops. It continues when you open Hydra again.",
+    "The download stops. This server makes it start again from the beginning.": "The download stops. This server makes it start again from the beginning.",
+    "Finished. Quitting no longer affects it.": "Finished. Quitting no longer affects it."
   },
   "format": {
     "space_free": "{{free}} free",

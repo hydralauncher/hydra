@@ -802,13 +802,16 @@ fn exact(id: &str) -> Option<&'static str> {
 
         // ---- modals ----
         "modal-close" | "modal-back" | "modal-header-back" | "file-explorer-close" => "modal_close",
-        "confirm-ok" | "prompt-ok" | "cloud-confirm-ok" | "confirmation-modal-confirm-button" => {
-            "modal_confirm"
-        }
+        "confirm-ok"
+        | "prompt-ok"
+        | "cloud-confirm-ok"
+        | "confirmation-modal-confirm-button"
+        | "power-question-confirm" => "modal_confirm",
         "confirm-cancel"
         | "prompt-cancel"
         | "cloud-confirm-cancel"
-        | "confirmation-modal-cancel-button" => "modal_cancel",
+        | "confirmation-modal-cancel-button"
+        | "power-question-cancel" => "modal_cancel",
         "confirm-check" | "confirm-link" => "modal_option",
         "crop-apply" => "image_crop_apply",
         "crop-cancel" => "image_crop_cancel",
@@ -827,6 +830,7 @@ fn exact(id: &str) -> Option<&'static str> {
         "header-back-button" => "bp_back",
         "big-picture-sidebar-power" => "bp_power",
         "big-picture-power-exit" => "bp_exit",
+        "big-picture-power-quit" => "bp_quit",
         "big-picture-power-suspend"
         | "big-picture-power-restart"
         | "big-picture-power-power-off" => "bp_power_action",

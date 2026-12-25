@@ -537,8 +537,38 @@ pub fn game_row(
     sizes: &Sizes,
     window: &Window,
 ) -> AnyElement {
+    game_line(picture, name, detail, false, sizes, window)
+}
+
+/// [`game_row`] in a list of games: one without a picture (or not loaded
+/// yet) keeps its place, so the rows line up and don't grow.
+pub fn game_list_row(
+    picture: Option<String>,
+    name: SharedString,
+    detail: SharedString,
+    sizes: &Sizes,
+    window: &Window,
+) -> AnyElement {
+    game_line(picture, name, detail, true, sizes, window)
+}
+
+fn game_line(
+    picture: Option<String>,
+    name: SharedString,
+    detail: SharedString,
+    keep_place: bool,
+    sizes: &Sizes,
+    window: &Window,
+) -> AnyElement {
     let size = sizes.picture();
     let picture = picture.and_then(|url| toast::cover(&url, size, window).image());
+    let place = (keep_place && picture.is_none()).then(|| {
+        div()
+            .flex_none()
+            .size(px(size))
+            .rounded(px(4.))
+            .bg(theme::secondary())
+    });
     div()
         .flex()
         .items_center()
@@ -549,6 +579,7 @@ pub fn game_row(
                 .size(px(size))
                 .rounded(px(4.))
         }))
+        .children(place)
         .child(
             div()
                 .flex()

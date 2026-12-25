@@ -117,6 +117,10 @@ pub fn detach_window_procs() {
 /// The quit's first step: the managed Epic integration shuts down, bounded
 /// like the other steps. `Err` when it failed or didn't finish.
 fn shutdown_epic() -> Result<(), String> {
+    if crate::big_picture::pages::game_dev_open("quit-refused") {
+        std::thread::sleep(Duration::from_secs(2));
+        return Err("test".into());
+    }
     let (done, finished) = mpsc::channel();
     std::thread::Builder::new()
         .name("quit: stopping Epic operations".into())
@@ -190,7 +194,7 @@ fn start(force: bool, quiet: Option<Quiet>, refused: Option<Refused>) {
                     return;
                 }
                 super::epic_managed::mark_shut_down();
-                cx.quit();
+                crate::big_picture::hide_and_quit(cx);
             }
             Err(error) if force => {
                 log::error!("Epic operation shutdown failed ({error}); quitting anyway");
