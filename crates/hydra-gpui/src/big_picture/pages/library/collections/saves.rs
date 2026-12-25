@@ -28,6 +28,21 @@ struct State {
     rows: HashMap<String, String>,
     /// Moves with every change of what the page shows.
     revision: u64,
+    /// The sign-in the choices were made in (`HydraApi::auth_generation`).
+    account: u64,
+}
+
+impl State {
+    /// Another account, or none: the choices made before are not its own.
+    fn follow_account(&mut self, account: u64) {
+        if self.account != account {
+            *self = State {
+                account,
+                revision: self.revision + 1,
+                ..State::default()
+            };
+        }
+    }
 }
 
 thread_local! {
@@ -35,7 +50,12 @@ thread_local! {
 }
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    STATE.with(|state| f(&mut state.borrow_mut()))
+    let account = crate::app::api().auth_generation();
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.follow_account(account);
+        f(&mut state)
+    })
 }
 
 /// The row a choice was made on: all its games follow it.
@@ -46,6 +66,8 @@ struct Row {
     members: Vec<(String, String)>,
     title: String,
     icon: Option<String>,
+    /// The sign-in the choice was made in.
+    account: u64,
 }
 
 impl Row {
@@ -53,7 +75,10 @@ impl Row {
         let keys = || row.members.iter().map(LibraryGame::identity_key);
         // the same whichever of the games stands for the row now
         let key = keys().min().unwrap_or_default();
-        with(|state| state.rows.extend(keys().map(|game| (game, key.clone()))));
+        let account = with(|state| {
+            state.rows.extend(keys().map(|game| (game, key.clone())));
+            state.account
+        });
         Row {
             key,
             members: row
@@ -63,6 +88,7 @@ impl Row {
                 .collect(),
             title: row.game.title().to_string(),
             icon: row.game.str("iconUrl").map(str::to_string),
+            account,
         }
     }
 }
@@ -105,6 +131,8 @@ pub fn toggle_concealed(row: &Presentation) {
 }
 
 /// Asks the account for a change of every game of the row, off the UI thread.
+/// When the account changes meanwhile, nothing more is sent and `done` doesn't
+/// run: the choice went with the account.
 fn send<T>(
     name: &str,
     row: Row,
@@ -113,15 +141,20 @@ fn send<T>(
 ) {
     let (db, api) = (crate::app::db(), crate::app::api());
     let members = row.members.clone();
+    let account = row.account;
     crate::ui_thread::spawn(
         name,
         move || {
             members
                 .iter()
+                .take_while(|_| api.is_generation_current(account))
                 .try_for_each(|(shop, object_id)| ask(&db, &api, shop, object_id).map(|_| ()))
                 .map_err(|error| error.to_string())
         },
         move |result, cx| {
+            if !crate::app::api().is_generation_current(row.account) {
+                return;
+            }
             if let Err(error) = &result {
                 log::error!("Failed to update the game in the library: {error}");
             }
@@ -247,4 +280,22 @@ pub fn with_choices<'a>(
             .partition(|game| game.flag("isConcealed"));
         (Cow::Owned(shown), concealed)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn another_account_does_not_get_the_choices() {
+        let mut state = State::default();
+        let _ = state.concealed.choose("g", true);
+        let _ = state.collections.choose("g", vec!["a".into()]);
+        let revision = state.revision;
+        state.follow_account(0);
+        assert_eq!(state.concealed.wanted("g"), Some(&true));
+        state.follow_account(1);
+        assert!(state.concealed.is_empty() && state.collections.is_empty());
+        assert_ne!(state.revision, revision, "the page draws without them");
+    }
 }

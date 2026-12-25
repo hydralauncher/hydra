@@ -93,6 +93,8 @@ const HEAD_WITHOUT_HERO: f32 = theme::HEADER_HEIGHT;
 const HEAD_TEXT: ((f32, f32), f32) = ((84., 26.), 22.);
 /// Low enough to stay clear of the header when the first row is in view.
 const HEAD_TEXT_HANDHELD: ((f32, f32), f32) = ((40., 19.), 4.);
+/// The count's line height, for each pixel of its text.
+const COUNT_LINE: f32 = 1.35;
 /// The header's words slide this far with the tabs.
 const HEAD_TRAVEL: f32 = 90.;
 const HEAD_OUT_MS: f32 = 90.;
@@ -900,7 +902,7 @@ impl LibraryPage {
                 .child(
                     div()
                         .text_size(px(count))
-                        .line_height(px((count * 1.35).round()))
+                        .line_height(px((count * COUNT_LINE).round()))
                         .text_color(collections::light_text())
                         .child(text.count.clone()),
                 )
