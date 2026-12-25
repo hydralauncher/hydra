@@ -47,11 +47,15 @@ fn with<R>(f: impl FnOnce(&mut Samples) -> R) -> R {
     f(&mut samples.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+/// How long an answer takes, and in the "slow" sample.
+const ANSWER_TIME: Duration = Duration::from_millis(300);
+const SLOW_ANSWER_TIME: Duration = Duration::from_secs(9);
+
 fn wait() {
-    std::thread::sleep(Duration::from_millis(match name() {
-        Some("slow") => 9000,
-        _ => 300,
-    }));
+    std::thread::sleep(match name() {
+        Some("slow") => SLOW_ANSWER_TIME,
+        _ => ANSWER_TIME,
+    });
 }
 
 fn refused() -> Result<(), Failed> {

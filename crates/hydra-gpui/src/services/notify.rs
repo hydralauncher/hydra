@@ -456,7 +456,7 @@ pub fn create_local(
         return;
     }
     // the Notifications page follows
-    crate::services::notifications::on_local_created();
+    crate::services::notifications::on_local_changed();
 }
 
 /// A random byte without a dependency: the clock mixed through a hasher.

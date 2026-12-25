@@ -444,6 +444,10 @@ impl BigPicture {
 
     fn notifications_load_older(&mut self, cx: &mut Context<Self>) {
         let state = self.notifications();
+        // the refresh puts Retry away, and its answer must not be dropped
+        if state.refreshing {
+            return;
+        }
         let request = state.next_request();
         state.older = Older::Loading;
         let skip = state.api.next_skip(false);

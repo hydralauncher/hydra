@@ -379,6 +379,7 @@ fn recheck_pending() {
                 hydra_update::stage::clear(&dir);
                 ui_thread::invoke(|cx| {
                     drop_notices();
+                    super::notifications::on_local_changed();
                     set_phase(Phase::Hidden, cx)
                 });
             }

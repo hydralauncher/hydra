@@ -49,9 +49,9 @@ pub fn refresh_count(cx: &mut App) {
     );
 }
 
-/// A local notification was created: the bell count, and the list when it
-/// is open.
-pub fn on_local_created() {
+/// A local notification was created or withdrawn: the bell count, and the
+/// list when it is open.
+pub fn on_local_changed() {
     crate::ui_thread::invoke(|cx| {
         if let Some(root) = crate::big_picture::root() {
             root.update(cx, |root, cx| root.notifications_reload_local(cx));
