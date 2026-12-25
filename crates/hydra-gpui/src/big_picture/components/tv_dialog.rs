@@ -172,6 +172,8 @@ pub struct TvButton {
     loading: bool,
     steal_focus: bool,
     full_width: bool,
+    /// Where the directions lead, when not to the dialog's [`Rows`].
+    overrides: Option<FocusOverrides>,
     on_click: Option<Handler>,
 }
 
@@ -190,6 +192,7 @@ impl TvButton {
             loading: false,
             steal_focus: false,
             full_width: false,
+            overrides: None,
             on_click: None,
         }
     }
@@ -247,6 +250,11 @@ impl TvButton {
 
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
+        self
+    }
+
+    pub fn overrides(mut self, overrides: FocusOverrides) -> Self {
+        self.overrides = Some(overrides);
         self
     }
 
@@ -374,7 +382,7 @@ impl TvButton {
                 hydra_bp_nav::NavigationNodeState::Active
             })
             .steal_focus_on_appear(self.steal_focus)
-            .navigation_overrides(rows.overrides(&self.id));
+            .navigation_overrides(self.overrides.unwrap_or_else(|| rows.overrides(&self.id)));
         if let Some(click) = self.on_click.filter(|_| pressable) {
             item = item.on_click(click);
         }
@@ -492,6 +500,8 @@ pub enum Pad {
     Confirm,
     /// The right button: B, or the circle.
     Back,
+    /// The top button: Y, or the triangle.
+    More,
     /// The small right button: Menu, or Options.
     Menu,
 }
@@ -525,8 +535,10 @@ pub fn pad_glyph(pad: Pad, sizes: &Sizes) -> AnyElement {
         (_, Pad::Menu) => icon("pad-menu", sizes.small * 0.85, dark).into_any_element(),
         (true, Pad::Confirm) => icon("ps-cross", sizes.small, dark).into_any_element(),
         (true, Pad::Back) => icon("ps-circle", sizes.small, dark).into_any_element(),
+        (true, Pad::More) => icon("ps-triangle", sizes.small, dark).into_any_element(),
         (false, Pad::Confirm) => "A".into_any_element(),
         (false, Pad::Back) => "B".into_any_element(),
+        (false, Pad::More) => "Y".into_any_element(),
     };
     div()
         .flex()
@@ -613,6 +625,19 @@ impl TvDialog {
         window: &mut Window,
         content: impl FnOnce(&Sizes, &Rows, &mut Window) -> Vec<AnyElement>,
     ) {
+        if let Some(element) = self.element(motion, window, content) {
+            super::modal::layer_portal(element);
+        }
+    }
+
+    /// The dialog while it is mounted, for a caller with a place of its own
+    /// for it.
+    pub fn element(
+        self,
+        motion: &ModalMotion,
+        window: &mut Window,
+        content: impl FnOnce(&Sizes, &Rows, &mut Window) -> Vec<AnyElement>,
+    ) -> Option<AnyElement> {
         let sizes = Sizes::of(window);
         let TvDialog {
             rows,
@@ -623,7 +648,7 @@ impl TvDialog {
         } = self;
         let pad = sizes.pad;
         let region = format!("{}-buttons", self.layer_id);
-        let element = Modal {
+        Modal {
             layer_id: self.layer_id.into(),
             title: self.title,
             description: None,
@@ -696,10 +721,7 @@ impl TvDialog {
                         ),
                 )
                 .into_any_element()
-        });
-        if let Some(element) = element {
-            super::modal::layer_portal(element);
-        }
+        })
     }
 }
 

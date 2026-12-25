@@ -277,6 +277,9 @@ pub fn init(cx: &mut App) {
             // that far): the tray can restart into it
             if has_update() {
                 watch_idle();
+            } else {
+                // the update they announce is installed, or gone
+                drop_notices();
             }
             check(cx);
             send_reports(reports_enabled());
@@ -374,7 +377,10 @@ fn recheck_pending() {
                 *pending = None;
                 drop(pending);
                 hydra_update::stage::clear(&dir);
-                ui_thread::invoke(|cx| set_phase(Phase::Hidden, cx));
+                ui_thread::invoke(|cx| {
+                    drop_notices();
+                    set_phase(Phase::Hidden, cx)
+                });
             }
         })
         .ok();
@@ -605,7 +611,17 @@ fn ready(version: String, cx: &mut App) {
     super::notify::show_clickable_async(title.clone(), body.clone(), None, || {
         ui_thread::invoke(restart)
     });
-    super::notify::create_local("UPDATE_AVAILABLE", &title, &body, None, None);
+    drop_notices();
+    super::notify::create_local(NOTICE, &title, &body, None, None);
+}
+
+/// The type of the notice that an update is ready.
+const NOTICE: &str = "UPDATE_AVAILABLE";
+
+fn drop_notices() {
+    if let Err(error) = hydra_core::local_notifications::delete_type(&app::db(), NOTICE) {
+        log::error!("Failed to delete the update notices: {error}");
+    }
 }
 
 /// The indicator's retry: check and download again (a finished download in
