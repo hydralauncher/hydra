@@ -7,6 +7,7 @@
 
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, px};
 use hydra_core::repacks::{parse_bytes, required_free_space};
@@ -21,6 +22,8 @@ use crate::big_picture::modals::file_explorer::{FileExplorerModal, FileExplorerO
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::data::format_bytes;
 
+/// How often an open dialog reads the free space again.
+const SPACE_RECHECK: Duration = Duration::from_secs(2);
 /// The room the focus outline needs around the scrolled folders.
 const OUTLINE: f32 = 8.;
 
@@ -489,6 +492,71 @@ fn chosen(access: Access, kind: For, session: u64, path: String, cx: &mut App) {
             })
         },
     );
+}
+
+/// Reads the folders' free space again while the dialog is open: a download
+/// that didn't fit can start as soon as the player made room for it.
+pub(super) fn watch_space(access: Access, session: u64, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(SPACE_RECHECK).await;
+        cx.update(|cx| recheck_space(access, session, cx));
+    })
+    .detach();
+}
+
+fn recheck_space(access: Access, session: u64, cx: &mut App) {
+    let Some(root) = crate::big_picture::root() else {
+        return;
+    };
+    let paths: Option<Vec<String>> = root.update(cx, |root, _| {
+        let m = access(root);
+        (m.session == session && m.motion.visible())
+            .then(|| m.shown_folders().map(|d| d.path.clone()).collect())
+    });
+    let Some(paths) = paths else { return };
+    crate::ui_thread::spawn(
+        "bp-download-space",
+        move || {
+            paths
+                .into_iter()
+                .map(|path| {
+                    let usage = hydra_downloads::manager::disk_usage(Path::new(&path));
+                    (path, usage.map(|u| u.free), usage.map(|u| u.total))
+                })
+                .collect::<Vec<_>>()
+        },
+        move |read, cx| {
+            if let Some(root) = crate::big_picture::root() {
+                root.update(cx, |root, cx| {
+                    let m = access(root);
+                    if m.session == session && m.update_space(&read) {
+                        cx.notify();
+                    }
+                });
+            }
+            watch_space(access, session, cx);
+        },
+    );
+}
+
+impl DownloadGameModal {
+    fn shown_folders(&self) -> impl Iterator<Item = &Directory> {
+        self.directories.iter().chain(&self.other)
+    }
+
+    /// Takes the new readings. Returns whether one changed.
+    fn update_space(&mut self, read: &[(String, Option<u64>, Option<u64>)]) -> bool {
+        let mut changed = false;
+        for directory in self.directories.iter_mut().chain(&mut self.other) {
+            let Some((_, free, total)) = read.iter().find(|(path, ..)| *path == directory.path)
+            else {
+                continue;
+            };
+            changed |= (directory.free, directory.total) != (*free, *total);
+            (directory.free, directory.total) = (*free, *total);
+        }
+        changed
+    }
 }
 
 /// The folders to offer: the console's ROM folders first, then the download

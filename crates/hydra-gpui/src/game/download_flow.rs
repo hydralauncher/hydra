@@ -1803,10 +1803,40 @@ pub fn rom_folders(db: &hydra_db::Db, platform: Option<&str>) -> Vec<String> {
     paths(db.get_in(keys::RETROARCH, "config"))
 }
 
-/// Whether files can be made in `folder`.
+/// Whether files can be made in `folder`: makes a file of its own and
+/// deletes it. A file that is already there is never touched.
 pub fn can_write(folder: &Path) -> bool {
-    let test = folder.join(".hydra-write-test");
-    std::fs::write(&test, b"").is_ok() && std::fs::remove_file(&test).is_ok()
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    make_and_delete(&folder.join(format!(".hydra-write-test-{}-{unique}", std::process::id())))
+}
+
+fn make_and_delete(file: &Path) -> bool {
+    std::fs::File::create_new(file).is_ok() && std::fs::remove_file(file).is_ok()
+}
+
+#[cfg(test)]
+mod write_check_tests {
+    use super::{can_write, make_and_delete};
+
+    #[test]
+    fn the_write_check_leaves_existing_files_alone() {
+        let folder = std::env::temp_dir().join(format!("hydra-can-write-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mine = folder.join("mine");
+        std::fs::write(&mine, "keep").unwrap();
+        assert!(!make_and_delete(&mine));
+        assert!(can_write(&folder));
+        let left: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        let text = std::fs::read_to_string(&mine).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!((left, text.as_str()), (vec![mine], "keep"));
+        assert!(!can_write(&folder));
+    }
 }
 
 /// The last existing folder of `path`.

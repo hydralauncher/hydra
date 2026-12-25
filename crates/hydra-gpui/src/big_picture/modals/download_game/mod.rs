@@ -405,7 +405,8 @@ impl DownloadGameModal {
                         m.selected_option = Some(option);
                         m.request_step(Step::Options);
                     }
-                })
+                });
+                folders::watch_space(access, session, cx);
             },
         );
     }
