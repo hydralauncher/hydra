@@ -67,6 +67,9 @@ fn dev_home() -> Option<PathBuf> {
         .filter(|folder| folder.is_dir())
 }
 
+/// How long the check takes with a "slow" sample home.
+const SLOW_SAMPLE: std::time::Duration = std::time::Duration::from_secs(4);
+
 /// Looks for GameMode, MangoHud and Winetricks (the checks a launch makes)
 /// and the installed Proton versions, Flatpak tools included, on a worker.
 pub(crate) fn read_tools(done: impl FnOnce(Tools, &mut App) + Send + 'static) {
@@ -75,7 +78,7 @@ pub(crate) fn read_tools(done: impl FnOnce(Tools, &mut App) + Send + 'static) {
         || {
             let dev = dev_home();
             if dev.as_ref().is_some_and(|dev| dev.join("slow").exists()) {
-                std::thread::sleep(std::time::Duration::from_secs(4));
+                std::thread::sleep(SLOW_SAMPLE);
             }
             let found = |command: &str, real: fn() -> bool| match &dev {
                 Some(dev) => dev.join("bin").join(command).exists(),

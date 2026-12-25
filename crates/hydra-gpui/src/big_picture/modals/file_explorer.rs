@@ -249,6 +249,12 @@ impl FileExplorerModal {
         self.motion.visible()
     }
 
+    /// Another value once the explorer shows another folder, closes or opens
+    /// again: a slow answer about a choice only counts while it is the same.
+    pub fn visit(&self) -> u64 {
+        self.request
+    }
+
     /// Closes the explorer.
     pub fn close(&mut self) {
         self.motion.set_visible(false, Instant::now());

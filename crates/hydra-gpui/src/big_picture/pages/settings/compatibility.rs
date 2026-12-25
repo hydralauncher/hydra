@@ -38,6 +38,8 @@ const PROTON_LIST: &str = "compatibility-proton-version";
 const PROTON_SCROLL: &str = "compatibility-proton-versions";
 /// The rows that stand in for the versions being looked for.
 const SKELETONS: usize = 3;
+const SHIMMER_MS: f32 = 1500.;
+const TOAST_MS: u64 = 5000;
 
 /// The section's state while the tab is mounted.
 #[derive(Default)]
@@ -208,7 +210,7 @@ fn save_folder(folder: Option<PathBuf>, cx: &mut App) {
         exact("Default folder changed").to_string(),
         ToastOptions {
             message: Some(exact(message).to_string()),
-            duration: Some(5000),
+            duration: Some(TOAST_MS),
             ..Default::default()
         },
         cx,
@@ -243,7 +245,11 @@ fn choose_folder(cx: &mut App) {
 
 /// A folder came back from the folder list: used once files and links can
 /// be made in it, refused in the list otherwise.
-fn folder_chosen(path: String, _cx: &mut App) {
+fn folder_chosen(path: String, cx: &mut App) {
+    let Some(root) = crate::big_picture::root() else {
+        return;
+    };
+    let visit = root.read(cx).pages.settings.file_picker.visit();
     let folder = PathBuf::from(&path);
     let current = compat::default_prefix_root();
     let own = hydra_db::paths::native_user_data().map(|d| d.join("wine-prefixes"));
@@ -256,14 +262,11 @@ fn folder_chosen(path: String, _cx: &mut App) {
             (check, unchanged, (!own).then_some(folder))
         },
         move |(check, unchanged, folder), cx| {
-            let Some(root) = crate::big_picture::root() else {
-                return;
-            };
             let accepted = root.update(cx, |root, cx| {
                 cx.notify();
                 let picker = &mut root.pages.settings.file_picker;
                 // closed or moved on while this ran
-                if !picker.is_open() {
+                if !picker.is_open() || picker.visit() != visit {
                     return false;
                 }
                 match check {
@@ -503,7 +506,7 @@ pub fn render_dialog(state: &CompatibilityState, window: &mut Window) {
                 if loading {
                     window.request_animation_frame();
                     buttons.extend((0..SKELETONS).map(|_| {
-                        crate::big_picture::components::skeleton::skeleton(1500., window)
+                        crate::big_picture::components::skeleton::skeleton(SHIMMER_MS, window)
                             .flex_none()
                             .h(px(sizes.button))
                             .rounded(px(6.))
