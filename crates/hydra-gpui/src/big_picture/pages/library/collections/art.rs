@@ -10,6 +10,13 @@ use super::super::cards;
 
 /// The room's light: up to three covers side by side, blurred.
 const LIGHT_SIZE: (u32, u32) = (96, 54);
+/// The light of a collection without art: greys and where they are.
+const GREY_LIGHT: [([u8; 3], f32); 3] = [
+    ([0x5a, 0x5a, 0x64], 0.),
+    ([0x26, 0x26, 0x2c], 0.6),
+    ([0x3c, 0x3c, 0x46], 1.),
+];
+const GREY_ANGLE: f32 = 135.;
 const LIGHT_COVERS: usize = 3;
 const LIGHT_BLUR: f32 = 10.;
 const LIGHT_SATURATION: f32 = 1.35;
@@ -95,12 +102,8 @@ pub fn light(sources: &Sources) -> Art {
             .filter_map(|urls| urls.iter().find_map(|url| art::open(http, url)))
             .collect();
         if pictures.is_empty() {
-            let stops = [
-                (Premul::rgba(0x5a, 0x5a, 0x64, 1.), 0.),
-                (Premul::rgba(0x26, 0x26, 0x2c, 1.), 0.6),
-                (Premul::rgba(0x3c, 0x3c, 0x46, 1.), 1.),
-            ];
-            let grey = art::linear_gradient_image(w, h, 135., &stops, &[None, None]);
+            let stops = GREY_LIGHT.map(|([r, g, b], place)| (Premul::rgba(r, g, b, 1.), place));
+            let grey = art::linear_gradient_image(w, h, GREY_ANGLE, &stops, &[None, None]);
             return Some(Made::from(grey));
         }
         let share = w.div_ceil(pictures.len() as u32);

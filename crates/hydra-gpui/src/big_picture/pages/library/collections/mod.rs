@@ -8,6 +8,7 @@ pub(super) mod art;
 mod draw;
 mod layout;
 mod name;
+pub(super) mod saves;
 mod screens;
 
 use std::collections::HashMap;
@@ -354,7 +355,7 @@ impl LibraryPage {
         if let Some(pile) = self.shelf.piles.get(&cached) {
             return pile.clone();
         }
-        let rows: Vec<&Presentation> = if consoles {
+        let rows: Vec<&Rc<Presentation>> = if consoles {
             let classics = self.data.tab_rows("classics");
             classics
                 .into_iter()
@@ -365,7 +366,7 @@ impl LibraryPage {
         } else {
             self.data.tab_rows(key)
         };
-        let sources = art::Sources::of(rows.iter().copied());
+        let sources = art::Sources::of(rows.iter().map(|row| &***row));
         let pile = Rc::new(Pile {
             count: rows.len(),
             sources: if key == CONCEALED_TAB {
@@ -376,7 +377,7 @@ impl LibraryPage {
             covers: rows
                 .into_iter()
                 .take(layout::FOCUS_COVERS)
-                .map(|row| Rc::new(row.clone()))
+                .cloned()
                 .collect(),
         });
         self.shelf.piles.insert(cached, pile.clone());

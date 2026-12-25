@@ -1,18 +1,18 @@
 //! What the user changes: a collection, the games in it, a concealed game.
-//! Every change goes to the account first; when that fails the screen stays
-//! on what the account has and a toast says so.
+//! A collection changes on the account first; a game's choices show at once
+//! ([`saves`]). When it fails the screen shows what the account has and a
+//! toast says so.
 
 use std::time::Instant;
 
 use gpui::{App, Window};
 use hydra_bp_data::collections::MAX_COLLECTIONS;
 use hydra_bp_data::toast::ToastOptions;
-use hydra_core::library::{LibraryGame, Presentation};
-use hydra_core::library_actions::{self, Visibility};
+use hydra_core::library::LibraryGame;
 
 use super::super::{LibraryPage, page_handler};
-use super::Event;
 use super::layout::Area;
+use super::{Event, saves};
 use crate::big_picture::components::context_menu::{ContextMenu, ContextMenuItem};
 use crate::big_picture::components::modal::{ModalMotion, layer_portal};
 use crate::big_picture::components::tv_dialog::{
@@ -36,6 +36,9 @@ pub(in super::super) struct DeleteDialog {
     motion: ModalMotion,
 }
 
+/// The icons in a collection's menu.
+const MENU_ICON: f32 = 24.;
+
 impl DeleteDialog {
     pub fn is_open(&self) -> bool {
         self.motion.visible()
@@ -50,7 +53,7 @@ fn note(cx: &mut App, title: &str) {
     toast::show_success(title, ToastOptions::default(), cx);
 }
 
-fn failure(cx: &mut App, title: &str) {
+pub(super) fn failure(cx: &mut App, title: &str) {
     toast::show_error(title, ToastOptions::default(), cx);
 }
 
@@ -67,13 +70,6 @@ fn with_page(cx: &mut App, f: impl FnOnce(&mut LibraryPage, &mut Window, &mut Ap
             });
         }
     });
-}
-
-fn members(row: &Presentation) -> Vec<(String, String)> {
-    row.members
-        .iter()
-        .map(|m| (m.shop().to_string(), m.object_id().to_string()))
-        .collect()
 }
 
 /// The collections and the library changed on the account.
@@ -124,13 +120,13 @@ impl LibraryPage {
             key: "library-collection".into(),
             items: vec![
                 ContextMenuItem::new("rename", "Rename collection")
-                    .icon("pencil-simple", 24.)
+                    .icon("pencil-simple", MENU_ICON)
                     .restore_focus_on_close(false)
                     .on_select(with_id(|page, id, window, cx| {
                         page.open_name(Some(id.to_string()), None, window, cx)
                     })),
                 ContextMenuItem::new("delete", "Delete collection")
-                    .icon("trash", 24.)
+                    .icon("trash", MENU_ICON)
                     .danger(true)
                     .restore_focus_on_close(false)
                     .on_select(with_id(|page, id, _, _| page.ask_to_delete(id))),
@@ -327,99 +323,18 @@ impl LibraryPage {
 
     /// Adds the game to a collection, or takes it out.
     pub(super) fn toggle_member(&mut self, game: &str, collection: &str) {
-        if self.shelf.busy {
-            return;
-        }
-        let Some(row) = self.data.row(game).cloned() else {
+        let Some(row) = self.data.row(game) else {
             return;
         };
-        let mut ids = row.game.collection_ids();
-        let inside = ids.iter().any(|id| id == collection);
-        if inside {
-            ids.retain(|id| id != collection);
-        } else {
-            ids.push(collection.to_string());
-        }
-        self.shelf.busy = true;
-        let members = members(&row);
-        let (db, api) = (crate::app::db(), crate::app::api());
-        crate::ui_thread::spawn(
-            "bp-assign-collections",
-            move || {
-                members.iter().try_for_each(|(shop, object_id)| {
-                    library_actions::assign_collections(&db, &api, shop, object_id, &ids)
-                        .map_err(|error| error.to_string())
-                })
-            },
-            move |result, cx| {
-                if let Err(error) = &result {
-                    log::error!("Failed to update the game's collections: {error}");
-                    failure(cx, "Failed to update collection");
-                }
-                with_page(cx, move |page, _, _| {
-                    page.shelf.busy = false;
-                    page.shelf.dropping = result.is_ok();
-                });
-                crate::shell::reload_library(cx);
-                crate::big_picture::library::reload(cx);
-            },
-        );
+        saves::toggle_member(row, collection);
+        self.shelf.dropping = true;
     }
 
     /// Conceals the game, or shows it in the library again.
     pub(in super::super) fn toggle_concealed(&mut self, game: &LibraryGame) {
-        let Some(row) = self.data.row(game.id()).cloned() else {
-            return;
-        };
-        let conceal = !self.is_concealed(game.id());
-        let members = members(&row);
-        let title = game.title().to_string();
-        let image = game.str("iconUrl").map(str::to_string);
-        let (db, api) = (crate::app::db(), crate::app::api());
-        crate::ui_thread::spawn(
-            "bp-conceal",
-            move || {
-                members.iter().try_for_each(|(shop, object_id)| {
-                    library_actions::set_visibility(
-                        &db,
-                        &api,
-                        shop,
-                        object_id,
-                        Visibility::Concealed,
-                        conceal,
-                    )
-                    .map(|_| ())
-                    .map_err(|error| error.to_string())
-                })
-            },
-            move |result, cx| {
-                match result {
-                    Ok(()) => {
-                        let key = if conceal {
-                            "big_picture.library_game_concealed"
-                        } else {
-                            "big_picture.library_game_revealed"
-                        };
-                        let message = crate::app::tr_with(key, &[("game", title.into())]);
-                        toast::show_success(
-                            "Game visibility updated",
-                            ToastOptions {
-                                message: Some(message.to_string()),
-                                image_url: image,
-                                ..Default::default()
-                            },
-                            cx,
-                        );
-                    }
-                    Err(error) => {
-                        log::error!("Failed to update the game's visibility: {error}");
-                        failure(cx, "Could not update game visibility");
-                    }
-                }
-                crate::shell::reload_library(cx);
-                crate::big_picture::library::reload(cx);
-            },
-        );
+        if let Some(row) = self.data.row(game.id()) {
+            saves::toggle_concealed(row);
+        }
     }
 
     pub(in super::super) fn is_concealed(&self, game: &str) -> bool {

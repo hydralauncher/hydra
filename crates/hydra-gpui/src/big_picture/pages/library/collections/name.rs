@@ -11,7 +11,7 @@ use hydra_bp_data::collections::{MAX_NAME_LENGTH, free_number, name_taken};
 use hydra_bp_nav::screen_actions::{ScreenActionDefinition, ScreenActions};
 
 use super::super::stage::{DEAL_STAGGER_MS, DROP, Flight, Pose, quint};
-use super::super::{LibraryPage, page_handler};
+use super::super::{LibraryPage, fade, page_handler};
 use super::draw::Picture;
 use super::layout::{Area, cover};
 use super::screens::light_text;
@@ -42,6 +42,51 @@ const COVER_DROP: f32 = 0.07;
 /// They are dealt from this far below, this small.
 const DEAL_RISE: f32 = 60.;
 const DEAL_SCALE: f32 = 0.6;
+/// The room they take, in cover widths, and the space under it.
+const COVERS_ROOM: (f32, f32) = (6., 1.6);
+const COVERS_GAP: f32 = 14.;
+
+/// How large the name and a cover over it are.
+struct NameSizes {
+    name: f32,
+    cover: f32,
+}
+
+const NAME_TV: NameSizes = NameSizes {
+    name: 64.,
+    cover: 150.,
+};
+const NAME_HANDHELD: NameSizes = NameSizes {
+    name: 38.,
+    cover: 74.,
+};
+/// The field's share of the window, its padding (sides, top, bottom), and
+/// its line without the focus.
+const FIELD_WIDTH: f32 = 0.46;
+const FIELD_PADDING: (f32, f32, f32) = (24., 2., 8.);
+const FIELD_LINE: f32 = 1.3;
+const REST_LINE: f32 = 0.4;
+/// (width, distance, radius)
+const FIELD_OUTLINE: (f32, f32, f32) = (3., 4., 4.);
+const CARET_WIDTH: f32 = 2.;
+/// The help under the field: larger than small text by this.
+const HELP_GROWTH: f32 = 2.;
+const HELP_LINE: f32 = 1.4;
+const HELP_GAP: f32 = 16.;
+/// How much of the page the dialog covers.
+const BACKDROP: f32 = 0.9;
+
+fn name_sizes(tv: bool) -> NameSizes {
+    if tv { NAME_TV } else { NAME_HANDHELD }
+}
+
+fn error_text() -> gpui::Rgba {
+    rgba8(255, 141, 153, 1.)
+}
+
+fn selection() -> gpui::Rgba {
+    rgba8(0x3e, 0x62, 0xc0, 1.)
+}
 /// As fast as the keyboard comes and goes.
 const LIFT_MS: f32 = 300.;
 
@@ -230,7 +275,7 @@ impl LibraryPage {
                         let field = name_field(
                             &screen.input,
                             placeholder,
-                            if area.tv { 64. } else { 38. },
+                            name_sizes(area.tv).name,
                             error,
                             submit.clone(),
                             &rows,
@@ -280,14 +325,10 @@ impl LibraryPage {
                             .child(field)
                             .child(
                                 div()
-                                    .my(px(16.))
-                                    .text_size(px(sizes.small + 2.))
-                                    .line_height(px((sizes.small + 2.) * 1.4))
-                                    .text_color(if error {
-                                        rgba8(255, 141, 153, 1.)
-                                    } else {
-                                        light_text()
-                                    })
+                                    .my(px(HELP_GAP))
+                                    .text_size(px(sizes.small + HELP_GROWTH))
+                                    .line_height(px((sizes.small + HELP_GROWTH) * HELP_LINE))
+                                    .text_color(if error { error_text() } else { light_text() })
                                     .child(help),
                             )
                             .child(buttons)
@@ -300,7 +341,7 @@ impl LibraryPage {
                 .occlude()
                 .absolute()
                 .inset_0()
-                .bg(rgba8(8, 8, 8, 0.9))
+                .bg(fade(theme::background(), BACKDROP))
                 .opacity(opacity)
                 .grayscale_text()
                 .child(element)
@@ -310,18 +351,13 @@ impl LibraryPage {
 
     /// The covers of the collection, dealt one after the other.
     fn name_covers(&mut self, area: &Area, now: Instant, window: &mut Window) -> Div {
-        let width = if area.tv { 150. } else { 74. };
+        let width = name_sizes(area.tv).cover;
         let dialog = &self.shelf.name.dialog;
         let opened = dialog.opened.unwrap_or(now);
         let (id, game) = (dialog.id.clone(), dialog.game.clone());
         let mut rows = match (id, game) {
             (Some(id), _) => self.pile(&Screen::Browse, &id).covers.clone(),
-            (_, Some(game)) => self
-                .data
-                .row(&game)
-                .map(|row| std::rc::Rc::new(row.clone()))
-                .into_iter()
-                .collect(),
+            (_, Some(game)) => self.data.row(&game).cloned().into_iter().collect(),
             _ => Vec::new(),
         };
         rows.truncate(MOST_COVERS);
@@ -331,7 +367,7 @@ impl LibraryPage {
         let mut order: Vec<usize> = (0..count).collect();
         // the empty ones behind
         order.sort_by_key(|index| *index >= first && *index < first + rows.len());
-        let (w, h) = (width * 6., width * 1.6);
+        let (w, h) = (width * COVERS_ROOM.0, width * COVERS_ROOM.1);
         let geom = self.cover_geom(window);
         let mut covers = Vec::new();
         for index in order {
@@ -365,7 +401,7 @@ impl LibraryPage {
             .flex_none()
             .w(px(w))
             .h(px(h))
-            .mb(px(14.))
+            .mb(px(COVERS_GAP))
             .children(covers)
     }
 }
@@ -398,7 +434,7 @@ fn name_field(
     } else if typing {
         white(1.)
     } else {
-        white(0.4)
+        white(REST_LINE)
     };
     let focused = nav::is_focus_visible(FIELD) && !typing;
     FocusItem::new(FIELD)
@@ -410,10 +446,10 @@ fn name_field(
             div()
                 .id(FIELD)
                 .relative()
-                .w(gpui::relative(0.46))
-                .px(px(24.))
-                .pt(px(2.))
-                .pb(px(8.))
+                .w(gpui::relative(FIELD_WIDTH))
+                .px(px(FIELD_PADDING.0))
+                .pt(px(FIELD_PADDING.1))
+                .pb(px(FIELD_PADDING.2))
                 .border_b_3()
                 .border_color(line)
                 .child(
@@ -421,19 +457,25 @@ fn name_field(
                         .state(input.text.downgrade())
                         .placeholder(placeholder)
                         .placeholder_color(theme::text_secondary())
-                        .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, 1.0)))
+                        .selection_color(hsla(selection()))
                         .caret_color(hsla(white(1.)))
-                        .caret_w(px(2.))
+                        .caret_w(px(CARET_WIDTH))
                         .w_full()
                         .text_center()
                         .text_size(px(size))
-                        .line_height(px((size * 1.3).round()))
+                        .line_height(px((size * FIELD_LINE).round()))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(white(1.))
                         .whitespace_nowrap(),
                 )
                 .when(focused, |d| {
-                    d.child(outline_around_border(3., 4., 4., 0., white(1.)))
+                    d.child(outline_around_border(
+                        FIELD_OUTLINE.0,
+                        FIELD_OUTLINE.1,
+                        FIELD_OUTLINE.2,
+                        0.,
+                        white(1.),
+                    ))
                 }),
         )
 }

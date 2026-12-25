@@ -4,8 +4,8 @@
 //! data (`HYDRA_USER_DATA`): the samples are written to the local games.
 //!
 //! The value is a comma-separated list: how many collections (`none`, `one`,
-//! `few`, `many`), then any of `concealed` (two concealed games), `fail`
-//! (writes fail), `offline` (every call fails), `retry` (only the first load
+//! `few`, `many`), then any of `concealed` (two concealed games),
+//! `all-concealed` (every game is), `fail` (writes fail), `offline` (every call fails), `retry` (only the first load
 //! fails), `slow` (answers take a second), `signed-out`, `gone` (the library
 //! remembers a collection that no longer exists) and `last` (it remembers the
 //! last collection).
@@ -216,7 +216,8 @@ fn seed_games(db: &Db, samples: &Samples) {
     for (index, (key, game)) in games.iter_mut().enumerate() {
         game.insert("collectionIds".into(), json!(samples.ids_for(index)));
         game.remove("collectionId");
-        let concealed = samples.has("concealed") && (index == 4 || index == 9);
+        let concealed =
+            samples.has("all-concealed") || (samples.has("concealed") && matches!(index, 4 | 9));
         game.insert("isConcealed".into(), Value::Bool(concealed));
         let _ = db.put_in(keys::GAMES, key, game);
     }

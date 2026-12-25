@@ -1535,20 +1535,21 @@ impl NavigationService {
     fn append_child_target(&mut self, region_id: &str, target: FocusTarget) {
         self.ensure_region_children(region_id);
 
-        let already_registered = self
-            .region_children
-            .get(region_id)
-            .is_some_and(|children| children.contains(&target));
-
-        if already_registered {
-            return;
-        }
-
         let target_key = target.key();
         let has_order = self
             .region_child_order
             .get(region_id)
             .is_some_and(|child_order| child_order.contains_key(&target_key));
+        // every child has an order: a new one needs no look at the others
+        let already_registered = has_order
+            && self
+                .region_children
+                .get(region_id)
+                .is_some_and(|children| children.contains(&target));
+
+        if already_registered {
+            return;
+        }
 
         if !has_order {
             let next_order = self
@@ -1591,7 +1592,10 @@ impl NavigationService {
             return;
         };
 
-        children.retain(|child| child != target);
+        // a child is in there once, and a list goes from its first child on
+        if let Some(place) = children.iter().position(|child| child == target) {
+            children.remove(place);
+        }
 
         if let Some(child_order) = self.region_child_order.get_mut(region_id) {
             child_order.remove(&target.key());

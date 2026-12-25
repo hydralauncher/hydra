@@ -88,6 +88,7 @@ const PAGE_LEFT: f32 = 88.;
 const PAGE_PADDING_BOTTOM: f32 = 32.;
 /// A collection's header, on a TV and on a handheld.
 const COLLECTION_HEAD: (f32, f32) = (370., 236.);
+const HEAD_WITHOUT_HERO: f32 = theme::HEADER_HEIGHT;
 /// (name, count, the space under them)
 const HEAD_TEXT: ((f32, f32), f32) = ((84., 26.), 22.);
 /// Low enough to stay clear of the header when the first row is in view.
@@ -166,10 +167,12 @@ pub(super) fn page_handler(
     })
 }
 
-/// How high the page's head is on `tab`.
-fn head_height(tab: &str, tv: bool) -> f32 {
+/// How high the page's head is on `tab`; without a game to feature
+/// (`hero`), a built-in tab only keeps clear of the header.
+fn head_height(tab: &str, tv: bool, hero: bool) -> f32 {
     match (collections::is_collection_tab(tab), tv) {
-        (false, _) => hero::HERO_HEIGHT,
+        (false, _) if hero => hero::HERO_HEIGHT,
+        (false, _) => HEAD_WITHOUT_HERO,
         (true, true) => COLLECTION_HEAD.0,
         (true, false) => COLLECTION_HEAD.1,
     }
@@ -203,6 +206,8 @@ pub struct LibraryPage {
     source: Option<Rc<Vec<LibraryGame>>>,
     data: Rc<PageData>,
     data_key: String,
+    /// The choices on their way to the account the data has.
+    choices: u64,
     collections: CollectionsState,
     /// The page was drawn since it was entered.
     entered: bool,
@@ -218,7 +223,7 @@ pub struct LibraryPage {
     rotation: Option<Task<()>>,
     hero: hero::HeroState,
     /// The rows on the page, and what they were taken from.
-    shown: Rc<Vec<Presentation>>,
+    shown: Rc<Vec<Rc<Presentation>>>,
     shown_of: Option<Rc<PageData>>,
     shown_key: Option<(String, ViewMode)>,
     shown_tab: String,
@@ -237,6 +242,8 @@ pub struct LibraryPage {
     focus_seen: Option<String>,
     /// The tab changed to the right (1) or to the left (-1) this frame.
     slide: Option<f32>,
+    /// The tab changed: how much higher the new one's head is.
+    head_grows: Option<f32>,
     /// How far (0..=1) a collection's light replaced the page's background.
     glow: Tween,
     head: stage::Swap<HeadText>,
@@ -279,6 +286,7 @@ impl LibraryPage {
             source: None,
             data: Rc::new(PageData::default()),
             data_key: String::new(),
+            choices: 0,
             collections: CollectionsState::default(),
             entered: false,
             signed_in: false,
@@ -301,6 +309,7 @@ impl LibraryPage {
             grid_focus: None,
             focus_seen: None,
             slide: None,
+            head_grows: None,
             glow: level_tween(),
             head: stage::Swap::default(),
             head_side: 0.,
@@ -344,23 +353,47 @@ impl LibraryPage {
         self.head_side = side;
         self.grid_motion = Some(grid::GridMotion::Slide(side));
         let tv = Sizes::is_tv(window);
-        let grows = head_height(tab, tv) - head_height(&from, tv);
+        // several steps can come between two frames
+        let grows = self.head_height(tab, tv) - self.head_height(&from, tv);
+        self.head_grows = Some(self.head_grows.unwrap_or(0.) + grows);
         let focused = nav::current_focus_id().unwrap_or_default();
-        let scroll = if self.grid_focus.is_some() {
-            0.
-        } else {
-            (self.scroll_y() + grows).max(0.)
-        };
-        // the controls go on from where they are in the window
-        let moved = grows - (scroll - self.scroll_y());
-        self.chrome_shift.animate(-moved, 0., Instant::now());
-        self.scroll.set_offset(point(px(0.), px(-scroll)));
         if collections::is_collection_tab(tab) && focused.starts_with(ids::HERO_PREFIX) {
             nav::request_focus_when_available(ids::FILTERS_SEARCH_INPUT_ID, window);
         }
         if tab == "moderns" && focused == ids::FILTERS_CONSOLE_SELECT_ID {
             nav::request_focus_when_available(ids::FILTERS_FILTER_SELECT_ID, window);
         }
+    }
+
+    /// Where the page rests on the tab it stepped to, once its games are
+    /// known: on the focused one, or with the controls where they were.
+    fn settle_step(&mut self, now: Instant, window: &mut Window) {
+        let Some(grows) = self.head_grows.take() else {
+            return;
+        };
+        let from = self.scroll_y();
+        let scroll = match &self.grid_focus {
+            Some((_, index)) => self.resting_scroll(*index, window),
+            None => (from + grows).max(0.),
+        };
+        // a scroll that still runs belongs to the tab before
+        nav::scroll::cancel(SCROLL_ID);
+        // the controls go on from where they are in the window
+        self.chrome_shift.animate(scroll - from - grows, 0., now);
+        self.scroll.set_offset(point(px(0.), px(-scroll)));
+    }
+
+    /// How many games the collection has.
+    fn games_in(&self, tab: &str) -> usize {
+        if tab == CONCEALED_TAB {
+            self.data.concealed.len()
+        } else {
+            self.data.games_in_collection(tab)
+        }
+    }
+
+    fn head_height(&self, tab: &str, tv: bool) -> f32 {
+        head_height(tab, tv, !self.data.grouped.is_empty())
     }
 
     fn scroll_y(&self) -> f32 {
@@ -526,11 +559,13 @@ impl LibraryPage {
         );
         // a running game groups first (a change regroups)
         let running = super::game::running_games().running_game_ids();
+        let choices = collections::saves::revision();
         let same_library = self
             .source
             .as_ref()
             .is_some_and(|s| Rc::ptr_eq(s, &library))
-            && running == self.running_ids;
+            && running == self.running_ids
+            && choices == self.choices;
         if same_library && key == self.data_key {
             return;
         }
@@ -542,7 +577,7 @@ impl LibraryPage {
             console: &self.console,
         };
         self.data = Rc::new(if same_library {
-            data::regroup(self.data.grouped.clone(), self.data.concealed.clone(), view)
+            self.data.viewed(view)
         } else {
             let concealed: Vec<LibraryGame> = crate::big_picture::library::with_store(|store| {
                 let games = store.download_library().iter();
@@ -551,10 +586,12 @@ impl LibraryPage {
                     .cloned()
                     .collect()
             });
-            data::page_data(&library, &concealed, &running, view)
+            let (shown, concealed) = collections::saves::with_choices(&library, concealed);
+            data::page_data(&shown, &concealed, &running, view)
         });
         self.source = Some(library);
         self.data_key = key;
+        self.choices = choices;
         self.running_ids = running;
         if self.featured >= self.data.last_played.len() {
             self.featured = 0;
@@ -581,7 +618,7 @@ impl LibraryPage {
         })
         .collect::<Vec<_>>();
         for (id, name) in self.collections.sorted() {
-            let count = data::count_games_in_collection(&self.data.grouped, &id);
+            let count = self.data.games_in_collection(&id);
             tabs.push(filters::TabSpec {
                 focus_id: ids::tab_focus_id(&id),
                 label: format!("{name} ({count})").into(),
@@ -609,6 +646,7 @@ impl LibraryPage {
         self.shelf.follow_wanted_focus(window);
         self.follow_grid_focus(window);
         self.refresh_shown(window);
+        self.settle_step(now, window);
         let tab = self.active_tab();
         self.glow = retimed(&self.glow, now);
         if self.shelf.covers_page(now) {
@@ -641,9 +679,9 @@ impl LibraryPage {
                 self.grid_motion = None;
                 // as high as the page: it keeps its scroll
                 let games = self.games_height(window);
-                let height = head_height(&tab, tv) + filters::height(&tab, tv) + games;
+                let height = self.head_height(&tab, tv) + filters::height(&tab, tv) + games;
                 div().h(px(height + PAGE_PADDING_BOTTOM)).into_any_element()
-            } else if self.data.grouped.is_empty() && self.data.last_played.is_empty() {
+            } else if self.data.grouped.is_empty() && self.data.concealed.is_empty() {
                 render_no_games(window)
             } else {
                 self.render_content(&tab, now, window, cx)
@@ -753,7 +791,7 @@ impl LibraryPage {
         let tabs = self.tab_specs();
         let level = self.shelf.page_level(now);
         let first_item = self.shown.first().map(|row| self.item_id(row.game.id()));
-        let head_h = head_height(tab, tv);
+        let head_h = self.head_height(tab, tv);
         let grid_top = head_h + filters::height(tab, tv);
         Group::vertical(ids::PAGE_REGION_ID).scope(|| {
             let head = self.render_head(tab, head_h, now, window);
@@ -820,7 +858,9 @@ impl LibraryPage {
             .last_played_rows()
             .nth(self.featured)
             .map(|row| row.game.clone());
-        let hero = if !collection {
+        let hero = if self.data.grouped.is_empty() {
+            None
+        } else if !collection {
             Some(self.render_hero(featured.as_ref(), window))
         } else if hero_level > 0. {
             // it fades out behind the collection's
@@ -831,7 +871,7 @@ impl LibraryPage {
         let text = collection.then(|| HeadText {
             tab: tab.to_string(),
             name: self.collection_name(tab).unwrap_or_default().into(),
-            count: collections::games_text(self.data.tab_rows(tab).len()),
+            count: collections::games_text(self.games_in(tab)),
         });
         self.head.set(text, now);
         let elapsed = self.head.elapsed(now).unwrap_or(f32::MAX);
@@ -852,7 +892,7 @@ impl LibraryPage {
                 .absolute()
                 .left(px(theme::spacing(16.)))
                 .right(px(theme::spacing(16.)))
-                .bottom(px(height - head_height(&text.tab, tv) + bottom))
+                .bottom(px(height - head_height(&text.tab, tv, false) + bottom))
                 .grayscale_text()
                 .opacity(opacity * level)
                 .transform(ElementTransform::translate(px(x), px(0.)))
@@ -953,6 +993,10 @@ impl LibraryPage {
                 tab if collections::is_collection_tab(tab) => (
                     "Empty collection",
                     "Add games to this collection to see them here.",
+                ),
+                _ if self.data.grouped.is_empty() => (
+                    "No games in library",
+                    "All your games are concealed. Open Collections to see them.",
                 ),
                 _ => (
                     "No results found",

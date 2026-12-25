@@ -68,6 +68,64 @@ const PICK_TITLE_TOP: f32 = 0.06;
 const PICK_GAME_GAP: f32 = 34.;
 const HINTS_BOTTOM: f32 = 30.;
 
+/// What is in front of what: the art of the page under the art of the card
+/// in front; on a game's collections its cover, the tiles and their covers.
+const HEADER_Z: i32 = 2;
+const BAND_Z: i32 = 3;
+const PICK_GAME_Z: i32 = 400;
+/// The game's cover for a collection it isn't in waits behind the large one.
+const PICK_WAITING_Z: i32 = PICK_GAME_Z - 1;
+const PICK_TILE_Z: i32 = 410;
+const PICK_FRAME_Z: i32 = 420;
+const PICK_STACK_Z: i32 = 424;
+const PICK_ADDED_Z: i32 = 440;
+/// The middle frame of an empty card is over the ones beside it.
+const EMPTY_FRONT_Z: i32 = 2;
+/// Covers in a tile, the picked game's own among them.
+const STACK_COVERS: usize = 3;
+/// How much of the header art's bottom fades out.
+const HEADER_FADE: f32 = 0.45;
+
+/// The words' sizes on a TV and on a handheld.
+struct Words {
+    /// The name of the card in front, and the line under it.
+    name: f32,
+    text: f32,
+    /// The title of a game's collections, and the game's name.
+    title: f32,
+    game: f32,
+}
+
+const WORDS_TV: Words = Words {
+    name: 76.,
+    text: 28.,
+    title: 56.,
+    game: 32.,
+};
+const WORDS_HANDHELD: Words = Words {
+    name: 50.,
+    text: 20.,
+    title: 40.,
+    game: 22.,
+};
+/// The words keep this much of the window free on each side.
+const CAPTION_MARGIN: f32 = 0.08;
+const CAPTION_GAP: f32 = 6.;
+const CHOSEN_GAP: f32 = 14.;
+const GAME_TEXT_GAP: f32 = 8.;
+const GAME_LINE: f32 = 1.2;
+const TEXT_LINE: f32 = 1.35;
+const TITLE_LINE: f32 = 1.16;
+/// Between the letters of a title, over its size.
+const TITLE_SPACING: f32 = -0.015;
+/// Under a title over art (drop, blur, level).
+const TITLE_SHADOW: (f32, f32, f32) = (3., 24., 0.55);
+const LIGHT_TEXT: f32 = 0.925;
+
+fn words(tv: bool) -> Words {
+    if tv { WORDS_TV } else { WORDS_HANDHELD }
+}
+
 impl LibraryPage {
     /// Gives every picture its place for this frame.
     pub(super) fn place_pictures(
@@ -116,13 +174,8 @@ impl LibraryPage {
         let pile = self.pile(&Screen::Browse, &tab);
         let left = crate::big_picture::layout::sidebar::COLLAPSED_WIDTH
             + crate::big_picture::theme::spacing(4.);
-        let pose = Pose::at(
-            left,
-            0.,
-            area.w - left,
-            super::super::head_height(&tab, area.tv),
-        )
-        .fade(0.45);
+        let pose =
+            Pose::at(left, 0., area.w - left, self.head_height(&tab, area.tv)).fade(HEADER_FADE);
         let from = match self.slide {
             Some(side) => pose.moved(side * HEADER_TRAVEL, 0.).opacity(0.),
             None => pose.opacity(0.),
@@ -131,7 +184,7 @@ impl LibraryPage {
             key: format!("P:{tab}"),
             content: Picture::Panel(Panel::art(PanelKind::Header, pile.sources.clone())),
             pose,
-            z: 2,
+            z: HEADER_Z,
             from,
             timing: match (&self.shelf.event, self.slide) {
                 (Some(Event::Open), _) => OPEN,
@@ -211,7 +264,7 @@ impl LibraryPage {
                     key: format!("P:{key}"),
                     content: Picture::Panel(Panel::art(PanelKind::Band, pile.sources.clone())),
                     pose,
-                    z: 3,
+                    z: BAND_Z,
                     from: pose
                         .moved(moved.unwrap_or(0.) * BAND_TRAVEL, 0.)
                         .opacity(0.),
@@ -268,7 +321,7 @@ impl LibraryPage {
                     content: picture,
                     pose,
                     z: if offset != 0 && pile.count == 0 && cover == 1 {
-                        z + 2
+                        z + EMPTY_FRONT_Z
                     } else {
                         z
                     },
@@ -290,7 +343,7 @@ impl LibraryPage {
         over: &mut Vec<Target<Picture>>,
     ) {
         let pick = area.pick();
-        let Some(row) = self.data.row(game).map(|row| Rc::new(row.clone())) else {
+        let Some(row) = self.data.row(game).cloned() else {
             return;
         };
         let member_of = row.game.collection_ids();
@@ -307,7 +360,7 @@ impl LibraryPage {
             key: "big".into(),
             content: Picture::cover(row.clone()).large(pick.big.w),
             pose: pick.big,
-            z: 400,
+            z: PICK_GAME_Z,
             from: from.unwrap_or_else(|| pick.big.scaled(ENTER_SCALE).opacity(0.)),
             timing: BACK,
         });
@@ -333,7 +386,7 @@ impl LibraryPage {
                     focused: index == front && !self.shelf.is_covered(),
                 }),
                 pose: tile,
-                z: 410,
+                z: PICK_TILE_Z,
                 from: tile.opacity(0.),
                 timing: FOCUS,
             });
@@ -342,7 +395,7 @@ impl LibraryPage {
                 .covers
                 .iter()
                 .filter(|other| other.game.id() != game)
-                .take(if inside { 2 } else { 3 })
+                .take(STACK_COVERS - usize::from(inside))
                 .collect();
             let count = (others.len() + usize::from(inside)).max(1);
             let focused = index == front;
@@ -352,7 +405,7 @@ impl LibraryPage {
                         format!("q{key}:~{cover}"),
                         pile_picture(&pile, key, cover, EMPTY_FRAMES),
                         pick.stacked(&tile, cover, EMPTY_FRAMES, focused),
-                        420 + i32::from(cover == 1),
+                        PICK_FRAME_Z + i32::from(cover == 1),
                     ));
                 }
             }
@@ -362,7 +415,7 @@ impl LibraryPage {
                     format!("q{key}:{}", other.game.id()),
                     Picture::cover(other.clone()),
                     pick.stacked(&tile, slot, count, focused),
-                    424 - position as i32,
+                    PICK_STACK_Z - position as i32,
                 ));
             }
             if collection {
@@ -374,7 +427,7 @@ impl LibraryPage {
                     } else {
                         pick.big
                     },
-                    if inside { 440 } else { 399 },
+                    if inside { PICK_ADDED_Z } else { PICK_WAITING_Z },
                 );
                 target.from = pick.big;
                 if event == Some(Event::Drop) {
@@ -725,13 +778,15 @@ impl LibraryPage {
             window.request_animation_frame();
         }
         let moved = quint(part(CAPTION_MS));
+        let Words {
+            name: title, text, ..
+        } = words(area.tv);
         let words = |caption: &Caption, x: f32, opacity: f32| {
-            let (title, text) = if area.tv { (76., 28.) } else { (50., 20.) };
             div()
                 .absolute()
                 .top(px((area.h * CAPTION_TOP).round()))
-                .left(px(area.w * 0.08))
-                .w(px(area.w * 0.84))
+                .left(px(area.w * CAPTION_MARGIN))
+                .w(px(area.w * (1. - 2. * CAPTION_MARGIN)))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -742,10 +797,10 @@ impl LibraryPage {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(14.))
-                        .mt(px(6.))
+                        .gap(px(CHOSEN_GAP))
+                        .mt(px(CAPTION_GAP))
                         .text_size(px(text))
-                        .line_height(px(text * 1.35))
+                        .line_height(px(text * TEXT_LINE))
                         .text_color(light_text())
                         .child(caption.text.clone())
                         .when(caption.chosen, |d| {
@@ -793,8 +848,9 @@ impl LibraryPage {
             _ if count == 0 => exact("In no collection"),
             _ => crate::app::tr_count("big_picture.library_in_collections", count as f64, &[]),
         };
-        let title = if area.tv { 56. } else { 40. };
-        let name = if area.tv { 32. } else { 22. };
+        let Words {
+            title, game: name, ..
+        } = words(area.tv);
         let front = self.shelf.open.as_ref().map(|open| open.focus.clone());
         let keys = self.card_keys(&Screen::Pick(row.game.id().to_string()));
         let index = front.and_then(|front| keys.iter().position(|key| *key == front));
@@ -819,11 +875,11 @@ impl LibraryPage {
                     .w(px(pick.big.w))
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(px(GAME_TEXT_GAP))
                     .child(
                         div()
                             .text_size(px(name))
-                            .line_height(px(name * 1.2))
+                            .line_height(px(name * GAME_LINE))
                             .font_weight(FontWeight::BOLD)
                             .text_color(white(1.))
                             .line_clamp(2)
@@ -832,7 +888,7 @@ impl LibraryPage {
                     .child(
                         div()
                             .text_size(px(sizes.small))
-                            .line_height(px(sizes.small * 1.35))
+                            .line_height(px(sizes.small * TEXT_LINE))
                             .text_color(light_text())
                             .child(text),
                     ),
@@ -843,7 +899,7 @@ impl LibraryPage {
 
 /// Text over art.
 pub(in super::super) fn light_text() -> gpui::Rgba {
-    white(0.925)
+    white(LIGHT_TEXT)
 }
 
 /// A card's name in large letters over art.
@@ -854,15 +910,15 @@ pub(in super::super) fn title_text(text: SharedString, size: f32) -> gpui::Div {
         .whitespace_nowrap()
         .text_ellipsis()
         .text_size(px(size))
-        .line_height(px((size * 1.16).round()))
+        .line_height(px((size * TITLE_LINE).round()))
         .font_weight(FontWeight::BOLD)
-        .letter_spacing(px(-0.015 * size))
+        .letter_spacing(px(TITLE_SPACING * size))
         .text_color(white(1.))
         .text_shadow(gpui::TextShadow::new(
             px(0.),
-            px(3.),
-            px(24.),
-            crate::theme::black(0.55),
+            px(TITLE_SHADOW.0),
+            px(TITLE_SHADOW.1),
+            crate::theme::black(TITLE_SHADOW.2),
         ))
         .child(text)
 }

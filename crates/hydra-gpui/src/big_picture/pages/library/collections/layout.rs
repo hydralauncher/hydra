@@ -31,6 +31,8 @@ const SIDE_COVER_SPACING: f32 = 30.;
 const SIDE_COVER_RISE: f32 = 38.;
 const SIDE_COVER_DROP: f32 = 6.;
 const SIDE_Z: i32 = 330;
+/// Its covers, over every side card.
+const SIDE_COVER_Z: i32 = SIDE_Z + 11;
 
 /// The console screen: the consoles' pictures around the middle.
 const CONSOLE_CENTRE: f32 = 0.46;
@@ -70,6 +72,29 @@ const PICK_STACK_Y: f32 = 0.24;
 const PICK_STACK_SPACING: f32 = 40.;
 const PICK_STACK_TURN: f32 = 8.;
 const PICK_FOCUS_SCALE: f32 = 1.12;
+
+/// The game's collections, in window pixels: these do not scale.
+struct PickSizes {
+    /// The game's cover.
+    cover_w: f32,
+    columns: usize,
+    tile_h: f32,
+    /// A cover in a tile.
+    stack_w: f32,
+}
+
+const PICK_TV: PickSizes = PickSizes {
+    cover_w: 430.,
+    columns: 3,
+    tile_h: 236.,
+    stack_w: 120.,
+};
+const PICK_HANDHELD: PickSizes = PickSizes {
+    cover_w: 290.,
+    columns: 2,
+    tile_h: 172.,
+    stack_w: 84.,
+};
 
 /// The window the screens are laid out in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -131,7 +156,7 @@ impl Area {
         (
             pose.turn(q * FOCUS_TURN)
                 .opacity(if hidden { 0. } else { 1. }),
-            SIDE_Z + 11 - offset.abs() * SIDE_COVERS as i32 - index as i32,
+            SIDE_COVER_Z - offset.abs() * SIDE_COVERS as i32 - index as i32,
         )
     }
 
@@ -206,11 +231,12 @@ impl Area {
 
     pub fn pick(&self) -> Pick {
         let u = self.unit();
-        let (cover_w, columns, tile_h, stack_w) = if self.tv {
-            (430., 3, 236., 120.)
-        } else {
-            (290., 2, 172., 84.)
-        };
+        let PickSizes {
+            cover_w,
+            columns,
+            tile_h,
+            stack_w,
+        } = if self.tv { PICK_TV } else { PICK_HANDHELD };
         let big = cover(
             PICK_MARGIN * u + cover_w / 2. + PICK_COVER_INSET,
             self.h * PICK_COVER_CENTRE,

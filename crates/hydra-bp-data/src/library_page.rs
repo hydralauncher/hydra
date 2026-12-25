@@ -1,7 +1,10 @@
 //! The library page's tabs, secondary filters, sorting, fuzzy search,
 //! counts and the hero's last played games.
 
+use std::borrow::Borrow;
 use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use hydra_core::library::{LibraryGame, Presentation, compare_titles, group_library_games};
 use serde_json::Value;
@@ -171,18 +174,6 @@ pub fn is_completed(game: &LibraryGame) -> bool {
     count > 0.0 && game.number("unlockedAchievementCount").unwrap_or(0.0) >= count
 }
 
-pub fn count_games_in_collection(library: &[Presentation], collection_id: &str) -> usize {
-    library
-        .iter()
-        .filter(|row| {
-            row.game
-                .collection_ids()
-                .iter()
-                .any(|id| id == collection_id)
-        })
-        .count()
-}
-
 /// The query's letters in order inside the title.
 pub fn matches_search_query(title: &str, query: &str) -> bool {
     let query: Vec<char> = query.trim().to_lowercase().chars().collect();
@@ -313,40 +304,63 @@ pub struct View<'a> {
     pub console: &'a str,
 }
 
-/// The page's data: indices point into `grouped` (into `concealed` while the
-/// concealed games show).
-#[derive(Clone, Debug, Default)]
-pub struct PageData {
-    pub grouped: Vec<Presentation>,
-    pub concealed: Vec<Presentation>,
-    pub filtered: Vec<usize>,
+/// The library's games in rows, and what doesn't change with the tab: it is
+/// read once for each library.
+#[derive(Debug, Default)]
+pub struct LibraryRows {
+    pub grouped: Vec<Rc<Presentation>>,
+    pub concealed: Vec<Rc<Presentation>>,
     pub counts: FilterCounts,
+    /// How many games each collection has.
+    pub collections: HashMap<String, usize>,
     pub last_played: Vec<usize>,
     /// The consoles with games in the library.
     pub consoles: Vec<String>,
-    shows_concealed: bool,
+    /// `grouped` and `concealed`, the ones played last first.
+    recent: (Vec<usize>, Vec<usize>),
 }
 
-impl PageData {
-    fn source(&self) -> &[Presentation] {
-        if self.shows_concealed {
-            &self.concealed
-        } else {
-            &self.grouped
+impl LibraryRows {
+    fn new(grouped: Vec<Presentation>, concealed: Vec<Presentation>) -> Self {
+        let recent = (
+            sorted(&grouped, SortOption::LastPlayed),
+            sorted(&concealed, SortOption::LastPlayed),
+        );
+        let last_played = recent
+            .0
+            .iter()
+            .copied()
+            .filter(|&index| grouped[index].game.get("lastTimePlayed").is_some())
+            .take(LAST_PLAYED_GAMES_COUNT)
+            .collect();
+        let mut collections = HashMap::new();
+        for row in &grouped {
+            let ids: HashSet<String> = row.game.collection_ids().into_iter().collect();
+            for id in ids {
+                *collections.entry(id).or_insert(0) += 1;
+            }
+        }
+        LibraryRows {
+            counts: filter_counts(&grouped),
+            consoles: consoles(&grouped),
+            collections,
+            last_played,
+            recent,
+            grouped: grouped.into_iter().map(Rc::new).collect(),
+            concealed: concealed.into_iter().map(Rc::new).collect(),
         }
     }
 
-    pub fn filtered_rows(&self) -> impl Iterator<Item = &Presentation> {
-        let source = self.source();
-        self.filtered.iter().map(|&index| &source[index])
+    pub fn games_in_collection(&self, collection_id: &str) -> usize {
+        self.collections.get(collection_id).copied().unwrap_or(0)
     }
 
     pub fn last_played_rows(&self) -> impl Iterator<Item = &Presentation> {
-        self.last_played.iter().map(|&index| &self.grouped[index])
+        self.last_played.iter().map(|&index| &*self.grouped[index])
     }
 
     /// The row of a game, concealed or not.
-    pub fn row(&self, game_id: &str) -> Option<&Presentation> {
+    pub fn row(&self, game_id: &str) -> Option<&Rc<Presentation>> {
         self.grouped
             .iter()
             .chain(&self.concealed)
@@ -355,15 +369,82 @@ impl PageData {
 
     /// The games of a tab, the ones played last first (what a collection's
     /// card is made of).
-    pub fn tab_rows(&self, tab: &str) -> Vec<&Presentation> {
-        let mut rows: Vec<&Presentation> = if tab == CONCEALED_TAB {
-            self.concealed.iter().collect()
+    pub fn tab_rows(&self, tab: &str) -> Vec<&Rc<Presentation>> {
+        if tab == CONCEALED_TAB {
+            let recent = self.recent.1.iter();
+            return recent.map(|&index| &self.concealed[index]).collect();
+        }
+        let rows = self.recent.0.iter().map(|&index| &self.grouped[index]);
+        rows.filter(|row| matches_tab(&row.game, tab)).collect()
+    }
+}
+
+fn sorted<R: Borrow<Presentation>>(rows: &[R], sort_by: SortOption) -> Vec<usize> {
+    let game = |index: usize| &rows[index].borrow().game;
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    order.sort_by(|&a, &b| compare_games(game(a), game(b), sort_by));
+    order
+}
+
+/// The page's data: `filtered` points into `grouped` (into `concealed` while
+/// the concealed games show).
+#[derive(Debug, Default)]
+pub struct PageData {
+    library: Rc<LibraryRows>,
+    /// The order the rows of the tab are in, before the filters.
+    order: Rc<Vec<usize>>,
+    order_of: Option<(SortOption, bool)>,
+    filtered: Vec<usize>,
+    shows_concealed: bool,
+}
+
+impl std::ops::Deref for PageData {
+    type Target = LibraryRows;
+
+    fn deref(&self) -> &LibraryRows {
+        &self.library
+    }
+}
+
+impl PageData {
+    fn source(&self) -> &[Rc<Presentation>] {
+        if self.shows_concealed {
+            &self.library.concealed
         } else {
-            let grouped = self.grouped.iter();
-            grouped.filter(|row| matches_tab(&row.game, tab)).collect()
+            &self.library.grouped
+        }
+    }
+
+    pub fn filtered_rows(&self) -> impl Iterator<Item = &Rc<Presentation>> {
+        let source = self.source();
+        self.filtered.iter().map(|&index| &source[index])
+    }
+
+    /// The same library with another tab, search, order or filter.
+    pub fn viewed(&self, view: View) -> PageData {
+        let shows_concealed = view.tab == CONCEALED_TAB;
+        let mut data = PageData {
+            library: self.library.clone(),
+            order: self.order.clone(),
+            order_of: Some((view.sort_by, shows_concealed)),
+            filtered: Vec::new(),
+            shows_concealed,
         };
-        rows.sort_by(|a, b| sort_by_last_played(&a.game, &b.game));
-        rows
+        // sorting is what takes long: the tabs share the order
+        if self.order_of != data.order_of {
+            data.order = Rc::new(sorted(data.source(), view.sort_by));
+        }
+        let rows = data.source();
+        let console = active_console(view.tab, view.console, &data.consoles);
+        let filtered = data.order.iter().copied().filter(|&index| {
+            let game = &rows[index].game;
+            (shows_concealed || matches_tab(game, view.tab))
+                && (console.is_empty() || console_of(game) == Some(console))
+                && matches_secondary_filter(game, view.filter)
+                && matches_search_query(game.title(), view.search)
+        });
+        data.filtered = filtered.collect();
+        data
     }
 }
 
@@ -401,48 +482,15 @@ pub fn page_data(
     running_ids: &[String],
     view: View,
 ) -> PageData {
-    regroup(
+    let library = Rc::new(LibraryRows::new(
         group_library_games(library, running_ids),
         group_library_games(concealed, running_ids),
-        view,
-    )
-}
-
-/// `page_data` over rows already grouped (the filters changed, the library
-/// didn't).
-pub fn regroup(grouped: Vec<Presentation>, concealed: Vec<Presentation>, view: View) -> PageData {
-    let mut by_last_played: Vec<usize> = (0..grouped.len()).collect();
-    by_last_played.sort_by(|&a, &b| sort_by_last_played(&grouped[a].game, &grouped[b].game));
-    let last_played = by_last_played
-        .into_iter()
-        .filter(|&index| grouped[index].game.get("lastTimePlayed").is_some())
-        .take(LAST_PLAYED_GAMES_COUNT)
-        .collect();
-
-    let mut data = PageData {
-        counts: filter_counts(&grouped),
-        filtered: Vec::new(),
-        last_played,
-        grouped,
-        concealed,
-        consoles: Vec::new(),
-        shows_concealed: view.tab == CONCEALED_TAB,
-    };
-    data.consoles = consoles(&data.grouped);
-    let console = active_console(view.tab, view.console, &data.consoles);
-    let rows = data.source();
-    let mut filtered: Vec<usize> = (0..rows.len())
-        .filter(|&index| {
-            let game = &rows[index].game;
-            (data.shows_concealed || matches_tab(game, view.tab))
-                && (console.is_empty() || console_of(game) == Some(console))
-                && matches_secondary_filter(game, view.filter)
-                && matches_search_query(game.title(), view.search)
-        })
-        .collect();
-    filtered.sort_by(|&a, &b| compare_games(&rows[a].game, &rows[b].game, view.sort_by));
-    data.filtered = filtered;
-    data
+    ));
+    PageData {
+        library,
+        ..PageData::default()
+    }
+    .viewed(view)
 }
 
 #[cfg(test)]
@@ -518,6 +566,27 @@ mod tests {
         assert_eq!(titles(&data), ["d"]);
         assert_eq!(data.counts.all, 3);
         assert_eq!(data.row("steam:d").map(|r| r.game.title()), Some("d"));
+    }
+
+    #[test]
+    fn another_view_is_what_the_library_would_give() {
+        let mut shown = data("all", "");
+        for (tab, console) in [
+            ("classics", ""),
+            ("c1", "Sony PSP"),
+            (CONCEALED_TAB, ""),
+            ("all", ""),
+        ] {
+            shown = shown.viewed(view(tab, console));
+            assert_eq!(titles(&shown), titles(&data(tab, console)), "{tab}");
+        }
+        let played = shown.viewed(View {
+            sort_by: SortOption::LastPlayed,
+            ..view("all", "")
+        });
+        assert_eq!(titles(&played), ["b", "a", "c"]);
+        assert_eq!(played.games_in_collection("c1"), 3);
+        assert_eq!(played.games_in_collection("c2"), 0);
     }
 
     #[test]

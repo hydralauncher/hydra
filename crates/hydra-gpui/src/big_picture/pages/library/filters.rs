@@ -78,10 +78,18 @@ const TITLE_HEIGHT: f32 = 52.;
 const TABS_HEIGHT: f32 = 80.;
 /// A field's side padding.
 const FIELD_PADDING: f32 = 18.;
+const FIELD_LINE: f32 = 1.185;
+const FIELD_CARET: f32 = 18.;
+const SEARCH_WIDTH: f32 = 450.;
+const DISABLED: f32 = 0.4;
+/// The focused field's border, and the line around it.
+const FOCUS_BORDER: f32 = 0.505;
+const FOCUS_LINE: f32 = 0.35;
 /// The first collection's covers on the Collections button.
 const MINI_COVERS: usize = 3;
 const MINI_COVER_WIDTH: f32 = 22.;
 const MINI_COVER_STEP: f32 = 14.;
+const MINI_COVER_RADIUS: f32 = 3.;
 const CONSOLE_PICTURE: (f32, f32) = (44., 32.);
 
 fn bar(tv: bool) -> &'static BarSizes {
@@ -131,15 +139,15 @@ impl BarButton {
             .rounded(px(theme::spacing(2.)))
             .border_1()
             .border_color(if focused {
-                white(0.505)
+                white(FOCUS_BORDER)
             } else {
                 theme::secondary_border()
             })
             .bg(theme::background())
             .text_size(px(sizes.text))
-            .line_height(px((sizes.text * 1.185).round()))
+            .line_height(px((sizes.text * FIELD_LINE).round()))
             .text_color(color)
-            .when(self.disabled, |d| d.opacity(0.4))
+            .when(self.disabled, |d| d.opacity(DISABLED))
             .when(pointer && !focused, |d| {
                 d.hover(|s| s.border_color(theme::secondary_hover()))
             })
@@ -153,7 +161,7 @@ impl BarButton {
                     .child(self.label),
             )
             .when(self.caret, |d| {
-                d.child(icon("caret-down", 18., theme::text_secondary()))
+                d.child(icon("caret-down", FIELD_CARET, theme::text_secondary()))
             })
             .when(focused, |d| {
                 d.child(outline_around_border(
@@ -161,7 +169,7 @@ impl BarButton {
                     0.,
                     theme::spacing(2.),
                     1.,
-                    white(0.35),
+                    white(FOCUS_LINE),
                 ))
             });
         if self.disabled {
@@ -393,7 +401,7 @@ impl LibraryPage {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .when(tv, |d| d.max_w(px(450.)))
+                                    .when(tv, |d| d.max_w(px(SEARCH_WIDTH)))
                                     .child(search),
                             )
                             .child(sort)
@@ -447,7 +455,7 @@ impl LibraryPage {
                     .left(px(index as f32 * MINI_COVER_STEP))
                     .w(px(geom.cover_w))
                     .h(px(geom.cover_h))
-                    .rounded(px(3.))
+                    .rounded(px(MINI_COVER_RADIUS))
                     .overflow_hidden()
                     .bg(theme::surface())
                     .children(library_cover(row, geom, window).media)

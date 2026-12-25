@@ -8,7 +8,8 @@ use std::time::Instant;
 
 use gpui::{AnyElement, Bounds, Styled, Window, div, point, prelude::*, px, size};
 use hydra_bp_data::library_page::{CONCEALED_TAB, ViewMode};
-use hydra_bp_nav::auto_scroll::ScrollOffsets;
+use hydra_bp_nav::auto_scroll::{ScrollOffsets, get_prefer_center_target};
+use hydra_bp_nav::geometry::{Rect, ScrollContainer};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_core::library::Presentation;
 
@@ -18,7 +19,7 @@ use super::stage::{
     FOLD, FOLD_GAP_DELAY_MS, Flight, GAP, GONE, Leave, OPEN, OPEN_STAGGER_MAX, OPEN_STAGGER_MS,
     Pose, REVEAL_GAP_DELAY_MS, SLIDE, SLIDE_STAGGER_MAX, SLIDE_STAGGER_MS, SORT, Stage, Timing,
 };
-use super::{LibraryPage, SCROLL_ID, filters, head_height, ids_local as ids};
+use super::{LibraryPage, SCROLL_ID, filters, ids_local as ids};
 use crate::big_picture::components::css_shadow;
 use crate::big_picture::components::tv_dialog::Sizes;
 use crate::big_picture::components::vertical_game_card::{Cover, VerticalGameCard};
@@ -40,6 +41,19 @@ const OVERSCAN_ROWS: usize = 1;
 /// The lit card is this much larger, and glows in its cover's colour.
 const LIT_GROWTH: f32 = 0.045;
 const LIT_GLOW: f32 = 0.5;
+const LIT_GLOW_DROP: f32 = 18.;
+const LIT_GLOW_BLUR: f32 = 60.;
+
+/// From this window width on: the columns and the gap between them. The
+/// widest one first.
+const GRID_COLUMNS: [(f32, usize, f32); 3] = [(2560., 6, 32.), (1920., 5, 32.), (1280., 4, 32.)];
+const LIST_COLUMNS: [(f32, usize, f32); 3] = [(2240., 4, 32.), (LIST_WIDE, 3, 32.), (0., 2, 16.)];
+const LIST_WIDE: f32 = 1281.;
+/// Narrower windows get as many columns of this width as fit.
+const NARROW_CARD: f32 = 260.;
+const NARROW_GAP: f32 = 24.;
+const SMALL_WINDOW: f32 = 720.;
+const SMALL_GAP: f32 = 16.;
 /// A game that comes into the list grows into its place.
 const ENTER_SCALE: f32 = 0.86;
 const LEAVE_SCALE: f32 = 0.9;
@@ -103,35 +117,26 @@ impl Layout {
     pub fn new(view: ViewMode, viewport_w: f32) -> Self {
         let list = view == ViewMode::List;
         let page_w = viewport_w - super::PAGE_LEFT;
-        // the list: 24px, 2 columns 16px apart; 3 columns from 1281px, 4 from
-        // 2240px, 64px and 32px apart
-        let padding = if list && viewport_w < 1281. {
+        let padding = if list && viewport_w < LIST_WIDE {
             LIST_PADDING_NARROW
         } else {
             GRID_PADDING
         };
         let grid_w = page_w - 2. * padding;
-        let (columns, gap) = if list {
-            if viewport_w >= 2240. {
-                (4usize, 32.)
-            } else if viewport_w >= 1281. {
-                (3, 32.)
-            } else {
-                (2, 16.)
-            }
-        } else if viewport_w >= 2560. {
-            (6usize, 32.)
-        } else if viewport_w >= 1920. {
-            (5, 32.)
-        } else if viewport_w >= 1280. {
-            (4, 32.)
-        } else {
-            let gap = if viewport_w <= 720. { 16. } else { 24. };
-            (
-                ((grid_w + 24.) / (260. + 24.)).floor().max(1.) as usize,
-                gap,
-            )
-        };
+        let steps = if list { LIST_COLUMNS } else { GRID_COLUMNS };
+        let step = steps.iter().find(|(from, ..)| viewport_w >= *from);
+        let (columns, gap) = step.map_or_else(
+            || {
+                let fit = (grid_w + NARROW_GAP) / (NARROW_CARD + NARROW_GAP);
+                let gap = if viewport_w <= SMALL_WINDOW {
+                    SMALL_GAP
+                } else {
+                    NARROW_GAP
+                };
+                (fit.floor().max(1.) as usize, gap)
+            },
+            |(_, columns, gap)| (*columns, *gap),
+        );
         let card_w = (grid_w - gap * (columns - 1) as f32) / columns as f32;
         let geom = if list {
             CardGeom::horizontal(card_w)
@@ -181,7 +186,7 @@ fn as_wide_as(pose: Pose, slot: &Pose) -> Pose {
     }
 }
 
-fn ids_of(rows: &[Presentation]) -> Vec<&str> {
+fn ids_of(rows: &[Rc<Presentation>]) -> Vec<&str> {
     rows.iter().map(|row| row.game.id()).collect()
 }
 
@@ -223,7 +228,7 @@ impl LibraryPage {
         if same_data && self.shown_key.as_ref() == Some(&key) {
             return;
         }
-        let rows: Vec<Presentation> = self.data.filtered_rows().cloned().collect();
+        let rows: Vec<Rc<Presentation>> = self.data.filtered_rows().cloned().collect();
         let tab = self.active_tab();
         let first = self.shown_key.is_none();
         let same_tab = self.shown_tab == tab;
@@ -251,6 +256,12 @@ impl LibraryPage {
             };
             Some((id.clone(), next.map(|id| id.to_string())))
         });
+        // a game in both lists keeps the focus, at its new place
+        if let Some((id, index)) = &mut self.grid_focus
+            && let Some(place) = after.iter().position(|other| other == id)
+        {
+            *index = place;
+        }
         self.shown = Rc::new(rows);
         self.shown_of = Some(self.data.clone());
         self.shown_key = Some(key);
@@ -286,10 +297,43 @@ impl LibraryPage {
         let viewport = window.viewport_size();
         let tv = Sizes::is_tv(window);
         let layout = Layout::new(self.view_mode, f32::from(viewport.width));
-        let bottom = head_height(tab, tv) + filters::height(tab, tv) + layout.geom.height;
+        let bottom = self.head_height(tab, tv) + filters::height(tab, tv) + layout.geom.height;
         (bottom + FIRST_ROW_ROOM - f32::from(viewport.height))
             .max(0.)
             .round()
+    }
+
+    /// Where the page rests with the focus on game `index`: where the focus
+    /// itself would scroll it.
+    pub(super) fn resting_scroll(&self, index: usize, window: &Window) -> f32 {
+        let tab = self.active_tab();
+        let viewport = window.viewport_size();
+        let (w, h) = (f32::from(viewport.width), f32::from(viewport.height));
+        let layout = Layout::new(self.view_mode, w);
+        if index < layout.columns && is_collection_tab(&tab) {
+            return self.first_row_scroll(&tab, window);
+        }
+        let tv = Sizes::is_tv(window);
+        let grid_top = self.head_height(&tab, tv) + filters::height(&tab, tv);
+        let page_h = grid_top + layout.height(self.shown.len()) + super::PAGE_PADDING_BOTTOM;
+        let (x, y) = layout.card(index);
+        let card = Rect::new(
+            x.into(),
+            (grid_top + y).into(),
+            layout.geom.width.into(),
+            layout.geom.height.into(),
+        );
+        let container = ScrollContainer {
+            id: SCROLL_ID.into(),
+            rect: Rect::new(0., 0., w.into(), h.into()),
+            scroll_left: 0.,
+            scroll_top: 0.,
+            scroll_width: w.into(),
+            scroll_height: page_h.into(),
+            client_width: w.into(),
+            client_height: h.into(),
+        };
+        get_prefer_center_target(&card, &container).top.round() as f32
     }
 
     /// Remembers which game has the focus, for when it leaves the list.
@@ -503,8 +547,8 @@ impl LibraryPage {
                 let r = index / layout.columns;
                 let (x, y) = layout.card(index);
                 let id = row.game.id();
-                let overrides = self.card_overrides(&shown, index, &layout);
                 let flight = self.flights.get(id).copied();
+                let overrides = self.card_overrides(&shown, index, &layout);
                 if !(from..=to).contains(&r) && !flight.is_some_and(|f| f.running(now)) {
                     // mounted but not drawn: its rectangle for the navigation
                     let bounds = Bounds::new(
@@ -538,10 +582,15 @@ impl LibraryPage {
                     pose = pose.scaled(1. + LIT_GROWTH * card.level);
                 }
                 let glow = card.dominant.filter(|_| card.level > 0.).map(|color| {
-                    css_shadow(0., 18., 60., super::fade(color, LIT_GLOW * card.level))
+                    css_shadow(
+                        0.,
+                        LIT_GLOW_DROP,
+                        LIT_GLOW_BLUR,
+                        super::fade(color, LIT_GLOW * card.level),
+                    )
                 });
                 self.drawn.push(DrawnCard {
-                    row: Rc::new(row.clone()),
+                    row: row.clone(),
                     pose: pose.moved(super::PAGE_LEFT, -scroll_y),
                     geom,
                 });
@@ -602,7 +651,7 @@ impl LibraryPage {
     /// Row navigation over the grid's rows.
     fn card_overrides(
         &self,
-        shown: &[Presentation],
+        shown: &[Rc<Presentation>],
         index: usize,
         layout: &Layout,
     ) -> FocusOverrides {

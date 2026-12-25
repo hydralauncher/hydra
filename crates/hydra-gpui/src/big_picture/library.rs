@@ -16,6 +16,9 @@ struct State {
     /// The shown library, made once per load (the sidebar reads it every
     /// frame).
     shown: Rc<Vec<LibraryGame>>,
+    /// The loads started so far, and the last one that landed.
+    started: u64,
+    landed: u64,
 }
 
 thread_local! {
@@ -34,18 +37,42 @@ pub fn with_store<R>(f: impl FnOnce(&LibraryStore) -> R) -> R {
     STATE.with(|s| f(&s.borrow().store))
 }
 
+/// The number of the load that starts next.
+pub fn next_load() -> u64 {
+    STATE.with(|s| s.borrow().started + 1)
+}
+
+/// The load the library is from.
+pub fn landed_load() -> u64 {
+    STATE.with(|s| s.borrow().landed)
+}
+
 /// Reads the library on a worker, then redraws the window.
 pub fn reload(_cx: &mut App) {
+    let load = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.started += 1;
+        state.started
+    });
     let db = crate::app::db();
     crate::ui_thread::spawn(
         "bp-library",
         move || read_library(&db, hydra_core::library_sync::auth_context(&db).as_ref()),
-        |games, cx| {
-            STATE.with(|s| {
+        move |games, cx| {
+            let newest = STATE.with(|s| {
                 let mut state = s.borrow_mut();
+                // an older read that took longer
+                if load < state.landed {
+                    return false;
+                }
+                state.landed = load;
                 state.store.set(games);
                 state.shown = Rc::new(state.store.library());
+                true
             });
+            if !newest {
+                return;
+            }
             if let Some(root) = super::root() {
                 root.update(cx, |root, cx| root.library_changed(cx));
             }

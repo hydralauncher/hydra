@@ -23,7 +23,7 @@ use crate::big_picture::components::tv_dialog::Sizes;
 use crate::big_picture::components::{css_shadow, icon};
 use crate::big_picture::motion::ease_in_out;
 use crate::big_picture::theme;
-use crate::theme::{black, rgba8, white};
+use crate::theme::{black, white};
 
 const COVER_RADIUS: f32 = 4.;
 const CARD_RADIUS: f32 = 8.;
@@ -50,6 +50,61 @@ const EMPTY_DROP: f32 = 10.;
 const EMPTY_TURN: f32 = 9.;
 /// The shadow under the pictures, in the colour of their art.
 const GLOW_BLUR: f32 = 44.;
+const GLOW_DROP: f32 = 14.;
+const GLOW_LEVEL: f32 = 0.6;
+/// The same under the picked game's large cover (drop, blur).
+const LARGE_GLOW: (f32, f32) = (24., 110.);
+/// The dark shadow under every other cover (drop, blur, level).
+const COVER_SHADOW: (f32, f32, f32) = (10., 34., 0.45);
+/// An empty frame: its gradient's angle and greys, and its border.
+const FRAME_ANGLE: f32 = 150.;
+const FRAME_LIGHT: u32 = 0x3a3a42;
+const FRAME_DARK: u32 = 0x1d1d22;
+const FRAME_BORDER: f32 = 0.3;
+/// The room the three empty frames take, in their widths and heights.
+const EMPTY_ROOM: (f32, f32) = (3., 1.2);
+/// How dark the page's black is over art: (place, level) from the start of
+/// the gradient to its end.
+type Shade<const N: usize> = [(f32, f32); N];
+const HEADER_SHADE: Shade<2> = [(0., 0.72), (0.6, 0.12)];
+const CARD_SHADE: Shade<2> = [(0.3, 0.), (1., 0.82)];
+const DIM_SHADE: Shade<2> = [(0., 0.25), (1., 0.62)];
+/// Behind the grid, and lighter behind the cards.
+const GRID_SHADE: Shade<3> = [(0., 0.62), (0.5, 0.71), (1., 0.8)];
+const CARDS_SHADE: Shade<3> = [(0., 0.12), (0.6, 0.34), (1., 0.8)];
+const DOWN: f32 = 180.;
+const RIGHT: f32 = 90.;
+/// The outline of the focused tile (width, distance).
+const FOCUS_OUTLINE: (f32, f32) = (3., 5.);
+
+/// The words on a card: how far from its sides and its bottom, and the name
+/// (None: the size of body text).
+struct LabelSizes {
+    inset: f32,
+    bottom: f32,
+    name_tv: Option<f32>,
+    name_handheld: Option<f32>,
+}
+
+const TILE_LABEL: LabelSizes = LabelSizes {
+    inset: 24.,
+    bottom: 20.,
+    name_tv: Some(26.),
+    name_handheld: Some(19.),
+};
+const CARD_LABEL: LabelSizes = LabelSizes {
+    inset: 18.,
+    bottom: 14.,
+    name_tv: None,
+    name_handheld: None,
+};
+const LABEL_GAP: f32 = 4.;
+const NAME_LINE: f32 = 1.2;
+const COUNT_LINE: f32 = 1.3;
+const TICK_BOX: f32 = 28.;
+const TICK_BOX_RADIUS: f32 = 6.;
+const TICK_BOX_GAP: f32 = 12.;
+const TICK: f32 = 18.;
 /// How wide the soft edge of moving art is, for each pixel it is away.
 const TRAVEL_EDGE: f32 = 4.;
 
@@ -217,8 +272,8 @@ impl LibraryPage {
                     )
                 });
                 let glow = match (large, tint) {
-                    (Some(_), Some(tint)) => css_shadow(0., 24., 110., tint),
-                    _ => css_shadow(0., 10., 34., black(0.45)),
+                    (Some(_), Some(tint)) => css_shadow(0., LARGE_GLOW.0, LARGE_GLOW.1, tint),
+                    _ => cover_shadow(),
                 };
                 placed(
                     pose,
@@ -236,13 +291,13 @@ impl LibraryPage {
                 geom,
                 div()
                     .bg(gpui::linear_gradient(
-                        150.,
-                        gpui::linear_color_stop(rgba8(0x3a, 0x3a, 0x42, 1.), 0.),
-                        gpui::linear_color_stop(rgba8(0x1d, 0x1d, 0x22, 1.), 1.),
+                        FRAME_ANGLE,
+                        gpui::linear_color_stop(gpui::rgb(FRAME_LIGHT), 0.),
+                        gpui::linear_color_stop(gpui::rgb(FRAME_DARK), 1.),
                     ))
                     .border_3()
-                    .border_color(white(0.3))
-                    .shadow(vec![css_shadow(0., 10., 34., black(0.45))]),
+                    .border_color(white(FRAME_BORDER))
+                    .shadow(vec![cover_shadow()]),
                 *icon,
             ),
             Picture::Panel(panel) => self.draw_panel(key, panel, pose, now, window),
@@ -276,7 +331,10 @@ impl LibraryPage {
     ) -> AnyElement {
         let geom = self.cover_geom(window);
         let width = geom.cover_w * EMPTY_SCALE;
-        let (w, h) = (width * 3., width * layout::COVER_RATIO * 1.2);
+        let (w, h) = (
+            width * EMPTY_ROOM.0,
+            width * layout::COVER_RATIO * EMPTY_ROOM.1,
+        );
         let concealed = tab == super::CONCEALED_TAB;
         // the middle one in front
         let frames: Vec<_> = [0, 2, 1]
@@ -387,11 +445,7 @@ impl LibraryPage {
             .children(light)
             .children(hero)
             .when(panel.kind == PanelKind::Header, |d| {
-                d.child(div().absolute().inset_0().bg(gpui::linear_gradient(
-                    90.,
-                    gpui::linear_color_stop(rgba8(8, 8, 8, 0.72), 0.),
-                    gpui::linear_color_stop(rgba8(8, 8, 8, 0.12), 0.6),
-                )))
+                d.child(div().absolute().inset_0().bg(shade(RIGHT, HEADER_SHADE)))
             })
             .when(pose.fade > 0., |d| {
                 let mask = EdgeMask::new().bottom(px(0.), relative(pose.fade));
@@ -418,24 +472,29 @@ impl LibraryPage {
                 d.rounded(px(CARD_RADIUS))
                     .bg(theme::surface())
                     .when_some(glow, |d, glow| {
-                        d.shadow(vec![css_shadow(0., 14., GLOW_BLUR, fade(glow, 0.6))])
+                        d.shadow(vec![css_shadow(
+                            0.,
+                            GLOW_DROP,
+                            GLOW_BLUR,
+                            fade(glow, GLOW_LEVEL),
+                        )])
                     })
             })
             .child(picture)
             .when(!large, |d| {
-                d.child(div().absolute().inset_0().rounded(px(CARD_RADIUS)).bg(
-                    gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(rgba8(8, 8, 8, 0.), 0.3),
-                        gpui::linear_color_stop(rgba8(8, 8, 8, 0.82), 1.),
-                    ),
-                ))
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(CARD_RADIUS))
+                        .bg(shade(DOWN, CARD_SHADE)),
+                )
             })
             .children(label)
             .when(panel.focused, |d| {
                 d.child(crate::big_picture::components::outline_around_border(
-                    3.,
-                    5.,
+                    FOCUS_OUTLINE.0,
+                    FOCUS_OUTLINE.1,
                     CARD_RADIUS,
                     0.,
                     white(1.),
@@ -447,28 +506,29 @@ impl LibraryPage {
     fn draw_label(&self, panel: &Panel, label: &Label, window: &Window) -> AnyElement {
         let sizes = Sizes::of(window);
         let tile = panel.kind == PanelKind::Tile;
-        let name = match (tile, Sizes::is_tv(window)) {
-            (true, true) => 26.,
-            (true, false) => 19.,
-            _ => sizes.body,
+        let label_sizes = if tile { TILE_LABEL } else { CARD_LABEL };
+        let name = if Sizes::is_tv(window) {
+            label_sizes.name_tv
+        } else {
+            label_sizes.name_handheld
         };
-        let inset = if tile { 24. } else { 18. };
+        let name = name.unwrap_or(sizes.body);
         div()
             .absolute()
-            .left(px(inset))
-            .right(px(inset))
-            .bottom(px(if tile { 20. } else { 14. }))
+            .left(px(label_sizes.inset))
+            .right(px(label_sizes.inset))
+            .bottom(px(label_sizes.bottom))
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(LABEL_GAP))
             .grayscale_text()
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
+                    .gap(px(TICK_BOX_GAP))
                     .text_size(px(name))
-                    .line_height(px(name * 1.2))
+                    .line_height(px(name * NAME_LINE))
                     .font_weight(FontWeight::BOLD)
                     .text_color(white(1.))
                     .children(label.checked.map(|checked| {
@@ -477,11 +537,11 @@ impl LibraryPage {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(28.))
-                            .rounded(px(6.))
+                            .size(px(TICK_BOX))
+                            .rounded(px(TICK_BOX_RADIUS))
                             .border_2()
                             .border_color(white(1.))
-                            .when(checked, |d| d.child(icon("check-bold", 18., white(1.))))
+                            .when(checked, |d| d.child(icon("check-bold", TICK, white(1.))))
                     }))
                     .child(
                         div()
@@ -495,7 +555,7 @@ impl LibraryPage {
             .children(label.count.clone().map(|count| {
                 div()
                     .text_size(px(sizes.small))
-                    .line_height(px(sizes.small * 1.3))
+                    .line_height(px(sizes.small * COUNT_LINE))
                     .text_color(light_text())
                     .child(count)
             }))
@@ -552,7 +612,9 @@ impl LibraryPage {
             (Some(Screen::Browse), Some(focus)) => {
                 self.pile(&Screen::Browse, focus).sources.clone()
             }
-            (Some(Screen::Pick(game)), _) => Sources::of(self.data.row(game).into_iter()),
+            (Some(Screen::Pick(game)), _) => {
+                Sources::of(self.data.row(game).map(|row| &**row).into_iter())
+            }
             _ if is_collection_tab(&tab) => self.pile(&Screen::Browse, &tab).sources.clone(),
             _ => self.shelf.light.current.clone().unwrap_or_default(),
         };
@@ -575,7 +637,8 @@ impl LibraryPage {
             }
         }
         self.shelf.under = under;
-        let shade = |stops: [(f32, f32); 3], opacity: f32| {
+        // a gradient has two stops: three take two of them
+        let shades = |stops: Shade<3>, opacity: f32| {
             let part = |from: (f32, f32), to: (f32, f32)| {
                 div()
                     .absolute()
@@ -583,11 +646,7 @@ impl LibraryPage {
                     .right_0()
                     .top(px((area.h * from.0).round()))
                     .h(px((area.h * to.0).round() - (area.h * from.0).round()))
-                    .bg(gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(rgba8(8, 8, 8, from.1), 0.),
-                        gpui::linear_color_stop(rgba8(8, 8, 8, to.1), 1.),
-                    ))
+                    .bg(shade(DOWN, [(0., from.1), (1., to.1)]))
             };
             div()
                 .absolute()
@@ -604,8 +663,8 @@ impl LibraryPage {
                 .bg(theme::background())
                 .child(light)
                 // darker behind the grid than behind the cards
-                .child(shade([(0., 0.62), (0.5, 0.71), (1., 0.8)], 1. - level))
-                .child(shade([(0., 0.12), (0.6, 0.34), (1., 0.8)], level))
+                .child(shades(GRID_SHADE, 1. - level))
+                .child(shades(CARDS_SHADE, level))
                 .children(panels)
                 .into_any_element(),
         );
@@ -638,14 +697,21 @@ impl LibraryPage {
                 .opacity(level)
                 .bg(theme::background())
                 .child(light_layers(&shelf.dim_light, DIM_LIGHT_FADE_MS, now))
-                .child(div().absolute().inset_0().bg(gpui::linear_gradient(
-                    180.,
-                    gpui::linear_color_stop(rgba8(8, 8, 8, 0.25), 0.),
-                    gpui::linear_color_stop(rgba8(8, 8, 8, 0.62), 1.),
-                )))
+                .child(div().absolute().inset_0().bg(shade(DOWN, DIM_SHADE)))
                 .into_any_element(),
         )
     }
+}
+
+/// The page's black over art, from one level to the other.
+fn shade(angle: f32, [from, to]: Shade<2>) -> gpui::Background {
+    let stop = |(place, level)| gpui::linear_color_stop(fade(theme::background(), level), place);
+    gpui::linear_gradient(angle, stop(from), stop(to))
+}
+
+fn cover_shadow() -> gpui::BoxShadow {
+    let (drop, blur, level) = COVER_SHADOW;
+    css_shadow(0., drop, blur, black(level))
 }
 
 /// The old light stays until the new one is made.
