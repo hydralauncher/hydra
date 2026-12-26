@@ -719,8 +719,8 @@ fn open_card(system: &str, cx: &mut App) {
     });
 }
 
-/// The cards' left / right chain.
-fn card_overrides(index: usize, order: &[&str]) -> FocusOverrides {
+/// The cards' left / right chain, and up / down by row.
+fn card_overrides(index: usize, order: &[&str], columns: usize) -> FocusOverrides {
     let left = match index {
         0 => FocusOverrideTarget::item(nav::layout::sidebar_item_ids::SETTINGS),
         _ => FocusOverrideTarget::item(card_focus_id(order[index - 1])),
@@ -729,9 +729,24 @@ fn card_overrides(index: usize, order: &[&str]) -> FocusOverrides {
         Some(next) => FocusOverrideTarget::item(card_focus_id(next)),
         None => FocusOverrideTarget::Block,
     };
-    FocusOverrides::new()
+    let mut overrides = FocusOverrides::new()
         .with(FocusDirection::Left, left)
-        .with(FocusDirection::Right, right)
+        .with(FocusDirection::Right, right);
+    if let Some(above) = index.checked_sub(columns) {
+        overrides.set(
+            FocusDirection::Up,
+            Some(FocusOverrideTarget::item(card_focus_id(order[above]))),
+        );
+    }
+    let last = order.len() - 1;
+    if index / columns < last / columns {
+        let below = (index + columns).min(last);
+        overrides.set(
+            FocusDirection::Down,
+            Some(FocusOverrideTarget::item(card_focus_id(order[below]))),
+        );
+    }
+    overrides
 }
 
 /// The Emulation settings section.
@@ -837,7 +852,7 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
                     data,
                     exists,
                     card_w,
-                    card_overrides(index, &order),
+                    card_overrides(index, &order, columns),
                     window,
                 ));
                 if row.len() == columns {
