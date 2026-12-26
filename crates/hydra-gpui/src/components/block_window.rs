@@ -1,14 +1,16 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, DispatchPhase, FocusHandle, IntoElement, MouseDownEvent, MouseUpEvent,
-    ParentElement, Styled, canvas, div, px,
+    AnyElement, App, Bounds, DispatchPhase, Element, ElementId, FocusHandle, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, MouseDownEvent, MouseUpEvent, ParentElement, Pixels,
+    Styled, Window, canvas, div, px,
 };
 
 pub const AT_REST: f32 = 160.0;
 pub const MOVING: f32 = 16.0;
+const FOCUS_NEIGHBOURS: usize = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Place {
@@ -16,15 +18,10 @@ struct Place {
     height: f32,
 }
 
-enum Pin {
-    Pressed,
-    Focused(FocusHandle),
-}
-
 #[derive(Default)]
 struct Measured {
     places: RefCell<Vec<Option<Place>>>,
-    pinned: RefCell<Option<(usize, Pin)>>,
+    pressed: Cell<Option<usize>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,6 +37,8 @@ pub struct BlockWindow {
     key: u64,
     view: Option<View>,
     measured: Rc<Measured>,
+    scopes: Vec<FocusHandle>,
+    focused: Option<usize>,
 }
 
 pub fn key_of(inputs: impl Hash) -> u64 {
@@ -53,27 +52,34 @@ fn is_near(place: Place, view: View) -> bool {
         && place.top <= view.offset + view.height + view.around
 }
 
-impl Measured {
-    fn is_pinned(&self, index: usize) -> bool {
-        matches!(&*self.pinned.borrow(), Some((pinned, _)) if *pinned == index)
-    }
-}
-
 impl BlockWindow {
-    pub fn release_unfocused(&self, focused: Option<&FocusHandle>) {
-        self.measured
-            .pinned
-            .borrow_mut()
-            .take_if(|(_, pin)| matches!(pin, Pin::Focused(handle) if Some(&*handle) != focused));
+    pub fn begin(&mut self, key: u64, count: usize, view: Option<View>, window: &Window, cx: &App) {
+        self.resize(key, count, view);
+        self.scopes.resize_with(count, || cx.focus_handle());
+        self.focused = self
+            .scopes
+            .iter()
+            .position(|scope| scope.contains_focused(window, cx));
     }
 
-    pub fn begin(&mut self, key: u64, count: usize, view: Option<View>) {
+    fn resize(&mut self, key: u64, count: usize, view: Option<View>) {
         if self.key != key {
             self.key = key;
             self.measured = Rc::default();
         }
         self.measured.places.borrow_mut().resize(count, None);
         self.view = view.filter(|view| view.height > 0.0);
+    }
+
+    pub fn holds_focus(&self, index: usize) -> bool {
+        self.focused == Some(index)
+    }
+
+    fn is_kept(&self, index: usize) -> bool {
+        self.measured.pressed.get() == Some(index)
+            || self
+                .focused
+                .is_some_and(|focused| focused.abs_diff(index) <= FOCUS_NEIGHBOURS)
     }
 
     pub fn view(&self) -> Option<View> {
@@ -90,7 +96,7 @@ impl BlockWindow {
 
     pub fn skipped_height(&self, index: usize) -> Option<f32> {
         let view = self.view?;
-        if self.measured.is_pinned(index) {
+        if self.is_kept(index) {
             return None;
         }
         let place = (*self.measured.places.borrow().get(index)?)?;
@@ -124,32 +130,96 @@ impl BlockWindow {
                 let released = measured.clone();
                 window.on_mouse_event(move |event: &MouseDownEvent, phase, _, _| {
                     if phase == DispatchPhase::Capture && bounds.contains(&event.position) {
-                        *measured.pinned.borrow_mut() = Some((index, Pin::Pressed));
+                        measured.pressed.set(Some(index));
                     }
                 });
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                    if phase == DispatchPhase::Capture && released.is_pinned(index) {
-                        *released.pinned.borrow_mut() = window
-                            .focused(cx)
-                            .map(|handle| (index, Pin::Focused(handle)));
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, _| {
+                    if phase == DispatchPhase::Capture && released.pressed.get() == Some(index) {
+                        released.pressed.set(None);
                     }
                 });
             },
         );
         match content {
-            Some(content) => div()
-                .relative()
-                .flex()
-                .flex_col()
-                .child(probe.absolute().inset_0())
-                .child(content)
-                .into_any_element(),
+            Some(content) => FocusScope {
+                handle: self.scopes[index].clone(),
+                child: div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .child(probe.absolute().inset_0())
+                    .child(content)
+                    .into_any_element(),
+            }
+            .into_any_element(),
             None => probe
                 .w_full()
                 .flex_none()
                 .h(px(height.unwrap_or_default()))
                 .into_any_element(),
         }
+    }
+}
+
+struct FocusScope {
+    handle: FocusHandle,
+    child: AnyElement,
+}
+
+impl IntoElement for FocusScope {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Element for FocusScope {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.set_focus_handle(&self.handle, cx);
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
     }
 }
 
@@ -205,10 +275,16 @@ mod tests {
     #[test]
     fn a_pressed_block_stays_built() {
         let blocks = window_of(&rows(30), 2000.0);
-        *blocks.measured.pinned.borrow_mut() = Some((2, Pin::Pressed));
-        blocks.release_unfocused(None);
+        blocks.measured.pressed.set(Some(2));
         assert!(blocks.skipped_height(2).is_none());
         assert!(blocks.skipped_height(3).is_some());
+    }
+
+    #[test]
+    fn a_focused_block_and_its_neighbours_stay_built() {
+        let mut blocks = window_of(&rows(30), 2000.0);
+        blocks.focused = Some(5);
+        assert_eq!(&built(&blocks, 30)[..4], &[4, 5, 6, 18]);
     }
 
     #[test]

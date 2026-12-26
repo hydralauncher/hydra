@@ -1029,9 +1029,6 @@ impl Render for CataloguePage {
         };
         let offset = self.scroll.settle(now);
         crate::frames::FRAMES.with(|f| f.borrow_mut().offset = offset);
-        let focused = window.focused(cx);
-        self.result_rows.release_unfocused(focused.as_ref());
-        self.rail_blocks.release_unfocused(focused.as_ref());
         let keyboard = window.last_input_was_keyboard() && !self.scroll.animating(now);
         let view = (!keyboard).then(|| block_window::View {
             origin: self.scroll.viewport_top(),
@@ -1044,8 +1041,8 @@ impl Render for CataloguePage {
             },
         });
         let header = self.header(window, cx);
-        let results = items::results(self, now, container, view, cx);
-        let rail = rail::rail(self, now, view, cx);
+        let results = items::results(self, now, container, view, window, cx);
+        let rail = rail::rail(self, now, view, window, cx);
         let narrow = container > 9.0 && container <= 768.0;
         let rail_w = (grid_w * 0.28).clamp(280.0, 380.0);
         // div.catalogue__content

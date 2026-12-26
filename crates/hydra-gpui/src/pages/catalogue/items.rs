@@ -806,6 +806,7 @@ pub(super) fn results(
     now: Instant,
     width: f32,
     view: Option<View>,
+    window: &gpui::Window,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
     let classics = page.mode == Mode::Classics;
@@ -921,7 +922,8 @@ pub(super) fn results(
         });
         let key = page.blocks_key((columns, page.results_w.get().to_bits()));
         let moving = page.scroll.animating(now);
-        page.result_rows.begin(key, count.div_ceil(columns), view);
+        page.result_rows
+            .begin(key, count.div_ceil(columns), view, window, cx);
         for index in 0..count.div_ceil(columns) {
             let items = index * columns..((index + 1) * columns).min(count);
             let hovered = page.results[items.clone()]

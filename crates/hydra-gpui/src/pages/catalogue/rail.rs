@@ -894,7 +894,9 @@ fn filter_section(
     let view = page.rail_blocks.view();
     let block_top = page.rail_blocks.top_of(index);
     let on_screen = view
-        .filter(|_| moving && !section.open_tween.running(now))
+        .filter(|_| {
+            moving && !section.open_tween.running(now) && !page.rail_blocks.holds_focus(index)
+        })
         .zip(section.list_inset.get())
         .zip(block_top());
     let list_rows = visible
@@ -1511,11 +1513,12 @@ pub fn rail(
     page: &mut CataloguePage,
     now: Instant,
     view: Option<View>,
+    window: &gpui::Window,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
     let key = page.blocks_key(page.results_w.get().to_bits());
     page.rail_blocks
-        .begin(key, super::MODERN_SECTIONS.len(), view);
+        .begin(key, super::MODERN_SECTIONS.len(), view, window, cx);
     let mut children: Vec<AnyElement> = vec![mode_toggle(page, cx)];
     if page.mode == Mode::Classics && crate::services::features::enabled("RECOMPILATIONS") {
         let checked = page.filters.recompilation.as_deref() == Some("has");
