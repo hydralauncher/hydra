@@ -15,8 +15,8 @@ use hydra_core::library::{LibraryGame, Presentation};
 
 use super::art::{self, Canvas, Made, Premul};
 use super::{LibraryPage, fade, page_handler, string_color};
-use crate::big_picture::components::icon;
 use crate::big_picture::components::vertical_game_card::{Cover, VerticalGameCard};
+use crate::big_picture::components::{fx, icon};
 use crate::big_picture::nav::{self, elements::FocusItem};
 use crate::big_picture::theme;
 use crate::theme::{black, rgba8, white};
@@ -664,6 +664,40 @@ pub(in crate::big_picture::pages) fn library_cover(
     geom: CardGeom,
     window: &mut Window,
 ) -> CoverParts {
+    cover_parts(row, geom, false, window)
+}
+
+pub(in crate::big_picture::pages) fn playing_cover(
+    row: &Presentation,
+    geom: CardGeom,
+    lit: bool,
+    window: &mut Window,
+) -> CoverParts {
+    let play = lit || art::autoplay();
+    cover_parts(row, geom, play, window)
+}
+
+fn animation(picture: &CoverPicture, size: &CoverSize) -> Option<crate::anim_image::Picture> {
+    let CoverPicture { source, art, .. } = picture;
+    if picture.classics
+        || crate::theme::software_rendering()
+        || !matches!(art, art::Art::Ready { .. })
+        || !crate::images::is_animated_candidate(source)
+    {
+        return None;
+    }
+    let (w, h) = (size.pw, size.ph);
+    match art::animated(
+        &format!("bp-cover-anim:{w}x{h}:{source}"),
+        source,
+        move |f| crate::anim_image::fill(f, w, h),
+    ) {
+        art::Animated::Playing(picture, _) => Some(picture),
+        _ => None,
+    }
+}
+
+fn cover_parts(row: &Presentation, geom: CardGeom, play: bool, window: &mut Window) -> CoverParts {
     let game = &row.game;
     let scale = window.scale_factor();
     let size = CoverSize::new(geom, scale);
@@ -678,6 +712,10 @@ pub(in crate::big_picture::pages) fn library_cover(
         .filter(|picture| matches!(picture.art, art::Art::Loading))
         .and_then(|picture| art::blurred(picture.blurred.as_deref()?));
     let is_preview = blurred.is_some();
+    let playing = active
+        .as_ref()
+        .filter(|_| play)
+        .and_then(|picture| animation(picture, &size));
     let cover_media: Option<AnyElement> = match &active {
         Some(_) if blurred.is_some() => blurred.map(|image| {
             img(ImageSource::Render(image))
@@ -839,6 +877,15 @@ pub(in crate::big_picture::pages) fn library_cover(
             art: picture,
             ..
         }) => picture.image().map(|image| {
+            if let Some(playing) = playing {
+                return img(playing)
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .rounded(px(4.))
+                    .object_fit(ObjectFit::Fill)
+                    .into_any_element();
+            }
             // HYDRA_BP_DEBUG_COVERS=1: each cover's picture size against the
             // bounds GPUI paints it in (they must match: a picture of another
             // size is scaled again on the GPU)
@@ -1001,8 +1048,13 @@ pub(in crate::big_picture::pages) fn library_cover(
     }
 }
 
-pub(super) fn moving_cover(row: &Presentation, geom: CardGeom, window: &mut Window) -> CoverParts {
-    let fitted = library_cover(row, geom, window);
+pub(super) fn moving_cover(
+    row: &Presentation,
+    geom: CardGeom,
+    lit: bool,
+    window: &mut Window,
+) -> CoverParts {
+    let fitted = playing_cover(row, geom, lit, window);
     if fitted.media.is_some() && !fitted.is_preview {
         return fitted;
     }
@@ -1011,7 +1063,7 @@ pub(super) fn moving_cover(row: &Presentation, geom: CardGeom, window: &mut Wind
         img_dest: false,
         ..geom
     };
-    let whole = library_cover(row, whole, window);
+    let whole = playing_cover(row, whole, lit, window);
     if whole.media.is_some() && !whole.is_preview {
         whole
     } else {
@@ -1075,6 +1127,8 @@ impl LibraryPage {
             window.request_animation_frame();
         }
         let focus_visible = nav::is_focus_visible(&focus_id);
+        let hover_key = format!("{focus_id}-hover");
+        let playing = lit || (nav::pointer_events() && fx::hovered(&hover_key));
 
         let (cw, ch) = (
             (geom.cover_w * scale).round() as u32,
@@ -1086,9 +1140,9 @@ impl LibraryPage {
             dominant,
             ..
         } = if moved {
-            moving_cover(row, geom, window)
+            moving_cover(row, geom, playing, window)
         } else {
-            library_cover(row, geom, window)
+            playing_cover(row, geom, playing, window)
         };
         // the sheen
         let sheen_h = geom.cover_h * 1.72;
@@ -1481,8 +1535,7 @@ impl LibraryPage {
             .actions(actions)
             .on_click(open_details)
             .wrap(
-                div()
-                    .id(SharedString::from(focus_id))
+                fx::track_hover(div().id(SharedString::from(focus_id)), hover_key)
                     .relative()
                     .child(card),
             )

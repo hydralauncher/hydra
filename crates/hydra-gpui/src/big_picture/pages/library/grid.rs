@@ -799,7 +799,7 @@ fn still_card(leaver: &Leaver, pose: &Pose, window: &mut Window) -> AnyElement {
         (pose.y - geom.cover_h / 2.).round() - 1.,
     );
     let slot = Pose::at(left + 1., top + 1., geom.cover_w, geom.cover_h);
-    let media = cards::moving_cover(&leaver.row, leaver.geom, window).media;
+    let media = cards::moving_cover(&leaver.row, leaver.geom, false, window).media;
     let card = if geom.horizontal {
         div()
             .m(px(1.))
