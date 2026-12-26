@@ -115,7 +115,7 @@ impl Button {
             accept_mouse_in_gamepad_mode: false,
             color: None,
             radius: None,
-            font_size: 14.,
+            font_size: super::copy_size::label(14.),
             suppress_auto_scroll: false,
             fill: false,
             icon_asset: None,
@@ -173,8 +173,8 @@ impl Button {
 
     /// The label's own `font-size`, `line-height` and `color`.
     pub fn label_style(mut self, size: f32, line_height: f32, color: Rgba) -> Self {
-        self.font_size = size;
-        self.label_style = Some((line_height, color));
+        self.font_size = super::copy_size::label(size);
+        self.label_style = Some((line_height.max(self.font_size * 1.185), color));
         self
     }
 
@@ -291,12 +291,14 @@ impl Button {
         } else {
             theme::SPACING_UNIT
         });
-        let height = match self.size {
+        let height = super::copy_size::field(match self.size {
             Size::Small => 40.,
             Size::Large => 48.,
             Size::Icon => self.icon_square.unwrap_or(44.),
             Size::Medium => 44.,
-        };
+        });
+        // 16.59px for the usual sizes, more once the text is taller
+        let line_height = (self.font_size * 1.185).max(16.59);
 
         // the icon's container (with its 1px rule toward the label). A
         // button without a label draws the icon as its text, with no
@@ -402,7 +404,7 @@ impl Button {
                     .flex_shrink(1.)
                     .text_center()
                     .text_size(px(self.font_size))
-                    .line_height(px(16.59))
+                    .line_height(px(line_height))
                     .font_weight(FontWeight::NORMAL)
                     .child(label);
             }
@@ -416,7 +418,7 @@ impl Button {
                 .h_full()
                 .py(px(theme::spacing(2.)))
                 .text_size(px(self.font_size))
-                .line_height(px(16.59))
+                .line_height(px(line_height))
                 .font_weight(FontWeight::NORMAL)
                 .whitespace_nowrap()
                 .when_some(self.label_style, |d, (line_height, color)| {

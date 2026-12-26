@@ -247,6 +247,7 @@ impl Modal {
         window: &mut Window,
         body: impl FnOnce(&mut Window) -> AnyElement,
     ) -> Option<AnyElement> {
+        let body = |window: &mut Window| super::copy_size::standard(|| body(window));
         let now = Instant::now();
         if !motion.mounted(now) {
             return None;

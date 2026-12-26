@@ -211,7 +211,7 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                 .items_center()
                 .flex_1()
                 .min_w_0()
-                .h(px(44.))
+                .h(px(crate::big_picture::components::copy_size::field(44.)))
                 .px(px(theme::spacing(4.)))
                 .py(px(theme::spacing(2.)))
                 .border_1()
@@ -227,7 +227,7 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                 } else {
                     theme::text_secondary()
                 })
-                .text_size(px(14.))
+                .text_size(px(crate::big_picture::components::copy_size::label(14.)))
                 .whitespace_nowrap()
                 .overflow_hidden()
                 .text_ellipsis()
@@ -302,6 +302,7 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                 .py(px(theme::spacing(2.)))
                 .child(
                     div()
+                        .text_size(px(crate::big_picture::components::copy_size::label(16.)))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(tr("screenshots_directory")),
                 )

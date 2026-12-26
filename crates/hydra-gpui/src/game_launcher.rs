@@ -166,6 +166,11 @@ pub fn on_game_opened(key: &str, cx: &mut App) {
     }
 }
 
+/// A launch still shows its progress.
+pub fn is_open() -> bool {
+    OPEN.with(|o| o.borrow().is_some())
+}
+
 /// Closes the window (a window still loading never opens).
 pub fn close(cx: &mut App) {
     STATUSES.with(|s| s.borrow_mut().key.clear());

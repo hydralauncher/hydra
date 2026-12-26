@@ -3,6 +3,7 @@
 //! (language, the download speed limit).
 
 use gpui::App;
+use hydra_core::big_picture::BigPicturePreferences;
 use hydra_core::download_directories;
 use hydra_db::keys;
 use serde_json::{Map, Value, json};
@@ -164,6 +165,10 @@ fn apply(patch: Map<String, Value>, removed: &[&str], cx: &mut App) -> Map<Strin
                 }
             });
         }
+    }
+    // what the controllers do while Big Picture is closed
+    if BigPicturePreferences::reads_controllers(&changed) {
+        crate::controllers::on_preferences_updated(cx);
     }
     // the screenshot capture settings
     crate::screenshots::on_preferences_updated(&changed);

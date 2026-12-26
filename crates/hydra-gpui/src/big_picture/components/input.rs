@@ -199,8 +199,8 @@ impl InputField<'_> {
             .w_full()
             .children(label.map(|label| {
                 div()
-                    .text_size(px(12.))
-                    .line_height(theme::normal_line_height(12.))
+                    .text_size(px(super::copy_size::note(12.)))
+                    .line_height(theme::normal_line_height(super::copy_size::note(12.)))
                     .text_color(theme::text_secondary())
                     .child(label)
             }))
@@ -227,7 +227,9 @@ impl Input<'_> {
 
     fn render_with(self, extras: InputExtras, window: &Window) -> AnyElement {
         let disabled = extras.disabled;
-        let (text_size, height) = extras.size.unwrap_or((14., 44.));
+        let (text_size, height) = extras
+            .size
+            .unwrap_or_else(|| (super::copy_size::label(14.), super::copy_size::field(44.)));
         let masked_len = extras.masked;
         let icon_left_size = extras.icon_left_size.unwrap_or(24.);
         let focus_visible = nav::is_focus_visible(self.focus_id);
@@ -323,7 +325,7 @@ impl Input<'_> {
                     .bottom_0()
                     .flex()
                     .items_center()
-                    .text_size(px(14.))
+                    .text_size(px(text_size))
                     .text_color(theme::text())
                     .grayscale_text()
                     .child("\u{2022}".repeat(n))

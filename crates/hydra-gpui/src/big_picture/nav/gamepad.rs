@@ -1,17 +1,18 @@
-//! The controllers (`hydra-gamepad`) wired to the navigation input: a
-//! sampler thread while the window is open, woken onto the UI thread when a
-//! sample changes or a repeat is due, its inputs dispatched as
+//! The controllers wired to the navigation input: while the window is open
+//! the app's hub (`crate::controllers`) wakes it onto the UI thread when a
+//! sample changes or a repeat is due, and the inputs are dispatched as
 //! [`super::input::NavInput`].
 
 use std::cell::RefCell;
 
 use gpui::{AnyWindowHandle, App};
-use hydra_gamepad::{GamepadHub, NavInputStream};
+use hydra_gamepad::NavInputStream;
 
 use super::input::{self, NavInput};
+use crate::controllers;
 
 struct Pad {
-    hub: GamepadHub,
+    window: AnyWindowHandle,
     stream: NavInputStream,
 }
 
@@ -20,36 +21,40 @@ thread_local! {
 }
 
 pub fn start(window: AnyWindowHandle) {
-    stop();
-    let hub = GamepadHub::start();
-    hub.set_waker(move || crate::ui_thread::invoke(move |cx| pump(window, cx)));
     PAD.with(|pad| {
         *pad.borrow_mut() = Some(Pad {
-            hub,
+            window,
             stream: NavInputStream::new(),
         })
     });
 }
 
-/// The window closed: dropping the hub stops its thread and any rumble.
+/// The window closed.
 pub fn stop() {
+    // a rumble still playing stops with it
+    vibrate(1, 0., 0.);
     PAD.with(|pad| pad.borrow_mut().take());
 }
 
 /// One wake: the sample's inputs, in the stream's order.
-fn pump(window: AnyWindowHandle, cx: &mut App) {
+pub fn pump(cx: &mut App) {
+    let Some(window) = PAD.with(|pad| pad.borrow().as_ref().map(|pad| pad.window)) else {
+        return;
+    };
     let _ = window.update(cx, |_, window, cx| {
         // a test window takes its script's input without the focus, but not
         // the machine's controllers: someone playing on this computer would
         // drive it (open the search, type, press buttons) from behind
         let active = input::input_active(window)
-            && (window.is_window_active() || !crate::big_picture::dev::input_always_active());
+            && (window.is_window_active()
+                || !crate::big_picture::dev::input_always_active()
+                || controllers::dev::reads_pretend_controllers());
         let (inputs, events) = PAD.with(|pad| {
             pad.borrow_mut()
                 .as_mut()
-                .map(|pad| {
-                    let inputs = pad.stream.pump(&pad.hub, active);
-                    (inputs, std::mem::take(&mut pad.stream.last_events))
+                .and_then(|pad| {
+                    let inputs = controllers::with_hub(|hub| pad.stream.pump(hub, active))?;
+                    Some((inputs, std::mem::take(&mut pad.stream.last_events)))
                 })
                 .unwrap_or_default()
         });
@@ -122,7 +127,8 @@ pub fn debug() -> PadDebug {
         PadDebug {
             active: service.active_gamepad(),
             connected: service.connected_gamepads(),
-            raw: pad.hub.gamepads().into_iter().collect(),
+            raw: controllers::with_hub(|hub| hub.gamepads().into_iter().collect())
+                .unwrap_or_default(),
             pressed: Button::ALL
                 .into_iter()
                 .filter(|button| service.is_active_button_pressed(*button))
@@ -146,7 +152,7 @@ pub fn vibrate(duration_ms: u64, weak: f64, strong: f64) {
         if let Some(pad) = pad.borrow().as_ref()
             && let Some(index) = pad.stream.service.active_gamepad_index()
         {
-            pad.hub.vibrate(index, duration_ms, weak, strong);
+            controllers::with_hub(|hub| hub.vibrate(index, duration_ms, weak, strong));
         }
     });
 }
@@ -154,8 +160,9 @@ pub fn vibrate(duration_ms: u64, weak: f64, strong: f64) {
 /// A controller was used recently.
 pub fn recently_active() -> bool {
     PAD.with(|pad| {
-        pad.borrow()
-            .as_ref()
-            .is_some_and(|pad| pad.stream.was_gamepad_recently_active(&pad.hub))
+        pad.borrow().as_ref().is_some_and(|pad| {
+            controllers::with_hub(|hub| pad.stream.was_gamepad_recently_active(hub))
+                .unwrap_or(false)
+        })
     })
 }

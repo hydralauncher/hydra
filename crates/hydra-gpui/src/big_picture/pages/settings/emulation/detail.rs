@@ -27,7 +27,7 @@ use hydra_emulators::retroarch;
 use super::{EmulationState, View, binary_label, octicon, system_label, with_state};
 use crate::app::{tr, tr_with};
 use crate::big_picture::components::button::{Button, Variant};
-use crate::big_picture::components::{fx, outline};
+use crate::big_picture::components::{copy_size, fx, outline};
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
 use crate::big_picture::pages::library::art;
 use crate::big_picture::theme;
@@ -95,8 +95,14 @@ pub(super) fn bright() -> Rgba {
     theme::rgba8(0xfa, 0xfa, 0xfa, 1.)
 }
 
-/// Text at `size` with the normal line height.
+/// Text at `size` with the normal line height
+/// (larger on the settings page: labels from 14px, captions below).
 pub(super) fn line(size: f32) -> gpui::Div {
+    let size = if size < 14. {
+        copy_size::note(size)
+    } else {
+        copy_size::label(size)
+    };
     div()
         .text_size(px(size))
         .line_height(theme::normal_line_height(size))
@@ -803,8 +809,8 @@ pub(super) fn section_header(
                 )
                 .children(description.map(|d| {
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(px(copy_size::note(13.)))
+                        .line_height(px(copy_size::note(13.) * 20. / 13.))
                         .text_color(muted())
                         .child(d)
                 })),
@@ -1016,11 +1022,15 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                     .flex()
                     .items_start()
                     .gap(px(8.))
-                    .text_size(px(12.))
+                    .text_size(px(copy_size::note(12.)))
                     .line_height(px(22.))
                     .text_color(muted())
                     .child(div().pt(px(4.)).child(octicon("info-14", 14., muted())))
-                    .child(tr_with("settings.bios_note", &[("name", name.into())]))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .child(tr_with("settings.bios_note", &[("name", name.into())])),
+                    )
             });
 
             // the executable section
@@ -1357,8 +1367,8 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                 .flex_col()
                 .gap(px(16.))
                 .w_full()
-                .text_size(px(14.))
-                .line_height(theme::normal_line_height(14.))
+                .text_size(px(copy_size::label(14.)))
+                .line_height(theme::normal_line_height(copy_size::label(14.)))
                 .text_color(theme::text())
                 .child(nav::elements::region_probe(REGION_ID))
                 .child(div().flex().child(breadcrumb))
@@ -1922,7 +1932,10 @@ fn render_folder(
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .child(native_checkbox(folder.scan_subfolders, box_size))
+                        .child(native_checkbox(
+                            folder.scan_subfolders,
+                            copy_size::check(box_size),
+                        ))
                         .child(
                             line(meta_size)
                                 .text_color(if toggle_lit { bright() } else { soft() })
@@ -2053,8 +2066,8 @@ fn stats_grid(config: &EmulatorConfig, label: &str, width: f32, vw: f32) -> AnyE
             .child(
                 div()
                     .mt_auto()
-                    .text_size(px(12.))
-                    .line_height(px(18.))
+                    .text_size(px(copy_size::note(12.)))
+                    .line_height(px(copy_size::note(12.) * 1.5))
                     .text_color(muted())
                     .child(caption),
             )

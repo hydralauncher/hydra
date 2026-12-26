@@ -1347,7 +1347,7 @@ fn render_scan_modal(scan: &Scan, motion: &ModalMotion, window: &mut Window) -> 
         Group::vertical(SCAN_MODAL_REGION_ID).scope(|| {
             let meta = |text: SharedString| {
                 div()
-                    .text_size(px(14.))
+                    .text_size(px(crate::big_picture::components::copy_size::label(14.)))
                     .line_height(px(14. * 1.45))
                     .text_color(muted())
                     .child(text)

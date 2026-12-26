@@ -1180,6 +1180,18 @@
     "reconnecting": "Reconnexion…",
     "recovering": "Nouveau téléchargement de la partie enregistrée… {{percentage}}"
   },
+  "controller_offer": {
+    "title": "Manette connectée",
+    "made_for_the_controller": "Big Picture est fait pour la manette.",
+    "or_the_xbox_button": "Vous pouvez aussi l'ouvrir avec le bouton Xbox.",
+    "or_the_ps_button": "Vous pouvez aussi l'ouvrir avec le bouton PS.",
+    "open_big_picture": "Ouvrir Big Picture",
+    "not_now": "Pas maintenant",
+    "dont_ask_again": "Ne plus demander",
+    "select": "Sélectionner",
+    "wont_ask_again": "Hydra ne demandera plus",
+    "change_in_settings": "Vous pouvez changer cela dans Paramètres > Général > Big Picture."
+  },
   "settings": {
     "epic_sync_partial": "Jeux et temps de jeu synchronisés ; la synchronisation des succès de {{count}} jeux sera réessayée.",
     "epic_games": "Epic Games",
@@ -1439,6 +1451,14 @@
     "current_username": "Nom d'utilisateur :",
     "launch_hydra_in_big_picture": "Lancer Hydra en mode Big Picture",
     "launch_big_picture_in_library_page": "Lancer le mode Big Picture depuis la page Bibliothèque",
+    "guide_button_opens_big_picture": "Ouvrir Big Picture avec le bouton Guide",
+    "guide_button_opens_big_picture_hint_xbox": "Le bouton Guide est le bouton Xbox. Il fonctionne aussi quand Hydra est réduit ou dans la zone de notification, mais jamais pendant un jeu. Quand Steam est ouvert, Hydra doit être au premier plan.",
+    "guide_button_opens_big_picture_hint_ps": "Le bouton Guide est le bouton PS. Il fonctionne aussi quand Hydra est réduit ou dans la zone de notification, mais jamais pendant un jeu. Quand Steam est ouvert, Hydra doit être au premier plan.",
+    "guide_button_opens_big_picture_hint_linux": "Le bouton Guide est le bouton Xbox ou le bouton PS. Il fonctionne quand Hydra est au premier plan, mais jamais pendant un jeu.",
+    "on_controller_connect": "Quand une manette se connecte",
+    "on_controller_connect_ask": "Demander",
+    "on_controller_connect_open": "Ouvrir Big Picture",
+    "on_controller_connect_nothing": "Ne rien faire",
     "delete_archive_files_after_extraction": "Toujours supprimer les fichiers d'archive après l'extraction",
     "global_trackers": "Trackers",
     "global_trackers_description": "Les trackers aident les clients torrent à trouver des pairs partageant les mêmes fichiers. Les trackers listés ici sont automatiquement ajoutés à chaque nouveau téléchargement torrent.",

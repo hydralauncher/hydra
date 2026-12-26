@@ -45,6 +45,22 @@ pub(crate) fn in_tray_for() -> Option<Duration> {
     IN_TRAY.with(Cell::get).map(|at| at.elapsed())
 }
 
+/// Whether the window is minimized (only Windows tells).
+#[cfg(windows)]
+pub(crate) fn is_minimized(window: &Window) -> bool {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
+    matches!(
+        HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()),
+        Ok(RawWindowHandle::Win32(handle)) if unsafe { IsIconic(handle.hwnd.get() as _) } != 0
+    )
+}
+
+#[cfg(not(windows))]
+pub(crate) fn is_minimized(_window: &Window) -> bool {
+    false
+}
+
 #[cfg(windows)]
 pub(crate) fn was_shown() -> bool {
     SHOWN.with(Cell::get)

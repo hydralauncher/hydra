@@ -36,7 +36,7 @@ impl DownloadSourceCard {
         let small = |text: SharedString, color: gpui::Rgba| {
             div()
                 .text_color(color)
-                .text_size(px(14.))
+                .text_size(px(super::copy_size::note(14.)))
                 .line_height(relative(1.4))
                 .child(text)
         };
@@ -84,7 +84,7 @@ impl DownloadSourceCard {
                                 // __title: 18px, 500, line-height 1.2
                                 div()
                                     .text_color(theme::text())
-                                    .text_size(px(18.))
+                                    .text_size(px(super::copy_size::label(18.)))
                                     .font_weight(FontWeight::MEDIUM)
                                     .line_height(relative(1.2))
                                     .child(self.name),
@@ -119,7 +119,7 @@ impl DownloadSourceCard {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .min_h(px(40.))
+                                    .min_h(px(super::copy_size::field(40.)))
                                     .w_full()
                                     .min_w_0()
                                     .px(px(theme::spacing(3.)))
@@ -128,7 +128,7 @@ impl DownloadSourceCard {
                                     .rounded(px(theme::spacing(2.)))
                                     .bg(theme::background())
                                     .text_color(theme::text())
-                                    .text_size(px(14.))
+                                    .text_size(px(super::copy_size::label(14.)))
                                     .line_height(relative(1.4))
                                     .whitespace_nowrap()
                                     .overflow_hidden()

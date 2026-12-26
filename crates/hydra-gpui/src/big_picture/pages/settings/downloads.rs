@@ -574,7 +574,7 @@ fn sources_section(state: &DownloadsState, window: &mut Window) -> AnyElement {
             .child(
                 div()
                     .text_color(theme::text_secondary())
-                    .text_size(px(14.))
+                    .text_size(px(crate::big_picture::components::copy_size::note(14.)))
                     .line_height(relative(1.4))
                     .child("No sources available."),
             )

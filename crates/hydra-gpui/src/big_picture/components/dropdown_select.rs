@@ -162,7 +162,7 @@ impl DropdownSelect {
             trigger_size: None,
             min_width: None,
             content_width: false,
-            text_size: 14.,
+            text_size: super::copy_size::label(14.),
         }
     }
 
@@ -234,7 +234,21 @@ impl DropdownSelect {
     }
 
     fn row_height(&self) -> f32 {
-        (44. * self.text_size / 14.).round()
+        super::copy_size::field(44.).max((44. * self.text_size / 14.).round())
+    }
+
+    /// A label over its description.
+    fn rich_height(&self) -> f32 {
+        let note = super::copy_size::note(12.);
+        (self.text_size * 1.185 + 2. + note * 1.35 + 16.)
+            .ceil()
+            .max(RICH_ROW_HEIGHT)
+    }
+
+    /// The trigger's height and side padding.
+    fn trigger(&self) -> (f32, f32) {
+        let (height, padding) = self.trigger_size.unwrap_or((44., theme::spacing(4.)));
+        (super::copy_size::field(height), padding)
     }
 
     pub fn render(self, window: &mut Window) -> AnyElement {
@@ -309,12 +323,12 @@ impl DropdownSelect {
             })
             .map(|d| {
                 if rich {
-                    d.min_h(px(60.)).py(px(theme::spacing(2.)))
+                    d.min_h(px(self.rich_height())).py(px(theme::spacing(2.)))
                 } else {
-                    d.h(px(self.trigger_size.map_or(44., |t| t.0)))
+                    d.h(px(self.trigger().0))
                 }
             })
-            .px(px(self.trigger_size.map_or(theme::spacing(4.), |t| t.1)))
+            .px(px(self.trigger().1))
             .rounded(px(theme::spacing(2.)))
             .border_1()
             .border_color(border)
@@ -383,8 +397,8 @@ impl DropdownSelect {
                 d.child(
                     div()
                         .text_color(theme::text_secondary())
-                        .text_size(px(12.))
-                        .line_height(theme::normal_line_height(12.))
+                        .text_size(px(super::copy_size::note(12.)))
+                        .line_height(theme::normal_line_height(super::copy_size::note(12.)))
                         .children(self.label.clone()),
                 )
             })
@@ -428,7 +442,7 @@ impl DropdownSelect {
             .iter()
             .map(|o| {
                 if o.rich() {
-                    RICH_ROW_HEIGHT
+                    self.rich_height()
                 } else {
                     self.row_height()
                 }
@@ -513,7 +527,7 @@ impl DropdownSelect {
                                         .gap(px(if rich { 0. } else { theme::spacing(3.) }))
                                         .w_full()
                                         .min_h(px(if rich {
-                                            RICH_ROW_HEIGHT
+                                            self.rich_height()
                                         } else {
                                             self.row_height()
                                         }))
@@ -666,7 +680,7 @@ fn option_content(
                         .whitespace_nowrap()
                         .text_ellipsis()
                         .text_color(theme::text_secondary())
-                        .text_size(px(12.))
+                        .text_size(px(super::copy_size::note(12.)))
                         .line_height(gpui::relative(1.35))
                         .child(text),
                 )
