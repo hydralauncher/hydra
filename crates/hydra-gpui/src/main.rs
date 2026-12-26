@@ -28,6 +28,7 @@ mod controllers;
 mod custom_theme;
 mod data;
 mod emulation_saves;
+mod frame_clock;
 mod frames;
 mod friends_window;
 mod frost;

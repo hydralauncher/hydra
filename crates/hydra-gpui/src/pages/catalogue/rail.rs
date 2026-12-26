@@ -20,7 +20,8 @@ use serde_json::Value;
 use super::{CataloguePage, Mode, data, language};
 use crate::app::{self, tr, tr_with};
 use crate::assets::icon;
-use crate::components::checkbox::{BoxSlots, checkbox_in};
+use crate::components::block_window::View;
+use crate::components::checkbox::{BoxSlots, checkbox_in, checkbox_in_list};
 use crate::components::focus;
 use crate::components::text_field::{FieldTheme, text_field};
 use crate::theme::{self, black, ease, hex, white};
@@ -819,6 +820,7 @@ fn toggle_value(page: &mut CataloguePage, key: &str, value: &str, cx: &mut Conte
 
 fn filter_section(
     page: &CataloguePage,
+    index: usize,
     key: &'static str,
     now: Instant,
     cx: &mut Context<CataloguePage>,
@@ -870,11 +872,24 @@ fn filter_section(
     let offset = section.list_scroll.offset(now).clamp(0.0, max_offset);
     let first = (offset / ROW).floor() as usize;
     let last = ((offset + list_h) / ROW).ceil() as usize;
+    let moving = page.scroll.animating(now) || section.list_scroll.animating(now);
+    let view = page.rail_blocks.view();
+    let block_top = page.rail_blocks.top_of(index);
+    let on_screen = view
+        .filter(|_| moving && !section.open_tween.running(now))
+        .zip(section.list_inset.get())
+        .zip(block_top());
     let list_rows = visible
         .iter()
         .enumerate()
         .skip(first)
         .take(last.saturating_sub(first) + 1)
+        .filter(move |(i, _)| {
+            on_screen.is_none_or(|((view, inset), top)| {
+                let y = top + inset + *i as f32 * ROW - offset;
+                y + 2.0 * ROW >= view.offset && y <= view.offset + view.height + ROW
+            })
+        })
         .map(|(i, index)| {
             let index = *index as usize;
             let label = SharedString::from(rows.label(index).into_owned());
@@ -901,12 +916,12 @@ fn filter_section(
                     )
                 })
                 .child(
-                    checkbox_in(
+                    checkbox_in_list(
                         BoxSlots::FILTER,
                         SharedString::from(format!("{key}-{value}")),
                         checked,
                         label,
-                        false,
+                        moving,
                     )
                     .text_size(px(theme::BODY_SIZE))
                     .whitespace_nowrap()
@@ -963,6 +978,18 @@ fn filter_section(
                 let _ = window;
             },
         ))
+        .children(view.map(|view| {
+            let inset = section.list_inset.clone();
+            canvas(
+                move |bounds, _, _| {
+                    let y = f32::from(bounds.origin.y) - view.origin + view.offset;
+                    inset.set(block_top().map(|top| y - top));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0()
+        }))
         .children(list_rows)
         .children(scrollbar);
     let tabs = (groups.len() > 1).then(|| {
@@ -1452,12 +1479,33 @@ pub fn on_drag_end(
     page.drag_thumb = None;
 }
 
+fn sections(
+    page: &CataloguePage,
+    keys: &[&'static str],
+    now: Instant,
+    children: &mut Vec<AnyElement>,
+    cx: &mut Context<CataloguePage>,
+) {
+    for (index, key) in keys.iter().enumerate() {
+        let section = &page.sections[key];
+        let moving = section.open_tween.running(now) || section.chevron.running(now);
+        if !moving && page.rail_blocks.skipped_height(index).is_some() {
+            children.push(page.rail_blocks.block(index, None));
+        } else if let Some(content) = filter_section(page, index, key, now, cx) {
+            children.push(page.rail_blocks.block(index, Some(content)));
+        }
+    }
+}
+
 pub fn rail(
     page: &mut CataloguePage,
     now: Instant,
-    _window: &mut Window,
+    view: Option<View>,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
+    let key = page.blocks_key(page.results_w.get().to_bits());
+    page.rail_blocks
+        .begin(key, super::MODERN_SECTIONS.len(), view);
     let mut children: Vec<AnyElement> = vec![mode_toggle(page, cx)];
     if page.mode == Mode::Classics && crate::services::features::enabled("RECOMPILATIONS") {
         let checked = page.filters.recompilation.as_deref() == Some("has");
@@ -1532,18 +1580,14 @@ pub fn rail(
                 }))
                 .into_any_element(),
         );
-        for key in super::CLASSICS_SECTIONS {
-            children.extend(filter_section(page, key, now, cx));
-        }
+        sections(page, &super::CLASSICS_SECTIONS, now, &mut children, cx);
     } else {
         // the ProtonDB features: Linux only
         if data::show_proton() {
             children.push(proton(page, now, cx));
         }
         children.push(release_year(page, now, cx));
-        for key in super::MODERN_SECTIONS {
-            children.extend(filter_section(page, key, now, cx));
-        }
+        sections(page, &super::MODERN_SECTIONS, now, &mut children, cx);
     }
     // .catalogue__filters-container > .catalogue__filters-sections
     div()

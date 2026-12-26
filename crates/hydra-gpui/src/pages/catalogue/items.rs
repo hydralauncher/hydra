@@ -13,10 +13,12 @@ use hydra_anim::resize::{resize, resize_to_fill};
 use hydra_media::original::Original;
 use image::{DynamicImage, imageops::FilterType};
 
+use super::flat_row::{self, Part};
 use super::{CataloguePage, Mode, data, language};
 use crate::app::{self, tr};
 use crate::assets::icon;
 use crate::components::badge::wrapping_badge;
+use crate::components::block_window::View;
 use crate::components::skeleton::skeleton;
 use crate::components::{ButtonTheme, button, focus};
 use crate::geom::{contain_fit, cover_fit, image_aspect, radii, scaled};
@@ -271,6 +273,8 @@ fn modern_item(
     index: usize,
     now: Instant,
     library: &std::collections::HashSet<String>,
+    layout: u64,
+    moving: bool,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
     let item = &page.results[index];
@@ -279,6 +283,26 @@ fn modern_item(
     let added = library.contains(&key);
     let adding = page.adding.contains(&key);
     let genres = localized_genres(page, &item.genres);
+    let places = &item.places;
+    let flat = (moving
+        && crate::custom_theme::current().is_none()
+        && item.cover_url.is_some()
+        && !genres.is_empty()
+        && item.proton.filter(|_| data::show_proton()).is_none())
+    .then(|| {
+        flat_row::flat(
+            places,
+            layout,
+            flat_row::Row {
+                title: item.title.clone(),
+                genres: genres.join(", ").into(),
+                badges: item.sources.clone(),
+                cover: item.cover.clone(),
+                lit: t,
+            },
+        )
+    })
+    .flatten();
     let cover = item.cover.clone();
     let has_cover = item.cover_url.is_some();
     let proton = item.proton.filter(|_| data::show_proton());
@@ -289,170 +313,184 @@ fn modern_item(
     };
     let cover_radii =
         crate::custom_theme::apply::radii(crate::custom_theme::slot::GAME_ITEM_COVER_WRAPPER, 0.);
-    let cover_box = div()
-        .relative()
-        .w(px(200.))
-        .h(px(103.))
-        .flex_none()
-        .overflow_hidden()
-        .border_r_1()
-        .border_color(theme::border())
-        // .game-item__cover-wrapper > img.game-item__cover: the wrapper
-        // (200x103, overflow hidden) crops the image, so the cover's own
-        // size never sizes the box (a `height: 100%` is the wrapper's)
-        .map(|d| crate::custom_theme::apply::base(d, crate::custom_theme::slot::GAME_ITEM_COVER))
-        // div.game-item__cover-wrapper: a theme's size (an aspect-ratio
-        // too), its margins, border and corners
-        .map(|d| {
-            let slot = crate::custom_theme::slot::GAME_ITEM_COVER_WRAPPER;
-            crate::custom_theme::apply::boxed(
-                crate::custom_theme::apply::surface(d, slot, 0.),
-                slot,
-                crate::custom_theme::apply::BoxProps {
-                    margin: true,
-                    ..crate::custom_theme::apply::BoxProps::SIZE
-                },
-            )
-        })
-        .map(|d| {
-            if has_cover {
-                d.child(
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, _, window, _| {
-                            if let Some(cover) = cover {
-                                let fit = cover_fit(bounds, image_aspect(&cover));
-                                let _ = window.paint_image(
-                                    bounds,
-                                    fit,
-                                    cover_radii,
-                                    0.0,
-                                    cover,
-                                    0,
-                                    false,
-                                );
-                            }
-                        },
-                    )
-                    .size_full(),
+    let cover_box = || {
+        div()
+            .relative()
+            .w(px(200.))
+            .h(px(103.))
+            .flex_none()
+            .overflow_hidden()
+            .border_r_1()
+            .border_color(theme::border())
+            // .game-item__cover-wrapper > img.game-item__cover: the wrapper
+            // (200x103, overflow hidden) crops the image, so the cover's own
+            // size never sizes the box (a `height: 100%` is the wrapper's)
+            .map(|d| {
+                crate::custom_theme::apply::base(d, crate::custom_theme::slot::GAME_ITEM_COVER)
+            })
+            // div.game-item__cover-wrapper: a theme's size (an aspect-ratio
+            // too), its margins, border and corners
+            .map(|d| {
+                let slot = crate::custom_theme::slot::GAME_ITEM_COVER_WRAPPER;
+                crate::custom_theme::apply::boxed(
+                    crate::custom_theme::apply::surface(d, slot, 0.),
+                    slot,
+                    crate::custom_theme::apply::BoxProps {
+                        margin: true,
+                        ..crate::custom_theme::apply::BoxProps::SIZE
+                    },
                 )
-            } else {
-                // linear-gradient(90deg, white .1, .05, .1) with the question mark
-                d.child(
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            canvas(
-                                |_, _, _| (),
-                                |bounds, _, window, _| {
-                                    let half = gpui::Bounds {
-                                        origin: bounds.origin,
-                                        size: gpui::size(
-                                            bounds.size.width / 2.0,
-                                            bounds.size.height,
-                                        ),
-                                    };
-                                    let right = gpui::Bounds {
-                                        origin: gpui::point(
-                                            bounds.origin.x + bounds.size.width / 2.0,
-                                            bounds.origin.y,
-                                        ),
-                                        size: half.size,
-                                    };
-                                    window.paint_quad(gpui::PaintQuad::new(half).background(
-                                        linear_gradient(
-                                            90.,
-                                            linear_color_stop(white(0.1), 0.),
-                                            linear_color_stop(white(0.05), 1.),
-                                        ),
-                                    ));
-                                    window.paint_quad(gpui::PaintQuad::new(right).background(
-                                        linear_gradient(
-                                            90.,
-                                            linear_color_stop(white(0.05), 0.),
-                                            linear_color_stop(white(0.1), 1.),
-                                        ),
-                                    ));
-                                },
-                            )
-                            .absolute()
-                            .inset_0(),
+            })
+            .map(|d| {
+                if has_cover {
+                    d.child(
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, _, window, _| {
+                                if let Some(cover) = cover {
+                                    let fit = cover_fit(bounds, image_aspect(&cover));
+                                    let _ = window.paint_image(
+                                        bounds,
+                                        fit,
+                                        cover_radii,
+                                        0.0,
+                                        cover,
+                                        0,
+                                        false,
+                                    );
+                                }
+                            },
                         )
-                        .child(
-                            svg()
-                                .path(icon("question"))
-                                .size(px(28.))
-                                .text_color(hex(theme::BODY)),
-                        ),
-                )
-            }
-        })
-        // the ProtonDB badge (Linux)
-        .children(proton.map(proton_badge));
-    let details = div()
-        .flex()
-        .flex_col()
-        .items_start()
-        .gap(px(4.))
-        .py(px(16.))
-        .min_w_0()
-        // div.game-item__details
-        .map(|d| {
-            let slot = crate::custom_theme::slot::GAME_ITEM_DETAILS;
-            crate::custom_theme::apply::boxed(
-                crate::custom_theme::apply::base(d, slot),
-                slot,
-                crate::custom_theme::apply::BoxProps::INNER,
-            )
-        })
-        // the title: body size, muted, one line elided
-        .child(
-            div()
-                .w_full()
-                .text_size(px(theme::BODY_SIZE))
-                .text_color(hex(theme::MUTED))
-                // .game-item__details > span
-                .map(|d| {
-                    crate::custom_theme::apply::text(d, crate::custom_theme::slot::GAME_ITEM_TITLE)
-                })
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .text_ellipsis()
-                .child(item.title.clone()),
-        )
-        .child(if genres.is_empty() {
-            div()
-                .mb(px(4.))
-                .text_size(px(theme::SMALL_SIZE))
-                .italic()
-                .text_color(white(0.35))
-                .child(tr("catalogue.no_genres"))
-        } else {
-            div()
-                .mb(px(4.))
-                .text_size(px(theme::SMALL_SIZE))
-                .text_color(hex(theme::BODY))
-                // span.game-item__genres
-                .map(|d| {
-                    crate::custom_theme::apply::text(d, crate::custom_theme::slot::GAME_ITEM_GENRES)
-                })
-                .child(genres.join(", "))
-        })
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(8.))
-                .children(item.sources.iter().map(|s| {
-                    crate::components::badge::flat_badge_in(
-                        crate::custom_theme::slot::GAME_ITEM_BADGE,
-                        s.clone(),
+                        .size_full(),
                     )
-                })),
-        );
+                } else {
+                    // linear-gradient(90deg, white .1, .05, .1) with the question mark
+                    d.child(
+                        div()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                canvas(
+                                    |_, _, _| (),
+                                    |bounds, _, window, _| {
+                                        let half = gpui::Bounds {
+                                            origin: bounds.origin,
+                                            size: gpui::size(
+                                                bounds.size.width / 2.0,
+                                                bounds.size.height,
+                                            ),
+                                        };
+                                        let right = gpui::Bounds {
+                                            origin: gpui::point(
+                                                bounds.origin.x + bounds.size.width / 2.0,
+                                                bounds.origin.y,
+                                            ),
+                                            size: half.size,
+                                        };
+                                        window.paint_quad(gpui::PaintQuad::new(half).background(
+                                            linear_gradient(
+                                                90.,
+                                                linear_color_stop(white(0.1), 0.),
+                                                linear_color_stop(white(0.05), 1.),
+                                            ),
+                                        ));
+                                        window.paint_quad(gpui::PaintQuad::new(right).background(
+                                            linear_gradient(
+                                                90.,
+                                                linear_color_stop(white(0.05), 0.),
+                                                linear_color_stop(white(0.1), 1.),
+                                            ),
+                                        ));
+                                    },
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                            .child(
+                                svg()
+                                    .path(icon("question"))
+                                    .size(px(28.))
+                                    .text_color(hex(theme::BODY)),
+                            ),
+                    )
+                }
+            })
+            // the ProtonDB badge (Linux)
+            .children(proton.map(proton_badge))
+            .child(places.probe(Part::Cover, layout))
+    };
+    let details = || {
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(4.))
+            .py(px(16.))
+            .min_w_0()
+            // div.game-item__details
+            .map(|d| {
+                let slot = crate::custom_theme::slot::GAME_ITEM_DETAILS;
+                crate::custom_theme::apply::boxed(
+                    crate::custom_theme::apply::base(d, slot),
+                    slot,
+                    crate::custom_theme::apply::BoxProps::INNER,
+                )
+            })
+            // the title: body size, muted, one line elided
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .text_size(px(theme::BODY_SIZE))
+                    .text_color(hex(theme::MUTED))
+                    // .game-item__details > span
+                    .map(|d| {
+                        crate::custom_theme::apply::text(
+                            d,
+                            crate::custom_theme::slot::GAME_ITEM_TITLE,
+                        )
+                    })
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(item.title.clone())
+                    .child(places.title_probe(item.title.clone(), layout)),
+            )
+            .child(if genres.is_empty() {
+                div()
+                    .mb(px(4.))
+                    .text_size(px(theme::SMALL_SIZE))
+                    .italic()
+                    .text_color(white(0.35))
+                    .child(tr("catalogue.no_genres"))
+            } else {
+                div()
+                    .relative()
+                    .mb(px(4.))
+                    .text_size(px(theme::SMALL_SIZE))
+                    .text_color(hex(theme::BODY))
+                    // span.game-item__genres
+                    .map(|d| {
+                        crate::custom_theme::apply::text(
+                            d,
+                            crate::custom_theme::slot::GAME_ITEM_GENRES,
+                        )
+                    })
+                    .child(genres.join(", "))
+                    .child(places.probe(Part::Genres, layout))
+            })
+            .child(
+                div()
+                    .relative()
+                    .child(crate::components::badge::flat_badges_in(
+                        crate::custom_theme::slot::GAME_ITEM_BADGE,
+                        &item.sources,
+                    ))
+                    .child(places.probe(Part::Badges, layout)),
+            )
+    };
     div()
         .id(("catalogue-item", index))
         // the card's link: a tab stop, no ring (var(--color-primary))
@@ -487,16 +525,21 @@ fn modern_item(
             }),
         )
         .on_click(cx.listener(move |_, _, _, cx| cx.emit(NavEvent::game(route.clone()))))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(16.))
-                .w_full()
-                .bg(white(0.05 * t))
-                .child(cover_box)
-                .child(details),
-        )
+        .map(|d| match flat {
+            Some((height, picture)) => d.h(px(height + 2.0)).child(picture),
+            None => d
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(16.))
+                        .w_full()
+                        .bg(white(0.05 * t))
+                        .child(cover_box())
+                        .child(details()),
+                )
+                .child(places.probe(Part::Row, layout)),
+        })
         .child(
             plus_button(("catalogue-plus", index), added, adding, t, false).on_click(cx.listener(
                 move |page: &mut CataloguePage, _, _, cx| {
@@ -762,6 +805,7 @@ pub(super) fn results(
     page: &mut CataloguePage,
     now: Instant,
     width: f32,
+    view: Option<View>,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
     let classics = page.mode == Mode::Classics;
@@ -770,7 +814,6 @@ pub(super) fn results(
             || page.results_page != page.page
             || page.results_title != page.filters.title
             || page.results_mode != page.mode);
-    let mut cells: Vec<AnyElement> = Vec::new();
     let error = page.search_failed.then(|| {
         const LOAD_ERROR_ROW_GAP: f32 = 8.;
 
@@ -785,30 +828,6 @@ pub(super) fn results(
                     .on_click(cx.listener(|page: &mut CataloguePage, _, _, cx| page.refresh(cx))),
             )
     });
-    if skeleton_on {
-        for _ in 0..data::PAGE_SIZE {
-            cells.push(if classics {
-                skeleton(None, 220., 8., page.started, hex(0x444444)).into_any_element()
-            } else {
-                div()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(white(0.15))
-                    .overflow_hidden()
-                    .child(skeleton(None, 103., 4., page.started, hex(0x444444)))
-                    .into_any_element()
-            });
-        }
-    } else if !page.search_failed {
-        let library = app::library_keys();
-        for index in 0..page.results.len() {
-            cells.push(if classics {
-                classics_item(page, index, now, &library, cx)
-            } else {
-                modern_item(page, index, now, &library, cx)
-            });
-        }
-    }
     let pagination = pagination(page, cx);
     // div.catalogue__games-container(--classics)
     let games = |d: gpui::Div| {
@@ -823,36 +842,11 @@ pub(super) fn results(
             crate::custom_theme::apply::BoxProps::INNER,
         )
     };
-    if classics {
+    let (columns, row_gap, column_gap) = if classics {
         // 3 columns (2 below 1024px of page width), gap 16; each cell is
         // stretched to the row's height and its card fills it
         let columns = if width > 9.0 && width <= 1024.0 { 2 } else { 3 };
-        let mut rows = Vec::new();
-        let mut cells = cells.into_iter().peekable();
-        while cells.peek().is_some() {
-            let row: Vec<_> = cells.by_ref().take(columns).collect();
-            let missing = columns - row.len();
-            rows.push(
-                div()
-                    .flex()
-                    .gap(px(16.))
-                    .children(
-                        row.into_iter()
-                            .map(|c| div().flex_1().min_w_0().flex().flex_col().child(c)),
-                    )
-                    .children((0..missing).map(|_| div().flex_1()))
-                    .into_any_element(),
-            );
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .map(games)
-            .children(error)
-            .children(rows)
-            .child(pagination)
-            .into_any_element()
+        (columns, 16., 16.)
     } else {
         // a theme's div.catalogue__games-container grid
         // (`grid-template-columns: repeat(4, 24%)`): its rows of items
@@ -870,36 +864,93 @@ pub(super) fn results(
         } else {
             width
         };
-        let cells: Vec<AnyElement> = match themed.map(|c| c.count(grid_w, column_gap)) {
-            Some(columns) if columns > 1 => {
-                let mut rows = Vec::new();
-                let mut cells = cells.into_iter().peekable();
-                while cells.peek().is_some() {
-                    let row: Vec<_> = cells.by_ref().take(columns).collect();
-                    let missing = columns - row.len();
-                    rows.push(
+        let columns = themed.map_or(1, |c| c.count(grid_w, column_gap)).max(1);
+        (columns, row_gap.unwrap_or(8.), column_gap)
+    };
+    let row = |cells: Vec<AnyElement>| -> AnyElement {
+        if classics {
+            let missing = columns - cells.len();
+            div()
+                .flex()
+                .gap(px(column_gap))
+                .children(
+                    cells
+                        .into_iter()
+                        .map(|c| div().flex_1().min_w_0().flex().flex_col().child(c)),
+                )
+                .children((0..missing).map(|_| div().flex_1()))
+                .into_any_element()
+        } else if columns > 1 {
+            let missing = columns - cells.len();
+            div()
+                .flex()
+                .gap(px(column_gap))
+                .children(cells.into_iter().map(|c| div().flex_1().min_w_0().child(c)))
+                .children((0..missing).map(|_| div().flex_1()))
+                .into_any_element()
+        } else {
+            div().w_full().children(cells).into_any_element()
+        }
+    };
+    let mut rows: Vec<AnyElement> = Vec::new();
+    if skeleton_on {
+        let indices: Vec<usize> = (0..data::PAGE_SIZE).collect();
+        for chunk in indices.chunks(columns) {
+            rows.push(row(chunk
+                .iter()
+                .map(|_| {
+                    if classics {
+                        skeleton(None, 220., 8., page.started, hex(0x444444)).into_any_element()
+                    } else {
                         div()
-                            .flex()
-                            .gap(px(column_gap))
-                            .children(row.into_iter().map(|c| div().flex_1().min_w_0().child(c)))
-                            .children((0..missing).map(|_| div().flex_1()))
-                            .into_any_element(),
-                    );
-                }
-                rows
-            }
-            _ => cells,
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(row_gap.unwrap_or(8.)))
-            .map(games)
-            .children(error)
-            .children(cells)
-            .child(pagination)
-            .into_any_element()
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(white(0.15))
+                            .overflow_hidden()
+                            .child(skeleton(None, 103., 4., page.started, hex(0x444444)))
+                            .into_any_element()
+                    }
+                })
+                .collect()));
+        }
+    } else if !page.search_failed {
+        let library = app::library_keys();
+        let count = page.results.len();
+        let view = view.filter(|_| {
+            !crate::custom_theme::apply::animated(crate::custom_theme::slot::GAME_ITEM)
+        });
+        let key = page.blocks_key((columns, page.results_w.get().to_bits()));
+        let moving = page.scroll.animating(now);
+        page.result_rows.begin(key, count.div_ceil(columns), view);
+        for index in 0..count.div_ceil(columns) {
+            let items = index * columns..((index + 1) * columns).min(count);
+            let hovered = page.results[items.clone()]
+                .iter()
+                .any(|item| item.hover.target() > 0.0 || item.hover.running(now));
+            let content =
+                (hovered || page.result_rows.skipped_height(index).is_none()).then(|| {
+                    row(items
+                        .map(|item| {
+                            if classics {
+                                classics_item(page, item, now, &library, cx)
+                            } else {
+                                modern_item(page, item, now, &library, key, moving, cx)
+                            }
+                        })
+                        .collect())
+                });
+            rows.push(page.result_rows.block(index, content));
+        }
     }
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(row_gap))
+        .map(games)
+        .children(error)
+        .children(rows)
+        .child(pagination)
+        .into_any_element()
 }
 
 fn pagination(page: &mut CataloguePage, cx: &mut Context<CataloguePage>) -> AnyElement {
