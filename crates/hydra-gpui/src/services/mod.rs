@@ -32,6 +32,7 @@ pub mod epic_auth_window;
 pub mod epic_launch;
 pub mod epic_linux;
 pub mod epic_managed;
+pub(crate) mod epic_prefix;
 pub mod error_screen;
 pub mod favorites;
 pub mod features;

@@ -385,6 +385,8 @@ pub fn navigate(path: &str, cx: &mut App) -> bool {
 
 /// A managed Epic launch failed while the window is open.
 pub(crate) use modals::blocked_launch::epic::failed as epic_launch_failed;
+/// A managed Epic game can go back to the prefix it used before.
+pub(crate) use modals::blocked_launch::epic::older_prefix as epic_older_prefix;
 
 /// [`navigate`], in place of the current entry when `path` is the page
 /// already shown: going back then leaves the page instead of showing it

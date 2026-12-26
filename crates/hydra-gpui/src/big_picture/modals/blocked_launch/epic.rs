@@ -1,7 +1,8 @@
 //! A managed Epic launch that failed, in Big Picture: an update to install
 //! or finish, saves Epic couldn't sync, a save folder it doesn't know, an
 //! Epic session that expired. A save conflict goes to [`super::conflict`]. Whatever offers no way on is a
-//! toast.
+//! toast. Before a launch it asks which Wine prefix to use
+//! ([`older_prefix`]).
 //!
 //! The main window's page decides the same way (`game::epic_launch_ui`).
 //!
@@ -18,6 +19,7 @@ use super::{conflict, redraw};
 use crate::app::{tr, tr_with};
 use crate::big_picture::components::exact;
 use crate::big_picture::components::modal::ModalMotion;
+use crate::big_picture::components::prefix_question;
 use crate::big_picture::components::toast;
 use crate::big_picture::components::tv_dialog::{
     Rows, Tone, TvButton, TvDialog, notice, paragraph,
@@ -25,6 +27,7 @@ use crate::big_picture::components::tv_dialog::{
 use crate::big_picture::nav::{self, Handler};
 use crate::game::epic_launch_ui::{can_retry_with_local_saves, connection_id};
 use crate::services::epic_launch::{EpicLaunch, launch_error, launch_error_key};
+use crate::services::epic_prefix::{self, Repair};
 use crate::services::{epic_managed, games};
 
 const CLOSE: &str = "blocked-launch-epic-close";
@@ -34,6 +37,8 @@ const SKIP: &str = "blocked-launch-epic-skip";
 const UPDATE: &str = "blocked-launch-epic-update";
 const CHOOSE: &str = "blocked-launch-epic-folder";
 const PLAY: &str = "blocked-launch-epic-play";
+const KEEP_PREFIX: &str = "blocked-launch-epic-prefix-keep";
+const OLDER_PREFIX: &str = "blocked-launch-epic-prefix-older";
 
 /// What the dialog says and offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +63,8 @@ enum Question {
         offline: bool,
         failed: bool,
     },
+    /// The game can go back to the Wine prefix it used before.
+    Prefix(Repair),
 }
 
 #[derive(Default)]
@@ -106,11 +113,9 @@ fn question(code: &str, state: &CloudSaveState) -> Option<Question> {
     })
 }
 
-/// A managed Epic launch failed while Big Picture is open: the game's page
-/// and the question, or a toast.
-pub(crate) fn failed(object_id: &str, title: &str, options: EpicLaunch, code: &str, cx: &mut App) {
-    let code = launch_error(code).unwrap_or_default();
-    let generation = with(|s| {
+/// A new launch: what the last one asked goes.
+fn begin(object_id: &str, options: EpicLaunch) -> u64 {
+    with(|s| {
         s.generation += 1;
         s.object_id = Some(object_id.to_string());
         s.options = options;
@@ -119,7 +124,49 @@ pub(crate) fn failed(object_id: &str, title: &str, options: EpicLaunch, code: &s
         s.waiting = false;
         s.motion.hide_now();
         s.generation
-    });
+    })
+}
+
+/// The launch waits for the player to choose a Wine prefix, on the game's
+/// page. Either answer starts the game.
+pub(crate) fn older_prefix(
+    object_id: &str,
+    title: &str,
+    options: EpicLaunch,
+    repair: Repair,
+    cx: &mut App,
+) {
+    begin(object_id, options);
+    ask(Question::Prefix(repair), object_id, title, cx);
+}
+
+/// The answer to [`older_prefix`], then the launch it held.
+fn answer_prefix(repair: &Repair, use_older: bool, cx: &mut App) {
+    // a second press while the dialog closes
+    let Some((object_id, options)) = with(|s| {
+        s.motion
+            .visible()
+            .then(|| s.object_id.clone().map(|id| (id, s.options)))
+            .flatten()
+    }) else {
+        return;
+    };
+    close(cx);
+    epic_prefix::answer(&object_id, repair, use_older, cx);
+    nav::audio::play(nav::audio::Cue::Launch);
+    games::start_managed_epic(&object_id, options, None, cx);
+}
+
+fn prefix_answer(repair: &Repair, use_older: bool) -> Handler {
+    let repair = repair.clone();
+    Handler::new(move |_, cx| answer_prefix(&repair, use_older, cx))
+}
+
+/// A managed Epic launch failed while Big Picture is open: the game's page
+/// and the question, or a toast.
+pub(crate) fn failed(object_id: &str, title: &str, options: EpicLaunch, code: &str, cx: &mut App) {
+    let code = launch_error(code).unwrap_or_default();
+    let generation = begin(object_id, options);
     if code == "save-conflict" {
         open_conflict(object_id, title, cx);
         return;
@@ -305,7 +352,9 @@ pub(in crate::big_picture) fn render(
         let Some(shown) = shown else { return };
         shown
     };
-    let on_close = Handler::new(|_, cx| close(cx));
+    let mut on_close = Handler::new(|_, cx| close(cx));
+    let mut back_label = "Close";
+    let mut folders = None;
     let update = Handler::new(move |window, cx| {
         close(cx);
         (on_update.0)(window, cx);
@@ -443,15 +492,32 @@ pub(in crate::big_picture) fn render(
                 ids.push(PLAY);
             }
         }
+        Question::Prefix(repair) => {
+            title = tr("game_details.epic_prefix_title");
+            text = SharedString::default();
+            // B keeps the folder too
+            on_close = prefix_answer(&repair, false);
+            back_label = prefix_question::KEEP;
+            footer = prefix_question::buttons((KEEP_PREFIX, OLDER_PREFIX), |use_older| {
+                prefix_answer(&repair, use_older)
+            });
+            ids = vec![KEEP_PREFIX, OLDER_PREFIX];
+            folders = Some(repair);
+        }
     }
-    // the way on is last; without one, Close
-    let focus = ids[ids.len() - 1];
+    // the way on is last; without one, Close. The prefix question starts on
+    // the button that changes nothing.
+    let focus = if folders.is_some() {
+        ids[0]
+    } else {
+        ids[ids.len() - 1]
+    };
     let motion = with(|s| std::mem::take(&mut s.motion));
     TvDialog {
         layer_id: "blocked-launch-epic",
         title,
         initial_focus: focus.into(),
-        back_label: "Close",
+        back_label,
         on_close,
         busy: false,
         narrow: false,
@@ -461,7 +527,10 @@ pub(in crate::big_picture) fn render(
     .render(&motion, window, |sizes, _, _| {
         let mut content = Vec::new();
         content.extend(error.map(|error| notice(Tone::Error, error, sizes)));
-        content.push(paragraph(text, sizes));
+        match &folders {
+            Some(repair) => content.extend(prefix_question::content(repair, sizes)),
+            None => content.push(paragraph(text, sizes)),
+        }
         content
     });
     with(|s| s.motion = motion);

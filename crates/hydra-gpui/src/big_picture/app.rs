@@ -34,6 +34,8 @@ pub struct BigPicture {
     pub(super) prompt_explorer: super::modals::file_explorer::FileExplorerModal,
     /// The folder list of the open download dialog.
     pub(super) download_explorer: super::modals::file_explorer::FileExplorerModal,
+    /// Why a compatibility switch can't change.
+    pub(super) tool_dialog: super::modals::compat_tool::ToolDialog,
     prompts_dev: bool,
     /// The on-screen keyboard.
     pub(super) keyboard: super::components::virtual_keyboard::VirtualKeyboardState,
@@ -124,6 +126,7 @@ impl BigPicture {
             toast: Default::default(),
             prompt_explorer: super::prompts::new_explorer(),
             download_explorer: super::modals::download_game::new_explorer(),
+            tool_dialog: Default::default(),
             prompts_dev: false,
             router,
             root_focus,
@@ -340,6 +343,7 @@ impl Render for BigPicture {
                                 let page = self.pages.render(&route, window, cx);
                                 // over the download dialog of the page
                                 self.download_explorer.render(window, cx);
+                                self.tool_dialog.render(window, cx);
                                 self.render_prompts(window, cx);
                                 // the on-screen keyboard after the
                                 // content; its dock is drawn over the shell

@@ -15,12 +15,14 @@ use gpui::{AnyElement, IntoElement, ParentElement, SharedString, Styled, Window,
 use hydra_core::library::LibraryGame;
 use serde_json::Value;
 
-use super::folders::{For, scrolled};
+use super::folders::For;
 use super::{Access, DownloadGameModal, handler, update};
 use crate::app::{tr, tr_with};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::exact;
-use crate::big_picture::components::tv_dialog::{Rows, Tone, TvButton, TvDialog, game_row, notice};
+use crate::big_picture::components::tv_dialog::{
+    Rows, Tone, TvButton, TvDialog, game_row, notice, scrolled,
+};
 use crate::big_picture::nav::{self, Handler};
 use crate::big_picture::theme;
 use crate::game::epic_install::{self as shared, EpicAccess, EpicInstall};

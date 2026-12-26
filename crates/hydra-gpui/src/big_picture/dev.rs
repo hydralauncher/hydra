@@ -1003,6 +1003,11 @@ pub fn onscreen_test_window() -> bool {
     cfg!(target_os = "linux") && std::env::var("HYDRA_BP_ONSCREEN").as_deref() == Ok("1")
 }
 
+/// The main window is a background test window: it must stay there.
+pub fn main_test() -> bool {
+    hidden() && std::env::var_os("HYDRA_MAIN_TEST").is_some()
+}
+
 /// `HYDRA_MAIN_TEST=WxH` with `--hidden`: the main window (not Big Picture)
 /// as a background test window, just left of the desktop at that client
 /// size, shown without the focus, for captures of the desktop UI

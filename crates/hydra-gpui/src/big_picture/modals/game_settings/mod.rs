@@ -528,9 +528,7 @@ impl GameSettingsModal {
             TabId::EmulationSaves => {
                 emulation_saves.render(access, game, content_w, content_top, window, cx)
             }
-            TabId::Compatibility => {
-                compatibility.render(access, game, content_w, content_top, window, cx)
-            }
+            TabId::Compatibility => compatibility.render(access, game, window),
         });
         if let Some(settings) = settings {
             crate::big_picture::components::modal::layer_portal(settings);
@@ -549,6 +547,7 @@ impl GameSettingsModal {
             crate::big_picture::components::modal::layer_portal(modal);
         }
         self.launch.render_port_confirmation(access, game, window);
+        self.compatibility.render_question(access, game, window);
         let download = self.download_modal.render(window, cx);
         let explorer = self.explorer.render(window, cx);
         // (None from each: they are in the layer)

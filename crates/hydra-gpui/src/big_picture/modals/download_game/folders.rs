@@ -17,15 +17,15 @@ use super::{Access, DownloadGame, DownloadGameModal, Step, handler, next_session
 use crate::app::{tr, tr_with};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::exact;
-use crate::big_picture::components::tv_dialog::{Rows, Sizes, Tone, TvButton, notice, summary};
+use crate::big_picture::components::tv_dialog::{
+    OUTLINE, Rows, Sizes, Tone, TvButton, notice, scrolled, summary,
+};
 use crate::big_picture::modals::file_explorer::{FileExplorerModal, FileExplorerOptions};
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::data::format_bytes;
 
 /// How often an open dialog reads the free space again.
 const SPACE_RECHECK: Duration = Duration::from_secs(2);
-/// The room the focus outline needs around the scrolled folders.
-const OUTLINE: f32 = 8.;
 
 /// A folder to download into and its disk's space.
 #[derive(Clone, Debug)]
@@ -374,35 +374,6 @@ impl DownloadGameModal {
             For::Epic => self.set_epic_path(path),
         }
     }
-}
-
-/// `content` in a box that scrolls with the focus, at least `min_height`
-/// tall. It keeps the outline of the first and last items visible.
-pub(super) fn scrolled(
-    id: &str,
-    handle: &gpui::ScrollHandle,
-    min_height: f32,
-    content: AnyElement,
-) -> AnyElement {
-    use gpui::{InteractiveElement, StatefulInteractiveElement};
-    div()
-        .relative()
-        .flex()
-        .flex_col()
-        .flex_shrink(1.)
-        .min_h(px(min_height))
-        .m(px(-OUTLINE))
-        .child(nav::elements::scroll_probe(id, handle))
-        .child(
-            div()
-                .id(gpui::SharedString::from(id.to_string()))
-                .flex_shrink(1.)
-                .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(handle)
-                .child(content),
-        )
-        .into_any_element()
 }
 
 /// The line under a folder's path.
