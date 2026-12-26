@@ -165,6 +165,12 @@ impl Queue {
         }
     }
 
+    /// Asks before the questions that already wait.
+    fn ask_next(&mut self, question: Question) {
+        self.questions.retain(|q| *q != question);
+        self.questions.push_front(question);
+    }
+
     fn asks_archives(&self, id: &str) -> bool {
         self.questions
             .iter()
@@ -339,7 +345,8 @@ fn no_executable_desktop(cx: &mut App) {
     );
 }
 
-/// Play was pressed on a PS4 package: the question opens at once.
+/// Play was pressed on a PS4 package: the question opens at once, or after
+/// the one on screen.
 pub fn ask_ps4_extraction(object_id: &str, cx: &mut App) {
     let question = Question::ExtractPs4 {
         object_id: object_id.to_string(),
@@ -425,7 +432,16 @@ fn holds(message: &Message) -> bool {
 }
 
 impl State {
+    /// Opens the question; after the one on screen, when there is one.
     fn show(&mut self, question: Question) {
+        if self.motion.visible()
+            && let Some(open) = &self.open
+        {
+            if open.question != question {
+                self.queue.ask_next(question);
+            }
+            return;
+        }
         let files = match &question {
             Question::Archives { paths, .. } => {
                 let sizes: Vec<u64> = paths
@@ -915,6 +931,26 @@ mod tests {
         assert_eq!(queue.next(Hold::Busy), None);
         assert_eq!(queue.next(Hold::Message), None);
         assert!(!queue.is_empty());
+    }
+
+    #[test]
+    fn a_question_on_screen_is_answered_before_the_next() {
+        let extract = Question::ExtractPs4 {
+            object_id: "b".into(),
+        };
+        let mut state = State {
+            open: Some(Open {
+                question: executable("a"),
+                files: None,
+                game: None,
+            }),
+            ..State::default()
+        };
+        state.motion.set_visible(true, Instant::now());
+        state.queue.ask(archives("c"));
+        state.show(extract.clone());
+        assert_eq!(state.open.unwrap().question, executable("a"));
+        assert_eq!(state.queue.questions, [extract, archives("c")]);
     }
 
     #[test]
