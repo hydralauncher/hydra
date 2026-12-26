@@ -789,7 +789,22 @@
     "The save is written to the card you choose.": "La partida se guarda en la tarjeta que elijas.",
     "Export a save": "Exportar una partida",
     "Its files are no longer ticked.": "Sus archivos ya no están marcados.",
-    "Choose a data.bin file exported from Dolphin.": "Elige un archivo data.bin exportado desde Dolphin."
+    "Choose a data.bin file exported from Dolphin.": "Elige un archivo data.bin exportado desde Dolphin.",
+    "Quit Hydra": "Cerrar Hydra",
+    "Close Hydra completely": "Cierra Hydra por completo",
+    "Closing Hydra": "Cerrando Hydra",
+    "Restart Hydra to update?": "¿Reiniciar Hydra para actualizar?",
+    "Quit Hydra?": "¿Cerrar Hydra?",
+    "It keeps running. Play time stops counting and its save is not uploaded.": "El juego sigue abierto. El tiempo de juego deja de contar y su partida no se sube.",
+    "It keeps running. Play time stops counting.": "El juego sigue abierto. El tiempo de juego deja de contar.",
+    "The save upload stops. The cloud keeps your older save.": "La subida de la partida se detiene. La nube conserva la partida anterior.",
+    "The save restore stops. Old and new save files can end up mixed.": "La restauración de la partida se detiene. Los archivos antiguos y nuevos pueden quedar mezclados.",
+    "The move stops. The game stays where it was. Delete the unfinished copy in the new folder.": "El traslado se detiene. El juego se queda donde estaba. Elimina la copia incompleta de la carpeta nueva.",
+    "The extraction stops. Use Extract files in Downloads to start it again.": "La extracción se detiene. Usa Extraer archivos en Descargas para empezarla de nuevo.",
+    "The extraction stops. You have to start it again.": "La extracción se detiene. Tendrás que empezarla de nuevo.",
+    "The download stops. It continues when you open Hydra again.": "La descarga se detiene. Continúa cuando vuelvas a abrir Hydra.",
+    "The download stops. This server makes it start again from the beginning.": "La descarga se detiene. Este servidor la obliga a empezar desde el principio.",
+    "Finished. Quitting no longer affects it.": "Terminado. Cerrar Hydra ya no le afecta."
   },
   "format": {
     "space_free": "{{free}} libres",

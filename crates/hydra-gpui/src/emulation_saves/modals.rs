@@ -354,6 +354,8 @@ fn restore(cx: &mut App) {
                 &cloud::RestoreRequest {
                     platform: &platform,
                     save_id: &save.id,
+                    object_id: save.object_id.as_deref(),
+                    label: save.label.as_deref(),
                     target: &target,
                     metadata: save.metadata.as_ref(),
                     source_file_name: Some(save.file_name.as_str()),

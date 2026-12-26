@@ -219,6 +219,8 @@ struct State {
     /// The focus to give once the question or the page is there.
     focus_launch: Option<String>,
     focus_download: Option<(String, Instant)>,
+    /// The sidebar button whose menu made room for the question.
+    focus_sidebar: Option<&'static str>,
     timer: bool,
 }
 
@@ -357,8 +359,27 @@ pub fn ask_ps4_extraction(object_id: &str, cx: &mut App) {
     redraw(cx);
 }
 
+/// The quit asked for in a menu failed: the message opens at once, and the
+/// focus goes to the menu's `button` after it.
+pub(super) fn show_quit_refused(button: &'static str, cx: &mut App) {
+    if super::is_open() {
+        with(|s| {
+            s.show(Question::QuitRefused);
+            s.focus_sidebar = Some(button);
+        });
+        redraw(cx);
+    }
+}
+
 /// The quit failed. False while Big Picture is closed.
 pub fn tell_quit_refused(cx: &mut App) -> bool {
+    let on_screen = with(|s| {
+        s.motion.visible()
+            && matches!(&s.open, Some(open) if open.question == Question::QuitRefused)
+    });
+    if on_screen {
+        return true;
+    }
     ask(Question::QuitRefused, cx)
 }
 
@@ -601,6 +622,12 @@ impl BigPicture {
 
     /// The focus a finished question or an opened page is owed.
     fn prompts_focus(&mut self, busy: bool, window: &mut Window) {
+        // also while a game runs
+        if nav::active_layer_id().as_deref() == Some(nav::layout::BIG_PICTURE_APP_LAYER_ID)
+            && let Some(button) = with(|s| s.focus_sidebar.take_if(|_| !s.motion.visible()))
+        {
+            nav::request_focus_when_available(button, window);
+        }
         if busy || self.route_focus_pending() {
             return;
         }

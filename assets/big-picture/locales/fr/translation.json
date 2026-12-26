@@ -799,7 +799,22 @@
     "The save is written to the card you choose.": "La sauvegarde est écrite sur la carte choisie.",
     "Export a save": "Exporter une sauvegarde",
     "Its files are no longer ticked.": "Ses fichiers ne sont plus cochés.",
-    "Choose a data.bin file exported from Dolphin.": "Choisissez un fichier data.bin exporté depuis Dolphin."
+    "Choose a data.bin file exported from Dolphin.": "Choisissez un fichier data.bin exporté depuis Dolphin.",
+    "Quit Hydra": "Fermer Hydra",
+    "Close Hydra completely": "Arrêter complètement Hydra",
+    "Closing Hydra": "Fermeture de Hydra",
+    "Restart Hydra to update?": "Redémarrer Hydra pour mettre à jour ?",
+    "Quit Hydra?": "Fermer Hydra ?",
+    "It keeps running. Play time stops counting and its save is not uploaded.": "Le jeu reste ouvert. Le temps de jeu n'est plus compté et sa sauvegarde n'est pas envoyée.",
+    "It keeps running. Play time stops counting.": "Le jeu reste ouvert. Le temps de jeu n'est plus compté.",
+    "The save upload stops. The cloud keeps your older save.": "L'envoi de la sauvegarde s'arrête. Le cloud garde l'ancienne sauvegarde.",
+    "The save restore stops. Old and new save files can end up mixed.": "La restauration de la sauvegarde s'arrête. Les anciens et les nouveaux fichiers peuvent se retrouver mélangés.",
+    "The move stops. The game stays where it was. Delete the unfinished copy in the new folder.": "Le déplacement s'arrête. Le jeu reste où il était. Supprimez la copie incomplète dans le nouveau dossier.",
+    "The extraction stops. Use Extract files in Downloads to start it again.": "L'extraction s'arrête. Utilisez Extraire les fichiers dans Téléchargements pour la relancer.",
+    "The extraction stops. You have to start it again.": "L'extraction s'arrête. Vous devrez la relancer.",
+    "The download stops. It continues when you open Hydra again.": "Le téléchargement s'arrête. Il reprendra quand vous rouvrirez Hydra.",
+    "The download stops. This server makes it start again from the beginning.": "Le téléchargement s'arrête. Ce serveur l'oblige à recommencer depuis le début.",
+    "Finished. Quitting no longer affects it.": "Terminé. Fermer Hydra n'a plus d'effet."
   },
   "format": {
     "space_free": "{{free}} libres",

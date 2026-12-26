@@ -786,14 +786,40 @@ pub fn has_active_download(cx: &App) -> bool {
     state(cx).is_some_and(|s| s.read(cx).last_packet.is_some())
 }
 
-/// Something a restart would cut short: a download (or one resuming), an
-/// extraction, a PS4 package job.
+/// Work on a game's files that a restart would cut short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Running {
+    /// Downloading, or resuming.
+    Download,
+    Extraction,
+    Ps4Package,
+}
+
+/// What runs now, each with its game (`shop:objectId`).
+pub fn running(cx: &App) -> Vec<(String, Running)> {
+    let Some(state) = state(cx) else {
+        return Vec::new();
+    };
+    let state = state.read(cx);
+    let packet = state.last_packet.as_ref().map(|p| &p.game_id);
+    let extraction = state.extraction.as_ref().map(|(id, _)| id);
+    let mut running: Vec<(String, Running)> = packet
+        .into_iter()
+        .chain(state.resuming.keys().filter(|id| Some(*id) != packet))
+        // the extraction follows the game's download
+        .filter(|id| Some(*id) != extraction)
+        .map(|id| (id.clone(), Running::Download))
+        .chain(extraction.map(|id| (id.clone(), Running::Extraction)))
+        .collect();
+    running.extend(
+        state
+            .ps4_pkg_job
+            .iter()
+            .map(|job| (job.game_id(), Running::Ps4Package)),
+    );
+    running
+}
+
 pub fn busy(cx: &App) -> bool {
-    state(cx).is_some_and(|s| {
-        let s = s.read(cx);
-        s.last_packet.is_some()
-            || s.extraction.is_some()
-            || s.ps4_pkg_job.is_some()
-            || !s.resuming.is_empty()
-    })
+    !running(cx).is_empty()
 }

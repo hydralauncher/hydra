@@ -61,6 +61,11 @@ pub fn state(shop: &str, object_id: &str) -> Option<State> {
     ACTIVE.with(|a| a.borrow().get(&id(shop, object_id)).and_then(|e| e.state))
 }
 
+/// The games being moved, as `shop:objectId`.
+pub fn running() -> Vec<String> {
+    ACTIVE.with(|a| a.borrow().keys().cloned().collect())
+}
+
 pub fn cancel(shop: &str, object_id: &str) {
     ACTIVE.with(|a| {
         if let Some(entry) = a.borrow().get(&id(shop, object_id)) {

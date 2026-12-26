@@ -794,7 +794,22 @@
     "The save is written to the card you choose.": "Сохранение записывается на выбранную карту.",
     "Export a save": "Экспорт сохранения",
     "Its files are no longer ticked.": "Его файлы больше не отмечены.",
-    "Choose a data.bin file exported from Dolphin.": "Выберите файл data.bin, экспортированный из Dolphin."
+    "Choose a data.bin file exported from Dolphin.": "Выберите файл data.bin, экспортированный из Dolphin.",
+    "Quit Hydra": "Закрыть Hydra",
+    "Close Hydra completely": "Полностью завершить работу Hydra",
+    "Closing Hydra": "Hydra закрывается",
+    "Restart Hydra to update?": "Перезапустить Hydra для обновления?",
+    "Quit Hydra?": "Закрыть Hydra?",
+    "It keeps running. Play time stops counting and its save is not uploaded.": "Игра продолжит работать. Время в игре перестанет учитываться, а сохранение не будет загружено в облако.",
+    "It keeps running. Play time stops counting.": "Игра продолжит работать. Время в игре перестанет учитываться.",
+    "The save upload stops. The cloud keeps your older save.": "Загрузка сохранения в облако прервётся. В облаке останется прежнее сохранение.",
+    "The save restore stops. Old and new save files can end up mixed.": "Восстановление сохранения прервётся. Старые и новые файлы могут перемешаться.",
+    "The move stops. The game stays where it was. Delete the unfinished copy in the new folder.": "Перемещение прервётся. Игра останется на прежнем месте. Удалите незавершённую копию в новой папке.",
+    "The extraction stops. Use Extract files in Downloads to start it again.": "Распаковка прервётся. Чтобы начать её снова, выберите «Распаковать файлы» в разделе «Загрузки».",
+    "The extraction stops. You have to start it again.": "Распаковка прервётся. Её придётся начать заново.",
+    "The download stops. It continues when you open Hydra again.": "Загрузка остановится. Она продолжится, когда вы снова откроете Hydra.",
+    "The download stops. This server makes it start again from the beginning.": "Загрузка остановится. На этом сервере её придётся начать с самого начала.",
+    "Finished. Quitting no longer affects it.": "Готово. Закрытие Hydra уже ни на что не повлияет."
   },
   "format": {
     "space_free": "Свободно {{free}}",
