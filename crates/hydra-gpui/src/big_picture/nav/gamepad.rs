@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 
 use gpui::{AnyWindowHandle, App};
-use hydra_gamepad::NavInputStream;
+use hydra_gamepad::{GamepadEvent, NavInputStream};
 
 use super::input::{self, NavInput};
 use crate::controllers;
@@ -62,11 +62,17 @@ pub fn pump(cx: &mut App) {
         if crate::big_picture::components::diagnostics::record_events(&events) {
             window.refresh();
         }
+        input::set_direction_repeats(events.iter().any(|event| match event {
+            GamepadEvent::ButtonPress(press) => press.repeat,
+            GamepadEvent::StickMove(movement) => movement.repeat,
+            _ => false,
+        }));
         for input in inputs {
             if let Some(input) = NavInput::from_pad(input) {
                 input::dispatch(input, window, cx);
             }
         }
+        input::set_direction_repeats(false);
     });
 }
 

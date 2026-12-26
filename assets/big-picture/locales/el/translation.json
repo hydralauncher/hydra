@@ -851,7 +851,19 @@
     "Collections are saved in your account. Sign in to make and open them.": "Οι συλλογές αποθηκεύονται στον λογαριασμό σας. Συνδεθείτε για να τις δημιουργείτε και να τις ανοίγετε.",
     "In no collection": "Σε καμία συλλογή",
     "Hide keyboard": "Απόκρυψη πληκτρολογίου",
-    "Type": "Πληκτρολόγηση"
+    "Type": "Πληκτρολόγηση",
+    "Done": "Τέλος",
+    "Page": "Σελίδα",
+    "Name (A-Z)": "Όνομα (Α-Ω)",
+    "Name (Z-A)": "Όνομα (Ω-Α)",
+    "All files": "Όλα τα αρχεία",
+    "All files. Loading the list…": "Όλα τα αρχεία. Φόρτωση της λίστας…",
+    "No files chosen": "Δεν επιλέχθηκαν αρχεία",
+    "No files found": "Δεν βρέθηκαν αρχεία",
+    "One archive": "Ένα συμπιεσμένο αρχείο",
+    "You can go back and download all files.": "Μπορείτε να επιστρέψετε και να κατεβάσετε όλα τα αρχεία.",
+    "This download is one file. There is nothing to choose.": "Αυτή η λήψη είναι ένα μόνο αρχείο. Δεν υπάρχει κάτι να επιλέξετε.",
+    "This download is one archive. There is nothing to choose.": "Αυτή η λήψη είναι ένα μόνο συμπιεσμένο αρχείο. Δεν υπάρχει κάτι να επιλέξετε."
   },
   "format": {
     "space_free": "{{free}} ελεύθερα",
@@ -989,6 +1001,17 @@
     "library_empty_name": "Αφήστε το κενό για να χρησιμοποιηθεί το «{{name}}».",
     "library_game_concealed": "Το {{game}} βρίσκεται πλέον στα Αποκρυμμένα παιχνίδια. Ανοίξτε τις Συλλογές για να το δείτε.",
     "library_game_revealed": "Το {{game}} επέστρεψε στη βιβλιοθήκη σας.",
-    "library_delete_collection": "Είστε σίγουροι ότι θέλετε να διαγράψετε το «{{collectionName}}»; Τα παιχνίδια θα παραμείνουν στη βιβλιοθήκη σας και θα αφαιρεθούν μόνο από αυτή τη συλλογή."
+    "library_delete_collection": "Είστε σίγουροι ότι θέλετε να διαγράψετε το «{{collectionName}}»; Τα παιχνίδια θα παραμείνουν στη βιβλιοθήκη σας και θα αφαιρεθούν μόνο από αυτή τη συλλογή.",
+    "torrent_files_count_one": "{{count}} αρχείο",
+    "torrent_files_count_other": "{{count}} αρχεία",
+    "torrent_files_found_one": "Βρέθηκε {{count}} αρχείο",
+    "torrent_files_found_other": "Βρέθηκαν {{count}} αρχεία",
+    "torrent_files_chosen_one": "{{chosen}} από {{count}} αρχείο",
+    "torrent_files_chosen_other": "{{chosen}} από {{count}} αρχεία",
+    "torrent_files_size": "{{size}} από {{total}}",
+    "torrent_files_space": "{{size}} από {{total}}, {{free}} ελεύθερα",
+    "torrent_files_space_drive": "{{size}} από {{total}}, {{free}} ελεύθερα στο {{drive}}",
+    "torrent_files_chosen_size_one": "{{chosen}} από {{count}} αρχείο, {{size}}",
+    "torrent_files_chosen_size_other": "{{chosen}} από {{count}} αρχεία, {{size}}"
   }
 }

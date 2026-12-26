@@ -23,6 +23,7 @@ use crate::big_picture::components::tv_dialog::{
 use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::data::format_bytes;
+use crate::game::torrent_files::Choice;
 
 /// How often an open dialog reads the free space again.
 const SPACE_RECHECK: Duration = Duration::from_secs(2);
@@ -86,6 +87,8 @@ impl Directory {
 /// Whether a download fits in a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Verdict {
+    /// None of the torrent's files is ticked.
+    NoFiles,
     /// Files can't be saved there.
     Locked,
     /// The disk's space couldn't be read.
@@ -111,7 +114,10 @@ pub(super) enum Verdict {
 impl Verdict {
     /// The download can't start there.
     pub(super) fn blocks(self) -> bool {
-        matches!(self, Verdict::Locked | Verdict::Short { .. })
+        matches!(
+            self,
+            Verdict::NoFiles | Verdict::Locked | Verdict::Short { .. }
+        )
     }
 
     /// The line under the folders.
@@ -127,6 +133,11 @@ impl Verdict {
         };
         Some(match self {
             Verdict::Unread => return None,
+            Verdict::NoFiles => notice(
+                Tone::Error,
+                tr("game_details.download_error_torrent_no_files_selected"),
+                sizes,
+            ),
             Verdict::Locked => notice(
                 Tone::Error,
                 exact("Hydra can't save files in this folder. Choose another folder."),
@@ -209,12 +220,30 @@ impl DownloadGameModal {
     }
 
     pub(super) fn verdict(&self, kind: For) -> Option<Verdict> {
-        let (size, extract) = match kind {
-            For::Download => (self.option_size(), self.extract),
-            // an install writes its files in place
-            For::Epic => (self.epic.as_ref()?.choice_sizes().1, false),
-        };
-        Some(self.folder(kind)?.verdict(size, extract))
+        if kind == For::Download && self.files.choice() == Choice::Nothing {
+            return Some(Verdict::NoFiles);
+        }
+        self.folder_verdict(kind)
+    }
+
+    /// [`DownloadGameModal::verdict`] of the picked folder alone.
+    fn folder_verdict(&self, kind: For) -> Option<Verdict> {
+        // an install writes its files in place
+        let extract = kind == For::Download && self.extract;
+        Some(self.folder(kind)?.verdict(self.size(kind), extract))
+    }
+
+    /// What will be written: the ticked files of a torrent, or everything.
+    fn size(&self, kind: For) -> Option<u64> {
+        match kind {
+            For::Download => match self.files.choice() {
+                Choice::Files { size } => Some(size),
+                Choice::Nothing => Some(0),
+                // the source may write less than there is
+                Choice::All => self.option_size().max(self.files.total_size()),
+            },
+            For::Epic => self.epic.as_ref().and_then(|e| e.choice_sizes().1),
+        }
     }
 
     /// The chosen option's size.
@@ -239,10 +268,7 @@ impl DownloadGameModal {
     /// The folder to focus when the picked one can't take the download: the
     /// first one that can, else "Another folder".
     pub(super) fn folder_with_room(&self, kind: For) -> String {
-        let size = match kind {
-            For::Download => self.option_size(),
-            For::Epic => self.epic.as_ref().and_then(|e| e.choice_sizes().1),
-        };
+        let size = self.size(kind);
         self.folders(kind)
             .into_iter()
             .find(|(_, d)| !d.verdict(size, false).blocks())
@@ -262,10 +288,7 @@ impl DownloadGameModal {
     ) -> AnyElement {
         let access = self.access;
         let picked = self.folder(kind).map(|d| d.path.clone());
-        let size = match kind {
-            For::Download => self.option_size(),
-            For::Epic => self.epic.as_ref().and_then(|e| e.choice_sizes().1),
-        };
+        let size = self.size(kind);
         let other_id = kind.other_id();
         let browse = Handler::new(move |_, cx| choose_folder(access, kind, cx));
         let mut cards: Vec<TvButton> = self
@@ -397,13 +420,9 @@ fn choose_folder(access: Access, kind: For, cx: &mut App) {
     };
     root.update(cx, |root, cx| {
         let m = access(root);
-        let blocked = m.verdict(kind).is_some_and(Verdict::blocks);
+        let blocked = m.folder_verdict(kind).is_some_and(Verdict::blocks);
         let initial_path = m.folder(kind).map(|d| d.path.clone());
-        let needed = match kind {
-            For::Download => m.option_size(),
-            For::Epic => m.epic.as_ref().and_then(|e| e.choice_sizes().1),
-        }
-        .map(required_free_space);
+        let needed = m.size(kind).map(required_free_space);
         let session = m.session;
         root.explorer.open_for_download(
             FileExplorerOptions {

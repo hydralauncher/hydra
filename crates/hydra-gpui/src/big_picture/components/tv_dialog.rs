@@ -72,6 +72,11 @@ impl Sizes {
         f32::from(window.viewport_size().width) >= TV_FROM
     }
 
+    /// These are a TV's sizes.
+    pub fn is_large(&self) -> bool {
+        self.button >= TV.button
+    }
+
     /// A game's picture in a dialog or a toast.
     pub fn picture(&self) -> f32 {
         self.button * 1.25
@@ -168,6 +173,90 @@ impl Rows {
     }
 }
 
+/// What a checkbox shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tick {
+    Off,
+    /// Some of what it stands for is ticked.
+    Part,
+    On,
+}
+
+impl Tick {
+    /// The tick of `total` things of which `ticked` are.
+    pub fn of(ticked: usize, total: usize) -> Self {
+        match ticked {
+            0 => Tick::Off,
+            _ if ticked >= total => Tick::On,
+            _ => Tick::Part,
+        }
+    }
+}
+
+impl From<bool> for Tick {
+    fn from(ticked: bool) -> Self {
+        if ticked { Tick::On } else { Tick::Off }
+    }
+}
+
+const TICK_BOX_RADIUS: f32 = 6.;
+/// The mark's and the dash's share of the box.
+const TICK_SIZE: f32 = 0.6;
+const DASH_WIDTH: f32 = 0.5;
+const DASH_HEIGHT: f32 = 3.;
+/// A radio's dot, of its circle.
+const RADIO_DOT: f32 = 0.5;
+/// A mark that a press doesn't change.
+const LOCKED_OPACITY: f32 = 0.5;
+
+/// A checkbox of `size`: filled white with a dark mark, and the other way
+/// round on the white row that has the focus.
+pub fn tick_box(tick: Tick, size: f32, focused: bool) -> gpui::Div {
+    let (fill, mark) = if focused {
+        (theme::background(), white(1.))
+    } else {
+        (white(1.), theme::background())
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(size))
+        .rounded(px(TICK_BOX_RADIUS))
+        .border_2()
+        .border_color(if tick == Tick::Off && !focused {
+            theme::text()
+        } else {
+            fill
+        })
+        .bg(if tick == Tick::Off {
+            theme::with_alpha(fill, 0.)
+        } else {
+            fill
+        })
+        .children(match tick {
+            Tick::Off => None,
+            Tick::Part => Some(
+                div()
+                    .w(px((size * DASH_WIDTH).round()))
+                    .h(px(DASH_HEIGHT))
+                    .rounded_full()
+                    .bg(mark)
+                    .into_any_element(),
+            ),
+            Tick::On => {
+                Some(icon("check-bold", (size * TICK_SIZE).round(), mark).into_any_element())
+            }
+        })
+}
+
+/// Between a row's icon and its text, of the gap, and the space above and
+/// below its two lines (less when they are never wrapped).
+const ROW_GAP: f32 = 2. / 3.;
+const ROW_PAD: f32 = 14.;
+const COMPACT_ROW_PAD: f32 = 9.;
+
 /// One of the dialog's buttons.
 pub struct TvButton {
     id: String,
@@ -178,13 +267,15 @@ pub struct TvButton {
     icon: Option<&'static str>,
     /// An icon at the row's end.
     trailing: Option<&'static str>,
-    checked: Option<bool>,
+    checked: Option<Tick>,
     /// The mark is a radio's circle.
     radio: bool,
     /// The mark is dimmed: a press doesn't change it.
     locked: bool,
     /// The label is a path: one line, cut at its start.
     path: bool,
+    /// The lines of a [`TvButton::row`] are cut at their end, not wrapped.
+    cut: bool,
     disabled: bool,
     loading: bool,
     steal_focus: bool,
@@ -207,6 +298,7 @@ impl TvButton {
             radio: false,
             locked: false,
             path: false,
+            cut: false,
             disabled: false,
             loading: false,
             steal_focus: false,
@@ -233,9 +325,9 @@ impl TvButton {
     }
 
     /// A row with a checkbox before its label.
-    pub fn checkbox(mut self, checked: bool) -> Self {
+    pub fn checkbox(mut self, checked: impl Into<Tick>) -> Self {
         self.row = true;
-        self.checked = Some(checked);
+        self.checked = Some(checked.into());
         self
     }
 
@@ -260,6 +352,12 @@ impl TvButton {
     /// A folder's row: its path, cut at the start when it is too long.
     pub fn path(mut self) -> Self {
         self.path = true;
+        self
+    }
+
+    /// A row whose lines are cut at their end when they are too long.
+    pub fn cut(mut self) -> Self {
+        self.cut = true;
         self
     }
 
@@ -311,7 +409,8 @@ impl TvButton {
         let glyph = if self.loading {
             Some(spinner(sizes.icon, color, window))
         } else if let Some(checked) = self.checked {
-            Some(
+            let mark = if self.radio {
+                let dot = (sizes.icon * RADIO_DOT).round();
                 div()
                     .flex()
                     .flex_none()
@@ -320,44 +419,35 @@ impl TvButton {
                     .size(px(sizes.icon))
                     .border_2()
                     .border_color(color)
-                    .when(self.locked, |d| d.opacity(0.5))
-                    .map(|d| {
-                        if self.radio {
-                            let dot = (sizes.icon * 0.5).round();
-                            d.rounded_full().when(checked, |d| {
-                                d.child(div().size(px(dot)).rounded_full().bg(color))
-                            })
-                        } else {
-                            d.rounded(px(6.)).when(checked, |d| {
-                                d.child(icon("check-bold", (sizes.icon * 0.6).round(), color))
-                            })
-                        }
-                    }),
-            )
+                    .rounded_full()
+                    .when(checked == Tick::On, |d| {
+                        d.child(div().size(px(dot)).rounded_full().bg(color))
+                    })
+            } else {
+                tick_box(checked, sizes.icon, focused)
+            };
+            Some(mark.when(self.locked, |d| d.opacity(LOCKED_OPACITY)))
         } else {
             self.icon
                 .map(|name| div().flex_none().child(icon(name, sizes.icon, color)))
         };
         // a list row with a second line under its label
         let lines = self.row && (self.checked.is_none() || self.detail.is_some());
+        let compact = self.path || self.cut;
+        let one_line = |d: gpui::Div| d.w_full().min_w_0().overflow_hidden().whitespace_nowrap();
         let label = div()
             .flex()
             .flex_col()
             .min_w_0()
-            .when(self.trailing.is_some() || self.path, |d| d.flex_1())
+            .when(self.trailing.is_some() || compact, |d| d.flex_1())
             .gap(px(4.))
             .child(
                 div()
                     .line_height(px(sizes.body * 1.3))
                     .when(lines, |d| d.font_weight(FontWeight::BOLD))
                     .when(!self.row, |d| d.whitespace_nowrap())
-                    .when(self.path, |d| {
-                        d.w_full()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis_start()
-                    })
+                    .when(self.path, |d| one_line(d).text_ellipsis_start())
+                    .when(self.cut, |d| one_line(d).text_ellipsis())
                     .child(self.label.clone()),
             )
             .children(self.detail.map(|detail| {
@@ -369,6 +459,7 @@ impl TvButton {
                     } else {
                         theme::text_secondary()
                     })
+                    .when(self.cut, |d| one_line(d).text_ellipsis())
                     .child(detail)
             }));
         let pressable = !self.disabled && !self.loading;
@@ -381,10 +472,10 @@ impl TvButton {
             .map(|d| {
                 if self.row {
                     d.w_full()
-                        .gap(px(
-                            sizes.gap * if lines && !self.path { 1. } else { 2. / 3. }
-                        ))
-                        .when(lines, |d| d.py(px(if self.path { 9. } else { 14. })))
+                        .gap(px(sizes.gap * if lines && !compact { 1. } else { ROW_GAP }))
+                        .when(lines, |d| {
+                            d.py(px(if compact { COMPACT_ROW_PAD } else { ROW_PAD }))
+                        })
                 } else {
                     d.justify_center().gap(px(sizes.gap * 2. / 3.))
                 }
@@ -537,7 +628,36 @@ pub fn game_row(
     sizes: &Sizes,
     window: &Window,
 ) -> AnyElement {
-    game_line(picture, name, detail, false, sizes, window)
+    game_line(picture, name, detail, false, None, sizes, window)
+}
+
+/// What stands at the end of a game's row.
+pub struct RowEnd {
+    pub element: AnyElement,
+    /// The room the detail line keeps next to it.
+    pub detail_width: f32,
+}
+
+impl From<AnyElement> for RowEnd {
+    fn from(element: AnyElement) -> Self {
+        Self {
+            element,
+            detail_width: 0.,
+        }
+    }
+}
+
+/// [`game_row`] with something at its end. Its lines are cut: the name at its
+/// end, the detail at its start (it may be a path).
+pub fn game_row_with(
+    picture: Option<String>,
+    name: SharedString,
+    detail: SharedString,
+    end: RowEnd,
+    sizes: &Sizes,
+    window: &Window,
+) -> AnyElement {
+    game_line(picture, name, detail, false, Some(end), sizes, window)
 }
 
 /// [`game_row`] in a list of games: one without a picture (or not loaded
@@ -549,7 +669,7 @@ pub fn game_list_row(
     sizes: &Sizes,
     window: &Window,
 ) -> AnyElement {
-    game_line(picture, name, detail, true, sizes, window)
+    game_line(picture, name, detail, true, None, sizes, window)
 }
 
 fn game_line(
@@ -557,10 +677,12 @@ fn game_line(
     name: SharedString,
     detail: SharedString,
     keep_place: bool,
+    end: Option<RowEnd>,
     sizes: &Sizes,
     window: &Window,
 ) -> AnyElement {
     let size = sizes.picture();
+    let cut = end.is_some();
     let picture = picture.and_then(|url| toast::cover(&url, size, window).image());
     let place = (keep_place && picture.is_none()).then(|| {
         div()
@@ -584,13 +706,20 @@ fn game_line(
             div()
                 .flex()
                 .flex_col()
-                .min_w_0()
+                .min_w(px(end.as_ref().map_or(0., |end| end.detail_width)))
+                .when(cut, |d| d.flex_1())
                 .child(
                     div()
                         .text_size(px(sizes.body))
                         .line_height(px(sizes.body * 1.3))
                         .font_weight(FontWeight::BOLD)
                         .text_color(white(1.))
+                        .when(cut, |d| {
+                            d.w_full()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                        })
                         .child(name),
                 )
                 .child(
@@ -598,11 +727,20 @@ fn game_line(
                         .text_size(px(sizes.small))
                         .line_height(px(sizes.small * 1.45))
                         .text_color(theme::text_secondary())
+                        .when(cut, |d| {
+                            d.w_full()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis_start()
+                        })
                         .child(detail),
                 ),
         )
+        .children(end.map(|end| end.element))
         .into_any_element()
 }
+
+const BUMPERS_GAP: f32 = 10.;
 
 /// The controller buttons the hints name.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -615,6 +753,9 @@ pub enum Pad {
     More,
     /// The small right button: Menu, or Options.
     Menu,
+    /// Left and right on the D-pad or the stick.
+    Left,
+    Right,
 }
 
 /// What a button does, for the footer.
@@ -639,11 +780,22 @@ impl Hint {
     }
 }
 
+/// What a button's glyph shows in it, of the small text.
+const GLYPH_MARK: f32 = 0.85;
+/// The corners of a direction's glyph: the other buttons are round.
+const DIRECTION_RADIUS: f32 = 6.;
+
 /// The button as the active controller draws it.
 pub fn pad_glyph(pad: Pad, sizes: &Sizes) -> AnyElement {
     let dark = theme::background();
     let glyph = match (nav::gamepad::active_is_playstation(), pad) {
-        (_, Pad::Menu) => icon("pad-menu", sizes.small * 0.85, dark).into_any_element(),
+        (_, Pad::Left) => {
+            icon("caret-left-bold", sizes.small * GLYPH_MARK, dark).into_any_element()
+        }
+        (_, Pad::Right) => {
+            icon("caret-right-bold", sizes.small * GLYPH_MARK, dark).into_any_element()
+        }
+        (_, Pad::Menu) => icon("pad-menu", sizes.small * GLYPH_MARK, dark).into_any_element(),
         (true, Pad::Confirm) => icon("ps-cross", sizes.small, dark).into_any_element(),
         (true, Pad::Back) => icon("ps-circle", sizes.small, dark).into_any_element(),
         (true, Pad::More) => icon("ps-triangle", sizes.small, dark).into_any_element(),
@@ -657,10 +809,13 @@ pub fn pad_glyph(pad: Pad, sizes: &Sizes) -> AnyElement {
         .items_center()
         .justify_center()
         .size(px((sizes.small * 1.6).round()))
-        .rounded_full()
+        .map(|d| match pad {
+            Pad::Left | Pad::Right => d.rounded(px(DIRECTION_RADIUS)),
+            _ => d.rounded_full(),
+        })
         .bg(white(1.))
         .text_color(dark)
-        .text_size(px(sizes.small * 0.85))
+        .text_size(px(sizes.small * GLYPH_MARK))
         .font_weight(FontWeight::BOLD)
         .child(glyph)
         .into_any_element()
@@ -687,6 +842,19 @@ pub fn bumper_glyph(right: bool, sizes: &Sizes) -> AnyElement {
         .text_size(px(sizes.small * 0.8))
         .font_weight(FontWeight::BOLD)
         .child(name)
+        .into_any_element()
+}
+
+/// LB and RB with what both do, for the footer.
+pub fn bumpers_hint(label: SharedString, sizes: &Sizes) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(BUMPERS_GAP))
+        .child(bumper_glyph(false, sizes))
+        .child(bumper_glyph(true, sizes))
+        .child(label)
         .into_any_element()
 }
 

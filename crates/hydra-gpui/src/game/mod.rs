@@ -44,8 +44,9 @@ pub(crate) mod rich;
 mod side;
 mod side_achievements;
 pub(crate) mod side_prices;
+pub(crate) mod torrent_files;
 mod torrent_step;
-mod torrent_tree;
+pub(crate) mod torrent_tree;
 mod transfer_ui;
 pub(crate) mod widgets;
 

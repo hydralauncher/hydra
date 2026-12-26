@@ -220,6 +220,10 @@ impl InputField<'_> {
     }
 }
 
+/// The text's line height, of its size.
+const LINE_HEIGHT: f32 = 1.185;
+const CARET_WIDTH: f32 = 1.;
+
 impl Input<'_> {
     pub fn render(self, window: &Window) -> AnyElement {
         self.render_with(InputExtras::default(), window)
@@ -295,25 +299,27 @@ impl Input<'_> {
             })
             .when(!collapsed, |d| {
                 d.child(
-                    text_input(SharedString::from(format!("{}-text", self.focus_id)))
-                        // the input's text is drawn grayscale
-                        .grayscale_text()
-                        .state(self.state.text.downgrade())
-                        .placeholder(self.placeholder.clone())
-                        .placeholder_color(theme::text_secondary())
-                        .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, 1.0)))
-                        .caret_color(hsla(theme::text()))
-                        .caret_w(px(1.))
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(text_size))
-                        .line_height(px(text_size * 1.185))
-                        .text_color(if masked_len.is_some() {
-                            theme::white(0.)
-                        } else {
-                            theme::text()
-                        })
-                        .whitespace_nowrap(),
+                    // a placeholder longer than the field ends at its edge
+                    div().flex_1().min_w_0().overflow_x_hidden().child(
+                        text_input(SharedString::from(format!("{}-text", self.focus_id)))
+                            // the input's text is drawn grayscale
+                            .grayscale_text()
+                            .state(self.state.text.downgrade())
+                            .placeholder(self.placeholder.clone())
+                            .placeholder_color(theme::text_secondary())
+                            .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, 1.0)))
+                            .caret_color(hsla(theme::text()))
+                            .caret_w(px(CARET_WIDTH))
+                            .w_full()
+                            .text_size(px(text_size))
+                            .line_height(px(text_size * LINE_HEIGHT))
+                            .text_color(if masked_len.is_some() {
+                                theme::white(0.)
+                            } else {
+                                theme::text()
+                            })
+                            .whitespace_nowrap(),
+                    ),
                 )
             })
             // a password: the bullets over the (transparent) text

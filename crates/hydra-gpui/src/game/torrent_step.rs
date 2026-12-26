@@ -1,9 +1,10 @@
 //! The download settings' torrent step: the files of a magnet on TorBox or
 //! Real-Debrid, or of a plain torrent from the engine's metadata, as a
 //! folder tree to pick from, with search, the name/size sort, select all
-//! and the selected size. The tree is torrent_tree.rs.
+//! and the selected size. The tree is torrent_tree.rs; what is ticked and
+//! reading the list are torrent_files.rs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Instant;
 
 use gpui::{
@@ -16,7 +17,8 @@ use hydra_core::repacks::{self, Downloader};
 use hydra_downloads::manager::TorrentFiles;
 
 use super::GamePage;
-use super::torrent_tree::{File, Row, Sort, Tree, rows};
+use super::torrent_files::{self, Manifests, Picker};
+use super::torrent_tree::{Row, Sort, SortBy};
 use crate::app::{tr, tr_with};
 use crate::assets::icon;
 use crate::components::modal::{ModalAnim, ModalSpec, modal_frame};
@@ -24,20 +26,14 @@ use crate::components::select::{Select, SelectOption};
 use crate::components::text_field::{FieldTheme, text_field, text_state};
 use crate::components::{ButtonTheme, button};
 use crate::data::format_bytes;
-use crate::services::downloads;
 use crate::theme::{self, Tween, ease, hex, white};
 
 const ROW: f32 = 36.0;
-/// Plain torrents' manifests kept at most.
-const MAX_CACHED_TORRENT_MANIFESTS: usize = 20;
 
 pub struct TorrentStep {
     /// The `downloader:magnet` key of the files below.
     pub key: String,
-    files: Vec<File>,
-    tree: Tree,
-    selected: HashSet<i64>,
-    expanded: HashSet<usize>,
+    picker: Picker,
     search: Entity<EditableTextState>,
     search_text: String,
     sort: Sort,
@@ -54,8 +50,8 @@ pub struct TorrentStep {
     /// The file list's scroller and its animated wheel.
     files_scroll: gpui::UniformListScrollHandle,
     files_wheel: crate::components::smooth_wheel::SmoothWheel,
-    /// Plain torrents' manifests by key, oldest first (kept across resets).
-    cache: Vec<(String, TorrentFiles)>,
+    /// Kept across resets.
+    manifests: Manifests,
     _search_sub: gpui::Subscription,
 }
 
@@ -74,13 +70,10 @@ impl TorrentStep {
         );
         TorrentStep {
             key: String::new(),
-            files: Vec::new(),
-            tree: Tree::default(),
-            selected: HashSet::new(),
-            expanded: HashSet::new(),
+            picker: Picker::default(),
             search,
             search_text: String::new(),
-            sort: Sort::Name,
+            sort: Sort::NAME,
             sort_select: Select::default(),
             loading: false,
             error: None,
@@ -90,7 +83,7 @@ impl TorrentStep {
             chevrons: HashMap::new(),
             files_scroll: gpui::UniformListScrollHandle::new(),
             files_wheel: Default::default(),
-            cache: Vec::new(),
+            manifests: Manifests::default(),
             _search_sub: sub,
         }
     }
@@ -98,19 +91,6 @@ impl TorrentStep {
     pub fn running(&self, now: Instant) -> bool {
         self.anim.as_ref().is_some_and(|a| a.running(now))
             || self.chevrons.values().any(|t| t.running(now))
-    }
-
-    /// The selection to download: the indices and their size.
-    pub fn selection(&self) -> (Vec<i64>, u64) {
-        let mut indices: Vec<i64> = self.selected.iter().copied().collect();
-        indices.sort_unstable();
-        let size = self
-            .files
-            .iter()
-            .filter(|f| self.selected.contains(&f.index))
-            .map(|f| f.length)
-            .sum();
-        (indices, size)
     }
 }
 
@@ -124,10 +104,7 @@ impl GamePage {
         if let Some(t) = self.download.torrent.as_mut() {
             t.request += 1;
             t.key.clear();
-            t.files.clear();
-            t.tree = Tree::default();
-            t.selected.clear();
-            t.expanded.clear();
+            t.picker = Picker::default();
             t.chevrons.clear();
             t.error = None;
             t.loading = false;
@@ -155,15 +132,12 @@ impl GamePage {
         }
         let t = self.download.torrent.as_mut().expect("torrent step");
         t.request += 1;
-        t.key = format!("{}:{magnet}", downloader as i64);
+        t.key = torrent_files::key(downloader, &magnet);
         let request = t.request;
         let key = t.key.clone();
-        let cached = (downloader == Downloader::Torrent)
-            .then(|| t.cache.iter().find(|(k, _)| *k == key))
-            .flatten()
-            .map(|(_, files)| files.clone());
+        let cached = t.manifests.get(&key).cloned();
         if let Some(files) = cached {
-            self.apply_torrent_files(request, downloader, key, Ok(files), false, cx);
+            self.apply_torrent_files(request, downloader, key, Ok(files), cx);
             return;
         }
         t.loading = true;
@@ -171,14 +145,10 @@ impl GamePage {
         let weak = cx.entity().downgrade();
         let done = move |result: Result<TorrentFiles, String>, cx: &mut gpui::App| {
             let _ = weak.update(cx, |page, cx| {
-                page.apply_torrent_files(request, downloader, key, result, true, cx)
+                page.apply_torrent_files(request, downloader, key, result, cx)
             });
         };
-        if downloader == Downloader::Torrent {
-            downloads::torrent_files(magnet, done);
-        } else {
-            downloads::debrid_files(magnet, downloader, done);
-        }
+        torrent_files::fetch(downloader, magnet, done);
         cx.notify();
     }
 
@@ -190,7 +160,6 @@ impl GamePage {
         downloader: Downloader,
         key: String,
         result: Result<TorrentFiles, String>,
-        fetched: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(t) = self
@@ -205,46 +174,14 @@ impl GamePage {
         let mut single_archive = false;
         match &result {
             Ok(files) => {
-                if fetched {
-                    if t.cache.len() >= MAX_CACHED_TORRENT_MANIFESTS {
-                        t.cache.remove(0);
-                    }
-                    if downloader == Downloader::Torrent {
-                        t.cache.retain(|(k, _)| *k != key);
-                        t.cache.push((key.clone(), files.clone()));
-                    }
-                }
-                t.files = files
-                    .files
-                    .iter()
-                    .map(|f| File {
-                        index: f.index,
-                        path: f.path.clone(),
-                        length: f.size,
-                    })
-                    .collect();
-                t.tree = Tree::build(&t.files);
-                t.selected = t.files.iter().map(|f| f.index).collect();
-                t.expanded = t.tree.root_folders().into_iter().collect();
+                t.manifests.keep(downloader, &key, files);
+                t.picker = Picker::new(files);
                 t.error = None;
-                let lower = files.files.first().map(|f| f.path.to_lowercase());
-                single_archive = downloader != Downloader::Torrent
-                    && (files.archive_only
-                        || (files.files.len() == 1
-                            && lower.as_deref().is_some_and(|p| {
-                                [".zip", ".rar", ".7z"].iter().any(|e| p.ends_with(e))
-                            })));
+                single_archive = torrent_files::is_single_archive(downloader, files);
             }
             Err(error) => {
-                t.files.clear();
-                t.tree = Tree::default();
-                t.selected.clear();
-                t.expanded.clear();
-                t.error = Some(if error.starts_with("download_error_") {
-                    error.clone()
-                } else {
-                    "download_error_torrent_files_unavailable".to_string()
-                });
+                t.picker = Picker::default();
+                t.error = Some(error.clone());
             }
         }
         let open = !single_archive || result.is_err();
@@ -295,21 +232,16 @@ impl GamePage {
             t.anim = None;
         }
         t.anim.as_ref()?;
-        t.shown = rows(&t.tree, &t.selected, &t.expanded, &t.search_text, t.sort);
+        t.shown = t.picker.rows(&t.search_text, t.sort);
         let count = t.shown.len();
-        let selected_size: u64 = t
-            .files
-            .iter()
-            .filter(|f| t.selected.contains(&f.index))
-            .map(|f| f.length)
-            .sum();
-        let has_files = !t.files.is_empty();
-        let all_selected = has_files && t.selected.len() == t.files.len();
+        let selected_size = t.picker.selected_size();
+        let has_files = !t.picker.is_empty();
+        let all_selected = t.picker.all_selected();
         let summary = format!(
             "{}: {}/{}",
             tr("game_details.selected_files"),
-            t.selected.len(),
-            t.files.len()
+            t.picker.selected_count(),
+            t.picker.count()
         );
         let enough = free.is_none_or(|free| {
             selected_size == 0 || free >= repacks::required_free_space(selected_size)
@@ -332,13 +264,13 @@ impl GamePage {
             )
         });
         let can_download =
-            !starting && !t.loading && t.error.is_none() && enough && !t.selected.is_empty();
+            !starting && !t.loading && t.error.is_none() && enough && t.picker.selected_count() > 0;
         let error = t.error.as_ref().map(|e| tr(&format!("game_details.{e}")));
         let loading = t.loading;
         let search = t.search.clone();
-        let sort_value = match t.sort {
-            Sort::Size => "size_asc",
-            Sort::Name => "name_asc",
+        let sort_value = match t.sort.by {
+            SortBy::Size => "size_asc",
+            SortBy::Name => "name_asc",
         };
         let options = [
             SelectOption::new("name_asc", tr("game_details.torrent_name_column")),
@@ -359,9 +291,9 @@ impl GamePage {
             |page: &mut GamePage, value, _, cx| {
                 if let Some(t) = torrent(page) {
                     t.sort = if value.as_ref() == "size_asc" {
-                        Sort::Size
+                        Sort::SMALLEST
                     } else {
-                        Sort::Name
+                        Sort::NAME
                     };
                 }
                 cx.notify();
@@ -529,14 +461,7 @@ impl GamePage {
                                 d.hover(|s| s.bg(white(0.04))).cursor_pointer().on_click(
                                     cx.listener(|page: &mut GamePage, _, _, cx| {
                                         if let Some(t) = torrent(page) {
-                                            if !t.files.is_empty()
-                                                && t.selected.len() == t.files.len()
-                                            {
-                                                t.selected.clear();
-                                            } else {
-                                                t.selected =
-                                                    t.files.iter().map(|f| f.index).collect();
-                                            }
+                                            t.picker.toggle_all();
                                         }
                                         cx.notify();
                                     }),
@@ -584,12 +509,13 @@ impl GamePage {
                         download_button("torrent-download", starting, active, now)
                             .disabled(!can_download)
                             .on_click(cx.listener(|page: &mut GamePage, _, _, cx| {
-                                let Some((indices, size)) = torrent(page).map(|t| t.selection())
+                                let Some((indices, size)) =
+                                    torrent(page).and_then(|t| t.picker.for_start())
                                 else {
                                     return;
                                 };
                                 let from = page.download.torrent_button.get();
-                                page.start_download_with(Some(indices), Some(size), from, cx);
+                                page.start_download_with(indices, size, from, cx);
                             }))
                             .min_w(px(180.)),
                         &self.download.torrent_button,
@@ -669,6 +595,7 @@ fn tree_checkbox(id: impl Into<gpui::ElementId>, checked: bool, partial: bool) -
 }
 
 fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>) -> AnyElement {
+    let row_id = row.id();
     let (folder, key, depth, name, size, checked, partial, expanded) = match row {
         Row::Folder {
             id,
@@ -698,21 +625,7 @@ fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>
     };
     let toggle = cx.listener(move |page: &mut GamePage, _, _, cx| {
         if let Some(t) = torrent(page) {
-            if folder {
-                let files = t.tree.folder_files(key as usize).to_vec();
-                if !files.is_empty() {
-                    let deselect = files.iter().all(|i| t.selected.contains(i));
-                    for index in files {
-                        if deselect {
-                            t.selected.remove(&index);
-                        } else {
-                            t.selected.insert(index);
-                        }
-                    }
-                }
-            } else if !t.selected.remove(&key) {
-                t.selected.insert(key);
-            }
+            t.picker.toggle(row_id);
         }
         cx.stop_propagation();
         cx.notify();
@@ -720,10 +633,7 @@ fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>
     let expand = move |page: &mut GamePage, cx: &mut Context<GamePage>| {
         if let Some(t) = torrent(page) {
             let id = key as usize;
-            let open = !t.expanded.remove(&id);
-            if open {
-                t.expanded.insert(id);
-            }
+            let open = t.picker.toggle_open(id);
             let now = Instant::now();
             let tween = t
                 .chevrons
@@ -752,9 +662,7 @@ fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>
             if folder {
                 expand(page, cx);
             } else if let Some(t) = torrent(page) {
-                if !t.selected.remove(&key) {
-                    t.selected.insert(key);
-                }
+                t.picker.toggle(row_id);
                 cx.notify();
             }
         }))
