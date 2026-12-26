@@ -605,11 +605,7 @@ impl LibraryPage {
                 let is_flying = flight.is_some_and(|flight| flight.running(now));
                 let is_drawn = is_flying || (from..=to).contains(&r);
                 let is_visible = is_flying || (first_visible..=last_visible).contains(&r);
-                let is_near_focus = focus.is_some_and(|focus| {
-                    index == focus
-                        || index.abs_diff(focus) == columns
-                        || (index.abs_diff(focus) == 1 && r == focus / columns)
-                });
+                let is_near_focus = focus.is_some_and(|focus| is_beside(index, focus, columns));
                 if !is_visible && !is_near_focus && menu.as_deref() != Some(id) {
                     self.card_fx.update(&self.item_id(id), false, now);
                     art::in_list(true, || cards::load_ahead(row, geom, scale));
@@ -650,14 +646,8 @@ impl LibraryPage {
                         geom,
                     });
                 }
-                let front = if card.level > 0. {
-                    i32::MAX
-                } else {
-                    // the first ones out of the pile are in front
-                    -(index as i32)
-                };
                 built.push((
-                    front,
+                    stacking(index, card.level),
                     div()
                         .absolute()
                         .left(px(x))
@@ -778,6 +768,21 @@ impl LibraryPage {
                 FocusOverrideTarget::Block
             },
         )
+    }
+}
+
+fn is_beside(index: usize, focus: usize, columns: usize) -> bool {
+    let distance = index.abs_diff(focus);
+    let is_same_row = index / columns == focus / columns;
+    distance == 0 || distance == columns || (distance == 1 && is_same_row)
+}
+
+fn stacking(index: usize, lit: f32) -> i32 {
+    if lit > 0. {
+        i32::MAX
+    } else {
+        // the first ones out of the pile are in front
+        -(index as i32)
     }
 }
 

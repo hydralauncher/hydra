@@ -12,11 +12,13 @@ const CHUNK_HEADER: usize = 8;
 const FRAME_HEADER: usize = 16;
 const HAS_ALPHA: u8 = 0b0001_0000;
 const KEEPS_CANVAS: u8 = 0b0000_0010;
+const IS_DISPOSED: u8 = 0b0000_0001;
 
 pub(crate) struct WebPFrames<R> {
     source: R,
     next: u64,
     canvas: RgbaImage,
+    disposed: Option<Area>,
     has_alpha: bool,
     data: Vec<u8>,
     picture: Vec<u8>,
@@ -50,6 +52,7 @@ impl<R: Reading> WebPFrames<R> {
             source,
             next,
             canvas: RgbaImage::new(read_u24(&header[4..]) + 1, read_u24(&header[7..]) + 1),
+            disposed: None,
             has_alpha: header[0] & HAS_ALPHA != 0,
             data: Vec::new(),
             picture: Vec::new(),
@@ -82,6 +85,7 @@ impl<R: Reading> WebPFrames<R> {
         };
         let delay = read_u24(&header[12..]);
         let covers = header[15] & KEEPS_CANVAS != 0;
+        let is_disposed = header[15] & IS_DISPOSED != 0;
         let (canvas_w, canvas_h) = (self.canvas.width() as usize, self.canvas.height() as usize);
         if area.x + area.w > canvas_w || area.y + area.h > canvas_h {
             return None;
@@ -89,6 +93,13 @@ impl<R: Reading> WebPFrames<R> {
         let picture = &self.data[FRAME_HEADER..];
         let is_opaque = picture.starts_with(b"VP8 ");
         let stride = canvas_w * BYTES;
+        if let Some(area) = self.disposed.take() {
+            let start = area.y * stride + area.x * BYTES;
+            let rows = self.canvas.as_mut()[start..].chunks_mut(stride);
+            for row in rows.take(area.h) {
+                row[..area.w * BYTES].fill(0);
+            }
+        }
         let start = area.y * stride + area.x * BYTES;
         let canvas = &mut self.canvas.as_mut()[start..];
         if is_opaque || covers {
@@ -102,6 +113,7 @@ impl<R: Reading> WebPFrames<R> {
                 blend(over, &mut under[..row]);
             }
         }
+        self.disposed = is_disposed.then_some(area);
         let mut shown = self.canvas.clone();
         if !self.has_alpha {
             for pixel in shown.as_chunks_mut::<BYTES>().0 {
@@ -327,7 +339,7 @@ mod tests {
                     (0, 0, W, H, 2, part(W, H, 1)),
                     (8, 6, 30, 20, 0, part(30, 20, 2)),
                     (0, 0, W, H, 0, part(W, H, 3)),
-                    (34, 20, 30, 20, 1, part(30, 20, 4)),
+                    (34, 20, 30, 20, 0, part(30, 20, 4)),
                     (2, 2, 11, 9, 2, part(11, 9, 5)),
                 ],
             );
@@ -345,6 +357,36 @@ mod tests {
             }
             assert_eq!(count, 5);
             assert!(furthest <= 1, "{flags} {quality}: {furthest}");
+        }
+    }
+
+    #[test]
+    fn a_disposed_frame_is_cleared_before_the_next() {
+        let part = |w, h, seed| picture(w, h, seed, &[255], 0.);
+        let frames = |how| {
+            let parts = [
+                (0, 0, W, H, 2, part(W, H, 1)),
+                (34, 20, 30, 20, how, part(30, 20, 2)),
+                (2, 2, 11, 9, 0, part(11, 9, 3)),
+            ];
+            let bytes = animation(HAS_ALPHA, &parts);
+            WebPFrames::open(Cursor::new(bytes))
+                .expect("an animation")
+                .map(|frame| frame.expect("a frame").into_buffer())
+                .collect::<Vec<_>>()
+        };
+        for how in [0, 2] {
+            let (kept, disposed) = (frames(how), frames(how | IS_DISPOSED));
+            assert_eq!(kept.len(), 3);
+            assert_eq!(kept[..2], disposed[..2]);
+            for (x, y, pixel) in disposed[2].enumerate_pixels() {
+                let expected = if x >= 34 && y >= 20 {
+                    [0; BYTES]
+                } else {
+                    kept[2].get_pixel(x, y).0
+                };
+                assert_eq!(pixel.0, expected, "{x} {y}");
+            }
         }
     }
 

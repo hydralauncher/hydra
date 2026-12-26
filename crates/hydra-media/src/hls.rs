@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -417,6 +417,7 @@ impl State {
 struct Inner {
     variants: Vec<Variant>,
     audio: Option<String>,
+    is_unsupported: AtomicBool,
     spool: Spool,
     state: Mutex<State>,
     changed: Condvar,
@@ -439,8 +440,14 @@ impl Inner {
     fn fetch_track(&self, index: usize) -> Result<Arc<Track>, String> {
         let url = self.track_url(index).ok_or("no such track")?;
         let result = retried(|| fetch_text(url)).and_then(|text| {
-            let (from, text) = text.ok_or("not a playlist")?;
-            parse_track(&from, &text).map(Arc::new)
+            let track = match text {
+                Some((from, text)) => parse_track(&from, &text),
+                None => Err("not a playlist".into()),
+            };
+            if track.is_err() {
+                self.is_unsupported.store(true, Ordering::Relaxed);
+            }
+            track.map(Arc::new)
         });
         self.lock().tracks.insert(index, result.clone());
         self.changed.notify_all();
@@ -612,6 +619,9 @@ impl Stream {
             return Ok(None);
         }
         if let Some(stream) = Stream::opened(url) {
+            if stream.is_unsupported() {
+                return Ok(None);
+            }
             stream.inner.lock().forget_failures();
             return Ok(Some(stream));
         }
@@ -640,6 +650,7 @@ impl Stream {
             inner: Arc::new(Inner {
                 variants,
                 audio,
+                is_unsupported: AtomicBool::new(false),
                 spool: Spool::new(),
                 state: Mutex::new(state),
                 changed: Condvar::new(),
@@ -693,6 +704,18 @@ impl Stream {
     pub(crate) fn track(&self, index: usize) -> Result<Arc<Track>, String> {
         let known = self.inner.lock().tracks.get(&index).cloned();
         known.unwrap_or_else(|| self.inner.fetch_track(index))
+    }
+
+    pub(crate) fn supported_track(&self, index: usize) -> Result<Option<Arc<Track>>, String> {
+        let track = self.track(index);
+        if self.is_unsupported() {
+            return Ok(None);
+        }
+        track.map(Some)
+    }
+
+    fn is_unsupported(&self) -> bool {
+        self.inner.is_unsupported.load(Ordering::Relaxed)
     }
 
     pub(crate) fn known_track(&self, index: usize) -> Option<Arc<Track>> {
@@ -1015,6 +1038,28 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn leaves_unsupported_child_playlists_to_ffmpeg() {
+        let server = Server::start("", 0);
+        let url = format!("{}/ranged.m3u8", server.url);
+        let stream = Stream::open(&url).unwrap().unwrap();
+        assert!(stream.supported_track(0).unwrap().is_some());
+        let audio = stream.audio_track().unwrap();
+        assert!(stream.supported_track(audio).unwrap().is_none());
+        assert!(Stream::open(&url).unwrap().is_none());
+        assert_eq!(server.count("/ranged.m3u8"), 1);
+    }
+
+    #[test]
+    fn a_playlist_that_cannot_be_downloaded_is_an_error() {
+        let server = Server::start("/audio.m3u8", usize::MAX);
+        let url = format!("{}/master.m3u8", server.url);
+        let stream = Stream::open(&url).unwrap().unwrap();
+        let audio = stream.audio_track().unwrap();
+        assert!(stream.supported_track(audio).is_err());
+        assert!(Stream::open(&url).unwrap().is_some());
+    }
+
     struct Server {
         url: String,
         requests: Arc<Mutex<Vec<String>>>,
@@ -1044,6 +1089,10 @@ pub(crate) mod tests {
     fn body(path: &str) -> Vec<u8> {
         match path {
             "/master.m3u8" => MASTER.into(),
+            "/ranged.m3u8" => MASTER.replace("audio.m3u8", "ranges.m3u8").into(),
+            "/ranges.m3u8" => TRACK
+                .replace("d/1.m4s", "#EXT-X-BYTERANGE:5@0\nd/1.m4s")
+                .into(),
             "/high.m3u8" | "/low.m3u8?t=1" | "/audio.m3u8" => TRACK.into(),
             "/d/init.m4s" => b"init".to_vec(),
             _ => path.bytes().cycle().take(100_000).collect(),

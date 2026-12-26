@@ -188,14 +188,71 @@ struct Demux<'a> {
     scheduled: Option<(Instant, [usize; 2])>,
 }
 
-pub(super) fn run(
-    shared: &Arc<Shared>,
-    commands: &mpsc::Receiver<Command>,
+pub(super) struct Start {
+    stream: Arc<Stream>,
+    opened: Instant,
+    auto: bool,
+    highest: usize,
+    level: usize,
+    video: Arc<Track>,
+    audio: Option<(usize, Arc<Track>)>,
+}
+
+pub(super) fn start(
     stream: Arc<Stream>,
     quality: u32,
     auto_height: u32,
-) -> Result<(), String> {
+) -> Result<Option<Start>, String> {
     let opened = Instant::now();
+    let auto = quality == 0;
+    let highest = stream.pick(if auto { auto_height } else { quality });
+    let level = match hls::bits_per_second().filter(|_| auto) {
+        Some(rate) => fitting(&stream, highest, rate),
+        None => highest,
+    };
+    let audio_index = stream.audio_track();
+    let (video, audio) = std::thread::scope(|scope| {
+        let stream = &stream;
+        let audio =
+            audio_index.map(|index| (index, scope.spawn(move || stream.supported_track(index))));
+        let video = stream.supported_track(level);
+        let audio = audio.map(|(index, thread)| {
+            let track = thread.join().map_err(|_| "audio playlist".to_string())?;
+            track.map(|track| track.map(|track| (index, track)))
+        });
+        (video, audio.transpose())
+    });
+    let (Some(video), audio) = (video?, audio?.flatten()) else {
+        return Ok(None);
+    };
+    if audio.is_none() && audio_index.is_some() {
+        return Ok(None);
+    }
+    Ok(Some(Start {
+        stream,
+        opened,
+        auto,
+        highest,
+        level,
+        video,
+        audio,
+    }))
+}
+
+pub(super) fn run(
+    shared: &Arc<Shared>,
+    commands: &mpsc::Receiver<Command>,
+    start: Start,
+) -> Result<(), String> {
+    let Start {
+        stream,
+        opened,
+        auto,
+        highest,
+        level,
+        video,
+        audio,
+    } = start;
     let _ = shared.stream.set(stream.clone());
     let mut heights: Vec<u32> = stream.variants().iter().map(|v| v.height).collect();
     heights.retain(|height| *height > 0);
@@ -203,26 +260,8 @@ pub(super) fn run(
     heights.dedup();
     *shared.levels.lock().unwrap() = heights;
 
-    let auto = quality == 0;
-    let highest = stream.pick(if auto { auto_height } else { quality });
-    let level = match hls::bits_per_second().filter(|_| auto) {
-        Some(rate) => fitting(&stream, highest, rate),
-        None => highest,
-    };
-    let (video, audio) = std::thread::scope(|scope| {
-        let stream = &stream;
-        let audio = stream
-            .audio_track()
-            .map(|index| (index, scope.spawn(move || stream.track(index))));
-        let video = stream.track(level);
-        let audio = audio.map(|(index, thread)| {
-            let track = thread.join().map_err(|_| "audio playlist".to_string())?;
-            track.map(|track| Lane::new(index, track))
-        });
-        (video, audio.transpose())
-    });
-    let mut lanes = vec![Lane::new(level, video?)];
-    lanes.extend(audio?);
+    let mut lanes = vec![Lane::new(level, video)];
+    lanes.extend(audio.map(|(index, track)| Lane::new(index, track)));
     let duration = lanes
         .iter()
         .map(|lane| lane.track.duration())
@@ -859,15 +898,19 @@ fn give_up_failed(
     }
 }
 
+pub(super) fn storyboard_track(stream: &Stream) -> Result<Option<(usize, Arc<Track>)>, String> {
+    let level = stream.pick(STORYBOARD_HEIGHT);
+    Ok(stream.supported_track(level)?.map(|track| (level, track)))
+}
+
 pub(super) fn storyboard(
     stream: Arc<Stream>,
+    (level, track): (usize, Arc<Track>),
     shared: &Arc<Shared>,
     requested: &Arc<AtomicI64>,
     ready: &Mutex<Vec<(usize, image::RgbaImage)>>,
 ) -> Result<(), String> {
     let _ = shared.stream.set(stream.clone());
-    let level = stream.pick(STORYBOARD_HEIGHT);
-    let track = stream.track(level)?;
     let targets: Targets =
         std::array::from_fn(|i| (i as f64 + 0.5) / STORYBOARD_FRAMES as f64 * track.duration());
     let interest = Interest::new(stream);

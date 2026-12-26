@@ -24,6 +24,8 @@ const UNREADABLE_RETRY: Duration = Duration::from_secs(60);
 const STARTING: Duration = Duration::from_secs(60);
 const FILETIME_UNITS_PER_SECOND: i64 = 10_000_000;
 const UNIX_EPOCH_FILETIME: i64 = 116_444_736_000_000_000;
+const SHORT_PATH_UNITS: usize = MAX_PATH as usize + 1;
+const LONGEST_PATH_UNITS: usize = 32_768;
 const IDLE_PROCESS_NAME: &str = "[System Process]";
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -163,21 +165,33 @@ fn read_executable(pid: u32) -> Option<String> {
         return None;
     }
     let handle = open(pid)?;
-    let mut path = [0u16; MAX_PATH as usize + 1];
-    unsafe {
+    let path = whole_path(|buffer| unsafe {
         GetModuleFileNameExW(
             handle,
             std::ptr::null_mut(),
-            path.as_mut_ptr(),
-            path.len() as u32,
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
         );
-        CloseHandle(handle);
+    });
+    unsafe { CloseHandle(handle) };
+    Some(path)
+}
+
+fn whole_path(read: impl Fn(&mut [u16])) -> String {
+    let mut short = [0; SHORT_PATH_UNITS];
+    read(&mut short);
+    let path = until_null(&short);
+    if path.len() + 1 < short.len() {
+        return String::from_utf16_lossy(path);
     }
-    let length = path
-        .iter()
-        .position(|unit| *unit == 0)
-        .unwrap_or(path.len());
-    Some(String::from_utf16_lossy(&path[..length]))
+    let mut long = vec![0; LONGEST_PATH_UNITS];
+    read(&mut long);
+    String::from_utf16_lossy(until_null(&long))
+}
+
+fn until_null(units: &[u16]) -> &[u16] {
+    let length = units.iter().position(|unit| *unit == 0);
+    &units[..length.unwrap_or(units.len())]
 }
 
 impl State {
@@ -315,6 +329,19 @@ mod tests {
         assert_eq!(parent, Some(std::process::id()));
         assert!(name.eq_ignore_ascii_case("ping.exe"));
         assert!(exe.unwrap().to_lowercase().ends_with("\\ping.exe"));
+    }
+
+    #[test]
+    fn a_long_path_is_read_whole() {
+        for length in [0, 3, 258, 259, 260, 261, 262, 5_000] {
+            let path = "p".repeat(length);
+            let read = super::whole_path(|buffer| {
+                let copied = length.min(buffer.len() - 1);
+                buffer[..copied].fill(u16::from(b'p'));
+                buffer[copied] = 0;
+            });
+            assert_eq!(read, path, "{length}");
+        }
     }
 
     #[test]

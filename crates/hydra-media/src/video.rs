@@ -1046,8 +1046,10 @@ fn demux_loop(
     ff::log::set_level(ff::log::Level::Error);
 
     let opened = Instant::now();
-    if let Some(stream) = crate::hls::Stream::open(url)? {
-        return streamed::run(shared, rx, stream, quality, auto_height);
+    if let Some(stream) = crate::hls::Stream::open(url)?
+        && let Some(start) = streamed::start(stream, quality, auto_height)?
+    {
+        return streamed::run(shared, rx, start);
     }
     let mut source = Source::open(url, shared, true)?;
     let duration = source.duration();
@@ -1891,8 +1893,10 @@ fn storyboard_loop(
     ready: &Mutex<Vec<(usize, image::RgbaImage)>>,
 ) -> Result<(), String> {
     ff::init().map_err(|e| e.to_string())?;
-    if let Some(stream) = crate::hls::Stream::open(url)? {
-        return streamed::storyboard(stream, shared, requested, ready);
+    if let Some(stream) = crate::hls::Stream::open(url)?
+        && let Some(track) = streamed::storyboard_track(&stream)?
+    {
+        return streamed::storyboard(stream, track, shared, requested, ready);
     }
     let mut source = Source::open(url, shared, false)?;
     let duration = source.duration();
