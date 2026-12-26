@@ -33,7 +33,7 @@ pub struct BigPicture {
     /// The executable's file list over a question (`prompts`).
     pub(super) prompt_explorer: super::modals::file_explorer::FileExplorerModal,
     /// The folder list of the open download dialog.
-    pub(super) download_explorer: super::modals::file_explorer::FileExplorerModal,
+    pub(super) explorer: super::modals::file_explorer::FileExplorerModal,
     /// Why a compatibility switch can't change.
     pub(super) tool_dialog: super::modals::compat_tool::ToolDialog,
     prompts_dev: bool,
@@ -125,7 +125,7 @@ impl BigPicture {
             keyboard: Default::default(),
             toast: Default::default(),
             prompt_explorer: super::prompts::new_explorer(),
-            download_explorer: super::modals::download_game::new_explorer(),
+            explorer: super::modals::file_explorer::new_window_explorer(),
             tool_dialog: Default::default(),
             prompts_dev: false,
             router,
@@ -291,6 +291,7 @@ impl Render for BigPicture {
             self.prompts_dev = true;
             super::prompts::dev_samples(cx);
             super::modals::download_game::dev_samples(self, cx);
+            super::modals::file_explorer::dev_samples(self);
             self.notifications_dev_open(cx);
         }
         self.notifications_effects(window, cx);
@@ -341,8 +342,8 @@ impl Render for BigPicture {
                             .scope(|| {
                                 let header = self.render_header(window, cx);
                                 let page = self.pages.render(&route, window, cx);
-                                // over the download dialog of the page
-                                self.download_explorer.render(window, cx);
+                                // over the dialogs of the page
+                                self.explorer.render(window);
                                 self.tool_dialog.render(window, cx);
                                 self.render_prompts(window, cx);
                                 // the on-screen keyboard after the

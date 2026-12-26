@@ -299,7 +299,10 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
     if has_custom_folder {
         folder_row.push(FOLDER_RESET.into());
     }
-    folder_row.push(FOLDER_OPEN.into());
+    let shows_open = super::section::shows_open_folder(FOLDER_OPEN, FOLDER, window);
+    if shows_open {
+        folder_row.push(FOLDER_OPEN.into());
+    }
     let inactive = |id: &str| {
         (settings_disabled && [HOTKEY, HOTKEY_RESET, DEFAULT_VISIBILITY].contains(&id))
             || (settings_disabled && [GAMEPAD_ENABLED, CAPTURE_SOUND, TOAST].contains(&id))
@@ -628,24 +631,12 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         let folder_focus = nav::is_focus_visible(FOLDER);
         let choose = {
             let current = folder_path.clone();
-            Handler::new(move |_, _| {
-                let current = current.clone();
-                crate::ui_thread::spawn(
-                    "bp-screenshots-folder",
-                    move || {
-                        crate::services::file_dialog::FileDialog::new()
-                            .set_directory(&current)
-                            .pick_folder()
-                    },
-                    |picked, cx| {
-                        if let Some(path) = picked {
-                            update_preference(
-                                "screenshotsFolderPath",
-                                Value::String(path.to_string_lossy().into_owned()),
-                                cx,
-                            );
-                        }
-                    },
+            Handler::new(move |_, cx| {
+                super::section::pick_preference_folder(
+                    "screenshotsFolderPath",
+                    t("screenshots_settings_folder"),
+                    current.clone(),
+                    cx,
                 );
             })
         };
@@ -695,7 +686,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             );
         }
         let open_path = folder_path.clone();
-        folder_controls.push(
+        folder_controls.extend(shows_open.then(|| {
             Button::new(FOLDER_OPEN, t("screenshots_settings_folder_open"))
                 .variant(Variant::Secondary)
                 .icon("folder-open", 18.)
@@ -714,8 +705,8 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                         }
                     }
                 }))
-                .render(window),
-        );
+                .render(window)
+        }));
         // the controls wrap; the path grows
         let folder_row = row(vec![
             label("screenshots_settings_folder").into_any_element(),

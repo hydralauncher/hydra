@@ -786,7 +786,21 @@
     "Use default": "Usar padrão",
     "Use the default folder?": "Usar a pasta padrão?",
     "Now": "Agora",
-    "Keep current folder": "Manter pasta atual"
+    "Keep current folder": "Manter pasta atual",
+    "Tick": "Marcar",
+    "Untick": "Desmarcar",
+    "Letter": "Letra",
+    "Show programs only": "Mostrar só programas",
+    "Show matching files only": "Mostrar só arquivos compatíveis",
+    "No programs in this folder": "Nenhum programa nesta pasta",
+    "No memory cards in this folder": "Nenhum cartão de memória nesta pasta",
+    "No matching files in this folder": "Nenhum arquivo compatível nesta pasta",
+    "Pick memory cards": "Escolher cartões de memória",
+    "Pick a memory card": "Escolher um cartão de memória",
+    "The save is written to the card you choose.": "O save é gravado no cartão que você escolher.",
+    "Export a save": "Exportar um save",
+    "Its files are no longer ticked.": "Os arquivos dele não estão mais marcados.",
+    "Choose a data.bin file exported from Dolphin.": "Escolha um arquivo data.bin exportado do Dolphin."
   },
   "format": {
     "space_free": "{{free}} livres",
@@ -853,7 +867,6 @@
     "settings_diagnostics_position_bottom_center": "Inferior Centro",
     "settings_diagnostics_position_bottom_right": "Inferior Direito",
     "file_explorer_path_placeholder": "Selecione um local",
-    "file_explorer_drives": "Unidades",
     "file_explorer_empty_folder": "Esta pasta está vazia",
     "file_explorer_empty_directory": "Nenhuma pasta encontrada",
     "file_explorer_error_eacces": "Você não tem permissão para abrir este local.",
@@ -1120,6 +1133,20 @@
     "compat_tool_still_missing": "{{tool}} ainda não foi encontrado.",
     "compat_tool_ready": "{{tool}} está pronto",
     "compat_tool_global": "{{tool}} está ativado para todos os jogos",
-    "compat_use_default_description": "Os saves na pasta própria do jogo continuam neste dispositivo, mas {{game}} não vai encontrá-los na pasta padrão."
+    "compat_use_default_description": "Os saves na pasta própria do jogo continuam neste dispositivo, mas {{game}} não vai encontrá-los na pasta padrão.",
+    "file_explorer_show_all_one": "Mostrar todos os arquivos ({{count}} oculto)",
+    "file_explorer_show_all_other": "Mostrar todos os arquivos ({{count}} ocultos)",
+    "file_explorer_use_cards_one": "Usar {{count}} cartão",
+    "file_explorer_use_cards_other": "Usar {{count}} cartões",
+    "file_explorer_position": "{{position}} de {{total}}",
+    "file_explorer_elsewhere": "{{count}} em outras pastas",
+    "file_explorer_only_files": "Só arquivos {{extensions}} aparecem aqui.",
+    "file_explorer_disconnected": "{{place}} não está mais conectado.",
+    "file_explorer_disconnected_here": "{{place}} não está mais conectado. Escolha outro local.",
+    "file_explorer_rom_folder": "Adicionar uma pasta de ROMs de {{system}}",
+    "file_explorer_program_of": "Escolha o arquivo do programa {{emulator}}.",
+    "file_explorer_cards_of": "Cartões do {{emulator}}",
+    "file_explorer_pick_cards": "Escolha um ou mais cartões de {{system}}. O Hydra lista os saves deles.",
+    "file_explorer_export": "Escolha a pasta para {{file}}."
   }
 }

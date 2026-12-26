@@ -6,12 +6,12 @@
 //!
 //! The data is the main window's: `hydra_emulators::memcard::records::list`,
 //! `emulation_saves::run_scan` (the same worker as the main window's scan
-//! modal), `emulation_saves::export_save_to`, `backup_card` and
+//! modal), `emulation_saves::export_save_into`, `backup_card` and
 //! `hydra_emulators::emulation_saves::upload_save`.
 //!
-//! Test runs: Pick answers only `HYDRA_DEV_PICK_FILE` inside
-//! `hydra-bp-fixtures`, Detect reads only `HYDRA_DEV_MEMCARD_DIR` there
-//! (`memcard_dirs`), Export writes only `HYDRA_DEV_SAVE_FILE` there; Back up,
+//! Test runs: Pick and Export take only paths inside `hydra-bp-fixtures`
+//! (`file_explorer::pick`), Detect reads only `HYDRA_DEV_MEMCARD_DIR` there
+//! (`memcard_dirs`); Back up,
 //! Back up all (uploads) and Remove card (a removal from Hydra's list) only
 //! log.
 //!
@@ -34,17 +34,21 @@ use gpui::{
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides, NavigationNodeState};
 use hydra_emulators::memcard::{Console, records::SaveRecord, scan::Progress};
 
-use super::detail::{bright, format_bytes, item, line, muted, settings_toast, soft, test_pick};
-use super::{EmulationState, with_state};
-use crate::app::{tr, tr_with};
+use super::detail::{bright, format_bytes, item, line, muted, settings_toast, soft};
+use super::{EmulationState, system_label, with_state};
+use crate::app::{tr, tr_count, tr_with};
 use crate::big_picture::components::button::{Button, Size, Variant};
 use crate::big_picture::components::context_menu::{self, ContextMenu, ContextMenuItem};
 use crate::big_picture::components::modal::{Modal, ModalMotion, ModalStyle, layer_portal};
-use crate::big_picture::components::{fx, outline, outline_around_border, toast};
+use crate::big_picture::components::{exact, fx, outline, outline_around_border, toast};
+use crate::big_picture::modals::emulation_restore;
+use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions, Many};
 use crate::big_picture::motion::Tween;
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
 use crate::big_picture::theme;
 
+/// Pick and Auto-detect, there with or without saves.
+const ACTIONS_REGION_ID: &str = "emulation-detail-memory-cards-actions";
 /// The section's and the scan modal's focus ids.
 pub const PICK_ID: &str = "emulation-detail-memory-cards-pick";
 pub const DETECT_ID: &str = "emulation-detail-memory-cards-detect";
@@ -233,27 +237,41 @@ fn toggle_card(card: String, cx: &mut App) {
 
 // ---- actions --------------------------------------------------------------
 
-/// Pick: the card files (the system dialog with the console's filter,
-/// several at once), then the scan of those.
-fn pick(system: String, _cx: &mut App) {
+/// Pick: the card files (several at once, in the emulator's card folder
+/// first), then the scan of those.
+fn pick(system: String, cx: &mut App) {
     let Some(console) = console_of(&system) else {
         return;
     };
-    crate::ui_thread::spawn(
-        "bp-settings-memcards-pick",
-        move || match test_pick("HYDRA_DEV_PICK_FILE") {
-            Some(picked) => picked.map(|p| vec![p]),
-            None => crate::services::file_dialog::FileDialog::new()
-                .add_filter(console.pick_filter_name(), console.pick_extensions())
-                .pick_files()
-                .filter(|files| !files.is_empty()),
-        },
-        move |files, cx| {
-            if let Some(files) = files {
-                open_scan(system, Some(files), cx);
-            }
-        },
-    );
+    let mut mounted = 0;
+    with(cx, |s| mounted = s.generation);
+    let opener = file_explorer::Opener::new(ACTIONS_REGION_ID);
+    let wanted = move |cx: &mut App| {
+        let mut same = false;
+        with(cx, |s| same = s.generation == mounted);
+        same && opener.is_there()
+    };
+    let options = FileExplorerOptions {
+        title: exact("Pick memory cards"),
+        subtitle: Some(tr_with(
+            "big_picture.file_explorer_pick_cards",
+            &[("system", system_label(&system).into())],
+        )),
+        many: Some(Many {
+            label: |count| tr_count("big_picture.file_explorer_use_cards", count as f64, &[]),
+            on_select: std::rc::Rc::new(move |files, cx| {
+                let Some(first) = files.first().cloned() else {
+                    return;
+                };
+                let system = system.clone();
+                let files = files.into_iter().map(PathBuf::from).collect();
+                let scan = move |cx: &mut App| open_scan(system, Some(files), cx);
+                file_explorer::close_then(&first, scan, cx);
+            }),
+        }),
+        ..Default::default()
+    };
+    emulation_restore::pick_cards(console, options, wanted, cx);
 }
 
 /// Opens the scan modal, which starts the scan: auto-detect or the picked
@@ -342,31 +360,30 @@ fn scan_progress(run: u64, progress: Progress, cx: &mut App) {
 }
 
 /// Closes the scan modal at once (no exit: nothing is drawn after it),
-/// which cancels the scan.
+/// which cancels the scan, and reads the saves again: a finished scan has
+/// stored them, whichever button closes it.
 fn close_scan(cx: &mut App) {
+    let mut system = None;
     with(cx, |s| {
+        system = s.system.clone();
         if let Some(scan) = s.scan.take() {
             scan.cancel.store(true, Ordering::Relaxed);
         }
         s.scan_motion.hide_now();
     });
+    if let Some(system) = system {
+        load(system, cx);
+    }
 }
 
-/// The scan done: closed, the saves read again, the toast.
+/// The scan done: closed, the toast.
 fn complete_scan(cx: &mut App) {
     let mut done = None;
-    let mut system = None;
-    with(cx, |s| {
-        done = s.scan.as_ref().and_then(|scan| scan.summary);
-        system = s.system.clone();
-    });
+    with(cx, |s| done = s.scan.as_ref().and_then(|scan| scan.summary));
     let Some(summary) = done else {
         return;
     };
     close_scan(cx);
-    if let Some(system) = system {
-        load(system, cx);
-    }
     let mut options = settings_toast();
     options.message = Some(format!(
         "{} matched, {} unmatched.",
@@ -375,43 +392,66 @@ fn complete_scan(cx: &mut App) {
     toast::show_success("Memory card scan complete", options, cx);
 }
 
-/// Export: the save dialog, then the toast with where it went.
+/// Export: the folder, then the save written there under a free name and
+/// the toast with where it went.
 fn export(system: String, save: SaveRecord, cx: &mut App) {
     let Some(console) = console_of(&system) else {
         return;
     };
+    let file = format!(
+        "{}.{}",
+        crate::emulation_saves::export_stem(&save),
+        crate::emulation_saves::export_extension(console)
+    );
+    file_explorer::pick(
+        FileExplorerOptions {
+            title: exact("Export a save"),
+            subtitle: Some(tr_with(
+                "big_picture.file_explorer_export",
+                &[("file", file.into())],
+            )),
+            initial_path: Some(crate::game::default_downloads_path()),
+            select_directory: true,
+            on_select: std::rc::Rc::new(move |folder, cx| {
+                export_into(console, save.clone(), folder, cx)
+            }),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+fn export_into(console: Console, save: SaveRecord, folder: String, cx: &mut App) {
+    use crate::emulation_saves::ExportError;
     let key = save.key();
     with(cx, |s| s.exporting_key = Some(key));
-    let suggested = save.sku.clone().unwrap_or_else(|| save.folder_name.clone());
     crate::ui_thread::spawn(
         "bp-settings-memcards-export",
-        move || -> Result<Option<String>, String> {
-            let dest = match test_pick("HYDRA_DEV_SAVE_FILE") {
-                Some(picked) => picked,
-                None => crate::emulation_saves::pick_export_destination(console, &suggested),
-            };
-            let Some(dest) = dest else {
-                return Ok(None);
-            };
-            crate::emulation_saves::export_save_to(
+        move || {
+            let result = crate::emulation_saves::export_save_into(
                 console,
-                &save.card_file_path,
-                &save.folder_name,
-                &dest,
-            )
-            .map(Some)
+                &save,
+                std::path::Path::new(&folder),
+            );
+            (folder, result)
         },
-        move |result, cx| {
+        move |(folder, result), cx| {
             with(cx, |s| s.exporting_key = None);
             match result {
-                Ok(Some(location)) => {
+                Ok(location) => {
+                    file_explorer::close(&folder, cx);
                     let mut options = settings_toast();
                     options.message = Some(location);
                     toast::show_success("Save exported", options, cx);
                 }
-                Ok(None) => {}
-                Err(e) => {
-                    log::error!("big picture: memory card export failed: {e}");
+                Err(ExportError::Folder(error)) => {
+                    log::warn!("big picture: memory card export refused: {error}");
+                    let why = exact(&tr("settings.wine_prefix_folder_not_writable"));
+                    file_explorer::refuse(&folder, why, cx);
+                }
+                Err(ExportError::Save(error)) => {
+                    log::error!("big picture: memory card export failed: {error}");
+                    file_explorer::close(&folder, cx);
                     toast::show_error("Failed to export save", settings_toast(), cx);
                 }
             }
@@ -723,17 +763,15 @@ pub fn render_section(
     })
     .render(window);
     // the actions 16px apart
-    let actions = Group::horizontal("emulation-detail-memory-cards-actions")
-        .generated()
-        .scope(|| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(16.))
-                .child(pick_button)
-                .child(detect_button)
-                .into_any_element()
-        });
+    let actions = Group::horizontal(ACTIONS_REGION_ID).generated().scope(|| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(16.))
+            .child(pick_button)
+            .child(detect_button)
+            .into_any_element()
+    });
     let header = super::detail::section_header(
         tr("settings.memory_cards_section_title"),
         None,
@@ -1421,23 +1459,24 @@ fn render_scan_modal(scan: &Scan, motion: &ModalMotion, window: &mut Window) -> 
                         .child(stat(tr("settings.memcard_stat_matched"), matched).flex_1())
                         .child(stat(tr("settings.memcard_stat_saves"), saves).flex_1()),
                 );
-            let cancel = Button::new(
-                SCAN_MODAL_CANCEL_BUTTON_ID,
-                if pending {
-                    tr("settings.setup_cancel_scan")
-                } else {
-                    crate::big_picture::components::exact("Close")
-                },
-            )
-            .variant(Variant::Secondary)
-            .on_click(Handler::new(|_, cx| close_scan(cx)))
-            .render(window);
-            let continue_button =
-                Button::new(SCAN_MODAL_CONTINUE_BUTTON_ID, tr("settings.setup_continue"))
-                    .disabled(!complete)
-                    .on_click(Handler::new(|_, cx| complete_scan(cx)))
-                    .render(window);
             let actions = Group::horizontal(SCAN_MODAL_ACTIONS_REGION_ID).scope(|| {
+                // built in here: right goes from one to the other
+                let cancel = Button::new(
+                    SCAN_MODAL_CANCEL_BUTTON_ID,
+                    if pending {
+                        tr("settings.setup_cancel_scan")
+                    } else {
+                        crate::big_picture::components::exact("Close")
+                    },
+                )
+                .variant(Variant::Secondary)
+                .on_click(Handler::new(|_, cx| close_scan(cx)))
+                .render(window);
+                let continue_button =
+                    Button::new(SCAN_MODAL_CONTINUE_BUTTON_ID, tr("settings.setup_continue"))
+                        .disabled(!complete)
+                        .on_click(Handler::new(|_, cx| complete_scan(cx)))
+                        .render(window);
                 div()
                     .flex()
                     .flex_wrap()

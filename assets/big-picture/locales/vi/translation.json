@@ -784,7 +784,21 @@
     "Use default": "Dùng mặc định",
     "Use the default folder?": "Dùng thư mục mặc định?",
     "Now": "Hiện tại",
-    "Keep current folder": "Giữ thư mục hiện tại"
+    "Keep current folder": "Giữ thư mục hiện tại",
+    "Tick": "Đánh dấu",
+    "Untick": "Bỏ đánh dấu",
+    "Letter": "Chữ cái",
+    "Show programs only": "Chỉ hiện chương trình",
+    "Show matching files only": "Chỉ hiện tệp phù hợp",
+    "No programs in this folder": "Không có chương trình trong thư mục này",
+    "No memory cards in this folder": "Không có thẻ nhớ trong thư mục này",
+    "No matching files in this folder": "Không có tệp phù hợp trong thư mục này",
+    "Pick memory cards": "Chọn thẻ nhớ",
+    "Pick a memory card": "Chọn một thẻ nhớ",
+    "The save is written to the card you choose.": "Bản lưu được ghi vào thẻ bạn chọn.",
+    "Export a save": "Xuất bản lưu",
+    "Its files are no longer ticked.": "Các tệp của ổ này không còn được đánh dấu.",
+    "Choose a data.bin file exported from Dolphin.": "Chọn tệp data.bin được xuất từ Dolphin."
   },
   "format": {
     "space_free": "Còn trống {{free}}",
@@ -862,7 +876,6 @@
     "settings_diagnostics_position_bottom_center": "Dưới chính giữa",
     "settings_diagnostics_position_bottom_right": "Dưới bên phải",
     "file_explorer_path_placeholder": "Chọn một vị trí",
-    "file_explorer_drives": "Ổ đĩa",
     "file_explorer_empty_folder": "Thư mục này trống",
     "file_explorer_empty_directory": "Không tìm thấy thư mục nào",
     "file_explorer_error_eacces": "Bạn không có quyền mở vị trí này.",
@@ -898,6 +911,18 @@
     "compat_tool_still_missing": "Vẫn không tìm thấy {{tool}}.",
     "compat_tool_ready": "{{tool}} đã sẵn sàng",
     "compat_tool_global": "{{tool}} đang bật cho mọi trò chơi",
-    "compat_use_default_description": "Các bản lưu trong thư mục riêng của trò chơi vẫn ở trên thiết bị này, nhưng {{game}} sẽ không thấy chúng trong thư mục mặc định."
+    "compat_use_default_description": "Các bản lưu trong thư mục riêng của trò chơi vẫn ở trên thiết bị này, nhưng {{game}} sẽ không thấy chúng trong thư mục mặc định.",
+    "file_explorer_show_all_other": "Hiện mọi tệp ({{count}} tệp bị ẩn)",
+    "file_explorer_use_cards_other": "Dùng {{count}} thẻ",
+    "file_explorer_position": "{{position}} trên {{total}}",
+    "file_explorer_elsewhere": "{{count}} trong thư mục khác",
+    "file_explorer_only_files": "Chỉ tệp {{extensions}} hiện ở đây.",
+    "file_explorer_disconnected": "{{place}} không còn được kết nối.",
+    "file_explorer_disconnected_here": "{{place}} không còn được kết nối. Hãy chọn nơi khác.",
+    "file_explorer_rom_folder": "Thêm thư mục ROM {{system}}",
+    "file_explorer_program_of": "Chọn tệp chương trình của {{emulator}}.",
+    "file_explorer_cards_of": "Thẻ {{emulator}}",
+    "file_explorer_pick_cards": "Chọn một hoặc nhiều thẻ {{system}}. Hydra liệt kê các bản lưu trên thẻ.",
+    "file_explorer_export": "Chọn thư mục cho {{file}}."
   }
 }

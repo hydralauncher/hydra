@@ -21,13 +21,15 @@ use gpui::{
 };
 use hydra_bp_nav::screen_actions::{ScreenActionDefinition, ScreenActions};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
+use hydra_core::file_explorer as fe;
 use hydra_emulators::config::{EmulatorConfig, RetroArchConfig};
 use hydra_emulators::retroarch;
 
 use super::{EmulationState, View, binary_label, octicon, system_label, with_state};
 use crate::app::{tr, tr_with};
 use crate::big_picture::components::button::{Button, Variant};
-use crate::big_picture::components::{copy_size, fx, outline};
+use crate::big_picture::components::{copy_size, exact, fx, outline};
+use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
 use crate::big_picture::pages::library::art;
 use crate::big_picture::theme;
@@ -118,48 +120,6 @@ pub(super) fn format_bytes(bytes: f64) -> String {
     let value = bytes / 1024f64.powi(index as i32);
     let digits = if value >= 100. || index == 0 { 0 } else { 1 };
     format!("{value:.digits$} {}", units[index])
-}
-
-/// A picker's answer in a test run, where no system dialog may open (it
-/// would show on the user's screen): only `HYDRA_DEV_PICK_FILE` /
-/// `HYDRA_DEV_PICK_FOLDER` answer, and only with a path inside a
-/// `hydra-bp-fixtures` folder (an executable there must be empty, as
-/// anything handed to Hydra may get run). `None` outside a test run: the real
-/// picker opens.
-pub(super) fn test_pick(variable: &str) -> Option<Option<std::path::PathBuf>> {
-    if !hydra_core::test_mode::account_writes_blocked() {
-        return None;
-    }
-    let picked = std::env::var_os(variable)
-        .map(std::path::PathBuf::from)
-        .filter(|path| {
-            let in_fixtures = path
-                .components()
-                .any(|c| c.as_os_str().eq_ignore_ascii_case("hydra-bp-fixtures"));
-            let executable = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
-            let empty = std::fs::metadata(path)
-                .map(|m| m.len() == 0)
-                .unwrap_or(true);
-            in_fixtures && (!executable || empty)
-        });
-    if picked.is_none() {
-        log::info!("test mode: blocked a system picker ({variable} unset or outside the fixtures)");
-    }
-    Some(picked)
-}
-
-/// The executable dialog, guarded in test runs ([`test_pick`]).
-fn pick_executable(current: Option<&str>) -> Option<std::path::PathBuf> {
-    test_pick("HYDRA_DEV_PICK_FILE")
-        .unwrap_or_else(|| crate::pages::settings::emulator_detail::pick_executable(current))
-}
-
-/// The folder dialog, guarded in test runs ([`test_pick`]).
-fn pick_folder(current: Option<&str>) -> Option<std::path::PathBuf> {
-    test_pick("HYDRA_DEV_PICK_FOLDER")
-        .unwrap_or_else(|| crate::pages::settings::emulator_detail::pick_folder(current))
 }
 
 /// Back: the grid again, focusing this system's card.
@@ -330,69 +290,82 @@ fn scan_while_busy(
     }
 }
 
-/// Browse: the executable dialog (`.exe` on Windows) from the current
-/// path, then the preview and the new path saved while busy.
+/// Browse: the emulator's program, from the current one on, then the new
+/// path saved while busy. A file that isn't the emulator is refused.
 fn browse_executable(system: String, cx: &mut App) {
     let (config, busy) = current(&system, cx);
     if busy {
         return;
     }
-    let path = config.and_then(|c| c.executable_path);
+    let emulator = hydra_emulators::known::known_binary(&system)
+        .map_or("RetroArch", |known| binary_label(known.binary));
+    file_explorer::pick(
+        FileExplorerOptions {
+            title: tr("downloads.select_executable"),
+            subtitle: Some(tr_with(
+                "big_picture.file_explorer_program_of",
+                &[("emulator", emulator.into())],
+            )),
+            initial_path: config.and_then(|c| c.executable_path),
+            start_on_places: true,
+            filters: crate::big_picture::modals::executable_picker::executable_filters(),
+            show_filtered: "Show programs only",
+            no_files: "No programs in this folder",
+            on_select: std::rc::Rc::new(move |path, cx| set_executable(system.clone(), path, cx)),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+fn set_executable(system: String, path: String, cx: &mut App) {
+    with_state(cx, |state| state.busy = true);
+    let db = crate::app::db();
+    let answered = |path: &str, ok: bool, cx: &mut App| {
+        if ok {
+            file_explorer::close(path, cx);
+            super::check_executables(cx);
+            toast_success("Executable path updated", cx);
+        } else {
+            let why = exact(&tr("settings.emulator_invalid_executable"));
+            file_explorer::refuse(path, why, cx);
+        }
+    };
+    if system == RETROARCH {
+        // RetroArch: no path for an invalid file
+        crate::ui_thread::spawn(
+            "bp-settings-emulation-set-retroarch",
+            move || {
+                let next = retroarch::set_executable(&db, Some(&path), &user_data());
+                (path, next)
+            },
+            move |(path, next), cx| {
+                let ok = next.is_some();
+                store_retroarch(next, cx);
+                answered(&path, ok, cx);
+            },
+        );
+        return;
+    }
+    let key = system.clone();
     crate::ui_thread::spawn(
-        "bp-settings-emulation-pick-executable",
-        move || pick_executable(path.as_deref()),
-        move |picked, cx| {
-            let Some(picked) = picked else {
-                return;
-            };
-            with_state(cx, |state| state.busy = true);
-            let db = crate::app::db();
-            if system == RETROARCH {
-                // RetroArch: no path for an invalid file
-                let path = picked.to_string_lossy().into_owned();
-                crate::ui_thread::spawn(
-                    "bp-settings-emulation-set-retroarch",
-                    move || retroarch::set_executable(&db, Some(&path), &user_data()),
-                    move |next, cx| {
-                        let ok = next.is_some();
-                        store_retroarch(next, cx);
-                        if ok {
-                            super::check_executables(cx);
-                            toast_success("Executable path updated", cx);
-                        } else {
-                            toast_error("Invalid emulator executable", cx);
-                        }
-                    },
-                );
-                return;
-            }
-            let key = system.clone();
-            crate::ui_thread::spawn(
-                "bp-settings-emulation-set-executable",
-                move || {
-                    let path = picked.to_string_lossy().into_owned();
-                    let ok = crate::pages::settings::emulator_detail::set_emulator_executable(
-                        &db, &key, &path,
-                    );
-                    ok.then(|| hydra_emulators::config::get_emulator_config(&db, &key))
-                },
-                move |next, cx| {
-                    let ok = next.is_some();
-                    store(&system, next, cx);
-                    if ok {
-                        super::check_executables(cx);
-                        toast_success("Executable path updated", cx);
-                    } else {
-                        toast_error("Invalid emulator executable", cx);
-                    }
-                },
-            );
+        "bp-settings-emulation-set-executable",
+        move || {
+            let ok =
+                crate::pages::settings::emulator_detail::set_emulator_executable(&db, &key, &path);
+            let next = ok.then(|| hydra_emulators::config::get_emulator_config(&db, &key));
+            (path, next)
+        },
+        move |(path, next), cx| {
+            let ok = next.is_some();
+            store(&system, next, cx);
+            answered(&path, ok, cx);
         },
     );
 }
 
-/// Add folder: the system folder dialog, the duplicate check, then the
-/// folder registered and scanned.
+/// Add folder: a folder that isn't in the list yet, from the last added
+/// one's neighbours on, then registered and scanned.
 fn add_folder(system: String, cx: &mut App) {
     let (config, busy) = current(&system, cx);
     if busy {
@@ -401,68 +374,81 @@ fn add_folder(system: String, cx: &mut App) {
     let known: Vec<String> = config
         .map(|c| c.rom_folders.into_iter().map(|f| f.path).collect())
         .unwrap_or_default();
-    crate::ui_thread::spawn(
-        "bp-settings-emulation-pick-folder",
-        || pick_folder(None),
-        move |picked, cx| {
-            let Some(picked) = picked else {
-                return;
-            };
-            let path = picked.to_string_lossy().into_owned();
-            if known.contains(&path) {
-                toast_error("Folder already added", cx);
-                return;
-            }
-            with_state(cx, |state| state.busy = true);
-            let db = crate::app::db();
-            if system == RETROARCH {
-                // RetroArch: the folder added, then a rescan: busy until the
-                // scan answers, which brings the config
-                let folder = path.clone();
-                crate::ui_thread::spawn(
-                    "bp-settings-emulation-add-retroarch-folder",
-                    move || retroarch::add_rom_folder(&db, &folder, true),
-                    move |next, cx| {
-                        let folders = next
-                            .rom_folders
-                            .iter()
-                            .map(|f| (f.path.clone(), f.scan_subfolders))
-                            .collect();
-                        scan_while_busy(
-                            RETROARCH,
-                            folders,
-                            after_scan(
-                                RETROARCH.to_string(),
-                                "ROM folder added",
-                                "Failed to add ROM folder",
-                            ),
-                            cx,
-                        );
-                    },
+    let start = known
+        .last()
+        .map(|last| fe::parent_path(last).unwrap_or_else(|| last.clone()));
+    file_explorer::pick(
+        FileExplorerOptions {
+            title: tr_with(
+                "big_picture.file_explorer_rom_folder",
+                &[("system", system_label(&system).into())],
+            ),
+            subtitle: Some(exact(&tr("settings.rom_folders_section_description"))),
+            initial_path: start,
+            start_on_places: true,
+            select_directory: true,
+            on_select: std::rc::Rc::new(move |path, cx| {
+                if known.iter().any(|known| fe::same_path(known, &path)) {
+                    file_explorer::refuse(&path, exact("Folder already added"), cx);
+                    return;
+                }
+                file_explorer::close(&path, cx);
+                register_folder(system.clone(), path, cx);
+            }),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+fn register_folder(system: String, path: String, cx: &mut App) {
+    with_state(cx, |state| state.busy = true);
+    let db = crate::app::db();
+    if system == RETROARCH {
+        // RetroArch: the folder added, then a rescan: busy until the
+        // scan answers, which brings the config
+        crate::ui_thread::spawn(
+            "bp-settings-emulation-add-retroarch-folder",
+            move || retroarch::add_rom_folder(&db, &path, true),
+            move |next, cx| {
+                let folders = next
+                    .rom_folders
+                    .iter()
+                    .map(|f| (f.path.clone(), f.scan_subfolders))
+                    .collect();
+                scan_while_busy(
+                    RETROARCH,
+                    folders,
+                    after_scan(
+                        RETROARCH.to_string(),
+                        "ROM folder added",
+                        "Failed to add ROM folder",
+                    ),
+                    cx,
                 );
-                return;
-            }
-            // the folder registered and scanned; the config (with its
-            // counts) once the scan answers
-            let key = system.clone();
-            let folder = path.clone();
-            crate::ui_thread::spawn(
-                "bp-settings-emulation-add-folder",
-                move || {
-                    hydra_emulators::import::ensure_rom_folder_registered(&db, &key, &folder, true);
-                },
-                move |_, cx| {
-                    scan_while_busy(
-                        &system,
-                        vec![(path, true)],
-                        after_scan(
-                            system.clone(),
-                            "ROM folder added",
-                            "Failed to add ROM folder",
-                        ),
-                        cx,
-                    );
-                },
+            },
+        );
+        return;
+    }
+    // the folder registered and scanned; the config (with its
+    // counts) once the scan answers
+    let key = system.clone();
+    let folder = path.clone();
+    crate::ui_thread::spawn(
+        "bp-settings-emulation-add-folder",
+        move || {
+            hydra_emulators::import::ensure_rom_folder_registered(&db, &key, &folder, true);
+        },
+        move |_, cx| {
+            scan_while_busy(
+                &system,
+                vec![(path, true)],
+                after_scan(
+                    system.clone(),
+                    "ROM folder added",
+                    "Failed to add ROM folder",
+                ),
+                cx,
             );
         },
     );
@@ -1433,14 +1419,13 @@ fn install_all_cores(cx: &mut App) {
 /// Change folder (`change`), or Use default folder (the default folder
 /// again).
 fn set_cores_dir(change: bool, cx: &mut App) {
-    let current = crate::big_picture::root().and_then(|root| {
-        root.read(cx)
-            .pages
-            .settings
-            .emulation
-            .retroarch
-            .as_ref()
-            .and_then(|c| c.cores_dir.clone())
+    let start = crate::big_picture::root().and_then(|root| {
+        let config = root.read(cx).pages.settings.emulation.retroarch.as_ref()?;
+        // the program's file starts the explorer in its folder
+        config
+            .cores_dir
+            .clone()
+            .or_else(|| config.executable_path.clone())
     });
     let save = move |dir: Option<String>, cx: &mut App| {
         with_state(cx, |state| state.busy = true);
@@ -1466,14 +1451,19 @@ fn set_cores_dir(change: bool, cx: &mut App) {
         save(None, cx);
         return;
     }
-    crate::ui_thread::spawn(
-        "bp-settings-emulation-retroarch-pick-cores",
-        move || pick_folder(current.as_deref()),
-        move |picked, cx| {
-            if let Some(picked) = picked {
-                save(Some(picked.to_string_lossy().into_owned()), cx);
-            }
+    file_explorer::pick(
+        FileExplorerOptions {
+            title: tr("settings.retroarch_cores_folder_label"),
+            initial_path: start,
+            start_on_places: true,
+            select_directory: true,
+            on_select: std::rc::Rc::new(move |path, cx| {
+                file_explorer::close(&path, cx);
+                save(Some(path), cx);
+            }),
+            ..Default::default()
         },
+        cx,
     );
 }
 
@@ -1674,8 +1664,14 @@ fn save_location_load(key: super::SaveLocationKey, cx: &mut App) {
 }
 
 /// Selects a root: saved, the config stored, the status again; an invalid
-/// folder shows the error toast.
-fn save_location_select(system: String, prefix: &'static str, root: String, cx: &mut App) {
+/// folder shows the error toast, or the explorer it was picked in says so.
+fn save_location_select(
+    system: String,
+    prefix: &'static str,
+    root: String,
+    explorer: bool,
+    cx: &mut App,
+) {
     with_state(cx, |state| state.save_location_busy = true);
     let db = crate::app::db();
     crate::ui_thread::spawn(
@@ -1684,9 +1680,9 @@ fn save_location_select(system: String, prefix: &'static str, root: String, cx: 
             let config = hydra_emulators::save_location::select(&db, &system, &root).ok();
             let status =
                 crate::pages::settings::emulator_detail::save_location_status(&db, &system);
-            (system, config, status)
+            (system, root, config, status)
         },
-        move |(system, config, status), cx| {
+        move |(system, root, config, status), cx| {
             let failed = config.is_none();
             with_state(cx, |state| {
                 state.save_location_busy = false;
@@ -1695,28 +1691,36 @@ fn save_location_select(system: String, prefix: &'static str, root: String, cx: 
                 }
                 state.save_location_status = Some(status);
             });
-            if failed {
-                toast_error(&tr(&format!("settings.{prefix}_invalid_selection")), cx);
+            let invalid = || tr(&format!("settings.{prefix}_invalid_selection"));
+            match (failed, explorer) {
+                (true, true) => file_explorer::refuse(&root, exact(&invalid()), cx),
+                (true, false) => toast_error(&invalid(), cx),
+                (false, true) => file_explorer::close(&root, cx),
+                (false, false) => {}
             }
         },
     );
 }
 
-/// Browse: the folder dialog from the selected or resolved root.
+/// Browse: the folder, from the selected or resolved root on.
 fn save_location_browse(
     system: String,
     prefix: &'static str,
     default: Option<String>,
-    _cx: &mut App,
+    cx: &mut App,
 ) {
-    crate::ui_thread::spawn(
-        "bp-settings-emulation-save-location-browse",
-        move || pick_folder(default.as_deref()),
-        move |picked, cx| {
-            if let Some(picked) = picked {
-                save_location_select(system, prefix, picked.to_string_lossy().into_owned(), cx);
-            }
+    file_explorer::pick(
+        FileExplorerOptions {
+            title: tr(&format!("settings.{prefix}_title")),
+            initial_path: default,
+            start_on_places: true,
+            select_directory: true,
+            on_select: std::rc::Rc::new(move |root, cx| {
+                save_location_select(system.clone(), prefix, root, true, cx)
+            }),
+            ..Default::default()
         },
+        cx,
     );
 }
 
@@ -1786,7 +1790,7 @@ fn render_save_location(
                         .variant(Variant::Secondary)
                         .disabled(disabled || is_ready)
                         .on_click(Handler::new(move |_, cx| {
-                            save_location_select(system.clone(), prefix, pick.clone(), cx)
+                            save_location_select(system.clone(), prefix, pick.clone(), false, cx)
                         }))
                         .render(window),
                     )

@@ -731,20 +731,29 @@ fn open_directory_picker(cx: &mut App) {
             crate::big_picture::modals::file_explorer::FileExplorerOptions {
                 title: crate::app::tr("big_picture.file_explorer_select_download_directory"),
                 initial_path: initial,
-                filters: Vec::new(),
                 select_directory: true,
-                select_file_and_directory: false,
                 on_select: std::rc::Rc::new(|path, cx| {
+                    let known = known_directory(&path);
                     if let Some(root) = crate::big_picture::root() {
                         root.update(cx, |root, cx| {
-                            root.pages.settings.file_picker.close();
+                            let picker = &mut root.pages.settings.file_picker;
+                            if known {
+                                picker.refuse(
+                                    &path,
+                                    crate::big_picture::components::exact("Folder already added"),
+                                );
+                            } else {
+                                picker.close();
+                            }
                             cx.notify();
                         });
                     }
-                    add_directory(&path, cx);
+                    if !known {
+                        add_directory(&path, cx);
+                    }
                 }),
+                ..Default::default()
             },
-            cx,
         );
         cx.notify();
     });
@@ -837,20 +846,31 @@ fn remove_directory(path: &str, cx: &mut App) {
     crate::big_picture::pages::settings::reload_general(cx);
 }
 
-/// Adds the picked folder unless it is already there or the list is full
-/// (hydra-core's `download_directories`), then the local preferences.
-fn add_directory(path: &str, cx: &mut App) {
-    use hydra_core::download_directories as dirs;
+/// The default downloads folder, and the folders of the settings.
+fn resolved_directories() -> (String, hydra_core::download_directories::Resolved) {
     let fallback = crate::game::default_downloads_path();
     let prefs = crate::app::preferences()
         .as_object()
         .cloned()
         .unwrap_or_default();
-    let resolved = dirs::resolve(&prefs, &fallback);
+    let resolved = hydra_core::download_directories::resolve(&prefs, &fallback);
+    (fallback, resolved)
+}
+
+/// The settings list `path` already.
+fn known_directory(path: &str) -> bool {
+    let (fallback, resolved) = resolved_directories();
+    path.trim() == fallback || resolved.all_paths.iter().any(|known| known == path.trim())
+}
+
+/// Adds the picked folder unless it is already there or the list is full
+/// (hydra-core's `download_directories`), then the local preferences.
+fn add_directory(path: &str, cx: &mut App) {
+    use hydra_core::download_directories as dirs;
+    let (fallback, resolved) = resolved_directories();
     let next = path.trim().to_string();
     if next.is_empty()
-        || next == fallback
-        || resolved.all_paths.contains(&next)
+        || known_directory(&next)
         || resolved.saved_paths.len() >= dirs::MAX_OPTIONAL_DOWNLOAD_DIRECTORIES
     {
         return;

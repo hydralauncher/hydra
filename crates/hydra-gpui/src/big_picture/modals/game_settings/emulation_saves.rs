@@ -582,6 +582,29 @@ fn save_card(title: SharedString, info: SharedString, actions: AnyElement) -> An
         .into_any_element()
 }
 
+/// Browse files: a data.bin from the Downloads folder on, then its upload.
+fn pick_wii_save(cx: &mut App) {
+    use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
+    let game = crate::emulation_saves::wii_game();
+    file_explorer::pick(
+        FileExplorerOptions {
+            title: exact(&tr("settings.browse_files")),
+            subtitle: Some(exact("Choose a data.bin file exported from Dolphin.")),
+            initial_path: Some(crate::game::default_downloads_path()),
+            filters: vec![hydra_core::file_explorer::FileFilter {
+                name: "Dolphin Wii Save".into(),
+                extensions: vec!["bin".into()],
+            }],
+            on_select: std::rc::Rc::new(move |path, cx| {
+                file_explorer::close(&path, cx);
+                crate::emulation_saves::upload_wii_file(path.into(), game.clone(), notify(), cx);
+            }),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
 /// The local saves: Browse files for a Wii game, then a card per
 /// memory-card save with its New Backup button.
 fn memory_rows(
@@ -602,9 +625,7 @@ fn memory_rows(
             .icon("upload-simple-bold", 20.)
             .loading(uploading)
             .disabled(uploading)
-            .on_click(Handler::new(|_, cx| {
-                crate::emulation_saves::upload_wii_with(notify(), cx)
-            }))
+            .on_click(Handler::new(|_, cx| pick_wii_save(cx)))
             .render(window),
         );
     }

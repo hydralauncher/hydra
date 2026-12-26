@@ -89,7 +89,6 @@ fn open_explorer(approval: &CustomPathApproval, cx: &mut App) {
     let options = FileExplorerOptions {
         title: t("cloud_save_v2_path_approval_destination"),
         initial_path: initial,
-        filters: Vec::new(),
         select_directory: true,
         select_file_and_directory: approval.kind.as_deref() == Some("file"),
         on_select: std::rc::Rc::new(|path: String, cx: &mut App| {
@@ -99,11 +98,10 @@ fn open_explorer(approval: &CustomPathApproval, cx: &mut App) {
             crate::cloud_save::page::approval_select_path(path);
             redraw(cx);
         }),
+        ..Default::default()
     };
     if let Some(root) = crate::big_picture::root() {
-        root.update(cx, |root, cx| {
-            root.pages.game.picker_explorer.open_large(options, cx)
-        });
+        root.update(cx, |root, _| root.pages.game.picker_explorer.open(options));
     }
 }
 

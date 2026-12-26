@@ -1160,7 +1160,7 @@ impl GamePage {
             epic_update_handler(view.game.as_ref()),
             window,
         );
-        let picker = self.picker_explorer.render(window, cx);
+        self.picker_explorer.render(window);
         // the media viewer (the carousel's, over everything)
         let media_viewer = media::render_viewer(&mut self.carousel, window, cx);
         if let Some(el) = screenshots_modal::render(&mut self.shots_modal, window, cx) {
@@ -1218,7 +1218,6 @@ impl GamePage {
             .children(settings_modal)
             .children(disc_modal)
             .children(self.render_nsfw_warning(&title, window, cx))
-            .children(picker)
             .children(media_viewer)
             .children(super::screenshots::lightbox::render(window))
             // the lightbox's modals: manage and report over the viewer

@@ -376,9 +376,7 @@ impl SettingsPage {
         let tabs_el = copy_size::scope(window, |window| tabs_el.render(window, cx));
         language_modal::ensure_search(&mut self.language, cx);
         // the download directories' `FileExplorerModal` (in the modal layer)
-        if let Some(picker) = self.file_picker.render(window, cx) {
-            crate::big_picture::components::modal::layer_portal(picker);
-        }
+        self.file_picker.render(window);
         // the default Proton version's dialog
         compatibility::render_dialog(&self.compatibility, window);
         // the download directories' context menu (Remove), a portal

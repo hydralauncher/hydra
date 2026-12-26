@@ -61,7 +61,7 @@ use crate::big_picture::motion::{Tween, ease_out};
 use crate::big_picture::nav::{self, Handler, elements::Layer};
 use crate::big_picture::theme;
 use folders::Directory;
-pub(in crate::big_picture) use folders::{dev_samples, new_explorer};
+pub(in crate::big_picture) use folders::dev_samples;
 
 /// Finds the opener's modal from the root.
 pub type Access = fn(&mut BigPicture) -> &mut DownloadGameModal;

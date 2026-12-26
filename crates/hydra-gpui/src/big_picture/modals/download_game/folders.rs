@@ -20,7 +20,7 @@ use crate::big_picture::components::exact;
 use crate::big_picture::components::tv_dialog::{
     OUTLINE, Rows, Sizes, Tone, TvButton, notice, scrolled, summary,
 };
-use crate::big_picture::modals::file_explorer::{FileExplorerModal, FileExplorerOptions};
+use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::data::format_bytes;
 
@@ -182,14 +182,6 @@ impl For {
     fn other_id(self) -> String {
         format!("{}-other", self.prefix())
     }
-}
-
-fn explorer(root: &mut BigPicture) -> &mut FileExplorerModal {
-    &mut root.download_explorer
-}
-
-pub(in crate::big_picture) fn new_explorer() -> FileExplorerModal {
-    FileExplorerModal::new(explorer, "download-folder-picker")
 }
 
 impl DownloadGameModal {
@@ -413,18 +405,16 @@ fn choose_folder(access: Access, kind: For, cx: &mut App) {
         }
         .map(required_free_space);
         let session = m.session;
-        root.download_explorer.open_for_download(
+        root.explorer.open_for_download(
             FileExplorerOptions {
                 title: exact("Select Download Directory"),
                 initial_path,
-                filters: Vec::new(),
                 select_directory: true,
-                select_file_and_directory: false,
                 on_select: Rc::new(move |path, cx| chosen(access, kind, session, path, cx)),
+                ..Default::default()
             },
             needed,
             blocked,
-            cx,
         );
         cx.notify();
     });
@@ -433,12 +423,7 @@ fn choose_folder(access: Access, kind: For, cx: &mut App) {
 /// A folder came back from the folder list: the dialog shows it once its
 /// disk is read.
 fn chosen(access: Access, kind: For, session: u64, path: String, cx: &mut App) {
-    if let Some(root) = crate::big_picture::root() {
-        root.update(cx, |root, cx| {
-            root.download_explorer.close();
-            cx.notify();
-        });
-    }
+    file_explorer::close(&path, cx);
     let check_write = crate::services::features::enabled("CHECK_DOWNLOAD_WRITE_PERMISSION");
     crate::ui_thread::spawn(
         "bp-download-folder",

@@ -784,7 +784,21 @@
     "Use default": "Προεπιλογή",
     "Use the default folder?": "Χρήση του προεπιλεγμένου φακέλου;",
     "Now": "Τώρα",
-    "Keep current folder": "Διατήρηση τρέχοντος φακέλου"
+    "Keep current folder": "Διατήρηση τρέχοντος φακέλου",
+    "Tick": "Επιλογή",
+    "Untick": "Αποεπιλογή",
+    "Letter": "Γράμμα",
+    "Show programs only": "Εμφάνιση μόνο προγραμμάτων",
+    "Show matching files only": "Εμφάνιση μόνο συμβατών αρχείων",
+    "No programs in this folder": "Δεν υπάρχουν προγράμματα σε αυτόν τον φάκελο",
+    "No memory cards in this folder": "Δεν υπάρχουν κάρτες μνήμης σε αυτόν τον φάκελο",
+    "No matching files in this folder": "Δεν υπάρχουν συμβατά αρχεία σε αυτόν τον φάκελο",
+    "Pick memory cards": "Επιλογή καρτών μνήμης",
+    "Pick a memory card": "Επιλογή κάρτας μνήμης",
+    "The save is written to the card you choose.": "Η αποθήκευση γράφεται στην κάρτα που θα επιλέξετε.",
+    "Export a save": "Εξαγωγή αποθήκευσης",
+    "Its files are no longer ticked.": "Τα αρχεία του δεν είναι πλέον επιλεγμένα.",
+    "Choose a data.bin file exported from Dolphin.": "Επιλέξτε ένα αρχείο data.bin που εξήχθη από το Dolphin."
   },
   "format": {
     "space_free": "{{free}} ελεύθερα",
@@ -862,7 +876,6 @@
     "settings_diagnostics_position_bottom_center": "Κάτω στο κέντρο",
     "settings_diagnostics_position_bottom_right": "Κάτω δεξιά",
     "file_explorer_path_placeholder": "Επιλέξτε μια τοποθεσία",
-    "file_explorer_drives": "Μονάδες δίσκου",
     "file_explorer_empty_folder": "Αυτός ο φάκελος είναι άδειος",
     "file_explorer_empty_directory": "Δεν βρέθηκαν φάκελοι",
     "file_explorer_error_eacces": "Δεν έχετε δικαίωμα πρόσβασης σε αυτήν την τοποθεσία.",
@@ -899,6 +912,20 @@
     "compat_tool_still_missing": "Το {{tool}} ακόμη δεν βρέθηκε.",
     "compat_tool_ready": "Το {{tool}} είναι έτοιμο",
     "compat_tool_global": "Το {{tool}} είναι ενεργό για όλα τα παιχνίδια",
-    "compat_use_default_description": "Οι αποθηκεύσεις στον δικό του φάκελο μένουν σε αυτή τη συσκευή, αλλά το {{game}} δεν θα τις βλέπει στον προεπιλεγμένο φάκελο."
+    "compat_use_default_description": "Οι αποθηκεύσεις στον δικό του φάκελο μένουν σε αυτή τη συσκευή, αλλά το {{game}} δεν θα τις βλέπει στον προεπιλεγμένο φάκελο.",
+    "file_explorer_show_all_one": "Εμφάνιση όλων των αρχείων ({{count}} κρυφό)",
+    "file_explorer_show_all_other": "Εμφάνιση όλων των αρχείων ({{count}} κρυφά)",
+    "file_explorer_use_cards_one": "Χρήση {{count}} κάρτας",
+    "file_explorer_use_cards_other": "Χρήση {{count}} καρτών",
+    "file_explorer_position": "{{position}} από {{total}}",
+    "file_explorer_elsewhere": "{{count}} σε άλλους φακέλους",
+    "file_explorer_only_files": "Εδώ εμφανίζονται μόνο αρχεία {{extensions}}.",
+    "file_explorer_disconnected": "Το {{place}} δεν είναι πλέον συνδεδεμένο.",
+    "file_explorer_disconnected_here": "Το {{place}} δεν είναι πλέον συνδεδεμένο. Επιλέξτε άλλη θέση.",
+    "file_explorer_rom_folder": "Προσθήκη φακέλου ROM για {{system}}",
+    "file_explorer_program_of": "Επιλέξτε το αρχείο προγράμματος του {{emulator}}.",
+    "file_explorer_cards_of": "Κάρτες {{emulator}}",
+    "file_explorer_pick_cards": "Επιλέξτε μία ή περισσότερες κάρτες {{system}}. Το Hydra εμφανίζει τις αποθηκεύσεις τους.",
+    "file_explorer_export": "Επιλέξτε τον φάκελο για το {{file}}."
   }
 }

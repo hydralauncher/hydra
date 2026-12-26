@@ -27,7 +27,6 @@ pub struct Sizes {
     pub gap: f32,
     pub icon: f32,
     pub width: f32,
-    pub explorer: f32,
     pub toast: f32,
     pub toast_title: f32,
 }
@@ -41,7 +40,6 @@ const TV: Sizes = Sizes {
     gap: 24.,
     icon: 30.,
     width: 1152.,
-    explorer: 1008.,
     toast: 768.,
     toast_title: 24.,
 };
@@ -54,7 +52,6 @@ const HANDHELD: Sizes = Sizes {
     gap: 16.,
     icon: 24.,
     width: 920.,
-    explorer: 800.,
     toast: 560.,
     toast_title: 18.,
 };
@@ -83,7 +80,6 @@ impl Sizes {
     fn for_width(viewport: f32) -> Self {
         let mut sizes = if viewport >= TV_FROM { TV } else { HANDHELD };
         sizes.width = sizes.width.min(viewport - WINDOW_MARGIN);
-        sizes.explorer = sizes.explorer.min(viewport - WINDOW_MARGIN);
         sizes
     }
 }
@@ -313,15 +309,7 @@ impl TvButton {
             (theme::secondary(), theme::text(), white(0.1))
         };
         let glyph = if self.loading {
-            window.request_animation_frame();
-            let turn = (crate::big_picture::motion::clock_ms() / SPIN_MS).fract() as f32;
-            Some(
-                div()
-                    .flex_none()
-                    .size(px(sizes.icon))
-                    .transform(ElementTransform::rotate_degrees(turn * 360.))
-                    .child(icon("spinner", sizes.icon, color)),
-            )
+            Some(spinner(sizes.icon, color, window))
         } else if let Some(checked) = self.checked {
             Some(
                 div()
@@ -438,6 +426,17 @@ impl TvButton {
         }
         item.wrap(el).into_any_element()
     }
+}
+
+/// The mark of something that runs, turning.
+pub fn spinner(size: f32, color: Rgba, window: &mut Window) -> gpui::Div {
+    window.request_animation_frame();
+    let turn = (crate::big_picture::motion::clock_ms() / SPIN_MS).fract() as f32;
+    div()
+        .flex_none()
+        .size(px(size))
+        .transform(ElementTransform::rotate_degrees(turn * 360.))
+        .child(icon("spinner", size, color))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

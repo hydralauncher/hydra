@@ -786,7 +786,21 @@
     "Use default": "Use default",
     "Use the default folder?": "Use the default folder?",
     "Now": "Now",
-    "Keep current folder": "Keep current folder"
+    "Keep current folder": "Keep current folder",
+    "Tick": "Tick",
+    "Untick": "Untick",
+    "Letter": "Letter",
+    "Show programs only": "Show programs only",
+    "Show matching files only": "Show matching files only",
+    "No programs in this folder": "No programs in this folder",
+    "No memory cards in this folder": "No memory cards in this folder",
+    "No matching files in this folder": "No matching files in this folder",
+    "Pick memory cards": "Pick memory cards",
+    "Pick a memory card": "Pick a memory card",
+    "The save is written to the card you choose.": "The save is written to the card you choose.",
+    "Export a save": "Export a save",
+    "Its files are no longer ticked.": "Its files are no longer ticked.",
+    "Choose a data.bin file exported from Dolphin.": "Choose a data.bin file exported from Dolphin."
   },
   "format": {
     "space_free": "{{free}} free",
@@ -876,7 +890,6 @@
     "settings_diagnostics_position_bottom_center": "Bottom Center",
     "settings_diagnostics_position_bottom_right": "Bottom Right",
     "file_explorer_path_placeholder": "Select a location",
-    "file_explorer_drives": "Drives",
     "file_explorer_empty_folder": "This folder is empty",
     "file_explorer_empty_directory": "No folders found",
     "file_explorer_error_eacces": "You don't have permission to open this location.",
@@ -1120,6 +1133,20 @@
     "compat_tool_still_missing": "{{tool}} was still not found.",
     "compat_tool_ready": "{{tool}} is ready",
     "compat_tool_global": "{{tool}} is on for all games",
-    "compat_use_default_description": "Saves in the game's own folder stay on this device, but {{game}} will not see them in the default folder."
+    "compat_use_default_description": "Saves in the game's own folder stay on this device, but {{game}} will not see them in the default folder.",
+    "file_explorer_show_all_one": "Show all files ({{count}} hidden)",
+    "file_explorer_show_all_other": "Show all files ({{count}} hidden)",
+    "file_explorer_use_cards_one": "Use {{count}} card",
+    "file_explorer_use_cards_other": "Use {{count}} cards",
+    "file_explorer_position": "{{position}} of {{total}}",
+    "file_explorer_elsewhere": "{{count}} in other folders",
+    "file_explorer_only_files": "Only {{extensions}} files show here.",
+    "file_explorer_disconnected": "{{place}} is no longer connected.",
+    "file_explorer_disconnected_here": "{{place}} is no longer connected. Choose another place.",
+    "file_explorer_rom_folder": "Add a {{system}} ROM folder",
+    "file_explorer_program_of": "Choose the program file of {{emulator}}.",
+    "file_explorer_cards_of": "{{emulator}} cards",
+    "file_explorer_pick_cards": "Choose one or more {{system}} cards. Hydra lists the saves on them.",
+    "file_explorer_export": "Choose the folder for {{file}}."
   }
 }
