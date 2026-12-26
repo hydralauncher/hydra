@@ -133,10 +133,6 @@ pub fn success_secondary() -> Rgba {
 pub fn alert_secondary() -> Rgba {
     rgba8(243, 198, 17, 0.5)
 }
-/// `--error-secondary`
-pub fn error_secondary() -> Rgba {
-    rgba8(225, 29, 72, 0.5)
-}
 /// `--sucess-background`
 pub fn success_background() -> Rgba {
     rgba8(138, 235, 19, 0.05)

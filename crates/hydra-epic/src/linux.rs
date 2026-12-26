@@ -66,6 +66,11 @@ pub fn prefix_key(owner: &Owner, artifact_id: &str) -> String {
     ]))
 }
 
+/// Where a managed Windows install's prefix lives under the prefixes' root.
+pub fn default_prefix(root: &Path, owner: &Owner, artifact_id: &str) -> PathBuf {
+    root.join("epic").join(prefix_key(owner, artifact_id))
+}
+
 /// The prerequisite identity (an object: its keys in this order).
 pub fn prerequisite_identity(
     version: &str,

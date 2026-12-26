@@ -169,9 +169,158 @@ pub fn validate_prefix(prefix: &Path) -> bool {
             .all(|d| std::fs::symlink_metadata(prefix.join(d)).is_ok_and(|m| m.is_dir()))
 }
 
+/// Why the default prefixes' folder can't be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrefixRootProblem {
+    /// Files can't be saved in it (or it isn't a folder).
+    NotWritable,
+    /// Its drive can't hold links (exFAT, FAT32), which every prefix needs.
+    NoLinks,
+}
+
+/// Tries `folder` as the default prefixes' folder: a file and a link made in
+/// a folder of its own, gone again whatever the answer is.
+pub fn check_prefix_root(folder: &Path) -> Result<(), PrefixRootProblem> {
+    check_prefix_root_with(folder, make_link)
+}
+
+fn check_prefix_root_with(
+    folder: &Path,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), PrefixRootProblem> {
+    let probe = Probe::new(folder).map_err(|_| PrefixRootProblem::NotWritable)?;
+    std::fs::write(probe.file(), b"").map_err(|_| PrefixRootProblem::NotWritable)?;
+    link(&probe.file(), &probe.link()).map_err(|_| PrefixRootProblem::NoLinks)
+}
+
+#[cfg(unix)]
+fn make_link(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+/// Wine prefixes are Linux's: there is nothing to check elsewhere.
+#[cfg(not(unix))]
+fn make_link(_target: &Path, _link: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// The check's own folder: it only removes what it made.
+struct Probe(PathBuf);
+
+impl Probe {
+    fn new(folder: &Path) -> std::io::Result<Probe> {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = folder.join(format!(".hydra-prefix-test-{}-{next}", std::process::id()));
+        // fails on a folder that is already there: it isn't this check's
+        std::fs::create_dir(&path)?;
+        Ok(Probe(path))
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.join("file")
+    }
+
+    fn link(&self) -> PathBuf {
+        self.0.join("link")
+    }
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(self.link());
+        let _ = std::fs::remove_file(self.file());
+        let _ = std::fs::remove_dir(&self.0);
+    }
+}
+
 /// The user's home folder.
 pub fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder of the test's own, removed with it.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("hydra-wine-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir(&path).unwrap();
+            Folder(path)
+        }
+
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(&self.0)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_folder_that_takes_files_and_links_can_hold_prefixes() {
+        let folder = Folder::new("ok");
+        std::fs::write(folder.0.join("mine"), b"kept").unwrap();
+        assert_eq!(check_prefix_root(&folder.0), Ok(()));
+        assert_eq!(folder.names(), ["mine"]);
+        assert_eq!(std::fs::read(folder.0.join("mine")).unwrap(), b"kept");
+    }
+
+    #[test]
+    fn a_drive_without_links_is_refused_and_left_clean() {
+        let folder = Folder::new("no-links");
+        let result = check_prefix_root_with(&folder.0, |file, _| {
+            assert!(file.exists());
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        });
+        assert_eq!(result, Err(PrefixRootProblem::NoLinks));
+        assert!(folder.names().is_empty());
+    }
+
+    #[test]
+    fn a_missing_folder_or_a_file_is_refused() {
+        let folder = Folder::new("missing");
+        let file = folder.0.join("file");
+        std::fs::write(&file, b"").unwrap();
+        let refused = Err(PrefixRootProblem::NotWritable);
+        assert_eq!(check_prefix_root(&folder.0.join("gone")), refused);
+        assert_eq!(check_prefix_root(&file), refused);
+        assert_eq!(folder.names(), ["file"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_folder_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = Folder::new("read-only");
+        let mode = |mode| {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&folder.0, permissions).unwrap();
+        };
+        mode(0o555);
+        // root writes everywhere
+        let writes_anyway = std::fs::write(folder.0.join("root"), b"").is_ok();
+        let result = check_prefix_root(&folder.0);
+        mode(0o755);
+        if !writes_anyway {
+            assert_eq!(result, Err(PrefixRootProblem::NotWritable));
+            assert!(folder.names().is_empty());
+        }
+    }
 }

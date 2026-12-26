@@ -57,88 +57,163 @@ pub struct LaunchState {
     /// Bumped on every open: late answers of an older session are dropped.
     session: u64,
     pub(super) exec_picker_open: bool,
-    /// The recompilation port to uninstall: its slug and label.
-    port_to_uninstall: Option<(String, String)>,
+    /// The recompilation port the open question is about.
+    port_to_remove: Option<PortRemoval>,
     port_motion: crate::big_picture::components::modal::ModalMotion,
 }
 
+/// A recompilation port about to be removed from its game. A `linked` one
+/// lives in the player's own folder: it is unlinked and nothing in the folder
+/// is deleted. Any other was installed by Hydra and is uninstalled.
+#[derive(Clone)]
+struct PortRemoval {
+    port: hydra_emulators::recompilation::Ref,
+    label: String,
+    linked: bool,
+}
+
+/// Asks to remove a port, once a worker has read whether it is linked.
+fn ask_port_removal(
+    access: Access,
+    object_id: &str,
+    slug: &str,
+    label: String,
+    cx: &mut gpui::App,
+) {
+    let Some(port) = hydra_emulators::recompilation::Ref::parse(object_id, slug) else {
+        return;
+    };
+    let db = crate::app::db();
+    let downloads = crate::pages::recompilation::downloads_path();
+    let checked = port.clone();
+    update(access, cx, move |m, _| {
+        let session = m.launch.session;
+        crate::ui_thread::spawn(
+            "bp-recompilation-linked",
+            move || hydra_emulators::recompilation::install_state(&db, &checked, &downloads).linked,
+            move |linked, cx| {
+                update(access, cx, |m, _| {
+                    // the settings were closed, or opened for another game
+                    if m.launch.session == session && m.visible() {
+                        m.launch.open_port_removal(PortRemoval {
+                            port,
+                            label,
+                            linked,
+                        });
+                    }
+                })
+            },
+        );
+    });
+}
+
+/// Unlinks or uninstalls the port, tells the result, reloads the library.
+fn remove_port(removal: PortRemoval) {
+    let PortRemoval {
+        port,
+        label,
+        linked,
+    } = removal;
+    let db = crate::app::db();
+    let downloads = crate::pages::recompilation::downloads_path();
+    crate::ui_thread::spawn(
+        "bp-recompilation-remove",
+        move || {
+            if linked {
+                hydra_emulators::recompilation::unlink(&db, &port, &downloads)
+            } else {
+                hydra_emulators::recompilation::uninstall(&db, &port, &downloads)
+            }
+        },
+        move |result, cx| {
+            let reason = result.reason.as_deref();
+            if result.ok {
+                let done = if result.folder_missing {
+                    "recompilation.removed_folder_missing"
+                } else if linked {
+                    "recompilation.unlink_done"
+                } else {
+                    "recompilation.uninstall_done"
+                };
+                toast::show_success(
+                    tr_with(done, &[("name", label.as_str().into())]).to_string(),
+                    Default::default(),
+                    cx,
+                );
+            } else if reason != Some("not_installed") {
+                // a running or installing port isn't a failure
+                if !matches!(reason, Some("running" | "already_installing")) {
+                    log::error!(
+                        "Failed to remove recompilation: {}",
+                        reason.unwrap_or_default()
+                    );
+                }
+                let failed = if linked {
+                    "recompilation.unlink_failed"
+                } else {
+                    "recompilation.uninstall_failed"
+                };
+                toast::show_error(tr(failed).to_string(), Default::default(), cx);
+            }
+            crate::big_picture::library::reload(cx);
+            crate::shell::reload_library(cx);
+        },
+    );
+}
+
 impl LaunchState {
-    fn open_port_uninstall(&mut self, slug: String, label: String) {
-        self.port_to_uninstall = Some((slug, label));
+    fn open_port_removal(&mut self, removal: PortRemoval) {
+        self.port_to_remove = Some(removal);
         self.port_motion
             .set_visible(true, std::time::Instant::now());
     }
 
-    fn close_port_uninstall(&mut self) {
+    fn close_port_removal(&mut self) {
         self.port_motion
             .set_visible(false, std::time::Instant::now());
     }
 
-    /// The launch tab's `ConfirmationModal` for a recompilation port
-    /// (`uninstall_title`); confirm uninstalls the port: the main app's
-    /// `recompilation::uninstall` (its files and the disc), the
-    /// "uninstall_failed" toast unless it wasn't installed, the library
-    /// again. Removes files: never pressed in a test.
-    pub(super) fn render_port_confirmation(
-        &mut self,
-        access: Access,
-        game: &LibraryGame,
-        window: &mut Window,
-    ) {
+    /// The launch tab's `ConfirmationModal` for a recompilation port: the main
+    /// window's unlink or uninstall question. Uninstalling deletes files:
+    /// tests confirm it on sample folders only.
+    pub(super) fn render_port_confirmation(&mut self, access: Access, window: &mut Window) {
         use crate::big_picture::modals::confirmation::{self, ConfirmationModal};
         if !self.port_motion.mounted(std::time::Instant::now()) {
             return;
         }
-        let (slug, label) = self.port_to_uninstall.clone().unwrap_or_default();
-        let object_id = game.object_id().to_string();
+        let Some(removal) = self.port_to_remove.clone() else {
+            return;
+        };
+        let (title, description, confirm) = if removal.linked {
+            (
+                "recompilation.unlink_title",
+                "recompilation.unlink_description",
+                "recompilation.unlink",
+            )
+        } else {
+            (
+                "recompilation.uninstall_title",
+                "recompilation.uninstall_description",
+                "recompilation.uninstall",
+            )
+        };
+        let linked = removal.linked;
         let exact = crate::big_picture::components::exact;
         let modal = ConfirmationModal {
-            layer_id: "game-launch-settings-port-uninstall".into(),
-            title: exact(&tr_with(
-                "recompilation.uninstall_title",
-                &[("name", label.as_str().into())],
-            )),
-            description: exact(&tr("recompilation.uninstall_description")),
-            confirm_label: exact(&tr("recompilation.uninstall")),
+            layer_id: "game-launch-settings-port-removal".into(),
+            title: exact(&tr_with(title, &[("name", removal.label.as_str().into())])),
+            description: exact(&tr(description)),
+            confirm_label: exact(&tr(confirm)),
             cancel_label: exact(&tr("recompilation.cancel")),
             on_close: Handler::new(move |_, cx| {
-                update(access, cx, |m, _| m.launch.close_port_uninstall())
+                update(access, cx, |m, _| m.launch.close_port_removal())
             }),
             on_confirm: Handler::new(move |_, cx| {
-                update(access, cx, |m, _| m.launch.close_port_uninstall());
-                let Some(r) = hydra_emulators::recompilation::Ref::parse(&object_id, &slug) else {
-                    return;
-                };
-                let db = crate::app::db();
-                let downloads = crate::pages::recompilation::downloads_path();
-                crate::ui_thread::spawn(
-                    "bp-recompilation-uninstall",
-                    move || hydra_emulators::recompilation::uninstall(&db, &r, &downloads),
-                    |result, cx| {
-                        if !result.ok && result.reason.as_deref() != Some("not_installed") {
-                            // a running or installing port isn't a failure
-                            if !matches!(
-                                result.reason.as_deref(),
-                                Some("running" | "already_installing")
-                            ) {
-                                log::error!(
-                                    "Failed to uninstall recompilation: {}",
-                                    result.reason.as_deref().unwrap_or_default()
-                                );
-                            }
-                            toast::show_error(
-                                tr("recompilation.uninstall_failed").to_string(),
-                                Default::default(),
-                                cx,
-                            );
-                        }
-                        crate::big_picture::library::reload(cx);
-                        crate::shell::reload_library(cx);
-                    },
-                );
+                update(access, cx, |m, _| m.launch.close_port_removal());
+                remove_port(removal.clone());
             }),
             loading: false,
-            danger: true,
+            danger: !linked,
             close_on_backdrop: true,
             style: confirmation::style(window),
             power_buttons: false,
@@ -550,7 +625,7 @@ fn executable_section(
     let row = Group::horizontal("game-launch-settings-exec-path-group")
         .generated()
         .scope(|| {
-            let open = handler(access, move |m, _, cx| m.open_exec_picker(cx));
+            let open = handler(access, move |m, _, _| m.open_exec_picker());
             let focus_visible = nav::is_focus_visible(PRIMARY_CONTROL_ID);
             // the executable path button
             let field = FocusItem::new(PRIMARY_CONTROL_ID)
@@ -617,7 +692,7 @@ fn executable_section(
                 )
                 .variant(Variant::Secondary)
                 .icon("folder-open-lucide-16", 16.)
-                .on_click(handler(access, move |m, _, cx| m.open_exec_picker(cx)))
+                .on_click(handler(access, move |m, _, _| m.open_exec_picker()))
                 .navigation_overrides(to_field)
             };
             div()
@@ -724,41 +799,13 @@ fn set_hydra_playtime_enabled(
     }
 }
 
-/// A picked executable: refuse a path another game uses, else write it
-/// and reload the library.
+/// A picked executable: written, then the library reloads.
 pub(super) fn process_exec_path(
     shop: &str,
     object_id: &str,
     path: String,
     cx: &mut Context<BigPicture>,
 ) {
-    let key = hydra_db::keys::game(shop, object_id);
-    // a path another game uses
-    let in_use = crate::app::db()
-        .entries::<Value>(hydra_db::keys::GAMES)
-        .unwrap_or_default()
-        .into_iter()
-        .find(|(other, game)| {
-            *other != key
-                && game.get("isDeleted").and_then(Value::as_bool) != Some(true)
-                && game.get("executablePath").and_then(Value::as_str) == Some(path.as_str())
-        });
-    if let Some((_, other)) = in_use {
-        let title = other
-            .get("title")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        toast::show_error(
-            tr_with(
-                "game_details.executable_path_in_use",
-                &[("game", title.as_str().into())],
-            ),
-            ToastOptions::default(),
-            cx,
-        );
-        return;
-    }
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
     cx.defer(move |cx| {
         crate::services::installer::update_executable_path(
@@ -1072,8 +1119,8 @@ impl LaunchState {
                 .children(buttons)
                 .into_any_element()
         };
-        let add_disc = handler(access, |m, _, cx| m.open_disc_picker(false, cx));
-        let add_executable = handler(access, |m, _, cx| m.open_disc_picker(true, cx));
+        let add_disc = handler(access, |m, _, _| m.open_disc_picker(false));
+        let add_executable = handler(access, |m, _, _| m.open_disc_picker(true));
         let (content, content_h) = Group::vertical("game-launch-settings-discs")
             .generated()
             .scope(|| {
@@ -1171,7 +1218,7 @@ impl LaunchState {
                             ])
                         });
                     children.push(add);
-                    // a recompilation port asks to uninstall first (Remove
+                    // a recompilation port asks to unlink or uninstall first (Remove
                     // All skips the ports: the main window's patch)
                     let remove_selected = selected.as_ref().map(|disc| {
                         let slug = game
@@ -1189,12 +1236,9 @@ impl LaunchState {
                             .map(str::to_string);
                         let handler = match slug {
                             Some(slug) => {
-                                let label = disc.label.clone();
+                                let (object_id, label) = (object_id.clone(), disc.label.clone());
                                 Handler::new(move |_, cx| {
-                                    let (slug, label) = (slug.clone(), label.clone());
-                                    update(access, cx, move |m, _| {
-                                        m.launch.open_port_uninstall(slug, label)
-                                    })
+                                    ask_port_removal(access, &object_id, &slug, label.clone(), cx)
                                 })
                             }
                             None => disc_patch_handler(

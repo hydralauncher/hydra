@@ -114,9 +114,16 @@ pub fn detach_window_procs() {
     }
 }
 
+/// How long the `quit-refused` sample tries to stop Epic.
+const SAMPLE_REFUSAL_DELAY: Duration = Duration::from_secs(2);
+
 /// The quit's first step: the managed Epic integration shuts down, bounded
 /// like the other steps. `Err` when it failed or didn't finish.
 fn shutdown_epic() -> Result<(), String> {
+    if crate::big_picture::pages::game_dev_open("quit-refused") {
+        std::thread::sleep(SAMPLE_REFUSAL_DELAY);
+        return Err("test".into());
+    }
     let (done, finished) = mpsc::channel();
     std::thread::Builder::new()
         .name("quit: stopping Epic operations".into())
@@ -190,7 +197,7 @@ fn start(force: bool, quiet: Option<Quiet>, refused: Option<Refused>) {
                     return;
                 }
                 super::epic_managed::mark_shut_down();
-                cx.quit();
+                crate::big_picture::hide_and_quit(cx);
             }
             Err(error) if force => {
                 log::error!("Epic operation shutdown failed ({error}); quitting anyway");
@@ -209,24 +216,34 @@ fn start(force: bool, quiet: Option<Quiet>, refused: Option<Refused>) {
                 if let Some(refused) = refused {
                     refused(cx);
                 }
-                let (title, description) = (
-                    crate::app::tr("settings.epic_games").to_string(),
-                    crate::app::tr("settings.epic_shutdown_failed").to_string(),
-                );
-                std::thread::Builder::new()
-                    .name("epic-shutdown-error".into())
-                    .spawn(move || {
-                        rfd::MessageDialog::new()
-                            .set_level(rfd::MessageLevel::Error)
-                            .set_title(title)
-                            .set_description(description)
-                            .set_buttons(rfd::MessageButtons::Ok)
-                            .show();
-                    })
-                    .ok();
+                if !crate::big_picture::prompts::tell_quit_refused(cx) {
+                    show_refused();
+                }
             }
         },
     );
+}
+
+/// The system's error box: Hydra stays open.
+pub fn show_refused() {
+    if hydra_core::test_mode::block("the system's error box") {
+        return;
+    }
+    let (title, description) = (
+        crate::app::tr("settings.epic_games").to_string(),
+        crate::app::tr("settings.epic_shutdown_failed").to_string(),
+    );
+    std::thread::Builder::new()
+        .name("epic-shutdown-error".into())
+        .spawn(move || {
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title(title)
+                .set_description(description)
+                .set_buttons(rfd::MessageButtons::Ok)
+                .show();
+        })
+        .ok();
 }
 
 /// After the social windows' session is saved: the watchdog, then pause the

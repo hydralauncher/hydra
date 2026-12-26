@@ -68,6 +68,71 @@ pub fn foreground_window() -> Option<ForegroundWindow> {
     }
 }
 
+/// Whether the focused window fills its whole screen (a game, a video, a
+/// presentation). None when it can't be told: no window has the focus, as on
+/// the lock screen, or this system has no answer (Linux).
+#[cfg(windows)]
+pub fn foreground_fills_screen() -> Option<bool> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed, GWL_STYLE,
+        WS_CAPTION,
+    };
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_null() {
+            return None;
+        }
+        let mut class = [0u16; 32];
+        let length = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+        // the desktop itself
+        if ["Progman", "WorkerW"].contains(&String::from_utf16_lossy(&class[..length]).as_str()) {
+            return Some(false);
+        }
+        let mut rect: RECT = std::mem::zeroed();
+        let mut monitor: MONITORINFO = std::mem::zeroed();
+        monitor.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetWindowRect(window, &mut rect) == 0
+            || GetMonitorInfoW(
+                MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                &mut monitor,
+            ) == 0
+        {
+            return None;
+        }
+        let captioned = GetWindowLongPtrW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
+        let corners = |r: &RECT| (r.left, r.top, r.right, r.bottom);
+        Some(fills_screen(
+            corners(&rect),
+            corners(&monitor.rcMonitor),
+            IsZoomed(window) != 0 && captioned,
+        ))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn foreground_fills_screen() -> Option<bool> {
+    None
+}
+
+/// A maximized window with a title bar also covers the screen when the
+/// taskbar hides itself, but it is an ordinary window.
+#[cfg(any(windows, test))]
+fn fills_screen(
+    window: (i32, i32, i32, i32),
+    screen: (i32, i32, i32, i32),
+    maximized: bool,
+) -> bool {
+    !maximized
+        && window.0 <= screen.0
+        && window.1 <= screen.1
+        && window.2 >= screen.2
+        && window.3 >= screen.3
+}
+
 /// KDE keeps a focus watch while games run.
 pub fn start_wayland_focus_watch() {
     #[cfg(target_os = "linux")]
@@ -232,5 +297,31 @@ pub mod wayland {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod fills_screen_tests {
+    use super::fills_screen;
+
+    const SCREEN: (i32, i32, i32, i32) = (0, 0, 1920, 1080);
+
+    #[test]
+    fn only_a_window_over_the_whole_screen_fills_it() {
+        assert!(fills_screen(SCREEN, SCREEN, false));
+        assert!(fills_screen((-1, -1, 1921, 1081), SCREEN, false));
+        assert!(!fills_screen((0, 0, 1920, 1040), SCREEN, false));
+        assert!(!fills_screen((200, 100, 1200, 800), SCREEN, false));
+        // the second screen, left of the first
+        assert!(!fills_screen(
+            (0, 0, 1920, 1080),
+            (-2560, 0, 0, 1440),
+            false
+        ));
+    }
+
+    #[test]
+    fn a_maximized_window_is_not_full_screen() {
+        assert!(!fills_screen((-8, -8, 1928, 1088), SCREEN, true));
     }
 }

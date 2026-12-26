@@ -255,9 +255,6 @@ fn directories_section(state: &GeneralState, width: f32, window: &mut Window) ->
                     .iter()
                     .map(|d| DropdownOption::new(d.path.clone(), d.title.clone()))
                     .collect();
-                // the add button: secondary small, 152px at least
-                let add_w = 179.27;
-                let select_w = (width - add_w - 16.).max(320.);
                 let select = DropdownSelect::new(
                     DOWNLOAD_DIRECTORIES_DEFAULT_SELECT_ID,
                     state.default_path.clone(),
@@ -281,7 +278,6 @@ fn directories_section(state: &GeneralState, width: f32, window: &mut Window) ->
                 .hide_label(true)
                 // the select's trigger
                 .trigger_size(40., theme::spacing(2.))
-                .width(select_w)
                 .navigation_overrides(select_overrides)
                 .render(window);
                 let mut add_overrides = FocusOverrides::new()
@@ -435,6 +431,7 @@ fn language_section(window: &mut Window) -> AnyElement {
         .unwrap_or("en")
         .to_string();
     let (name, flag) = language_option(&language);
+    let name_size = crate::big_picture::components::copy_size::label(14.);
     let focus_visible = nav::is_focus_visible(LANGUAGE_SECTION_BUTTON_ID);
     let pointer = nav::pointer_events();
     let description = div()
@@ -470,7 +467,7 @@ fn language_section(window: &mut Window) -> AnyElement {
         .gap(px(theme::spacing(3.)))
         .w_full()
         .min_w(px(240.))
-        .h(px(40.))
+        .h(px(crate::big_picture::components::copy_size::field(40.)))
         .px(px(theme::spacing(4.)))
         .rounded(px(theme::SPACING_UNIT))
         .bg(theme::secondary())
@@ -503,8 +500,8 @@ fn language_section(window: &mut Window) -> AnyElement {
                         .min_w_0()
                         .overflow_hidden()
                         .text_ellipsis()
-                        .text_size(px(14.))
-                        .line_height(px(16.59))
+                        .text_size(px(name_size))
+                        .line_height(px(name_size * 1.185))
                         .child(name),
                 ),
         )
@@ -734,20 +731,29 @@ fn open_directory_picker(cx: &mut App) {
             crate::big_picture::modals::file_explorer::FileExplorerOptions {
                 title: crate::app::tr("big_picture.file_explorer_select_download_directory"),
                 initial_path: initial,
-                filters: Vec::new(),
                 select_directory: true,
-                select_file_and_directory: false,
                 on_select: std::rc::Rc::new(|path, cx| {
+                    let known = known_directory(&path);
                     if let Some(root) = crate::big_picture::root() {
                         root.update(cx, |root, cx| {
-                            root.pages.settings.file_picker.close();
+                            let picker = &mut root.pages.settings.file_picker;
+                            if known {
+                                picker.refuse(
+                                    &path,
+                                    crate::big_picture::components::exact("Folder already added"),
+                                );
+                            } else {
+                                picker.close();
+                            }
                             cx.notify();
                         });
                     }
-                    add_directory(&path, cx);
+                    if !known {
+                        add_directory(&path, cx);
+                    }
                 }),
+                ..Default::default()
             },
-            cx,
         );
         cx.notify();
     });
@@ -840,20 +846,31 @@ fn remove_directory(path: &str, cx: &mut App) {
     crate::big_picture::pages::settings::reload_general(cx);
 }
 
-/// Adds the picked folder unless it is already there or the list is full
-/// (hydra-core's `download_directories`), then the local preferences.
-fn add_directory(path: &str, cx: &mut App) {
-    use hydra_core::download_directories as dirs;
+/// The default downloads folder, and the folders of the settings.
+fn resolved_directories() -> (String, hydra_core::download_directories::Resolved) {
     let fallback = crate::game::default_downloads_path();
     let prefs = crate::app::preferences()
         .as_object()
         .cloned()
         .unwrap_or_default();
-    let resolved = dirs::resolve(&prefs, &fallback);
+    let resolved = hydra_core::download_directories::resolve(&prefs, &fallback);
+    (fallback, resolved)
+}
+
+/// The settings list `path` already.
+fn known_directory(path: &str) -> bool {
+    let (fallback, resolved) = resolved_directories();
+    path.trim() == fallback || resolved.all_paths.iter().any(|known| known == path.trim())
+}
+
+/// Adds the picked folder unless it is already there or the list is full
+/// (hydra-core's `download_directories`), then the local preferences.
+fn add_directory(path: &str, cx: &mut App) {
+    use hydra_core::download_directories as dirs;
+    let (fallback, resolved) = resolved_directories();
     let next = path.trim().to_string();
     if next.is_empty()
-        || next == fallback
-        || resolved.all_paths.contains(&next)
+        || known_directory(&next)
         || resolved.saved_paths.len() >= dirs::MAX_OPTIONAL_DOWNLOAD_DIRECTORIES
     {
         return;

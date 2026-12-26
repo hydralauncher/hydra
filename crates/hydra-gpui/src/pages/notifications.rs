@@ -15,17 +15,17 @@ use gpui::{
     RenderImage, ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, Window,
     canvas, div, img, prelude::*, px, svg,
 };
-use hydra_core::api::Options;
-use hydra_db::keys;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::notifications_data::{
-    api_content, id_of, is_read, leaderboard_text, target, text, var, visible,
+    ApiRows, Content, content, destination, id_of, is_read, merge, stays_until_answered, text, var,
+    visible,
 };
 use crate::app::{self, tr};
 use crate::assets::icon;
-use crate::components::{ButtonTheme, ScrollArea, button, toast};
+use crate::components::{ButtonTheme, ScrollArea, button, modal, toast};
 use crate::nav::NavEvent;
+use crate::services::notification_store as store;
 use crate::theme::{self, Tween, ease, hex, white};
 use crate::ui_thread;
 
@@ -43,13 +43,15 @@ pub struct NotificationsPage {
     /// The filter the list shows: it follows `filter` once the old list
     /// has slid out (200ms), keeping its rows meanwhile.
     list_filter: &'static str,
-    api: Vec<Value>,
+    api: ApiRows,
     local: Vec<Value>,
     badges: Vec<Value>,
-    has_more: bool,
-    skip: u64,
+    /// The last list asked for: an answer to an older question is dropped.
+    request: u64,
     loading: bool,
     first_load: bool,
+    /// The account's list never came: only the local ones show.
+    failed: bool,
     clearing: bool,
     images: HashMap<String, (u64, Option<Arc<RenderImage>>)>,
     visit: u64,
@@ -75,14 +77,6 @@ fn spring(t: f32) -> f32 {
     theme::cubic_bezier(0.34, 1.2, 0.64, 1.0, t)
 }
 
-fn local_notifications() -> Vec<Value> {
-    let mut list: Vec<Value> = app::db()
-        .values(keys::LOCAL_NOTIFICATIONS)
-        .unwrap_or_default();
-    list.sort_by_key(|n| std::cmp::Reverse(text(n, "createdAt")));
-    list
-}
-
 fn time_label(n: &Value) -> String {
     let created = hydra_core::library::parse_iso_millis(&text(n, "createdAt")).unwrap_or(0);
     hydra_i18n::date::format_distance(app::i18n().language(), created, app::now_ms(), false)
@@ -93,13 +87,13 @@ impl NotificationsPage {
         let mut page = NotificationsPage {
             filter: "all",
             list_filter: "all",
-            api: Vec::new(),
+            api: ApiRows::default(),
             local: Vec::new(),
             badges: Vec::new(),
-            has_more: false,
-            skip: 0,
+            request: 0,
             loading: false,
             first_load: true,
+            failed: false,
             clearing: false,
             images: HashMap::new(),
             visit: 0,
@@ -113,7 +107,7 @@ impl NotificationsPage {
             switching_in: false,
             scroll: ScrollArea::new(),
         };
-        page.load_all(cx);
+        page.load_all(store::PAGE_SIZE, cx);
         page
     }
 
@@ -126,41 +120,31 @@ impl NotificationsPage {
         self.visit += 1;
         // the rows enter again
         self.rows.clear();
-        self.load_all(cx);
+        self.load_all(store::PAGE_SIZE, cx);
     }
 
     /// A local notification was created: the list and the count.
     pub fn reload_local(&mut self, cx: &mut Context<Self>) {
-        self.local = local_notifications();
+        self.local = store::local();
         self.update_count(cx);
         cx.notify();
     }
 
     /// A realtime change: everything again (the scroll stays).
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        self.load_all(cx);
+        self.load_all(self.api.rows.len().max(store::PAGE_SIZE), cx);
     }
 
-    /// Loads the local ones, the badges and (signed in) the API list.
-    fn load_all(&mut self, cx: &mut Context<Self>) {
-        self.local = local_notifications();
+    /// Loads the local ones, the badges and (signed in) the API list's first
+    /// `take`.
+    fn load_all(&mut self, take: usize, cx: &mut Context<Self>) {
+        self.local = store::local();
         self.loading = true;
-        let language = app::i18n()
-            .language()
-            .split('-')
-            .next()
-            .unwrap_or("en")
-            .to_string();
-        let api = app::api();
+        let language = app::i18n().language().to_string();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "badges",
-            move || {
-                api.get("/badges", &[("locale", language)], Options::public())
-                    .ok()
-                    .and_then(|v| v.as_array().cloned())
-                    .unwrap_or_default()
-            },
+            move || store::fetch_badges(&language),
             move |badges, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.badges = badges;
@@ -168,8 +152,8 @@ impl NotificationsPage {
                 });
             },
         );
-        if app::api().is_logged_in() {
-            self.fetch_api(0, false, cx);
+        if store::signed_in() {
+            self.fetch_api(take, false, cx);
         } else {
             self.loading = false;
             self.first_load = false;
@@ -177,62 +161,56 @@ impl NotificationsPage {
         cx.notify();
     }
 
-    fn fetch_api(&mut self, skip: u64, append: bool, cx: &mut Context<Self>) {
+    fn fetch_api(&mut self, take: usize, append: bool, cx: &mut Context<Self>) {
         self.loading = true;
-        let filter = self.list_filter.to_string();
-        let api = app::api();
+        self.request += 1;
+        let request = self.request;
+        let filter = self.list_filter;
+        let next = self.api.next_skip(filter == "unread");
+        let skip = if append { next } else { 0 };
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "notifications",
-            move || {
-                api.get(
-                    "/profile/notifications",
-                    &[
-                        ("filter", filter),
-                        ("take", "20".into()),
-                        ("skip", skip.to_string()),
-                    ],
-                    Options::default(),
-                )
-            },
+            move || store::fetch(filter, take, skip),
             move |response, cx| {
                 let _ = weak.update(cx, |page, cx| {
+                    if page.request != request {
+                        return;
+                    }
                     page.loading = false;
                     page.first_load = false;
-                    match &response {
+                    match response {
                         Ok(response) => {
-                            let list = response
-                                .get("notifications")
-                                .and_then(Value::as_array)
-                                .cloned()
-                                .unwrap_or_default();
-                            if append {
-                                page.api.extend(list);
+                            let applied = if append {
+                                page.api.append(response)
                             } else {
-                                page.api = list;
-                                // HYDRA_DEV_NOTIFICATIONS_LEADERBOARD=<kinds>: made-up
-                                // leaderboard notifications first (the layer's kinds;
-                                // dev only, never sent anywhere)
-                                if let Ok(spec) = std::env::var("HYDRA_DEV_NOTIFICATIONS_LEADERBOARD") {
-                                    let made_up = spec.split(',').enumerate().map(|(i, kind)| {
-                                        crate::components::leaderboard_notification::mock(i, kind.trim())
-                                    });
-                                    page.api.splice(0..0, made_up);
-                                }
-                            }
-                            let pagination = response.get("pagination");
-                            let num = |k: &str| {
-                                pagination.and_then(|p| p.get(k)).and_then(Value::as_u64).unwrap_or(0)
+                                page.api.replace(response)
                             };
-                            page.has_more = pagination
-                                .and_then(|p| p.get("hasMore"))
-                                .and_then(Value::as_bool)
-                                .unwrap_or(false);
-                            page.skip = num("skip") + num("take");
+                            if !applied {
+                                page.fetch_api(take, append, cx);
+                                return;
+                            }
+                            page.failed = false;
+                            // HYDRA_DEV_NOTIFICATIONS_LEADERBOARD=<kinds>: made-up
+                            // leaderboard notifications first (the layer's kinds;
+                            // dev only, never sent anywhere)
+                            if !append
+                                && let Ok(spec) =
+                                    std::env::var("HYDRA_DEV_NOTIFICATIONS_LEADERBOARD")
+                            {
+                                let made_up = spec.split(',').enumerate().map(|(i, kind)| {
+                                    crate::components::leaderboard_notification::mock(
+                                        i,
+                                        kind.trim(),
+                                    )
+                                });
+                                page.api.rows.splice(0..0, made_up);
+                            }
                         }
-                        Err(error) => {
-                            log::error!(target: "renderer", "Failed to fetch API notifications: {error}")
+                        Err(_) if append => {
+                            toast::error(tr("notifications_page.load_more_failed"), cx)
                         }
+                        Err(_) => page.failed = page.api.rows.is_empty(),
                     }
                     page.update_count(cx);
                     cx.notify();
@@ -241,32 +219,15 @@ impl NotificationsPage {
         );
     }
 
-    /// The merged list: priority-1 API items first (API order), then the
-    /// rest of the API items and local ones by date.
+    /// The friend requests first, then the rest of the API items and the
+    /// local ones by date.
     fn merged(&self) -> Vec<(String, Value)> {
-        let api: Vec<&Value> = self.api.iter().filter(|n| visible(n)).collect();
-        let high: Vec<(String, Value)> = api
-            .iter()
-            .filter(|n| n.get("priority").and_then(Value::as_i64) == Some(1))
-            .map(|n| (format!("api:{}", id_of(n)), (*n).clone()))
-            .collect();
-        let mut low: Vec<(String, Value)> = api
-            .iter()
-            .filter(|n| n.get("priority").and_then(Value::as_i64) != Some(1))
-            .map(|n| (format!("api:{}", id_of(n)), (*n).clone()))
-            .collect();
-        low.extend(
+        merge(
+            self.api.rows.iter().filter(|n| visible(n)),
             self.local
                 .iter()
-                .filter(|n| self.list_filter != "unread" || !is_read(n))
-                .map(|n| (format!("local:{}", id_of(n)), n.clone())),
-        );
-        let at =
-            |v: &Value| hydra_core::library::parse_iso_millis(&text(v, "createdAt")).unwrap_or(0);
-        low.sort_by_key(|(_, v)| std::cmp::Reverse(at(v)));
-        let mut all = high;
-        all.extend(low);
-        all
+                .filter(|n| self.list_filter != "unread" || !is_read(n)),
+        )
     }
 
     /// The sidebar's notification count: the API's unread count (not
@@ -275,6 +236,11 @@ impl NotificationsPage {
         let unread = crate::services::notifications::api_unread() as usize
             + self.local.iter().filter(|n| !is_read(n)).count();
         crate::services::notifications::set_page_unread(unread as u32, cx);
+    }
+
+    fn api_unread_plus_one(&self) {
+        let n = crate::services::notifications::api_unread();
+        crate::services::notifications::set_api_unread(n + 1);
     }
 
     /// One unread API item fewer (read or dismissed).
@@ -298,9 +264,8 @@ impl NotificationsPage {
                 .await;
             let _ = page.update(cx, |page, cx| {
                 page.list_filter = filter;
-                page.has_more = false;
-                page.skip = 0;
-                page.load_all(cx);
+                page.api.has_more = false;
+                page.load_all(store::PAGE_SIZE, cx);
                 page.switching_in = true;
                 page.switch = Tween::new(1.0, 200.0, ease);
                 page.switch.set(0.0, Instant::now());
@@ -316,7 +281,7 @@ impl NotificationsPage {
         let list = if source == "local" {
             &self.local
         } else {
-            &self.api
+            &self.api.rows
         };
         list.iter().find(|n| id_of(n) == id).cloned()
     }
@@ -327,37 +292,17 @@ impl NotificationsPage {
         };
         let id = id.to_string();
         if source == "local" {
-            let db = app::db();
-            if let Some(mut n) = db.get_in::<Value>(keys::LOCAL_NOTIFICATIONS, &id)
-                && let Some(map) = n.as_object_mut()
-            {
-                map.insert("isRead".into(), json!(true));
-                let _ = db.put_in(keys::LOCAL_NOTIFICATIONS, &id, &n);
-            }
-            self.local = local_notifications();
+            store::read_local(&id);
+            self.local = store::local();
             self.update_count(cx);
             cx.notify();
             return;
         }
-        let mut was_unread = false;
-        if let Some(n) = self.api.iter_mut().find(|n| id_of(n) == id)
-            && let Some(map) = n.as_object_mut()
-        {
-            was_unread = map.get("isRead").and_then(Value::as_bool) != Some(true);
-            map.insert("isRead".into(), json!(true));
-        }
-        if was_unread {
+        if self.api.mark_read(&id) {
             self.api_unread_minus_one();
         }
         self.update_count(cx);
-        let api = app::api();
-        std::thread::spawn(move || {
-            let _ = api.patch(
-                &format!("/profile/notifications/{id}/read"),
-                &json!({ "id": id }),
-                Options::default(),
-            );
-        });
+        std::thread::spawn(move || store::read(&id));
         cx.notify();
     }
 
@@ -366,25 +311,14 @@ impl NotificationsPage {
         if !is_read(&n) {
             self.mark_read(key, cx);
         }
-        if key.starts_with("local:") {
-            let url = text(&n, "url");
-            if !url.is_empty() {
-                cx.emit(NavEvent::Navigate(url));
-            }
-            return;
-        }
-        if text(&n, "type") == "CLOUD_GIFT_RECEIVED" && !var(&n, "giftId").is_empty() {
+        let local = key.starts_with("local:");
+        if !local && text(&n, "type") == "CLOUD_GIFT_RECEIVED" && !var(&n, "giftId").is_empty() {
             // the cloud gift modal
             crate::cloud_gift::open_from_notification(&n, cx);
             return;
         }
-        let destination = if text(&n, "type") == "LEADERBOARD_MISSING_PHOTO" {
-            app::user_details().map(|u| format!("/profile/{}?edit=profile", text(&u, "id")))
-        } else if leaderboard_text(&n).is_some() {
-            Some(text(&n, "url")).filter(|url| !url.is_empty())
-        } else {
-            target(&n)
-        };
+        let me = app::user_details().map(|u| text(&u, "id"));
+        let destination = destination(&n, local, me.as_deref());
         if let Some(destination) = destination {
             cx.emit(NavEvent::Navigate(destination));
         }
@@ -422,31 +356,37 @@ impl NotificationsPage {
         let id = id.to_string();
         self.rows.remove(key);
         if source == "local" {
-            let _ = app::db().delete_in(keys::LOCAL_NOTIFICATIONS, &id);
-            self.local = local_notifications();
+            store::dismiss_local(&id);
+            self.local = store::local();
             self.update_count(cx);
             cx.notify();
             return;
         }
-        if self.api.iter().any(|n| id_of(n) == id && !is_read(n)) {
+        let removed = self.api.remove(&id);
+        let unread = removed.as_ref().is_some_and(|(_, n)| !is_read(n));
+        if unread {
             self.api_unread_minus_one();
         }
-        self.api.retain(|n| id_of(n) != id);
         self.update_count(cx);
-        let api = app::api();
+        let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "dismiss-notification",
-            move || {
-                api.delete(&format!("/profile/notifications/{id}"), Options::default())
-                    .map_err(|error| {
-                        log::error!(target: "renderer", "Failed to dismiss a notification: {error}")
-                    })
-                    .is_ok()
-            },
-            |ok, cx| {
-                if !ok {
-                    toast::error(tr("notifications_page.failed_to_dismiss"), cx);
+            move || store::dismiss(&id).is_ok(),
+            move |ok, cx| {
+                if ok {
+                    return;
                 }
+                toast::error(tr("notifications_page.failed_to_dismiss"), cx);
+                let _ = weak.update(cx, |page, cx| {
+                    if let Some((at, n)) = removed {
+                        page.api.put_back(at, n);
+                    }
+                    if unread {
+                        page.api_unread_plus_one();
+                    }
+                    page.update_count(cx);
+                    cx.notify();
+                });
             },
         );
         cx.notify();
@@ -459,19 +399,11 @@ impl NotificationsPage {
         if sender.is_empty() {
             return;
         }
-        let api = app::api();
         let key = key.to_string();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "friend-request",
-            move || {
-                api.patch(
-                    &format!("/profile/friend-requests/{sender}"),
-                    &json!({ "requestState": state }),
-                    Options::default(),
-                )
-                .is_ok()
-            },
+            move || store::answer_friend_request(&sender, state).is_ok(),
             move |ok, cx| {
                 if ok {
                     crate::services::realtime::on_friend_action(state, cx);
@@ -484,30 +416,19 @@ impl NotificationsPage {
                         cx,
                     );
                     let _ = weak.update(cx, |page, cx| page.dismiss(&key, cx));
+                } else {
+                    toast::error(tr("notifications_page.friend_request_failed"), cx);
                 }
             },
         );
     }
 
     fn mark_all_read(&mut self, cx: &mut Context<Self>) {
-        let db = app::db();
-        for (id, mut n) in db
-            .entries::<Value>(keys::LOCAL_NOTIFICATIONS)
-            .unwrap_or_default()
-        {
-            if let Some(map) = n.as_object_mut() {
-                map.insert("isRead".into(), json!(true));
-                let _ = db.put_in(keys::LOCAL_NOTIFICATIONS, &id, &n);
-            }
-        }
-        self.local = local_notifications();
-        let signed_in = app::api().is_logged_in();
+        store::read_all_local();
+        self.local = store::local();
+        let signed_in = store::signed_in();
         if signed_in {
-            for n in self.api.iter_mut() {
-                if let Some(map) = n.as_object_mut() {
-                    map.insert("isRead".into(), json!(true));
-                }
-            }
+            self.api.mark_all_read();
             crate::services::notifications::set_api_unread(0);
         }
         self.update_count(cx);
@@ -516,20 +437,9 @@ impl NotificationsPage {
             toast::success(tr("notifications_page.marked_all_as_read"), cx);
             return;
         }
-        let api = app::api();
         ui_thread::spawn(
             "mark-all-read",
-            move || {
-                api.patch(
-                    "/profile/notifications/all/read",
-                    &Value::Null,
-                    Options::default(),
-                )
-                .map_err(|error| {
-                    log::error!(target: "renderer", "Failed to mark notifications as read: {error}")
-                })
-                .is_ok()
-            },
+            || store::read_all().is_ok(),
             |ok, cx| {
                 if ok {
                     toast::success(tr("notifications_page.marked_all_as_read"), cx);
@@ -540,12 +450,49 @@ impl NotificationsPage {
         );
     }
 
+    fn ask_clear_all(&mut self, cx: &mut Context<Self>) {
+        let requests = self.api.rows.iter().any(stays_until_answered);
+        let mut description = tr("notifications_page.clear_all_description").to_string();
+        if requests {
+            description = format!(
+                "{description} {}",
+                tr("notifications_page.clear_all_friend_requests")
+            );
+        }
+        let weak = cx.entity().downgrade();
+        modal::confirm(
+            modal::Confirm::new(
+                tr("notifications_page.clear_all_title"),
+                description.into(),
+                tr("notifications_page.clear_all"),
+                tr("game_details.cancel"),
+                true,
+                move |_, cx| {
+                    let _ = weak.update(cx, |page, cx| page.clear_all(cx));
+                },
+            ),
+            cx,
+        );
+    }
+
+    /// Something other than friend requests, which stay until they are
+    /// answered.
+    fn can_clear(&self) -> bool {
+        self.api.has_more
+            || !self.local.is_empty()
+            || self.api.rows.iter().any(|n| !stays_until_answered(n))
+    }
+
     /// Rows leave one by one (70ms apart), then everything goes.
     fn clear_all(&mut self, cx: &mut Context<Self>) {
-        let list = self.merged();
-        if self.clearing || list.is_empty() {
+        if self.clearing || !self.can_clear() {
             return;
         }
+        let list: Vec<_> = self
+            .merged()
+            .into_iter()
+            .filter(|(_, n)| !stays_until_answered(n))
+            .collect();
         self.clearing = true;
         let total = list.len() as u64;
         for (index, (key, _)) in list.into_iter().enumerate() {
@@ -565,37 +512,33 @@ impl NotificationsPage {
         cx.spawn(async move |page, cx| {
             cx.background_executor().timer(done).await;
             let _ = page.update(cx, |page, cx| {
-                let db = app::db();
-                for (id, _) in db
-                    .entries::<Value>(keys::LOCAL_NOTIFICATIONS)
-                    .unwrap_or_default()
-                {
-                    let _ = db.delete_in(keys::LOCAL_NOTIFICATIONS, &id);
-                }
-                page.local.clear();
+                let local = std::mem::take(&mut page.local);
+                let (rows, has_more) = (page.api.rows.clone(), page.api.has_more);
+                let unread = crate::services::notifications::api_unread();
                 page.api.clear();
                 page.rows.clear();
-                page.has_more = false;
-                page.skip = 0;
-                crate::services::notifications::set_api_unread(0);
+                let kept = page.api.rows.iter().filter(|n| !is_read(n)).count();
+                crate::services::notifications::set_api_unread(kept as u32);
                 page.update_count(cx);
-                let api = app::api();
-                let signed_in = api.is_logged_in();
                 let weak = cx.entity().downgrade();
                 ui_thread::spawn(
                     "clear-notifications",
-                    move || {
-                        !signed_in
-                            || api
-                                .delete("/profile/notifications/all", Options::default())
-                                .map_err(|error| {
-                                    log::error!(target: "renderer", "Failed to clear notifications: {error}")
-                                })
-                                .is_ok()
-                    },
+                    || !store::signed_in() || store::clear().is_ok(),
                     move |ok, cx| {
+                        if ok {
+                            for n in &local {
+                                store::dismiss_local(&id_of(n));
+                            }
+                        }
                         let _ = weak.update(cx, |page, cx| {
                             page.clearing = false;
+                            page.local = store::local();
+                            if !ok {
+                                page.api.rows = rows;
+                                page.api.has_more = has_more;
+                                crate::services::notifications::set_api_unread(unread);
+                            }
+                            page.update_count(cx);
                             cx.notify();
                         });
                         if ok {
@@ -687,41 +630,14 @@ impl NotificationsPage {
             .and_then(|game| self.game_picture(game, cx));
         let picture = self.picture(&text(n, "pictureUrl"), cx);
         let kind = text(n, "type");
-        let (title, description, glyph, amber, _chip, friend_request, unread) = if local {
-            let glyph = match kind.as_str() {
-                "EXTRACTION_COMPLETE" => "package",
-                "UPDATE_AVAILABLE" | "SCAN_GAMES_COMPLETE" => "sync",
-                "ACHIEVEMENT_UNLOCKED" => "trophy",
-                _ => "download",
-            };
-            (
-                text(n, "title"),
-                text(n, "description"),
-                glyph,
-                false,
-                String::new(),
-                false,
-                !is_read(n),
-            )
-        } else {
-            let friend_request = kind == "FRIEND_REQUEST_RECEIVED";
-            let (title, description, glyph, amber, chip) = match leaderboard_text(n) {
-                Some((t, d, chip)) => (t, d, "trophy", false, chip),
-                None => {
-                    let (t, d, g, a) = api_content(n, &self.badges);
-                    (t, d, g, a, String::new())
-                }
-            };
-            (
-                title,
-                description,
-                glyph,
-                amber,
-                chip,
-                friend_request,
-                !is_read(n) || friend_request,
-            )
-        };
+        let Content {
+            title,
+            description,
+            glyph,
+            amber,
+        } = content(n, local, &self.badges);
+        let friend_request = !local && kind == "FRIEND_REQUEST_RECEIVED";
+        let unread = !is_read(n) || friend_request;
         let badge = kind == "BADGE_RECEIVED";
         let dismissable = !friend_request;
         let hovered = self.hovered.as_deref() == Some(key.as_str());
@@ -809,6 +725,7 @@ impl NotificationsPage {
                             "comment" => "comment-discussion-24",
                             "gift" => "gift-24",
                             "heart" => "heart-fill-24",
+                            "hydra" => "bell-24",
                             _ => "person-24",
                         };
                         d.child(svg().path(icon(file)).size(px(24.)).text_color(if amber {
@@ -1038,11 +955,12 @@ impl Render for NotificationsPage {
         let list = self.merged();
         let unread = self
             .api
+            .rows
             .iter()
             .filter(|n| visible(n) && !is_read(n))
             .count()
             + self.local.iter().filter(|n| !is_read(n)).count();
-        let has_api_unread = self.api.iter().any(|n| !is_read(n));
+        let has_api_unread = self.api.rows.iter().any(|n| !is_read(n));
         let mark_all_disabled = self.clearing || (list.is_empty() && !has_api_unread);
         // the underline follows the active tab
         let (all_w, unread_w) = self.tab_widths.get();
@@ -1215,29 +1133,28 @@ impl Render for NotificationsPage {
                         )
                     }),
             );
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(px(16.))
-            .child(tabs)
-            .child(
-                button("mark-all-read", ButtonTheme::Outline)
-                    .disabled(mark_all_disabled)
-                    .label(tr("notifications_page.mark_all_as_read"))
-                    .on_click(
-                        cx.listener(|page: &mut NotificationsPage, _, _, cx| {
+        let header =
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .child(tabs)
+                .child(
+                    button("mark-all-read", ButtonTheme::Outline)
+                        .disabled(mark_all_disabled)
+                        .label(tr("notifications_page.mark_all_as_read"))
+                        .on_click(cx.listener(|page: &mut NotificationsPage, _, _, cx| {
                             page.mark_all_read(cx)
-                        }),
-                    ),
-            )
-            .child(
-                button("clear-all", ButtonTheme::Danger)
-                    .disabled(self.clearing || list.is_empty())
-                    .label(tr("notifications_page.clear_all"))
-                    .on_click(
-                        cx.listener(|page: &mut NotificationsPage, _, _, cx| page.clear_all(cx)),
-                    ),
-            );
+                        })),
+                )
+                .child(
+                    button("clear-all", ButtonTheme::Danger)
+                        .disabled(self.clearing || !self.can_clear())
+                        .label(tr("notifications_page.clear_all"))
+                        .on_click(cx.listener(|page: &mut NotificationsPage, _, _, cx| {
+                            page.ask_clear_all(cx)
+                        })),
+                );
         let viewport_h = self.scroll.viewport_height().max(400.0);
         let body: AnyElement =
             if self.first_load && self.loading {
@@ -1249,6 +1166,8 @@ impl Render for NotificationsPage {
                     .text_color(hex(theme::BODY))
                     .child(tr("notifications_page.loading"))
                     .into_any_element()
+            } else if rows.is_empty() && self.failed {
+                div().into_any_element()
             } else if rows.is_empty() && !self.clearing {
                 div()
                     .min_h(px(viewport_h - 200.0))
@@ -1308,7 +1227,44 @@ impl Render for NotificationsPage {
             .ml(px(switch_x))
             .when(s > 0.001, |d| d.opacity(1.0 - s))
             .child(body);
-        let more = (self.has_more && !self.clearing).then(|| {
+        let failed = (self.failed && !self.clearing).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .p(px(16.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(theme::border())
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(hex(theme::MUTED))
+                                .child(tr("notifications_page.failed_to_load")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::SMALL_SIZE))
+                                .text_color(hex(theme::BODY))
+                                .child(tr("notifications_page.failed_to_load_description")),
+                        ),
+                )
+                .child(
+                    button("retry-notifications", ButtonTheme::Outline)
+                        .disabled(self.loading)
+                        .label(tr("whats_new.try_again"))
+                        .on_click(cx.listener(|page: &mut NotificationsPage, _, _, cx| {
+                            page.load_all(store::PAGE_SIZE, cx)
+                        })),
+                )
+        });
+        let more = (self.api.has_more && !self.clearing).then(|| {
             div().pt(px(16.)).pb(px(24.)).flex().justify_center().child(
                 button("load-more", ButtonTheme::Outline)
                     .disabled(self.loading)
@@ -1318,9 +1274,8 @@ impl Render for NotificationsPage {
                         tr("notifications_page.load_more")
                     })
                     .on_click(cx.listener(|page: &mut NotificationsPage, _, _, cx| {
-                        if page.has_more && !page.loading {
-                            let skip = page.skip;
-                            page.fetch_api(skip, true, cx);
+                        if page.api.has_more && !page.loading {
+                            page.fetch_api(store::PAGE_SIZE, true, cx);
                         }
                     })),
             )
@@ -1344,6 +1299,7 @@ impl Render for NotificationsPage {
                     )
                 })
                 .child(header)
+                .children(failed)
                 .child(switched)
                 .children(more),
         );

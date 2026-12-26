@@ -24,6 +24,7 @@ mod cloud_gift;
 mod cloud_mark;
 mod cloud_save;
 mod components;
+mod controllers;
 mod custom_theme;
 mod data;
 mod emulation_saves;
@@ -371,6 +372,7 @@ fn main() {
             components::image_crop::install(cx);
             components::dropdown::install(cx);
             update_callout::install(cx);
+            controllers::offer::install(cx);
             components::context_menu::install(cx);
             components::prompt::install(cx);
             library_modals::install(cx);
@@ -416,6 +418,7 @@ fn main() {
                 });
             });
             services::collections::install(cx);
+            controllers::install(cx);
             services::game_menu::init(cx);
             services::features::load(cx);
             app::start_session(cx);
@@ -547,6 +550,7 @@ fn main() {
                 // closing the main window: to the tray, or quit
                 window.on_window_should_close(cx, services::main_window::on_close);
                 services::analytics::watch_main(window, cx);
+                controllers::watch_main(window, cx);
                 cx.new(|cx| shell::Shell::new(shared, args, lib_rx, window, cx))
             });
             if let Err(e) = &window {

@@ -113,6 +113,9 @@ pub struct GameSettingsModal {
     customization: customization::CustomizationState,
     danger: danger::DangerState,
     cloud: cloud::CloudState,
+    /// The Hydra Cloud tab took the cloud save state from another game: closing
+    /// gives it back.
+    cloud_game: Option<crate::cloud_save::page::OptionsGame>,
     emulation_saves: emulation_saves::EmulationSavesState,
     /// The emulation saves tab's restore modal.
     emulation_restore: crate::big_picture::modals::emulation_restore::RestoreModal,
@@ -187,6 +190,7 @@ impl GameSettingsModal {
             ),
             danger: danger::DangerState::default(),
             cloud: cloud::CloudState::default(),
+            cloud_game: None,
             emulation_saves: emulation_saves::EmulationSavesState::default(),
             emulation_restore: Default::default(),
             compatibility: compatibility::CompatibilityState::default(),
@@ -207,7 +211,7 @@ impl GameSettingsModal {
 
     /// The executable section's file explorer: the downloads folder first,
     /// the executables' filter; a pick goes to `launch::process_exec_path`.
-    fn open_exec_picker(&mut self, cx: &mut Context<BigPicture>) {
+    fn open_exec_picker(&mut self) {
         let access = self.access;
         let (shop, object_id) = (self.shop.clone(), self.object_id.clone());
         let filters = crate::big_picture::modals::executable_picker::executable_filters();
@@ -216,26 +220,33 @@ impl GameSettingsModal {
                 title: crate::big_picture::components::exact(&tr(
                     "game_details.executable_section_title",
                 )),
-                initial_path: None,
                 filters,
-                select_directory: false,
-                select_file_and_directory: false,
+                show_filtered: "Show programs only",
+                no_files: "No programs in this folder",
                 on_select: std::rc::Rc::new(move |path, cx| {
                     let (shop, object_id) = (shop.clone(), object_id.clone());
                     update(access, cx, move |m, cx| {
+                        if let Some(why) =
+                            crate::big_picture::modals::executable_picker::path_in_use(
+                                &shop, &object_id, &path,
+                            )
+                        {
+                            m.explorer.refuse(&path, why);
+                            return;
+                        }
                         m.explorer.close();
                         launch::process_exec_path(&shop, &object_id, path, cx);
                     })
                 }),
+                ..Default::default()
             },
-            cx,
         );
     }
 
     /// The discs section's file explorers: a disc (the ROM filters) or an
     /// executable (the executables' filters); a pick adds it
     /// (`launch::added_disc_patch`) and selects it.
-    fn open_disc_picker(&mut self, executable: bool, cx: &mut Context<BigPicture>) {
+    fn open_disc_picker(&mut self, executable: bool) {
         let access = self.access;
         let (shop, object_id) = (self.shop.clone(), self.object_id.clone());
         let record = {
@@ -266,28 +277,23 @@ impl GameSettingsModal {
                 } else {
                     "game_details.add_disc"
                 })),
-                initial_path: None,
                 filters,
                 select_directory: ps4,
-                select_file_and_directory: false,
                 on_select: std::rc::Rc::new(move |path, cx| {
-                    update(access, cx, |m, _| m.explorer.close());
                     // a PS4 folder needs its eboot.bin
                     if ps4 && !hydra_emulators::shadps4::is_game_folder(&path) {
-                        crate::big_picture::components::toast::show_error(
-                            tr("game_details.ps4_folder_missing_eboot").to_string(),
-                            Default::default(),
-                            cx,
-                        );
+                        let why = tr("game_details.ps4_folder_missing_eboot");
+                        update(access, cx, |m, _| m.explorer.refuse(&path, why));
                         return;
                     }
+                    update(access, cx, |m, _| m.explorer.close());
                     if let Some(game) = record() {
                         let patch = launch::added_disc_patch(&game, path, executable);
                         launch::patch_discs(&shop, &object_id, patch, cx);
                     }
                 }),
+                ..Default::default()
             },
-            cx,
         );
     }
 
@@ -316,6 +322,7 @@ impl GameSettingsModal {
                 shop: game.shop().to_string(),
                 title,
                 library_hero_image_url: Some(preferred.hero_src.clone()).filter(|s| !s.is_empty()),
+                platform: game.str("platform").map(str::to_string),
             },
             cx,
         );
@@ -359,6 +366,9 @@ impl GameSettingsModal {
             return;
         }
         self.launch.close(self.access, cx);
+        if let Some(cloud) = self.cloud_game.take() {
+            cloud.restore();
+        }
         if self.unmount_on_close {
             self.frame.motion.hide_now();
         } else {
@@ -470,7 +480,12 @@ impl GameSettingsModal {
         modal.content_overflow_hidden = true;
         modal.on_active_tab_change = Some(Rc::new(move |key, _, cx| {
             if let Some(id) = TabId::from_key(key) {
-                update(access, cx, |m, _| m.active = id);
+                update(access, cx, |m, _| {
+                    if id == TabId::HydraCloud && m.active != id {
+                        crate::cloud_save::destinations::bp_panel_opened();
+                    }
+                    m.active = id;
+                });
             }
         }));
         // the content column: the dialog less its border and the 256px
@@ -479,6 +494,15 @@ impl GameSettingsModal {
         let content_w = (f32::from(viewport.width) * 0.92).min(1024.) - 2. - 256.;
         let modal_h = 672f32.min(f32::from(viewport.height) - 64.);
         let content_top = (f32::from(viewport.height) - modal_h) / 2. + 1.;
+        // the cloud save state is one for the whole app, and still the last game
+        // page's when the settings opened from Home, the library or the sidebar
+        if active == TabId::HydraCloud
+            && self.frame.visible()
+            && !crate::cloud_save::page::shows_game(&self.shop, &self.object_id)
+        {
+            let taken = crate::cloud_save::page::OptionsGame::open(&self.shop, &self.object_id);
+            self.cloud_game = self.cloud_game.take().or(taken);
+        }
         let launch = &mut self.launch;
         let customization = &mut self.customization;
         let danger = &mut self.danger;
@@ -511,9 +535,7 @@ impl GameSettingsModal {
             TabId::EmulationSaves => {
                 emulation_saves.render(access, game, content_w, content_top, window, cx)
             }
-            TabId::Compatibility => {
-                compatibility.render(access, game, content_w, content_top, window, cx)
-            }
+            TabId::Compatibility => compatibility.render(access, game, window),
         });
         if let Some(settings) = settings {
             crate::big_picture::components::modal::layer_portal(settings);
@@ -531,14 +553,12 @@ impl GameSettingsModal {
         {
             crate::big_picture::components::modal::layer_portal(modal);
         }
-        self.launch.render_port_confirmation(access, game, window);
+        self.launch.render_port_confirmation(access, window);
+        self.compatibility.render_question(access, game, window);
         let download = self.download_modal.render(window, cx);
-        let explorer = self.explorer.render(window, cx);
+        self.explorer.render(window);
         // (None from each: they are in the layer)
-        let portals: Vec<AnyElement> = [confirmation, download, explorer]
-            .into_iter()
-            .flatten()
-            .collect();
+        let portals: Vec<AnyElement> = [confirmation, download].into_iter().flatten().collect();
         (!portals.is_empty()).then(|| div().children(portals).into_any_element())
     }
 }

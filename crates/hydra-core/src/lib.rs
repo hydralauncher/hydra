@@ -25,6 +25,7 @@ pub mod chat_unread;
 pub mod checkout;
 pub mod cloud_save_visibility;
 pub mod collection_order;
+pub mod collections_dev;
 pub mod config;
 pub mod debrid;
 pub mod decky;

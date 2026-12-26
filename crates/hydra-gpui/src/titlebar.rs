@@ -74,6 +74,7 @@ use gpui_elements::editable_text::{EditableTextState, StringStorage, TextChanged
 
 use crate::assets::icon;
 use crate::cloud_mark::{self, CloudMark};
+use crate::controllers;
 use crate::custom_theme::{apply, slot};
 use crate::data::Shared;
 use crate::library::LibraryPage;
@@ -160,6 +161,10 @@ impl TitleBar {
                 }),
             ];
         subs.push(cx.on_focus(&search_focus, window, |_, _, cx| cx.notify()));
+        // the Big Picture button is lit under the controller's offer
+        if let Some(offer) = controllers::offer::entity(cx) {
+            subs.push(cx.observe(&offer, |_, _, cx| cx.notify()));
+        }
         subs.push(cx.on_blur(&search_focus, window, |_, _, cx| cx.notify()));
         crate::search::set_field(search.downgrade(), cx);
         let session = crate::app::session(cx);
@@ -806,7 +811,11 @@ impl Render for TitleBar {
                     .text_color(hex(theme::MUTED))
                     .text_size(px(theme::SMALL_SIZE))
                     .whitespace_nowrap()
-                    .opacity(0.6)
+                    .opacity(if controllers::offer::is_open(cx) {
+                        1.
+                    } else {
+                        0.6
+                    })
                     // button.title-bar__big-picture
                     .relative()
                     .map(|d| {
@@ -836,6 +845,12 @@ impl Render for TitleBar {
                             .text_color(hex(theme::MUTED)),
                     )
                     .child(self.shared.tr("sidebar.big_picture"))
+                    // where the controller's offer opens from
+                    .child(
+                        gpui::canvas(|b, _, _| controllers::offer::set_anchor(b), |_, _, _, _| {})
+                            .absolute()
+                            .inset_0(),
+                    )
                     .on_click(|_, _, cx| crate::big_picture::open(cx)),
             )
             .children(

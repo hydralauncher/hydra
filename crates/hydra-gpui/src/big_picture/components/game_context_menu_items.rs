@@ -12,9 +12,19 @@ pub struct LibraryMenuHandlers {
     pub toggle_favorite: Handler,
     pub view_achievements: Option<Handler>,
     pub share: Option<Handler>,
+    /// The game's collections.
+    pub collection: Option<Handler>,
     pub options: Option<Handler>,
+    pub conceal: Option<ConcealItem>,
     pub uninstall: Option<Handler>,
     pub remove_from_library: Option<Handler>,
+}
+
+/// Conceals the game, or shows it again.
+pub struct ConcealItem {
+    pub concealed: bool,
+    pub disabled: bool,
+    pub toggle: Handler,
 }
 
 /// A library game's menu items. The options item is labelled
@@ -74,11 +84,32 @@ pub fn library_game_items(
                 .on_select(share),
         );
     }
+    if let Some(collection) = handlers.collection {
+        items.push(
+            ContextMenuItem::new("collection", "Collection")
+                .icon("folder", 18.)
+                .restore_focus_on_close(false)
+                .on_select(collection),
+        );
+    }
     if let Some(options) = handlers.options {
         items.push(
             ContextMenuItem::new("options", "game_options")
                 .icon("gear", 18.)
                 .on_select(options),
+        );
+    }
+    if let Some(conceal) = handlers.conceal {
+        let (label, icon) = if conceal.concealed {
+            ("Reveal", "lock-open")
+        } else {
+            ("Conceal", "lock")
+        };
+        items.push(
+            ContextMenuItem::new("conceal", label)
+                .icon(icon, 18.)
+                .disabled(conceal.disabled)
+                .on_select(conceal.toggle),
         );
     }
     let downloaded = game

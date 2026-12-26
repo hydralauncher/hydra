@@ -649,7 +649,7 @@ impl GamePage {
         let Some(o) = self.options.as_ref() else {
             return;
         };
-        let members: Vec<(String, String)> = self
+        let members: Vec<(String, String, bool)> = self
             .entry
             .as_ref()
             .map(|e| {
@@ -663,15 +663,9 @@ impl GamePage {
                             == Some("active");
                         (m.shop().to_string(), m.object_id().to_string(), downloading)
                     })
-                    .map(|(s, id, downloading)| {
-                        if downloading {
-                            crate::services::downloads::cancel(&s, &id);
-                        }
-                        (s, id)
-                    })
                     .collect()
             })
-            .unwrap_or_else(|| vec![(o.shop.clone(), o.object_id.clone())]);
+            .unwrap_or_else(|| vec![(o.shop.clone(), o.object_id.clone(), false)]);
         let weak = cx.entity().downgrade();
         let custom = o.shop == "custom" && self.options_opener.is_none();
         // the confirmation: the description under the title, then Cancel
@@ -686,11 +680,14 @@ impl GamePage {
             tr("game_details.cancel"),
             true,
             move |_, _cx| {
+                for (shop, object_id, _) in members.iter().filter(|(_, _, active)| *active) {
+                    crate::services::downloads::cancel(shop, object_id);
+                }
                 let (db, api) = (app::db(), app::api());
                 ui_thread::spawn(
                     "remove-from-library",
                     move || {
-                        members.iter().try_for_each(|(shop, object_id)| {
+                        members.iter().try_for_each(|(shop, object_id, _)| {
                             library_actions::remove_from_library(&db, &api, shop, object_id)
                                 .map_err(|e| format!("{e:?}"))
                         })

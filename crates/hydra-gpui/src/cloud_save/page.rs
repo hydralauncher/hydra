@@ -120,6 +120,10 @@ pub(super) struct Controller {
     refresh_in_flight: bool,
     refresh_queued: bool,
     details_in_flight: bool,
+    details_queued: bool,
+    /// Big Picture showed this game's emulator destinations: its details stay
+    /// current without the file browser.
+    pub(super) destinations_shown: bool,
     page_sync_in_flight: bool,
     was_running: bool,
     /// The game record's platform.
@@ -519,19 +523,25 @@ pub fn on_window_focus() {
     );
 }
 
-/// Refreshes the file details (only while the file browser is open).
+/// Refreshes the file details, for the file browser or Big Picture's emulator
+/// destinations: one request at a time, a refresh asked for meanwhile runs
+/// right after it.
 pub fn refresh_file_details() {
     let Some(game) = with(|c| c.state.game.clone()) else {
         return;
     };
     if !with(|c| c.state.can_check())
-        || !cloud_save_ui::is_file_browser_open()
-        || with(|c| c.details_in_flight)
+        || !(cloud_save_ui::is_file_browser_open() || with(|c| c.destinations_shown))
     {
+        return;
+    }
+    if with(|c| c.details_in_flight) {
+        with(|c| c.details_queued = true);
         return;
     }
     with(|c| {
         c.details_in_flight = true;
+        c.details_queued = false;
         c.state.file_details_loading = true;
         c.state.file_details_error = false;
     });
@@ -554,6 +564,9 @@ pub fn refresh_file_details() {
                 }
             });
             render();
+            if with(|c| c.details_queued) {
+                refresh_file_details();
+            }
         },
     );
 }
@@ -1132,6 +1145,15 @@ pub fn bp_approval() -> Option<(CustomPathApproval, Option<&'static str>, bool, 
     })
 }
 
+/// `HYDRA_CLOUD_SAVE_MOCK_OPEN=approval*`: a made-up approval for Big
+/// Picture, which reads the controller.
+pub(super) fn open_mock_approval(approval: CustomPathApproval, failed: bool) {
+    with(|c| {
+        c.state.approval = Some(approval);
+        c.state.approval_error = failed.then_some("generic");
+    });
+}
+
 /// Big Picture's path pick: the path its file explorer picked (no system
 /// dialog) goes through the same selection.
 pub fn approval_select_path(path: String) {
@@ -1473,5 +1495,46 @@ impl CloudSaveActions for Backend {
 
     fn approval_dismiss(&self, _approval_id: &str) {
         approval_close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::destinations::{bp_destinations, bp_panel_opened};
+    use super::*;
+
+    #[test]
+    fn big_picture_loads_the_destinations_without_the_file_browser() {
+        let in_flight = || with(|c| c.details_in_flight);
+        with(|c| {
+            c.state.game = Some(GameId::new("launchbox", "1"));
+            c.state.access = "open";
+            c.state.eligible = true;
+            c.state.has_executable_path = true;
+        });
+
+        // a game without an emulator has no destinations to load
+        bp_destinations();
+        assert!(!in_flight());
+
+        with(|c| c.state.provider = Some("retroarch"));
+        bp_destinations();
+        assert!(in_flight());
+
+        // a refresh asked for meanwhile waits for its turn
+        refresh_file_details();
+        assert!(with(|c| c.details_queued));
+
+        // drawing the panel again after a failure doesn't ask again
+        with(|c| {
+            c.details_in_flight = false;
+            c.state.file_details_error = true;
+        });
+        bp_destinations();
+        assert!(!in_flight());
+
+        // opening the panel again does
+        bp_panel_opened();
+        assert!(in_flight());
     }
 }

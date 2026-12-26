@@ -155,6 +155,8 @@ struct StageLayer {
 pub struct Viewer {
     pub index: usize,
     layer_id: String,
+    /// What has the focus when the viewer opens: the stage by default.
+    pub initial_focus: String,
     opened: Tween,
     layers: Vec<StageLayer>,
     next_key: u64,
@@ -194,6 +196,7 @@ impl Viewer {
         Viewer {
             index,
             layer_id: layer_id.into(),
+            initial_focus: STAGE_ID.into(),
             opened,
             layers: vec![StageLayer {
                 key: 0,
@@ -703,7 +706,7 @@ pub fn render(viewer: &mut Viewer, props: Props, window: &mut Window) -> AnyElem
         } else {
             STAGE_REGION_ID
         })
-        .initial_focus(STAGE_ID);
+        .initial_focus(viewer.initial_focus.clone());
     // ---- screen actions and pad listeners, while the viewer is on top
     let layer_id = viewer.layer_id.clone();
     declare_inputs(&layer_id, hooks, has_sidebar);

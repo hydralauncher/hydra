@@ -273,7 +273,7 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
     };
     let line = |copy: SharedString| {
         div()
-            .text_size(px(14.))
+            .text_size(px(crate::big_picture::components::copy_size::note(14.)))
             .line_height(relative(1.4))
             .text_color(theme::text())
             .opacity(0.5)
@@ -343,7 +343,13 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
                                     )
                                     .into_any_element(),
                             })
-                            .child(div().text_size(px(14.)).child(user.name.clone())),
+                            .child(
+                                div()
+                                    .text_size(px(
+                                        crate::big_picture::components::copy_size::label(14.),
+                                    ))
+                                    .child(user.name.clone()),
+                            ),
                     )
                     .child(
                         Button::new(focus_id.clone(), "Unblock")

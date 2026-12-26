@@ -115,7 +115,7 @@ impl CardFx {
 }
 
 /// The vertical card's image sources, in order.
-fn vertical_sources(game: &LibraryGame) -> Vec<String> {
+pub(super) fn vertical_sources(game: &LibraryGame) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for key in [
         "customCoverImageUrl",
@@ -524,6 +524,7 @@ fn emulator_icon(emulator: i32, px_size: u32) -> Option<std::sync::Arc<gpui::Ren
 /// picture, the classics backdrop, or the placeholder), the badges (the
 /// cover overlay) and the dominant colour.
 pub(in crate::big_picture::pages) struct CoverParts {
+    pub is_preview: bool,
     pub media: Option<AnyElement>,
     pub badges: Vec<AnyElement>,
     pub dominant: Option<gpui::Rgba>,
@@ -676,6 +677,7 @@ pub(in crate::big_picture::pages) fn library_cover(
         .as_ref()
         .filter(|picture| matches!(picture.art, art::Art::Loading))
         .and_then(|picture| art::blurred(picture.blurred.as_deref()?));
+    let is_preview = blurred.is_some();
     let cover_media: Option<AnyElement> = match &active {
         Some(_) if blurred.is_some() => blurred.map(|image| {
             img(ImageSource::Render(image))
@@ -992,10 +994,48 @@ pub(in crate::big_picture::pages) fn library_cover(
     }
 
     CoverParts {
+        is_preview,
         media: cover_media,
         badges,
         dominant,
     }
+}
+
+pub(super) fn moving_cover(row: &Presentation, geom: CardGeom, window: &mut Window) -> CoverParts {
+    let fitted = library_cover(row, geom, window);
+    if fitted.media.is_some() && !fitted.is_preview {
+        return fitted;
+    }
+    let whole = CardGeom {
+        origin: None,
+        img_dest: false,
+        ..geom
+    };
+    let whole = library_cover(row, whole, window);
+    if whole.media.is_some() && !whole.is_preview {
+        whole
+    } else {
+        fitted
+    }
+}
+
+/// How a card of the page is drawn.
+#[derive(Clone, Copy)]
+pub(super) struct CardLook {
+    /// How visible (0..=1) its words are.
+    pub label: f32,
+    /// It moves: it shows the cover it moved with until the one fitted to
+    /// its place is there.
+    pub moved: bool,
+    /// The page scrolls for it by itself.
+    pub own_scroll: bool,
+}
+
+/// A card of the page, how lit (0..=1) it is and its cover's colour.
+pub(super) struct BuiltCard {
+    pub element: AnyElement,
+    pub level: f32,
+    pub dominant: Option<gpui::Rgba>,
 }
 
 impl LibraryPage {
@@ -1005,8 +1045,14 @@ impl LibraryPage {
         row: &Presentation,
         geom: CardGeom,
         overrides: FocusOverrides,
+        look: CardLook,
         window: &mut Window,
-    ) -> AnyElement {
+    ) -> BuiltCard {
+        let CardLook {
+            label,
+            moved,
+            own_scroll,
+        } = look;
         let now = Instant::now();
         let game = &row.game;
         let scale = window.scale_factor();
@@ -1038,7 +1084,12 @@ impl LibraryPage {
             media: cover_media,
             badges,
             dominant,
-        } = library_cover(row, geom, window);
+            ..
+        } = if moved {
+            moving_cover(row, geom, window)
+        } else {
+            library_cover(row, geom, window)
+        };
         // the sheen
         let sheen_h = geom.cover_h * 1.72;
         let sheen_art = sheen(cw, (sheen_h * scale).round() as u32);
@@ -1383,7 +1434,8 @@ impl LibraryPage {
             .progress_color(dominant.unwrap_or_else(theme::alert))
             .action(action.into_any_element())
             .lit(lit)
-            .focus_visible(focus_visible);
+            .focus_visible(focus_visible)
+            .body_opacity(label);
             if !badges.is_empty() {
                 card = card.cover_overlay(
                     div()
@@ -1419,8 +1471,9 @@ impl LibraryPage {
             ..Default::default()
         };
         actions.press.y = Some(open_menu);
-        FocusItem::new(focus_id.clone())
+        let element = FocusItem::new(focus_id.clone())
             .navigation_state(NavigationNodeState::Active)
+            .suppress_auto_scroll(own_scroll)
             // the card's fractional size (546.66 x 346.56): the auto-scroll
             // centres on it
             .exact_size(geom.width, geom.height)
@@ -1433,7 +1486,12 @@ impl LibraryPage {
                     .relative()
                     .child(card),
             )
-            .into_any_element()
+            .into_any_element();
+        BuiltCard {
+            element,
+            level,
+            dominant,
+        }
     }
 }
 

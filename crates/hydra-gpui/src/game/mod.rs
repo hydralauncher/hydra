@@ -6,14 +6,17 @@ mod content;
 pub(crate) mod data;
 pub(crate) mod desc_clip;
 mod download_flow;
-mod epic_cloud;
+pub(crate) mod epic_cloud;
 mod epic_details;
 pub(crate) use epic_cloud::available as epic_cloud_available;
 pub(crate) mod epic_install;
-mod epic_launch_ui;
-mod epic_update;
+pub(crate) mod epic_launch_ui;
+pub(crate) mod epic_update;
 pub(crate) mod finished_step;
-pub use download_flow::{BoundsCell, default_downloads_path, download_directory, track_bounds};
+pub use download_flow::{
+    BoundsCell, can_write, default_downloads_path, download_directory, existing_ancestor,
+    rom_folders, track_bounds,
+};
 pub(crate) use epic_update::update_interrupted as epic_update_interrupted;
 pub use options::reveal;
 mod bookmark_video;
@@ -41,8 +44,9 @@ pub(crate) mod rich;
 mod side;
 mod side_achievements;
 pub(crate) mod side_prices;
+pub(crate) mod torrent_files;
 mod torrent_step;
-mod torrent_tree;
+pub(crate) mod torrent_tree;
 mod transfer_ui;
 pub(crate) mod widgets;
 

@@ -1204,7 +1204,7 @@ fn handler_preview(
             }
             if !has_custom {
                 m.customization.picker_open = true;
-                m.open_asset_picker(game, cx);
+                m.open_asset_picker(game);
                 return;
             }
             let state = &mut m.customization;
@@ -1221,7 +1221,7 @@ const IMAGE_FILE_EXTENSIONS: [&str; 6] = ["jpg", "jpeg", "jfif", "png", "gif", "
 impl super::GameSettingsModal {
     /// The asset file explorer: the image filter; a pick goes to the
     /// selected tab's asset.
-    fn open_asset_picker(&mut self, game: LibraryGame, cx: &mut Context<BigPicture>) {
+    fn open_asset_picker(&mut self, game: LibraryGame) {
         let access = self.access;
         let tab = self.customization.tab;
         self.explorer.open(
@@ -1229,13 +1229,10 @@ impl super::GameSettingsModal {
                 title: crate::big_picture::components::exact(&tr(
                     "big_picture.edit_game_modal_assets",
                 )),
-                initial_path: None,
                 filters: vec![hydra_core::file_explorer::FileFilter {
                     name: tr("sidebar.edit_game_modal_image_filter").to_string(),
                     extensions: IMAGE_FILE_EXTENSIONS.map(String::from).to_vec(),
                 }],
-                select_directory: false,
-                select_file_and_directory: false,
                 on_select: std::rc::Rc::new(move |path, cx| {
                     update(access, cx, |m, _| {
                         m.explorer.close();
@@ -1244,8 +1241,8 @@ impl super::GameSettingsModal {
                     });
                     process_asset(access, &game, tab, path, cx);
                 }),
+                ..Default::default()
             },
-            cx,
         );
     }
 }
