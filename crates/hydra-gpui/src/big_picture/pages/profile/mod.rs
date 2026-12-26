@@ -1122,9 +1122,22 @@ impl ProfilePage {
             })
             .collect();
         let loading = !own && !profile_done;
+        let subscribed = if own {
+            crate::services::library_sync::has_active_subscription()
+        } else {
+            external.is_some_and(|p| {
+                p.get("hasActiveSubscription")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
+        };
+
+        // the profile's games: the own library grouped (not concealed), or
+        // the other user's remote library
+        let rows = library_rows(data, own, subscribed);
         // another user's remote favorite, else its fallback
         let favorite = if own {
-            favorite_game()
+            rows.favorite.clone()
         } else {
             data.remote_favorite
                 .as_ref()
@@ -1144,19 +1157,6 @@ impl ProfilePage {
                 })
                 .map(remote_favorite)
         };
-        let subscribed = if own {
-            crate::services::library_sync::has_active_subscription()
-        } else {
-            external.is_some_and(|p| {
-                p.get("hasActiveSubscription")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)
-            })
-        };
-
-        // the profile's games: the own library grouped (not concealed), or
-        // the other user's remote library
-        let rows = library_rows(data, own, subscribed);
         let library_rows = &rows.library;
         let total_library = if own {
             library_rows.len() as f64
@@ -1169,15 +1169,16 @@ impl ProfilePage {
                 .unwrap_or(0.)
         };
         let activity: Vec<sections::Activity> = if own {
-            recent_games(library_rows, subscribed)
+            recent_games(&rows.recent, subscribed)
         } else {
-            let remote = data.remote_recent.clone().unwrap_or_default();
-            let source: Vec<Presentation> = if remote.is_empty() {
-                library_rows.clone()
+            let remote = data.remote_recent.as_deref().unwrap_or_default();
+            if remote.is_empty() {
+                recent_games(&rows.recent, subscribed)
             } else {
-                remote.iter().filter_map(remote_presentation).collect()
-            };
-            recent_games(&source, subscribed)
+                let remote: Vec<Presentation> =
+                    remote.iter().filter_map(remote_presentation).collect();
+                recent_games(&recent_rows(&remote), subscribed)
+            }
         };
         let carousel_rows = &rows.carousel;
 
@@ -1467,7 +1468,7 @@ impl ProfilePage {
                         window,
                     ));
                     sections_el = sections_el.child(sections::library_row(
-                        carousel_rows,
+                        &rows,
                         total_library as usize,
                         offsets.library_card,
                         library_up.as_deref(),
@@ -2239,6 +2240,7 @@ fn avatar(url: Option<&str>, window: &mut Window) -> AnyElement {
 
 /// The favorite game: the library game played the longest, with its
 /// picture and playtime.
+#[derive(Clone)]
 struct Favorite {
     title: String,
     image: Option<String>,
@@ -2268,28 +2270,25 @@ fn remote_favorite(game: &Value) -> Favorite {
     }
 }
 
-fn favorite_game() -> Option<Favorite> {
-    crate::big_picture::library::with_store(|store| {
-        store
-            .download_library()
+fn favorite_game(games: &[LibraryGame]) -> Option<Favorite> {
+    games
+        .iter()
+        .filter(|g| g.displayed_play_time() > 0.)
+        .max_by(|a, b| a.displayed_play_time().total_cmp(&b.displayed_play_time()))
+        .map(|g| Favorite {
+            title: g.title().to_string(),
+            image: [
+                "customIconUrl",
+                "iconUrl",
+                "coverImageUrl",
+                "libraryImageUrl",
+                "customLogoImageUrl",
+                "logoImageUrl",
+            ]
             .iter()
-            .filter(|g| g.displayed_play_time() > 0.)
-            .max_by(|a, b| a.displayed_play_time().total_cmp(&b.displayed_play_time()))
-            .map(|g| Favorite {
-                title: g.title().to_string(),
-                image: [
-                    "customIconUrl",
-                    "iconUrl",
-                    "coverImageUrl",
-                    "libraryImageUrl",
-                    "customLogoImageUrl",
-                    "logoImageUrl",
-                ]
-                .iter()
-                .find_map(|k| g.str(k).filter(|s| !s.is_empty()).map(str::to_string)),
-                seconds: g.displayed_play_time() / 1000.,
-            })
-    })
+            .find_map(|k| g.str(k).filter(|s| !s.is_empty()).map(str::to_string)),
+            seconds: g.displayed_play_time() / 1000.,
+        })
 }
 
 /// Layout keeps 1/64px and a picture is filtered at its fractional box;
@@ -2352,7 +2351,10 @@ struct LibraryRows {
     subscribed: bool,
     generation: u64,
     library: Vec<Presentation>,
-    carousel: Vec<Presentation>,
+    carousel: Rc<Vec<Presentation>>,
+    carousel_ids: Rc<Vec<String>>,
+    recent: Vec<Presentation>,
+    favorite: Option<Favorite>,
 }
 
 fn library_rows(data: &Data, own: bool, subscribed: bool) -> Rc<LibraryRows> {
@@ -2372,16 +2374,27 @@ fn library_rows(data: &Data, own: bool, subscribed: bool) -> Rc<LibraryRows> {
                 .map(|(games, _)| games.iter().filter_map(remote_presentation).collect())
                 .unwrap_or_default()
         };
-        let carousel = library
+        let carousel: Vec<Presentation> = library
             .iter()
             .map(|row| carousel_presentation(row, subscribed))
             .collect();
+        let carousel_ids = carousel
+            .iter()
+            .map(|row| sections::library_item_id(row.game.shop(), row.game.object_id()))
+            .collect();
+        let recent = recent_rows(&library);
+        let favorite = own
+            .then(|| favorite_game(store.download_library()))
+            .flatten();
         rows.insert(Rc::new(LibraryRows {
             own,
             subscribed,
             generation,
             library,
-            carousel,
+            carousel: Rc::new(carousel),
+            carousel_ids: Rc::new(carousel_ids),
+            recent,
+            favorite,
         }))
         .clone()
     })
@@ -2406,29 +2419,35 @@ fn remote_presentation(game: &Value) -> Option<Presentation> {
     })
 }
 
+const RECENT_GAMES: usize = 3;
+
+fn recent_rows(rows: &[Presentation]) -> Vec<Presentation> {
+    let mut played: Vec<(&Presentation, i64)> = rows
+        .iter()
+        .filter_map(|row| {
+            let at = row.game.str("lastTimePlayed")?;
+            let at = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+            Some((row, at.timestamp_millis()))
+        })
+        .collect();
+    played.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+    played
+        .into_iter()
+        .take(RECENT_GAMES)
+        .map(|(row, _)| row.clone())
+        .collect()
+}
+
 /// The three games played last as Recent Activity rows (a readable
 /// `lastTimePlayed`), newest first, with the activity hero picture, the
 /// last-played label and the playtime.
 fn recent_games(rows: &[Presentation], prefer_custom: bool) -> Vec<sections::Activity> {
     use hydra_bp_data::helpers::date::{DateInput, format_relative_date};
-    let stamp = |row: &Presentation| {
-        row.game
-            .str("lastTimePlayed")
-            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-            .map(|t| t.timestamp_millis())
-    };
-    let mut games: Vec<(&Presentation, i64)> = rows
-        .iter()
-        .filter_map(|row| stamp(row).map(|t| (row, t)))
-        .collect();
-    games.sort_by(|a, b| b.1.cmp(&a.1));
     let language = crate::app::i18n().language().to_string();
     let now = chrono::Utc::now().timestamp_millis() as f64;
     let fallback = tr("big_picture.recently_played_fallback").to_string();
-    games
-        .into_iter()
-        .take(3)
-        .map(|(row, _)| {
+    rows.iter()
+        .map(|row| {
             let game = &row.game;
             let selected: Vec<&str> = if prefer_custom {
                 Vec::new()

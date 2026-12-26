@@ -90,6 +90,35 @@ pub struct CarouselItem {
     pub on_context_menu: Option<Rc<dyn Fn((f32, f32), &mut Window, &mut App)>>,
 }
 
+pub enum CarouselItems {
+    Few(Vec<CarouselItem>),
+    Many(Box<ManyItems>),
+}
+
+pub struct ManyItems {
+    pub ids: Rc<Vec<String>>,
+    pub overrides: FocusOverrides,
+    pub item: Rc<dyn Fn(usize) -> CarouselItem>,
+    pub card_height: f32,
+}
+
+impl CarouselItems {
+    fn ids(&self) -> Rc<Vec<String>> {
+        match self {
+            CarouselItems::Few(items) => {
+                Rc::new(items.iter().map(|item| item.item_id.clone()).collect())
+            }
+            CarouselItems::Many(many) => many.ids.clone(),
+        }
+    }
+}
+
+struct ManyDeclared {
+    ids: Rc<Vec<String>>,
+    overrides: FocusOverrides,
+    block: Rc<nav::Block>,
+}
+
 pub struct FocusCarousel {
     pub title: Option<SharedString>,
     pub region_id: String,
@@ -99,7 +128,7 @@ pub struct FocusCarousel {
     /// The viewport's width (the section's content box).
     pub width: f32,
     pub show_right_fade: bool,
-    pub items: Vec<CarouselItem>,
+    pub items: CarouselItems,
     pub access: Access,
 }
 
@@ -115,10 +144,6 @@ pub struct CarouselOptions {
     /// The wrapper clips and the edge fade is a 240px mask on the viewport
     /// (the last 240px fade out), not a gradient laid over it.
     pub mask_fade: bool,
-    /// The card's height: slides more than one step outside the viewport
-    /// draw an empty box of it instead of their card (a long row, such as a
-    /// whole library, builds and loads only what is near the view).
-    pub virtual_card_height: Option<f32>,
     /// The focus item's exact size when it is fractional
     /// (`FocusItem::exact_size`; the profile's 350x603.39 cards, whose slide
     /// has a 1px line box under the item).
@@ -693,11 +718,35 @@ pub struct FocusCarouselState {
     /// Left stays blocked on the first card while left is held.
     left_locked: bool,
     fade: FadePresence,
+    declared: Option<ManyDeclared>,
+    track: Rc<std::cell::Cell<gpui::Point<gpui::Pixels>>>,
     /// Card hover / lit fades are the cards' own transitions.
     _private: (),
 }
 
 impl FocusCarouselState {
+    fn declare(&mut self, region_id: &str, many: &ManyItems) -> Rc<nav::Block> {
+        if let Some(declared) = &self.declared
+            && Rc::ptr_eq(&declared.ids, &many.ids)
+            && declared.overrides == many.overrides
+        {
+            return declared.block.clone();
+        }
+        let block = nav::elements::block(region_id, || {
+            for (index, id) in many.ids.iter().enumerate() {
+                FocusItem::new(id.clone())
+                    .navigation_overrides(slide_overrides(&many.ids, index, &many.overrides, false))
+                    .mount();
+            }
+        });
+        self.declared = Some(ManyDeclared {
+            ids: many.ids.clone(),
+            overrides: many.overrides.clone(),
+            block: block.clone(),
+        });
+        block
+    }
+
     /// One snap back or forward (the header buttons).
     pub fn step(&mut self, delta: isize) {
         let index = (self.embla.index as isize + delta).max(0) as usize;
@@ -745,6 +794,58 @@ fn metrics(offset: f32, count: usize, slide: f32, step: f32, view: f32) -> Optio
     })
 }
 
+fn slide_overrides(
+    ids: &[String],
+    index: usize,
+    own: &FocusOverrides,
+    left_locked: bool,
+) -> FocusOverrides {
+    let mut overrides = FocusOverrides::new();
+    if index > 0 {
+        overrides.set(
+            FocusDirection::Left,
+            Some(FocusOverrideTarget::item(ids[index - 1].clone())),
+        );
+    }
+    if index + 1 < ids.len() {
+        overrides.set(
+            FocusDirection::Right,
+            Some(FocusOverrideTarget::item(ids[index + 1].clone())),
+        );
+    }
+    for direction in [
+        FocusDirection::Up,
+        FocusDirection::Down,
+        FocusDirection::Left,
+        FocusDirection::Right,
+    ] {
+        if let Some(target) = own.get(direction) {
+            overrides.set(direction, Some(target.clone()));
+        }
+    }
+    if left_locked && index == 0 {
+        overrides.set(FocusDirection::Left, Some(FocusOverrideTarget::Block));
+    }
+    overrides
+}
+
+fn built_slides(
+    count: usize,
+    offset: f32,
+    slide: f32,
+    step: f32,
+    view: f32,
+    focused: Option<usize>,
+) -> Vec<usize> {
+    (0..count)
+        .filter(|index| {
+            let left = offset + *index as f32 * step;
+            let near = left + slide > -step && left < view + step;
+            near || focused == Some(*index)
+        })
+        .collect()
+}
+
 impl FocusCarousel {
     /// The slide: the card plus the ring space.
     fn slide_width(&self) -> f32 {
@@ -762,17 +863,17 @@ impl FocusCarousel {
         state: &mut FocusCarouselState,
         window: &mut Window,
     ) -> AnyElement {
-        if self.items.is_empty() {
+        let ids = self.items.ids();
+        if ids.is_empty() {
             return div().into_any_element();
         }
         let now = Instant::now();
-        let count = self.items.len();
+        let count = ids.len();
         let slide = self.slide_width();
         let step = slide + SLIDE_GAP;
         let view = self.width;
         state.embla.measure(count, slide, step, view);
 
-        let ids: Vec<String> = self.items.iter().map(|i| i.item_id.clone()).collect();
         let current = nav::current_focus_id();
         let focused_index = current
             .as_deref()
@@ -865,59 +966,51 @@ impl FocusCarousel {
         let custom_card = options.card.clone();
         let item_size = options.item_size;
         let slides = Group::horizontal(region_id.clone()).scope(|| {
-            let slides: Vec<AnyElement> = items
-                .into_iter()
-                .enumerate()
-                .map(|(index, item)| {
-                    // the neighbours, then the caller's overrides, then the
-                    // lock
-                    let mut overrides = FocusOverrides::new();
-                    if index > 0 {
-                        overrides.set(
-                            FocusDirection::Left,
-                            Some(FocusOverrideTarget::item(ids[index - 1].clone())),
-                        );
-                    }
-                    if index + 1 < count {
-                        overrides.set(
-                            FocusDirection::Right,
-                            Some(FocusOverrideTarget::item(ids[index + 1].clone())),
-                        );
-                    }
-                    for direction in [
-                        FocusDirection::Up,
-                        FocusDirection::Down,
-                        FocusDirection::Left,
-                        FocusDirection::Right,
-                    ] {
-                        if let Some(target) = item.overrides.get(direction) {
-                            overrides.set(direction, Some(target.clone()));
+            let mut build = |index: usize, item: CarouselItem| {
+                let overrides = slide_overrides(&ids, index, &item.overrides, left_locked);
+                let custom = custom_card.clone().map(|card| (index, card));
+                let suppress = suppress_click.clone();
+                render_slide(
+                    item, variant, card_w, overrides, scale, custom, suppress, item_size, window,
+                )
+            };
+            let slides: Vec<AnyElement> = match items {
+                CarouselItems::Few(items) => items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, item)| build(index, item))
+                    .collect(),
+                CarouselItems::Many(many) => {
+                    let block = state.declare(&region_id, &many);
+                    let track = state.track.clone();
+                    let size = item_size.unwrap_or((card_w, many.card_height));
+                    nav::elements::declare_block(
+                        &block,
+                        Rc::new(move |index| {
+                            let origin = track.get();
+                            Some(gpui::Bounds::new(
+                                gpui::point(
+                                    origin.x + px(index as f32 * step + RING_SPACE),
+                                    origin.y + px(RING_SPACE),
+                                ),
+                                gpui::size(px(size.0), px(size.1)),
+                            ))
+                        }),
+                    );
+                    let mut slides = Vec::new();
+                    let mut next = 0;
+                    for index in built_slides(count, offset, slide, step, view, focused_index) {
+                        if index > next {
+                            let width = (index - next) as f32 * step - SLIDE_GAP;
+                            slides.push(div().flex_none().w(px(width)).into_any_element());
                         }
+                        slides.push(build(index, (many.item)(index)));
+                        next = index + 1;
                     }
-                    if left_locked && index == 0 {
-                        overrides.set(FocusDirection::Left, Some(FocusOverrideTarget::Block));
-                    }
-                    let custom = custom_card.clone().map(|card| (index, card));
-                    let left = offset + index as f32 * step;
-                    let near = left + slide > -step && left < view + step;
-                    let suppress = suppress_click.clone();
-                    if let Some(height) = options.virtual_card_height.filter(|_| !near) {
-                        let placeholder: Rc<dyn Fn(usize, bool, bool, &mut Window) -> AnyElement> =
-                            Rc::new(move |_, _, _, _| {
-                                div().w(px(card_w)).h(px(height)).into_any_element()
-                            });
-                        let custom = Some((index, placeholder));
-                        return render_slide(
-                            item, variant, card_w, overrides, scale, custom, suppress, item_size,
-                            window,
-                        );
-                    }
-                    render_slide(
-                        item, variant, card_w, overrides, scale, custom, suppress, item_size,
-                        window,
-                    )
-                })
-                .collect();
+                    slides
+                }
+            };
+            let track = state.track.clone();
             div()
                 .relative()
                 .flex()
@@ -927,6 +1020,16 @@ impl FocusCarousel {
                     d.transform(ElementTransform::translate(px(offset), px(0.)))
                 })
                 .child(nav::elements::region_probe(&region_id))
+                .child(
+                    gpui::canvas(
+                        move |bounds, _, _| track.set(bounds.origin),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_0(),
+                )
                 .children(slides)
                 .into_any_element()
         });
@@ -1320,5 +1423,32 @@ fn picture(
             art::Art::Loading => Cover::Loading,
             art::Art::Failed => Cover::Loading,
         },
+    }
+}
+
+#[cfg(test)]
+mod long_row_tests {
+    use super::*;
+
+    #[test]
+    fn a_long_row_builds_only_the_slides_near_the_view() {
+        assert_eq!(built_slides(1000, 0., 90., 100., 300., None), [0, 1, 2, 3]);
+        let middle = built_slides(1000, -5000., 90., 100., 300., Some(7));
+        assert_eq!(middle, [7, 49, 50, 51, 52, 53]);
+    }
+
+    #[test]
+    fn a_locked_first_slide_keeps_the_focus() {
+        let ids: Vec<String> = ["a", "b"].map(String::from).to_vec();
+        let own = FocusOverrides::new();
+        let locked = slide_overrides(&ids, 0, &own, true);
+        assert_eq!(
+            locked.get(FocusDirection::Left),
+            Some(&FocusOverrideTarget::Block)
+        );
+        assert_eq!(
+            slide_overrides(&ids, 1, &own, true).get(FocusDirection::Left),
+            Some(&FocusOverrideTarget::item("a"))
+        );
     }
 }

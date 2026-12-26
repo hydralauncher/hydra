@@ -116,61 +116,8 @@ fn header_region() -> FocusOverrideTarget {
     }
 }
 
-/// The grid's overrides: rows of the cards; left of a row's first card is
-/// the sidebar's catalogue item, up from the first row the closest header
-/// control above.
-pub fn grid_overrides(
-    items: Vec<Position>,
-    header: &[Position],
-    sidebar_item: &str,
-) -> HashMap<String, FocusOverrides> {
-    let rows = hydra_bp_nav::helpers::group_items_into_rows(items, |p| p.top, |p| p.left);
-    let mut map = HashMap::new();
-    for (row_index, row) in rows.iter().enumerate() {
-        for (index, position) in row.iter().enumerate() {
-            let center_x = position.center().0;
-            fn closest(row: Option<&Vec<Position>>, center_x: f64) -> Option<&Position> {
-                hydra_bp_nav::helpers::get_closest_item_by_center_x(row?, center_x, |p| {
-                    p.center().0
-                })
-            }
-            let up = closest(row_index.checked_sub(1).and_then(|i| rows.get(i)), center_x);
-            let down = closest(rows.get(row_index + 1), center_x);
-            let header_item = closest_in_direction(position, header, FocusDirection::Up);
-            let mut overrides = FocusOverrides::new();
-            overrides.set(
-                FocusDirection::Left,
-                Some(match index.checked_sub(1).and_then(|i| row.get(i)) {
-                    Some(left) => item(&left.id),
-                    None => item(sidebar_item),
-                }),
-            );
-            overrides.set(
-                FocusDirection::Right,
-                Some(match row.get(index + 1) {
-                    Some(right) => item(&right.id),
-                    None => FocusOverrideTarget::Block,
-                }),
-            );
-            overrides.set(
-                FocusDirection::Up,
-                Some(match (up, header_item) {
-                    (Some(up), _) => item(&up.id),
-                    (None, Some(h)) => item(&h.id),
-                    _ => FocusOverrideTarget::Block,
-                }),
-            );
-            overrides.set(
-                FocusDirection::Down,
-                Some(match down {
-                    Some(down) => item(&down.id),
-                    None => FocusOverrideTarget::Block,
-                }),
-            );
-            map.insert(position.id.clone(), overrides);
-        }
-    }
-    map
+pub fn header_above(item: Option<&Position>, header: &[Position]) -> Option<String> {
+    closest_in_direction(item?, header, FocusDirection::Up).map(|above| above.id.clone())
 }
 
 /// The header's ids, by kind.

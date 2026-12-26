@@ -108,6 +108,15 @@ pub fn mocked() -> bool {
         && hydra_core::test_mode::account_writes_blocked()
 }
 
+const CARDS_BUILT_AROUND: f32 = 2.;
+
+fn near_view(index: usize, card_w: f32, offset: f32, view: f32) -> bool {
+    let step = card_w + theme::spacing(3.);
+    let left = theme::spacing(2.) + index as f32 * step + offset;
+    let margin = CARDS_BUILT_AROUND * step;
+    left + card_w > -margin && left < view + margin
+}
+
 /// The souvenirs row: `up` / `down` for every card, the first card's left
 /// is the sidebar's profile item.
 pub fn row(
@@ -123,6 +132,8 @@ pub fn row(
         None => FocusOverrideTarget::Block,
     };
     let w = card_width(window);
+    let offset = f32::from(scroll.offset().x);
+    let view = f32::from(window.viewport_size().width);
     let cards: Vec<AnyElement> = Group::horizontal(REGION_ID)
         .auto_scroll_mode(hydra_bp_nav::FocusAutoScrollMode::Item)
         .scope(|| {
@@ -144,7 +155,20 @@ pub fn row(
                             .with(FocusDirection::Down, target(down))
                             .with(FocusDirection::Left, left)
                             .with(FocusDirection::Right, right);
-                        card(souvenir, &ids[index], w, overrides, (items, index), window)
+                        let id = &ids[index];
+                        if !near_view(index, w, offset, view) && !nav::is_focused(id) {
+                            return FocusItem::new(id.clone())
+                                .navigation_overrides(overrides)
+                                .wrap(
+                                    div()
+                                        .id(SharedString::from(id.clone()))
+                                        .flex_none()
+                                        .w(px(w))
+                                        .h(px(w * 9. / 16.)),
+                                )
+                                .into_any_element();
+                        }
+                        card(souvenir, id, w, overrides, (items, index), window)
                     })
                     .collect()
             })
@@ -519,4 +543,22 @@ fn actions(souvenir: &Value, id: &str) -> AnyElement {
                 ),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::near_view;
+
+    #[test]
+    fn only_the_cards_around_the_view_are_near() {
+        let near = |offset| -> Vec<usize> {
+            (0..50)
+                .filter(|index| near_view(*index, 400., offset, 1200.))
+                .collect()
+        };
+        assert_eq!(near(0.).first(), Some(&0));
+        assert!(near(0.).len() <= 6);
+        assert!(near(-8000.).len() <= 8);
+        assert!(!near(-8000.).contains(&0));
+    }
 }

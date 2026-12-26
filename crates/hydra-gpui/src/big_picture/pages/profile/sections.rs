@@ -22,7 +22,7 @@ use crate::app::{tr, tr_with};
 use crate::big_picture::components::button::{Button, Size as ButtonSize, Variant};
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
 use crate::big_picture::components::focus_carousel::{
-    CardVariant, CarouselItem, CarouselOptions, FocusCarousel,
+    CardVariant, CarouselItem, CarouselItems, CarouselOptions, FocusCarousel, ManyItems,
 };
 use crate::big_picture::components::vertical_game_card::{Cover, VerticalGameCard};
 use crate::big_picture::components::{exact, icon, outline};
@@ -965,7 +965,7 @@ fn activity_item(
 /// The library row (`FocusCarousel` in the library card mode, the count as
 /// the header's meta, the 240px mask).
 pub fn library_row(
-    rows: &[Presentation],
+    library: &super::LibraryRows,
     total: usize,
     card_fraction: f32,
     up: Option<&str>,
@@ -973,48 +973,56 @@ pub fn library_row(
     state: &mut crate::big_picture::components::focus_carousel::FocusCarouselState,
     window: &mut Window,
 ) -> AnyElement {
+    let rows = &library.carousel;
     if rows.is_empty() {
         return div().into_any_element();
     }
     let width = (f32::from(window.viewport_size().width) - 88. - 2. * theme::spacing(16.)).max(1.);
-    let items: Vec<CarouselItem> = rows
-        .iter()
-        .map(|row| {
-            let (shop, object_id) = (row.game.shop(), row.game.object_id());
+    let ids = library.carousel_ids.clone();
+    let overrides = FocusOverrides::new()
+        .with(FocusDirection::Up, target(up))
+        .with(FocusDirection::Down, target(down));
+    let item = {
+        let (rows, ids, overrides) = (rows.clone(), ids.clone(), overrides.clone());
+        Rc::new(move |index: usize| {
+            let row = &rows[index];
             let details = hydra_bp_data::helpers::game::game_details_path(
                 &row.catalogue_shop,
                 &row.catalogue_object_id,
                 Some(row.game.title()),
             );
             CarouselItem {
-                item_id: library_item_id(shop, object_id),
+                item_id: ids[index].clone(),
                 title: row.game.title().to_string().into(),
                 image_url: None,
                 download_source_count: 0,
-                overrides: FocusOverrides::new()
-                    .with(FocusDirection::Up, target(up))
-                    .with(FocusDirection::Down, target(down)),
+                overrides: overrides.clone(),
                 on_activate: Handler::new(move |_, cx| {
                     crate::big_picture::navigate(&details, cx);
                 }),
                 on_context_menu: None,
             }
-        })
-        .collect();
+        }) as Rc<dyn Fn(usize) -> CarouselItem>
+    };
     // the cards' fractional top (their covers are sampled there)
     let geom = CardGeom {
         origin: Some((0., card_fraction)),
         ..CardGeom::new(CardVariant::Vertical.card_width())
     };
-    let rows: Rc<Vec<Presentation>> = Rc::new(rows.to_vec());
     let language = crate::app::i18n().language().to_string();
     let card = {
-        let rows = rows.clone();
+        let (rows, ids) = (rows.clone(), ids.clone());
         Rc::new(
             move |index: usize, lit: bool, focus_visible: bool, window: &mut Window| {
-                let row = &rows[index];
-                let id = library_item_id(row.game.shop(), row.game.object_id());
-                library_card(row, &id, geom, lit, focus_visible, &language, window)
+                library_card(
+                    &rows[index],
+                    &ids[index],
+                    geom,
+                    lit,
+                    focus_visible,
+                    &language,
+                    window,
+                )
             },
         ) as Rc<dyn Fn(usize, bool, bool, &mut Window) -> AnyElement>
     };
@@ -1025,7 +1033,12 @@ pub fn library_row(
         card_width: CardVariant::Vertical.card_width(),
         width,
         show_right_fade: true,
-        items,
+        items: CarouselItems::Many(Box::new(ManyItems {
+            ids,
+            overrides,
+            item,
+            card_height: geom.height + 1.,
+        })),
         access: |root| &mut root.pages.profile.carousel,
     };
     div()
@@ -1037,7 +1050,6 @@ pub fn library_row(
                 header_meta: Some(super::compact_number(Some(total as f64)).into()),
                 card: Some(card),
                 mask_fade: true,
-                virtual_card_height: Some(geom.height + 1.),
                 // the card's own box, without the line box under it
                 item_size: Some((
                     geom.width,
@@ -1063,7 +1075,7 @@ fn library_card(
     window: &mut Window,
 ) -> AnyElement {
     let game = &row.game;
-    let parts = cards::library_cover(row, geom, window);
+    let parts = cards::playing_cover(row, geom, lit, window);
     let subtitle = cards::playtime_label(game, language);
     let progress = hydra_bp_data::helpers::game::achievement_progress(
         game.number("achievementCount"),

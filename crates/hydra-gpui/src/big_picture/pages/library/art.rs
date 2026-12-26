@@ -223,6 +223,19 @@ pub fn in_flight() -> usize {
 /// A page starts drawing (the pictures it asks for now are in use).
 pub fn begin_frame() {
     STORE.with(|store| store.borrow_mut().frame += 1);
+    AUTOPLAY.set(None);
+}
+
+thread_local! {
+    static AUTOPLAY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn autoplay() -> bool {
+    AUTOPLAY.get().unwrap_or_else(|| {
+        let autoplay = crate::app::preference("autoplayAnimatedArtwork");
+        AUTOPLAY.set(Some(autoplay));
+        autoplay
+    })
 }
 
 /// Evict the least recently used pictures past `KEEP` and free the atlas
@@ -457,14 +470,18 @@ pub fn animated(
             *used = frame;
             return Some(anim.clone());
         }
-        if anims.len() >= KEEP_ANIMATED {
+        let moving = anims
+            .values()
+            .filter(|(anim, _)| !matches!(anim, Animated::Still))
+            .count();
+        if moving >= KEEP_ANIMATED {
             let mut idle: Vec<(u64, String)> = anims
                 .iter()
-                .filter(|(_, (anim, used))| *used < frame && !matches!(anim, Animated::Loading))
+                .filter(|(_, (anim, used))| *used < frame && matches!(anim, Animated::Playing(..)))
                 .map(|(key, (_, used))| (*used, key.clone()))
                 .collect();
             idle.sort();
-            for (_, key) in idle.into_iter().take(anims.len() + 1 - KEEP_ANIMATED) {
+            for (_, key) in idle.into_iter().take(moving + 1 - KEEP_ANIMATED) {
                 anims.remove(&key);
             }
         }

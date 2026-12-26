@@ -27,7 +27,9 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div, millis, prelude::*, px, svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged, text_area};
-use hydra_core::big_picture::{BigPicturePreferences, OnControllerConnect, preference_keys};
+use hydra_core::big_picture::{
+    BigPicturePreferences, DiagnosticsPosition, OnControllerConnect, preference_keys,
+};
 use hydra_core::download_directories::{self, Prepared};
 use serde_json::{Map, Value, json};
 
@@ -53,7 +55,7 @@ const SETTINGS_RADIUS: f32 = 8.0;
 const SETTINGS_INNER_RADIUS: f32 = SETTINGS_RADIUS - 1.0;
 const TRACKER_LINE_HEIGHT: f32 = 18.0;
 
-/// The categories in order (no Big Picture category).
+/// The categories in order.
 fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)> {
     let mut list = vec![
         ("general", tr("settings.general"), ""),
@@ -65,6 +67,7 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
     if crate::services::features::enabled("SCREENSHOTS") {
         list.push(("screenshots", tr("settings.screenshots_category"), ""));
     }
+    list.push(("big_picture", tr("settings.big_picture"), ""));
     list.push(("integrations", tr("settings.integrations"), ""));
     list.push(("compatibility", tr("settings.compatibility"), ""));
     if app::session(cx).read(cx).signed_in {
@@ -89,6 +92,7 @@ fn category_icon(id: &str) -> &'static str {
         "notifications" => "bell",
         "content_gameplay" => "play",
         "screenshots" => "camera",
+        "big_picture" => "video",
         "integrations" => "cloud",
         "compatibility" => "wrench",
         "account_privacy" => "shield-check",
@@ -126,6 +130,7 @@ pub struct SettingsPage {
     rendering: Select,
     /// `bigPictureOnControllerConnect`
     on_controller_connect: Select,
+    diagnostics_position: Select,
     position: Select,
     max_speed: Entity<EditableTextState>,
     manual_trackers: Entity<EditableTextState>,
@@ -227,6 +232,7 @@ impl SettingsPage {
             network: Select::default(),
             rendering: Select::default(),
             on_controller_connect: Select::default(),
+            diagnostics_position: Select::default(),
             position: Select::default(),
             max_speed,
             manual_trackers,
@@ -1130,7 +1136,6 @@ impl SettingsPage {
                         ))
                     }),
             )
-            .child(self.big_picture(&p, window, cx))
             .when(cfg!(target_os = "linux"), |d| {
                 d.child(
                     // no enableAutoInstall: the AppImage always installs
@@ -1173,15 +1178,10 @@ impl SettingsPage {
             .into_any_element()
     }
 
-    /// How Big Picture opens: at startup, and from a controller.
-    fn big_picture(
-        &mut self,
-        p: &Map<String, Value>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Group {
-        let settings = crate::controllers::settings();
-        let options = OnControllerConnect::ALL.map(|choice| {
+    fn big_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let preferences = BigPicturePreferences::from_preferences(Some(&prefs::get()));
+        let controllers = crate::controllers::settings();
+        let choices = OnControllerConnect::ALL.map(|choice| {
             SelectOption::new(
                 choice.as_str(),
                 tr(&format!(
@@ -1190,10 +1190,10 @@ impl SettingsPage {
                 )),
             )
         });
-        let select = self.on_controller_connect.render_with(
+        let on_connect = self.on_controller_connect.render_with(
             "settings-on-controller-connect",
-            &options,
-            settings.on_connect.as_str(),
+            &choices,
+            controllers.on_connect.as_str(),
             false,
             crate::components::select::SelectLook {
                 fit_content: true,
@@ -1210,37 +1210,107 @@ impl SettingsPage {
                 )
             },
         );
-        let preferences = BigPicturePreferences::from_preferences(Some(p));
-        group(tr("settings.big_picture"))
-            .child(self.check(
-                preference_keys::LAUNCH_IN_BIG_PICTURE,
-                tr("settings.launch_hydra_in_big_picture"),
-                preferences.launch_in_big_picture,
-                true,
-                cx,
-            ))
-            .child(self.check(
-                preference_keys::LAUNCH_TO_LIBRARY_PAGE,
-                tr("settings.launch_big_picture_in_library_page"),
-                preferences.launch_to_library_page,
-                true,
-                cx,
-            ))
-            .child(self.hinted(
-                preference_keys::GUIDE_BUTTON,
-                tr("settings.guide_button_opens_big_picture"),
+        let positions = DiagnosticsPosition::ALL.map(|position| {
+            SelectOption::new(
+                position.as_str(),
                 tr(&format!(
-                    "settings.guide_button_opens_big_picture_hint_{}",
-                    crate::controllers::guide_hint()
+                    "big_picture.settings_diagnostics_position_{}",
+                    position.as_str().replace('-', "_")
                 )),
-                settings.guide,
-                true,
-                cx,
-            ))
-            .child(labeled(
-                tr("settings.on_controller_connect"),
-                div().flex().child(select),
-            ))
+            )
+        });
+        let diagnostics_position = self.diagnostics_position.render_with(
+            "settings-big-picture-diagnostics-position",
+            &positions,
+            preferences.diagnostics_position.as_str(),
+            false,
+            crate::components::select::SelectLook {
+                fit_content: true,
+                disabled: !preferences.diagnostics_enabled,
+            },
+            window,
+            cx,
+            |page: &mut SettingsPage| &mut page.diagnostics_position,
+            |page: &mut SettingsPage, value, _, cx| {
+                page.set_pref(
+                    preference_keys::DIAGNOSTICS_POSITION,
+                    json!(value.to_string()),
+                    cx,
+                )
+            },
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(
+                group(tr("big_picture.settings_startup_section_title"))
+                    .child(self.check(
+                        preference_keys::LAUNCH_IN_BIG_PICTURE,
+                        tr("settings.launch_hydra_in_big_picture"),
+                        preferences.launch_in_big_picture,
+                        true,
+                        cx,
+                    ))
+                    .child(self.check(
+                        preference_keys::LAUNCH_TO_LIBRARY_PAGE,
+                        tr("settings.launch_big_picture_in_library_page"),
+                        preferences.launch_to_library_page,
+                        true,
+                        cx,
+                    )),
+            )
+            .child(
+                group(tr("big_picture.settings_controller_section_title"))
+                    .child(self.hinted(
+                        preference_keys::GUIDE_BUTTON,
+                        tr("settings.guide_button_opens_big_picture"),
+                        tr(&format!(
+                            "settings.guide_button_opens_big_picture_hint_{}",
+                            crate::controllers::guide_hint()
+                        )),
+                        controllers.guide,
+                        true,
+                        cx,
+                    ))
+                    .child(labeled(
+                        tr("settings.on_controller_connect"),
+                        div().flex().child(on_connect),
+                    )),
+            )
+            .child(
+                group(tr("big_picture.settings_audio_section_title")).child(self.check(
+                    preference_keys::SOUNDS_ENABLED,
+                    tr("big_picture.settings_enable_big_picture_sounds"),
+                    preferences.sounds_enabled,
+                    true,
+                    cx,
+                )),
+            )
+            .child(
+                group(tr("big_picture.settings_input_section_title")).child(self.check(
+                    preference_keys::VIRTUAL_KEYBOARD_ENABLED,
+                    tr("big_picture.settings_enable_virtual_keyboard"),
+                    preferences.virtual_keyboard_enabled,
+                    true,
+                    cx,
+                )),
+            )
+            .child(
+                group(tr("big_picture.settings_diagnostics_section_title"))
+                    .child(self.check(
+                        preference_keys::DIAGNOSTICS_ENABLED,
+                        tr("big_picture.settings_enable_diagnostics"),
+                        preferences.diagnostics_enabled,
+                        true,
+                        cx,
+                    ))
+                    .child(labeled(
+                        tr("big_picture.settings_diagnostics_position"),
+                        div().flex().child(diagnostics_position),
+                    )),
+            )
+            .into_any_element()
     }
 
     /// Windows: where the windows draw. Automatic is the GPU, except an AMD
@@ -2267,6 +2337,7 @@ impl Render for SettingsPage {
         }
         let panel = match self.category {
             "general" => Some(self.general(window, cx)),
+            "big_picture" => Some(self.big_picture(window, cx)),
             "downloads" => Some(self.downloads(window, cx)),
             "notifications" => Some(self.notifications(window, cx)),
             "content_gameplay" => Some(self.content(cx)),
