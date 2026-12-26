@@ -392,7 +392,12 @@ impl ProfilePage {
             move |img| {
                 let width = (card_px as f32 * 1.12).ceil() as u32;
                 let img = if img.width() > width {
-                    img.resize(width, u32::MAX, image::imageops::FilterType::CatmullRom)
+                    hydra_anim::resize::resize(
+                        &img,
+                        width,
+                        u32::MAX,
+                        image::imageops::FilterType::CatmullRom,
+                    )
                 } else {
                     img
                 };
@@ -406,8 +411,10 @@ impl ProfilePage {
             },
             move |image, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    page.souvenirs.thumbs.insert(key, Some(image));
-                    cx.notify();
+                    if let Some(thumb) = page.souvenirs.thumbs.get_mut(&key) {
+                        *thumb = Some(image);
+                        cx.notify();
+                    }
                 });
             },
         );

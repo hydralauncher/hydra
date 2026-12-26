@@ -665,6 +665,8 @@ impl RecompilationPage {
         self.generation += 1;
         self.settings = None;
         self.cloud.unmount();
+        self.mods.images.clear();
+        self.mods.requested.clear();
     }
 
     /// The README again in `language` (the UI language changed): it empties
@@ -826,7 +828,8 @@ impl RecompilationPage {
             crate::images::load_processed(
                 hero,
                 move |img| {
-                    let small = img.resize(
+                    let small = hydra_anim::resize::resize(
+                        &img,
                         img.width() / 2,
                         img.height() / 2,
                         image::imageops::FilterType::Triangle,

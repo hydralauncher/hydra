@@ -360,7 +360,12 @@ fn prepare_image(
     }
     let (width, height) =
         chat::fit_within(image.width(), image.height(), chat::CHAT_IMAGE_MAX_SIDE);
-    let resized = image.resize_exact(width, height, image::imageops::FilterType::Lanczos3);
+    let resized = hydra_anim::resize::resize_exact(
+        &image,
+        width,
+        height,
+        image::imageops::FilterType::Lanczos3,
+    );
     let mut backdrop =
         image::RgbaImage::from_pixel(width, height, image::Rgba([0x12, 0x12, 0x12, 0xff]));
     image::imageops::overlay(&mut backdrop, &resized.to_rgba8(), 0, 0);

@@ -174,6 +174,9 @@ impl Pages {
         if location.route() != Route::Home {
             self.home.unmount();
         }
+        if !matches!(location.route(), Route::Profile { .. }) {
+            self.profile.left();
+        }
         if location.route() != Route::Library {
             self.library.leave();
         }

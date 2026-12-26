@@ -12,6 +12,8 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use crate::file_notes;
+
 fn text<'a>(map: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a str> {
     map?.get(key)?.as_str().filter(|s| !s.is_empty())
 }
@@ -57,7 +59,7 @@ pub fn default_prefix_for_game(
         return Some(Path::new(root).join(object_id));
     }
     let own = built_in_root(&roots.user_data)?.join(object_id);
-    if own.exists() {
+    if file_notes::metadata(&own).is_ok() {
         return Some(own);
     }
     // A prefix the Electron app already made for this game (its saves live
@@ -67,7 +69,7 @@ pub fn default_prefix_for_game(
         .as_deref()
         .and_then(built_in_root)
         .map(|root| root.join(object_id))
-        .filter(|p| p.exists());
+        .filter(|p| file_notes::metadata(p).is_ok());
     Some(electron.unwrap_or(own))
 }
 
@@ -134,6 +136,7 @@ pub fn resolve_prefix_path(prefix: &str, home: &Path) -> PathBuf {
         PathBuf::from(prefix)
     };
     let absolute = lexical_absolute(&expanded);
+    file_notes::path(&absolute);
     if let Ok(real) = absolute.canonicalize() {
         return real;
     }

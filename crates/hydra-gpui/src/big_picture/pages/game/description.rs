@@ -290,7 +290,6 @@ pub fn render(
     window: &mut Window,
 ) -> AnyElement {
     let scale = window.scale_factor();
-    clips.drop_retired(window);
     let mut cx = Ctx {
         width,
         scale,
@@ -601,13 +600,17 @@ fn line_box(line: &[Inline], font: f32, bold: bool) -> AnyElement {
 fn video(src: Option<&str>, poster: Option<&str>, cx: &mut Ctx) -> AnyElement {
     let playing = src.and_then(|src| {
         let key = format!("bp-game-desc-video:{src}");
-        cx.clips
-            .frame(&key, src, cx.width, cx.host.clone(), |root| {
-                &mut root.pages.game.desc_clips
-            })
+        cx.clips.frame(
+            &key,
+            src,
+            cx.width,
+            |_| crate::big_picture::window(),
+            cx.host.clone(),
+            |root| &mut root.pages.game.desc_clips,
+        )
     });
-    let (frame, clip) = match playing {
-        Some((frame, clip)) => (frame, Some(clip)),
+    let (frame, playback) = match playing {
+        Some((frame, playback)) => (frame, Some(playback)),
         None => (None, None),
     };
     let body = match frame {
@@ -634,7 +637,7 @@ fn video(src: Option<&str>, poster: Option<&str>, cx: &mut Ctx) -> AnyElement {
         .relative()
         .w_full()
         .child(body)
-        .children(clip.map(|clip| {
+        .children(playback.map(|playback| {
             // at least half inside the page's scroll box
             gpui::canvas(
                 move |bounds: gpui::Bounds<gpui::Pixels>, window: &mut Window, _| {
@@ -642,9 +645,10 @@ fn video(src: Option<&str>, poster: Option<&str>, cx: &mut Ctx) -> AnyElement {
                     let area = |b: &gpui::Bounds<gpui::Pixels>| {
                         f32::from(b.size.width).max(0.) * f32::from(b.size.height).max(0.)
                     };
-                    if area(&bounds) > 0. && area(&visible) / area(&bounds) >= 0.5 {
-                        clip.seen();
-                    }
+                    playback.set_on_screen(
+                        area(&bounds) > 0. && area(&visible) / area(&bounds) >= 0.5,
+                        window,
+                    );
                 },
                 |_, _, _, _| {},
             )

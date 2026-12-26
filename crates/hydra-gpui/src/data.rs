@@ -43,7 +43,7 @@ pub fn load(db: &Db) -> Loaded {
     let all_groups = if visible.len() == all.len() {
         groups.clone()
     } else {
-        library::group_library_games(&all, &[])
+        library::group_library_games_sharing(&all, &groups)
     };
     Loaded {
         library_len: visible.len(),
@@ -345,6 +345,48 @@ fn pick_variant(variants: &serde_json::Map<String, Value>, target: f32) -> Optio
         .find(|w| *w as f32 >= target)
         .or_else(|| widths.last().copied())?;
     Some(format!("{base}/w{width}.webp"))
+}
+
+#[derive(Clone, Copy)]
+pub enum Fill {
+    Cover(f32, f32),
+    Contain(f32),
+}
+
+pub fn resized_copy(
+    game: &library::LibraryGame,
+    url: &str,
+    fill: Fill,
+) -> (Option<String>, Option<String>) {
+    let Some(variants) = image_variants(game, url) else {
+        return (None, None);
+    };
+    let hash = variants
+        .get("thumbHash")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let wide = match fill {
+        Fill::Contain(width) => Some(width),
+        Fill::Cover(width, height) => hash
+            .as_deref()
+            .and_then(crate::images::thumbhash_aspect)
+            .map(|aspect| width.max(height * aspect)),
+    };
+    let large_enough = |wide: &f32| {
+        variants
+            .get("widths")
+            .and_then(Value::as_array)
+            .is_some_and(|widths| {
+                widths
+                    .iter()
+                    .filter_map(Value::as_u64)
+                    .any(|width| width as f32 >= *wide)
+            })
+    };
+    let copy = wide
+        .filter(large_enough)
+        .and_then(|wide| pick_variant(variants, wide));
+    (copy, hash)
 }
 
 /// URLs pass through, Windows/Unix paths become `local:`.

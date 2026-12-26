@@ -657,12 +657,10 @@ pub fn add_to_library(
         (shop == "launchbox")
             .then(|| {
                 let prefix = format!("{shop}:{object_id}:");
-                db.entries::<Obj>(keys::GAME_SHOP_CACHE)
+                db.entries_with_prefix::<Obj>(keys::GAME_SHOP_CACHE, &prefix)
                     .ok()?
                     .into_iter()
-                    .find(|(k, v)| {
-                        k.starts_with(&prefix) && v.get("platform").is_some_and(|p| !p.is_null())
-                    })
+                    .find(|(_, v)| v.get("platform").is_some_and(|p| !p.is_null()))
                     .and_then(|(_, v)| {
                         v.get("platform")
                             .and_then(Value::as_str)

@@ -851,7 +851,12 @@ fn read_image(http: &reqwest::blocking::Client, url: &str) -> Option<Loaded> {
         let image = hydra_media::images::open_bytes(&bytes)?;
         let (w, h) = (image.width() as f32, image.height() as f32);
         let image = if image.width() > 1600 {
-            image.resize(1600, u32::MAX, image::imageops::FilterType::CatmullRom)
+            hydra_anim::resize::resize(
+                &image,
+                1600,
+                u32::MAX,
+                image::imageops::FilterType::CatmullRom,
+            )
         } else {
             image
         };

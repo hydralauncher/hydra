@@ -57,6 +57,7 @@ mod screenshots;
 mod scroll;
 mod search;
 mod services;
+mod shared_frame;
 mod shell;
 mod sidebar;
 mod souvenir_capture;
@@ -219,6 +220,7 @@ fn main() {
     }
     services::mem_stats::tune_allocator();
     services::mem_stats::enable_counting();
+    hydra_media::images::when_drained(services::mem_stats::settle_soon);
     let started = Instant::now();
     #[cfg(windows)]
     attach_console();
@@ -363,6 +365,7 @@ fn main() {
             ui_thread::install(cx);
             services::analytics::install(cx);
             services::mem_stats::install(cx);
+            services::mem_stats::keep_settled(cx);
             components::toast::install(cx);
             components::gamification::effects::install(cx);
             components::modal::install(cx);
@@ -437,6 +440,7 @@ fn main() {
             }
             // the active custom theme
             custom_theme::init(cx);
+            cx.set_smooth_wheel_scrolling(true);
             cx.bind_keys(
                 gpui_elements::editable_text::actions::default_bindings().as_keybindings(Some(
                     gpui_elements::editable_text::actions::DEFAULT_INPUT_CONTEXT,

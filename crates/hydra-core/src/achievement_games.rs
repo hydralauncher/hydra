@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use crate::achievement_files::{AchievementFile, AchievementSource, Folders, PROTON_USER, Unlock};
 use crate::achievement_formats::{MAX_FILE_BYTES, modified_ms, read_stable};
 use crate::achievement_game_files::{Locations, SteamInstall};
+use crate::file_notes;
 
 pub const TERRARIA_APP_ID: &str = "105600";
 const ISAAC_APP_ID: &str = "250900";
@@ -415,11 +416,11 @@ fn read_unlocks(source: AchievementSource, path: &Path) -> Option<Vec<Unlock>> {
 }
 
 fn is_file(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+    file_notes::symlink_metadata(path).is_ok_and(|m| m.is_file())
 }
 
 fn entries(dir: &Path) -> Vec<(String, PathBuf, bool)> {
-    std::fs::read_dir(dir)
+    file_notes::read_dir(dir)
         .map(|read| {
             read.flatten()
                 .filter_map(|e| {
@@ -483,6 +484,7 @@ fn achievement_hook_files(object_id: &str, folders: &Folders) -> Vec<PathBuf> {
                 .join(object_id)
                 .join(ACHIEVEMENT_HOOK_FILE)
         })
+        .inspect(|path| file_notes::path(path))
         .collect()
 }
 
@@ -546,7 +548,7 @@ fn geometry_dash_files(folders: &Folders) -> Vec<PathBuf> {
 }
 
 fn modified_at(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+    file_notes::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 fn last_silksong_save(profile: &Path) -> Option<SystemTime> {
@@ -572,7 +574,7 @@ fn last_silksong_save(profile: &Path) -> Option<SystemTime> {
 }
 
 fn installed_at(executable: &Path) -> Option<SystemTime> {
-    std::fs::metadata(executable.parent()?)
+    file_notes::metadata(executable.parent()?)
         .and_then(|m| m.created())
         .ok()
 }
@@ -945,7 +947,9 @@ pub fn ff7_files(locations: &Locations) -> Vec<AchievementFile> {
         .bases
         .iter()
         .filter(|base| {
-            std::fs::read_to_string(base.join("steam_appid.txt"))
+            let app_id = base.join("steam_appid.txt");
+            file_notes::path(&app_id);
+            std::fs::read_to_string(app_id)
                 .is_ok_and(|id| id.trim_start_matches('\u{feff}').trim() == FF7_APP_ID)
                 && FF7_CONFIG_FILES
                     .iter()

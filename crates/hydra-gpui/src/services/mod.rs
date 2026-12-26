@@ -19,6 +19,7 @@ pub mod cloud_saves;
 pub mod collection_modals;
 pub mod collections;
 pub mod common_redist;
+pub mod covered;
 pub mod decky;
 pub mod deeplink;
 pub mod deleting;

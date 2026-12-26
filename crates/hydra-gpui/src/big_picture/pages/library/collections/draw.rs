@@ -11,7 +11,7 @@ use gpui::{
 };
 use hydra_core::library::Presentation;
 
-use super::super::art::Art;
+use super::super::art::{Art, in_list};
 use super::super::cards::{CardGeom, CoverParts, library_cover};
 use super::super::stage::{Pose, Swap};
 use super::super::{LibraryPage, fade, string_color};
@@ -258,7 +258,8 @@ impl LibraryPage {
                 let sharp = large.and_then(|width| {
                     let large = CardGeom::new(width.round() + 2.);
                     let zoom = geom.cover_w / large.cover_w;
-                    let media = library_cover(row, large, window).media?;
+                    let cover = library_cover(row, large, window);
+                    let media = cover.media.filter(|_| !cover.is_preview)?;
                     Some(
                         div()
                             .absolute()
@@ -586,12 +587,14 @@ impl LibraryPage {
                 continue;
             };
             let pile = self.pile(&Screen::Browse, key);
-            let _ = art::band(&pile.sources, size);
-            if key != super::CONCEALED_TAB {
-                for row in &pile.covers {
-                    let _ = library_cover(row, geom, window);
+            in_list(true, || {
+                let _ = art::band(&pile.sources, size);
+                if key != super::CONCEALED_TAB {
+                    for row in &pile.covers {
+                        let _ = library_cover(row, geom, window);
+                    }
                 }
-            }
+            });
         }
     }
 

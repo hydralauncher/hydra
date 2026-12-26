@@ -6,13 +6,46 @@
 //! three times as long. `crates/hydra-gpui/src/anim_image.rs` plays them.
 
 pub mod grain;
+pub mod mipmap;
+pub mod resize;
+pub mod webp;
 
-use std::io::Cursor;
+use std::io::{BufRead, Cursor, Read, Seek};
 use std::sync::Arc;
 use std::time::Duration;
 
 use image::imageops::FilterType;
-use image::{AnimationDecoder, DynamicImage, Frames, RgbaImage};
+use image::{AnimationDecoder, DynamicImage, Frames, ImageDecoder, RgbaImage};
+
+pub trait Reading: BufRead + Seek {}
+
+impl<T: BufRead + Seek> Reading for T {}
+
+type Source = Box<dyn Reading>;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Format {
+    Gif,
+    Png,
+    WebP,
+}
+
+impl Format {
+    fn of(source: &mut Source) -> Option<Self> {
+        let mut start = Vec::new();
+        source.by_ref().take(12).read_to_end(&mut start).ok()?;
+        source.rewind().ok()?;
+        if start.starts_with(b"GIF8") {
+            Some(Format::Gif)
+        } else if start.starts_with(b"\x89PNG") {
+            Some(Format::Png)
+        } else if start.starts_with(b"RIFF") && start.ends_with(b"WEBP") {
+            Some(Format::WebP)
+        } else {
+            None
+        }
+    }
+}
 
 /// A GIF (its frames tell), an animated WebP or an APNG (their headers
 /// tell): the formats Chromium animates in an <img>. Cheap, so stills don't
@@ -33,27 +66,53 @@ pub fn maybe_animated(bytes: &[u8]) -> bool {
     }
 }
 
+pub fn animated_size(source: impl Reading + 'static) -> Option<(u32, u32)> {
+    let mut source: Source = Box::new(source);
+    match Format::of(&mut source)? {
+        Format::Gif => Some(
+            image::codecs::gif::GifDecoder::new(source)
+                .ok()?
+                .dimensions(),
+        ),
+        Format::Png => {
+            let decoder = image::codecs::png::PngDecoder::new(source).ok()?;
+            decoder.is_apng().ok()?.then(|| decoder.dimensions())
+        }
+        Format::WebP => {
+            let decoder = image::codecs::webp::WebPDecoder::new(source).ok()?;
+            decoder.has_animation().then(|| decoder.dimensions())
+        }
+    }
+}
+
 /// The file's frames from the start; None for a still WebP / PNG.
 pub fn open_frames(bytes: &Arc<[u8]>) -> Option<Frames<'static>> {
-    let cursor = Cursor::new(bytes.clone());
-    if bytes.starts_with(b"GIF8") {
-        Some(
-            image::codecs::gif::GifDecoder::new(cursor)
+    open_frames_from(Cursor::new(bytes.clone()))
+}
+
+pub fn open_frames_from(source: impl Reading + 'static) -> Option<Frames<'static>> {
+    let mut source: Source = Box::new(source);
+    match Format::of(&mut source)? {
+        Format::Gif => Some(
+            image::codecs::gif::GifDecoder::new(source)
                 .ok()?
                 .into_frames(),
-        )
-    } else if bytes.starts_with(b"\x89PNG") {
-        let decoder = image::codecs::png::PngDecoder::new(cursor).ok()?;
-        if !decoder.is_apng().ok()? {
-            return None;
+        ),
+        Format::Png => {
+            let decoder = image::codecs::png::PngDecoder::new(source).ok()?;
+            if !decoder.is_apng().ok()? {
+                return None;
+            }
+            Some(decoder.apng().ok()?.into_frames())
         }
-        Some(decoder.apng().ok()?.into_frames())
-    } else {
-        let decoder = image::codecs::webp::WebPDecoder::new(cursor).ok()?;
-        if !decoder.has_animation() {
-            return None;
+        Format::WebP => {
+            let decoder = image::codecs::webp::WebPDecoder::new(&mut source).ok()?;
+            if !decoder.has_animation() {
+                return None;
+            }
+            let frames = webp::WebPFrames::open(source)?;
+            Some(Frames::new(Box::new(frames)))
         }
-        Some(decoder.into_frames())
     }
 }
 
@@ -70,17 +129,26 @@ pub fn open_frames(bytes: &Arc<[u8]>) -> Option<Frames<'static>> {
 /// animation.
 pub fn scale(frame: RgbaImage, w: u32, h: u32) -> RgbaImage {
     let (w, h) = (w.max(1), h.max(1));
+    scale_region(frame, (w, h), (0, 0, w, h))
+}
+
+fn scale_region(frame: RgbaImage, (w, h): (u32, u32), crop: (u32, u32, u32, u32)) -> RgbaImage {
     let (sw, sh) = frame.dimensions();
-    if (sw, sh) == (w, h) {
+    if (sw, sh) == (w, h) && crop == (0, 0, w, h) {
         return frame;
     }
-    let img = DynamicImage::ImageRgba8(frame);
-    let img = if sw >= 4 * w && sh >= 4 * h {
-        img.thumbnail_exact(2 * w, 2 * h)
+    let frame = if sw >= 4 * w && sh >= 4 * h {
+        match resize::thumbnail(&frame, 2 * w, 2 * h) {
+            Some(half) => half,
+            None => DynamicImage::ImageRgba8(frame)
+                .thumbnail_exact(2 * w, 2 * h)
+                .into_rgba8(),
+        }
     } else {
-        img
+        frame
     };
-    img.resize_exact(w, h, FilterType::Triangle).into_rgba8()
+    let frame = DynamicImage::ImageRgba8(frame);
+    resize::region(&frame, (w, h), crop, FilterType::Triangle).into_rgba8()
 }
 
 /// object-fit: cover into `w` x `h` (centered, as `resize_to_fill`).
@@ -92,13 +160,8 @@ pub fn fill(frame: RgbaImage, w: u32, h: u32) -> RgbaImage {
         ((sw * k).round() as u32).max(w),
         ((sh * k).round() as u32).max(h),
     );
-    let scaled = scale(frame, tw, th);
-    if (tw, th) == (w, h) {
-        return scaled;
-    }
-    DynamicImage::ImageRgba8(scaled)
-        .crop_imm((tw - w) / 2, (th - h) / 2, w, h)
-        .into_rgba8()
+    let crop = ((tw - w) / 2, (th - h) / 2, w, h);
+    scale_region(frame, (tw, th), crop)
 }
 
 /// At most `max_w` wide, the aspect kept.

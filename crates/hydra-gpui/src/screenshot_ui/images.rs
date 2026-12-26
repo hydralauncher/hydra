@@ -232,13 +232,18 @@ pub fn load(
             .map(|img| {
                 let size = (img.width(), img.height());
                 let img = if img.width() > job.width.max(1) {
-                    img.resize(job.width.max(1), u32::MAX, FilterType::CatmullRom)
+                    hydra_anim::resize::resize(
+                        &img,
+                        job.width.max(1),
+                        u32::MAX,
+                        FilterType::CatmullRom,
+                    )
                 } else {
                     img
                 };
                 let rgba = match job.blur {
                     Some(sigma) => image::imageops::blur(&img.to_rgba8(), sigma.max(0.5)),
-                    None => img.to_rgba8(),
+                    None => img.into_rgba8(),
                 };
                 (crate::images::render_image(rgba), size)
             });

@@ -214,7 +214,7 @@ impl GamePage {
 
     fn open_epic_conflict(&mut self, member: LibraryGame, cx: &mut Context<Self>) {
         // the section reads its state afresh as the modal opens
-        super::epic_cloud::open_fresh((*member.0).clone());
+        super::epic_cloud::open_fresh(member.0.to_object());
         self.download.epic_launch.conflict = Some(Conflict {
             member,
             anim: ModalAnim::opening(),

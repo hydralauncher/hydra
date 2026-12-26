@@ -16,7 +16,9 @@ use gpui::{
     App, Bounds, Corners, IntoElement, Pixels, RenderImage, Rgba, Styled, Window, canvas, point,
     px, size,
 };
+use hydra_anim::resize::resize;
 use hydra_media::images::{self as media, Source};
+use hydra_media::original::Original;
 use hydra_theme::values::{Background, ColorStop, Image, Layer, Length, Size};
 use image::{DynamicImage, RgbaImage, imageops::FilterType};
 
@@ -63,10 +65,9 @@ fn resolve_url(url: &str) -> String {
 
 fn shrink(img: DynamicImage) -> RgbaImage {
     if img.width() > MAX_IMAGE_WIDTH {
-        img.resize(MAX_IMAGE_WIDTH, u32::MAX, FilterType::CatmullRom)
-            .to_rgba8()
+        resize(&img, MAX_IMAGE_WIDTH, u32::MAX, FilterType::CatmullRom).into_rgba8()
     } else {
-        img.to_rgba8()
+        img.into_rgba8()
     }
 }
 
@@ -84,21 +85,21 @@ fn picture(url: &str) -> Option<Picture> {
     IMAGES.with(|images| images.borrow_mut().insert(url.clone(), Loaded::Loading));
     let key = url.clone();
     crate::app::loader().run(move |http| {
-        let bytes = if let Some(data) = url.strip_prefix("data:") {
-            hydra_theme::fetch::decode_data_url(data)
+        let original = if let Some(data) = url.strip_prefix("data:") {
+            hydra_theme::fetch::decode_data_url(data).map(Original::from)
         } else if url.starts_with("http") {
-            media::fetch(http, &Source::from(url.clone()))
+            media::fetch_original(http, &Source::from(url.clone()))
         } else {
-            std::fs::read(&url).ok()
+            std::fs::read(&url).ok().map(Original::from)
         };
-        let picture = bytes.and_then(|bytes| {
+        let picture = original.and_then(|original| {
+            let bytes = original.bytes()?;
             if let Some(img) = svg_raster(&bytes) {
                 return Some(Picture::Still(crate::images::render_image(img)));
             }
-            match AnimatedImage::open(&bytes, |frame| shrink(DynamicImage::ImageRgba8(frame))) {
+            match AnimatedImage::open(&original, |frame| shrink(DynamicImage::ImageRgba8(frame))) {
                 Some(anim) => Some(Picture::Animated(anim)),
-                None => media::open_bytes(&bytes)
-                    .map(|img| Picture::Still(crate::images::render_image(shrink(img)))),
+                None => crate::images::render_processed(&original, shrink).map(Picture::Still),
             }
         });
         if picture.is_none() {

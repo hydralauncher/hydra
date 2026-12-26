@@ -163,7 +163,7 @@ pub struct Souvenirs {
     pub own: bool,
     pub subscribed: bool,
     /// The loaded souvenirs (`souvenir_cards::row` when there are any).
-    pub items: Vec<Value>,
+    pub items: Rc<Vec<Value>>,
     /// The cards' up target (the sync action, else the section's up).
     pub card_up: Option<String>,
     pub scroll: gpui::ScrollHandle,

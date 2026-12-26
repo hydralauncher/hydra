@@ -130,6 +130,15 @@ impl ListScroll {
         self.tween = Some((self.top, target, Instant::now()));
     }
 
+    fn wheel(&mut self, delta: f32, smooth: bool, max: f32) {
+        if smooth {
+            let target = self.tween.map_or(self.top, |(_, to, _)| to);
+            self.animate_to((target - delta).clamp(0., max));
+        } else {
+            self.jump((self.top - delta).clamp(0., max));
+        }
+    }
+
     fn jump(&mut self, top: f32) {
         self.tween = None;
         self.top = top;
@@ -784,7 +793,7 @@ impl CataloguePage {
                         let page = &mut root.pages.catalogue;
                         let shown = page.filters.displayed;
                         if let Some(list) = page.filters.lists.get_mut(&shown) {
-                            list.jump((list.top - delta).clamp(0., max_top));
+                            list.wheel(delta, !event.delta.precise(), max_top);
                         }
                         cx.notify();
                     });

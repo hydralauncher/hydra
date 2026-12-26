@@ -801,7 +801,7 @@ fn focus_item_at(position: Point<Pixels>) -> Option<String> {
             if layer.as_deref().is_some_and(|l| l != node.layer_id) {
                 continue;
             }
-            let Some(bounds) = nav.node_rects.get(&node.id) else {
+            let Some(bounds) = nav.node_rect(&node.id) else {
                 continue;
             };
             if !bounds.contains(&position) {
@@ -809,7 +809,7 @@ fn focus_item_at(position: Point<Pixels>) -> Option<String> {
             }
             let area = f32::from(bounds.size.width) * f32::from(bounds.size.height);
             if best.as_ref().is_none_or(|(a, _)| area < *a) {
-                best = Some((area, node.id));
+                best = Some((area, node.id.clone()));
             }
         }
         best.map(|(_, id)| id)

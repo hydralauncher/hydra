@@ -311,7 +311,7 @@ fn classics_backdrop(source: &str, w: u32, h: u32, scale: f32) -> art::Art {
                 }
             }
             let image = out.to_image();
-            Made::from(image::imageops::resize(
+            Made::from(hydra_anim::resize::resize_rgba(
                 &image,
                 w,
                 h,
@@ -524,9 +524,137 @@ fn emulator_icon(emulator: i32, px_size: u32) -> Option<std::sync::Arc<gpui::Ren
 /// picture, the classics backdrop, or the placeholder), the badges (the
 /// cover overlay) and the dominant colour.
 pub(in crate::big_picture::pages) struct CoverParts {
+    pub is_preview: bool,
     pub media: Option<AnyElement>,
     pub badges: Vec<AnyElement>,
     pub dominant: Option<gpui::Rgba>,
+}
+
+struct CoverPicture {
+    source: String,
+    url: String,
+    art: art::Art,
+    blurred: Option<String>,
+    classics: bool,
+}
+
+struct CoverSize {
+    cw: u32,
+    ch: u32,
+    pw: u32,
+    ph: u32,
+    snap: art::Snap,
+    img_snap: art::Snap,
+}
+
+impl CoverSize {
+    fn new(geom: CardGeom, scale: f32) -> Self {
+        let (cw, ch) = (
+            (geom.cover_w * scale).round() as u32,
+            (geom.cover_h * scale).round() as u32,
+        );
+        // the cover sits inside the card's 1px border. The picture is made at
+        // the size GPUI paints the cover box (its rounded size, at the rounded
+        // origin: measured with HYDRA_BP_DEBUG_COVERS), sampled at the
+        // fractional box (`snap`): a picture of the edges-rounded size
+        // (`Snap::of`'s, a pixel more on some cards) was scaled again by the
+        // GPU, and came out blurrier.
+        let ((ew, eh), snap) = match geom.origin {
+            Some((x, y)) => art::Snap::of(x + 1., y + 1., geom.cover_w, geom.cover_h, scale),
+            None => ((cw, ch), art::Snap::whole(cw, ch)),
+        };
+        // the image itself is fitted into its pixel-snapped box
+        let img_snap = match geom.origin {
+            Some((x, y)) if geom.img_dest => {
+                art::Snap::img_dest(x + 1., y + 1., geom.cover_w, geom.cover_h, scale)
+            }
+            _ => snap,
+        };
+        // the library grid paints the cover box at its rounded size; the
+        // profile's carousel (a card at a fractional top in its track) at its
+        // edges-rounded size (HYDRA_BP_DEBUG_COVERS: 348x520 for a 519.40 box at
+        // .34)
+        let (pw, ph) = if geom.img_dest { (cw, ch) } else { (ew, eh) };
+        CoverSize {
+            cw,
+            ch,
+            pw,
+            ph,
+            snap,
+            img_snap,
+        }
+    }
+}
+
+fn cover_picture(
+    game: &LibraryGame,
+    horizontal: bool,
+    size: &CoverSize,
+    scale: f32,
+) -> Option<CoverPicture> {
+    let sources = if horizontal {
+        horizontal_sources(game)
+    } else {
+        vertical_sources(game)
+    };
+    let fill = crate::data::Fill::Cover(size.pw as f32, size.ph as f32);
+    sources.into_iter().find_map(|source| {
+        let classics = !horizontal && game.shop() == "launchbox" && !is_chosen_cover(game, &source);
+        let (copy, blurred) = crate::data::resized_copy(game, &source, fill);
+        copy.into_iter()
+            .chain([source.clone()])
+            .find_map(|url| {
+                let art = if classics {
+                    classics_image(&url, size.cw, size.ch, scale)
+                } else {
+                    cover_art(&url, size.pw, size.ph, size.img_snap)
+                };
+                (!art.is_failed()).then_some((url, art))
+            })
+            .map(|(url, art)| CoverPicture {
+                source,
+                url,
+                art,
+                blurred,
+                classics,
+            })
+    })
+}
+
+pub(super) fn load_ahead(row: &Presentation, geom: CardGeom, scale: f32) {
+    let size = CoverSize::new(geom, scale);
+    if let Some(picture) = cover_picture(&row.game, geom.horizontal, &size, scale)
+        && picture.classics
+    {
+        classics_backdrop(&picture.url, size.cw, size.ch, scale);
+        if geom.origin.is_some() {
+            classics_image_at(&picture.url, size.pw, size.ph, size.snap, scale);
+        }
+    }
+    if geom.horizontal {
+        list_logo(&row.game, geom, scale);
+    }
+}
+
+fn list_logo(game: &LibraryGame, geom: CardGeom, scale: f32) -> Option<art::Art> {
+    let source = resolve_image_source(
+        game.str("customLogoImageUrl")
+            .or_else(|| game.str("logoImageUrl")),
+    );
+    if source.is_empty() {
+        return None;
+    }
+    let (w, h) = (
+        ((geom.cover_w * 0.58).min(320.) * scale).round() as u32,
+        (100. * scale).round() as u32,
+    );
+    let fill = crate::data::Fill::Contain(w as f32);
+    let (copy, _) = crate::data::resized_copy(game, &source, fill);
+    let art = copy.map(|url| horizontal_logo(&url, w, h, scale));
+    Some(match art {
+        Some(art) if !art.is_failed() => art,
+        _ => horizontal_logo(&source, w, h, scale),
+    })
 }
 
 /// A vertical library card's cover (the grid's and the list's cards, the
@@ -538,69 +666,41 @@ pub(in crate::big_picture::pages) fn library_cover(
 ) -> CoverParts {
     let game = &row.game;
     let scale = window.scale_factor();
-    // the cover: the first source that loads, then its fallbacks
-    let (cw, ch) = (
-        (geom.cover_w * scale).round() as u32,
-        (geom.cover_h * scale).round() as u32,
-    );
-    // the cover sits inside the card's 1px border. The picture is made at
-    // the size GPUI paints the cover box (its rounded size, at the rounded
-    // origin: measured with HYDRA_BP_DEBUG_COVERS), sampled at the
-    // fractional box (`snap`): a picture of the edges-rounded size
-    // (`Snap::of`'s, a pixel more on some cards) was scaled again by the
-    // GPU, and came out blurrier.
-    let ((ew, eh), snap) = match geom.origin {
-        Some((x, y)) => art::Snap::of(x + 1., y + 1., geom.cover_w, geom.cover_h, scale),
-        None => ((cw, ch), art::Snap::whole(cw, ch)),
-    };
-    // the image itself is fitted into its pixel-snapped box
-    let img_snap = match geom.origin {
-        Some((x, y)) if geom.img_dest => {
-            art::Snap::img_dest(x + 1., y + 1., geom.cover_w, geom.cover_h, scale)
-        }
-        _ => snap,
-    };
-    // the library grid paints the cover box at its rounded size; the
-    // profile's carousel (a card at a fractional top in its track) at its
-    // edges-rounded size (HYDRA_BP_DEBUG_COVERS: 348x520 for a 519.40 box at
-    // .34)
-    let (pw, ph) = if geom.img_dest { (cw, ch) } else { (ew, eh) };
-    let mut active: Option<(String, art::Art)> = None;
-    let sources = if geom.horizontal {
-        horizontal_sources(game)
-    } else {
-        vertical_sources(game)
-    };
-    for source in sources {
-        let picture = cover_art(&source, pw, ph, img_snap);
-        if picture.is_failed() {
-            continue;
-        }
-        active = Some((source, picture));
-        break;
-    }
-    let classics = !geom.horizontal
-        && game.shop() == "launchbox"
-        && active
-            .as_ref()
-            .is_some_and(|(source, _)| !is_chosen_cover(game, source));
-    let mut dominant = active
+    let size = CoverSize::new(geom, scale);
+    let CoverSize { cw, ch, pw, ph, .. } = size;
+    let active = cover_picture(game, geom.horizontal, &size, scale);
+    let dominant = active
         .as_ref()
-        .and_then(|(_, a)| a.color())
+        .and_then(|picture| picture.art.color())
         .and_then(string_color);
+    let blurred = active
+        .as_ref()
+        .filter(|picture| matches!(picture.art, art::Art::Loading))
+        .and_then(|picture| art::blurred(picture.blurred.as_deref()?));
+    let is_preview = blurred.is_some();
     let cover_media: Option<AnyElement> = match &active {
-        Some((source, _)) if classics => {
+        Some(_) if blurred.is_some() => blurred.map(|image| {
+            img(ImageSource::Render(image))
+                .absolute()
+                .inset_0()
+                .size_full()
+                .rounded(px(4.))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element()
+        }),
+        Some(CoverPicture {
+            url: source,
+            art: image,
+            classics: true,
+            ..
+        }) => {
             let backdrop = classics_backdrop(source, cw, ch, scale);
-            let image = classics_image(source, cw, ch, scale);
-            if dominant.is_none() {
-                dominant = image.color().and_then(string_color);
-            }
             // with a known origin, the picture is sampled at its fractional
             // box in a cover-sized picture; the shadow and the 12% border
             // stay on the snapped box
             let placed = geom
                 .origin
-                .and_then(|_| classics_image_at(source, pw, ph, snap, scale).image());
+                .and_then(|_| classics_image_at(source, pw, ph, size.snap, scale).image());
             let size = image
                 .ready()
                 .map(|(_, (w, h))| (w as f32 / scale + 2., h as f32 / scale + 2.));
@@ -734,16 +834,21 @@ pub(in crate::big_picture::pages) fn library_cover(
                 )
             }
         }
-        Some((source, picture)) => picture.image().map(|image| {
+        Some(CoverPicture {
+            source,
+            art: picture,
+            ..
+        }) => picture.image().map(|image| {
             // HYDRA_BP_DEBUG_COVERS=1: each cover's picture size against the
             // bounds GPUI paints it in (they must match: a picture of another
             // size is scaled again on the GPU)
             let debug = crate::big_picture::dev::debug_covers().then(|| {
                 format!(
-                    "{} origin={:?} picture={:?} snap={img_snap:?} source={source}",
+                    "{} origin={:?} picture={:?} snap={:?} source={source}",
                     game.title(),
                     geom.origin,
-                    image.size(0)
+                    image.size(0),
+                    size.img_snap
                 )
             });
             let cover = img(ImageSource::Render(image))
@@ -889,9 +994,28 @@ pub(in crate::big_picture::pages) fn library_cover(
     }
 
     CoverParts {
+        is_preview,
         media: cover_media,
         badges,
         dominant,
+    }
+}
+
+pub(super) fn moving_cover(row: &Presentation, geom: CardGeom, window: &mut Window) -> CoverParts {
+    let fitted = library_cover(row, geom, window);
+    if fitted.media.is_some() && !fitted.is_preview {
+        return fitted;
+    }
+    let whole = CardGeom {
+        origin: None,
+        img_dest: false,
+        ..geom
+    };
+    let whole = library_cover(row, whole, window);
+    if whole.media.is_some() && !whole.is_preview {
+        whole
+    } else {
+        fitted
     }
 }
 
@@ -960,18 +1084,11 @@ impl LibraryPage {
             media: cover_media,
             badges,
             dominant,
-        } = {
-            let fitted = library_cover(row, geom, window);
-            if moved && fitted.media.is_none() {
-                let whole = CardGeom {
-                    origin: None,
-                    img_dest: false,
-                    ..geom
-                };
-                library_cover(row, whole, window)
-            } else {
-                fitted
-            }
+            ..
+        } = if moved {
+            moving_cover(row, geom, window)
+        } else {
+            library_cover(row, geom, window)
         };
         // the sheen
         let sheen_h = geom.cover_h * 1.72;
@@ -1003,19 +1120,8 @@ impl LibraryPage {
         };
         // the logo: left 16px, centered, at most min(58%, 320px) x 100px
         let logo_el = geom.horizontal.then(|| {
-            let logo_src = resolve_image_source(
-                game.str("customLogoImageUrl")
-                    .or_else(|| game.str("logoImageUrl")),
-            );
             let box_w = (geom.cover_w * 0.58).min(320.);
-            let logo = (!logo_src.is_empty()).then(|| {
-                horizontal_logo(
-                    &logo_src,
-                    (box_w * scale).round() as u32,
-                    (100. * scale).round() as u32,
-                    scale,
-                )
-            });
+            let logo = list_logo(game, geom, scale);
             let pad = (12. * scale * 1.5).ceil() / scale;
             div()
                 .absolute()
@@ -1107,33 +1213,10 @@ impl LibraryPage {
         let card: AnyElement = if geom.horizontal {
             let track = 200.;
             let shine_el = completed.then(|| {
-                // the completed shine: 1.7s cubic-bezier(0.4, 0, 0.2, 1), looping
-                window.request_animation_frame();
-                // the timing function runs per keyframe interval: the opacity
-                // eases inside 0-14%, 14-82%, 82-100%, the transform over 0-100%
-                let ease = |t: f32| crate::theme::cubic_bezier(0.4, 0., 0.2, 1., t);
-                let p = ((crate::big_picture::motion::clock_ms() % 1700.) / 1700.) as f32;
-                let opacity = if p < 0.14 {
-                    0.5 * ease(p / 0.14)
-                } else if p < 0.82 {
-                    0.5
-                } else {
-                    0.5 * (1. - ease((p - 0.82) / 0.18))
-                };
-                let t = ease(p);
                 let w = track * 0.62;
                 shine((w * scale).round() as u32, (4. * scale).round() as u32)
                     .image()
-                    .map(|image| {
-                        img(ImageSource::Render(image))
-                            .absolute()
-                            .top_0()
-                            .left(px(-w + 2.62 * w * t))
-                            .w(px(w))
-                            .h(px(4.))
-                            .opacity(opacity)
-                            .object_fit(ObjectFit::Fill)
-                    })
+                    .map(|image| crate::big_picture::drift::shine(image, track, false, window))
             });
             let progress_row = div()
                 .flex()

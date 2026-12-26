@@ -698,7 +698,9 @@ impl GamePage {
         // the game's details view
         let view = crate::big_picture::library::with_store(|store| {
             let running = running_games();
-            details::derive(&GameDetailsInput {
+            let running_ids = running.running_game_ids();
+            let presentation = store.presentation(shop, object_id, &running_ids);
+            let input = GameDetailsInput {
                 object_id,
                 shop,
                 lock_achievement_identity: false,
@@ -707,7 +709,8 @@ impl GamePage {
                 running_games: &running,
                 route_game: None,
                 has_retro_achievements_key: false,
-            })
+            };
+            details::derive_with(&input, presentation)
         });
         self.sync_cloud_save(&view, cx);
         self.sync_epic_update(view.game.as_ref(), window, cx);

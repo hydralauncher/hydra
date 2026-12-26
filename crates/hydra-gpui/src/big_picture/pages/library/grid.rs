@@ -2,7 +2,7 @@
 //! built, and how they move when the list changes. A card's place in the
 //! layout is always its last one; a transform draws it on the way there.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -13,6 +13,7 @@ use hydra_bp_nav::geometry::{Rect, ScrollContainer};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_core::library::Presentation;
 
+use super::art;
 use super::cards::{self, CardGeom, CardLook};
 use super::collections::{COVER_RATIO, is_collection_tab, pile_start};
 use super::stage::{
@@ -36,13 +37,15 @@ const ROW_GAP: f32 = 64.;
 const LIST_ROW_GAP: f32 = 32.;
 /// Under the first games of a collection.
 const FIRST_ROW_ROOM: f32 = 24.;
-/// Rows built beyond the viewport, each side.
+/// Rows beyond the viewport, each side, whose cards take part in a motion.
 const OVERSCAN_ROWS: usize = 1;
+const ROWS_AHEAD: usize = 2;
 /// The lit card is this much larger, and glows in its cover's colour.
 const LIT_GROWTH: f32 = 0.045;
 const LIT_GLOW: f32 = 0.5;
 const LIT_GLOW_DROP: f32 = 18.;
 const LIT_GLOW_BLUR: f32 = 60.;
+const CARD_OUTSET: f32 = 96.;
 
 /// From this window width on: the columns and the gap between them. The
 /// widest one first.
@@ -99,6 +102,22 @@ impl DrawnCard {
 pub(super) struct Leaver {
     row: Rc<Presentation>,
     geom: CardGeom,
+}
+
+pub(super) struct ItemsOf {
+    shown: Rc<Vec<Rc<Presentation>>>,
+    columns: usize,
+    list: bool,
+    own_scroll: bool,
+}
+
+impl PartialEq for ItemsOf {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.shown, &other.shown)
+            && self.columns == other.columns
+            && self.list == other.list
+            && self.own_scroll == other.own_scroll
+    }
 }
 
 /// The grid's (or the list's) places.
@@ -541,26 +560,38 @@ impl LibraryPage {
         let own_scroll = is_collection_tab(&self.shown_tab);
 
         Group::grid(region).scope(|| {
+            let items = self.grid_items(region, &shown, &layout, own_scroll);
+            nav::elements::declare_block(
+                &items,
+                Rc::new(move |index| {
+                    let (x, y) = layout.card(index);
+                    Some(Bounds::new(
+                        point(origin.x + px(x), origin.y + px(grid_top + y - scroll_y)),
+                        size(px(layout.geom.width), px(layout.geom.height)),
+                    ))
+                }),
+            );
+            let columns = layout.columns;
+            let first_visible = row_at(scroll_y - CARD_OUTSET);
+            let last_visible = row_at(scroll_y + viewport_h + CARD_OUTSET).min(last);
+            let near_from = first_visible.saturating_sub(ROWS_AHEAD) * columns;
+            let near_to = ((last_visible + ROWS_AHEAD + 1) * columns).min(shown.len());
+            let mut indices: BTreeSet<usize> = (near_from..near_to).collect();
+            if flying {
+                let running = self.flights.iter().filter(|(_, f)| f.running(now));
+                indices.extend(running.filter_map(|(id, _)| items.position(&self.item_id(id))));
+            }
+            let focus = nav::current_focus_id().and_then(|id| items.position(&id));
+            let menu = self.context_menu.as_ref().map(|menu| menu.game_id.clone());
+            let scale = window.scale_factor();
             // (in front, card): the lit card over the others
             let mut built: Vec<(i32, AnyElement)> = Vec::new();
-            for (index, row) in shown.iter().enumerate() {
-                let r = index / layout.columns;
+            for index in indices {
+                let row = &shown[index];
+                let r = index / columns;
                 let (x, y) = layout.card(index);
                 let id = row.game.id();
                 let flight = self.flights.get(id).copied();
-                let overrides = self.card_overrides(&shown, index, &layout);
-                if !(from..=to).contains(&r) && !flight.is_some_and(|f| f.running(now)) {
-                    // mounted but not drawn: its rectangle for the navigation
-                    let bounds = Bounds::new(
-                        point(origin.x + px(x), origin.y + px(grid_top + y - scroll_y)),
-                        size(px(layout.geom.width), px(layout.geom.height)),
-                    );
-                    FocusItem::new(self.item_id(id))
-                        .suppress_auto_scroll(r == 0 && own_scroll)
-                        .navigation_overrides(overrides)
-                        .declare(Some(bounds));
-                    continue;
-                }
                 // the grid's origin is on a whole pixel, the cards'
                 // aren't (fractional columns and rows). The scroll
                 // offset is left out: it would make a new picture on
@@ -571,13 +602,32 @@ impl LibraryPage {
                     ..layout.geom
                 };
                 let slot = layout.slot(index).moved(0., grid_top);
+                let is_flying = flight.is_some_and(|flight| flight.running(now));
+                let is_drawn = is_flying || (from..=to).contains(&r);
+                let is_visible = is_flying || (first_visible..=last_visible).contains(&r);
+                let is_near_focus = focus.is_some_and(|focus| is_beside(index, focus, columns));
+                if !is_visible && !is_near_focus && menu.as_deref() != Some(id) {
+                    self.card_fx.update(&self.item_id(id), false, now);
+                    art::in_list(true, || cards::load_ahead(row, geom, scale));
+                    if is_drawn {
+                        self.drawn.push(DrawnCard {
+                            row: row.clone(),
+                            pose: slot.moved(super::PAGE_LEFT, -scroll_y),
+                            geom,
+                        });
+                    }
+                    continue;
+                }
                 let mut pose = flight.map_or(slot, |flight| flight.toward(slot, now));
                 let look = CardLook {
                     label: label_level,
                     moved: flight.is_some(),
                     own_scroll: r == 0 && own_scroll,
                 };
-                let card = self.vertical_card(row, geom, overrides, look, window);
+                let overrides = self.card_overrides(&shown, index, &layout);
+                let card = art::in_list(!is_visible, || {
+                    self.vertical_card(row, geom, overrides, look, window)
+                });
                 if !layout.list {
                     pose = pose.scaled(1. + LIT_GROWTH * card.level);
                 }
@@ -589,19 +639,15 @@ impl LibraryPage {
                         super::fade(color, LIT_GLOW * card.level),
                     )
                 });
-                self.drawn.push(DrawnCard {
-                    row: row.clone(),
-                    pose: pose.moved(super::PAGE_LEFT, -scroll_y),
-                    geom,
-                });
-                let front = if card.level > 0. {
-                    i32::MAX
-                } else {
-                    // the first ones out of the pile are in front
-                    -(index as i32)
-                };
+                if is_drawn {
+                    self.drawn.push(DrawnCard {
+                        row: row.clone(),
+                        pose: pose.moved(super::PAGE_LEFT, -scroll_y),
+                        geom,
+                    });
+                }
                 built.push((
-                    front,
+                    stacking(index, card.level),
                     div()
                         .absolute()
                         .left(px(x))
@@ -646,6 +692,36 @@ impl LibraryPage {
                 .children(built.into_iter().map(|(_, card)| card))
                 .into_any_element()
         })
+    }
+
+    fn grid_items(
+        &mut self,
+        region: &str,
+        shown: &Rc<Vec<Rc<Presentation>>>,
+        layout: &Layout,
+        own_scroll: bool,
+    ) -> Rc<nav::Block> {
+        let of = ItemsOf {
+            shown: shown.clone(),
+            columns: layout.columns,
+            list: layout.list,
+            own_scroll,
+        };
+        if let Some((made_of, items)) = &self.grid_items
+            && *made_of == of
+        {
+            return items.clone();
+        }
+        let items = nav::elements::block(region, || {
+            for (index, row) in shown.iter().enumerate() {
+                FocusItem::new(self.item_id(row.game.id()))
+                    .suppress_auto_scroll(own_scroll && index < layout.columns)
+                    .navigation_overrides(self.card_overrides(shown, index, layout))
+                    .mount();
+            }
+        });
+        self.grid_items = Some((of, items.clone()));
+        items
     }
 
     /// Row navigation over the grid's rows.
@@ -695,6 +771,21 @@ impl LibraryPage {
     }
 }
 
+fn is_beside(index: usize, focus: usize, columns: usize) -> bool {
+    let distance = index.abs_diff(focus);
+    let is_same_row = index / columns == focus / columns;
+    distance == 0 || distance == columns || (distance == 1 && is_same_row)
+}
+
+fn stacking(index: usize, lit: f32) -> i32 {
+    if lit > 0. {
+        i32::MAX
+    } else {
+        // the first ones out of the pile are in front
+        -(index as i32)
+    }
+}
+
 /// A card that only leaves: no focus item, no menu.
 fn still_card(leaver: &Leaver, pose: &Pose, window: &mut Window) -> AnyElement {
     let geom = CardGeom {
@@ -708,9 +799,7 @@ fn still_card(leaver: &Leaver, pose: &Pose, window: &mut Window) -> AnyElement {
         (pose.y - geom.cover_h / 2.).round() - 1.,
     );
     let slot = Pose::at(left + 1., top + 1., geom.cover_w, geom.cover_h);
-    let media = cards::library_cover(&leaver.row, leaver.geom, window)
-        .media
-        .or_else(|| cards::library_cover(&leaver.row, geom, window).media);
+    let media = cards::moving_cover(&leaver.row, leaver.geom, window).media;
     let card = if geom.horizontal {
         div()
             .m(px(1.))

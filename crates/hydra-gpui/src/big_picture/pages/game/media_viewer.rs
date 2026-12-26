@@ -328,7 +328,7 @@ pub struct Props<'a> {
     pub sidebar: Option<AnyElement>,
     pub stage_overrides: Option<FocusOverrides>,
     /// The trailers' current frames, by item index.
-    pub frames: HashMap<usize, (crate::game::media::VideoFrame, Rc<Cell<(u32, u32)>>)>,
+    pub frames: HashMap<usize, crate::big_picture::pages::game::media::TrailerFrame>,
     /// The trailer on the stage holds the chrome.
     pub video_holds_chrome: bool,
     /// Show the item's thumbnail until its full picture is ready.
@@ -895,7 +895,7 @@ struct ChromeLook {
 fn stage_media(
     item: &ViewerItem,
     index: usize,
-    frames: &HashMap<usize, (crate::game::media::VideoFrame, Rc<Cell<(u32, u32)>>)>,
+    frames: &HashMap<usize, crate::big_picture::pages::game::media::TrailerFrame>,
     w: f32,
     h: f32,
     scale: f32,
@@ -909,9 +909,10 @@ fn stage_media(
         let el = gpui::canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
-                let Some((frame, fit)) = frame.as_ref() else {
+                let Some((frame, fit, seen)) = frame.as_ref() else {
                     return;
                 };
+                crate::game::media::mark_seen(window, bounds, seen);
                 let size = frame.size();
                 let aspect = size.width.0 as f32 / size.height.0.max(1) as f32;
                 let (bw, bh) = (f32::from(bounds.size.width), f32::from(bounds.size.height));

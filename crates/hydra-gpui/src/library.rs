@@ -529,6 +529,15 @@ impl LibraryPage {
         }
     }
 
+    pub fn drop_cards(&mut self) {
+        self.cards_dirty = true;
+        self.ordered = Vec::new();
+        self.shown = Vec::new();
+        self.shown_keys = Vec::new();
+        self.shown_index = HashMap::new();
+        self.infos = Vec::new();
+    }
+
     /// The library's search (the title bar's text on this page).
     pub fn query(&self) -> String {
         self.filters.query.clone()

@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -22,6 +23,7 @@ use gpui::{
 };
 
 use crate::assets::icon;
+use crate::shared_frame::SharedFrame;
 use crate::theme::{self, hex, white};
 
 const PERIOD_S: f32 = 6.0;
@@ -116,129 +118,189 @@ fn box_distance(g: &Geometry, offset: f32, px_: f32, py_: f32) -> f32 {
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - radius
 }
 
-/// One frame of the Aurora at `phase` (0-1 over the 6s loop), `pixels`
-/// square, as straight RGBA.
-pub fn draw_aurora(pixels: u32, phase: f32) -> image::RgbaImage {
-    let size = pixels as f32;
-    let n = pixels as usize;
-    let g = geometry(size);
-    // premultiplied while drawing, straight on the way out
-    let mut buf = vec![[0.0f32; 4]; n * n];
-    for (band, color) in AURORA_PALETTE.iter().enumerate() {
-        let rgb = color.map(|c| c / 255.0);
-        for (width, alpha) in [(0.034f32, 0.1f32), (0.012, 0.4)] {
-            let half = size * width / 2.0;
-            let mut previous: Option<(f32, f32)> = None;
-            for index in 0..=SEGMENTS {
-                let u = index as f32 / SEGMENTS as f32;
-                let offset = size
-                    * (0.02
-                        + 0.03
-                            * (0.5 + 0.5 * (TAU * (u * 3.0 + phase + band as f32 * 0.33)).sin()));
-                let point = point_on_box(&g, u, offset);
-                if let Some(from) = previous {
-                    let glow = alpha
-                        * (0.25
-                            + 0.75
-                                * (0.5
-                                    + 0.5 * (TAU * (u * 2.0 - phase + band as f32 * 0.4)).sin())
-                                .powi(2));
-                    stroke_segment(&mut buf, n, from, point, half, rgb, glow.clamp(0.0, 1.0));
+struct EdgePixel {
+    index: usize,
+    outline: f32,
+    kept: f32,
+}
+
+struct Aurora {
+    pixels: u32,
+    geometry: Geometry,
+    hidden: Vec<Range<usize>>,
+    edges: Vec<EdgePixel>,
+    light: Vec<[f32; 4]>,
+}
+
+impl Aurora {
+    fn new(pixels: u32) -> Self {
+        let size = pixels as f32;
+        let n = pixels as usize;
+        let geometry = geometry(size);
+        let outline_half = size * 0.003 / 2.0;
+        let outline_offset = size * 0.004;
+        let mut hidden = Vec::with_capacity(n);
+        let mut edges = Vec::new();
+        for y in 0..n {
+            let mut covered = 0..0;
+            for x in 0..n {
+                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let inside = (0.5 - box_distance(&geometry, 0.0, fx, fy)).clamp(0.0, 1.0);
+                if inside >= 1.0 {
+                    if covered.is_empty() {
+                        covered.start = x;
+                    }
+                    covered.end = x + 1;
+                    continue;
                 }
-                previous = Some(point);
+                let d = box_distance(&geometry, outline_offset, fx, fy).abs();
+                let outline = 0.45 * coverage(d, outline_half);
+                if outline > 0.0 || inside > 0.0 {
+                    edges.push(EdgePixel {
+                        index: y * n + x,
+                        outline,
+                        kept: 1.0 - inside,
+                    });
+                }
             }
+            hidden.push(covered);
+        }
+        Aurora {
+            pixels,
+            geometry,
+            hidden,
+            edges,
+            light: vec![[0.0; 4]; n * n],
         }
     }
-    // the outline: rgba(235, 255, 250, 0.45), source-over; then the avatar's
-    // box cleared (destination-out)
-    let outline = [235.0 / 255.0, 1.0, 250.0 / 255.0];
-    let outline_half = size * 0.003 / 2.0;
-    let outline_offset = size * 0.004;
-    for y in 0..n {
-        for x in 0..n {
-            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            let p = &mut buf[y * n + x];
-            let d = box_distance(&g, outline_offset, fx, fy).abs();
-            let a = 0.45 * coverage(d, outline_half);
+
+    /// The frame at `phase` (0-1 over the 6s loop), as straight BGRA.
+    fn draw(&mut self, phase: f32) -> image::RgbaImage {
+        let size = self.pixels as f32;
+        // premultiplied while drawing, straight on the way out
+        self.light.fill([0.0; 4]);
+        for (band, color) in AURORA_PALETTE.iter().enumerate() {
+            let rgb = color.map(|c| c / 255.0);
+            let points: Vec<((f32, f32), f32)> = (0..=SEGMENTS)
+                .map(|index| {
+                    let u = index as f32 / SEGMENTS as f32;
+                    let wave = 0.5 + 0.5 * (TAU * (u * 3.0 + phase + band as f32 * 0.33)).sin();
+                    let glow = 0.5 + 0.5 * (TAU * (u * 2.0 - phase + band as f32 * 0.4)).sin();
+                    let offset = size * (0.02 + 0.03 * wave);
+                    (
+                        point_on_box(&self.geometry, u, offset),
+                        0.25 + 0.75 * glow.powi(2),
+                    )
+                })
+                .collect();
+            for (width, alpha) in [(0.034f32, 0.1f32), (0.012, 0.4)] {
+                let half = size * width / 2.0;
+                for ends in points.windows(2) {
+                    let alpha = (alpha * ends[1].1).clamp(0.0, 1.0);
+                    self.stroke_segment(ends[0].0, ends[1].0, half, rgb, alpha);
+                }
+            }
+        }
+        // the outline: rgba(235, 255, 250, 0.45), source-over; then the avatar's
+        // box cleared (destination-out)
+        let outline = [235.0 / 255.0, 1.0, 250.0 / 255.0];
+        for edge in &self.edges {
+            let p = &mut self.light[edge.index];
+            let a = edge.outline;
             if a > 0.0 {
                 for c in 0..3 {
                     p[c] = outline[c] * a + p[c] * (1.0 - a);
                 }
                 p[3] = a + p[3] * (1.0 - a);
             }
-            let inside = (0.5 - box_distance(&g, 0.0, fx, fy)).clamp(0.0, 1.0);
-            if inside > 0.0 {
-                for v in p.iter_mut() {
-                    *v *= 1.0 - inside;
-                }
+            for v in p.iter_mut() {
+                *v *= edge.kept;
             }
         }
-    }
-    let mut out = image::RgbaImage::new(pixels, pixels);
-    for (i, p) in out.pixels_mut().enumerate() {
-        let [r, g, b, a] = buf[i];
-        if a <= 0.0 {
-            continue;
-        }
-        let a = a.min(1.0);
-        let demultiply = |c: f32| ((c / a).min(1.0) * 255.0).round() as u8;
-        p.0 = [
-            demultiply(r),
-            demultiply(g),
-            demultiply(b),
-            (a * 255.0).round() as u8,
-        ];
-    }
-    out
-}
-
-/// One round-capped segment added to `buf` (`lighter`: each channel adds,
-/// up to 1).
-fn stroke_segment(
-    buf: &mut [[f32; 4]],
-    n: usize,
-    (x0, y0): (f32, f32),
-    (x1, y1): (f32, f32),
-    half: f32,
-    rgb: [f32; 3],
-    alpha: f32,
-) {
-    let reach = half + 1.0;
-    let min_x = (x0.min(x1) - reach).floor().max(0.0) as usize;
-    let max_x = ((x0.max(x1) + reach).ceil() as usize).min(n);
-    let min_y = (y0.min(y1) - reach).floor().max(0.0) as usize;
-    let max_y = ((y0.max(y1) + reach).ceil() as usize).min(n);
-    let (dx, dy) = (x1 - x0, y1 - y0);
-    let length2 = dx * dx + dy * dy;
-    for y in min_y..max_y {
-        for x in min_x..max_x {
-            let (px_, py_) = (x as f32 + 0.5, y as f32 + 0.5);
-            let t = if length2 > 0.0 {
-                (((px_ - x0) * dx + (py_ - y0) * dy) / length2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let d = (px_ - (x0 + dx * t)).hypot(py_ - (y0 + dy * t));
-            let a = alpha * coverage(d, half);
+        let mut out = image::RgbaImage::new(self.pixels, self.pixels);
+        for (out, light) in out.pixels_mut().zip(&self.light) {
+            let [r, g, b, a] = *light;
             if a <= 0.0 {
                 continue;
             }
-            let p = &mut buf[y * n + x];
-            for c in 0..3 {
-                p[c] = (p[c] + rgb[c] * a).min(1.0);
+            let a = a.min(1.0);
+            let demultiply = |c: f32| ((c / a).min(1.0) * 255.0 + 0.5) as u8;
+            out.0 = [
+                demultiply(b),
+                demultiply(g),
+                demultiply(r),
+                (a * 255.0 + 0.5) as u8,
+            ];
+        }
+        out
+    }
+
+    /// One round-capped segment added to the light (`lighter`: each channel
+    /// adds, up to 1).
+    fn stroke_segment(
+        &mut self,
+        (x0, y0): (f32, f32),
+        (x1, y1): (f32, f32),
+        half: f32,
+        rgb: [f32; 3],
+        alpha: f32,
+    ) {
+        let n = self.pixels as usize;
+        let reach = half + 1.0;
+        let min_x = (x0.min(x1) - reach).floor().max(0.0) as usize;
+        let max_x = ((x0.max(x1) + reach).ceil() as usize).min(n);
+        let min_y = (y0.min(y1) - reach).floor().max(0.0) as usize;
+        let max_y = ((y0.max(y1) + reach).ceil() as usize).min(n);
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let length2 = dx * dx + dy * dy;
+        for y in min_y..max_y {
+            let hidden = &self.hidden[y];
+            let left = min_x..max_x.min(hidden.start.max(min_x));
+            let right = min_x.max(hidden.end)..max_x;
+            let columns = if hidden.is_empty() {
+                (min_x..max_x).chain(0..0)
+            } else {
+                left.chain(right)
+            };
+            let fy = y as f32 + 0.5;
+            for x in columns {
+                let fx = x as f32 + 0.5;
+                let t = if length2 > 0.0 {
+                    (((fx - x0) * dx + (fy - y0) * dy) / length2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let (away_x, away_y) = (fx - (x0 + dx * t), fy - (y0 + dy * t));
+                let distance2 = away_x * away_x + away_y * away_y;
+                if distance2 >= (half + 0.5) * (half + 0.5) {
+                    continue;
+                }
+                let a = alpha * coverage(distance2.sqrt(), half);
+                if a <= 0.0 {
+                    continue;
+                }
+                let p = &mut self.light[y * n + x];
+                for c in 0..3 {
+                    p[c] = (p[c] + rgb[c] * a).min(1.0);
+                }
+                p[3] = (p[3] + a).min(1.0);
             }
-            p[3] = (p[3] + a).min(1.0);
         }
     }
 }
 
+struct AuroraCanvas {
+    aurora: Aurora,
+    index: Option<u64>,
+    frame: SharedFrame,
+    is_used: bool,
+}
+
 /// The Aurora's current frame per canvas size, shared by every framed
-/// avatar of a view. Old frames are dropped from the atlas on the next
-/// `begin`.
+/// avatar of a view.
 pub struct AuroraFrames {
     started: Instant,
-    frames: HashMap<u32, (u64, Arc<RenderImage>)>,
-    stale: Vec<Arc<RenderImage>>,
+    canvases: HashMap<u32, AuroraCanvas>,
     reduced: bool,
     /// a frame was drawn this render: the view asks for the next one
     pub animating: bool,
@@ -248,8 +310,7 @@ impl Default for AuroraFrames {
     fn default() -> Self {
         AuroraFrames {
             started: Instant::now(),
-            frames: HashMap::new(),
-            stale: Vec::new(),
+            canvases: HashMap::new(),
             reduced: false,
             animating: false,
         }
@@ -257,38 +318,60 @@ impl Default for AuroraFrames {
 }
 
 impl AuroraFrames {
-    /// Before a render: frees the frames replaced last time.
-    pub fn begin(&mut self, window: &mut Window) {
-        for image in self.stale.drain(..) {
-            let _ = window.drop_image(image);
-        }
+    /// Before a render: frees the sizes the last one didn't use.
+    pub fn begin(&mut self) {
+        self.canvases
+            .retain(|_, canvas| std::mem::take(&mut canvas.is_used));
         self.reduced = super::reduced_motion();
         self.animating = false;
     }
 
+    fn now(&self) -> (u64, f32) {
+        if self.reduced {
+            return (u64::MAX, STILL_PHASE);
+        }
+        let ms = self.started.elapsed().as_secs_f32() * 1000.0;
+        let index = (ms / FRAME_MS).floor() as u64;
+        let phase = ((index as f32 * FRAME_MS) / 1000.0 / PERIOD_S).rem_euclid(1.0);
+        (index, phase)
+    }
+
     /// The frame for an avatar of `size` CSS px.
-    fn frame(&mut self, size: f32, window: &Window) -> Arc<RenderImage> {
+    fn frame(&mut self, size: f32, window: &Window) -> Option<Arc<RenderImage>> {
         let ratio = window.scale_factor().min(MAX_PIXEL_RATIO);
         let pixels = (canvas_size(size) * ratio).round().max(1.0) as u32;
-        let (index, phase) = if self.reduced {
-            (u64::MAX, STILL_PHASE)
-        } else {
-            self.animating = true;
-            let ms = self.started.elapsed().as_secs_f32() * 1000.0;
-            let index = (ms / FRAME_MS).floor() as u64;
-            let phase = ((index as f32 * FRAME_MS) / 1000.0 / PERIOD_S).rem_euclid(1.0);
-            (index, phase)
-        };
-        if let Some((at, image)) = self.frames.get(&pixels)
-            && *at == index
-        {
-            return image.clone();
+        let now = self.now();
+        self.animating |= !self.reduced;
+        let canvas = self.canvases.entry(pixels).or_insert_with(|| AuroraCanvas {
+            aurora: Aurora::new(pixels),
+            index: None,
+            frame: SharedFrame::default(),
+            is_used: false,
+        });
+        canvas.is_used = true;
+        canvas.draw(now);
+        canvas.frame.image()
+    }
+
+    pub fn advance(&mut self, window: &mut Window) -> bool {
+        let now = self.now();
+        let mut is_shown = false;
+        for canvas in self.canvases.values_mut() {
+            if canvas.is_used && canvas.frame.show(window) {
+                canvas.draw(now);
+                is_shown |= canvas.frame.show(window);
+            }
         }
-        let image = crate::images::render_image(draw_aurora(pixels, phase));
-        if let Some((_, old)) = self.frames.insert(pixels, (index, image.clone())) {
-            self.stale.push(old);
+        is_shown
+    }
+}
+
+impl AuroraCanvas {
+    fn draw(&mut self, (index, phase): (u64, f32)) {
+        if self.index != Some(index) {
+            self.index = Some(index);
+            self.frame.set(self.aurora.draw(phase));
         }
-        image
     }
 }
 
@@ -351,12 +434,12 @@ pub fn framed_avatar(
                 d.child(avatar(size, image))
             }
         })
-        .child(
+        .children(frame.map(|frame| {
             img(frame)
                 .absolute()
                 .left(px(-overhang))
                 .top(px(-overhang))
-                .size(px(canvas)),
-        )
+                .size(px(canvas))
+        }))
         .into_any_element()
 }

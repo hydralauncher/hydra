@@ -11,6 +11,11 @@ use std::{
     thread,
 };
 
+use hydra_anim::{resize, webp};
+
+use crate::budget;
+use crate::original::{Download, Original};
+
 #[derive(Clone, Copy, Debug)]
 pub enum Op {
     /// Decode as-is.
@@ -48,9 +53,8 @@ fn cover_blur(
     darken: f32,
     background: Option<[u8; 3]>,
 ) -> DynamicImage {
-    let fitted = img
-        .resize_to_fill(width.max(1), height.max(1), FilterType::Triangle)
-        .to_rgba8();
+    let fitted =
+        resize::resize_to_fill(img, width.max(1), height.max(1), FilterType::Triangle).to_rgba8();
     // Transparent pixels are (0, 0, 0, 0), so the canvas is premultiplied as is.
     let mut canvas = image::RgbaImage::new(width + 2 * pad, height + 2 * pad);
     image::imageops::overlay(&mut canvas, &fitted, pad as i64, pad as i64);
@@ -141,7 +145,7 @@ pub fn open_bytes(bytes: &[u8]) -> Option<DynamicImage> {
     if let Some(image) = open_avif(bytes) {
         return Some(image);
     }
-    if let Some(image) = decode_ico(bytes) {
+    if let Some(image) = open_webp(bytes).or_else(|| decode_ico(bytes)) {
         return Some(image);
     }
     ImageReader::new(std::io::Cursor::new(bytes))
@@ -163,11 +167,20 @@ fn open_avif(bytes: &[u8]) -> Option<DynamicImage> {
     if !crate::avif::is_avif_still(bytes) {
         return None;
     }
+    budget::decoding(bytes.len() * AVIF_DECODED_PER_BYTE);
     let decoded = crate::avif::decode(bytes)?;
     let image = DynamicImage::ImageRgba8(decoded.image);
     Some(match decoded.icc {
         Some(icc) => to_srgb(image, &icc),
         None => image,
+    })
+}
+
+fn open_webp(bytes: &[u8]) -> Option<DynamicImage> {
+    let still = webp::still(bytes, budget::decoding)?;
+    Some(match still.icc {
+        Some(icc) => to_srgb(still.image, &icc),
+        None => still.image,
     })
 }
 
@@ -181,6 +194,7 @@ const CACHE_FRESH: std::time::Duration = std::time::Duration::from_secs(7 * 24 *
 /// The cache is trimmed (oldest first) past this size.
 const CACHE_MAX_BYTES: u64 = 512 * 1024 * 1024;
 const ICO_MAX_SIDE: usize = 1024;
+const AVIF_DECODED_PER_BYTE: usize = 32;
 
 /// Keep downloaded images on disk, so covers and icons last between runs.
 /// Trims old entries in the background.
@@ -272,37 +286,35 @@ pub fn store_cached(url: &str, source: &Path) -> bool {
 pub fn fetch(http: &reqwest::blocking::Client, source: &Source) -> Option<Vec<u8>> {
     match source {
         Source::Path(path) => std::fs::read(path).ok(),
-        Source::Url(url) => {
-            if let Some(path) = url.strip_prefix("local:") {
-                return std::fs::read(path).ok();
-            }
-            let cached = CACHE_DIR.get().map(|dir| dir.join(cache_key(url)));
-            if let Some(path) = &cached
-                && let Ok(meta) = std::fs::metadata(path)
-                && meta
-                    .modified()
-                    .ok()
-                    .and_then(|m| m.elapsed().ok())
-                    .is_some_and(|age| age < CACHE_FRESH)
-                && let Ok(bytes) = std::fs::read(path)
-            {
-                return Some(bytes);
-            }
-            let bytes = download(http, url);
-            match (&bytes, &cached) {
-                (Some(bytes), Some(path)) => {
-                    let tmp = path.with_extension("tmp");
-                    if std::fs::write(&tmp, bytes).is_ok() {
-                        let _ = std::fs::rename(&tmp, path);
-                    }
-                }
-                // Offline: an expired copy beats nothing.
-                (None, Some(path)) => return std::fs::read(path).ok(),
-                _ => {}
-            }
-            bytes
-        }
+        Source::Url(url) => match url.strip_prefix("local:") {
+            Some(path) => std::fs::read(path).ok(),
+            None => Some(fetch_url(http, url)?.bytes()?.into_owned()),
+        },
     }
+}
+
+pub fn fetch_original(http: &reqwest::blocking::Client, source: &Source) -> Option<Original> {
+    match source {
+        Source::Url(url) if !url.starts_with("local:") => fetch_url(http, url),
+        _ => fetch(http, source).map(Original::from),
+    }
+}
+
+fn fetch_url(http: &reqwest::blocking::Client, url: &str) -> Option<Original> {
+    let cached = CACHE_DIR.get().map(|dir| dir.join(cache_key(url)));
+    if let Some(path) = &cached
+        && let Ok(meta) = std::fs::metadata(path)
+        && meta
+            .modified()
+            .ok()
+            .and_then(|m| m.elapsed().ok())
+            .is_some_and(|age| age < CACHE_FRESH)
+        && let Some(original) = Original::open(path)
+    {
+        return Some(original);
+    }
+    // Offline: an expired copy beats nothing.
+    download(http, url, cached.as_deref()).or_else(|| Original::open(&cached?))
 }
 
 /// Waits before the second and third tries of a download.
@@ -316,17 +328,23 @@ const RETRY_DELAYS: [std::time::Duration; 2] = [
 /// twice: a cover, icon or banner that failed once would stay blank for the
 /// rest of the session (the views remember failures so they fall back to
 /// other art). Not found and other client errors fail at once.
-fn download(http: &reqwest::blocking::Client, url: &str) -> Option<Vec<u8>> {
+fn download(
+    http: &reqwest::blocking::Client,
+    url: &str,
+    cached: Option<&Path>,
+) -> Option<Original> {
+    budget::waiting_on_the_network();
     let mut attempt = 0;
     loop {
+        let mut body = Download::new(cached.map(Path::to_path_buf));
         let result = http
             .get(url)
             .header(reqwest::header::ACCEPT, CHROMIUM_IMAGE_ACCEPT)
             .send()
             .and_then(|r| r.error_for_status())
-            .and_then(|r| r.bytes());
+            .and_then(|mut r| r.copy_to(&mut body));
         let error = match result {
-            Ok(bytes) => return Some(bytes.to_vec()),
+            Ok(_) => return Some(body.finish()),
             Err(error) => error,
         };
         let transient = match error.status() {
@@ -363,7 +381,7 @@ pub fn decode_bytes(bytes: &[u8], op: Op) -> Option<Pixels> {
     if let Some(img) = open_avif(bytes) {
         return Some(transform(img, op));
     }
-    let img = decode_ico(bytes).or_else(|| {
+    let img = open_webp(bytes).or_else(|| decode_ico(bytes)).or_else(|| {
         ImageReader::new(std::io::Cursor::new(bytes))
             .with_guessed_format()
             .ok()
@@ -379,6 +397,7 @@ fn decode_srgb<R: std::io::BufRead + std::io::Seek>(
 ) -> Option<DynamicImage> {
     use image::ImageDecoder;
     let mut decoder = reader.into_decoder().ok()?;
+    budget::decoding(decoder.total_bytes() as usize);
     let icc = decoder.icc_profile().ok().flatten();
     let image = DynamicImage::from_decoder(decoder).ok()?;
     Some(match icc {
@@ -539,16 +558,13 @@ fn transform(img: DynamicImage, op: Op) -> Pixels {
     let img = match op {
         Op::Full => img,
         Op::MaxWidth(width) if img.width() > width => {
-            img.resize(width, u32::MAX, FilterType::Triangle)
+            resize::resize(&img, width, u32::MAX, FilterType::Triangle)
         }
         Op::MaxWidth(_) => img,
-        Op::Blur { shrink, sigma } => img
-            .resize_exact(
-                img.width() / shrink,
-                img.height() / shrink,
-                FilterType::Triangle,
-            )
-            .blur(sigma),
+        Op::Blur { shrink, sigma } => {
+            let (w, h) = (img.width() / shrink, img.height() / shrink);
+            resize::resize_exact(&img, w, h, FilterType::Triangle).blur(sigma)
+        }
         Op::Grayscale => DynamicImage::ImageLuma8(img.to_luma8()),
         Op::Cover { width, height } => {
             // Keep the box aspect, at most the source resolution.
@@ -557,7 +573,7 @@ fn transform(img: DynamicImage, op: Op) -> Pixels {
                 .min(1.0);
             let w = ((width as f32 * scale).round() as u32).max(1);
             let h = ((height as f32 * scale).round() as u32).max(1);
-            img.resize_to_fill(w, h, FilterType::Triangle)
+            resize::resize_to_fill(&img, w, h, FilterType::Triangle)
         }
         Op::CoverBlur {
             width,
@@ -581,7 +597,7 @@ pub fn blur_rgba(
     sigma: f32,
 ) -> Option<Pixels> {
     let img = image::RgbaImage::from_raw(width, height, rgba)?;
-    let small = image::imageops::resize(
+    let small = resize::resize_rgba(
         &img,
         (width / shrink).max(1),
         (height / shrink).max(1),
@@ -593,7 +609,13 @@ pub fn blur_rgba(
 
 type Job = Box<dyn FnOnce() + Send>;
 
-/// Gives freed heap memory back to the system (Linux, glibc).
+static DRAINED: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+pub fn when_drained(run: fn()) {
+    let _ = DRAINED.set(run);
+}
+
+/// Gives freed heap memory back to the system (Linux with glibc, Windows).
 ///
 /// glibc keeps what a thread frees in that thread's arena; the decode
 /// workers allocate full-size frames (an animated banner's every frame, a
@@ -602,7 +624,7 @@ type Job = Box<dyn FnOnce() + Send>;
 /// WSL, ~0.5 GB of it free). Called when a loader's queue drains, at most
 /// every two seconds.
 pub fn release_free_memory() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[cfg(any(windows, all(target_os = "linux", target_env = "gnu")))]
     {
         use std::sync::atomic::{AtomicU64, Ordering};
         static LAST_MS: AtomicU64 = AtomicU64::new(0);
@@ -621,8 +643,28 @@ pub fn release_free_memory() {
             return;
         }
         // SAFETY: malloc_trim only releases free pages of glibc's arenas.
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
         unsafe {
             libc::malloc_trim(0);
+        }
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::System::Memory::{HeapOptimizeResources, HeapSetInformation};
+            use windows_sys::Win32::System::SystemServices::{
+                HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
+            };
+            let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
+                Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
+                Flags: 0,
+            };
+            unsafe {
+                HeapSetInformation(
+                    std::ptr::null_mut(),
+                    HeapOptimizeResources,
+                    (&raw const info).cast(),
+                    std::mem::size_of_val(&info),
+                );
+            }
         }
     }
 }
@@ -669,6 +711,9 @@ impl Loader {
                             .saturating_sub(1);
                         if left == 0 {
                             release_free_memory();
+                            if let Some(drained) = DRAINED.get() {
+                                drained();
+                            }
                         }
                     };
                     loop {
@@ -679,10 +724,14 @@ impl Loader {
                                 loop {
                                     let first = urgent.lock().unwrap().pop_front();
                                     let Some(first) = first else { break };
+                                    let running = budget::Running::start(true);
                                     first();
+                                    drop(running);
                                     finished();
                                 }
+                                let running = budget::Running::start(false);
                                 job();
+                                drop(running);
                                 finished();
                             }
                             Err(_) => break,

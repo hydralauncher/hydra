@@ -194,6 +194,22 @@ impl PartialEq for HeadText {
     }
 }
 
+struct TabsOf {
+    data: Rc<PageData>,
+    language: String,
+    collections: Vec<(String, String)>,
+    is_concealed: bool,
+}
+
+impl PartialEq for TabsOf {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.data, &other.data)
+            && self.language == other.language
+            && self.collections == other.collections
+            && self.is_concealed == other.is_concealed
+    }
+}
+
 pub struct LibraryPage {
     this: WeakEntity<BigPicture>,
     tab: String,
@@ -253,6 +269,8 @@ pub struct LibraryPage {
     /// The controls move to their new place under another head.
     chrome_shift: Tween,
     empty_since: Option<Instant>,
+    tabs: Option<(TabsOf, Rc<Vec<filters::TabSpec>>)>,
+    grid_items: Option<(grid::ItemsOf, Rc<nav::Block>)>,
     card_fx: cards::CardFx,
     context_menu: Option<context_menu::ContextMenu>,
     /// The remove confirmation.
@@ -317,6 +335,8 @@ impl LibraryPage {
             head_side: 0.,
             chrome_shift: level_tween(),
             empty_since: None,
+            tabs: None,
+            grid_items: None,
             card_fx: cards::CardFx::default(),
             context_menu: None,
             pending: context_menu::PendingState::default(),
@@ -600,7 +620,24 @@ impl LibraryPage {
         }
     }
 
-    fn tab_specs(&self) -> Vec<filters::TabSpec> {
+    fn tab_specs(&mut self) -> Rc<Vec<filters::TabSpec>> {
+        let of = TabsOf {
+            data: self.data.clone(),
+            language: crate::app::i18n().language().to_string(),
+            collections: self.collections.sorted(),
+            is_concealed: self.tab == CONCEALED_TAB,
+        };
+        if let Some((made_of, tabs)) = &self.tabs
+            && *made_of == of
+        {
+            return tabs.clone();
+        }
+        let tabs = Rc::new(self.make_tab_specs(&of));
+        self.tabs = Some((of, tabs.clone()));
+        tabs
+    }
+
+    fn make_tab_specs(&self, of: &TabsOf) -> Vec<filters::TabSpec> {
         let counts = self.data.counts;
         let tr = |key: &str, count: usize| {
             crate::app::tr_count(&format!("big_picture.{key}"), count as f64, &[])
@@ -619,7 +656,7 @@ impl LibraryPage {
             label,
         })
         .collect::<Vec<_>>();
-        for (id, name) in self.collections.sorted() {
+        for (id, name) in of.collections.clone() {
             let count = self.data.games_in_collection(&id);
             tabs.push(filters::TabSpec {
                 focus_id: ids::tab_focus_id(&id),
@@ -627,7 +664,7 @@ impl LibraryPage {
                 value: id,
             });
         }
-        if self.tab == CONCEALED_TAB {
+        if of.is_concealed {
             let count = self.data.concealed.len();
             tabs.push(filters::TabSpec {
                 focus_id: ids::tab_focus_id(CONCEALED_TAB),
@@ -1116,7 +1153,7 @@ pub(in crate::big_picture::pages) fn favorite_handler(game: &LibraryGame) -> Han
         })
         .unwrap_or_else(|| vec![(game.shop().to_string(), game.object_id().to_string())]);
         let was_favorite = game.flag("favorite");
-        let obj = (*game.0).clone();
+        let obj = game.0.to_object();
         let (db, api) = (crate::app::db(), crate::app::api());
         crate::ui_thread::spawn(
             "bp-library-favorite",

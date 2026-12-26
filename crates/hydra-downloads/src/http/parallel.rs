@@ -29,6 +29,7 @@ use crate::throttle::Throttle;
 
 /// A connection writes this much at once, which keeps the file in few pieces.
 const BLOCK: usize = 4 * 1024 * 1024;
+const SPARE_BLOCKS: usize = 2;
 /// A slow connection writes what it has after this.
 const BLOCK_AGE: Duration = Duration::from_secs(10);
 /// A connection's speed is the one of this long ago until now.
@@ -81,6 +82,7 @@ struct Shared {
     total: u64,
     token: CancellationToken,
     throttle: Arc<Throttle>,
+    spares: Mutex<Vec<Vec<u8>>>,
 }
 
 /// The connections of a download.
@@ -183,9 +185,8 @@ struct Writer {
     /// Where `block` belongs in the file
     offset: u64,
     since: Instant,
-    /// The previous block; returns its memory
-    writing: Option<JoinHandle<io::Result<Vec<u8>>>>,
-    spare: Vec<u8>,
+    /// The previous block
+    writing: Option<JoinHandle<io::Result<()>>>,
 }
 
 impl Writer {
@@ -196,19 +197,29 @@ impl Writer {
             offset: 0,
             since: Instant::now(),
             writing: None,
-            spare: Vec::new(),
         }
     }
 
     /// `bytes` belong at `offset`, right after the previous ones.
-    async fn push(&mut self, bytes: &[u8], offset: u64) -> Result<(), Fail> {
-        if self.block.is_empty() {
-            self.offset = offset;
-            self.since = Instant::now();
-        }
-        self.block.extend_from_slice(bytes);
-        if self.block.len() >= BLOCK || self.since.elapsed() >= BLOCK_AGE {
-            self.write().await?;
+    async fn push(&mut self, mut bytes: &[u8], mut offset: u64) -> Result<(), Fail> {
+        while !bytes.is_empty() {
+            if self.block.is_empty() {
+                self.offset = offset;
+                self.since = Instant::now();
+            }
+            let length = self.block.len();
+            let (fitting, rest) = bytes.split_at(bytes.len().min(BLOCK - length));
+            let needed = length + fitting.len();
+            if self.block.capacity() < needed {
+                let capacity = (self.block.capacity() * 2).clamp(needed, BLOCK);
+                self.block.reserve_exact(capacity - length);
+            }
+            self.block.extend_from_slice(fitting);
+            if self.block.len() == BLOCK || self.since.elapsed() >= BLOCK_AGE {
+                self.write().await?;
+            }
+            offset += fitting.len() as u64;
+            bytes = rest;
         }
         Ok(())
     }
@@ -218,13 +229,14 @@ impl Writer {
         if self.block.is_empty() {
             return Ok(());
         }
-        let block = std::mem::replace(&mut self.block, std::mem::take(&mut self.spare));
+        let block = std::mem::replace(&mut self.block, self.shared.spare_block());
         let (shared, offset) = (self.shared.clone(), self.offset);
         self.writing = Some(spawn_blocking(move || {
             write_at(&shared.file, &block, offset)?;
             let end = offset + block.len() as u64;
             range_state::mark_saved(&mut shared.state.lock().unwrap(), offset, end);
-            Ok(block)
+            shared.keep_spare(block);
+            Ok(())
         }));
         Ok(())
     }
@@ -232,9 +244,7 @@ impl Writer {
     async fn wait(&mut self) -> Result<(), Fail> {
         if let Some(writing) = self.writing.take() {
             let written = writing.await.map_err(|e| Fail::Other(e.to_string()))?;
-            self.spare =
-                written.map_err(|_| Fail::other("Could not write the downloaded byte range"))?;
-            self.spare.clear();
+            written.map_err(|_| Fail::other("Could not write the downloaded byte range"))?;
         }
         Ok(())
     }
@@ -253,6 +263,18 @@ enum Ended {
 }
 
 impl Shared {
+    fn spare_block(&self) -> Vec<u8> {
+        self.spares.lock().unwrap().pop().unwrap_or_default()
+    }
+
+    fn keep_spare(&self, mut block: Vec<u8>) {
+        block.clear();
+        let mut spares = self.spares.lock().unwrap();
+        if spares.len() < SPARE_BLOCKS {
+            spares.push(block);
+        }
+    }
+
     /// fsync the file, then save the ranges written so far.
     async fn persist(&self) -> Result<(), Fail> {
         let snapshot = self.state.lock().unwrap().clone();
@@ -341,6 +363,7 @@ impl HttpDownloader {
             .first()
             .map(|[start, end]| [*start, start.saturating_add(job.range_size).min(*end)]);
         let shared = Arc::new(Shared {
+            spares: Mutex::default(),
             segments: Mutex::new(Segments::new(
                 missing,
                 job.range_size,

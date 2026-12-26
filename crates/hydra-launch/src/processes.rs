@@ -3,7 +3,10 @@
 //! prefix).
 
 use std::collections::{HashMap, HashSet};
+#[cfg(not(windows))]
+use std::sync::Arc;
 
+#[cfg(any(not(windows), test))]
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 use crate::linux_match::LinuxProcess;
@@ -13,7 +16,7 @@ use crate::linux_match::LinuxProcess;
 #[cfg(target_os = "linux")]
 use hydra_capture::linux_process;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProcessInfo {
     pub pid: u32,
     pub parent_pid: Option<u32>,
@@ -42,7 +45,26 @@ impl ProcessInfo {
     }
 }
 
+#[cfg(windows)]
+pub use crate::process_snapshot::{next_shared_list, shared_list};
+
+#[cfg(not(windows))]
+pub fn shared_list() -> Arc<[ProcessInfo]> {
+    sysinfo_list().into()
+}
+
+#[cfg(not(windows))]
+pub fn next_shared_list(timeout: std::time::Duration) -> Arc<[ProcessInfo]> {
+    std::thread::sleep(timeout);
+    shared_list()
+}
+
 pub fn list() -> Vec<ProcessInfo> {
+    shared_list().to_vec()
+}
+
+#[cfg(any(not(windows), test))]
+pub(crate) fn sysinfo_list() -> Vec<ProcessInfo> {
     let mut system = match System::new() {
         Ok(system) => system,
         Err(error) => {

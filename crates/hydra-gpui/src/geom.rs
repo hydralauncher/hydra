@@ -1,6 +1,6 @@
 //! CSS box geometry the views share: object-fit, transform: scale().
 
-use gpui::{Bounds, Corners, Pixels, RenderImage, point, px, size};
+use gpui::{Bounds, Corners, DevicePixels, Pixels, RenderImage, Size, point, px, size};
 
 pub fn radii(r: f32) -> Corners<Pixels> {
     Corners::all(px(r))
@@ -57,6 +57,9 @@ pub fn scaled(b: Bounds<Pixels>, k: f32) -> Bounds<Pixels> {
 }
 
 pub fn image_aspect(image: &RenderImage) -> f32 {
-    let s = image.size(0);
+    aspect(image.size(0))
+}
+
+pub fn aspect(s: Size<DevicePixels>) -> f32 {
     s.width.0.max(1) as f32 / s.height.0.max(1) as f32
 }

@@ -740,7 +740,7 @@ fn classics_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
         move |image| {
             if let Ok(mut ratios) = COVER_RATIOS.lock() {
                 ratios.insert(
-                    ratio_url,
+                    ratio_url.clone(),
                     image.width().max(1) as f32 / image.height().max(1) as f32,
                 );
             }

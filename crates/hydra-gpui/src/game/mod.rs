@@ -785,6 +785,11 @@ impl GamePage {
                                 p.opened_at.elapsed().as_millis()
                             );
                         }
+                        if let Some(crate::anim_image::Picture::Still(image)) =
+                            loaded.img.as_ref().map(|img| &img.image)
+                        {
+                            crate::images::upload_ahead(image, crate::shell::main_window, cx);
+                        }
                         p.images.finish(loaded);
                         p.lazy.invalidate();
                         cx.notify();
@@ -1636,7 +1641,7 @@ impl GamePage {
         let Some(player) = self.player.as_mut().filter(|p| p.playing) else {
             return;
         };
-        let on_screen = player.on_screen();
+        let on_screen = player.on_screen() && !crate::services::covered::is_covered(window);
         match player.poll_change() {
             // Only the video moved (its frame is in the slot the scene
             // paints): the last scene is drawn again, with no render, layout
@@ -1902,13 +1907,12 @@ impl GamePage {
     /// A composited bookmark frame (bookmark_video's worker).
     pub(super) fn on_bookmark_frame(
         &mut self,
-        image: Arc<gpui::RenderImage>,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(video) = self.bookmark_video.as_mut() {
-            video.take_frame(image);
-            cx.notify();
-        }
+        image: image::RgbaImage,
+        window: &mut Window,
+    ) -> bool {
+        self.bookmark_video
+            .as_mut()
+            .is_none_or(|video| video.take_frame(image, window))
     }
 
     pub fn release(&mut self, window: &mut Window) {
@@ -1921,10 +1925,10 @@ impl GamePage {
             window.toggle_fullscreen();
         }
         if let Some(mut video) = self.bookmark_video.take() {
-            video.release(window);
+            video.release();
         }
         self.images.release(window);
-        self.desc_clips.release(window);
+        self.desc_clips.release();
         assets::release(window);
         if let Some(mut p) = self.player.take() {
             p.release(window);
@@ -1979,7 +1983,6 @@ impl Render for GamePage {
         crate::shell::set_page_focus(Some(&self.focus));
         self.sync_os_fullscreen(window);
         self.images.drop_evicted(window);
-        self.desc_clips.drop_retired(window);
         if let Some(p) = self.retired_player.as_mut() {
             p.release(window);
         }
@@ -2084,8 +2087,7 @@ impl Render for GamePage {
             || self.playtime.as_ref().is_some_and(|m| m.anim.running(now))
             || self.download.pulsing()
             || self.sections.iter().any(|s| s.2.running(now))
-            || self.section_chevrons.values().any(|t| t.running(now))
-            || !self.loaded;
+            || self.section_chevrons.values().any(|t| t.running(now));
         // a playing trailer redraws the page when its next frame shows,
         // not at every vsync (video_vsync)
         if video_running {
@@ -2115,7 +2117,7 @@ impl Render for GamePage {
             window.request_animation_frame();
             shell::animating();
         }
-        if std::mem::take(&mut self.decorative_frame)
+        if (std::mem::take(&mut self.decorative_frame) || !self.loaded)
             && !animating
             && !crate::anim_image::paused(window, cx)
         {

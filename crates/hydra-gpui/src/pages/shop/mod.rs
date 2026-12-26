@@ -237,19 +237,54 @@ impl ShopPage {
     }
 
     /// The Aurora's clock: the next frame in 1/30s.
-    fn schedule_frame(&mut self, cx: &mut Context<Self>) {
+    fn schedule_frame(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.tick.is_some() {
             return;
         }
-        self.tick = Some(cx.spawn(async move |page, cx| {
+        self.tick = Some(cx.spawn_in(window, async move |page, cx| {
             cx.background_executor()
                 .timer(Duration::from_secs_f32(frame::FRAME_MS / 1000.0))
                 .await;
-            let _ = page.update(cx, |page, cx| {
+            let _ = page.update_in(cx, |page, window, cx| {
                 page.tick = None;
-                cx.notify();
+                page.show_next_frame(window, cx);
             });
         }));
+    }
+
+    fn show_next_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::services::covered::is_covered(window) {
+            return;
+        }
+        if !crate::theme::software_rendering() && !reduced_motion() && self.frames.advance(window) {
+            self.schedule_frame(window, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    fn aurora_probe(&self, size: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let overhang = px((frame::canvas_size(size) - size) / 2.0);
+        let page = cx.entity().downgrade();
+        let animating = self.frames.animating;
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                if animating
+                    && !crate::services::covered::is_covered(window)
+                    && window
+                        .content_mask()
+                        .bounds
+                        .intersects(&bounds.dilate(overhang))
+                {
+                    let _ = page.update(cx, |page, cx| page.schedule_frame(window, cx));
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size(px(size))
     }
 
     fn textures(&mut self, scale: f32) -> (Arc<RenderImage>, Arc<RenderImage>, Arc<RenderImage>) {
@@ -621,7 +656,13 @@ impl ShopPage {
             .items_center()
             .gap(px(24.))
             .px(px(24.))
-            .child(framed_avatar(132., avatar, false, &mut self.frames, window))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(framed_avatar(132., avatar, false, &mut self.frames, window))
+                    .child(self.aurora_probe(132., cx)),
+            )
             .child(who);
         let text = div()
             .relative()
@@ -900,7 +941,13 @@ impl ShopPage {
                             .w(px(DOTS_WIDTH))
                             .h(px(140.)),
                     )
-                    .child(framed_avatar(64., None, true, &mut self.frames, window))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .child(framed_avatar(64., None, true, &mut self.frames, window))
+                            .child(self.aurora_probe(64., cx)),
+                    )
                     .children(Self::render_tag(item));
                 let meta = div()
                     .flex()
@@ -1273,7 +1320,13 @@ impl ShopPage {
                     .flex()
                     .items_center()
                     .gap(px(16.))
-                    .child(framed_avatar(72., avatar, false, &mut self.frames, window))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .child(framed_avatar(72., avatar, false, &mut self.frames, window))
+                            .child(self.aurora_probe(72., cx)),
+                    )
                     .child(
                         div()
                             .flex()
@@ -1363,7 +1416,7 @@ impl ShopPage {
 
 impl Render for ShopPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.frames.begin(window);
+        self.frames.begin();
         let now = Instant::now();
         // off: home once the flags are known, nothing before
         if !gamification::shop_enabled() {
@@ -1397,9 +1450,6 @@ impl Render for ShopPage {
         if self.pills.halo_moving() || counting || self.switch.running(now) {
             window.request_animation_frame();
             crate::shell::animating();
-        }
-        if self.frames.animating {
-            self.schedule_frame(cx);
         }
         let column = div()
             .w_full()

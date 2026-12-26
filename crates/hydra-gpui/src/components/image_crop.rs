@@ -276,7 +276,8 @@ impl CropState {
             return;
         };
         let preview = if width.max(height) > PREVIEW_MAX_SIDE {
-            image.resize(
+            hydra_anim::resize::resize(
+                &image,
                 PREVIEW_MAX_SIDE,
                 PREVIEW_MAX_SIDE,
                 image::imageops::FilterType::Triangle,

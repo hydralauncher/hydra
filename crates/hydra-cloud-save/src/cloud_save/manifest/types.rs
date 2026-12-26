@@ -1,4 +1,3 @@
-use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -23,15 +22,6 @@ pub struct ManifestFileRule {
 pub struct ManifestGameEntry {
     pub manifest_key: String,
     pub files: Vec<ManifestFileRule>,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ManifestIndex {
-    pub version: u8,
-    pub fetched_at: i64,
-    pub source_url: String,
-    pub games: IndexMap<String, ManifestGameEntry>,
 }
 
 #[derive(Serialize, Deserialize)]

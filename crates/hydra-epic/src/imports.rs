@@ -66,20 +66,19 @@ pub fn clear_imports(
         return 0;
     }
     let mut updates = Vec::new();
-    for (key, game) in db.entries::<Value>(keys::GAMES).unwrap_or_default() {
-        let Some(game) = game.as_object() else {
-            continue;
-        };
-        if !has_import_fields(game) {
-            continue;
-        }
+    let imports =
+        db.entries_where::<Map<String, Value>>(keys::GAMES, |_, game| has_import_fields(game));
+    for (key, game) in &imports.unwrap_or_default() {
         if let Some((environment, user_id)) = context
             && !matches_scope(game, environment, user_id, connection_id)
         {
             continue;
         }
         let exclusive = is_exclusive(game);
-        updates.push((key, cleared(game, account_changed || exclusive, exclusive)));
+        updates.push((
+            key.clone(),
+            cleared(game, account_changed || exclusive, exclusive),
+        ));
     }
     if !current() {
         return 0;
@@ -113,13 +112,9 @@ pub fn clear_stale_imports(
         return 0;
     }
     let mut updates = Vec::new();
-    for (key, game) in db.entries::<Value>(keys::GAMES).unwrap_or_default() {
-        let Some(game) = game.as_object() else {
-            continue;
-        };
-        if !has_import_fields(game) {
-            continue;
-        }
+    let imports =
+        db.entries_where::<Map<String, Value>>(keys::GAMES, |_, game| has_import_fields(game));
+    for (key, game) in &imports.unwrap_or_default() {
         let in_account =
             context.is_some_and(|c| matches_scope(game, &c.environment, &c.user_id, None));
         let keep = in_account
@@ -137,7 +132,10 @@ pub fn clear_stale_imports(
             continue;
         }
         let exclusive = is_exclusive(game);
-        updates.push((key, cleared(game, !(in_account && !exclusive), exclusive)));
+        updates.push((
+            key.clone(),
+            cleared(game, !in_account || exclusive, exclusive),
+        ));
     }
     if !current() {
         return 0;

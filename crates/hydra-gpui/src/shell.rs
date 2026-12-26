@@ -17,6 +17,7 @@ use crate::data::{Loaded, Shared};
 use crate::game::GamePage;
 use crate::library::LibraryPage;
 use crate::nav::{GameRoute, Location, NavEvent, RouteName};
+use crate::services::mem_stats;
 use crate::sidebar::Sidebar;
 use crate::theme;
 use crate::titlebar::TitleBar;
@@ -351,6 +352,8 @@ pub fn reload_library_ticket(_cx: &mut gpui::App) -> u64 {
                 shell.update(cx, |s, cx| s.apply_library(loaded, cx));
             }
             crate::web_profile::library_changed(cx);
+            crate::services::mem_stats::trim_soon(cx);
+            crate::services::mem_stats::settle_soon();
         },
     );
     asked
@@ -505,6 +508,11 @@ impl Shell {
         ] {
             sub.detach();
         }
+        mem_stats::rest_while_away(mem_stats::REST_AFTER_START, cx);
+        cx.observe_window_activation(window, |_, _, cx| {
+            mem_stats::rest_while_away(mem_stats::REST_AFTER_LEAVING, cx)
+        })
+        .detach();
         if crate::autoscroll::Autoscroll::enabled() {
             cx.observe_window_activation(window, |this, window, cx| {
                 if !window.is_window_active() && this.autoscroll.take().is_some() {
@@ -603,16 +611,23 @@ impl Shell {
                 crate::services::favorites::with_pending(&loaded.all_groups, &pending),
             )
         };
-        self.groups = Rc::new(groups.clone());
-        self.all_groups = Rc::new(all_groups);
+        let old = [
+            std::mem::replace(&mut self.groups, Rc::new(groups.clone())),
+            std::mem::replace(&mut self.all_groups, Rc::new(all_groups)),
+        ];
         crate::app::set_library(self.groups.clone());
         // Big Picture's library reloads with it
         crate::big_picture::library_changed(cx);
         self.sidebar.update(cx, |s, cx| s.set_library(&groups, cx));
         // the Epic library artwork queue (signed in)
         crate::services::epic_artwork_queue::schedule(&groups);
-        self.page
-            .update(cx, |p, cx| p.set_library(groups, loaded.library_len, cx));
+        let library_shown = self.location().route() == RouteName::Library;
+        self.page.update(cx, |p, cx| {
+            p.set_library(groups, loaded.library_len, cx);
+            if !library_shown {
+                p.drop_cards();
+            }
+        });
         // the record may have changed (executable chosen, game added or removed)
         crate::cloud_save::page::refresh_game();
         // a library batch finished: the emulation cards and the recompilation
@@ -630,6 +645,7 @@ impl Shell {
             self.sidebar
                 .update(cx, |s, cx| s.set_active(RouteName::Game, Some(route), cx));
         }
+        crate::app::drop_library(old);
         cx.refresh_windows();
     }
 
@@ -815,6 +831,7 @@ impl Shell {
         self.release_context_game_options(window, cx);
         // what the page we left freed goes back to the system
         crate::services::mem_stats::trim_soon(cx);
+        crate::services::mem_stats::settle_soon();
         let location = self.location();
         let route = location.route();
         let mut randomizer = None;

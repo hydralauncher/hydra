@@ -586,6 +586,7 @@ pub struct NavigationService {
     revision: u64,
     acknowledged_revision: u64,
     warnings: Vec<NavWarning>,
+    deferred_sorts: Option<Vec<String>>,
 }
 
 impl Default for NavigationService {
@@ -645,7 +646,29 @@ impl NavigationService {
             revision: 0,
             acknowledged_revision: 0,
             warnings: Vec::new(),
+            deferred_sorts: None,
         }
+    }
+
+    pub fn begin_updates(&mut self) {
+        self.deferred_sorts.get_or_insert_default();
+    }
+
+    pub fn finish_updates(&mut self) {
+        for region_id in self.deferred_sorts.take().unwrap_or_default() {
+            self.sort_region_children(&region_id);
+        }
+    }
+
+    fn settle_deferred_sorts(&mut self) {
+        if self.deferred_sorts.as_ref().is_none_or(Vec::is_empty)
+            || (self.pending_initial_focus_by_layer_id.is_empty() && self.has_valid_current_focus())
+        {
+            return;
+        }
+
+        self.finish_updates();
+        self.begin_updates();
     }
 
     // ---------------------------------------------------------------------
@@ -1032,6 +1055,7 @@ impl NavigationService {
         );
         self.ensure_region_children(&region_id);
         self.append_child_target(&region_id, FocusTarget::node(&node_id));
+        self.settle_deferred_sorts();
 
         let resolved_pending_initial_focus = self.try_resolve_pending_initial_focus(&layer_id);
         let resolved_pending_requested_focus = self.try_resolve_pending_requested_focus();
@@ -1068,6 +1092,7 @@ impl NavigationService {
         };
 
         self.nodes.remove(node_id);
+        self.settle_deferred_sorts();
         self.remove_child_target(&registered_node.region_id, &FocusTarget::node(node_id));
 
         if self.current_focus_id.as_deref() == Some(node_id) {
@@ -1123,6 +1148,8 @@ impl NavigationService {
         if order_changed {
             self.sort_region_children(&registered_node.region_id);
         }
+
+        self.settle_deferred_sorts();
 
         let resolved_pending_initial_focus =
             self.try_resolve_pending_initial_focus(&registered_node.layer_id);
@@ -1188,8 +1215,8 @@ impl NavigationService {
     }
 
     /// The registered nodes, in registration order.
-    pub fn nodes(&self) -> Vec<FocusNode> {
-        self.nodes.values().cloned().collect()
+    pub fn nodes(&self) -> impl Iterator<Item = &FocusNode> {
+        self.nodes.values()
     }
 
     /// The registered regions, in registration order.
@@ -1567,11 +1594,16 @@ impl NavigationService {
         }
 
         let key = self.child_sort_key(region_id, &target);
-        let place = self.region_children.get(region_id).map_or(0, |children| {
-            children.partition_point(|child| {
-                compare_children(self.child_sort_key(region_id, child), key) <= 0.0
-            })
-        });
+        let is_before = |child: &FocusTarget| {
+            compare_children(self.child_sort_key(region_id, child), key) <= 0.0
+        };
+        let place =
+            self.region_children
+                .get(region_id)
+                .map_or(0, |children| match children.last() {
+                    Some(last) if !is_before(last) => children.partition_point(is_before),
+                    _ => children.len(),
+                });
 
         if let Some(children) = self.region_children.get_mut(region_id) {
             children.insert(place, target);
@@ -1622,6 +1654,13 @@ impl NavigationService {
     /// Sorts the region's children: explicit `navigation_order` first
     /// (ascending), then registration order.
     fn sort_region_children(&mut self, region_id: &str) {
+        if let Some(deferred) = &mut self.deferred_sorts {
+            if !deferred.iter().any(|deferred_id| deferred_id == region_id) {
+                deferred.push(region_id.to_string());
+            }
+            return;
+        }
+
         let Some(children) = self.region_children.get(region_id) else {
             return;
         };

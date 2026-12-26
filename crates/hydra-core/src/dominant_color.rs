@@ -279,7 +279,7 @@ pub fn dominant_color_of_pixels(rgba: &[u8], sample_size: u32) -> Option<String>
 /// [`dominant_color_of_pixels`]. Decoding and this resize are work for a
 /// worker thread; cache the result per picture.
 pub fn dominant_color(image: &image::DynamicImage) -> Option<String> {
-    let sample = image::imageops::resize(
+    let sample = hydra_anim::resize::resize_rgba(
         &image.to_rgba8(),
         SAMPLE_SIZE,
         SAMPLE_SIZE,

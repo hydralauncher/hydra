@@ -376,18 +376,17 @@ fn game_running() -> bool {
 
 /// The library's games that have a parser.
 fn supported_library_games(db: &Db, parsers: &Parsers) -> Vec<GameId> {
-    let mut games: Vec<GameId> = db
-        .values::<Value>(keys::GAMES)
-        .unwrap_or_default()
-        .iter()
-        .filter(|game| game.get("isDeleted").and_then(Value::as_bool) != Some(true))
-        .filter_map(|game| {
-            let shop = game.get("shop")?.as_str()?;
-            let object_id = game.get("objectId")?.as_str()?;
-            parsers.contract_version(shop, object_id)?;
-            Some(GameId::new(shop, object_id))
-        })
-        .collect();
+    let supported = |game: &Value| {
+        if game.get("isDeleted").and_then(Value::as_bool) == Some(true) {
+            return None;
+        }
+        let shop = game.get("shop")?.as_str()?;
+        let object_id = game.get("objectId")?.as_str()?;
+        parsers.contract_version(shop, object_id)?;
+        Some(GameId::new(shop, object_id))
+    };
+    let mut games: Vec<GameId> = Vec::new();
+    let _ = db.for_each::<Value>(keys::GAMES, |_, game| games.extend(supported(&game)));
     games.sort_by(|a, b| (&a.shop, &a.object_id).cmp(&(&b.shop, &b.object_id)));
     games.dedup();
     games

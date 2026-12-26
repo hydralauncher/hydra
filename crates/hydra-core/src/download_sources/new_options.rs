@@ -81,10 +81,10 @@ fn stored_or_yesterday(db: &Db, key: &str) -> String {
 fn count_since(db: &Db, since: &str, added: Option<&[String]>) -> bool {
     let store = Store::of(db);
     let mut changed = false;
-    for (key, game) in db.entries::<Value>(keys::GAMES).unwrap_or_default() {
+    let _ = db.for_each::<Value>(keys::GAMES, |key, game| {
         let (shop, object_id) = (text(&game, "shop"), text(&game, "objectId"));
         if shop.is_empty() || shop == "custom" || object_id.is_empty() {
-            continue;
+            return;
         }
         let page = store.game_key(shop, object_id);
         let count = store
@@ -105,10 +105,10 @@ fn count_since(db: &Db, since: &str, added: Option<&[String]>) -> bool {
             count
         };
         if known == count {
-            continue;
+            return;
         }
         changed = true;
-        let stored = update_game_record(db, &key, |game| {
+        let stored = update_game_record(db, key, |game| {
             if count > 0 {
                 game.insert("newDownloadOptionsCount".into(), json!(count));
             } else {
@@ -118,6 +118,6 @@ fn count_since(db: &Db, since: &str, added: Option<&[String]>) -> bool {
         if let Err(error) = stored {
             log::error!("Failed to store the new download options of {key}: {error}");
         }
-    }
+    });
     changed
 }

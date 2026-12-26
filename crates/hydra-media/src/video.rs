@@ -1,7 +1,7 @@
 //! Video playback (Steam trailers and any FFmpeg-readable URL/file).
 //!
-//! - A decode thread uses FFmpeg to open Steam's HLS stream, keep only the chosen
-//!   rendition (+ audio), decode H.264 with the platform's hardware decoder
+//! - Steam's HLS streams are downloaded by segment and kept (`hls`,
+//!   `streamed`); a decode thread decodes H.264 with the platform's hardware decoder
 //!   (VideoToolbox / D3D11VA / DXVA2 / VAAPI / VDPAU; software fallback), and
 //!   convert frames to BGRA (GPUI's atlas format) on that thread, so the UI
 //!   thread only wraps them. On Windows, D3D11VA frames stay on the GPU
@@ -19,8 +19,12 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ffmpeg_next as ff;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
+
+use crate::priority::Raised;
+
+mod streamed;
 
 /// Decoded frames queued ahead of the one on screen: Chromium's video
 /// renderer keeps `media::limits::kMaxVideoFrames` (4). The video decoder
@@ -32,6 +36,16 @@ const MAX_FRAMES: usize = 4;
 const MIN_AHEAD_SECONDS: f64 = 0.075;
 const MAX_FAST_FRAMES: usize = 20;
 const AUDIO_AHEAD_SECONDS: f64 = 1.0;
+const AUDIO_LOW_SECONDS: f64 = 0.5;
+const REFILL_SECONDS: f64 = 1.5;
+const REFILL_LIMIT: Duration = Duration::from_secs(4);
+const DRY_GRACE: Duration = Duration::from_millis(120);
+const LATE_SECONDS: f64 = 0.25;
+const END_MARGIN_SECONDS: f64 = 0.1;
+const JUST_AFTER_SECONDS: f64 = 1e-3;
+const QUEUE_WAIT: Duration = Duration::from_millis(100);
+const MIN_FULL_WAIT_SECONDS: f64 = 0.01;
+const MAX_FULL_WAIT_SECONDS: f64 = 1.0;
 /// Audio this far from the clock is dropped (late) or held back (early).
 const AUDIO_SYNC_TOLERANCE: f64 = 0.06;
 
@@ -44,6 +58,11 @@ static CPU_FRAMES: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
 pub fn use_cpu_frames() {
     CPU_FRAMES.store(true, Ordering::Relaxed);
+}
+
+#[cfg(windows)]
+pub(crate) fn hands_over_textures() -> bool {
+    !CPU_FRAMES.load(Ordering::Relaxed) && std::env::var_os("HYDRA_VIDEO_CPU_FRAMES").is_none()
 }
 
 pub struct Frame {
@@ -94,6 +113,9 @@ impl Clock {
     fn running(&self) -> bool {
         self.since.is_some()
     }
+    fn playing_at(&self) -> Option<f64> {
+        self.running().then(|| self.now())
+    }
     fn set(&mut self, pts: f64) {
         self.pts = pts;
         if self.since.is_some() {
@@ -109,7 +131,35 @@ struct AudioQueue {
     generation: u64,
 }
 
+#[derive(Default)]
+struct Signal {
+    count: Mutex<u64>,
+    changed: Condvar,
+}
+
+impl Signal {
+    fn seen(&self) -> u64 {
+        *self.count.lock().unwrap()
+    }
+
+    fn notify(&self) {
+        *self.count.lock().unwrap() += 1;
+        self.changed.notify_all();
+    }
+
+    fn wait(&self, seen: u64, timeout: Duration) {
+        let count = self.count.lock().unwrap();
+        let _ = self
+            .changed
+            .wait_timeout_while(count, timeout, |count| *count == seen);
+    }
+}
+
 struct Shared {
+    demux: Signal,
+    decode: Signal,
+    stream: OnceLock<Arc<crate::hls::Stream>>,
+    seamless: AtomicBool,
     frames: Mutex<VecDeque<Frame>>,
     audio: Mutex<AudioQueue>,
     clock: Mutex<Clock>,
@@ -122,8 +172,7 @@ struct Shared {
     active_height: AtomicU32,
     /// f32 bits; 0 when muted.
     volume: AtomicU32,
-    out_rate: u32,
-    out_channels: u16,
+    output: OnceLock<(u32, u16)>,
     decoder: Mutex<String>,
     /// Generation whose stream broke (u64::MAX = none).
     error: AtomicU64,
@@ -148,6 +197,68 @@ struct Shared {
     thinned: AtomicBool,
 }
 
+impl Shared {
+    fn new(volume: f32, thin: bool) -> Self {
+        Shared {
+            demux: Signal::default(),
+            decode: Signal::default(),
+            stream: OnceLock::new(),
+            seamless: AtomicBool::new(false),
+            frames: Mutex::new(VecDeque::new()),
+            audio: Mutex::new(AudioQueue {
+                samples: VecDeque::new(),
+                front_pts: 0.0,
+                generation: 0,
+            }),
+            clock: Mutex::new(Clock {
+                pts: 0.0,
+                since: None,
+            }),
+            generation: AtomicU64::new(0),
+            stop: AtomicBool::new(false),
+            eof: AtomicU64::new(u64::MAX),
+            duration: Mutex::new(0.0),
+            buffered_to: Mutex::new(0.0),
+            active_height: AtomicU32::new(0),
+            volume: AtomicU32::new(volume.to_bits()),
+            output: OnceLock::new(),
+            decoder: Mutex::new(String::new()),
+            error: AtomicU64::new(u64::MAX),
+            packets: Mutex::new(VecDeque::new()),
+            command_pending: AtomicBool::new(false),
+            reading: AtomicBool::new(false),
+            levels: Mutex::new(Vec::new()),
+            fit: AtomicU64::new(0),
+            thin,
+            thinned: AtomicBool::new(false),
+        }
+    }
+
+    fn output(&self) -> (u32, u16) {
+        *self.output.get_or_init(|| {
+            cpal::default_host()
+                .default_output_device()
+                .and_then(|device| device.default_output_config().ok())
+                .map_or((48_000, 2), |config| {
+                    (config.sample_rate(), config.channels())
+                })
+        })
+    }
+
+    fn stop(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.wake();
+    }
+
+    fn wake(&self) {
+        self.demux.notify();
+        self.decode.notify();
+        if let Some(stream) = self.stream.get() {
+            stream.poke();
+        }
+    }
+}
+
 /// Codec parameters + time base of the streams being played.
 struct TrackParams {
     video: (ff::codec::Parameters, ff::Rational),
@@ -167,9 +278,16 @@ enum Item {
         generation: u64,
         skip_until: f64,
     },
+    Video {
+        generation: u64,
+        params: (ff::codec::Parameters, ff::Rational),
+        height: u32,
+        starts: f64,
+    },
     Packet {
         generation: u64,
         video: bool,
+        at: f64,
         packet: ff::Packet,
     },
     End {
@@ -182,6 +300,7 @@ impl Item {
         match self {
             Item::Tracks { generation, .. }
             | Item::Flush { generation, .. }
+            | Item::Video { generation, .. }
             | Item::Packet { generation, .. }
             | Item::End { generation } => *generation,
         }
@@ -190,7 +309,7 @@ impl Item {
 
 enum Command {
     Seek(f64),
-    Quality(u32),
+    Quality { height: u32, auto: bool },
 }
 
 /// One open trailer. Dropping it stops the decode thread and the audio output.
@@ -198,9 +317,14 @@ pub struct Session {
     pub index: i32,
     shared: Arc<Shared>,
     tx: mpsc::Sender<Command>,
-    _audio: Option<cpal::Stream>,
+    speaker: Option<mpsc::Sender<bool>>,
+    sound: bool,
+    audible: bool,
     playing: bool,
     stalled: bool,
+    dry_since: Option<Instant>,
+    empty_since: Option<Instant>,
+    raised: Option<Raised>,
     needs_first_frame: bool,
     seek_target: f64,
     shown_generation: u64,
@@ -223,7 +347,7 @@ pub struct Status {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.shared.stop.store(true, Ordering::SeqCst);
+        self.shared.stop();
     }
 }
 
@@ -256,51 +380,10 @@ impl Session {
         sound: bool,
         thin: bool,
     ) -> Session {
-        let audio_config = if sound {
-            cpal::default_host()
-                .default_output_device()
-                .and_then(|d| d.default_output_config().ok().map(|c| (d, c)))
-        } else {
-            None
-        };
-        let (out_rate, out_channels) = audio_config
-            .as_ref()
-            .map(|(_, c)| (c.sample_rate(), c.channels()))
-            .unwrap_or((48_000, 2));
-
-        let shared = Arc::new(Shared {
-            frames: Mutex::new(VecDeque::new()),
-            audio: Mutex::new(AudioQueue {
-                samples: VecDeque::new(),
-                front_pts: 0.0,
-                generation: 0,
-            }),
-            clock: Mutex::new(Clock {
-                pts: 0.0,
-                since: None,
-            }),
-            generation: AtomicU64::new(0),
-            stop: AtomicBool::new(false),
-            eof: AtomicU64::new(u64::MAX),
-            duration: Mutex::new(0.0),
-            buffered_to: Mutex::new(0.0),
-            active_height: AtomicU32::new(0),
-            volume: AtomicU32::new(volume.to_bits()),
-            out_rate,
-            out_channels,
-            decoder: Mutex::new(String::new()),
-            error: AtomicU64::new(u64::MAX),
-            packets: Mutex::new(VecDeque::new()),
-            command_pending: AtomicBool::new(false),
-            reading: AtomicBool::new(false),
-            levels: Mutex::new(Vec::new()),
-            fit: AtomicU64::new(0),
-            thin,
-            thinned: AtomicBool::new(false),
-        });
-
-        let audio = audio_config
-            .and_then(|(device, config)| start_audio(&device, &config.into(), shared.clone()));
+        let shared = Arc::new(Shared::new(volume, thin));
+        if !sound {
+            let _ = shared.output.set((48_000, 2));
+        }
 
         // Network/demux and decoding run on separate threads, so a segment
         // download never starves the decoder.
@@ -321,6 +404,8 @@ impl Session {
                     // decoder from ever reaching the end
                     packets.retain(|item| item.generation() == generation);
                     packets.push_back(Item::End { generation });
+                    drop(packets);
+                    demux_shared.decode.notify();
                 }
             })
             .expect("spawn demux thread");
@@ -334,9 +419,14 @@ impl Session {
             index,
             shared,
             tx,
-            _audio: audio,
+            speaker: None,
+            sound,
+            audible: false,
             playing: false,
             stalled: true,
+            dry_since: None,
+            empty_since: None,
+            raised: None,
             needs_first_frame: true,
             seek_target: 0.0,
             shown_generation: 0,
@@ -347,14 +437,40 @@ impl Session {
 
     pub fn play(&mut self) {
         self.playing = true;
+        self.raised.get_or_insert_with(Raised::new);
         if !self.stalled {
             self.shared.clock.lock().unwrap().start();
         }
+        self.shared.wake();
+        self.sync_speaker();
     }
 
     pub fn pause(&mut self) {
         self.playing = false;
+        self.raised = None;
         self.shared.clock.lock().unwrap().stop();
+        self.sync_speaker();
+    }
+
+    fn sync_speaker(&mut self) {
+        let volume = f32::from_bits(self.shared.volume.load(Ordering::Relaxed));
+        let audible = self.sound && self.playing && volume > 0.0;
+        if audible == self.audible {
+            return;
+        }
+        self.audible = audible;
+        if self.speaker.is_none() {
+            self.speaker = start_speaker(self.shared.clone());
+        }
+        if let Some(speaker) = &self.speaker {
+            let _ = speaker.send(audible);
+        }
+    }
+
+    fn command(&self, command: Command) {
+        let _ = self.tx.send(command);
+        self.shared.command_pending.store(true, Ordering::SeqCst);
+        self.shared.wake();
     }
 
     pub fn seek(&mut self, seconds: f64) {
@@ -365,15 +481,26 @@ impl Session {
             seconds.max(0.0)
         };
         self.begin_reposition(target);
-        self.shared.command_pending.store(true, Ordering::SeqCst);
-        let _ = self.tx.send(Command::Seek(target));
+        self.command(Command::Seek(target));
     }
 
     pub fn set_quality(&mut self, height: u32) {
-        let now = self.shared.clock.lock().unwrap().now();
-        self.begin_reposition(now);
-        self.shared.command_pending.store(true, Ordering::SeqCst);
-        let _ = self.tx.send(Command::Quality(height));
+        self.change_quality(height, false);
+    }
+
+    pub fn set_auto_quality(&mut self, height: u32) {
+        self.change_quality(height, true);
+    }
+
+    fn change_quality(&mut self, height: u32, auto: bool) {
+        let streaming = self.shared.stream.get().is_some();
+        let seamless =
+            self.playing && !self.stalled && self.shared.seamless.load(Ordering::Relaxed);
+        if streaming && !seamless {
+            let now = self.shared.clock.lock().unwrap().now();
+            self.begin_reposition(now);
+        }
+        self.command(Command::Quality { height, auto });
     }
 
     /// The stream broke: what was read still plays, but a seek or another
@@ -401,10 +528,11 @@ impl Session {
         self.shared.fit.store(packed, Ordering::Relaxed);
     }
 
-    pub fn set_volume(&self, volume: f32) {
+    pub fn set_volume(&mut self, volume: f32) {
         self.shared
             .volume
             .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.sync_speaker();
     }
 
     fn begin_reposition(&mut self, target: f64) {
@@ -415,6 +543,7 @@ impl Session {
         clock.stop();
         clock.set(target);
         self.stalled = true;
+        self.dry_since = None;
         self.needs_first_frame = true;
         self.seek_target = target;
         self.started_at = Instant::now();
@@ -426,20 +555,36 @@ impl Session {
         let generation = self.shared.generation.load(Ordering::SeqCst);
         // Only an end reached after the latest seek counts.
         let eof = self.shared.eof.load(Ordering::SeqCst) == generation;
+        let refilled = self.dry_since.is_none_or(|since| {
+            let duration = *self.shared.duration.lock().unwrap();
+            let wanted = self.shared.clock.lock().unwrap().now() + REFILL_SECONDS;
+            *self.shared.buffered_to.lock().unwrap() >= wanted.min(duration - END_MARGIN_SECONDS)
+                || since.elapsed() > REFILL_LIMIT
+        });
         let mut frames = self.shared.frames.lock().unwrap();
+        let queued = frames.len();
         frames.retain(|f| f.generation == generation);
 
         // Buffering: stall the clock when the queue runs dry, resume once refilled.
         if self.playing {
-            if !self.stalled && frames.is_empty() && !eof {
+            if !frames.is_empty() {
+                self.empty_since = None;
+            }
+            if !self.stalled
+                && frames.is_empty()
+                && !eof
+                && self.empty_since.get_or_insert_with(Instant::now).elapsed() > DRY_GRACE
+            {
                 self.stalled = true;
+                self.dry_since = Some(Instant::now());
                 self.shared.clock.lock().unwrap().stop();
             } else if self.stalled
-                && (frames.len() >= 3
+                && (frames.len() >= 3 && refilled
                     || (eof && !frames.is_empty())
                     || (eof && !self.needs_first_frame))
             {
                 self.stalled = false;
+                self.dry_since = None;
                 self.shared.clock.lock().unwrap().start();
             }
         } else if self.stalled && !frames.is_empty() {
@@ -474,7 +619,11 @@ impl Session {
                 shown = frames.pop_front().map(|f| f.picture);
             }
         }
+        let taken = frames.len() < queued;
         drop(frames);
+        if taken {
+            self.shared.decode.notify();
+        }
 
         let duration = *self.shared.duration.lock().unwrap();
         let time = self.shared.clock.lock().unwrap().now();
@@ -511,6 +660,38 @@ impl Session {
             frame: shown,
         }
     }
+}
+
+fn start_speaker(shared: Arc<Shared>) -> Option<mpsc::Sender<bool>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("video-audio".into())
+        .spawn(move || {
+            let (sample_rate, channels) = shared.output();
+            let config = cpal::StreamConfig {
+                channels,
+                sample_rate,
+                buffer_size: cpal::BufferSize::Default,
+            };
+            let Some(device) = cpal::default_host().default_output_device() else {
+                return;
+            };
+            let Some(stream) = start_audio(&device, &config, shared) else {
+                return;
+            };
+            while let Ok(audible) = rx.recv() {
+                let result = if audible {
+                    stream.play()
+                } else {
+                    stream.pause()
+                };
+                if let Err(error) = result {
+                    log::info!("audio: {error}");
+                }
+            }
+        })
+        .ok()?;
+    Some(tx)
 }
 
 fn start_audio(
@@ -560,7 +741,6 @@ fn start_audio(
             None,
         )
         .ok()?;
-    stream.play().ok()?;
     Some(stream)
 }
 
@@ -568,9 +748,38 @@ fn seconds(ts: Option<i64>, time_base: ff::Rational) -> Option<f64> {
     ts.map(|t| t as f64 * f64::from(time_base))
 }
 
+pub(crate) struct HardwareDevice {
+    context: *mut ff::ffi::AVBufferRef,
+    name: &'static str,
+}
+
+impl Drop for HardwareDevice {
+    fn drop(&mut self) {
+        unsafe { ff::ffi::av_buffer_unref(&mut self.context) };
+    }
+}
+
 /// Attach the platform hardware decoder to an unopened codec context.
-fn attach_hardware(ctx: &mut ff::codec::context::Context) -> Option<&'static str> {
-    use ff::ffi::{AVHWDeviceType, av_buffer_ref, av_buffer_unref, av_hwdevice_ctx_create};
+pub(crate) fn attach_hardware(
+    ctx: &mut ff::codec::context::Context,
+    device: &mut Option<HardwareDevice>,
+) -> Option<&'static str> {
+    if device.is_none() {
+        *device = open_hardware();
+    }
+    let device = device.as_ref()?;
+    unsafe {
+        (*ctx.as_mut_ptr()).hw_device_ctx = ff::ffi::av_buffer_ref(device.context);
+    }
+    Some(device.name)
+}
+
+fn open_hardware() -> Option<HardwareDevice> {
+    // HYDRA_VIDEO_SOFTWARE=1: never try the hardware decoders (testing the fallback).
+    if std::env::var_os("HYDRA_VIDEO_SOFTWARE").is_some() {
+        return None;
+    }
+    use ff::ffi::{AVHWDeviceType, av_hwdevice_ctx_create};
     let candidates: &[(AVHWDeviceType, &str)] = &[
         #[cfg(target_os = "macos")]
         (
@@ -597,9 +806,10 @@ fn attach_hardware(ctx: &mut ff::codec::context::Context) -> Option<&'static str
                 0,
             ) >= 0
             {
-                (*ctx.as_mut_ptr()).hw_device_ctx = av_buffer_ref(device);
-                av_buffer_unref(&mut device);
-                return Some(name);
+                return Some(HardwareDevice {
+                    context: device,
+                    name,
+                });
             }
         }
     }
@@ -653,120 +863,23 @@ struct VideoTrack {
     uploader: Option<Option<crate::gpu_frames::Uploader>>,
 }
 
+impl VideoTrack {
+    fn decode(&mut self, packet: &ff::Packet, unseen: bool, shared: &Shared) -> bool {
+        if !shared.thinned.load(Ordering::Relaxed) {
+            self.decoder.skip_frame(if unseen {
+                ff::Discard::NonReference
+            } else {
+                ff::Discard::Default
+            });
+        }
+        self.decoder.send_packet(packet).is_ok()
+    }
+}
+
 struct AudioTrack {
     time_base: ff::Rational,
     decoder: ff::decoder::Audio,
     resampler: ff::software::resampling::Context,
-}
-
-/// Read a (small) URL fully with FFmpeg's own I/O, so no second HTTP/TLS stack is needed.
-fn fetch_playlist(url: &str) -> Option<String> {
-    use std::ffi::CString;
-    let path = url.split(['?', '#']).next()?;
-    if let Some((_, extension)) = path.rsplit_once('.')
-        && ["mp4", "m4v", "webm", "mov", "mkv", "mpd"]
-            .iter()
-            .any(|media| extension.eq_ignore_ascii_case(media))
-    {
-        return None;
-    }
-    unsafe {
-        let c_url = CString::new(url).ok()?;
-        let mut io = std::ptr::null_mut();
-        if ff::ffi::avio_open2(
-            &mut io,
-            c_url.as_ptr(),
-            ff::ffi::AVIO_FLAG_READ,
-            std::ptr::null(),
-            std::ptr::null_mut(),
-        ) < 0
-        {
-            return None;
-        }
-        let mut out = Vec::new();
-        let mut buf = [0u8; 16 * 1024];
-        loop {
-            let n = ff::ffi::avio_read(io, buf.as_mut_ptr(), buf.len() as i32);
-            if n <= 0 {
-                break;
-            }
-            let bytes = &buf[..n as usize];
-            let bytes = if out.is_empty() {
-                let header = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-                let header = header.trim_ascii_start();
-                if !header.starts_with(b"#EXTM3U") {
-                    ff::ffi::avio_closep(&mut io);
-                    return None;
-                }
-                header
-            } else {
-                bytes
-            };
-            out.extend_from_slice(bytes);
-        }
-        ff::ffi::avio_closep(&mut io);
-        String::from_utf8(out).ok()
-    }
-}
-
-/// An HLS master playlist reduced to what we need.
-struct Master {
-    audio: Option<String>,
-    /// (height, STREAM-INF line, absolute URI)
-    variants: Vec<(u32, String, String)>,
-    header: Vec<String>,
-}
-
-fn parse_master(url: &str, text: &str) -> Option<Master> {
-    if !text.contains("#EXT-X-STREAM-INF") {
-        return None;
-    }
-    let base = url.split('?').next().unwrap_or(url);
-    let base = &base[..base.rfind('/').map_or(0, |i| i + 1)];
-    let absolute = |uri: &str| {
-        if uri.contains("://") {
-            uri.to_string()
-        } else {
-            format!("{base}{uri}")
-        }
-    };
-    let mut master = Master {
-        audio: None,
-        variants: Vec::new(),
-        header: Vec::new(),
-    };
-    let mut pending: Option<String> = None;
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if let Some(info) = pending.take() {
-            let height = info
-                .split("RESOLUTION=")
-                .nth(1)
-                .and_then(|r| r.split([',', '\n']).next())
-                .and_then(|r| r.split('x').nth(1))
-                .and_then(|h| h.parse().ok())
-                .unwrap_or(0);
-            master.variants.push((height, info, absolute(line)));
-        } else if line.starts_with("#EXT-X-STREAM-INF") {
-            pending = Some(line.to_string());
-        } else if line.starts_with("#EXT-X-MEDIA") && line.contains("TYPE=AUDIO") {
-            let uri = line
-                .split("URI=\"")
-                .nth(1)
-                .and_then(|r| r.split('"').next())
-                .unwrap_or_default();
-            master.audio = Some(line.replace(
-                &format!("URI=\"{uri}\""),
-                &format!("URI=\"{}\"", absolute(uri)),
-            ));
-        } else if line.starts_with("#EXTM3U")
-            || line.starts_with("#EXT-X-VERSION")
-            || line.starts_with("#EXT-X-INDEPENDENT")
-        {
-            master.header.push(line.to_string());
-        }
-    }
-    master.variants.sort_by_key(|(h, _, _)| *h);
-    (!master.variants.is_empty()).then_some(master)
 }
 
 /// Windows: FFmpeg's TLS (OpenSSL) has no CA store of its own. Export the
@@ -837,23 +950,13 @@ fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn open_url(
-    url: &str,
-    shared: &Arc<Shared>,
-    local_playlist: bool,
-) -> Result<ff::format::context::Input, String> {
+fn open_url(url: &str, shared: &Arc<Shared>) -> Result<ff::format::context::Input, String> {
     let mut options = ff::Dictionary::new();
     options.set("probesize", "65536");
     options.set("analyzeduration", "500000");
     options.set("fpsprobesize", "0");
     // Never hang forever on a dead connection.
     options.set("rw_timeout", "10000000");
-    if local_playlist {
-        options.set(
-            "protocol_whitelist",
-            "file,http,https,tcp,tls,crypto,data,httpproxy",
-        );
-    }
     let flags = shared.clone();
     // Only a blocked packet read is interrupted by a new command.
     let interrupt = move || {
@@ -865,156 +968,9 @@ fn open_url(
         .map_err(|e| format!("{url}: {e}"))
 }
 
-/// An HLS media playlist (one rendition), parsed so we can start at any segment.
-struct MediaPlaylist {
-    /// Header lines (version, target duration, absolute EXT-X-MAP init segment).
-    header: Vec<String>,
-    /// (start time, EXTINF line, absolute URI)
-    segments: Vec<(f64, String, String)>,
-}
-
-impl MediaPlaylist {
-    fn fetch(url: &str) -> Option<MediaPlaylist> {
-        let text = fetch_playlist(url)?;
-        let base = url.split('?').next().unwrap_or(url);
-        let base = &base[..base.rfind('/').map_or(0, |i| i + 1)];
-        let absolute = |uri: &str| {
-            if uri.contains("://") {
-                uri.to_string()
-            } else {
-                format!("{base}{uri}")
-            }
-        };
-        let mut playlist = MediaPlaylist {
-            header: Vec::new(),
-            segments: Vec::new(),
-        };
-        let mut start = 0.0;
-        let mut pending: Option<(String, f64)> = None;
-        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            if let Some(extinf) = line.strip_prefix("#EXTINF:") {
-                let duration = extinf
-                    .split(',')
-                    .next()
-                    .and_then(|d| d.parse().ok())
-                    .unwrap_or(0.0);
-                pending = Some((line.to_string(), duration));
-            } else if !line.starts_with('#') {
-                if let Some((extinf, duration)) = pending.take() {
-                    playlist.segments.push((start, extinf, absolute(line)));
-                    start += duration;
-                }
-            } else if let Some(map) = line.strip_prefix("#EXT-X-MAP:URI=\"") {
-                let uri = map.split('"').next().unwrap_or_default();
-                playlist
-                    .header
-                    .push(format!("#EXT-X-MAP:URI=\"{}\"", absolute(uri)));
-            } else if !line.starts_with("#EXT-X-MEDIA-SEQUENCE")
-                && !line.starts_with("#EXT-X-ENDLIST")
-            {
-                playlist.header.push(line.to_string());
-            }
-        }
-        (!playlist.segments.is_empty()).then_some(playlist)
-    }
-
-    /// Write a playlist that starts at the segment containing `time`.
-    /// Returns (path, start time of that segment).
-    fn starting_at(&self, time: f64, tag: &str) -> Result<(String, f64), String> {
-        let index = self
-            .segments
-            .iter()
-            .rposition(|(start, _, _)| *start <= time + 1e-3)
-            .unwrap_or(0);
-        let mut lines = self.header.clone();
-        lines.push(format!("#EXT-X-MEDIA-SEQUENCE:{index}"));
-        for (_, extinf, uri) in &self.segments[index..] {
-            lines.push(extinf.clone());
-            lines.push(uri.clone());
-        }
-        lines.push("#EXT-X-ENDLIST".to_string());
-        sweep_stale_playlists();
-        // one file per open: the previous one is deleted once its input closes
-        static OPENS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = OPENS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "{PLAYLIST_PREFIX}{}-{tag}-{n}.m3u8",
-            std::process::id()
-        ));
-        std::fs::write(&path, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
-        Ok((path.to_string_lossy().into_owned(), self.segments[index].0))
-    }
-
-    /// Open FFmpeg on a playlist starting at `time`. Returns the input, the
-    /// segment start and the playlist file, which FFmpeg keeps open (Windows
-    /// can't delete it until then): the caller holds it in a [`TempPlaylist`]
-    /// placed after the input, so it goes once the input has closed.
-    fn open_at(
-        &self,
-        time: f64,
-        tag: &str,
-        shared: &Arc<Shared>,
-    ) -> Result<(ff::format::context::Input, f64, TempPlaylist), String> {
-        let (path, start) = self.starting_at(time, tag)?;
-        let file = TempPlaylist(Some(path.clone().into()));
-        let input = open_url(&path, shared, true)?;
-        Ok((input, start, file))
-    }
-}
-
-const PLAYLIST_PREFIX: &str = "hydra-video-";
-
-/// A rewritten playlist in the temp folder, deleted when dropped.
-struct TempPlaylist(Option<std::path::PathBuf>);
-
-impl Drop for TempPlaylist {
-    fn drop(&mut self) {
-        if let Some(path) = self.0.take() {
-            let _ = std::fs::remove_file(path);
-        }
-    }
-}
-
-/// Once per process: playlists left by runs that ended without dropping
-/// their sessions (a crash, a kill) and are over a day old.
-fn sweep_stale_playlists() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
-            return;
-        };
-        let day = std::time::Duration::from_secs(24 * 60 * 60);
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if !(name.starts_with(PLAYLIST_PREFIX) && name.ends_with(".m3u8")) {
-                continue;
-            }
-            let old = entry
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.elapsed().ok())
-                .is_some_and(|age| age > day);
-            if old {
-                let _ = std::fs::remove_file(entry.path());
-            }
-        }
-    });
-}
-
-/// One FFmpeg input. For HLS, video and audio renditions are separate inputs,
-/// and seeking never uses FFmpeg's HLS seek (unreliable on these fMP4
-/// playlists): we reopen on a playlist that starts at the right segment and
-/// drop decoded frames before the target.
 struct Source {
     url: String,
-    tag: &'static str,
-    playlist: Option<MediaPlaylist>,
     input: ff::format::context::Input,
-    /// After `input`: fields drop in order, so the file goes once FFmpeg
-    /// has closed it.
-    playlist_file: TempPlaylist,
     video: Option<(usize, ff::Rational)>,
     audio: Option<(usize, ff::Rational)>,
     read_to: f64,
@@ -1023,69 +979,25 @@ struct Source {
 }
 
 impl Source {
-    fn open(
-        url: &str,
-        tag: &'static str,
-        shared: &Arc<Shared>,
-        want_video: bool,
-        want_audio: bool,
-    ) -> Result<Source, String> {
-        let playlist = MediaPlaylist::fetch(url);
-        let (input, playlist_file) = match &playlist {
-            Some(p) => {
-                let (input, _, file) = p.open_at(0.0, tag, shared)?;
-                (input, file)
-            }
-            None => (open_url(url, shared, false)?, TempPlaylist(None)),
-        };
-        Ok(Source::from_input(
-            url,
-            tag,
-            playlist,
-            input,
-            playlist_file,
-            want_video,
-            want_audio,
-        ))
-    }
-
-    fn from_input(
-        url: &str,
-        tag: &'static str,
-        playlist: Option<MediaPlaylist>,
-        input: ff::format::context::Input,
-        playlist_file: TempPlaylist,
-        want_video: bool,
-        want_audio: bool,
-    ) -> Source {
-        let video = if want_video {
+    fn open(url: &str, shared: &Arc<Shared>, want_audio: bool) -> Result<Source, String> {
+        let input = open_url(url, shared)?;
+        let best = |kind| {
             input
                 .streams()
-                .best(ff::media::Type::Video)
-                .map(|s| (s.index(), s.time_base()))
-        } else {
-            None
+                .best(kind)
+                .map(|stream| (stream.index(), stream.time_base()))
         };
-        let audio = if want_audio {
-            input
-                .streams()
-                .best(ff::media::Type::Audio)
-                .map(|s| (s.index(), s.time_base()))
-        } else {
-            None
-        };
-        Source {
+        let video = best(ff::media::Type::Video);
+        let audio = best(ff::media::Type::Audio).filter(|_| want_audio);
+        Ok(Source {
             url: url.to_string(),
-            tag,
-            playlist,
             input,
-            playlist_file,
             video,
             audio,
             read_to: 0.0,
             eof: false,
             interrupted: false,
-        }
+        })
     }
 
     fn params(&self, index: usize) -> Option<ff::codec::Parameters> {
@@ -1094,79 +1006,32 @@ impl Source {
     }
 
     fn duration(&self) -> f64 {
-        match &self.playlist {
-            Some(p) => p.segments.last().map_or(0.0, |(start, extinf, _)| {
-                start
-                    + extinf
-                        .trim_start_matches("#EXTINF:")
-                        .split(',')
-                        .next()
-                        .and_then(|d| d.parse::<f64>().ok())
-                        .unwrap_or(0.0)
-            }),
-            None => (self.input.duration() as f64 / f64::from(ff::ffi::AV_TIME_BASE)).max(0.0),
-        }
+        (self.input.duration() as f64 / f64::from(ff::ffi::AV_TIME_BASE)).max(0.0)
     }
 
-    fn seek(&mut self, target: f64, shared: &Arc<Shared>) -> Result<(), String> {
-        match &self.playlist {
-            Some(playlist) => {
-                let (input, start, file) = playlist.open_at(target, self.tag, shared)?;
-                // the old input closes here, then its playlist file goes
-                self.input = input;
-                self.playlist_file = file;
-                self.read_to = start;
-            }
-            None => {
-                let ts = (target * f64::from(ff::ffi::AV_TIME_BASE)) as i64;
-                self.input.seek(ts, ..ts).map_err(|e| e.to_string())?;
-                self.read_to = target;
-            }
-        }
+    fn seek(&mut self, target: f64) -> Result<(), String> {
+        let ts = (target * f64::from(ff::ffi::AV_TIME_BASE)) as i64;
+        self.input.seek(ts, ..ts).map_err(|e| e.to_string())?;
+        self.read_to = target;
         self.eof = false;
         self.interrupted = false;
         Ok(())
     }
 }
 
-fn pick_variant(master: &Master, wanted_height: u32) -> (u32, String) {
-    master
-        .variants
-        .iter()
-        .find(|(h, _, _)| *h >= wanted_height)
-        .or(master.variants.last())
-        .map(|(h, _, uri)| (*h, uri.clone()))
-        .unwrap_or_default()
-}
-
-/// Audio playlist URI from the master's EXT-X-MEDIA line.
-fn audio_uri(master: &Master) -> Option<String> {
-    master
-        .audio
-        .as_ref()?
-        .split("URI=\"")
-        .nth(1)?
-        .split('"')
-        .next()
-        .map(str::to_string)
-}
-
-fn tracks_of(sources: &[Source]) -> Option<TrackParams> {
-    let video = sources
-        .iter()
-        .find_map(|s| s.video.and_then(|(i, tb)| s.params(i).map(|p| (p, tb))))?;
-    let audio = sources
-        .iter()
-        .find_map(|s| s.audio.and_then(|(i, tb)| s.params(i).map(|p| (p, tb))));
-    Some(TrackParams { video, audio })
+fn tracks_of(source: &Source) -> Option<TrackParams> {
+    let track = |stream: Option<(usize, ff::Rational)>| {
+        let (index, time_base) = stream?;
+        source.params(index).map(|params| (params, time_base))
+    };
+    Some(TrackParams {
+        video: track(source.video)?,
+        audio: track(source.audio),
+    })
 }
 
 /// Network read-ahead: keep this much demuxed (not yet decoded) media queued.
 const READ_AHEAD_SECONDS: f64 = 15.0;
-
-/// An end read this long before the stream's duration is a lost connection
-/// (FFmpeg skips the HLS segments it can't download).
-const EARLY_END_SECONDS: f64 = 5.0;
 
 /// Demux thread: owns the network inputs, handles seeks and rendition
 /// switches, and keeps READ_AHEAD_SECONDS of packets queued.
@@ -1181,59 +1046,32 @@ fn demux_loop(
     ff::log::set_level(ff::log::Level::Error);
 
     let opened = Instant::now();
-    let master = fetch_playlist(url).and_then(|text| parse_master(url, &text));
-    if let Some(m) = master.as_ref() {
-        let mut heights: Vec<u32> = m.variants.iter().map(|v| v.0).filter(|h| *h > 0).collect();
-        heights.sort_unstable_by(|a, b| b.cmp(a));
-        heights.dedup();
-        *shared.levels.lock().unwrap() = heights;
+    if let Some(stream) = crate::hls::Stream::open(url)?
+        && let Some(start) = streamed::start(stream, quality, auto_height)?
+    {
+        return streamed::run(shared, rx, start);
     }
-    let mut sources = match master.as_ref() {
-        Some(m) => {
-            let (height, variant) =
-                pick_variant(m, if quality > 0 { quality } else { auto_height });
-            shared.active_height.store(height, Ordering::Relaxed);
-            let separate_audio = audio_uri(m);
-            let open_video =
-                || Source::open(&variant, "video", shared, true, separate_audio.is_none());
-            match separate_audio.as_deref() {
-                Some(audio) => std::thread::scope(|scope| -> Result<Vec<Source>, String> {
-                    let open_audio = std::thread::Builder::new()
-                        .name("video-audio-open".into())
-                        .spawn_scoped(scope, || Source::open(audio, "audio", shared, false, true))
-                        .map_err(|error| error.to_string())?;
-                    let video = open_video();
-                    let audio = open_audio
-                        .join()
-                        .map_err(|_| "audio input thread panicked".to_string())?;
-                    Ok(vec![video?, audio?])
-                })?,
-                None => vec![open_video()?],
-            }
-        }
-        None => vec![Source::open(url, "file", shared, true, true)?],
-    };
-    let duration = sources.iter().map(Source::duration).fold(0.0, f64::max);
+    let mut source = Source::open(url, shared, true)?;
+    let duration = source.duration();
     *shared.duration.lock().unwrap() = duration;
     let mut generation = shared.generation.load(Ordering::SeqCst);
-    let params = tracks_of(&sources).ok_or("no video stream")?;
+    let params = tracks_of(&source).ok_or("no video stream")?;
     shared.packets.lock().unwrap().push_back(Item::Tracks {
         generation,
         params,
         skip_until: 0.0,
     });
+    shared.decode.notify();
     eprintln!(
-        "video: opened {} in {:.0} ms ({} inputs, {} renditions available)",
-        if master.is_some() { "HLS" } else { "file" },
-        opened.elapsed().as_secs_f64() * 1000.0,
-        sources.len(),
-        master.as_ref().map_or(1, |m| m.variants.len())
+        "video: opened file in {:.0} ms",
+        opened.elapsed().as_secs_f64() * 1000.0
     );
     let mut ended_pushed = false;
     let stats_enabled = std::env::var_os("HYDRA_VIDEO_STATS").is_some();
     let (mut stats_at, mut cpu_at) = (Instant::now(), thread_cpu_seconds());
 
     loop {
+        let seen = shared.demux.seen();
         if shared.stop.load(Ordering::SeqCst) {
             return Ok(());
         }
@@ -1249,40 +1087,21 @@ fn demux_loop(
         // Commands: only the last seek / rendition request matters.
         if shared.command_pending.swap(false, Ordering::SeqCst) {
             let mut target = None;
-            let mut new_height = None;
             while let Ok(command) = rx.try_recv() {
-                match command {
-                    Command::Seek(t) => target = Some(t),
-                    Command::Quality(h) => new_height = Some(h),
+                if let Command::Seek(t) = command {
+                    target = Some(t);
                 }
+            }
+            let latest = shared.generation.load(Ordering::SeqCst);
+            if target.is_none() && latest == generation {
+                continue;
             }
             let target = target.unwrap_or_else(|| shared.clock.lock().unwrap().now());
-            let mut tracks_changed = false;
-            if let (Some(h), Some(m)) = (new_height, master.as_ref()) {
-                let (height, variant) = pick_variant(m, h.max(1));
-                let has_audio = sources[0].audio.is_some();
-                sources[0] = Source::open(&variant, "video", shared, true, has_audio)?;
-                shared.active_height.store(height, Ordering::Relaxed);
-                tracks_changed = true;
+            if source.interrupted || source.eof {
+                // A progressive file reader that was interrupted: start fresh.
+                source = Source::open(&source.url.clone(), shared, true)?;
             }
-            let mut failed = None;
-            for source in sources.iter_mut() {
-                if source.playlist.is_none() && (source.interrupted || source.eof) {
-                    // A progressive file reader that was interrupted: start fresh.
-                    let (want_video, want_audio) = (source.video.is_some(), source.audio.is_some());
-                    *source = Source::open(
-                        &source.url.clone(),
-                        source.tag,
-                        shared,
-                        want_video,
-                        want_audio,
-                    )?;
-                }
-                if let Err(err) = source.seek(target, shared) {
-                    failed = Some(err);
-                }
-            }
-            if let Some(err) = failed {
+            if let Err(err) = source.seek(target) {
                 if shared.command_pending.load(Ordering::SeqCst) {
                     continue; // superseded by a newer command
                 }
@@ -1290,36 +1109,26 @@ fn demux_loop(
             }
             generation = shared.generation.load(Ordering::SeqCst);
             let skip_until = target - 0.02;
-            let item = match tracks_changed.then(|| tracks_of(&sources)).flatten() {
-                Some(params) => Item::Tracks {
-                    generation,
-                    params,
-                    skip_until,
-                },
-                None => Item::Flush {
-                    generation,
-                    skip_until,
-                },
+            let item = Item::Flush {
+                generation,
+                skip_until,
             };
             let mut packets = shared.packets.lock().unwrap();
             packets.clear();
             packets.push_back(item);
             drop(packets);
+            shared.decode.notify();
             *shared.buffered_to.lock().unwrap() = target;
             ended_pushed = false;
             continue;
         }
 
-        // Read from whichever input is furthest behind, up to the read-ahead.
         let now = shared.clock.lock().unwrap().now();
-        let next = sources
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| !s.eof && s.read_to - now < READ_AHEAD_SECONDS)
-            .min_by(|a, b| a.1.read_to.total_cmp(&b.1.read_to))
-            .map(|(i, _)| i);
-        let Some(i) = next.filter(|_| shared.packets.lock().unwrap().len() < 8192) else {
-            if !ended_pushed && sources.iter().all(|s| s.eof) {
+        let read = !source.eof
+            && source.read_to - now < READ_AHEAD_SECONDS
+            && shared.packets.lock().unwrap().len() < 8192;
+        if !read {
+            if !ended_pushed && source.eof {
                 ended_pushed = true;
                 *shared.buffered_to.lock().unwrap() = duration;
                 shared
@@ -1327,12 +1136,12 @@ fn demux_loop(
                     .lock()
                     .unwrap()
                     .push_back(Item::End { generation });
+                shared.decode.notify();
             }
-            std::thread::sleep(Duration::from_millis(5));
+            shared.demux.wait(seen, QUEUE_WAIT);
             continue;
-        };
+        }
 
-        let source = &mut sources[i];
         let mut packet = ff::Packet::empty();
         shared.reading.store(true, Ordering::SeqCst);
         let result = packet.read(&mut source.input);
@@ -1351,28 +1160,15 @@ fn demux_loop(
                 if let Some(ts) = packet.pts().or(packet.dts()) {
                     source.read_to = source.read_to.max(ts as f64 * f64::from(time_base));
                 }
-                let buffered = sources
-                    .iter()
-                    .map(|s| if s.eof { duration } else { s.read_to })
-                    .fold(f64::MAX, f64::min);
-                *shared.buffered_to.lock().unwrap() = buffered;
+                *shared.buffered_to.lock().unwrap() = source.read_to;
+                let at = seconds(packet.pts().or(packet.dts()), time_base).unwrap_or(0.0);
                 shared.packets.lock().unwrap().push_back(Item::Packet {
                     generation,
                     video,
+                    at,
                     packet,
                 });
-            }
-            Err(ff::Error::Eof)
-                if source.playlist.is_some()
-                    && source.read_to + EARLY_END_SECONDS < source.duration()
-                    && !shared.command_pending.load(Ordering::SeqCst) =>
-            {
-                return Err(format!(
-                    "{} ended early at {:.1}s of {:.1}s",
-                    source.tag,
-                    source.read_to,
-                    source.duration()
-                ));
+                shared.decode.notify();
             }
             Err(ff::Error::Eof) => source.eof = true,
             Err(_) if shared.command_pending.load(Ordering::SeqCst) => source.interrupted = true,
@@ -1387,14 +1183,10 @@ fn demux_loop(
 fn build_video(
     params: &(ff::codec::Parameters, ff::Rational),
     shared: &Shared,
+    device: &mut Option<HardwareDevice>,
 ) -> Option<VideoTrack> {
     let mut ctx = ff::codec::context::Context::from_parameters(params.0.clone()).ok()?;
-    // HYDRA_VIDEO_SOFTWARE=1: never try the hardware decoders (testing the fallback).
-    let hardware = if std::env::var_os("HYDRA_VIDEO_SOFTWARE").is_some() {
-        None
-    } else {
-        attach_hardware(&mut ctx)
-    };
+    let hardware = attach_hardware(&mut ctx, device);
     let mut decoder = ctx.decoder().video().ok()?;
     if shared.thin && !(cfg!(windows) && hardware.is_some()) {
         thin_out(&mut decoder, shared);
@@ -1415,8 +1207,7 @@ fn build_video(
         #[cfg(windows)]
         gpu_pool: None,
         #[cfg(windows)]
-        gpu_frames: !CPU_FRAMES.load(Ordering::Relaxed)
-            && std::env::var_os("HYDRA_VIDEO_CPU_FRAMES").is_none(),
+        gpu_frames: hands_over_textures(),
         #[cfg(windows)]
         uploader: None,
     })
@@ -1437,7 +1228,8 @@ fn build_audio(
         .decoder()
         .audio()
         .ok()?;
-    let layout = if shared.out_channels >= 2 {
+    let (rate, channels) = shared.output();
+    let layout = if channels >= 2 {
         ff::ChannelLayout::STEREO
     } else {
         ff::ChannelLayout::MONO
@@ -1448,7 +1240,7 @@ fn build_audio(
         decoder.rate(),
         ff::format::Sample::F32(ff::format::sample::Type::Packed),
         layout,
-        shared.out_rate,
+        rate,
     )
     .ok()?;
     Some(AudioTrack {
@@ -1524,7 +1316,8 @@ impl Stats {
         let now = shared.clock.lock().unwrap().now();
         let (queued, offset) = {
             let queue = shared.audio.lock().unwrap();
-            let per_second = shared.out_rate as f64 * shared.out_channels as f64;
+            let (rate, channels) = shared.output();
+            let per_second = rate as f64 * channels as f64;
             (
                 queue.samples.len() as f64 / per_second,
                 (queue.front_pts - now) * 1000.0,
@@ -1532,7 +1325,10 @@ impl Stats {
         };
         eprintln!(
             "video stats: audio {:.2}s queued, next sample {:+.0} ms vs clock ({} Hz x{})",
-            queued, offset, shared.out_rate, shared.out_channels
+            queued,
+            offset,
+            shared.output().0,
+            shared.output().1
         );
         eprintln!(
             "video stats: {}p {} | {:.1} fps decoded ({} on the GPU) | decode thread {:.1}% of a core | download+convert {:.2} ms/frame",
@@ -1572,11 +1368,49 @@ fn next_item(packets: &mut VecDeque<Item>, video_full: bool, audio_full: bool) -
     if !video_full && !audio_full || !matches!(packets.front(), Some(Item::Packet { .. })) {
         return packets.pop_front();
     }
-    let index = packets
-        .iter()
-        .take_while(|item| matches!(item, Item::Packet { .. }))
-        .position(|item| matches!(item, Item::Packet { video, .. } if *video == audio_full))?;
-    packets.remove(index)
+    let wanted = packets.iter().enumerate().find_map(|(index, item)| {
+        let is_video = match item {
+            Item::Packet { video, .. } => *video,
+            Item::Video { .. } => true,
+            _ => return Some(None),
+        };
+        (is_video == audio_full).then_some(Some(index))
+    });
+    packets.remove(wanted??)
+}
+
+fn skip_late(packets: &mut VecDeque<Item>, current: u64, late: f64) -> bool {
+    let (mut first, mut key) = (None, None);
+    for (index, item) in packets.iter().enumerate() {
+        match item {
+            Item::Packet {
+                generation,
+                video: true,
+                at,
+                packet,
+            } if *generation == current => {
+                if *at > late {
+                    break;
+                }
+                first = first.or(Some(index));
+                if packet.is_key() {
+                    key = Some(index);
+                }
+            }
+            Item::Packet { video: false, .. } | Item::Video { .. } => {}
+            _ => break,
+        }
+    }
+    let Some(key) = key.filter(|key| first.is_some_and(|first| first < *key)) else {
+        return false;
+    };
+    let mut index = 0;
+    packets.retain(|item| {
+        let stays = index >= key || !matches!(item, Item::Packet { video: true, .. });
+        index += 1;
+        stays
+    });
+    true
 }
 
 /// Seconds of audio queued past the playback clock. Samples the clock has
@@ -1589,8 +1423,9 @@ fn audio_ahead(shared: &Shared, generation: u64) -> f64 {
     if queue.generation != generation || queue.samples.is_empty() {
         return 0.0;
     }
-    let per_second = shared.out_rate as f64 * shared.out_channels as f64;
-    let channels = shared.out_channels.max(1) as usize;
+    let (rate, channels) = shared.output();
+    let per_second = rate as f64 * channels as f64;
+    let channels = channels.max(1) as usize;
     if queue.front_pts < now - AUDIO_SYNC_TOLERANCE {
         let behind = ((now - queue.front_pts) * per_second) as usize / channels * channels;
         let drop = behind.min(queue.samples.len());
@@ -1600,12 +1435,37 @@ fn audio_ahead(shared: &Shared, generation: u64) -> f64 {
     queue.front_pts + queue.samples.len() as f64 / per_second - now
 }
 
+fn fills_audio(ahead: f64, was_filling: bool) -> bool {
+    ahead < AUDIO_LOW_SECONDS || was_filling && ahead < AUDIO_AHEAD_SECONDS
+}
+
+fn full_wait(playing_at: Option<f64>, ahead: f64) -> Duration {
+    let wait = match playing_at {
+        Some(_) => (ahead - AUDIO_LOW_SECONDS).clamp(MIN_FULL_WAIT_SECONDS, MAX_FULL_WAIT_SECONDS),
+        None => MAX_FULL_WAIT_SECONDS,
+    };
+    Duration::from_secs_f64(wait)
+}
+
+fn flush(video: &mut Option<VideoTrack>, audio: &mut Option<AudioTrack>) {
+    if let Some(track) = video {
+        track.decoder.flush();
+    }
+    if let Some(track) = audio {
+        track.decoder.flush();
+    }
+}
+
 /// Decode thread: turns queued packets into RGB frames and audio samples.
 fn decode_thread(shared: &Arc<Shared>) {
+    let _raised = Raised::new();
     let mut video: Option<VideoTrack> = None;
     let mut audio: Option<AudioTrack> = None;
+    let mut device = open_hardware();
     let mut generation = u64::MAX;
     let mut skip_until = 0.0_f64;
+    let mut shown_to = f64::MIN;
+    let mut audio_filling = true;
     let mut decoded = ff::frame::Video::empty();
     let mut sound = ff::frame::Audio::empty();
     let mut resampled = ff::frame::Audio::empty();
@@ -1614,16 +1474,32 @@ fn decode_thread(shared: &Arc<Shared>) {
     while !shared.stop.load(Ordering::SeqCst) {
         stats.report(shared);
 
+        let seen = shared.decode.seen();
         let video_full = queue_full(&shared.frames.lock().unwrap());
-        let audio_full = audio.is_none() || audio_ahead(shared, generation) >= AUDIO_AHEAD_SECONDS;
+        let ahead = audio
+            .as_ref()
+            .map_or(f64::MAX, |_| audio_ahead(shared, generation));
+        audio_filling = fills_audio(ahead, audio_filling);
+        let audio_full = !audio_filling;
+        let playing_at = shared.clock.lock().unwrap().playing_at();
+        let jumped = playing_at.is_some_and(|now| {
+            skip_late(
+                &mut shared.packets.lock().unwrap(),
+                generation,
+                now - LATE_SECONDS,
+            )
+        });
+        if jumped && let Some(track) = video.as_mut() {
+            track.decoder.flush();
+        }
         if video_full && audio_full {
-            std::thread::sleep(Duration::from_millis(3));
+            shared.decode.wait(seen, full_wait(playing_at, ahead));
             continue;
         }
 
-        let Some(item) = next_item(&mut shared.packets.lock().unwrap(), video_full, audio_full)
-        else {
-            std::thread::sleep(Duration::from_millis(3));
+        let next = next_item(&mut shared.packets.lock().unwrap(), video_full, audio_full);
+        let Some(item) = next else {
+            shared.decode.wait(seen, QUEUE_WAIT);
             continue;
         };
         match item {
@@ -1632,22 +1508,17 @@ fn decode_thread(shared: &Arc<Shared>) {
                 params,
                 skip_until: s,
             } => {
-                video = build_video(&params.video, shared);
+                video = build_video(&params.video, shared, &mut device);
                 audio = params.audio.as_ref().and_then(|a| build_audio(a, shared));
-                (generation, skip_until) = (g, s);
+                (generation, skip_until, shown_to) = (g, s, f64::MIN);
                 reset_outputs(shared, generation);
             }
             Item::Flush {
                 generation: g,
                 skip_until: s,
             } => {
-                if let Some(track) = video.as_mut() {
-                    track.decoder.flush();
-                }
-                if let Some(track) = audio.as_mut() {
-                    track.decoder.flush();
-                }
-                (generation, skip_until) = (g, s);
+                flush(&mut video, &mut audio);
+                (generation, skip_until, shown_to) = (g, s, f64::MIN);
                 reset_outputs(shared, generation);
             }
             Item::Packet { generation: g, .. } if g != generation => {}
@@ -1655,13 +1526,35 @@ fn decode_thread(shared: &Arc<Shared>) {
             Item::End { generation: g } if g != generation => {
                 shared.eof.store(g, Ordering::SeqCst);
             }
+            Item::Video { generation: g, .. } if g != generation => {}
+            Item::Video { params, height, .. } => {
+                if let Some(track) = video.as_mut() {
+                    let _ = track.decoder.send_eof();
+                    drain_video(
+                        track,
+                        &mut decoded,
+                        shared,
+                        generation,
+                        skip_until,
+                        &mut shown_to,
+                        &mut stats,
+                    );
+                }
+                skip_until = skip_until.max(shown_to + JUST_AFTER_SECONDS);
+                shared.active_height.store(height, Ordering::Relaxed);
+                video = build_video(&params, shared, &mut device);
+            }
             Item::Packet {
                 video: true,
+                at,
                 packet,
                 ..
             } => {
+                if let Some(now) = playing_at.filter(|now| at < now - LATE_SECONDS) {
+                    skip_until = skip_until.max(now);
+                }
                 if let Some(track) = video.as_mut()
-                    && track.decoder.send_packet(&packet).is_ok()
+                    && track.decode(&packet, at < skip_until, shared)
                 {
                     drain_video(
                         track,
@@ -1669,6 +1562,7 @@ fn decode_thread(shared: &Arc<Shared>) {
                         shared,
                         generation,
                         skip_until,
+                        &mut shown_to,
                         &mut stats,
                     );
                 }
@@ -1696,6 +1590,7 @@ fn decode_thread(shared: &Arc<Shared>) {
                         shared,
                         generation,
                         skip_until,
+                        &mut shown_to,
                         &mut stats,
                     );
                 }
@@ -1734,7 +1629,8 @@ fn drain_audio(
     generation: u64,
     skip_until: f64,
 ) {
-    let stereo = shared.out_channels.min(2) as usize;
+    let channels = shared.output().1 as usize;
+    let stereo = channels.min(2);
     while track.decoder.receive_frame(sound).is_ok() {
         let Some(pts) = seconds(sound.timestamp().or(sound.pts()), track.time_base) else {
             continue;
@@ -1750,7 +1646,6 @@ fn drain_audio(
         if queue.samples.is_empty() {
             queue.front_pts = pts;
         }
-        let channels = shared.out_channels as usize;
         for chunk in bytes.chunks_exact(4 * stereo) {
             let left = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
             let right = if stereo == 2 {
@@ -1774,6 +1669,7 @@ fn drain_video(
     shared: &Shared,
     generation: u64,
     skip_until: f64,
+    shown_to: &mut f64,
     stats: &mut Stats,
 ) {
     while track.decoder.receive_frame(decoded).is_ok() {
@@ -1795,6 +1691,7 @@ fn drain_video(
         if pts < skip_until {
             continue; // decoding forward from the keyframe to an exact seek target
         }
+        *shown_to = shown_to.max(pts);
         let started = Instant::now();
         #[cfg(windows)]
         if track.gpu_frames
@@ -1906,6 +1803,7 @@ pub const STORYBOARD_FRAMES: usize = 50;
 pub const STORYBOARD_FRAME_WIDTH: u32 = 400;
 /// A frame that takes longer than this is skipped.
 const STORYBOARD_SEEK_TIMEOUT: Duration = Duration::from_secs(4);
+const STORYBOARD_HEIGHT: u32 = 240;
 
 /// The gallery video player's seek preview: a second, silent input on a small
 /// rendition seeks to STORYBOARD_FRAMES points (the middle of each slice)
@@ -1916,48 +1814,22 @@ pub struct Storyboard {
     /// The slice under the pointer (-1: none).
     requested: Arc<AtomicI64>,
     ready: Arc<Mutex<Vec<(usize, image::RgbaImage)>>>,
+    finished: Arc<AtomicBool>,
 }
 
 impl Drop for Storyboard {
     fn drop(&mut self) {
-        self.shared.stop.store(true, Ordering::SeqCst);
+        self.shared.stop();
     }
 }
 
 impl Storyboard {
     pub fn open(url: String) -> Storyboard {
-        let shared = Arc::new(Shared {
-            frames: Mutex::new(VecDeque::new()),
-            audio: Mutex::new(AudioQueue {
-                samples: VecDeque::new(),
-                front_pts: 0.0,
-                generation: 0,
-            }),
-            clock: Mutex::new(Clock {
-                pts: 0.0,
-                since: None,
-            }),
-            generation: AtomicU64::new(0),
-            stop: AtomicBool::new(false),
-            eof: AtomicU64::new(u64::MAX),
-            duration: Mutex::new(0.0),
-            buffered_to: Mutex::new(0.0),
-            active_height: AtomicU32::new(0),
-            volume: AtomicU32::new(0),
-            out_rate: 48_000,
-            out_channels: 2,
-            decoder: Mutex::new(String::new()),
-            error: AtomicU64::new(u64::MAX),
-            packets: Mutex::new(VecDeque::new()),
-            command_pending: AtomicBool::new(false),
-            reading: AtomicBool::new(false),
-            levels: Mutex::new(Vec::new()),
-            fit: AtomicU64::new(0),
-            thin: false,
-            thinned: AtomicBool::new(false),
-        });
+        let shared = Arc::new(Shared::new(0.0, false));
         let requested = Arc::new(AtomicI64::new(-1));
         let ready = Arc::new(Mutex::new(Vec::new()));
+        let finished = Arc::new(AtomicBool::new(false));
+        let thread_finished = finished.clone();
         let (thread_shared, thread_requested, thread_ready) =
             (shared.clone(), requested.clone(), ready.clone());
         let _ = std::thread::Builder::new()
@@ -1969,18 +1841,26 @@ impl Storyboard {
                 {
                     log::info!("video storyboard: {err}");
                 }
+                thread_finished.store(true, Ordering::SeqCst);
             });
         Storyboard {
             shared,
             requested,
             ready,
+            finished,
         }
+    }
+
+    pub fn finished(&self) -> bool {
+        self.finished.load(Ordering::SeqCst)
     }
 
     /// The slice at `ratio` (0..1) of the video is captured next.
     pub fn request(&self, ratio: f64) {
-        self.requested
-            .store(storyboard_index(ratio) as i64, Ordering::SeqCst);
+        let index = storyboard_index(ratio) as i64;
+        if self.requested.swap(index, Ordering::SeqCst) != index {
+            self.shared.wake();
+        }
     }
 
     /// Frames captured since the last call: (slice, BGRA pixels).
@@ -2009,32 +1889,27 @@ pub fn storyboard_nearest(ratio: f64, captured: &[bool]) -> Option<usize> {
 fn storyboard_loop(
     url: &str,
     shared: &Arc<Shared>,
-    requested: &AtomicI64,
+    requested: &Arc<AtomicI64>,
     ready: &Mutex<Vec<(usize, image::RgbaImage)>>,
 ) -> Result<(), String> {
     ff::init().map_err(|e| e.to_string())?;
-    // the smallest rendition that still fills a 400px wide frame
-    let master = fetch_playlist(url).and_then(|text| parse_master(url, &text));
-    let source_url = match master.as_ref() {
-        Some(m) => pick_variant(m, 240).1,
-        None => url.to_string(),
-    };
-    let mut source = Source::open(&source_url, "storyboard", shared, true, false)?;
+    if let Some(stream) = crate::hls::Stream::open(url)?
+        && let Some(track) = streamed::storyboard_track(&stream)?
+    {
+        return streamed::storyboard(stream, track, shared, requested, ready);
+    }
+    let mut source = Source::open(url, shared, false)?;
     let duration = source.duration();
     if duration <= 0.0 {
         return Err("no duration".into());
     }
     let (stream, time_base) = source.video.ok_or("no video stream")?;
     let params = source.params(stream).ok_or("no video parameters")?;
-    let mut decoder = ff::codec::context::Context::from_parameters(params)
-        .map_err(|e| e.to_string())?
-        .decoder()
-        .video()
-        .map_err(|e| e.to_string())?;
+    let mut decoder = video_decoder(params)?;
     let mut captured = [false; STORYBOARD_FRAMES];
     let mut skipped = [false; STORYBOARD_FRAMES];
     let mut cursor = 0usize;
-    let mut scaler: Option<(ff::format::Pixel, u32, u32, ff::software::scaling::Context)> = None;
+    let mut thumbnails = Thumbnails::default();
     loop {
         if shared.stop.load(Ordering::SeqCst) {
             return Ok(());
@@ -2054,7 +1929,7 @@ fn storyboard_loop(
         let target = (index as f64 + 0.5) / STORYBOARD_FRAMES as f64 * duration;
         let started = Instant::now();
         let mut frame = None;
-        if source.seek(target, shared).is_ok() {
+        if source.seek(target).is_ok() {
             decoder.flush();
             let mut decoded = ff::frame::Video::empty();
             'read: for (packet_stream, packet) in source.input.packets() {
@@ -2079,14 +1954,37 @@ fn storyboard_loop(
             skipped[index] = true;
             continue;
         };
-        let (format, width, height) = (frame.format(), frame.width(), frame.height());
-        if width == 0 || height == 0 {
+        let Some(pixels) = thumbnails.make(&frame) else {
             skipped[index] = true;
             continue;
+        };
+        captured[index] = true;
+        cursor = (index + 1) % STORYBOARD_FRAMES;
+        ready.lock().unwrap().push((index, pixels));
+    }
+}
+
+fn video_decoder(params: ff::codec::Parameters) -> Result<ff::decoder::Video, String> {
+    ff::codec::context::Context::from_parameters(params)
+        .and_then(|context| context.decoder().video())
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Default)]
+struct Thumbnails {
+    scaler: Option<(ff::format::Pixel, u32, u32, ff::software::scaling::Context)>,
+}
+
+impl Thumbnails {
+    fn make(&mut self, frame: &ff::frame::Video) -> Option<image::RgbaImage> {
+        let (format, width, height) = (frame.format(), frame.width(), frame.height());
+        if width == 0 || height == 0 {
+            return None;
         }
         let out_w = STORYBOARD_FRAME_WIDTH;
         let out_h = ((u64::from(out_w) * u64::from(height)) / u64::from(width)).max(1) as u32;
-        if scaler
+        if self
+            .scaler
             .as_ref()
             .is_none_or(|(f, w, h, _)| (*f, *w, *h) != (format, width, height))
         {
@@ -2099,17 +1997,12 @@ fn storyboard_loop(
                 out_h,
                 ff::software::scaling::Flags::BILINEAR,
             )
-            .map_err(|e| e.to_string())?;
-            scaler = Some((format, width, height, context));
+            .ok()?;
+            self.scaler = Some((format, width, height, context));
         }
-        let Some((_, _, _, context)) = scaler.as_mut() else {
-            continue;
-        };
+        let (_, _, _, context) = self.scaler.as_mut()?;
         let mut bgra = ff::frame::Video::empty();
-        if context.run(&frame, &mut bgra).is_err() {
-            skipped[index] = true;
-            continue;
-        }
+        context.run(frame, &mut bgra).ok()?;
         let mut pixels = image::RgbaImage::new(out_w, out_h);
         let (stride, row) = (bgra.stride(0), out_w as usize * 4);
         let src = bgra.data(0);
@@ -2117,8 +2010,124 @@ fn storyboard_loop(
         for y in 0..out_h as usize {
             dst[y * row..(y + 1) * row].copy_from_slice(&src[y * stride..y * stride + row]);
         }
-        captured[index] = true;
-        cursor = (index + 1) % STORYBOARD_FRAMES;
-        ready.lock().unwrap().push((index, pixels));
+        Some(pixels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn packet(video: bool, at: f64) -> Item {
+        Item::Packet {
+            generation: 1,
+            video,
+            at,
+            packet: ff::Packet::empty(),
+        }
+    }
+
+    fn new_rendition() -> Item {
+        Item::Video {
+            generation: 1,
+            params: (ff::codec::Parameters::new(), ff::Rational(1, 1000)),
+            height: 720,
+            starts: 9.0,
+        }
+    }
+
+    #[test]
+    fn a_full_sound_queue_does_not_hold_back_a_new_rendition() {
+        let mut items = VecDeque::from([
+            packet(false, 8.0),
+            packet(false, 8.1),
+            new_rendition(),
+            packet(true, 9.0),
+        ]);
+        assert!(matches!(
+            next_item(&mut items, false, true),
+            Some(Item::Video { .. })
+        ));
+        assert!(matches!(
+            next_item(&mut items, false, true),
+            Some(Item::Packet { video: true, .. })
+        ));
+        assert!(next_item(&mut items, false, true).is_none());
+        assert_eq!(items.len(), 2);
+    }
+
+    fn key(at: f64) -> Item {
+        let mut packet = ff::Packet::empty();
+        packet.set_flags(ff::packet::Flags::KEY);
+        Item::Packet {
+            generation: 1,
+            video: true,
+            at,
+            packet,
+        }
+    }
+
+    fn times(items: &VecDeque<Item>) -> Vec<(bool, f64)> {
+        items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Packet { video, at, .. } => Some((*video, *at)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn late_pictures_are_skipped_up_to_the_last_key_that_is_due() {
+        let mut items = VecDeque::from([
+            packet(true, 1.0),
+            packet(false, 1.0),
+            key(2.0),
+            packet(true, 2.5),
+            key(3.0),
+            packet(true, 3.5),
+            key(4.0),
+        ]);
+        assert!(skip_late(&mut items, 1, 3.2));
+        assert_eq!(
+            times(&items),
+            [(false, 1.0), (true, 3.0), (true, 3.5), (true, 4.0)]
+        );
+        assert!(!skip_late(&mut items, 1, 3.2));
+        assert!(!skip_late(&mut items, 2, 9.0));
+    }
+
+    #[test]
+    fn nothing_past_a_seek_is_skipped() {
+        let mut items = VecDeque::from([
+            packet(true, 1.0),
+            Item::Flush {
+                generation: 1,
+                skip_until: 0.0,
+            },
+            key(2.0),
+        ]);
+        assert!(!skip_late(&mut items, 1, 9.0));
+        assert_eq!(items.len(), 3);
+    }
+
+    #[test]
+    fn full_frames_let_sound_pass_but_not_a_seek() {
+        let mut items = VecDeque::from([
+            packet(true, 8.0),
+            new_rendition(),
+            packet(false, 9.0),
+            Item::Flush {
+                generation: 2,
+                skip_until: 0.0,
+            },
+            packet(false, 0.0),
+        ]);
+        assert!(matches!(
+            next_item(&mut items, true, false),
+            Some(Item::Packet { video: false, at, .. }) if at == 9.0
+        ));
+        assert!(next_item(&mut items, true, false).is_none());
+        assert_eq!(items.len(), 4);
     }
 }

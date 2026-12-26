@@ -5,8 +5,8 @@
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, ElementTransform, FontWeight, ImageSource, IntoElement, ObjectFit, ParentElement,
-    Rgba, Styled, StyledImage, Window, div, img, prelude::*, px,
+    AnyElement, ElementTransform, FontWeight, ImagePlacement, ImageSource, IntoElement, ObjectFit,
+    ParentElement, Rgba, Styled, StyledImage, Window, div, img, prelude::*, px,
 };
 use hydra_bp_data::helpers::preferred_assets::resolve_preferred_game_assets;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
@@ -16,6 +16,7 @@ use super::art::{self, Canvas, Made, Premul, cover_fill};
 use super::{ids_local as ids, string_color};
 use crate::big_picture::components::button::{Button, Size, Variant};
 use crate::big_picture::components::{exact, icon};
+use crate::big_picture::drift::{drifting, moving};
 use crate::big_picture::nav::{self, Handler, elements::Group, layout as nav_ids};
 use crate::big_picture::theme;
 
@@ -245,8 +246,8 @@ fn layers(
                 .inset_0()
                 .opacity(opacity)
                 .children(match playing {
-                    Some(picture) => Some(drift(picture.into(), window)),
-                    None => image.map(|image| drift(ImageSource::Render(image), window)),
+                    Some(picture) => Some(animated_drift(picture, window)),
+                    None => image.map(|image| drifting(image, motion, window)),
                 })
                 .children(blend.image().map(|image| {
                     img(ImageSource::Render(image))
@@ -274,11 +275,20 @@ fn layers(
 
 /// The animated hero image's main picture: the art covering the hero,
 /// drifting.
-fn drift(image: ImageSource, window: &mut Window) -> AnyElement {
+fn animated_drift(picture: crate::anim_image::Picture, window: &Window) -> AnyElement {
+    let image =
+        move |bounds, window: &mut Window, cx: &mut gpui::App| picture.frame_in(bounds, window, cx);
+    moving(image, false, motion, window)
+        .absolute()
+        .inset_0()
+        .size_full()
+        .into_any_element()
+}
+
+fn motion() -> ImagePlacement {
     let v = if crate::big_picture::dev::frozen() {
         0.
     } else {
-        window.request_animation_frame();
         let t = crate::big_picture::motion::clock_ms() / DRIFT_MS;
         let cycle = t.floor();
         let frac = (t - cycle) as f32;
@@ -289,17 +299,10 @@ fn drift(image: ImageSource, window: &mut Window) -> AnyElement {
         };
         crate::big_picture::motion::ease_in_out(progress)
     };
-    let mut el = img(image)
-        .absolute()
-        .inset_0()
-        .size_full()
-        .object_fit(ObjectFit::Fill);
-    if v > 0. {
-        el = el.transform(
-            ElementTransform::translate(px(-10. * v), px(-10. * v)).then_scale(1. + 0.1 * v),
-        );
+    ImagePlacement {
+        transform: ElementTransform::translate(px(-10. * v), px(-10. * v)).then_scale(1. + 0.1 * v),
+        ..Default::default()
     }
-    el.into_any_element()
 }
 
 fn hero_picture(src: &str, w: u32, h: u32) -> art::Art {
@@ -336,7 +339,7 @@ pub fn blend_canvas(image: &image::RgbaImage, width: f32, height: f32) -> image:
     let (cw, ch) = ((width / Q).ceil() as usize, (height / Q).ceil() as usize);
     // the source shrunk so the crop's width is the quarter canvas' width
     let k = (cw as f32 / sw).min(1.);
-    let small = image::imageops::resize(
+    let small = hydra_anim::resize::resize_rgba(
         image,
         ((iw * k).round() as u32).max(1),
         ((ih * k).round() as u32).max(1),

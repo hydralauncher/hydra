@@ -710,8 +710,13 @@ fn load_icon(
             crate::images::rasterize_svg(&bytes, size)
         } else {
             media::open_bytes(&bytes).map(|img| {
-                img.resize_exact(size, size, image::imageops::FilterType::CatmullRom)
-                    .to_rgba8()
+                hydra_anim::resize::resize_exact(
+                    &img,
+                    size,
+                    size,
+                    image::imageops::FilterType::CatmullRom,
+                )
+                .into_rgba8()
             })
         };
         let Some(rgba) = rgba else {
