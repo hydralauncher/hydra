@@ -4,6 +4,7 @@ import { needsInk } from "../widgets/level-gradient";
 import { PlatTip, ShelfTip } from "./plat-tip";
 import { ActivityTip } from "./activity-tip";
 import { FriendTip } from "./friend-tip";
+import { FriendsTip } from "./friends-tip";
 import type { AchTipInfo, TipContent } from "./tip-content";
 
 function TierRow({ tier, percent, highlight }: Readonly<AchTipInfo>) {
@@ -92,6 +93,15 @@ export function TipBody({ content }: Readonly<{ content: TipContent }>) {
       );
     case "friend":
       return <FriendTip friend={content.friend} />;
+    case "friends":
+      return (
+        <FriendsTip
+          userId={content.userId}
+          isMe={content.isMe}
+          count={content.count}
+          shownIds={content.shownIds}
+        />
+      );
     case "plat":
       return <PlatTip userId={content.userId} game={content.game} />;
     case "shelf":

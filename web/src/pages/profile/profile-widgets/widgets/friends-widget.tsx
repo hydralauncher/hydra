@@ -79,13 +79,22 @@ interface FriendsViewProps {
   pending: number;
 }
 
+interface FriendFacesProps extends FriendsViewProps {
+  userId: string;
+  isMe: boolean;
+  onOpenList: () => void;
+}
+
 function FriendFaces({
   total,
   online,
   friends,
   pending,
+  userId,
+  isMe,
   onOpenList,
-}: Readonly<FriendsViewProps & { onOpenList: () => void }>) {
+}: Readonly<FriendFacesProps>) {
+  const tip = useTip();
   const { t } = useTranslation("user_profile");
   const { formatNumber } = useFormat();
   const [facesRef, { width }] = useElementSize<HTMLDivElement>();
@@ -109,6 +118,13 @@ function FriendFaces({
             className="friends__face friends__face--more"
             onClick={onOpenList}
             aria-label={t("widget_friends_more", { count: rest })}
+            {...tip({
+              kind: "friends",
+              userId,
+              isMe,
+              count: rest,
+              shownIds: faces.map((friend) => friend.id),
+            })}
           >
             +{formatNumber(rest)}
           </button>
@@ -203,6 +219,8 @@ export function FriendsWidget({
             online={online}
             friends={friends}
             pending={pending}
+            userId={userProfile?.id ?? ""}
+            isMe={isMe}
             onOpenList={openList}
           />
         ) : (

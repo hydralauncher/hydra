@@ -16,6 +16,7 @@ interface TipPoint {
 let content: TipContent | null = null;
 let point: [number, number] | null = null;
 let element: HTMLElement | null = null;
+let hovered: Element | null = null;
 let isWatching = false;
 const listeners = new Set<() => void>();
 
@@ -57,6 +58,7 @@ const watcher = (event: Event) => {
   ) {
     return;
   }
+  if (event.type === "pointermove") leaveTarget();
   hideTip();
 };
 
@@ -77,6 +79,20 @@ function stopWatching() {
   );
   document.removeEventListener("pointerleave", watcher);
 }
+
+export function enterTarget(target: Element) {
+  if (hovered && !hovered.contains(target)) hideTip();
+  hovered = target;
+}
+
+export function leaveTarget() {
+  hovered = null;
+}
+
+export const isMissedEntry = (target: Element, pointed: EventTarget) =>
+  target !== hovered &&
+  pointed instanceof Element &&
+  pointed.closest(`[${TIP_TARGET_ATTRIBUTE}]`) === target;
 
 export function showTip(next: TipContent, at: TipPoint) {
   point = [at.clientX, at.clientY];
