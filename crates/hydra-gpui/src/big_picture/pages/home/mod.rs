@@ -29,7 +29,7 @@ use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::challenge_game_card::ChallengeGameCard;
 use crate::big_picture::components::context_menu::ContextMenu;
 use crate::big_picture::components::focus_carousel::{
-    CardVariant, CarouselItem, FocusCarousel, FocusCarouselState,
+    CardVariant, CarouselItem, CarouselItems, FocusCarousel, FocusCarouselState,
 };
 use crate::big_picture::components::game_context_menu_items::{
     CatalogMenuArgs, LibraryMenuHandlers, catalog_game_items, library_game_items,
@@ -900,7 +900,7 @@ impl HomePage {
             card_width: variant.card_width(),
             width,
             show_right_fade: true,
-            items,
+            items: CarouselItems::Few(items),
             access: match section {
                 Section::Weekly => weekly_access,
                 _ => trending_access,
