@@ -28,6 +28,9 @@ pub fn set_mock(responder: Box<MockResponder>) {
 }
 
 fn mocked(method: &str, path: &str, body: Option<&Value>) -> Option<Result<Value, ApiError>> {
+    if let Some(answer) = crate::collections_dev::answer(method, path, body) {
+        return Some(answer);
+    }
     // test mode: a write that reaches other people, or an account write
     // only a press sends, never goes out
     if crate::test_mode::social_write_blocked(method, path)
@@ -290,6 +293,9 @@ impl HydraApi {
     }
 
     pub fn is_logged_in(&self) -> bool {
+        if crate::collections_dev::signed_out() {
+            return false;
+        }
         self.auth
             .lock()
             .map(|a| !a.auth_token.is_empty())

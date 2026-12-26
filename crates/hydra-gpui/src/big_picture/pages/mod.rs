@@ -86,6 +86,26 @@ impl Pages {
         }
     }
 
+    /// The account's collections answered a load.
+    pub fn library_collections(
+        &mut self,
+        result: Result<serde_json::Value, ()>,
+        cx: &mut Context<BigPicture>,
+    ) {
+        self.library.collections_loaded(result, cx);
+        cx.notify();
+    }
+
+    /// What the library's collections draw under the shell.
+    pub fn take_backdrop(&mut self) -> Option<AnyElement> {
+        self.library.take_backdrop()
+    }
+
+    /// How far (0..=1) the sidebar and the header make room for the page.
+    pub fn chrome_level(&self) -> f32 {
+        self.library.chrome_level()
+    }
+
     /// The location changed (a page is created, kept or dropped).
     pub fn location_changed(&mut self, location: &Location, cx: &mut Context<BigPicture>) {
         self.game.recheck_cloud_game();
@@ -153,6 +173,9 @@ impl Pages {
         // a page that isn't routed any more unmounts
         if location.route() != Route::Home {
             self.home.unmount();
+        }
+        if location.route() != Route::Library {
+            self.library.leave();
         }
         self.settings
             .location_changed(location.route() == Route::Settings, &location.search);

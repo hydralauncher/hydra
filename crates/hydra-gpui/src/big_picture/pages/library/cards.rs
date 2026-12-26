@@ -115,7 +115,7 @@ impl CardFx {
 }
 
 /// The vertical card's image sources, in order.
-fn vertical_sources(game: &LibraryGame) -> Vec<String> {
+pub(super) fn vertical_sources(game: &LibraryGame) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for key in [
         "customCoverImageUrl",
@@ -895,6 +895,25 @@ pub(in crate::big_picture::pages) fn library_cover(
     }
 }
 
+/// How a card of the page is drawn.
+#[derive(Clone, Copy)]
+pub(super) struct CardLook {
+    /// How visible (0..=1) its words are.
+    pub label: f32,
+    /// It moves: it shows the cover it moved with until the one fitted to
+    /// its place is there.
+    pub moved: bool,
+    /// The page scrolls for it by itself.
+    pub own_scroll: bool,
+}
+
+/// A card of the page, how lit (0..=1) it is and its cover's colour.
+pub(super) struct BuiltCard {
+    pub element: AnyElement,
+    pub level: f32,
+    pub dominant: Option<gpui::Rgba>,
+}
+
 impl LibraryPage {
     /// The vertical library card inside its focus item.
     pub(super) fn vertical_card(
@@ -902,8 +921,14 @@ impl LibraryPage {
         row: &Presentation,
         geom: CardGeom,
         overrides: FocusOverrides,
+        look: CardLook,
         window: &mut Window,
-    ) -> AnyElement {
+    ) -> BuiltCard {
+        let CardLook {
+            label,
+            moved,
+            own_scroll,
+        } = look;
         let now = Instant::now();
         let game = &row.game;
         let scale = window.scale_factor();
@@ -935,7 +960,19 @@ impl LibraryPage {
             media: cover_media,
             badges,
             dominant,
-        } = library_cover(row, geom, window);
+        } = {
+            let fitted = library_cover(row, geom, window);
+            if moved && fitted.media.is_none() {
+                let whole = CardGeom {
+                    origin: None,
+                    img_dest: false,
+                    ..geom
+                };
+                library_cover(row, whole, window)
+            } else {
+                fitted
+            }
+        };
         // the sheen
         let sheen_h = geom.cover_h * 1.72;
         let sheen_art = sheen(cw, (sheen_h * scale).round() as u32);
@@ -1314,7 +1351,8 @@ impl LibraryPage {
             .progress_color(dominant.unwrap_or_else(theme::alert))
             .action(action.into_any_element())
             .lit(lit)
-            .focus_visible(focus_visible);
+            .focus_visible(focus_visible)
+            .body_opacity(label);
             if !badges.is_empty() {
                 card = card.cover_overlay(
                     div()
@@ -1350,8 +1388,9 @@ impl LibraryPage {
             ..Default::default()
         };
         actions.press.y = Some(open_menu);
-        FocusItem::new(focus_id.clone())
+        let element = FocusItem::new(focus_id.clone())
             .navigation_state(NavigationNodeState::Active)
+            .suppress_auto_scroll(own_scroll)
             // the card's fractional size (546.66 x 346.56): the auto-scroll
             // centres on it
             .exact_size(geom.width, geom.height)
@@ -1364,7 +1403,12 @@ impl LibraryPage {
                     .relative()
                     .child(card),
             )
-            .into_any_element()
+            .into_any_element();
+        BuiltCard {
+            element,
+            level,
+            dominant,
+        }
     }
 }
 

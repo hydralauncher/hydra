@@ -84,6 +84,30 @@ pub struct HeroProps<'a> {
 }
 
 pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> AnyElement {
+    let (art, dominant) = art_of(state, props.game, window);
+    let assets = resolve_preferred_game_assets(props.game.map(|g| &*g.0), None);
+    let content = content(&props, &assets.logo_src, dominant, window);
+    art
+        // the scroll anchor: the hero actions scroll the whole hero into view
+        .child(nav::elements::region_probe(ids::HERO_ACTIONS_REGION_ID))
+        .child(content)
+        .into_any_element()
+}
+
+/// The hero without its words and buttons.
+pub fn render_art(
+    state: &mut HeroState,
+    game: Option<&LibraryGame>,
+    window: &mut Window,
+) -> gpui::Stateful<gpui::Div> {
+    art_of(state, game, window).0
+}
+
+fn art_of(
+    state: &mut HeroState,
+    game: Option<&LibraryGame>,
+    window: &mut Window,
+) -> (gpui::Stateful<gpui::Div>, Option<Rgba>) {
     let scale = window.scale_factor();
     let viewport = window.viewport_size();
     // the hero is the page's width: the window less the sidebar spacer
@@ -92,13 +116,10 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
         (width * scale).round() as u32,
         (HERO_HEIGHT * scale).round() as u32,
     );
-    let game = props.game;
     let assets = resolve_preferred_game_assets(game.map(|g| &*g.0), None);
     let (layers, dominant) = background_layers(state, &assets.hero_src, device_w, device_h, window);
     let overlay = overlay_gradient(device_h);
-
-    let content = content(&props, &assets.logo_src, dominant, window);
-    div()
+    let art = div()
         .id("library-hero")
         .relative()
         .flex_none()
@@ -106,8 +127,6 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
         .h(px(HERO_HEIGHT))
         .overflow_hidden()
         .bg(theme::background())
-        // the scroll anchor: the hero actions scroll the whole hero into view
-        .child(nav::elements::region_probe(ids::HERO_ACTIONS_REGION_ID))
         .children(layers)
         .children(overlay.image().map(|image| {
             img(ImageSource::Render(image))
@@ -115,9 +134,8 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
                 .inset_0()
                 .size_full()
                 .object_fit(ObjectFit::Fill)
-        }))
-        .child(content)
-        .into_any_element()
+        }));
+    (art, dominant)
 }
 
 /// The overlay over a hero `device_h` tall: transparent at the top to the

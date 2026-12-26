@@ -305,6 +305,18 @@ pub fn library_changed(cx: &mut App) {
     }
 }
 
+/// The account's collections answered a load: the library page takes the same
+/// answer.
+pub fn collections_loaded(
+    result: &Result<serde_json::Value, hydra_core::api::ApiError>,
+    cx: &mut App,
+) {
+    let result = result.as_ref().map_err(drop).cloned();
+    if let Some(root) = root() {
+        root.update(cx, |root, cx| root.pages.library_collections(result, cx));
+    }
+}
+
 /// A game's executable was not found: Big Picture's error toast while it is
 /// open.
 pub fn executable_not_found(cx: &mut App) {

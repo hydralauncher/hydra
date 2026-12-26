@@ -59,6 +59,9 @@ impl Drop for BigPicture {
     }
 }
 
+/// The sidebar leaves the window for the collections' screens.
+const SIDEBAR_TRAVEL: f32 = layout::sidebar::COLLAPSED_WIDTH;
+
 impl BigPicture {
     pub fn new(path: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         nav::reset();
@@ -365,6 +368,13 @@ impl Render for BigPicture {
                                         .h(viewport.height)
                                         .children(layer)
                                 });
+                                // out of the way of the collections' screens
+                                let level = self.pages.chrome_level();
+                                let header = if level > 0. {
+                                    div().opacity(1. - level).child(header).into_any_element()
+                                } else {
+                                    header
+                                };
                                 // the content column
                                 div()
                                     .relative()
@@ -393,6 +403,21 @@ impl Render for BigPicture {
                                     // the header, over the page
                                     .child(header)
                             });
+                        let level = self.pages.chrome_level();
+                        let sidebar = if level > 0. {
+                            // absolute: the sidebar's own place in the row
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .transform(gpui::ElementTransform::translate(
+                                    px(-SIDEBAR_TRAVEL * level),
+                                    px(0.),
+                                ))
+                                .child(sidebar)
+                                .into_any_element()
+                        } else {
+                            sidebar
+                        };
                         // the shell row
                         div()
                             .relative()
@@ -405,6 +430,7 @@ impl Render for BigPicture {
                             .child(nav::elements::region_probe(
                                 ids::BIG_PICTURE_SHELL_REGION_ID,
                             ))
+                            .children(self.pages.take_backdrop())
                             // the collapsed sidebar's place
                             .child(
                                 div()

@@ -57,6 +57,8 @@ pub struct VerticalGameCard {
     /// The cover's height from its aspect ratio in 1/64 px (519.39px for a
     /// 350px card) instead of a whole pixel (the profile's library row).
     pub fractional_cover: bool,
+    /// How visible the part under the cover is.
+    pub body_opacity: f32,
 }
 
 impl VerticalGameCard {
@@ -79,7 +81,13 @@ impl VerticalGameCard {
             lit: false,
             focus_visible: false,
             fractional_cover: false,
+            body_opacity: 1.,
         }
+    }
+
+    pub fn body_opacity(mut self, opacity: f32) -> Self {
+        self.body_opacity = opacity;
+        self
     }
 
     pub fn fractional_cover(mut self, on: bool) -> Self {
@@ -325,6 +333,7 @@ impl VerticalGameCard {
         });
         let body = div()
             .id(part("body"))
+            .opacity(self.body_opacity)
             .flex()
             .items_center()
             .justify_between()

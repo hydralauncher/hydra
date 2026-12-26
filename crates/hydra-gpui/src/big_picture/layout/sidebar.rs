@@ -993,6 +993,8 @@ impl BigPicture {
                     root.navigate(&path, false, cx);
                 })),
                 share: None,
+                collection: None,
+                conceal: None,
                 // Options: the game settings modal
                 options: Some(with_root(|root, game, _, cx| {
                     root.sidebar.settings_modal.open(game, cx);
