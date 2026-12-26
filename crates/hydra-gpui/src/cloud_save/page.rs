@@ -1132,6 +1132,15 @@ pub fn bp_approval() -> Option<(CustomPathApproval, Option<&'static str>, bool, 
     })
 }
 
+/// `HYDRA_CLOUD_SAVE_MOCK_OPEN=approval*`: a made-up approval for Big
+/// Picture, which reads the controller.
+pub(super) fn open_mock_approval(approval: CustomPathApproval, failed: bool) {
+    with(|c| {
+        c.state.approval = Some(approval);
+        c.state.approval_error = failed.then_some("generic");
+    });
+}
+
 /// Big Picture's path pick: the path its file explorer picked (no system
 /// dialog) goes through the same selection.
 pub fn approval_select_path(path: String) {

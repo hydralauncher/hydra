@@ -18,8 +18,11 @@ mod profile;
 pub(in crate::big_picture) mod screenshots;
 pub(in crate::big_picture) mod settings;
 pub(in crate::big_picture) use game::assets_record as game_assets_record;
+pub(in crate::big_picture) use game::dev_open as game_dev_open;
+pub(in crate::big_picture) use game::play_classics;
 
 use super::app::BigPicture;
+use super::modals::blocked_launch;
 use super::nav::{self, elements::FocusItem, elements::Group, layout as ids};
 use super::router::{Location, Route};
 use super::theme;
@@ -106,15 +109,13 @@ impl Pages {
                 }
             });
         }
-        // the game page's `?openCloudSaveConflict=1` (where a launch blocked
-        // by a cloud save conflict sends it): the cloud modal opens once the
-        // game is eligible, the parameter leaves the location (a replace)
+        // a launch the cloud saves stopped sends the game page its question;
+        // the parameter leaves the location (a replace)
         if let Route::Game { .. } = location.route()
-            && super::router::search_param(&location.search, "openCloudSaveConflict").as_deref()
-                == Some("1")
+            && let Some(link) = blocked_launch::Link::from_search(&location.search)
         {
-            self.game.cloud_conflict_link = true;
-            let path = without_search_params(location, &["openCloudSaveConflict"]);
+            self.game.blocked_launch = Some(link);
+            let path = without_search_params(location, &blocked_launch::PARAMS);
             cx.defer(move |cx| {
                 if let Some(root) = crate::big_picture::root() {
                     root.update(cx, |root, cx| root.navigate(&path, true, cx));

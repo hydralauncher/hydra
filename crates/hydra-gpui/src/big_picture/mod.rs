@@ -326,6 +326,24 @@ pub fn executable_not_found(cx: &mut App) {
     );
 }
 
+/// A linked port's saves conflict and its launch stopped. Its page is only
+/// in the main window, so Big Picture says what happened.
+pub fn port_save_conflict(cx: &mut App) {
+    if !is_open() {
+        return;
+    }
+    components::toast::show_error(
+        crate::app::tr("game_details.cloud_save_v2_auto_sync_conflict_title"),
+        hydra_bp_data::toast::ToastOptions {
+            message: Some(
+                crate::app::tr("game_details.cloud_save_v2_resolve_before_launch").to_string(),
+            ),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
 /// Closes the Big Picture window.
 pub fn close(cx: &mut App) {
     let Some(window) = window() else {
@@ -362,6 +380,24 @@ pub fn remove_screenshot(id: &str, cx: &mut App) {
 /// Opens `path` in Big Picture while it is open. Returns false when it is
 /// closed.
 pub fn navigate(path: &str, cx: &mut App) -> bool {
+    show_path(path, app::BigPicture::push, cx)
+}
+
+/// A managed Epic launch failed while the window is open.
+pub(crate) use modals::blocked_launch::epic::failed as epic_launch_failed;
+
+/// [`navigate`], in place of the current entry when `path` is the page
+/// already shown: going back then leaves the page instead of showing it
+/// again.
+pub fn open_page(path: &str, cx: &mut App) -> bool {
+    show_path(path, app::BigPicture::open_page, cx)
+}
+
+fn show_path(
+    path: &str,
+    show: fn(&mut app::BigPicture, &str, &mut gpui::Context<app::BigPicture>),
+    cx: &mut App,
+) -> bool {
     let Some(open) = OPEN.with(|o| o.borrow().clone()) else {
         return false;
     };
@@ -372,14 +408,13 @@ pub fn navigate(path: &str, cx: &mut App) -> bool {
         if !dev::hidden() {
             window.activate();
         }
-        root.update(cx, |root, cx| root.navigate(&now, false, cx));
+        root.update(cx, |root, cx| show(root, &now, cx));
     });
     if done.is_err() {
         // a page's own link, from the window's input handling (the window
         // is borrowed until it returns): navigate after it returns
         cx.defer(move |cx| {
-            open.root
-                .update(cx, |root, cx| root.navigate(&path, false, cx));
+            open.root.update(cx, |root, cx| show(root, &path, cx));
         });
     }
     true

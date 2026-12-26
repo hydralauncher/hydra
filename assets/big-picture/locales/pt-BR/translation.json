@@ -738,7 +738,17 @@
     "Return to desktop mode": "Voltar ao modo desktop",
     "Put the system to sleep": "Colocar o sistema em suspensão",
     "Restart your device": "Reiniciar seu dispositivo",
-    "Shut down your device": "Desligar seu dispositivo"
+    "Shut down your device": "Desligar seu dispositivo",
+    "Hold": "Segure",
+    "Back": "Voltar",
+    "Keep this battery save?": "Manter este save de bateria?",
+    "The others will be archived.": "Os outros serão arquivados.",
+    "Keep this save": "Manter este save",
+    "The last update stopped before it finished. Resume it to play.": "A última atualização parou antes de terminar. Retome-a para jogar.",
+    "Update complete": "Atualização concluída",
+    "To sign in, leave Big Picture and open Settings > Integrations.": "Para entrar, saia do Big Picture e abra Configurações > Integrações.",
+    "Until then, you can play in Epic's offline mode.": "Até lá, você pode jogar no modo offline da Epic.",
+    "Epic needs to know where this game keeps its saves.": "A Epic precisa saber onde este jogo guarda os saves."
   },
   "format": {
     "playtime_hours_one": "{{count}} hora",
@@ -1039,6 +1049,7 @@
     "screenshots_sensitive_modal_description": "Ela pode mostrar nudez ou conteúdo sexual.",
     "screenshots_sensitive_modal_description_spoiler": "Ela pode mostrar nudez ou conteúdo sexual e está marcada como spoiler.",
     "screenshots_sensitive_modal_dont_hide": "Desativar alerta de conteúdo inapropriado nas capturas de tela",
-    "screenshots_sensitive_modal_settings_hint": "Você pode alterar isso em Configurações"
+    "screenshots_sensitive_modal_settings_hint": "Você pode alterar isso em Configurações",
+    "epic_update_ready": "{{game}} está pronto para jogar."
   }
 }

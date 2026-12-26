@@ -346,7 +346,7 @@ pub(super) fn show_known_error(message: &str) -> bool {
 }
 
 /// `openCloudSaveBatteryConflict=local|legacy`: the modal opens on the
-/// picker.
+/// picker (Big Picture shows the picker alone).
 pub fn open_battery_conflict(kind: Option<&str>) {
     let error = match kind {
         Some("local") => "cloud_save_retroarch_battery_local_conflict",
@@ -356,7 +356,9 @@ pub fn open_battery_conflict(kind: Option<&str>) {
     if with(|c| c.state.provider) != Some("retroarch") {
         return;
     }
-    cloud_save_ui::open_panel_modal(false);
+    if !crate::big_picture::is_open() {
+        cloud_save_ui::open_panel_modal(false);
+    }
     recheck();
     show_known_error(error);
 }
@@ -458,7 +460,7 @@ fn choices(picker: &Picker) -> Vec<(String, String, std::rc::Rc<dyn Fn()>)> {
 /// Big Picture's battery modal: while the picker is open, whether it is
 /// the legacy one, the choices (label, pick) and whether the buttons wait.
 pub(crate) fn bp_battery() -> Option<(bool, Vec<(String, std::rc::Rc<dyn Fn()>)>, bool)> {
-    cloud_save_ui::layer_anim(Layer::Battery)?;
+    cloud_save_ui::layer_anim(Layer::Battery).filter(|anim| !anim.closing)?;
     let picker = state(|s| s.picker.clone())?;
     let busy = with(|c| c.state.is_game_running || c.state.syncing);
     let legacy = matches!(picker, Picker::Legacy(_));

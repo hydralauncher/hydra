@@ -154,6 +154,16 @@ impl BigPicture {
         self.location_changed(cx);
     }
 
+    pub fn push(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.navigate(path, false, cx);
+    }
+
+    /// Opens `path`, in place of the current entry when it is the same page.
+    pub fn open_page(&mut self, path: &str, cx: &mut Context<Self>) {
+        let replace = self.router.shows(path);
+        self.navigate(path, replace, cx);
+    }
+
     /// Moves `delta` entries back or forward in the history.
     pub fn go(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.router.go(delta) {

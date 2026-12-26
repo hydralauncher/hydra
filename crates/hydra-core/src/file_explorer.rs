@@ -177,26 +177,26 @@ pub fn list_drives_with(accessible: impl Fn(&str) -> bool) -> Vec<String> {
 }
 
 /// The explorer's start folder: the given path, or its folder when it is a
-/// file; without one, the `downloadsPath` preference, else the default
-/// downloads folder.
+/// file, or the nearest folder above it that exists; without one, the
+/// `downloadsPath` preference, else the default downloads folder.
 pub fn resolve_start_path(
     initial_path: Option<&str>,
     downloads_path_preference: Option<&str>,
     default_downloads_path: &str,
 ) -> String {
-    match initial_path.filter(|path| !path.is_empty()) {
-        Some(initial) => {
-            let info = path_info(initial);
-            if info.exists && info.is_file {
-                parent_path(initial).unwrap_or_else(|| initial.to_string())
-            } else {
-                initial.to_string()
-            }
+    let mut folder = initial_path
+        .filter(|path| !path.is_empty())
+        .map(str::to_string);
+    while let Some(path) = folder {
+        let info = path_info(&path);
+        if info.exists && !info.is_file {
+            return path;
         }
-        None => downloads_path_preference
-            .map(str::to_string)
-            .unwrap_or_else(|| default_downloads_path.to_string()),
+        folder = parent_path(&path);
     }
+    downloads_path_preference
+        .unwrap_or(default_downloads_path)
+        .to_string()
 }
 
 fn is_drive(text: &str) -> bool {
@@ -311,5 +311,22 @@ pub fn matches_filters(
     match filters {
         None => true,
         Some(filters) => filters.allow_all || filters.extensions.contains(&entry.extension),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_folder_starts_at_the_nearest_one_above_it() {
+        let here = std::env::temp_dir();
+        let here = here.to_str().unwrap().trim_end_matches(['\\', '/']);
+        let missing = std::path::Path::new(here).join("hydra-no-such-folder/old-pc");
+        let start = |path: Option<&str>| resolve_start_path(path, Some("preferred"), "default");
+        assert_eq!(start(missing.to_str()), here);
+        assert_eq!(start(Some(here)), here);
+        assert_eq!(start(None), "preferred");
+        assert_eq!(resolve_start_path(None, None, "default"), "default");
     }
 }

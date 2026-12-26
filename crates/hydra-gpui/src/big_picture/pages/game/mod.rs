@@ -4,8 +4,7 @@
 //! the main column (`media.rs`, `description.rs`, `similar.rs`), the
 //! sidebar (`sidebar.rs`) and the modals (game settings, cloud save,
 //! download, executable picker, disc selection). Not here yet
-//! (TODO(core)): the Epic update and local saves modals, the store
-//! selection.
+//! (TODO(core)): the store selection.
 //!
 //! Data: `hydra_bp_data::game_details` (the derived view on the shell's
 //! download library) and the main window's fetchers (`game::data`,
@@ -41,12 +40,14 @@ use super::super::app::BigPicture;
 use super::library::art;
 use super::library::hero::HeroState;
 use crate::big_picture::components::exact;
+use crate::big_picture::modals::blocked_launch;
 use crate::big_picture::modals::disc_selection::{self, DiscSelectionModal, DiscSelectionProps};
 use crate::big_picture::modals::download_game::{DownloadGame, DownloadGameModal};
-use crate::big_picture::modals::game_settings::GameSettingsModal;
+use crate::big_picture::modals::game_settings::{GameSettingsModal, cloud_modals};
 use crate::big_picture::nav::{self, elements::Group, layout as nav_ids};
 use crate::big_picture::theme;
 use crate::game::data as game_data;
+use crate::game::epic_update::{self, EpicHero, EpicUpdate};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget};
 
 /// The page's navigation ids.
@@ -140,9 +141,12 @@ pub struct GamePage {
     /// The game the cloud save state was opened for.
     cloud_game: Option<Identity>,
     cloud_poll: bool,
-    /// `?openCloudSaveConflict=1` arrived: the hero's cloud modal opens
-    /// once the game is eligible.
-    pub(in crate::big_picture) cloud_conflict_link: bool,
+    /// The question of a launch the cloud saves stopped, until the game's
+    /// cloud saves are ready to show it.
+    pub(in crate::big_picture) blocked_launch: Option<blocked_launch::Link>,
+    /// The Epic build's update check, and what the hero showed for it.
+    epic_update: EpicUpdate,
+    epic_hero: Option<EpicHero>,
     title: Option<String>,
     last_focus: Option<String>,
     /// The main column's last focused item.
@@ -370,7 +374,9 @@ impl GamePage {
             generation: 0,
             cloud_game: None,
             cloud_poll: false,
-            cloud_conflict_link: false,
+            blocked_launch: None,
+            epic_update: Default::default(),
+            epic_hero: None,
             title: None,
             last_focus: None,
             last_main_focus: None,
@@ -403,6 +409,9 @@ impl GamePage {
     fn load(&mut self, route: Identity, cx: &mut Context<BigPicture>) {
         // a pending classics launch belongs to the page that asked
         crate::big_picture::classics_launch::reset();
+        blocked_launch::conflict::reset(&route.shop, &route.object_id);
+        blocked_launch::epic::reset(&route.shop, &route.object_id);
+        self.epic_hero = None;
         self.generation += 1;
         let generation = self.generation;
         self.data = Some(Data {
@@ -650,6 +659,7 @@ impl GamePage {
             })
         });
         self.sync_cloud_save(&view, cx);
+        self.sync_epic_update(view.game.as_ref(), window, cx);
 
         // the description's sections, once per answer
         if let Some(data) = self.data.as_mut()
@@ -796,6 +806,9 @@ impl GamePage {
                                 on_select_executable: select_executable_handler(
                                     view.download_game.as_ref(),
                                 ),
+                                epic: self.epic_hero.clone(),
+                                epic_starting: self.epic_update.starting(),
+                                on_epic_update: epic_update_handler(view.game.as_ref()),
                             },
                             window,
                         );
@@ -953,12 +966,19 @@ impl GamePage {
                             .pr(px(theme::spacing(24.)))
                             .pb(px(theme::spacing(6.)))
                             .pl(px(theme::spacing(16.)))
-                            .child(playtime_bar(
-                                view.game.as_ref(),
-                                display_game,
-                                view.is_game_running,
-                                view.running_session_duration_in_millis,
-                            ))
+                            .child(match view.game.as_ref().zip(self.epic_hero.as_ref()) {
+                                Some((game, EpicHero::Updating | EpicHero::Resume))
+                                    if !view.is_game_running =>
+                                {
+                                    update_bar(game)
+                                }
+                                _ => playtime_bar(
+                                    view.game.as_ref(),
+                                    display_game,
+                                    view.is_game_running,
+                                    view.running_session_duration_in_millis,
+                                ),
+                            })
                             .child(
                                 div()
                                     .flex()
@@ -1068,7 +1088,22 @@ impl GamePage {
         }
         // the cloud save path approval and RetroArch battery modals (over
         // the settings' or the hero's cloud save modal)
-        crate::big_picture::modals::game_settings::cloud_modals::render(window);
+        cloud_modals::render(window);
+        let ready = shop_details.is_some() && nav::current_focus_id().is_some();
+        if ready && !self.dev_opened && blocked_launch::epic::open_dev(shop, object_id) {
+            self.dev_opened = true;
+        }
+        blocked_launch::conflict::render(ready, window);
+        blocked_launch::epic::render(
+            ready,
+            match &self.epic_hero {
+                Some(EpicHero::Available(version)) => version.as_deref(),
+                _ => None,
+            },
+            self.epic_update.checking(),
+            epic_update_handler(view.game.as_ref()),
+            window,
+        );
         let picker = self.picker_explorer.render(window, cx);
         // the media viewer (the carousel's, over everything)
         let media_viewer = media::render_viewer(&mut self.carousel, window, cx);
@@ -1211,6 +1246,56 @@ impl GamePage {
     /// The cloud save state for the game (the main window's cloud save
     /// state, opened for this game). While it refreshes the page polls it, so
     /// its updates redraw.
+    /// Checks the Epic build for an update again.
+    pub(in crate::big_picture) fn recheck_epic_update(&mut self) {
+        self.epic_update.refresh(true, &epic_host());
+    }
+
+    /// The Epic build's update state; its end is a toast.
+    fn sync_epic_update(
+        &mut self,
+        game: Option<&LibraryGame>,
+        window: &mut Window,
+        cx: &mut Context<BigPicture>,
+    ) {
+        let hero = game.and_then(|game| self.epic_update.hero(game, &epic_host()));
+        if hero == self.epic_hero {
+            return;
+        }
+        let before = std::mem::replace(&mut self.epic_hero, hero);
+        if self.epic_hero == Some(EpicHero::Updating) {
+            // its progress comes with the downloads' packets
+            crate::big_picture::init_downloads_store();
+            if nav::is_focused(ids::HERO_PRIMARY_ACTION_ID) {
+                nav::request_focus_when_available(ids::HERO_OPEN_SETTINGS_ID, window);
+            }
+        }
+        if let Some(game) = game
+            && update_finished(
+                before.as_ref(),
+                self.epic_hero.as_ref(),
+                game.download_status(),
+            )
+        {
+            let message = crate::app::tr_with(
+                "big_picture.epic_update_ready",
+                &[("game", game.title().to_string().into())],
+            );
+            let image_url = game.str("iconUrl").map(str::to_string);
+            cx.defer(move |cx| {
+                crate::big_picture::components::toast::show_success(
+                    exact("Update complete"),
+                    hydra_bp_data::toast::ToastOptions {
+                        message: Some(message.to_string()),
+                        image_url,
+                        ..Default::default()
+                    },
+                    cx,
+                )
+            });
+        }
+    }
+
     fn sync_cloud_save(&mut self, view: &GameDetailsView, cx: &mut Context<BigPicture>) {
         let target = view
             .game
@@ -1227,12 +1312,24 @@ impl GamePage {
             self.cloud_game = Some(target);
         }
         let state = crate::cloud_save::page::state();
-        // the conflict link opens the cloud modal only once eligible, after the
-        // page's game loaded and its first focus landed (the modal's layer then
-        // takes the focus over it)
-        if self.cloud_conflict_link && state.eligible && nav::current_focus_id().is_some() {
-            self.cloud_conflict_link = false;
-            self.cloud_modal.open_from_launch_conflict();
+        // the question opens once the game is eligible and the page's first
+        // focus landed (the dialog's layer then takes the focus over it)
+        if state.eligible
+            && nav::current_focus_id().is_some()
+            && let Some(game) = &self.cloud_game
+            && let Some(link) = self.blocked_launch.take()
+        {
+            match link {
+                blocked_launch::Link::Conflict => {
+                    blocked_launch::conflict::open(&game.shop, &game.object_id);
+                }
+                blocked_launch::Link::PathApproval => {
+                    crate::cloud_save::page::open(&game.shop, &game.object_id, false, true);
+                }
+                blocked_launch::Link::Battery(kind) => {
+                    cloud_modals::open_battery_from_launch(&game.shop, &game.object_id, kind);
+                }
+            }
         }
         if (state.refreshing || state.syncing) && !self.cloud_poll {
             self.cloud_poll = true;
@@ -1248,6 +1345,131 @@ impl GamePage {
             .detach();
         }
     }
+}
+
+/// The game page as the host of its Epic update.
+fn epic_host() -> epic_update::Host {
+    use crate::big_picture::components::toast;
+    epic_update::Host {
+        access: std::sync::Arc::new(|cx, change| {
+            if let Some(root) = crate::big_picture::root() {
+                root.update(cx, |root, cx| {
+                    change(&mut root.pages.game.epic_update);
+                    cx.notify();
+                });
+            }
+        }),
+        error: |title, message, cx| {
+            toast::show_error(
+                title,
+                hydra_bp_data::toast::ToastOptions {
+                    message,
+                    ..Default::default()
+                },
+                cx,
+            )
+        },
+        reload_library: crate::big_picture::library::reload,
+    }
+}
+
+/// Starts the Epic update, or resumes the one that stopped. The button goes
+/// away, so the focus goes to the options.
+fn epic_update_handler(game: Option<&LibraryGame>) -> nav::Handler {
+    let game = game.cloned();
+    nav::Handler::new(move |window, cx| {
+        let Some(game) = &game else { return };
+        let host = epic_host();
+        let resume = epic_update::update_interrupted(game.download());
+        if !(resume && epic_update::resume_queued(game, &host)) {
+            let started = crate::big_picture::root().map(|root| {
+                root.update(cx, |root, cx| {
+                    cx.notify();
+                    root.pages.game.epic_update.start(resume, &host, cx)
+                })
+            });
+            if let Some(Err(error)) = started {
+                host.update_failed(error, cx);
+                return;
+            }
+        }
+        nav::request_focus_when_available(ids::HERO_OPEN_SETTINGS_ID, window);
+    })
+}
+
+/// The playtime bar's place while an Epic update runs or waits to resume:
+/// its transfer, its percentage and its progress.
+fn update_bar(game: &LibraryGame) -> AnyElement {
+    let live = super::downloads::live_stats(Some(game));
+    let paused = epic_update::update_interrupted(game.download());
+    let title = if paused {
+        exact("Paused")
+    } else {
+        crate::app::tr("game_details.epic_updating")
+    };
+    let detail = match live.eta.as_str() {
+        "--" => live.transfer.clone(),
+        eta => format!("{} \u{b7} {eta}", live.transfer),
+    };
+    let strong = |text: SharedString| {
+        div()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::text())
+            .child(text)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .min_h(px(76.))
+        .p(px(16.))
+        .rounded(px(12.))
+        .bg(theme::secondary())
+        .text_size(px(16.))
+        .line_height(px(19.2))
+        .text_color(theme::text_secondary())
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .gap(px(24.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .min_w_0()
+                        .child(strong(title))
+                        .child(detail),
+                )
+                .child(strong(live.progress_label.clone().into())),
+        )
+        .child(
+            div()
+                .h(px(6.))
+                .rounded(px(3.))
+                .overflow_hidden()
+                .bg(theme::white(0.18))
+                .child(
+                    div()
+                        .h_full()
+                        .w(gpui::relative(live.progress.clamp(0., 1.) as f32))
+                        .rounded(px(3.))
+                        .bg(theme::white(1.)),
+                ),
+        )
+        .into_any_element()
+}
+
+/// An update that ended with a playable game.
+fn update_finished(
+    before: Option<&EpicHero>,
+    now: Option<&EpicHero>,
+    status: Option<&str>,
+) -> bool {
+    before == Some(&EpicHero::Updating)
+        && !matches!(now, Some(EpicHero::Updating | EpicHero::Resume))
+        && status == Some("complete")
 }
 
 fn needs_nsfw_warning(details: Option<&Obj>) -> bool {
@@ -1338,7 +1560,7 @@ fn disc_modal_access(root: &mut BigPicture) -> &mut DiscSelectionModal {
 /// Plays a classic: launch at once when there is nothing to pick (no disc,
 /// or one disc with a remembered path) or the remembered disc may be used
 /// without asking; else open the disc selection.
-pub(super) fn play_classics(game: &LibraryGame, cx: &mut gpui::App) {
+pub(in crate::big_picture) fn play_classics(game: &LibraryGame, cx: &mut gpui::App) {
     let discs = disc_selection::discs_of(&game.0);
     // a `selectedDiscPath` that isn't null (a missing one counts)
     let selected_not_null = !game.0.get("selectedDiscPath").is_some_and(Value::is_null);

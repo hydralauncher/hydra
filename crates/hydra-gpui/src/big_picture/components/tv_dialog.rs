@@ -1,0 +1,579 @@
+//! A dialog read from a sofa: large text, a white button under the focus,
+//! and the controller's buttons spelled out next to the actions. The page
+//! says which button each direction reaches ([`Rows`]).
+
+use gpui::{
+    AnyElement, ElementTransform, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    SharedString, Styled, Window, div, prelude::*, px,
+};
+use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
+
+use super::modal::{Modal, ModalMotion, ModalStyle};
+use super::{exact, icon, outline_around_border};
+use crate::big_picture::nav::{
+    self, Handler,
+    elements::{FocusItem, Group, region_probe},
+};
+use crate::big_picture::theme::{self, rgba8, white};
+
+/// The dialog's sizes: a TV's, or a handheld's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sizes {
+    pub title: f32,
+    pub body: f32,
+    pub small: f32,
+    pub button: f32,
+    pub pad: f32,
+    pub gap: f32,
+    pub icon: f32,
+    pub width: f32,
+    pub explorer: f32,
+}
+
+const TV: Sizes = Sizes {
+    title: 32.,
+    body: 24.,
+    small: 20.,
+    button: 64.,
+    pad: 36.,
+    gap: 24.,
+    icon: 30.,
+    width: 1152.,
+    explorer: 1008.,
+};
+const HANDHELD: Sizes = Sizes {
+    title: 24.,
+    body: 18.,
+    small: 16.,
+    button: 52.,
+    pad: 24.,
+    gap: 16.,
+    icon: 24.,
+    width: 920.,
+    explorer: 800.,
+};
+/// Windows from this width on get the TV's sizes.
+const TV_FROM: f32 = 1600.;
+/// The room left beside a dialog in a narrow window.
+const WINDOW_MARGIN: f32 = 32.;
+/// One turn of a loading button's spinner.
+const SPIN_MS: f64 = 1000.;
+
+impl Sizes {
+    pub fn of(window: &Window) -> Self {
+        Self::for_width(f32::from(window.viewport_size().width))
+    }
+
+    fn for_width(viewport: f32) -> Self {
+        let mut sizes = if viewport >= TV_FROM { TV } else { HANDHELD };
+        sizes.width = sizes.width.min(viewport - WINDOW_MARGIN);
+        sizes.explorer = sizes.explorer.min(viewport - WINDOW_MARGIN);
+        sizes
+    }
+}
+
+/// The dialog's buttons as the directions reach them. Left and right stay
+/// in the row; up lands on the last button of the row above (the one right
+/// over a footer's button), down on the first of the row below.
+pub struct Rows(Vec<Vec<String>>);
+
+impl Rows {
+    pub fn new<S: Into<String>>(rows: impl IntoIterator<Item = Vec<S>>) -> Self {
+        Rows(
+            rows.into_iter()
+                .map(|row| row.into_iter().map(Into::into).collect::<Vec<_>>())
+                .filter(|row| !row.is_empty())
+                .collect(),
+        )
+    }
+
+    fn neighbour(&self, id: &str, direction: FocusDirection) -> Option<&str> {
+        let (row, column) = self
+            .0
+            .iter()
+            .enumerate()
+            .find_map(|(r, row)| Some((r, row.iter().position(|b| b == id)?)))?;
+        let found = match direction {
+            FocusDirection::Left => self.0[row].get(column.checked_sub(1)?),
+            FocusDirection::Right => self.0[row].get(column + 1),
+            FocusDirection::Up => self.0.get(row.checked_sub(1)?)?.last(),
+            FocusDirection::Down => self.0.get(row + 1)?.first(),
+        };
+        found.map(String::as_str)
+    }
+
+    fn overrides(&self, id: &str) -> FocusOverrides {
+        [
+            FocusDirection::Up,
+            FocusDirection::Down,
+            FocusDirection::Left,
+            FocusDirection::Right,
+        ]
+        .into_iter()
+        .fold(FocusOverrides::new(), |overrides, direction| {
+            overrides.with(
+                direction,
+                match self.neighbour(id, direction) {
+                    Some(target) => FocusOverrideTarget::item(target),
+                    None => FocusOverrideTarget::Block,
+                },
+            )
+        })
+    }
+}
+
+/// One of the dialog's buttons.
+pub struct TvButton {
+    id: String,
+    label: SharedString,
+    /// A second line under the label: the button is then a row of a list.
+    detail: Option<SharedString>,
+    row: bool,
+    icon: Option<&'static str>,
+    disabled: bool,
+    loading: bool,
+    steal_focus: bool,
+    full_width: bool,
+    on_click: Option<Handler>,
+}
+
+impl TvButton {
+    pub fn new(id: impl Into<String>, label: impl Into<SharedString>) -> Self {
+        TvButton {
+            id: id.into(),
+            label: label.into(),
+            detail: None,
+            row: false,
+            icon: None,
+            disabled: false,
+            loading: false,
+            steal_focus: false,
+            full_width: false,
+            on_click: None,
+        }
+    }
+
+    pub fn icon(mut self, name: &'static str) -> Self {
+        self.icon = Some(name);
+        self
+    }
+
+    /// A row of a list: its label left, bold over `detail`.
+    pub fn row(mut self, detail: Option<SharedString>) -> Self {
+        self.row = true;
+        self.detail = detail;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// A spinner, and presses do nothing. The button keeps the focus.
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// Takes the focus when it appears in an open dialog.
+    pub fn steal_focus(mut self) -> Self {
+        self.steal_focus = true;
+        self
+    }
+
+    pub fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
+    }
+
+    pub fn on_click(mut self, handler: Handler) -> Self {
+        self.on_click = Some(handler);
+        self
+    }
+
+    pub fn render(self, sizes: &Sizes, rows: &Rows, window: &mut Window) -> AnyElement {
+        const RADIUS: f32 = 6.;
+        let focused = nav::is_focus_visible(&self.id);
+        let (background, color, border) = if focused {
+            (white(1.), theme::background(), white(1.))
+        } else {
+            (theme::secondary(), theme::text(), white(0.1))
+        };
+        let glyph = if self.loading {
+            window.request_animation_frame();
+            let turn = (crate::big_picture::motion::clock_ms() / SPIN_MS).fract() as f32;
+            Some(
+                div()
+                    .flex_none()
+                    .size(px(sizes.icon))
+                    .transform(ElementTransform::rotate_degrees(turn * 360.))
+                    .child(icon("spinner", sizes.icon, color)),
+            )
+        } else {
+            self.icon
+                .map(|name| div().flex_none().child(icon(name, sizes.icon, color)))
+        };
+        let label = div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .gap(px(4.))
+            .child(
+                div()
+                    .line_height(px(sizes.body * 1.3))
+                    .when(self.row, |d| d.font_weight(FontWeight::BOLD))
+                    .when(!self.row, |d| d.whitespace_nowrap())
+                    .child(self.label.clone()),
+            )
+            .children(self.detail.map(|detail| {
+                div()
+                    .text_size(px(sizes.small))
+                    .line_height(px(sizes.small * 1.3))
+                    .text_color(if focused {
+                        rgba8(61, 61, 61, 1.)
+                    } else {
+                        theme::text_secondary()
+                    })
+                    .child(detail)
+            }));
+        let pressable = !self.disabled && !self.loading;
+        let el = div()
+            .id(SharedString::from(self.id.clone()))
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .map(|d| {
+                if self.row {
+                    d.w_full().gap(px(sizes.gap)).py(px(14.))
+                } else {
+                    d.justify_center().gap(px(sizes.gap * 2. / 3.))
+                }
+            })
+            .when(self.full_width, |d| d.w_full())
+            .min_h(px(sizes.button))
+            .px(px(sizes.gap))
+            .rounded(px(RADIUS))
+            .border_1()
+            .border_color(border)
+            .bg(background)
+            .text_color(color)
+            .text_size(px(sizes.body))
+            .when(self.disabled, |d| d.opacity(0.5))
+            .when(nav::pointer_events() && pressable, |d| {
+                d.cursor_pointer()
+                    .when(!focused, |d| d.hover(|s| s.bg(theme::secondary_hover())))
+            })
+            .children(glyph)
+            .child(label)
+            .when(focused, |d| {
+                d.child(outline_around_border(3., 4., RADIUS, 1., white(1.)))
+            });
+        let mut item = FocusItem::new(self.id.clone())
+            .label(self.label.to_string())
+            .navigation_state(if self.disabled {
+                hydra_bp_nav::NavigationNodeState::Disabled
+            } else {
+                hydra_bp_nav::NavigationNodeState::Active
+            })
+            .steal_focus_on_appear(self.steal_focus)
+            .navigation_overrides(rows.overrides(&self.id));
+        if let Some(click) = self.on_click.filter(|_| pressable) {
+            item = item.on_click(click);
+        }
+        item.wrap(el).into_any_element()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Warning,
+    Error,
+}
+
+/// A boxed line: what stopped the game, or what went wrong.
+pub fn notice(tone: Tone, text: impl Into<SharedString>, sizes: &Sizes) -> AnyElement {
+    let (color, border, background) = match tone {
+        Tone::Warning => (
+            rgba8(255, 212, 59, 1.),
+            rgba8(255, 212, 59, 0.45),
+            rgba8(255, 184, 0, 0.12),
+        ),
+        Tone::Error => (
+            rgba8(255, 141, 153, 1.),
+            rgba8(255, 107, 122, 0.35),
+            white(0.06),
+        ),
+    };
+    boxed("warning-circle-fill", text.into(), color, sizes)
+        .border_color(border)
+        .bg(background)
+        .into_any_element()
+}
+
+/// A boxed line that only informs.
+pub fn summary(glyph: &'static str, text: impl Into<SharedString>, sizes: &Sizes) -> AnyElement {
+    boxed(glyph, text.into(), theme::text(), sizes)
+        .border_color(white(0.12))
+        .bg(theme::secondary())
+        .into_any_element()
+}
+
+fn boxed(glyph: &'static str, text: SharedString, color: Rgba, sizes: &Sizes) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(sizes.gap * 2. / 3.))
+        .py(px(sizes.gap * 2. / 3.))
+        .px(px(sizes.gap))
+        .rounded(px(12.))
+        .border_1()
+        .text_color(color)
+        .text_size(px(sizes.body))
+        .line_height(px(sizes.body * 1.35))
+        .child(icon(glyph, sizes.icon, color))
+        .child(div().min_w_0().child(text))
+}
+
+/// The dialog's plain text.
+pub fn paragraph(text: impl Into<SharedString>, sizes: &Sizes) -> AnyElement {
+    div()
+        .text_size(px(sizes.body))
+        .line_height(px(sizes.body * 1.45))
+        .child(text.into())
+        .into_any_element()
+}
+
+/// The controller buttons the hints name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pad {
+    /// The bottom button: A, or the cross.
+    Confirm,
+    /// The right button: B, or the circle.
+    Back,
+}
+
+/// What a button does, for the footer.
+pub struct Hint {
+    pub pad: Pad,
+    pub label: SharedString,
+    pub hold: bool,
+}
+
+impl Hint {
+    pub fn new(pad: Pad, label: &str) -> Self {
+        Hint {
+            pad,
+            label: exact(label),
+            hold: false,
+        }
+    }
+
+    pub fn hold(mut self) -> Self {
+        self.hold = true;
+        self
+    }
+}
+
+pub fn hints(list: Vec<Hint>, sizes: &Sizes) -> AnyElement {
+    let playstation = nav::gamepad::active_is_playstation();
+    let size = (sizes.small * 1.6).round();
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(sizes.gap))
+        .text_size(px(sizes.small))
+        .line_height(px(size))
+        .text_color(theme::text_secondary())
+        .children(list.into_iter().map(|hint| {
+            let dark = theme::background();
+            let glyph = match (playstation, hint.pad) {
+                (true, Pad::Confirm) => icon("ps-cross", sizes.small, dark).into_any_element(),
+                (true, Pad::Back) => icon("ps-circle", sizes.small, dark).into_any_element(),
+                (false, Pad::Confirm) => "A".into_any_element(),
+                (false, Pad::Back) => "B".into_any_element(),
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .when(hint.hold, |d| d.child(exact("Hold")))
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(size))
+                        .rounded_full()
+                        .bg(white(1.))
+                        .text_color(dark)
+                        .text_size(px(sizes.small * 0.85))
+                        .font_weight(FontWeight::BOLD)
+                        .child(glyph),
+                )
+                .child(hint.label)
+        }))
+        .into_any_element()
+}
+
+/// The dialog around its content and its footer.
+pub struct TvDialog {
+    pub layer_id: &'static str,
+    pub title: SharedString,
+    pub initial_focus: String,
+    /// What B does (the footer names it).
+    pub back_label: &'static str,
+    pub on_close: Handler,
+    /// B and a press outside do nothing.
+    pub busy: bool,
+    /// A question over another dialog.
+    pub narrow: bool,
+    pub rows: Rows,
+    pub footer: Vec<TvButton>,
+}
+
+impl TvDialog {
+    /// Draws the dialog in the window's modal layer while it is mounted.
+    pub fn render(
+        self,
+        motion: &ModalMotion,
+        window: &mut Window,
+        content: impl FnOnce(&Sizes, &Rows, &mut Window) -> Vec<AnyElement>,
+    ) {
+        let sizes = Sizes::of(window);
+        let TvDialog {
+            rows,
+            footer,
+            busy,
+            back_label,
+            ..
+        } = self;
+        let pad = sizes.pad;
+        let region = format!("{}-buttons", self.layer_id);
+        let element = Modal {
+            layer_id: self.layer_id.into(),
+            title: self.title,
+            description: None,
+            initial_focus_id: Some(self.initial_focus),
+            on_close: self.on_close,
+            close_on_backdrop: !busy,
+            close_on_b: !busy,
+            busy,
+            style: ModalStyle {
+                width: if self.narrow {
+                    (sizes.width * 0.84).round()
+                } else {
+                    sizes.width
+                },
+                radius: 18.,
+                inset: pad,
+                header_padding: (pad, pad + 60., pad, pad),
+                content_padding: (pad, pad, pad, pad),
+                title_size: sizes.title,
+                title_opacity: 1.,
+                follow_focus: true,
+                ..ModalStyle::default()
+            },
+            cover_image: None,
+        }
+        .render(motion, window, |window| {
+            // the buttons only take the focus inside a group
+            let (content, buttons) = Group::vertical(region.clone()).scope(|| {
+                let content = content(&sizes, &rows, window);
+                let buttons: Vec<AnyElement> = footer
+                    .into_iter()
+                    .map(|button| button.render(&sizes, &rows, window))
+                    .collect();
+                (content, buttons)
+            });
+            let hint_row = if busy {
+                div().into_any_element()
+            } else {
+                hints(
+                    vec![
+                        Hint::new(Pad::Confirm, "Select"),
+                        Hint::new(Pad::Back, back_label),
+                    ],
+                    &sizes,
+                )
+            };
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .gap(px(sizes.gap))
+                .child(region_probe(&region))
+                .children(content)
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(sizes.gap))
+                        .child(hint_row)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .justify_end()
+                                .ml_auto()
+                                .gap(px(sizes.gap * 2. / 3.))
+                                .children(buttons),
+                        ),
+                )
+                .into_any_element()
+        });
+        if let Some(element) = element {
+            super::modal::layer_portal(element);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conflict() -> Rows {
+        Rows::new([vec!["local", "cloud"], vec!["close"]])
+    }
+
+    #[test]
+    fn up_from_close_reaches_the_button_over_it() {
+        let rows = conflict();
+        assert_eq!(rows.neighbour("close", FocusDirection::Up), Some("cloud"));
+        assert_eq!(rows.neighbour("local", FocusDirection::Down), Some("close"));
+        assert_eq!(rows.neighbour("cloud", FocusDirection::Down), Some("close"));
+    }
+
+    #[test]
+    fn a_direction_without_a_button_keeps_the_focus() {
+        let overrides = conflict().overrides("close");
+        for direction in [
+            FocusDirection::Down,
+            FocusDirection::Left,
+            FocusDirection::Right,
+        ] {
+            assert_eq!(overrides.get(direction), Some(&FocusOverrideTarget::Block));
+        }
+    }
+
+    #[test]
+    fn empty_rows_are_skipped() {
+        let rows = Rows::new([vec!["select"], Vec::new(), vec!["confirm"]]);
+        assert_eq!(
+            rows.neighbour("select", FocusDirection::Down),
+            Some("confirm")
+        );
+    }
+
+    #[test]
+    fn a_handheld_gets_the_smaller_dialog() {
+        assert_eq!(Sizes::for_width(1920.).title, 32.);
+        assert_eq!(Sizes::for_width(1280.).title, 24.);
+        assert_eq!(Sizes::for_width(800.).width, 768.);
+    }
+}

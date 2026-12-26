@@ -732,7 +732,17 @@
     "Return to desktop mode": "Вернуться в обычный режим",
     "Put the system to sleep": "Перевести систему в спящий режим",
     "Restart your device": "Перезагрузить устройство",
-    "Shut down your device": "Выключить устройство"
+    "Shut down your device": "Выключить устройство",
+    "Hold": "Удерживайте",
+    "Back": "Назад",
+    "Keep this battery save?": "Оставить это сохранение?",
+    "The others will be archived.": "Остальные будут перемещены в архив.",
+    "Keep this save": "Оставить это сохранение",
+    "The last update stopped before it finished. Resume it to play.": "Последнее обновление остановилось, не завершившись. Возобновите его, чтобы играть.",
+    "Update complete": "Обновление завершено",
+    "To sign in, leave Big Picture and open Settings > Integrations.": "Чтобы войти, закройте Big Picture и откройте Настройки > Интеграции.",
+    "Until then, you can play in Epic's offline mode.": "До этого можно играть в автономном режиме Epic.",
+    "Epic needs to know where this game keeps its saves.": "Epic нужно знать, где игра хранит сохранения."
   },
   "format": {
     "similar_games": "Похожие игры",
@@ -1031,6 +1041,7 @@
     "screenshots_sensitive_modal_description": "На нём может быть обнажённость или сексуальный контент.",
     "screenshots_sensitive_modal_description_spoiler": "На нём может быть обнажённость или сексуальный контент, и он отмечен как спойлер.",
     "screenshots_sensitive_modal_dont_hide": "Отключить предупреждение о непристойном контенте на скриншотах",
-    "screenshots_sensitive_modal_settings_hint": "Это можно изменить в настройках"
+    "screenshots_sensitive_modal_settings_hint": "Это можно изменить в настройках",
+    "epic_update_ready": "{{game}}: можно играть."
   }
 }

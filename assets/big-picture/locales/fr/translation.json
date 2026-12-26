@@ -737,7 +737,17 @@
     "Return to desktop mode": "Revenir au mode bureau",
     "Put the system to sleep": "Mettre le système en veille",
     "Restart your device": "Redémarrer votre appareil",
-    "Shut down your device": "Éteindre votre appareil"
+    "Shut down your device": "Éteindre votre appareil",
+    "Hold": "Maintenir",
+    "Back": "Retour",
+    "Keep this battery save?": "Conserver cette sauvegarde de pile ?",
+    "The others will be archived.": "Les autres seront archivées.",
+    "Keep this save": "Conserver cette sauvegarde",
+    "The last update stopped before it finished. Resume it to play.": "La dernière mise à jour s'est arrêtée avant la fin. Reprenez-la pour jouer.",
+    "Update complete": "Mise à jour terminée",
+    "To sign in, leave Big Picture and open Settings > Integrations.": "Pour vous connecter, quittez Big Picture et ouvrez Paramètres > Intégrations.",
+    "Until then, you can play in Epic's offline mode.": "En attendant, vous pouvez jouer en mode hors ligne d'Epic.",
+    "Epic needs to know where this game keeps its saves.": "Epic doit savoir où ce jeu range ses sauvegardes."
   },
   "format": {
     "similar_games": "Jeux similaires",
@@ -822,6 +832,7 @@
     "compact_hours": "{{count}}h",
     "compact_minutes": "{{count}}min",
     "screenshots_uploaded": "Envoyée",
-    "screenshots_under_review": "Envoyée · En cours de modération"
+    "screenshots_under_review": "Envoyée · En cours de modération",
+    "epic_update_ready": "{{game}} est prêt à être joué."
   }
 }

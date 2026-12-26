@@ -736,7 +736,17 @@
     "Return to desktop mode": "Trở về chế độ máy tính",
     "Put the system to sleep": "Đưa hệ thống vào chế độ ngủ",
     "Restart your device": "Khởi động lại thiết bị",
-    "Shut down your device": "Tắt thiết bị"
+    "Shut down your device": "Tắt thiết bị",
+    "Hold": "Giữ",
+    "Back": "Quay lại",
+    "Keep this battery save?": "Giữ bản lưu pin này?",
+    "The others will be archived.": "Các bản khác sẽ được lưu trữ.",
+    "Keep this save": "Giữ bản lưu này",
+    "The last update stopped before it finished. Resume it to play.": "Bản cập nhật gần nhất đã dừng trước khi hoàn tất. Hãy tiếp tục để chơi.",
+    "Update complete": "Cập nhật hoàn tất",
+    "To sign in, leave Big Picture and open Settings > Integrations.": "Để đăng nhập, hãy thoát Big Picture và mở Cài đặt > Tích hợp.",
+    "Until then, you can play in Epic's offline mode.": "Trong lúc đó, bạn có thể chơi ở chế độ ngoại tuyến của Epic.",
+    "Epic needs to know where this game keeps its saves.": "Epic cần biết trò chơi này giữ bản lưu ở đâu."
   },
   "format": {
     "playtime_hours_one": "{{count}} giờ",
@@ -818,6 +828,7 @@
     "compact_hours": "{{count}}g",
     "compact_minutes": "{{count}}p",
     "screenshots_uploaded": "Đã tải lên",
-    "screenshots_under_review": "Đã tải lên · Đang xét duyệt"
+    "screenshots_under_review": "Đã tải lên · Đang xét duyệt",
+    "epic_update_ready": "{{game}} đã sẵn sàng để chơi."
   }
 }
