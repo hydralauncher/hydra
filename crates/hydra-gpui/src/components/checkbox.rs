@@ -38,6 +38,94 @@ pub fn checkbox_in(
     checkbox_field(slots, id, checked, label, disabled, hex(theme::BODY))
 }
 
+const BOX_SIZE: f32 = 20.0;
+const CHECK_SIZE: f32 = 14.0;
+const LABEL_X: f32 = BOX_SIZE + 8.0;
+
+pub fn checkbox_in_list(
+    slots: BoxSlots,
+    id: impl Into<ElementId>,
+    checked: bool,
+    label: impl Into<SharedString>,
+    moving: bool,
+) -> Stateful<Div> {
+    use crate::custom_theme::{has_styles, slot};
+    let themed = || {
+        [
+            slots.normal,
+            slots.checked,
+            slot::CHECKBOX_LABEL,
+            slot::CHECKBOX_CHECKED_ICON,
+        ]
+        .into_iter()
+        .any(has_styles)
+    };
+    if !moving || themed() {
+        return checkbox_in(slots, id, checked, label, false);
+    }
+    let label: SharedString = label.into();
+    field(id.into(), false)
+        .h(px(BOX_SIZE))
+        .child(painted(checked, label).size_full())
+}
+
+fn painted(checked: bool, label: SharedString) -> gpui::Canvas<()> {
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, cx| {
+            let square = gpui::Bounds::new(bounds.origin, gpui::size(px(BOX_SIZE), px(BOX_SIZE)));
+            let (fill, edge) = if checked {
+                (hex(0xffffff), hex(0xffffff))
+            } else {
+                (hex(theme::DARK_BACKGROUND), theme::border())
+            };
+            let corners = crate::geom::radii(4.);
+            window.paint_quad(
+                gpui::PaintQuad::new(square)
+                    .background(fill)
+                    .border_color(theme::with_alpha(fill, 0.0))
+                    .corner_radii(corners),
+            );
+            window.paint_quad(
+                gpui::PaintQuad::new(square)
+                    .background(theme::with_alpha(edge, 0.0))
+                    .border_widths(gpui::Edges::all(px(1.)))
+                    .border_color(edge)
+                    .corner_radii(corners),
+            );
+            if checked {
+                let inset = px((BOX_SIZE - CHECK_SIZE) / 2.0);
+                let check = gpui::Bounds::new(
+                    square.origin + gpui::point(inset, inset),
+                    gpui::size(px(CHECK_SIZE), px(CHECK_SIZE)),
+                );
+                let _ = window.paint_svg(
+                    check,
+                    icon("check"),
+                    None,
+                    gpui::TransformationMatrix::unit(),
+                    theme::hsla(hex(theme::DARK_BACKGROUND)),
+                    cx,
+                );
+            }
+            let mut style = window.text_style();
+            style.color = theme::hsla(hex(theme::BODY));
+            let run = style.to_run(label.len());
+            let line = window
+                .text_system()
+                .shape_line(label, px(theme::BODY_SIZE), &[run]);
+            let _ = line.paint(
+                square.origin + gpui::point(px(LABEL_X), px(0.)),
+                px(BOX_SIZE),
+                gpui::TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+        },
+    )
+}
+
 /// `checkbox` with the label in `label_color` (CheckboxField's label-color).
 pub fn checkbox_colored(
     id: impl Into<ElementId>,
@@ -61,27 +149,11 @@ fn checkbox_field(
     let id: ElementId = id.into();
     // CheckboxField: the whole field's hover lights the box
     let group = SharedString::from(format!("checkbox-{id}"));
-    div()
-        .id(id)
+    field(id, disabled)
         .group(group.clone())
         .flex()
         .items_start()
         .gap(px(8.))
-        .when(disabled, |d| {
-            d.opacity(theme::DISABLED_OPACITY)
-                .cursor(gpui::CursorStyle::OperationNotAllowed)
-        })
-        .when(!disabled, |d| {
-            d.cursor_pointer()
-                .tab_index(0)
-                // Enter on a checkbox doesn't toggle it (GPUI's keyboard
-                // click takes Enter and Space)
-                .capture_key_down(|ev, window, _| {
-                    if ev.keystroke.key == "enter" {
-                        window.prevent_default();
-                    }
-                })
-        })
         .child(check_box_in(slots, checked, disabled, group))
         // an empty label: the box alone
         .when(!label.is_empty(), |d| {
@@ -100,6 +172,26 @@ fn checkbox_field(
                     })
                     .child(label),
             )
+        })
+}
+
+fn field(id: ElementId, disabled: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .when(disabled, |d| {
+            d.opacity(theme::DISABLED_OPACITY)
+                .cursor(gpui::CursorStyle::OperationNotAllowed)
+        })
+        .when(!disabled, |d| {
+            d.cursor_pointer()
+                .tab_index(0)
+                // Enter on a checkbox doesn't toggle it (GPUI's keyboard
+                // click takes Enter and Space)
+                .capture_key_down(|ev, window, _| {
+                    if ev.keystroke.key == "enter" {
+                        window.prevent_default();
+                    }
+                })
         })
 }
 

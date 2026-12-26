@@ -48,6 +48,8 @@ const GAP: f32 = 16.0;
 const ELEMENT_OVERSCAN: i64 = 1;
 /// Rows of decoded covers beyond the viewport (each side).
 const IMAGE_OVERSCAN: i64 = 3;
+const CARD_BLEED: f32 = 24.0;
+const GRID_TOP: f32 = 4.0;
 /// Decoded covers kept after they scroll out of the overscan, on software
 /// rendering only (48 MB: about 180 covers at 100% scale).
 const RETAINED_COVER_BYTES: usize = 48 << 20;
@@ -96,6 +98,14 @@ struct Grid {
     /// The page width less the container's 9px gutter and the 4px margin
     /// (the toolbar and the empty state); the scroll itself is wider.
     inner_w: f32,
+}
+
+fn rows_in_view(offset: f32, viewport: f32, row_step: f32, rows: usize) -> (usize, usize) {
+    let top = offset - GRID_TOP;
+    let lo = ((top - CARD_BLEED + GAP) / row_step).floor().max(0.0) as usize;
+    let hi = ((top + viewport + CARD_BLEED) / row_step).ceil().max(0.0) as usize;
+    let hi = hi.min(rows);
+    (lo.min(hi), hi)
 }
 
 /// The columns for a width, at the breakpoints 3000, 2600, 2000, 1300 and
@@ -1675,7 +1685,7 @@ impl gpui::EventEmitter<crate::nav::NavEvent> for LibraryPage {}
 
 impl Render for LibraryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = Instant::now();
+        let now = crate::frame_clock::frame();
         // the local custom order is the signed-in account's
         self.sync_order_account(cx);
         // a toolbar change reaches the cards once its feedback has played
@@ -1744,10 +1754,21 @@ impl Render for LibraryPage {
         }
 
         // ---- the cards on screen
-        let first_row = ((offset - 4.0) / grid.row_step).floor() as i64 - ELEMENT_OVERSCAN;
-        let rows_shown = (grid.viewport / grid.row_step).ceil() as i64 + 1 + 2 * ELEMENT_OVERSCAN;
-        let lo = first_row.max(0) as usize;
-        let hi = ((first_row + rows_shown).max(0) as usize).min(grid.rows);
+        let (lo, hi) = if self.scroll.animating(now)
+            && !window.last_input_was_keyboard()
+            && !self.dragging()
+            && !reordering
+        {
+            rows_in_view(offset, grid.viewport, grid.row_step, grid.rows)
+        } else {
+            let first_row = ((offset - 4.0) / grid.row_step).floor() as i64 - ELEMENT_OVERSCAN;
+            let rows_shown =
+                (grid.viewport / grid.row_step).ceil() as i64 + 1 + 2 * ELEMENT_OVERSCAN;
+            (
+                first_row.max(0) as usize,
+                ((first_row + rows_shown).max(0) as usize).min(grid.rows),
+            )
+        };
         let mut cards: Vec<gpui::AnyElement> = Vec::new();
         let mut all_loaded = vis_hi > vis_lo;
         let custom = self.custom_sort();
@@ -1831,8 +1852,8 @@ impl Render for LibraryPage {
         // ---- the toolbar (collapses on the first wheel down)
         let header_t = self.header.value(now);
         let opacity = self.header_opacity.value(now);
-        let toolbar = self.toolbar(now, cx);
         let header = (opacity > 0.001).then(|| {
+            let toolbar = self.toolbar(now, cx);
             // div.library__page-header
             let d = div()
                 .absolute()
@@ -2989,5 +3010,23 @@ impl LibraryPage {
         self.filters.collection = id;
         self.filters_changed(true, true);
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rows_in_view;
+
+    #[test]
+    fn only_rows_touching_the_view_are_drawn() {
+        assert_eq!(rows_in_view(0.0, 700.0, 316.0, 100), (0, 3));
+        assert_eq!(rows_in_view(4.0 + 290.0, 700.0, 316.0, 100), (0, 4));
+        assert_eq!(rows_in_view(4.0 + 330.0, 700.0, 316.0, 100), (1, 4));
+        assert_eq!(
+            rows_in_view(4.0 + 97.0 * 316.0, 700.0, 316.0, 100),
+            (96, 100)
+        );
+        assert_eq!(rows_in_view(0.0, 700.0, 316.0, 0), (0, 0));
+        assert_eq!(rows_in_view(9000.0, 700.0, 316.0, 2), (2, 2));
     }
 }
