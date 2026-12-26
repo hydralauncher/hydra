@@ -531,7 +531,7 @@ impl HydraApi {
         if (200..300).contains(&status) && call.summarize_body() {
             let rows = Rows::parse(&text);
             if let Some(shape) = rows.summary() {
-                call.log_answer(status, &shape);
+                call.log_answer(status, None, Some(shape));
                 return Ok(rows);
             }
         }
@@ -839,23 +839,22 @@ impl<'a> Call<'a> {
         );
     }
 
-    fn log_answer(&self, status: u16, shown: &str) {
-        let path = log_payload::redact_url(self.path);
-        log::info!(target: "network", " ---- RESPONSE -----");
-        log::info!(target: "network", "{status} {} {path} {shown}", self.method);
+    fn log_response(&self, status: u16, body: Option<&Value>) {
+        self.log_answer(status, body, None);
     }
 
-    fn log_response(&self, status: u16, body: Option<&Value>) {
+    fn log_answer(&self, status: u16, body: Option<&Value>, summary: Option<String>) {
+        let path = log_payload::redact_url(self.path);
         if (200..400).contains(&status) {
-            let shown = match body {
+            let shown = summary.unwrap_or_else(|| match body {
                 None => "null".to_string(),
                 Some(body) if self.summarize_body() => log_payload::summarized(body),
                 Some(body) => log_payload::sanitized(body),
-            };
-            self.log_answer(status, &shown);
+            });
+            log::info!(target: "network", " ---- RESPONSE -----");
+            log::info!(target: "network", "{status} {} {path} {shown}", self.method);
             return;
         }
-        let path = log_payload::redact_url(self.path);
         log::error!(target: "network", " ---- RESPONSE ERROR -----");
         log::error!(
             target: "network",
