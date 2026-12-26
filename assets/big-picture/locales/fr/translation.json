@@ -852,7 +852,19 @@
     "Collections are saved in your account. Sign in to make and open them.": "Les collections sont enregistrées dans votre compte. Connectez-vous pour en créer et les ouvrir.",
     "In no collection": "Dans aucune collection",
     "Hide keyboard": "Masquer le clavier",
-    "Type": "Saisir"
+    "Type": "Saisir",
+    "Done": "Terminé",
+    "Page": "Page",
+    "Name (A-Z)": "Nom (A-Z)",
+    "Name (Z-A)": "Nom (Z-A)",
+    "All files": "Tous les fichiers",
+    "All files. Loading the list…": "Tous les fichiers. Chargement de la liste…",
+    "No files chosen": "Aucun fichier choisi",
+    "No files found": "Aucun fichier trouvé",
+    "One archive": "Une archive",
+    "You can go back and download all files.": "Vous pouvez revenir en arrière et télécharger tous les fichiers.",
+    "This download is one file. There is nothing to choose.": "Ce téléchargement est un seul fichier. Il n’y a rien à choisir.",
+    "This download is one archive. There is nothing to choose.": "Ce téléchargement est une seule archive. Il n’y a rien à choisir."
   },
   "format": {
     "space_free": "{{free}} libres",
@@ -993,6 +1005,17 @@
     "library_empty_name": "Laissez vide pour utiliser « {{name}} ».",
     "library_game_concealed": "{{game}} est maintenant dans Jeux dissimulés. Ouvrez Collections pour le voir.",
     "library_game_revealed": "{{game}} est de retour dans votre bibliothèque.",
-    "library_delete_collection": "Êtes-vous sûr de vouloir supprimer \"{{collectionName}}\" ? Les jeux resteront dans votre bibliothèque et seront uniquement retirés de cette collection."
+    "library_delete_collection": "Êtes-vous sûr de vouloir supprimer \"{{collectionName}}\" ? Les jeux resteront dans votre bibliothèque et seront uniquement retirés de cette collection.",
+    "torrent_files_count_one": "{{count}} fichier",
+    "torrent_files_count_other": "{{count}} fichiers",
+    "torrent_files_found_one": "{{count}} fichier trouvé",
+    "torrent_files_found_other": "{{count}} fichiers trouvés",
+    "torrent_files_chosen_one": "{{chosen}} sur {{count}} fichier",
+    "torrent_files_chosen_other": "{{chosen}} sur {{count}} fichiers",
+    "torrent_files_size": "{{size}} sur {{total}}",
+    "torrent_files_space": "{{size}} sur {{total}}, {{free}} libres",
+    "torrent_files_space_drive": "{{size}} sur {{total}}, {{free}} libres sur {{drive}}",
+    "torrent_files_chosen_size_one": "{{chosen}} sur {{count}} fichier, {{size}}",
+    "torrent_files_chosen_size_other": "{{chosen}} sur {{count}} fichiers, {{size}}"
   }
 }

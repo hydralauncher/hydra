@@ -10,19 +10,21 @@ use hydra_bp_data::helpers::downloaders::downloader_availability_options;
 use hydra_core::repacks::Downloader;
 use serde_json::Value;
 
+use super::files::FILES_ID;
 use super::folders::{For, Verdict, folders_label};
 use super::{DownloadGameModal, handler, update};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::tabs::{Tabs, TabsItem, Variant as TabsVariant};
 use crate::big_picture::components::tv_dialog::{
-    Hint, Pad, Rows, Sizes, Tone, TvButton, bumper_glyph, game_row, hints, notice,
+    Hint, Pad, Rows, Sizes, Tone, TvButton, bumper_glyph, game_row, game_row_with, hints, notice,
 };
 use crate::big_picture::components::{exact, icon};
 use crate::big_picture::nav::{
-    Handler,
+    self, Handler,
     elements::{Group, region_probe},
 };
 use crate::big_picture::theme;
+use crate::game::torrent_files::{self, Choice};
 
 const EXTRACT_ID: &str = "download-game-modal-automatic-extract";
 const DELETE_ARCHIVE_ID: &str = "download-game-modal-delete-archive";
@@ -86,6 +88,12 @@ impl DownloadGameModal {
             .find(|d| available.iter().any(|(a, _)| a == d))
             .or_else(|| available.first().map(|(d, _)| *d))
         });
+        let source = available
+            .iter()
+            .find(|(d, _)| Some(*d) == self.downloader)
+            .and_then(|(d, uri)| Some((*d, uri.clone()?)))
+            .filter(|(d, uri)| torrent_files::can_choose(*d, uri, &preferences));
+        self.files.set_source(source);
         available
     }
 
@@ -97,6 +105,7 @@ impl DownloadGameModal {
         let access = self.access;
         let sizes = Sizes::of(window);
         let locked = self.submitting;
+        self.clear_files_search(window, cx);
         let downloaders = self.downloaders();
         let has_source = downloaders
             .iter()
@@ -106,23 +115,37 @@ impl DownloadGameModal {
         let can_start = has_source && fits;
 
         let mut rows = self.folder_rows(For::Download);
+        if self.files.can_open() {
+            rows.insert(0, vec![FILES_ID.into()]);
+        }
         rows.push(vec![EXTRACT_ID.into()]);
         rows.push(vec![DELETE_ARCHIVE_ID.into()]);
         if can_start {
             rows.push(vec![START_ID.into()]);
         }
         let rows = Rows::new(rows).columns();
-        // Start, or a folder with room when the picked one has none
-        // (once: a folder picked later keeps the focus)
-        let focus = if std::mem::replace(&mut self.options_focused, true) {
-            String::new()
-        } else if can_start {
+        // Start, or what stops it (once: a folder picked later keeps the
+        // focus)
+        let first = if can_start {
             START_ID.to_string()
+        } else if self.files.choice() == Choice::Nothing {
+            FILES_ID.to_string()
         } else {
             self.folder_with_room(For::Download)
         };
+        // the list came: there is nothing to choose, or it doesn't fit
+        let current = nav::current_focus_id();
+        if (current.as_deref() == Some(FILES_ID) && !self.files.can_open())
+            || (current.as_deref() == Some(START_ID) && !can_start)
+        {
+            nav::request_focus_when_available(&first, window);
+        }
+        let focus = if std::mem::replace(&mut self.options_focused, true) {
+            String::new()
+        } else {
+            first
+        };
 
-        let about = self.render_about(&sizes, window);
         let tabs = if downloaders.is_empty() {
             notice(
                 Tone::Error,
@@ -141,6 +164,7 @@ impl DownloadGameModal {
         };
         let folders_label = folders_label(self);
         Group::vertical(REGION_ID).scope(|| {
+            let about = self.render_about(&focus, locked, &sizes, &rows, window);
             let folders = self.render_folders(For::Download, &focus, locked, &sizes, &rows, window);
             let checkbox = |id: &str, text: &str, checked: bool, extract: bool| {
                 TvButton::new(id, exact(text))
@@ -186,7 +210,7 @@ impl DownloadGameModal {
                 start = start.steal_focus();
             }
             let start = start.render(&sizes, &rows, window);
-            let gap = sizes.gap * 0.85;
+            let gap = sizes.gap * super::PARTS_GAP;
             div()
                 .relative()
                 .flex()
@@ -250,13 +274,16 @@ impl DownloadGameModal {
         })
     }
 
-    /// The game, its console and the chosen option with its size.
-    fn render_about(&self, sizes: &Sizes, window: &Window) -> AnyElement {
+    pub(super) fn game_picture(&self) -> Option<String> {
         let id = format!("{}:{}", self.game.shop, self.game.object_id);
-        let picture = crate::big_picture::prompts::record(&id)
+        crate::big_picture::prompts::record(&id)
             .as_ref()
             .and_then(crate::big_picture::prompts::picture)
-            .or_else(|| self.game.library_hero_image_url.clone());
+            .or_else(|| self.game.library_hero_image_url.clone())
+    }
+
+    /// The game's console and the chosen option with its size.
+    pub(super) fn about_line(&self) -> SharedString {
         let option = self
             .selected_option
             .as_ref()
@@ -269,22 +296,32 @@ impl DownloadGameModal {
             .option_size()
             .and_then(|_| self.selected_option.as_ref()?.get("fileSize")?.as_str())
             .map_or_else(|| exact("Size not known").to_string(), str::to_string);
-        let detail = self
-            .game
+        self.game
             .platform
             .clone()
             .into_iter()
             .chain(option)
             .chain([size])
             .collect::<Vec<_>>()
-            .join(" \u{b7} ");
-        game_row(
-            picture,
-            self.game.title.clone().into(),
-            detail.into(),
-            sizes,
-            window,
-        )
+            .join(" \u{b7} ")
+            .into()
+    }
+
+    /// The game, and the button that chooses its files.
+    fn render_about(
+        &self,
+        focus: &str,
+        locked: bool,
+        sizes: &Sizes,
+        rows: &Rows,
+        window: &mut Window,
+    ) -> AnyElement {
+        let (picture, title) = (self.game_picture(), self.game.title.clone().into());
+        let detail = self.about_line();
+        match self.files_button(focus, locked, sizes, rows, window) {
+            Some(button) => game_row_with(picture, title, detail, button.into(), sizes, window),
+            None => game_row(picture, title, detail, sizes, window),
+        }
     }
 
     /// The downloader tabs (`.download-game-modal__downloader-tabs`): the
@@ -400,14 +437,16 @@ fn start_download(access: super::Access, cx: &mut gpui::App) {
     };
     let request = root.update(cx, |root, cx| {
         let m = access(root);
+        // also says whose files are chosen
+        let downloaders = m.downloaders();
         let downloader = m.downloader?;
         let option = m.selected_option.clone()?;
         let map = option.as_object()?;
         if m.submitting || m.verdict(For::Download).is_none_or(Verdict::blocks) {
             return None;
         }
-        let uri = m
-            .downloaders()
+        let (file_indices, selected_files_size) = m.files.for_start()?;
+        let uri = downloaders
             .into_iter()
             .find(|(d, _)| *d == downloader)
             .and_then(|(_, uri)| uri)?;
@@ -439,8 +478,8 @@ fn start_download(access: super::Access, cx: &mut gpui::App) {
                 .get("fileSize")
                 .and_then(Value::as_str)
                 .map(str::to_string),
-            file_indices: None,
-            selected_files_size: None,
+            file_indices,
+            selected_files_size,
         };
         m.submitting = true;
         m.refresh_active_download(cx);

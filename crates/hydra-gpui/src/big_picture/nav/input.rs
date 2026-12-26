@@ -176,6 +176,8 @@ pub struct InputState {
     /// The keyboard's held direction and its repeat timer's generation.
     held_direction: Option<FocusDirection>,
     repeat: u64,
+    /// The direction being run is the repeat of a held one.
+    repeating: bool,
     sessions: [HoldSession; 6],
     /// Buttons that went down while input was inactive.
     ignored: HashSet<HoldButton>,
@@ -313,6 +315,16 @@ fn stop_repeat() {
     });
 }
 
+/// The direction that runs now repeats a held one: for screens where
+/// holding must not go on.
+pub fn direction_repeats() -> bool {
+    with(|nav| nav.input.repeating)
+}
+
+pub(super) fn set_direction_repeats(repeats: bool) {
+    with(|nav| nav.input.repeating = repeats);
+}
+
 fn schedule_repeat(direction: FocusDirection, delay_ms: u64, window: &mut Window, cx: &mut App) {
     let generation = with(|nav| nav.input.repeat);
     let handle = window.window_handle();
@@ -331,7 +343,9 @@ fn schedule_repeat(direction: FocusDirection, delay_ms: u64, window: &mut Window
                 stop_repeat();
                 return;
             }
+            set_direction_repeats(true);
             run_direction(direction, window, cx);
+            set_direction_repeats(false);
             schedule_repeat(direction, get_gamepad_repeat_interval() as u64, window, cx);
         });
     })

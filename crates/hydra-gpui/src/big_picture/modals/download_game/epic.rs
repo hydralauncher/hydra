@@ -21,7 +21,7 @@ use crate::app::{tr, tr_with};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::exact;
 use crate::big_picture::components::tv_dialog::{
-    Rows, Tone, TvButton, TvDialog, game_row, notice, scrolled,
+    Rows, Tick, Tone, TvButton, TvDialog, game_row, notice, scrolled,
 };
 use crate::big_picture::nav::{self, Handler};
 use crate::big_picture::theme;
@@ -312,7 +312,7 @@ impl DownloadGameModal {
                             EXTRAS_ALL_ID,
                             format!("{} ({chosen}/{total})", tr("game_details.epic_select_all")),
                         )
-                        .checkbox(chosen == total)
+                        .checkbox(Tick::of(chosen, total))
                         .disabled(starting)
                         .on_click(handler(access, move |m, _| {
                             if let Some(e) = m.epic.as_mut() {

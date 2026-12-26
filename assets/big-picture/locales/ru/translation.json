@@ -850,7 +850,19 @@
     "Type": "Ввести",
     "Add games to this collection to see them here.": "Добавьте игры в эту коллекцию, чтобы увидеть их здесь.",
     "Try adjusting your search terms or filters.": "Измените поисковый запрос или фильтры.",
-    "Empty collection": "Пустая коллекция"
+    "Empty collection": "Пустая коллекция",
+    "Done": "Готово",
+    "Page": "Страница",
+    "Name (A-Z)": "Название (А-Я)",
+    "Name (Z-A)": "Название (Я-А)",
+    "All files": "Все файлы",
+    "All files. Loading the list…": "Все файлы. Список загружается…",
+    "No files chosen": "Файлы не выбраны",
+    "No files found": "Файлы не найдены",
+    "One archive": "Один архив",
+    "You can go back and download all files.": "Можно вернуться и загрузить все файлы.",
+    "This download is one file. There is nothing to choose.": "Эта загрузка состоит из одного файла. Выбирать нечего.",
+    "This download is one archive. There is nothing to choose.": "Эта загрузка состоит из одного архива. Выбирать нечего."
   },
   "format": {
     "space_free": "Свободно {{free}}",
@@ -1216,6 +1228,25 @@
     "library_empty_name": "Оставьте пустым, чтобы использовать «{{name}}».",
     "library_game_concealed": "{{game}} теперь в разделе «Спрятанные игры». Откройте «Коллекции», чтобы увидеть игру.",
     "library_game_revealed": "{{game}} снова в вашей библиотеке.",
-    "library_delete_collection": "Вы уверены, что хотите удалить «{{collectionName}}»? Игры останутся в вашей библиотеке и будут удалены только из этой коллекции."
+    "library_delete_collection": "Вы уверены, что хотите удалить «{{collectionName}}»? Игры останутся в вашей библиотеке и будут удалены только из этой коллекции.",
+    "torrent_files_count_one": "{{count}} файл",
+    "torrent_files_count_few": "{{count}} файла",
+    "torrent_files_count_many": "{{count}} файлов",
+    "torrent_files_count_other": "{{count}} файла",
+    "torrent_files_found_one": "Найден {{count}} файл",
+    "torrent_files_found_few": "Найдено {{count}} файла",
+    "torrent_files_found_many": "Найдено {{count}} файлов",
+    "torrent_files_found_other": "Найдено {{count}} файла",
+    "torrent_files_chosen_one": "{{chosen}} из {{count}} файла",
+    "torrent_files_chosen_few": "{{chosen}} из {{count}} файлов",
+    "torrent_files_chosen_many": "{{chosen}} из {{count}} файлов",
+    "torrent_files_chosen_other": "{{chosen}} из {{count}} файлов",
+    "torrent_files_size": "{{size}} из {{total}}",
+    "torrent_files_space": "{{size}} из {{total}}, свободно {{free}}",
+    "torrent_files_space_drive": "{{size}} из {{total}}, свободно {{free}} на {{drive}}",
+    "torrent_files_chosen_size_one": "{{chosen}} из {{count}} файла, {{size}}",
+    "torrent_files_chosen_size_few": "{{chosen}} из {{count}} файлов, {{size}}",
+    "torrent_files_chosen_size_many": "{{chosen}} из {{count}} файлов, {{size}}",
+    "torrent_files_chosen_size_other": "{{chosen}} из {{count}} файлов, {{size}}"
   }
 }

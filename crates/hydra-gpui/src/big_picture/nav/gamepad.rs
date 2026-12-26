@@ -49,12 +49,16 @@ pub fn pump(cx: &mut App) {
             && (window.is_window_active()
                 || !crate::big_picture::dev::input_always_active()
                 || controllers::dev::reads_pretend_controllers());
-        let (inputs, events) = PAD.with(|pad| {
+        let (inputs, events, repeats) = PAD.with(|pad| {
             pad.borrow_mut()
                 .as_mut()
                 .and_then(|pad| {
                     let inputs = controllers::with_hub(|hub| pad.stream.pump(hub, active))?;
-                    Some((inputs, std::mem::take(&mut pad.stream.last_events)))
+                    Some((
+                        inputs,
+                        std::mem::take(&mut pad.stream.last_events),
+                        std::mem::take(&mut pad.stream.last_direction_repeats),
+                    ))
                 })
                 .unwrap_or_default()
         });
@@ -62,11 +66,17 @@ pub fn pump(cx: &mut App) {
         if crate::big_picture::components::diagnostics::record_events(&events) {
             window.refresh();
         }
+        let mut repeats = repeats.into_iter();
         for input in inputs {
+            input::set_direction_repeats(
+                matches!(input, hydra_gamepad::NavInput::Direction(_))
+                    && repeats.next().unwrap_or(false),
+            );
             if let Some(input) = NavInput::from_pad(input) {
                 input::dispatch(input, window, cx);
             }
         }
+        input::set_direction_repeats(false);
     });
 }
 

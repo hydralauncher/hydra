@@ -851,7 +851,19 @@
     "Collections are saved in your account. Sign in to make and open them.": "Bộ sưu tập được lưu trong tài khoản của bạn. Đăng nhập để tạo và mở chúng.",
     "In no collection": "Không thuộc bộ sưu tập nào",
     "Hide keyboard": "Ẩn bàn phím",
-    "Type": "Nhập"
+    "Type": "Nhập",
+    "Done": "Xong",
+    "Page": "Trang",
+    "Name (A-Z)": "Tên (A-Z)",
+    "Name (Z-A)": "Tên (Z-A)",
+    "All files": "Tất cả tệp",
+    "All files. Loading the list…": "Tất cả tệp. Đang tải danh sách…",
+    "No files chosen": "Chưa chọn tệp nào",
+    "No files found": "Không tìm thấy tệp nào",
+    "One archive": "Một tệp nén",
+    "You can go back and download all files.": "Bạn có thể quay lại và tải tất cả tệp.",
+    "This download is one file. There is nothing to choose.": "Lượt tải này chỉ có một tệp. Không có gì để chọn.",
+    "This download is one archive. There is nothing to choose.": "Lượt tải này chỉ có một tệp nén. Không có gì để chọn."
   },
   "format": {
     "space_free": "Còn trống {{free}}",
@@ -984,6 +996,13 @@
     "library_empty_name": "Để trống để dùng \"{{name}}\".",
     "library_game_concealed": "{{game}} hiện nằm trong Trò chơi đã giấu. Mở Bộ sưu tập để xem.",
     "library_game_revealed": "{{game}} đã trở lại thư viện của bạn.",
-    "library_delete_collection": "Bạn có chắc muốn xóa \"{{collectionName}}\" không? Các game vẫn ở lại thư viện và chỉ bị gỡ khỏi bộ sưu tập này."
+    "library_delete_collection": "Bạn có chắc muốn xóa \"{{collectionName}}\" không? Các game vẫn ở lại thư viện và chỉ bị gỡ khỏi bộ sưu tập này.",
+    "torrent_files_count_other": "{{count}} tệp",
+    "torrent_files_found_other": "Tìm thấy {{count}} tệp",
+    "torrent_files_chosen_other": "{{chosen}} trên {{count}} tệp",
+    "torrent_files_size": "{{size}} trên {{total}}",
+    "torrent_files_space": "{{size}} trên {{total}}, còn trống {{free}}",
+    "torrent_files_space_drive": "{{size}} trên {{total}}, còn trống {{free}} trên {{drive}}",
+    "torrent_files_chosen_size_other": "{{chosen}} trên {{count}} tệp, {{size}}"
   }
 }

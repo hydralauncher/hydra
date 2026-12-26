@@ -33,7 +33,7 @@ use crate::app::{tr, tr_count, tr_with};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::modal::ModalMotion;
 use crate::big_picture::components::tv_dialog::{
-    Hint, OUTLINE, Pad, Rows, Sizes, Tone, TvButton, bumper_glyph, hints, notice, spinner,
+    Hint, OUTLINE, Pad, Rows, Sizes, Tone, TvButton, bumpers_hint, hints, notice, spinner, tick_box,
 };
 use crate::big_picture::components::{css, exact, icon, outline};
 use crate::big_picture::nav::{
@@ -59,9 +59,7 @@ const PLACES_WIDTH_HANDHELD: f32 = 236.;
 /// The dialog's corners.
 const DIALOG_RADIUS: f32 = 18.;
 /// The corners of a row.
-const ROW_RADIUS: f32 = 6.;
-/// The corners of a tick box.
-const TICK_BOX_RADIUS: f32 = 6.;
+pub(super) const ROW_RADIUS: f32 = 6.;
 /// The dialog's shadow.
 const SHADOW_DROP: f32 = 24.;
 const SHADOW_BLUR: f32 = 80.;
@@ -71,33 +69,30 @@ const SHADOW_OPACITY: f32 = 0.55;
 /// (and beside the path), and between things that belong together.
 const PARTS_GAP: f32 = 0.75;
 const COLUMNS_GAP: f32 = 1.5;
-const ROWS_GAP: f32 = 1. / 3.;
-const ICON_GAP: f32 = 2. / 3.;
+pub(super) const ROWS_GAP: f32 = 1. / 3.;
+pub(super) const ICON_GAP: f32 = 2. / 3.;
 const CLOSE_GAP: f32 = 0.5;
-/// Between the glyphs of LB and RB and their hint.
-const LETTERS_GAP: f32 = 10.;
 /// Line heights, of the text size: a single line, the subtitle, and the
 /// two lines a long place's name may take.
-const LINE_HEIGHT: f32 = 1.35;
+pub(super) const LINE_HEIGHT: f32 = 1.35;
 const SUBTITLE_LINE_HEIGHT: f32 = 1.45;
 const PLACE_LINE_HEIGHT: f32 = 1.2;
 const PLACE_LINES: usize = 2;
 /// The mouse's back and close buttons, brighter under the pointer.
 const HEADER_BUTTON_OPACITY: f32 = 0.5;
 const HEADER_BUTTON_FADE_MS: u64 = 200;
-/// The icon of an empty folder and the tick in its box, of the icon size.
+/// The icon of an empty folder, of the icon size.
 const EMPTY_ICON: f32 = 1.3;
-const TICK_SIZE: f32 = 0.6;
 /// The background of the place on screen: white this strong.
 const CURRENT_PLACE_OPACITY: f32 = 0.1;
 /// The smaller text of a focused row, on its white (a grey level).
-const FOCUSED_DETAIL: u8 = 61;
+pub(super) const FOCUSED_DETAIL: u8 = 61;
 /// The room for a file's size, of the small text: "1023.9 MB" fits, so the
 /// dates line up.
-const FILE_SIZE_WIDTH: f32 = 5.;
+pub(super) const FILE_SIZE_WIDTH: f32 = 5.;
 /// The focus outline's width and its distance from the row.
-const FOCUS_WIDTH: f32 = 3.;
-const FOCUS_DISTANCE: f32 = 4.;
+pub(super) const FOCUS_WIDTH: f32 = 3.;
+pub(super) const FOCUS_DISTANCE: f32 = 4.;
 /// The fade at a list's edge, of a row's height.
 const FADE_HEIGHT: f32 = 0.5;
 /// Rows drawn beyond the visible ones, so a fast scroll shows no gap.
@@ -1695,16 +1690,7 @@ impl FileExplorerModal {
         };
         let count = self.listed_entries().count();
         let long = count > LONG_LIST && self.loading.is_none() && !on_place;
-        let letters = long.then(|| {
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(LETTERS_GAP))
-                .child(bumper_glyph(false, sizes))
-                .child(bumper_glyph(true, sizes))
-                .child(exact("Letter"))
-        });
+        let letters = long.then(|| bumpers_hint(exact("Letter"), sizes));
         let fixed = self.rows.len() - count;
         let position = entry.and(row).filter(|_| long && many.is_none()).map(|at| {
             tr_with(
@@ -1790,7 +1776,7 @@ fn row_step(sizes: &Sizes) -> f32 {
 }
 
 /// The rows a list scrolled by `top` shows in `height`, and a few more.
-fn rows_in_sight(top: f32, height: f32, step: f32, count: usize) -> Range<usize> {
+pub(super) fn rows_in_sight(top: f32, height: f32, step: f32, count: usize) -> Range<usize> {
     let first = ((top - OUTLINE) / step).floor().max(0.) as usize;
     let last = ((top + height - OUTLINE) / step).ceil().max(0.) as usize;
     first.saturating_sub(OVERSCAN).min(count)..(last + OVERSCAN).min(count)
@@ -1824,7 +1810,12 @@ fn changed_label(entry: &DirectoryEntry) -> SharedString {
 }
 
 /// A list that scrolls with the focus and fades where there is more of it.
-fn pane(id: &str, handle: &ScrollHandle, sizes: &Sizes, content: AnyElement) -> AnyElement {
+pub(super) fn pane(
+    id: &str,
+    handle: &ScrollHandle,
+    sizes: &Sizes,
+    content: AnyElement,
+) -> AnyElement {
     /// Less than this hidden doesn't fade.
     const HIDDEN: f32 = 2.;
     let top = -f32::from(handle.offset().y);
@@ -1916,18 +1907,7 @@ impl RowView {
         let mark = match self.mark {
             Mark::Icon(name) => icon(name, sizes.icon, color).into_any_element(),
             Mark::Named(name) => icon(&name, sizes.icon, color).into_any_element(),
-            Mark::Box(ticked) => div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(sizes.icon))
-                .rounded(px(TICK_BOX_RADIUS))
-                .border_2()
-                .border_color(color)
-                .when(ticked, |d| {
-                    d.child(icon("check-bold", (sizes.icon * TICK_SIZE).round(), color))
-                })
-                .into_any_element(),
+            Mark::Box(ticked) => tick_box(ticked.into(), sizes.icon, focused).into_any_element(),
         };
         let one_line = |size: f32| {
             div()

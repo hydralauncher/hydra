@@ -488,40 +488,14 @@ impl GamePage {
         cx.notify();
     }
 
-    /// The selected option's magnet (torrent, TorBox or Real-Debrid file
-    /// selection).
+    /// The selected option's magnet, when its files can be chosen (a
+    /// torrent, or TorBox and Real-Debrid with a token).
     fn selected_magnet(&self) -> Option<(Downloader, String)> {
         let s = self.download.settings.as_ref()?;
         let downloader = s.selected?;
-        if !matches!(
-            downloader,
-            Downloader::Torrent | Downloader::TorBox | Downloader::RealDebrid
-        ) {
-            return None;
-        }
         let uri = repacks::uri_for(s.repack.as_object()?, downloader)?;
-        uri.starts_with("magnet:").then_some((downloader, uri))
-    }
-
-    /// The torrent step opens for a torrent, or TorBox and Real-Debrid with
-    /// a token.
-    fn can_open_torrent_step(&self) -> bool {
-        let Some((downloader, _)) = self.selected_magnet() else {
-            return false;
-        };
-        let prefs = app::preferences();
-        let token = |key: &str| {
-            prefs
-                .get(key)
-                .and_then(Value::as_str)
-                .is_some_and(|t| !t.is_empty())
-        };
-        match downloader {
-            Downloader::Torrent => true,
-            Downloader::TorBox => token("torBoxApiToken"),
-            Downloader::RealDebrid => token("realDebridApiToken"),
-            _ => false,
-        }
+        super::torrent_files::can_choose(downloader, &uri, &app::preferences())
+            .then_some((downloader, uri))
     }
 
     /// Starts the download (or adds it to the queue while one runs) with
@@ -1332,11 +1306,9 @@ impl GamePage {
         // "Select files to download" (torrent, TorBox and Real-Debrid
         // magnets), or the notice that the service serves the torrent as
         // one archive
-        let files_link: Option<AnyElement> = self.can_open_torrent_step().then(|| {
-            let key = self
-                .selected_magnet()
-                .map(|(d, m)| format!("{}:{m}", d as i64));
-            let single = key.is_some() && s.single_archive_key == key;
+        let files_link: Option<AnyElement> = self.selected_magnet().map(|(downloader, magnet)| {
+            let key = super::torrent_files::key(downloader, &magnet);
+            let single = s.single_archive_key == Some(key);
             let files_loading = self.download.torrent.as_ref().is_some_and(|t| t.loading);
             if single {
                 div()

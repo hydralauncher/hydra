@@ -853,7 +853,19 @@
     "Collections are saved in your account. Sign in to make and open them.": "Collections are saved in your account. Sign in to make and open them.",
     "In no collection": "In no collection",
     "Hide keyboard": "Hide keyboard",
-    "Type": "Type"
+    "Type": "Type",
+    "Done": "Done",
+    "Page": "Page",
+    "Name (A-Z)": "Name (A-Z)",
+    "Name (Z-A)": "Name (Z-A)",
+    "All files": "All files",
+    "All files. Loading the list…": "All files. Loading the list…",
+    "No files chosen": "No files chosen",
+    "No files found": "No files found",
+    "One archive": "One archive",
+    "You can go back and download all files.": "You can go back and download all files.",
+    "This download is one file. There is nothing to choose.": "This download is one file. There is nothing to choose.",
+    "This download is one archive. There is nothing to choose.": "This download is one archive. There is nothing to choose."
   },
   "format": {
     "space_free": "{{free}} free",
@@ -1210,6 +1222,17 @@
     "library_empty_name": "Leave it empty to use \"{{name}}\".",
     "library_game_concealed": "{{game}} is now in Concealed games. Open Collections to see it.",
     "library_game_revealed": "{{game}} is back in your library.",
-    "library_delete_collection": "Are you sure you want to delete \"{{collectionName}}\"? Games will stay in your library and will only be removed from this collection."
+    "library_delete_collection": "Are you sure you want to delete \"{{collectionName}}\"? Games will stay in your library and will only be removed from this collection.",
+    "torrent_files_count_one": "{{count}} file",
+    "torrent_files_count_other": "{{count}} files",
+    "torrent_files_found_one": "{{count}} file found",
+    "torrent_files_found_other": "{{count}} files found",
+    "torrent_files_chosen_one": "{{chosen}} of {{count}} file",
+    "torrent_files_chosen_other": "{{chosen}} of {{count}} files",
+    "torrent_files_size": "{{size}} of {{total}}",
+    "torrent_files_space": "{{size}} of {{total}}, {{free}} free",
+    "torrent_files_space_drive": "{{size}} of {{total}}, {{free}} free on {{drive}}",
+    "torrent_files_chosen_size_one": "{{chosen}} of {{count}} file, {{size}}",
+    "torrent_files_chosen_size_other": "{{chosen}} of {{count}} files, {{size}}"
   }
 }

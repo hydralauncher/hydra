@@ -845,7 +845,19 @@
     "Type": "Escribir",
     "Add games to this collection to see them here.": "Agregá juegos a esta colección para verlos acá.",
     "Try adjusting your search terms or filters.": "Probá con otra búsqueda u otros filtros.",
-    "Empty collection": "Colección vacía"
+    "Empty collection": "Colección vacía",
+    "Done": "Listo",
+    "Page": "Página",
+    "Name (A-Z)": "Nombre (A-Z)",
+    "Name (Z-A)": "Nombre (Z-A)",
+    "All files": "Todos los archivos",
+    "All files. Loading the list…": "Todos los archivos. Cargando la lista…",
+    "No files chosen": "Ningún archivo elegido",
+    "No files found": "No se encontraron archivos",
+    "One archive": "Un archivo comprimido",
+    "You can go back and download all files.": "Puedes volver y descargar todos los archivos.",
+    "This download is one file. There is nothing to choose.": "Esta descarga es un solo archivo. No hay nada que elegir.",
+    "This download is one archive. There is nothing to choose.": "Esta descarga es un solo archivo comprimido. No hay nada que elegir."
   },
   "format": {
     "space_free": "{{free}} libres",
@@ -1175,6 +1187,17 @@
     "library_empty_name": "Dejalo vacío para usar \"{{name}}\".",
     "library_game_concealed": "{{game}} ahora está en Juegos ocultos. Abrí Colecciones para verlo.",
     "library_game_revealed": "{{game}} volvió a tu biblioteca.",
-    "library_delete_collection": "¿Estás seguro de que quieres eliminar \"{{collectionName}}\"? Los juegos permanecerán en tu librería y solo se eliminarán de esta colección."
+    "library_delete_collection": "¿Estás seguro de que quieres eliminar \"{{collectionName}}\"? Los juegos permanecerán en tu librería y solo se eliminarán de esta colección.",
+    "torrent_files_count_one": "{{count}} archivo",
+    "torrent_files_count_other": "{{count}} archivos",
+    "torrent_files_found_one": "{{count}} archivo encontrado",
+    "torrent_files_found_other": "{{count}} archivos encontrados",
+    "torrent_files_chosen_one": "{{chosen}} de {{count}} archivo",
+    "torrent_files_chosen_other": "{{chosen}} de {{count}} archivos",
+    "torrent_files_size": "{{size}} de {{total}}",
+    "torrent_files_space": "{{size}} de {{total}}, {{free}} libres",
+    "torrent_files_space_drive": "{{size}} de {{total}}, {{free}} libres en {{drive}}",
+    "torrent_files_chosen_size_one": "{{chosen}} de {{count}} archivo, {{size}}",
+    "torrent_files_chosen_size_other": "{{chosen}} de {{count}} archivos, {{size}}"
   }
 }
