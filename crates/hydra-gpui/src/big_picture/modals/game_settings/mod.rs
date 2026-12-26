@@ -113,6 +113,9 @@ pub struct GameSettingsModal {
     customization: customization::CustomizationState,
     danger: danger::DangerState,
     cloud: cloud::CloudState,
+    /// The Hydra Cloud tab took the cloud save state from another game: closing
+    /// gives it back.
+    cloud_game: Option<crate::cloud_save::page::OptionsGame>,
     emulation_saves: emulation_saves::EmulationSavesState,
     /// The emulation saves tab's restore modal.
     emulation_restore: crate::big_picture::modals::emulation_restore::RestoreModal,
@@ -187,6 +190,7 @@ impl GameSettingsModal {
             ),
             danger: danger::DangerState::default(),
             cloud: cloud::CloudState::default(),
+            cloud_game: None,
             emulation_saves: emulation_saves::EmulationSavesState::default(),
             emulation_restore: Default::default(),
             compatibility: compatibility::CompatibilityState::default(),
@@ -359,6 +363,9 @@ impl GameSettingsModal {
             return;
         }
         self.launch.close(self.access, cx);
+        if let Some(cloud) = self.cloud_game.take() {
+            cloud.restore();
+        }
         if self.unmount_on_close {
             self.frame.motion.hide_now();
         } else {
@@ -479,6 +486,15 @@ impl GameSettingsModal {
         let content_w = (f32::from(viewport.width) * 0.92).min(1024.) - 2. - 256.;
         let modal_h = 672f32.min(f32::from(viewport.height) - 64.);
         let content_top = (f32::from(viewport.height) - modal_h) / 2. + 1.;
+        // the cloud save state is one for the whole app, and still the last game
+        // page's when the settings opened from Home, the library or the sidebar
+        if active == TabId::HydraCloud
+            && self.frame.visible()
+            && !crate::cloud_save::page::shows_game(&self.shop, &self.object_id)
+        {
+            let taken = crate::cloud_save::page::OptionsGame::open(&self.shop, &self.object_id);
+            self.cloud_game = self.cloud_game.take().or(taken);
+        }
         let launch = &mut self.launch;
         let customization = &mut self.customization;
         let danger = &mut self.danger;
