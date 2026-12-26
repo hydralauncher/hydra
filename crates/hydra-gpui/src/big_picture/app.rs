@@ -240,8 +240,8 @@ impl BigPicture {
         self.pending_route_focus.as_deref() == Some(self.pathname())
     }
 
-    /// Once the page's entry region exists, the focus enters it (from the
-    /// right, not at the remembered item).
+    /// Once the page's entry region exists, the focus enters it: at the item
+    /// the page restores, else from the right (not at the remembered item).
     fn focus_route_entry(&mut self, window: &mut Window) {
         let pathname = self.pathname().to_string();
         if self.pending_route_focus.as_deref() != Some(pathname.as_str()) {
@@ -254,7 +254,13 @@ impl BigPicture {
         if !nav::has_region(region) {
             return;
         }
-        if nav::set_focus_region(region, FocusDirection::Right, Some(false), window).is_some() {
+        let restored = self
+            .pages
+            .restored_focus(&self.route())
+            .and_then(|id| nav::set_focus(id, window));
+        if restored.is_some()
+            || nav::set_focus_region(region, FocusDirection::Right, Some(false), window).is_some()
+        {
             self.pending_route_focus = None;
         }
     }

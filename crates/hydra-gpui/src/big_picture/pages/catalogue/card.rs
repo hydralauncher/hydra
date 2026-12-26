@@ -277,6 +277,15 @@ impl CatalogueCard<'_> {
     }
 }
 
+pub fn load_ahead(game: &Edge, width: f32, scale: f32) {
+    let (w, h) = (width - 2., image_height(width));
+    if game.shop == "launchbox" {
+        classics_media(game, w, h, scale);
+    } else {
+        standard_media(game, w, h, scale);
+    }
+}
+
 /// The standard card's media: the library image, covering the box, or the
 /// question icon placeholder on the surface colour.
 fn standard_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement> {

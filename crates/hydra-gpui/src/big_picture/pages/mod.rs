@@ -187,8 +187,14 @@ impl Pages {
         if location.route() == Route::Catalogue {
             nav::set_history_top_title("Catalogue");
         }
-        self.catalogue
-            .location_changed(location.route() == Route::Catalogue, &location.search);
+        self.catalogue.location_changed(location);
+    }
+
+    pub fn restored_focus(&self, route: &Route) -> Option<&str> {
+        match route {
+            Route::Catalogue => self.catalogue.restored_focus(),
+            _ => None,
+        }
     }
 
     /// The routed page.
