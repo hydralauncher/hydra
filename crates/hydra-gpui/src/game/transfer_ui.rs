@@ -8,14 +8,16 @@ use gpui::{
     svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
+use hydra_bp_data::toast::ToastType;
 use hydra_downloads::transfer::{self, Drive, Failure};
 use serde_json::{Map, Value};
 
 use super::GamePage;
 use crate::app::{tr, tr_with};
 use crate::assets::icon;
+use crate::big_picture::prompts;
 use crate::components::text_field::{FieldTheme, text_field, text_state};
-use crate::components::{ButtonTheme, button, toast};
+use crate::components::{ButtonTheme, button};
 use crate::services::game_transfer;
 use crate::theme::{self, ease, hex, rgba8, white};
 
@@ -139,17 +141,27 @@ impl GamePage {
             .unwrap_or_default()
             .to_string();
         let weak = cx.entity().downgrade();
+        let id = hydra_db::keys::game(&shop, &object_id);
         game_transfer::start(&shop, &object_id, dest, cx, move |result, cx| {
+            let tell = |kind, title, text, cx: &mut gpui::App| {
+                let message = prompts::Message {
+                    subject: prompts::Subject::Transfer,
+                    kind,
+                    title,
+                    text,
+                    game: Some(id.clone()),
+                };
+                prompts::tell(message, cx);
+            };
             let error = match &result {
                 Ok(_) => {
-                    toast::show(
-                        toast::Kind::Success,
+                    tell(
+                        ToastType::Success,
                         tr("game_details.transfer_complete"),
                         Some(tr_with(
                             "game_details.transfer_complete_description",
                             &[("game", title.into())],
                         )),
-                        toast::DEFAULT_MS,
                         cx,
                     );
                     None
@@ -160,13 +172,7 @@ impl GamePage {
                         log::error!(target: "renderer", "Failed to update the game after its transfer");
                     }
                     let (title, message) = failure_toast(failure);
-                    toast::show(
-                        toast::Kind::Error,
-                        title.clone(),
-                        message.clone(),
-                        toast::DEFAULT_MS,
-                        cx,
-                    );
+                    tell(ToastType::Error, title.clone(), message.clone(), cx);
                     Some(message.unwrap_or(title))
                 }
             };

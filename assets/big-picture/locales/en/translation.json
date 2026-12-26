@@ -1,5 +1,8 @@
 {
   "exact": {
+    "Open Downloads": "Open Downloads",
+    "No": "No",
+    "The installer has closed": "The installer has closed",
     ", using the same surface and expand animation as the migrated component.": ", using the same surface and expand animation as the migrated component.",
     "0 B": "0 B",
     "17.9 GB left on disk": "17.9 GB left on disk",
@@ -1050,6 +1053,8 @@
     "screenshots_sensitive_modal_description_spoiler": "It may show nudity or sexual content, and it's marked as a spoiler.",
     "screenshots_sensitive_modal_dont_hide": "Disable NSFW alert in screenshots",
     "screenshots_sensitive_modal_settings_hint": "You can change this in Settings",
-    "epic_update_ready": "{{game}} is ready to play."
+    "epic_update_ready": "{{game}} is ready to play.",
+    "archive_files_one": "{{formattedCount}} archive file, {{size}}",
+    "archive_files_other": "{{formattedCount}} archive files, {{size}}"
   }
 }

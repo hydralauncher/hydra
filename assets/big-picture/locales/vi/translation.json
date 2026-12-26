@@ -1,5 +1,8 @@
 {
   "exact": {
+    "Open Downloads": "Mở mục tải xuống",
+    "No": "Không",
+    "The installer has closed": "Trình cài đặt đã đóng",
     ", using the same surface and expand animation as the migrated component.": ", sử dụng cùng bề mặt và hoạt ảnh mở rộng như thành phần đã chuyển đổi.",
     "0 B": "0 B",
     "17.9 GB left on disk": "Còn 17.9 GB trên ổ đĩa",
@@ -829,6 +832,7 @@
     "compact_minutes": "{{count}}p",
     "screenshots_uploaded": "Đã tải lên",
     "screenshots_under_review": "Đã tải lên · Đang xét duyệt",
-    "epic_update_ready": "{{game}} đã sẵn sàng để chơi."
+    "epic_update_ready": "{{game}} đã sẵn sàng để chơi.",
+    "archive_files_other": "{{formattedCount}} tệp nén, {{size}}"
   }
 }

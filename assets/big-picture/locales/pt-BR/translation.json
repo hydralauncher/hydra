@@ -1,5 +1,8 @@
 {
   "exact": {
+    "Open Downloads": "Abrir downloads",
+    "No": "Não",
+    "The installer has closed": "O instalador foi fechado",
     ", using the same surface and expand animation as the migrated component.": ", usando a mesma superfície e animação de expansão do componente migrado.",
     "0 B": "0 B",
     "0 B/s": "0 B/s",
@@ -1050,6 +1053,8 @@
     "screenshots_sensitive_modal_description_spoiler": "Ela pode mostrar nudez ou conteúdo sexual e está marcada como spoiler.",
     "screenshots_sensitive_modal_dont_hide": "Desativar alerta de conteúdo inapropriado nas capturas de tela",
     "screenshots_sensitive_modal_settings_hint": "Você pode alterar isso em Configurações",
-    "epic_update_ready": "{{game}} está pronto para jogar."
+    "epic_update_ready": "{{game}} está pronto para jogar.",
+    "archive_files_one": "{{formattedCount}} arquivo compactado, {{size}}",
+    "archive_files_other": "{{formattedCount}} arquivos compactados, {{size}}"
   }
 }

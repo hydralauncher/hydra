@@ -19,7 +19,9 @@ pub(in crate::big_picture) mod screenshots;
 pub(in crate::big_picture) mod settings;
 pub(in crate::big_picture) use game::assets_record as game_assets_record;
 pub(in crate::big_picture) use game::dev_open as game_dev_open;
+pub(in crate::big_picture) use game::ids::HERO_PRIMARY_ACTION_ID as GAME_PRIMARY_ACTION_ID;
 pub(in crate::big_picture) use game::play_classics;
+pub(in crate::big_picture) use game::running_games;
 
 use super::app::BigPicture;
 use super::modals::blocked_launch;

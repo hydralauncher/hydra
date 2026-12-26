@@ -1,5 +1,8 @@
 {
   "exact": {
+    "Open Downloads": "Ouvrir les téléchargements",
+    "No": "Non",
+    "The installer has closed": "Le programme d'installation s'est fermé",
     ", using the same surface and expand animation as the migrated component.": ", en utilisant la même surface et l'animation d'expansion du composant migré.",
     "0 B": "0 o",
     "17.9 GB left on disk": "17,9 Go restants sur le disque",
@@ -833,6 +836,8 @@
     "compact_minutes": "{{count}}min",
     "screenshots_uploaded": "Envoyée",
     "screenshots_under_review": "Envoyée · En cours de modération",
-    "epic_update_ready": "{{game}} est prêt à être joué."
+    "epic_update_ready": "{{game}} est prêt à être joué.",
+    "archive_files_one": "{{formattedCount}} fichier d'archive, {{size}}",
+    "archive_files_other": "{{formattedCount}} fichiers d'archive, {{size}}"
   }
 }
