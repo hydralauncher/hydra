@@ -23,7 +23,8 @@
 #
 # The desktop's own GTK/GL/audio stack stays on the system
 # (the GL drivers must match the host). The
-# AppImage bundles FFmpeg, dav1d and the rest (linuxdeploy); the deb carries
+# AppImage bundles FFmpeg, dav1d and the rest (linuxdeploy), with its own
+# libjpeg (build-libjpeg-linux.sh); the deb carries
 # FFmpeg privately and declares the remaining system libraries. Both need
 # the build machine's glibc or newer.
 #
@@ -117,6 +118,9 @@ if want appimage; then
     echo "linuxdeploy not found: set LINUXDEPLOY to linuxdeploy-x86_64.AppImage" >&2
     exit 1
   fi
+  for tool in cmake nasm; do
+    command -v "$tool" >/dev/null || { echo "$tool not found (build-libjpeg-linux.sh needs it)" >&2; exit 1; }
+  done
 fi
 if want deb; then
   for tool in dpkg-deb dpkg-shlibdeps patchelf; do
@@ -319,6 +323,11 @@ if want appimage; then
   cp "$WEBKIT_HELPERS/injected-bundle/libwebkit2gtkinjectedbundle.so" "$BUNDLED_HELPERS/injected-bundle/"
   cp -L "$WEBKIT_LIBDIR/libwebkit2gtk-4.1.so.0" "$APPDIR/usr/lib/"
   python3 -I "$HERE/relocate-webkit.py" "$APPDIR/usr/lib/libwebkit2gtk-4.1.so.0" "$WEBKIT_HELPERS"
+
+  bash "$HERE/build-libjpeg-linux.sh" "$WORK/libjpeg"
+  cp "$WORK/libjpeg/libjpeg.so.8" "$APPDIR/usr/lib/"
+  cp "$WORK/libjpeg"/libjpeg-turbo-* "$APPDIR/usr/bin/licenses/"
+
   cat > "$WORK/AppRun" <<'APPRUN'
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
@@ -362,6 +371,8 @@ APPRUN
       --output appimage
   )
   python3 -I "$HERE/relocate-webkit.py" --check "$APPDIR/usr/lib/libwebkit2gtk-4.1.so.0" "$WEBKIT_HELPERS"
+  readelf -W --dyn-syms "$APPDIR/usr/lib/libjpeg.so.8" | grep jpeg12_write_raw_data >/dev/null \
+    || { echo "linuxdeploy replaced the AppImage's libjpeg with the system's" >&2; exit 1; }
   # scan only usr/lib for libraries newly bundled by linuxdeploy ($PAYLOAD in usr/bin was already checked above)
   python3 -I "$HERE/check-package.py" "$APPDIR/usr/lib" "$HOME_DIR"
   mv "$WORK/$OUTPUT" "$OUT/"
