@@ -48,6 +48,11 @@ struct Session {
     pid: u32,
     executable_path: String,
     system: String,
+    /// The game's save on the emulator's memory card and the playtime it held
+    /// at the launch.
+    sku: Option<String>,
+    before: Option<f64>,
+    started: Instant,
     souvenir: Option<SouvenirSession>,
     /// shadPS4's or RPCS3's trophy watcher.
     trophy_watcher: Option<Box<dyn TrophyWatcher>>,
@@ -268,6 +273,7 @@ pub fn start_with(
         core_pid: None,
         relaunched: false,
     });
+    let started = Instant::now();
     let replaced = with_sessions(|s| {
         s.insert(
             key.to_string(),
@@ -277,6 +283,9 @@ pub fn start_with(
                 pid,
                 executable_path: executable_path.to_string(),
                 system: system.to_string(),
+                sku,
+                before,
+                started,
                 souvenir,
                 trophy_watcher,
                 shadps4,
@@ -293,7 +302,6 @@ pub fn start_with(
     }
     watcher::set_external_running(key, key, None);
     emit(Event::Started(key.to_string()));
-    let started = Instant::now();
     let db = db.clone();
     let api = api.cloned();
     let game = game_record(&db, key);
@@ -373,17 +381,7 @@ pub fn start_with(
             if ps4 {
                 follow_shadps4_relaunches(&key, id);
             }
-            finalize(
-                &db,
-                api.as_deref(),
-                &key,
-                id,
-                &system,
-                &executable_path,
-                sku.as_deref(),
-                before,
-                started,
-            );
+            finalize(&db, api.as_deref(), &key, id, &system, &executable_path);
         })
         .expect("emulator session thread");
 }
@@ -602,7 +600,44 @@ pub fn session_delta_seconds(before: Option<f64>, after: Option<f64>, wall_secon
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+impl Session {
+    /// The playtime this session adds so far, in milliseconds.
+    fn delta_ms(&self) -> f64 {
+        let after = self
+            .sku
+            .as_deref()
+            .filter(|_| is_emulator_system(&self.system))
+            .and_then(|sku| bios::read_playtime_seconds(&self.system, &self.executable_path, sku));
+        session_delta_seconds(self.before, after, self.started.elapsed().as_secs_f64()) * 1000.0
+    }
+}
+
+/// The running sessions' time is saved as unsynced: the emulators keep running
+/// after Hydra quits, and nothing would count it.
+pub fn save_playtime_on_quit(db: &Db) {
+    let sessions = with_sessions(std::mem::take);
+    for (key, session) in sessions {
+        let delta_ms = session.delta_ms();
+        let last_played = hydra_core::library_actions::now_iso();
+        watcher::persist(db, &key, |g| {
+            let number =
+                |g: &Map<String, Value>, field| g.get(field).and_then(Value::as_f64).unwrap_or(0.0);
+            let playtime = number(g, "playTimeInMilliseconds") + delta_ms;
+            g.insert("playTimeInMilliseconds".into(), json!(playtime));
+            g.insert("lastTimePlayed".into(), json!(last_played));
+            // a custom game's playtime is only local
+            if g.get("shop").and_then(Value::as_str) != Some("custom") {
+                let pending = number(g, "unsyncedDeltaPlayTimeInMilliseconds") + delta_ms;
+                g.insert("unsyncedDeltaPlayTimeInMilliseconds".into(), json!(pending));
+            }
+        });
+        log::info!(
+            "[EmulatorSession] {key} still running at quit (+{:.0}s)",
+            delta_ms / 1000.0
+        );
+    }
+}
+
 fn finalize(
     db: &Db,
     api: Option<&HydraApi>,
@@ -610,9 +645,6 @@ fn finalize(
     id: u64,
     system: &str,
     executable_path: &str,
-    sku: Option<&str>,
-    before: Option<f64>,
-    started: Instant,
 ) {
     let removed = with_sessions(|s| {
         if s.get(key).is_some_and(|session| session.id == id) {
@@ -639,10 +671,7 @@ fn finalize(
         }
         return;
     };
-    let after = sku
-        .filter(|_| is_emulator_system(system))
-        .and_then(|sku| bios::read_playtime_seconds(system, executable_path, sku));
-    let delta_ms = session_delta_seconds(before, after, started.elapsed().as_secs_f64()) * 1000.0;
+    let delta_ms = removed.delta_ms();
     let last_played = hydra_core::library_actions::now_iso();
     let mut updated = game.clone();
     let current = game
@@ -764,5 +793,70 @@ fn sync_retro_achievements(db: &Db, api: &HydraApi, game: &Map<String, Value>) {
             object_id,
             achievements: result.achievements,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quitting_keeps_the_running_sessions_playtime() {
+        let dir = std::env::temp_dir().join(format!("hydra-session-quit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir).unwrap();
+        for (key, shop) in [("launchbox:1", "launchbox"), ("custom:1", "custom")] {
+            let game = json!({
+                "shop": shop,
+                "playTimeInMilliseconds": 60_000,
+                "unsyncedDeltaPlayTimeInMilliseconds": 5_000,
+            });
+            db.put_in(keys::GAMES, key, &game).unwrap();
+            // any process: this test binary, which lists its tests and exits
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("--list")
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            let session = Session {
+                id: 0,
+                pid: child.id(),
+                child: Arc::new(Mutex::new(child)),
+                executable_path: String::new(),
+                system: "gba".into(),
+                sku: None,
+                before: None,
+                started: Instant::now().checked_sub(Duration::from_secs(30)).unwrap(),
+                souvenir: None,
+                trophy_watcher: None,
+                shadps4: None,
+            };
+            with_sessions(|s| s.insert(key.into(), session));
+        }
+
+        save_playtime_on_quit(&db);
+        // a second call finds no session to count again
+        save_playtime_on_quit(&db);
+
+        let field = |key: &str, field: &str| {
+            let game: Value = db.get_in(keys::GAMES, key).unwrap();
+            game[field].as_f64().unwrap()
+        };
+        let near = |value: f64, expected: f64| (0.0..5_000.0).contains(&(value - expected));
+        assert!(near(
+            field("launchbox:1", "playTimeInMilliseconds"),
+            90_000.0
+        ));
+        assert!(near(
+            field("launchbox:1", "unsyncedDeltaPlayTimeInMilliseconds"),
+            35_000.0
+        ));
+        assert!(near(field("custom:1", "playTimeInMilliseconds"), 90_000.0));
+        assert_eq!(
+            field("custom:1", "unsyncedDeltaPlayTimeInMilliseconds"),
+            5_000.0
+        );
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
