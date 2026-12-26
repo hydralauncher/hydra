@@ -397,14 +397,14 @@ pub fn closed(cx: &mut App) {
     }
 }
 
-fn record(id: &str) -> Option<LibraryGame> {
+pub(super) fn record(id: &str) -> Option<LibraryGame> {
     super::library::games()
         .iter()
         .find(|game| game.id() == id)
         .cloned()
 }
 
-fn picture(game: &LibraryGame) -> Option<String> {
+pub(super) fn picture(game: &LibraryGame) -> Option<String> {
     ["coverImageUrl", "libraryImageUrl", "iconUrl"]
         .into_iter()
         .find_map(|key| game.str(key))

@@ -128,6 +128,8 @@ pub struct Tabs {
     /// (a page's look: the screenshots modal's header tabs). Default look
     /// only.
     pub fill: bool,
+    /// The segmented look's text (14 by default).
+    pub text_size: f32,
 }
 
 #[derive(Default)]
@@ -175,6 +177,7 @@ impl Tabs {
             manage_focus_region: true,
             content_width: false,
             fill: false,
+            text_size: 14.,
         }
     }
 
@@ -615,8 +618,8 @@ impl Tabs {
                     .py(px(theme::spacing(2.)))
                     .px(px(theme::spacing(4.)))
                     .rounded(px(theme::SPACING_UNIT))
-                    .text_size(px(14.))
-                    .line_height(theme::normal_line_height(14.))
+                    .text_size(px(self.text_size))
+                    .line_height(theme::normal_line_height(self.text_size))
                     // the segmented tabs' 0.14px letter spacing
                     .letter_spacing(px(0.14))
                     .whitespace_nowrap()

@@ -1,5 +1,11 @@
 {
   "exact": {
+    "Another folder": "Otra carpeta",
+    "Browse this device": "Explorar este dispositivo",
+    "Can't save files here": "No se pueden guardar archivos aquí",
+    "Hydra can't save files in this folder. Choose another folder.": "Hydra no puede guardar archivos en esta carpeta. Elige otra carpeta.",
+    "Size not known": "Tamaño desconocido",
+    "Keep": "Mantener",
     "Open Downloads": "Abrir descargas",
     "No": "No",
     "The installer has closed": "El instalador se ha cerrado",
@@ -743,6 +749,17 @@
     "Epic needs to know where this game keeps its saves.": "Epic necesita saber dónde guarda este juego sus partidas."
   },
   "format": {
+    "space_free": "{{free}} libres",
+    "space_free_of": "{{free}} libres de {{total}}",
+    "space_free_short": "{{free}} libres, no es suficiente",
+    "space_free_rom": "Carpeta de ROM, {{free}} libres",
+    "space_needed": "Se necesitan {{needed}}, hay {{available}} disponibles.",
+    "space_extraction": "La descarga cabe, pero puede que la extracción no. Se necesitan hasta {{needed}}, hay {{available}} disponibles.",
+    "space_unknown_size": "No se conoce el tamaño de esta descarga. Quedan {{free}} en esta unidad.",
+    "no_rom_folder": "Aún no hay carpeta de ROM para {{platform}}, así que Hydra usa tus carpetas de descarga.",
+    "downloaded_of": "{{done}} de {{total}} descargados",
+    "files_in": "{{size}} en {{folder}}",
+    "remove_unfinished_download": "Su descarga sin terminar se cancelará y se eliminará.",
     "similar_games": "Juegos similares",
     "no_similar_games": "No se encontraron juegos similares",
     "playtime_hours_one": "{{count}} hora",

@@ -171,6 +171,8 @@ pub struct InputExtras {
     pub hint: Option<SharedString>,
     /// The border (and the hint) in `--error`.
     pub error: bool,
+    /// The text's size and the field's height (14 and 44 by default).
+    pub size: Option<(f32, f32)>,
 }
 
 /// An [`Input`] with [`InputExtras`].
@@ -225,6 +227,7 @@ impl Input<'_> {
 
     fn render_with(self, extras: InputExtras, window: &Window) -> AnyElement {
         let disabled = extras.disabled;
+        let (text_size, height) = extras.size.unwrap_or((14., 44.));
         let masked_len = extras.masked;
         let icon_left_size = extras.icon_left_size.unwrap_or(24.);
         let focus_visible = nav::is_focus_visible(self.focus_id);
@@ -263,7 +266,7 @@ impl Input<'_> {
             .relative()
             .flex()
             .items_center()
-            .h(px(44.))
+            .h(px(height))
             .map(|d| if collapsed { d.w(px(44.)) } else { d.w_full() })
             .py(px(theme::spacing(2.)))
             .when(!collapsed, |d| {
@@ -301,8 +304,8 @@ impl Input<'_> {
                         .caret_w(px(1.))
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(14.))
-                        .line_height(px(16.59))
+                        .text_size(px(text_size))
+                        .line_height(px(text_size * 1.185))
                         .text_color(if masked_len.is_some() {
                             theme::white(0.)
                         } else {

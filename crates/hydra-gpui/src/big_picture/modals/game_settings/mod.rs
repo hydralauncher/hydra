@@ -320,6 +320,7 @@ impl GameSettingsModal {
                 shop: game.shop().to_string(),
                 title,
                 library_hero_image_url: Some(preferred.hero_src.clone()).filter(|s| !s.is_empty()),
+                platform: game.str("platform").map(str::to_string),
             },
             cx,
         );

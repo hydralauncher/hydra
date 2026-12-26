@@ -11,22 +11,34 @@
 
 use std::time::Instant;
 
-use gpui::{AnyElement, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
+use gpui::{AnyElement, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 use hydra_core::library::LibraryGame;
 use serde_json::Value;
 
-use super::{Access, DownloadGameModal, update};
+use super::folders::{For, scrolled};
+use super::{Access, DownloadGameModal, handler, update};
 use crate::app::{tr, tr_with};
 use crate::big_picture::app::BigPicture;
-use crate::big_picture::components::button::{Button, Variant};
-use crate::big_picture::components::checkbox::Checkbox;
-use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
-use crate::big_picture::components::modal::{Modal, ModalStyle, layer_portal};
-use crate::big_picture::nav::{Handler, elements::Group};
+use crate::big_picture::components::exact;
+use crate::big_picture::components::tv_dialog::{Rows, Tone, TvButton, TvDialog, game_row, notice};
+use crate::big_picture::nav::{self, Handler};
 use crate::big_picture::theme;
 use crate::game::epic_install::{self as shared, EpicAccess, EpicInstall};
 
 pub(super) const OPTION_ID: &str = "download-game-modal-epic-option";
+const QUEUE_ID: &str = "epic-install-add-to-queue";
+const DOWNLOAD_ID: &str = "epic-install-download";
+const RETRY_ID: &str = "epic-install-retry";
+const INTEGRATIONS_ID: &str = "epic-install-integrations";
+const EXTRAS_ALL_ID: &str = "epic-install-extras-all";
+const CHOICES_ID: &str = "epic-install-choices";
+/// The dialog's height without its two lists (title, game, space line,
+/// footer and the gaps).
+const FIXED_HEIGHT: f32 = 460.;
+/// The least height the two lists share, in a window too low for them.
+const MIN_LISTS_HEIGHT: f32 = 240.;
+/// The most of the window's height the folders take.
+const MAX_FOLDERS_SHARE: f32 = 0.36;
 
 fn state(access: Access) -> EpicAccess<BigPicture> {
     shared::epic_access(move |root: &mut BigPicture| access(root).epic.as_mut())
@@ -114,109 +126,201 @@ impl DownloadGameModal {
         let access = self.access;
         let loading = e.loading();
         let starting = e.starting();
-        let options: Vec<(String, String)> = e
+        let builds: Vec<String> = e
             .options()
             .iter()
-            .map(|o| (o.artifact_id.clone(), o.platform.clone()))
+            .map(|o| format!("{} ({})", o.artifact_id, o.platform))
             .collect();
         let selected = e.selected();
         let has_option = e.option_selected().is_some();
         let (download_size, disk_size) = e.choice_sizes();
         let extras = e.extras();
-        let error = e.error().map(str::to_string);
-        let path = e.path().to_string();
-        let free = e.free();
-        let insufficient = free.zip(download_size).is_some_and(|(f, d)| f < d);
-        let disabled =
-            loading || starting || !has_option || e.connection_id().is_none() || path.is_empty();
-        let title = e.title().to_string();
-        let modal = Modal {
-            layer_id: "epic-install-modal".into(),
-            title: tr("game_details.download_on_epic"),
-            description: Some(title.into()),
-            initial_focus_id: None,
-            on_close: Handler::new(move |_, cx| update(access, cx, |m| m.close_epic())),
-            close_on_backdrop: true,
-            close_on_b: true,
-            busy: false,
-            style: ModalStyle::default(),
-            cover_image: None,
+        let error = e.error().map(shared::managed_error_key);
+        let title: SharedString = e.title().to_string().into();
+        let verdict = self.verdict(For::Epic);
+        let fits = verdict.is_some_and(|v| !v.blocks());
+        let can_start =
+            !loading && has_option && e.connection_id().is_some() && fits && !e.path().is_empty();
+        // the options are asked again, or the integration is set up
+        let error_action = error.as_ref().map(|key| {
+            let settings = key.starts_with("settings.");
+            (RETRY_ID, settings.then_some(INTEGRATIONS_ID))
+        });
+
+        let several_builds = builds.len() > 1;
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        if several_builds {
+            rows.extend((0..builds.len()).map(|i| vec![build_id(i)]));
         }
-        .render(&self.epic_motion, window, move |window| {
-            Group::vertical("epic-install-modal-region").scope(|| {
-                let mut col = div().flex().flex_col().gap(px(20.));
-                let text = |s: gpui::SharedString| {
-                    div()
-                        .text_size(px(16.))
-                        .line_height(theme::normal_line_height(16.))
-                        .text_color(theme::text())
-                        .child(s)
-                };
-                if loading {
-                    col = col.child(text(tr("game_details.epic_preparing_install")));
-                }
-                if !options.is_empty() {
-                    let mut list = vec![DropdownOption::new(
-                        "",
-                        tr("game_details.epic_select_build"),
-                    )];
-                    for (i, (artifact, platform)) in options.iter().enumerate() {
-                        list.push(DropdownOption::new(
-                            i.to_string(),
-                            format!("{artifact} ({platform})"),
-                        ));
-                    }
-                    col = col.child(
-                        DropdownSelect::new(
-                            "epic-install-build",
-                            selected.map(|i| i.to_string()).unwrap_or_default(),
-                            list,
-                            move |value, _, cx| {
-                                let index = value.parse::<usize>().ok();
+        if !extras.is_empty() {
+            rows.push(vec![EXTRAS_ALL_ID.into()]);
+            rows.extend(extras.iter().filter(|x| !x.4).map(|x| vec![extra_id(&x.1)]));
+        }
+        let ready = !loading && error.is_none();
+        if ready {
+            rows.extend(self.folder_rows(For::Epic));
+        }
+        if let Some((retry, integrations)) = error_action {
+            rows.push(
+                [Some(retry), integrations]
+                    .into_iter()
+                    .flatten()
+                    .map(str::to_string)
+                    .collect(),
+            );
+        }
+        if loading {
+            rows.push(vec![DOWNLOAD_ID.into()]);
+        } else if can_start {
+            rows.push(vec![QUEUE_ID.into(), DOWNLOAD_ID.into()]);
+        }
+        let focus = if several_builds && !has_option {
+            build_id(0)
+        } else if can_start {
+            DOWNLOAD_ID.to_string()
+        } else {
+            self.folder_with_room(For::Epic)
+        };
+        let mut footer = Vec::new();
+        if error.is_none() {
+            if !loading {
+                footer.push(
+                    TvButton::new(QUEUE_ID, tr("game_details.add_to_queue"))
+                        .disabled(!can_start || starting)
+                        .on_click(Handler::new(move |_, cx| start(access, true, cx))),
+                );
+            }
+            // Add to queue / Download: the Epic download (never pressed in a
+            // test; blocked in test mode). The button keeps the focus while
+            // the options load.
+            footer.push(
+                TvButton::new(DOWNLOAD_ID, tr("game_details.download"))
+                    .icon("download-simple")
+                    .loading(loading || starting)
+                    .disabled(!loading && !can_start)
+                    .on_click(Handler::new(move |_, cx| start(access, false, cx))),
+            );
+        }
+        let picture = self
+            .game
+            .library_hero_image_url
+            .clone()
+            .filter(|url| !url.is_empty());
+        let modal = &*self;
+        TvDialog {
+            layer_id: "epic-install-modal",
+            title: tr("game_details.download_on_epic"),
+            initial_focus: if loading {
+                DOWNLOAD_ID.into()
+            } else if error.is_some() {
+                RETRY_ID.into()
+            } else {
+                focus.clone()
+            },
+            back_label: "Close",
+            on_close: Handler::new(move |_, cx| update(access, cx, |m| m.close_epic())),
+            busy: false,
+            narrow: false,
+            rows: Rows::new(rows).columns(),
+            footer,
+        }
+        .render(&self.epic_motion, window, move |sizes, rows, window| {
+            let detail = if has_option {
+                tr_with(
+                    "game_details.epic_install_sizes",
+                    &[
+                        ("download", bytes(download_size).into()),
+                        ("disk", bytes(disk_size).into()),
+                    ],
+                )
+            } else {
+                tr("game_details.epic_select_build")
+            };
+            if loading {
+                return vec![game_row(
+                    picture,
+                    title,
+                    tr("game_details.epic_preparing_install"),
+                    sizes,
+                    window,
+                )];
+            }
+            if let (Some(key), Some((retry_id, integrations))) = (&error, error_action) {
+                let mut buttons = vec![
+                    TvButton::new(retry_id, tr("game_details.epic_retry"))
+                        .steal_focus()
+                        .on_click(Handler::new(move |_, cx| retry(access, cx)))
+                        .render(sizes, rows, window),
+                ];
+                if let Some(id) = integrations {
+                    buttons.push(
+                        TvButton::new(id, tr("settings.integrations"))
+                            .on_click(Handler::new(move |_, cx| {
                                 update(access, cx, |m| {
-                                    if let Some(e) = m.epic.as_mut() {
-                                        e.select_option(index);
-                                    }
-                                })
-                            },
-                        )
-                        .label(tr("game_details.epic_install_build"))
-                        .disabled(starting)
-                        .render(window),
+                                    m.close_epic();
+                                    m.close();
+                                });
+                                crate::big_picture::navigate("/settings?tab=integrations", cx);
+                            }))
+                            .render(sizes, rows, window),
                     );
                 }
-                if has_option {
-                    col = col.child(text(tr_with(
-                        "game_details.epic_install_sizes",
-                        &[
-                            ("download", bytes(download_size).into()),
-                            ("disk", bytes(disk_size).into()),
-                        ],
-                    )));
+                return vec![
+                    notice(Tone::Error, tr(key), sizes),
+                    div()
+                        .flex()
+                        .gap(px(sizes.gap * 2. / 3.))
+                        .children(buttons)
+                        .into_any_element(),
+                ];
+            }
+            let label = |text: SharedString| {
+                div()
+                    .text_size(px(sizes.small))
+                    .line_height(px(sizes.small * 1.4))
+                    .text_color(theme::text_secondary())
+                    .child(text)
+            };
+            // the builds and the extras scroll in a box of their own
+            let choices = nav::elements::in_scroll(CHOICES_ID, || {
+                let mut list: Vec<AnyElement> = Vec::new();
+                if several_builds {
+                    list.push(label(tr("game_details.epic_install_build")).into_any_element());
+                    for (i, build) in builds.iter().enumerate() {
+                        let mut button = TvButton::new(build_id(i), build.clone())
+                            .checkbox(selected == Some(i))
+                            .disabled(starting)
+                            .on_click(handler(access, move |m, _| {
+                                if let Some(e) = m.epic.as_mut() {
+                                    e.select_option(Some(i));
+                                }
+                            }));
+                        if focus == build_id(i) {
+                            button = button.steal_focus();
+                        }
+                        list.push(button.render(sizes, rows, window));
+                    }
                 }
                 if !extras.is_empty() {
-                    // the extras, shown open (no accordion header or
-                    // collapse here)
                     let total = extras.iter().filter(|x| !x.4).count();
                     let chosen = extras.iter().filter(|x| !x.4 && x.5).count();
-                    col = col.child(text(tr("game_details.epic_extras_title")));
-                    col = col.child(
-                        Checkbox::new("epic-install-extras-all", chosen == total)
-                            .block(true)
-                            .label(tr("game_details.epic_select_all"))
-                            .secondary_text(format!("{chosen}/{total}"))
-                            .disabled(starting)
-                            .on_change(move |checked, _, cx| {
-                                update(access, cx, |m| {
-                                    if let Some(e) = m.epic.as_mut() {
-                                        e.set_all_extras(checked);
-                                    }
-                                })
-                            })
-                            .render(),
+                    list.push(label(tr("game_details.epic_extras_title")).into_any_element());
+                    list.push(
+                        TvButton::new(
+                            EXTRAS_ALL_ID,
+                            format!("{} ({chosen}/{total})", tr("game_details.epic_select_all")),
+                        )
+                        .checkbox(chosen == total)
+                        .disabled(starting)
+                        .on_click(handler(access, move |m, _| {
+                            if let Some(e) = m.epic.as_mut() {
+                                e.set_all_extras(chosen != total);
+                            }
+                        }))
+                        .render(sizes, rows, window),
                     );
                     for (dlc, id, name, size, installed, checked) in extras.iter().cloned() {
-                        let secondary = if installed {
+                        let detail = if installed {
                             tr("game_details.epic_dlc_installed")
                         } else {
                             tr_with(
@@ -224,115 +328,76 @@ impl DownloadGameModal {
                                 &[("size", crate::data::format_bytes(size as f64).into())],
                             )
                         };
-                        let toggle_id = id.clone();
-                        col = col.child(
-                            Checkbox::new(format!("epic-install-extra-{id}"), checked)
-                                .block(true)
-                                .label(name)
-                                .secondary_text(secondary)
+                        list.push(
+                            TvButton::new(extra_id(&id), format!("{name}, {detail}"))
+                                .checkbox(checked)
                                 .disabled(installed || starting)
-                                .on_change(move |checked, _, cx| {
-                                    let id = toggle_id.clone();
-                                    update(access, cx, |m| {
-                                        if let Some(e) = m.epic.as_mut() {
-                                            e.toggle_extra(dlc, &id, checked);
-                                        }
-                                    })
-                                })
-                                .render(),
+                                .on_click(handler(access, move |m, _| {
+                                    if let Some(e) = m.epic.as_mut() {
+                                        e.toggle_extra(dlc, &id, !checked);
+                                    }
+                                }))
+                                .render(sizes, rows, window),
                         );
                     }
                 }
-                if insufficient {
-                    col = col.child(text(tr("game_details.epic_not_enough_space")));
-                }
-                // the download path, read-only
-                col = col.child(
+                (!list.is_empty()).then(|| {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(8.))
-                        .child(text(tr("game_details.download_path")))
-                        .child(
-                            div()
-                                .px(px(16.))
-                                .py(px(12.))
-                                .rounded(px(8.))
-                                .bg(theme::secondary())
-                                .border_1()
-                                .border_color(theme::secondary_border())
-                                .text_color(theme::text_secondary())
-                                .child(path.clone()),
-                        ),
-                );
-                col = col.child(
-                    Button::new(
-                        "epic-install-select-folder",
-                        tr("game_details.select_folder"),
-                    )
-                    .variant(Variant::Secondary)
-                    .disabled(starting)
-                    .on_click(Handler::new(move |_, cx| choose_directory(access, cx)))
-                    .render(window),
-                );
-                if let Some(error) = error.clone() {
-                    let key = shared::managed_error_key(&error);
-                    col = col.child(text(tr(&key))).child(
-                        Button::new("epic-install-retry", tr("game_details.epic_retry"))
-                            .variant(Variant::Secondary)
-                            .disabled(loading || starting)
-                            .on_click(Handler::new(move |_, cx| retry(access, cx)))
-                            .render(window),
-                    );
-                    if key.starts_with("settings.") {
-                        col = col.child(
-                            Button::new("epic-install-integrations", tr("settings.integrations"))
-                                .variant(Variant::Secondary)
-                                .on_click(Handler::new(move |_, cx| {
-                                    update(access, cx, |m| {
-                                        m.close_epic();
-                                        m.close();
-                                    });
-                                    crate::big_picture::navigate("/settings?tab=integrations", cx);
-                                }))
-                                .render(window),
-                        );
-                    }
-                }
-                // Add to queue / Download: the Epic download (never
-                // pressed in a test; blocked in test mode)
-                let actions = Group::horizontal("epic-install-actions").scope(|| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(16.))
-                        .child(
-                            Button::new(
-                                "epic-install-add-to-queue",
-                                tr("game_details.add_to_queue"),
-                            )
-                            .variant(Variant::Secondary)
-                            .disabled(disabled)
-                            .loading(starting)
-                            .on_click(Handler::new(move |_, cx| start(access, true, cx)))
-                            .render(window),
-                        )
-                        .child(
-                            Button::new("epic-install-download", tr("game_details.download"))
-                                .disabled(disabled)
-                                .loading(starting)
-                                .on_click(Handler::new(move |_, cx| start(access, false, cx)))
-                                .render(window),
-                        )
+                        .gap(px(sizes.gap / 2.))
+                        .w_full()
+                        .p(px(8.))
+                        .children(list)
                         .into_any_element()
-                });
-                col.child(actions).into_any_element()
-            })
+                })
+            });
+            let viewport = f32::from(window.viewport_size().height);
+            // the two lists share the height the rest leaves
+            let room = (viewport - FIXED_HEIGHT).max(MIN_LISTS_HEIGHT);
+            let share = if choices.is_some() { room / 2. } else { room };
+            let boxed = |id: &str, handle, content| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .max_h(px(share.round()))
+                    .child(scrolled(id, handle, 0., content))
+                    .into_any_element()
+            };
+            let folders = modal.render_folders(For::Epic, &focus, starting, sizes, rows, window);
+            let mut content = vec![game_row(picture, title, detail, sizes, window)];
+            content.extend(choices.map(|list| boxed(CHOICES_ID, &modal.epic_scroll, list)));
+            content.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .max_h(px(share.min(viewport * MAX_FOLDERS_SHARE).round()))
+                    .child(label(exact("Download directory")).flex_none())
+                    .child(folders)
+                    .into_any_element(),
+            );
+            content.extend(verdict.filter(|_| has_option).and_then(|v| v.line(sizes)));
+            content
         });
-        if let Some(modal) = modal {
-            layer_portal(modal);
+    }
+
+    /// The Epic install's folder.
+    pub(super) fn set_epic_path(&mut self, path: String) {
+        let Some(host) = host() else { return };
+        let access = self.access;
+        if let Some(e) = self.epic.as_mut() {
+            shared::request_free_space(e, path, host, state(access));
         }
     }
+}
+
+fn build_id(index: usize) -> String {
+    format!("epic-install-build-{index}")
+}
+
+fn extra_id(id: &str) -> String {
+    format!("epic-install-extra-{id}")
 }
 
 fn host() -> Option<gpui::WeakEntity<BigPicture>> {
@@ -378,41 +443,4 @@ fn started_for(
         modal.close();
         crate::shell::reload_library(cx);
     }
-}
-
-/// A folder dialog for the install path (a test run never opens one).
-fn choose_directory(access: Access, cx: &mut gpui::App) {
-    if hydra_core::test_mode::block("the Epic install folder picker") {
-        return;
-    }
-    let current = {
-        let mut out = String::new();
-        update(access, cx, |m| {
-            out = m
-                .epic
-                .as_ref()
-                .map(|e| e.path().to_string())
-                .unwrap_or_default()
-        });
-        out
-    };
-    crate::ui_thread::spawn(
-        "bp-epic-install-folder",
-        move || {
-            crate::services::file_dialog::FileDialog::new()
-                .set_directory(&current)
-                .pick_folder()
-        },
-        move |picked, cx| {
-            let (Some(picked), Some(host)) = (picked, host()) else {
-                return;
-            };
-            let path = picked.to_string_lossy().into_owned();
-            update(access, cx, |m| {
-                if let Some(e) = m.epic.as_mut() {
-                    shared::request_free_space(e, path, host, state(access));
-                }
-            });
-        },
-    );
 }

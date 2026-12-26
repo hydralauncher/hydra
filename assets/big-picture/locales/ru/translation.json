@@ -1,5 +1,11 @@
 {
   "exact": {
+    "Another folder": "Другая папка",
+    "Browse this device": "Обзор этого устройства",
+    "Can't save files here": "Сюда нельзя сохранить файлы",
+    "Hydra can't save files in this folder. Choose another folder.": "Hydra не может сохранять файлы в этой папке. Выберите другую папку.",
+    "Size not known": "Размер неизвестен",
+    "Keep": "Оставить",
     "Open Downloads": "Открыть загрузки",
     "No": "Нет",
     "The installer has closed": "Установщик закрыт",
@@ -748,6 +754,17 @@
     "Epic needs to know where this game keeps its saves.": "Epic нужно знать, где игра хранит сохранения."
   },
   "format": {
+    "space_free": "Свободно {{free}}",
+    "space_free_of": "Свободно {{free}} из {{total}}",
+    "space_free_short": "Свободно {{free}}, недостаточно",
+    "space_free_rom": "Папка с ROM, свободно {{free}}",
+    "space_needed": "Нужно {{needed}}, доступно {{available}}.",
+    "space_extraction": "Загрузка поместится, но для распаковки может не хватить места. Нужно до {{needed}}, доступно {{available}}.",
+    "space_unknown_size": "Размер этой загрузки неизвестен. На диске свободно {{free}}.",
+    "no_rom_folder": "Для {{platform}} пока нет папки с ROM, поэтому Hydra использует ваши папки загрузок.",
+    "downloaded_of": "Загружено {{done}} из {{total}}",
+    "files_in": "{{size}} в {{folder}}",
+    "remove_unfinished_download": "Незавершённая загрузка будет отменена и удалена.",
     "similar_games": "Похожие игры",
     "no_similar_games": "Похожие игры не найдены",
     "playtime_hours_one": "{{count}} час",

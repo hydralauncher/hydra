@@ -84,7 +84,7 @@ impl DownloadsPage {
                 on_close: page_handler(&self.this, |page, _, _| page.close_menu()),
                 restore_focus_id: Some(menu.restore_focus_id.clone()),
             }
-            .render(window),
+            .render_large(window),
         )
     }
 
@@ -122,7 +122,7 @@ impl DownloadsPage {
                     .disabled(locked)
                     .restore_focus_on_close(false)
                     .on_select(with_game(|page, game, _, cx| {
-                        page.cancel_and_refocus(game, Variant2::Queued, cx)
+                        page.ask_cancel(game, Some(Variant2::Queued), cx)
                     })),
             ],
             Variant2::Paused => {
@@ -145,7 +145,7 @@ impl DownloadsPage {
                         .disabled(locked)
                         .restore_focus_on_close(false)
                         .on_select(with_game(|page, game, _, cx| {
-                            page.cancel_and_refocus(game, Variant2::Paused, cx)
+                            page.ask_cancel(game, Some(Variant2::Paused), cx)
                         })),
                 );
                 items
@@ -219,15 +219,13 @@ impl DownloadsPage {
                         })),
                     );
                 }
-                // Remove: always for a completed download
+                // Remove files: always for a completed download
                 items.push(
-                    ContextMenuItem::new("remove", "Remove")
+                    ContextMenuItem::new("remove", tr("downloads.delete"))
                         .danger(true)
                         .disabled(locked)
                         .restore_focus_on_close(false)
-                        .on_select(with_game(|page, game, _, cx| {
-                            page.remove_completed(game, cx)
-                        })),
+                        .on_select(with_game(|page, game, _, _| page.ask_remove(game))),
                 );
                 items
             }
@@ -278,41 +276,5 @@ impl DownloadsPage {
                 .or_else(|| first(&paused))
                 .or_else(|| first(&completed)),
         }
-    }
-
-    /// Cancels the download (and deletes its folder), then focuses the
-    /// fallback once it shows.
-    fn cancel_and_refocus(&mut self, game: &LibraryGame, section: Variant2, cx: &mut App) {
-        let next = self.removal_fallback_focus_id(Some(section), game.id());
-        crate::services::downloads::cancel_and_remove(game.shop(), game.object_id());
-        crate::big_picture::library::reload(cx);
-        self.pending_focus = next;
-    }
-
-    /// Removes a completed download: stops seeding, deletes the folder,
-    /// updates the library.
-    fn remove_completed(&mut self, game: &LibraryGame, _cx: &mut App) {
-        let next = self.removal_fallback_focus_id(Some(Variant2::Completed), game.id());
-        let seeding = game
-            .download()
-            .and_then(|d| d.get("status"))
-            .and_then(|v| v.as_str())
-            == Some("seeding");
-        if seeding {
-            crate::services::downloads::pause_seed(game.shop(), game.object_id());
-        }
-        let db = crate::app::db();
-        let remove = crate::services::epic::removal(game.id(), false);
-        crate::ui_thread::spawn(
-            "bp-downloads-remove",
-            move || remove(&db),
-            |result, cx| {
-                if let Err(error) = result {
-                    log::error!("Failed to remove the download: {error}");
-                }
-                crate::big_picture::library::reload(cx);
-            },
-        );
-        self.pending_focus = next;
     }
 }

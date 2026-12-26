@@ -61,6 +61,15 @@ pub struct FileExplorerOptions {
     pub on_select: OnSelect,
 }
 
+/// Picking a folder to download into.
+#[derive(Clone, Copy, Debug)]
+struct Space {
+    /// The free space to look for, when the size is known.
+    needed: Option<u64>,
+    /// Open on the drives, on the first one with enough room.
+    drives: bool,
+}
+
 pub struct FileExplorerModal {
     access: Access,
     layer_id: String,
@@ -72,10 +81,17 @@ pub struct FileExplorerModal {
     current_path: String,
     entries: Vec<DirectoryEntry>,
     drives: Vec<String>,
+    /// The free space of the drives and of the current folder's one, for
+    /// [`FileExplorerModal::open_for_download`].
+    space: Option<Space>,
+    drives_free: Vec<Option<u64>>,
+    /// The free space where the current folder is.
+    free: Option<u64>,
     loading: bool,
     error: Option<String>,
     /// Bumped on every load: late answers are dropped.
     request: u64,
+    scroll: gpui::ScrollHandle,
 }
 
 fn update(access: Access, cx: &mut App, f: impl FnOnce(&mut FileExplorerModal)) {
@@ -122,9 +138,13 @@ impl FileExplorerModal {
             current_path: String::new(),
             entries: Vec::new(),
             drives: Vec::new(),
+            space: None,
+            drives_free: Vec::new(),
+            free: None,
             loading: false,
             error: None,
             request: 0,
+            scroll: gpui::ScrollHandle::new(),
         }
     }
 
@@ -134,9 +154,36 @@ impl FileExplorerModal {
         self.large = true;
     }
 
+    /// [`FileExplorerModal::open_large`] for a download's folder: it shows
+    /// the free space. `drives` opens it on the list of drives, on the first
+    /// one with `needed` bytes free.
+    pub fn open_for_download(
+        &mut self,
+        options: FileExplorerOptions,
+        needed: Option<u64>,
+        drives: bool,
+        cx: &mut Context<BigPicture>,
+    ) {
+        self.open_large(options, cx);
+        self.space = Some(Space { needed, drives });
+    }
+
+    /// The drive that gets the focus first.
+    fn first_drive(&self) -> Option<&String> {
+        let needed = self.space.and_then(|s| s.needed);
+        self.drives
+            .iter()
+            .zip(&self.drives_free)
+            .find(|(_, free)| needed.is_some_and(|needed| free.is_some_and(|f| f >= needed)))
+            .map(|(drive, _)| drive)
+            .or(self.drives.first())
+    }
+
     /// Opens the explorer: resolve the start folder, list the drives.
     pub fn open(&mut self, options: FileExplorerOptions, _cx: &mut Context<BigPicture>) {
         self.large = false;
+        self.space = None;
+        self.drives_free.clear();
         let initial = options.initial_path.clone();
         self.options = Some(options);
         self.current_path.clear();
@@ -158,25 +205,33 @@ impl FileExplorerModal {
                 let fallback = crate::game::default_downloads_path();
                 let start =
                     fe::resolve_start_path(initial.as_deref(), downloads.as_deref(), &fallback);
-                (start, fe::list_drives())
+                let drives = fe::list_drives();
+                let free: Vec<Option<u64>> = drives
+                    .iter()
+                    .map(|drive| hydra_downloads::manager::disk_usage(std::path::Path::new(drive)))
+                    .map(|usage| usage.map(|usage| usage.free))
+                    .collect();
+                (start, drives, free)
             },
-            move |(start, drives), cx| {
+            move |(start, drives, free), cx| {
                 update(access, cx, |m| {
                     if m.request != request {
                         return;
                     }
                     m.drives = drives;
-                    m.navigate(start);
+                    m.drives_free = free;
+                    let on_drives = m.space.is_some_and(|space| space.drives);
+                    m.navigate(if on_drives { String::new() } else { start });
                 })
             },
         );
     }
 
-    /// Closes the explorer.
     pub fn is_open(&self) -> bool {
         self.motion.visible()
     }
 
+    /// Closes the explorer.
     pub fn close(&mut self) {
         self.motion.set_visible(false, Instant::now());
         self.request += 1;
@@ -184,9 +239,11 @@ impl FileExplorerModal {
 
     /// Go to `path` and load the folder.
     fn navigate(&mut self, path: String) {
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
         self.current_path = path.clone();
         self.request += 1;
         self.error = None;
+        self.free = None;
         if path.is_empty() {
             self.entries.clear();
             self.loading = false;
@@ -194,15 +251,23 @@ impl FileExplorerModal {
         }
         self.loading = true;
         let (access, request) = (self.access, self.request);
+        let space = self.space.is_some();
         crate::ui_thread::spawn(
             "bp-file-explorer-read",
-            move || fe::read_directory(&path).map_err(|e| e.kind()),
-            move |result, cx| {
+            move || {
+                let entries = fe::read_directory(&path).map_err(|e| e.kind());
+                // another drive can be mounted at any folder
+                let usage = space
+                    .then(|| hydra_downloads::manager::disk_usage(std::path::Path::new(&path)));
+                (entries, usage.flatten().map(|usage| usage.free))
+            },
+            move |(result, free), cx| {
                 update(access, cx, |m| {
                     if m.request != request {
                         return;
                     }
                     m.loading = false;
+                    m.free = free;
                     match result {
                         Ok(entries) => m.entries = entries,
                         Err(kind) => {
@@ -301,7 +366,7 @@ impl FileExplorerModal {
         let initial_focus = if show_select_dir {
             Some(SELECT_DIR_ID.to_string())
         } else if show_drives {
-            self.drives.first().map(|d| drive_focus_id(d))
+            self.first_drive().map(|d| drive_focus_id(d))
         } else {
             entries.first().map(|e| entry_focus_id(&e.path))
         };
@@ -483,7 +548,11 @@ impl FileExplorerModal {
                 );
             let layer = layer_id.clone();
             let on_backdrop = handler(access, |m| m.close());
+            // out of the flow: another dialog may open over this one
             div()
+                .absolute()
+                .top_0()
+                .left_0()
                 .w(px(viewport_w))
                 .h(px(viewport_h))
                 .child(
@@ -588,10 +657,24 @@ impl FileExplorerModal {
                             d.text_color(theme::text_secondary())
                                 .child(exact(&tr("big_picture.file_explorer_path_placeholder")))
                         } else {
-                            d.text_color(theme::text())
-                                .child(SharedString::from(self.current_path.clone()))
+                            d.text_color(theme::text()).child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .text_ellipsis_start()
+                                    .child(SharedString::from(self.current_path.clone())),
+                            )
                         }
-                    }),
+                    })
+                    .children(self.free.map(|free| {
+                        div()
+                            .flex_none()
+                            .pl(px(theme::spacing(4.)))
+                            .text_size(px(large.map_or(12., |s| s.small)))
+                            .text_color(theme::text_secondary())
+                            .child(free_label(free))
+                    })),
             )
             .child(
                 div()
@@ -606,184 +689,222 @@ impl FileExplorerModal {
                     )),
             );
         let list_region = format!("file-explorer-region-{}", self.layer_id);
+        // the list follows the focus
+        let scroll_id = format!("{list_region}-scroll");
         let list = Group::vertical(list_region.clone()).scope(|| {
-            let row = |focus_id: String,
-                       glyph: &str,
-                       name: SharedString,
-                       meta: Option<String>,
-                       action: Handler| {
-                let focus_visible = nav::is_focus_visible(&focus_id);
-                // white under the focus, as the dialog's buttons
-                let white = large.is_some() && focus_visible;
-                let pointer = nav::pointer_events();
-                let group = SharedString::from(format!("{focus_id}-row"));
-                let glyph = icon(
-                    glyph,
-                    glyph_size,
-                    if white {
-                        theme::background()
-                    } else {
-                        theme::text()
-                    },
-                );
-                FocusItem::new(focus_id.clone())
-                    .label(name.to_string())
-                    .primary(action.clone())
-                    .on_click(action)
-                    .wrap(
-                        div()
-                            .id(SharedString::from(focus_id))
-                            .group(group.clone())
-                            .flex()
-                            .items_center()
-                            .gap(px(theme::spacing(2.)))
-                            .w_full()
-                            .py(px(theme::spacing(2.)))
-                            .px(px(theme::spacing(3.)))
-                            .rounded(px(theme::spacing(1.5)))
-                            .text_size(px(text))
-                            .text_color(if white {
-                                theme::background()
-                            } else {
-                                theme::text()
-                            })
-                            .when_some(large, |d, s| {
-                                d.flex_none()
-                                    .min_h(px(s.button))
-                                    .px(px(s.gap))
-                                    .gap(px(s.gap))
-                                    .bg(theme::secondary())
-                            })
-                            .when(focus_visible, |d| d.bg(theme::secondary_hover()))
-                            .when(white, |d| d.bg(theme::white(1.)))
-                            .transitions(|t| t.bg(css(150, crate::theme::ease)))
-                            .when(pointer, |d| {
-                                let hover = if white {
-                                    theme::white(1.)
+            nav::elements::in_scroll(&scroll_id, || {
+                let row = |focus_id: String,
+                           glyph: &str,
+                           name: SharedString,
+                           meta: Option<String>,
+                           action: Handler| {
+                    let focus_visible = nav::is_focus_visible(&focus_id);
+                    // white under the focus, as the dialog's buttons
+                    let white = large.is_some() && focus_visible;
+                    let pointer = nav::pointer_events();
+                    let group = SharedString::from(format!("{focus_id}-row"));
+                    let glyph = icon(
+                        glyph,
+                        glyph_size,
+                        if white {
+                            theme::background()
+                        } else {
+                            theme::text()
+                        },
+                    );
+                    FocusItem::new(focus_id.clone())
+                        .label(name.to_string())
+                        .primary(action.clone())
+                        .on_click(action)
+                        .wrap(
+                            div()
+                                .id(SharedString::from(focus_id))
+                                .group(group.clone())
+                                .flex()
+                                .items_center()
+                                .gap(px(theme::spacing(2.)))
+                                .w_full()
+                                .py(px(theme::spacing(2.)))
+                                .px(px(theme::spacing(3.)))
+                                .rounded(px(theme::spacing(1.5)))
+                                .text_size(px(text))
+                                .text_color(if white {
+                                    theme::background()
                                 } else {
-                                    theme::secondary_hover()
-                                };
-                                d.cursor_pointer().hover(move |s| s.bg(hover))
-                            })
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .flex_none()
-                                    .when(!white, |d| d.opacity(0.7))
-                                    .child(glyph),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    // room for the descenders
-                                    .when(large.is_some(), |d| d.line_height(px(text * 1.35)))
-                                    .child(name),
-                            )
-                            .children(meta.map(|meta| {
-                                div()
-                                    .id(SharedString::from(format!("{group}-meta")))
-                                    .ml_auto()
-                                    .flex_none()
-                                    .whitespace_nowrap()
-                                    .text_size(px(12.))
-                                    .text_color(theme::text_secondary())
-                                    .opacity(if focus_visible { 0.6 } else { 0. })
-                                    .transitions(|t| t.opacity(css(150, crate::theme::ease)))
-                                    .group_hover(group.clone(), |s| s.opacity(0.6))
-                                    .child(SharedString::from(meta))
-                            })),
-                    )
-                    .into_any_element()
-            };
-            let mut items: Vec<AnyElement> = Vec::new();
-            if show_select_dir {
-                items.push(row(
-                    SELECT_DIR_ID.to_string(),
-                    "check-circle-fill-22",
-                    exact(&tr("big_picture.file_explorer_select_this_directory")),
-                    None,
-                    select(access, self.current_path.clone()),
-                ));
-            }
-            if show_drives {
-                items.push(
-                    div()
-                        .py(px(theme::spacing(2.)))
-                        .px(px(theme::spacing(3.)))
-                        .text_size(px(12.))
-                        .text_color(theme::text_secondary())
-                        .child(SharedString::from(
-                            exact(&tr("big_picture.file_explorer_drives")).to_uppercase(),
-                        ))
-                        .into_any_element(),
-                );
-                for drive in &self.drives {
-                    let target = drive.clone();
+                                    theme::text()
+                                })
+                                .when_some(large, |d, s| {
+                                    d.flex_none()
+                                        .min_h(px(s.button))
+                                        .px(px(s.gap))
+                                        .gap(px(s.gap))
+                                        .bg(theme::secondary())
+                                })
+                                .when(focus_visible, |d| d.bg(theme::secondary_hover()))
+                                .when(white, |d| d.bg(theme::white(1.)))
+                                .transitions(|t| t.bg(css(150, crate::theme::ease)))
+                                .when(pointer, |d| {
+                                    let hover = if white {
+                                        theme::white(1.)
+                                    } else {
+                                        theme::secondary_hover()
+                                    };
+                                    d.cursor_pointer().hover(move |s| s.bg(hover))
+                                })
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .flex_none()
+                                        .when(!white, |d| d.opacity(0.7))
+                                        .child(glyph),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis()
+                                        // room for the descenders
+                                        .when(large.is_some(), |d| d.line_height(px(text * 1.35)))
+                                        .child(name),
+                                )
+                                .children(meta.map(|meta| {
+                                    div()
+                                        .id(SharedString::from(format!("{group}-meta")))
+                                        .ml_auto()
+                                        .flex_none()
+                                        .whitespace_nowrap()
+                                        .text_size(px(large.map_or(12., |s| s.small)))
+                                        .text_color(if white {
+                                            theme::background()
+                                        } else {
+                                            theme::text_secondary()
+                                        })
+                                        .opacity(if large.is_some() {
+                                            1.
+                                        } else if focus_visible {
+                                            0.6
+                                        } else {
+                                            0.
+                                        })
+                                        .transitions(|t| t.opacity(css(150, crate::theme::ease)))
+                                        .when(large.is_none(), |d| {
+                                            d.group_hover(group.clone(), |s| s.opacity(0.6))
+                                        })
+                                        .child(SharedString::from(meta))
+                                })),
+                        )
+                        .into_any_element()
+                };
+                let mut items: Vec<AnyElement> = Vec::new();
+                if show_select_dir {
                     items.push(row(
-                        drive_focus_id(drive),
-                        "fe-folder",
-                        SharedString::from(drive.clone()),
+                        SELECT_DIR_ID.to_string(),
+                        "check-circle-fill-22",
+                        exact(&tr("big_picture.file_explorer_select_this_directory")),
                         None,
-                        handler(access, move |m| m.navigate(target.clone())),
+                        select(access, self.current_path.clone()),
                     ));
                 }
-            }
-            if entries.is_empty() && !show_drives {
-                let title = if select_directory_title(self) {
-                    tr("big_picture.file_explorer_empty_directory")
-                } else {
-                    tr("big_picture.file_explorer_empty_folder")
-                };
-                items.push(
-                    div()
-                        .pt(px(theme::spacing(4.)))
-                        .pb(px(theme::spacing(16.)))
-                        .child(
-                            EmptyState::new(exact(&title))
-                                .icon("folder-open-fill-32")
-                                .render(window),
-                        )
-                        .into_any_element(),
-                );
-            }
-            for entry in entries {
-                let glyph = hydra_bp_data::helpers::file_entry_icon::directory_entry_icon(entry);
-                let meta = entry
-                    .is_file
-                    .then(|| crate::data::format_bytes(entry.size as f64));
-                let picked = entry.clone();
-                items.push(row(
-                    entry_focus_id(&entry.path),
-                    &format!("fe-{}", glyph.phosphor_name()),
-                    SharedString::from(entry.name.clone()),
-                    meta,
-                    // a folder opens, a file is picked
-                    if picked.is_directory {
-                        handler(access, move |m| m.navigate(picked.path.clone()))
+                if show_drives {
+                    items.push(
+                        div()
+                            .py(px(theme::spacing(2.)))
+                            .px(px(theme::spacing(3.)))
+                            .text_size(px(12.))
+                            .text_color(theme::text_secondary())
+                            .child(SharedString::from(
+                                exact(&tr("big_picture.file_explorer_drives")).to_uppercase(),
+                            ))
+                            .into_any_element(),
+                    );
+                    for (at, drive) in self.drives.iter().enumerate() {
+                        let target = drive.clone();
+                        items.push(row(
+                            drive_focus_id(drive),
+                            "fe-folder",
+                            SharedString::from(drive.clone()),
+                            self.drives_free
+                                .get(at)
+                                .copied()
+                                .flatten()
+                                .map(|free| free_label(free).to_string()),
+                            handler(access, move |m| m.navigate(target.clone())),
+                        ));
+                    }
+                }
+                if entries.is_empty() && !show_drives {
+                    let title = if select_directory_title(self) {
+                        tr("big_picture.file_explorer_empty_directory")
                     } else {
-                        select(access, picked.path.clone())
-                    },
-                ));
-            }
-            div()
-                .id(SharedString::from(list_region.clone()))
-                .relative()
-                .flex()
-                .flex_col()
-                // the focus group's 16px gap
-                .gap(px(16.))
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .child(nav::elements::region_probe(&list_region))
-                .children(items)
+                        tr("big_picture.file_explorer_empty_folder")
+                    };
+                    items.push(
+                        div()
+                            .pt(px(theme::spacing(4.)))
+                            .pb(px(theme::spacing(16.)))
+                            .child(
+                                EmptyState::new(exact(&title))
+                                    .icon("folder-open-fill-32")
+                                    .render(window),
+                            )
+                            .into_any_element(),
+                    );
+                }
+                for entry in entries {
+                    let glyph =
+                        hydra_bp_data::helpers::file_entry_icon::directory_entry_icon(entry);
+                    let meta = entry
+                        .is_file
+                        .then(|| crate::data::format_bytes(entry.size as f64));
+                    let picked = entry.clone();
+                    items.push(row(
+                        entry_focus_id(&entry.path),
+                        &format!("fe-{}", glyph.phosphor_name()),
+                        SharedString::from(entry.name.clone()),
+                        meta,
+                        // a folder opens, a file is picked
+                        if picked.is_directory {
+                            handler(access, move |m| m.navigate(picked.path.clone()))
+                        } else {
+                            select(access, picked.path.clone())
+                        },
+                    ));
+                }
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(nav::elements::scroll_probe(&scroll_id, &self.scroll))
+                    .child(
+                        div()
+                            .id(SharedString::from(list_region.clone()))
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            // the focus group's 16px gap
+                            .gap(px(16.))
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .child(nav::elements::region_probe(&list_region))
+                            .children(items),
+                    )
+            })
         });
         body.child(path_field).child(list).into_any_element()
     }
+}
+
+fn free_label(free: u64) -> SharedString {
+    crate::app::tr_with(
+        "big_picture.space_free",
+        &[("free", crate::data::format_bytes(free as f64).into())],
+    )
 }
 
 fn select_directory_title(m: &FileExplorerModal) -> bool {

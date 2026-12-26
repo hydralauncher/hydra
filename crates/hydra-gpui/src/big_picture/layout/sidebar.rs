@@ -334,6 +334,7 @@ pub(in crate::big_picture) fn download_game_props(
             .str("libraryHeroImageUrl")
             .filter(|s| !s.is_empty())
             .map(str::to_string),
+        platform: game.str("platform").map(str::to_string),
     }
 }
 
@@ -362,19 +363,12 @@ pub(in crate::big_picture) fn launch_library_game(game: &LibraryGame, cx: &mut g
 /// or remove it from the library on a worker, reload the library, and call
 /// `done` with the outcome on the UI thread. Writes the user's library:
 /// never run it in tests.
-pub(in crate::big_picture) fn execute_pending_action(
-    game: &LibraryGame,
-    remove_files: bool,
-    done: impl FnOnce(Result<(), String>, &mut gpui::App) + Send + 'static,
-) {
-    execute_pending_action_with(game, remove_files, false, done);
-}
-
-/// [`execute_pending_action`] with `delete_source_archive` (the
-/// confirmation's checkbox, when the download kept its archive). Removing
+///
+/// `delete_source_archive` is the confirmation's checkbox, when the download
+/// kept its archive ([`keeps_source_archive`]). Removing
 /// from the library takes every member of the game's group; removing files,
 /// the group's operational game.
-pub(in crate::big_picture) fn execute_pending_action_with(
+pub(in crate::big_picture) fn execute_pending_action(
     game: &LibraryGame,
     remove_files: bool,
     delete_source_archive: bool,
@@ -442,6 +436,23 @@ pub(in crate::big_picture) fn execute_pending_action_with(
             done(result, cx);
         },
     );
+}
+
+/// Whether the files [`execute_pending_action`] would remove for `game` came
+/// from an archive that is still there.
+pub(in crate::big_picture) fn keeps_source_archive(game: &LibraryGame) -> bool {
+    let games = crate::big_picture::library::games();
+    let group = hydra_bp_data::library::find_library_game_presentation(
+        &games[..],
+        game.shop(),
+        game.object_id(),
+        &[],
+    );
+    let game = group
+        .as_ref()
+        .map_or(game, |g| hydra_bp_data::library::operational_game(g));
+    let key = format!("{}:{}", game.shop(), game.object_id());
+    hydra_downloads::removal::has_source_archive(&crate::app::db(), &key)
 }
 
 /// The "removed" toast for `game`, without the accent color (the dominant
@@ -829,7 +840,7 @@ impl BigPicture {
         let title = game.title().to_string();
         let removed = game.clone();
         let delete_archive = action.has_source_archive && action.delete_source_archive;
-        execute_pending_action_with(&game, remove_files, delete_archive, move |result, cx| {
+        execute_pending_action(&game, remove_files, delete_archive, move |result, cx| {
             let _ = this.update(cx, |root, cx| {
                 match result {
                     Ok(()) => {

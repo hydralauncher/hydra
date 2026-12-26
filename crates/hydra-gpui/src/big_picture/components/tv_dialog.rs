@@ -86,29 +86,51 @@ impl Sizes {
 /// The dialog's buttons as the directions reach them. Left and right stay
 /// in the row; up lands on the last button of the row above (the one right
 /// over a footer's button), down on the first of the row below.
-pub struct Rows(Vec<Vec<String>>);
+pub struct Rows {
+    rows: Vec<Vec<String>>,
+    /// Up and down stay in the column ([`Rows::columns`]).
+    columns: bool,
+}
 
 impl Rows {
     pub fn new<S: Into<String>>(rows: impl IntoIterator<Item = Vec<S>>) -> Self {
-        Rows(
-            rows.into_iter()
+        Rows {
+            rows: rows
+                .into_iter()
                 .map(|row| row.into_iter().map(Into::into).collect::<Vec<_>>())
                 .filter(|row| !row.is_empty())
                 .collect(),
-        )
+            columns: false,
+        }
     }
 
-    fn neighbour(&self, id: &str, direction: FocusDirection) -> Option<&str> {
+    /// Up and down keep the column, or take the last button of a shorter
+    /// row: a grid of cards.
+    pub fn columns(mut self) -> Self {
+        self.columns = true;
+        self
+    }
+
+    fn neighbour<'a>(&'a self, id: &str, direction: FocusDirection) -> Option<&'a str> {
         let (row, column) = self
-            .0
+            .rows
             .iter()
             .enumerate()
             .find_map(|(r, row)| Some((r, row.iter().position(|b| b == id)?)))?;
+        let in_column = |row: &'a Vec<String>| row.get(column.min(row.len() - 1));
         let found = match direction {
-            FocusDirection::Left => self.0[row].get(column.checked_sub(1)?),
-            FocusDirection::Right => self.0[row].get(column + 1),
-            FocusDirection::Up => self.0.get(row.checked_sub(1)?)?.last(),
-            FocusDirection::Down => self.0.get(row + 1)?.first(),
+            FocusDirection::Left => self.rows[row].get(column.checked_sub(1)?),
+            FocusDirection::Right => self.rows[row].get(column + 1),
+            FocusDirection::Up | FocusDirection::Down => {
+                let up = direction == FocusDirection::Up;
+                let next = if up { row.checked_sub(1)? } else { row + 1 };
+                let next = self.rows.get(next)?;
+                match (self.columns, up) {
+                    (true, _) => in_column(next),
+                    (false, true) => next.last(),
+                    (false, false) => next.first(),
+                }
+            }
         };
         found.map(String::as_str)
     }
@@ -141,6 +163,11 @@ pub struct TvButton {
     detail: Option<SharedString>,
     row: bool,
     icon: Option<&'static str>,
+    /// An icon at the row's end.
+    trailing: Option<&'static str>,
+    checked: Option<bool>,
+    /// The label is a path: one line, cut at its start.
+    path: bool,
     disabled: bool,
     loading: bool,
     steal_focus: bool,
@@ -156,12 +183,19 @@ impl TvButton {
             detail: None,
             row: false,
             icon: None,
+            trailing: None,
+            checked: None,
+            path: false,
             disabled: false,
             loading: false,
             steal_focus: false,
             full_width: false,
             on_click: None,
         }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
     }
 
     pub fn icon(mut self, name: &'static str) -> Self {
@@ -173,6 +207,24 @@ impl TvButton {
     pub fn row(mut self, detail: Option<SharedString>) -> Self {
         self.row = true;
         self.detail = detail;
+        self
+    }
+
+    /// A row with a checkbox before its label.
+    pub fn checkbox(mut self, checked: bool) -> Self {
+        self.row = true;
+        self.checked = Some(checked);
+        self
+    }
+
+    /// A folder's row: its path, cut at the start when it is too long.
+    pub fn path(mut self) -> Self {
+        self.path = true;
+        self
+    }
+
+    pub fn trailing_icon(mut self, name: &'static str) -> Self {
+        self.trailing = Some(name);
         self
     }
 
@@ -221,20 +273,45 @@ impl TvButton {
                     .transform(ElementTransform::rotate_degrees(turn * 360.))
                     .child(icon("spinner", sizes.icon, color)),
             )
+        } else if let Some(checked) = self.checked {
+            Some(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(sizes.icon))
+                    .rounded(px(6.))
+                    .border_2()
+                    .border_color(color)
+                    .when(checked, |d| {
+                        d.child(icon("check-bold", (sizes.icon * 0.6).round(), color))
+                    }),
+            )
         } else {
             self.icon
                 .map(|name| div().flex_none().child(icon(name, sizes.icon, color)))
         };
+        // a list row with a second line under its label
+        let lines = self.row && self.checked.is_none();
         let label = div()
             .flex()
             .flex_col()
             .min_w_0()
+            .when(self.trailing.is_some() || self.path, |d| d.flex_1())
             .gap(px(4.))
             .child(
                 div()
                     .line_height(px(sizes.body * 1.3))
-                    .when(self.row, |d| d.font_weight(FontWeight::BOLD))
+                    .when(lines, |d| d.font_weight(FontWeight::BOLD))
                     .when(!self.row, |d| d.whitespace_nowrap())
+                    .when(self.path, |d| {
+                        d.w_full()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis_start()
+                    })
                     .child(self.label.clone()),
             )
             .children(self.detail.map(|detail| {
@@ -257,7 +334,11 @@ impl TvButton {
             .items_center()
             .map(|d| {
                 if self.row {
-                    d.w_full().gap(px(sizes.gap)).py(px(14.))
+                    d.w_full()
+                        .gap(px(
+                            sizes.gap * if lines && !self.path { 1. } else { 2. / 3. }
+                        ))
+                        .when(lines, |d| d.py(px(if self.path { 9. } else { 14. })))
                 } else {
                     d.justify_center().gap(px(sizes.gap * 2. / 3.))
                 }
@@ -278,6 +359,10 @@ impl TvButton {
             })
             .children(glyph)
             .child(label)
+            .children(
+                self.trailing
+                    .map(|name| div().flex_none().child(icon(name, sizes.icon, color))),
+            )
             .when(focused, |d| {
                 d.child(outline_around_border(3., 4., RADIUS, 1., white(1.)))
             });
@@ -458,6 +543,30 @@ pub fn pad_glyph(pad: Pad, sizes: &Sizes) -> AnyElement {
         .into_any_element()
 }
 
+/// LB or RB, as the active controller names it.
+pub fn bumper_glyph(right: bool, sizes: &Sizes) -> AnyElement {
+    let name = match (nav::gamepad::active_is_playstation(), right) {
+        (true, false) => "L1",
+        (true, true) => "R1",
+        (false, false) => "LB",
+        (false, true) => "RB",
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .px(px(sizes.small * 0.5))
+        .h(px((sizes.small * 1.6).round()))
+        .rounded(px(6.))
+        .bg(white(1.))
+        .text_color(theme::background())
+        .text_size(px(sizes.small * 0.8))
+        .font_weight(FontWeight::BOLD)
+        .child(name)
+        .into_any_element()
+}
+
 pub fn hints(list: Vec<Hint>, sizes: &Sizes) -> AnyElement {
     let size = (sizes.small * 1.6).round();
     div()
@@ -608,6 +717,16 @@ mod tests {
         assert_eq!(rows.neighbour("close", FocusDirection::Up), Some("cloud"));
         assert_eq!(rows.neighbour("local", FocusDirection::Down), Some("close"));
         assert_eq!(rows.neighbour("cloud", FocusDirection::Down), Some("close"));
+    }
+
+    #[test]
+    fn a_grid_keeps_the_column() {
+        let rows = Rows::new([vec!["a", "b"], vec!["c", "d"], vec!["e"], vec!["start"]]).columns();
+        assert_eq!(rows.neighbour("b", FocusDirection::Down), Some("d"));
+        assert_eq!(rows.neighbour("d", FocusDirection::Down), Some("e"));
+        assert_eq!(rows.neighbour("c", FocusDirection::Up), Some("a"));
+        assert_eq!(rows.neighbour("e", FocusDirection::Up), Some("c"));
+        assert_eq!(rows.neighbour("start", FocusDirection::Down), None);
     }
 
     #[test]

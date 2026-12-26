@@ -29,6 +29,9 @@ pub struct Pending {
     remove_files: bool,
     game: LibraryGame,
     restore_focus_id: Option<String>,
+    /// The archive the files came from is still there, and whether it goes
+    /// too.
+    archive: Option<bool>,
 }
 
 /// The pending action's state on the page.
@@ -109,6 +112,9 @@ impl LibraryPage {
                 .context_menu
                 .as_ref()
                 .map(|m| m.restore_focus_id.clone()),
+            archive: (remove_files
+                && crate::big_picture::layout::sidebar::keeps_source_archive(game))
+            .then_some(false),
         });
         self.pending.submitting = false;
         self.pending.motion = ModalMotion::new();
@@ -143,6 +149,7 @@ impl LibraryPage {
         crate::big_picture::layout::sidebar::execute_pending_action(
             &action.game,
             remove_files,
+            action.archive == Some(true),
             move |result, cx| {
                 let _ = this.update(cx, |root, cx| {
                     match result {
@@ -228,7 +235,24 @@ impl LibraryPage {
             style: confirmation::style(window),
             power_buttons: false,
         }
-        .render(&self.pending.motion, window);
+        .render_with_source_archive(
+            &self.pending.motion,
+            action.archive.map(|checked| {
+                let this = this.clone();
+                confirmation::SourceArchiveOption {
+                    checked,
+                    on_change: std::rc::Rc::new(move |checked, _, cx| {
+                        let _ = this.update(cx, |root, cx| {
+                            if let Some(action) = &mut root.pages.library.pending.pending {
+                                action.archive = Some(checked);
+                            }
+                            cx.notify();
+                        });
+                    }),
+                }
+            }),
+            window,
+        );
         if let Some(modal) = modal {
             crate::big_picture::components::modal::layer_portal(modal);
         }
