@@ -194,6 +194,10 @@ impl Router {
         true
     }
 
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
     pub fn can_go_back(&self) -> bool {
         self.index > 0
     }

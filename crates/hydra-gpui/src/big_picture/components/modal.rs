@@ -45,6 +45,7 @@ pub fn out_quint(t: f32) -> f32 {
 
 /// `visible` and the exit: the dialog's tweens, and whether it is still
 /// drawn while its exit plays.
+#[derive(Clone)]
 pub struct ModalMotion {
     visible: bool,
     opacity: Tween,

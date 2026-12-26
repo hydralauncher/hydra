@@ -1,5 +1,9 @@
 {
   "exact": {
+    "Leaderboards are in the desktop window.": "Рейтинги находятся в обычном окне Hydra.",
+    "RetroAchievements is set up in the desktop window, in Settings, Integrations.": "RetroAchievements настраивается в обычном окне Hydra: «Настройки», «Интеграции».",
+    "You can change your photo in the desktop window.": "Фото можно изменить в обычном окне Hydra.",
+    "Open on desktop": "Открыть в обычном окне",
     "Another folder": "Другая папка",
     "Browse this device": "Обзор этого устройства",
     "Can't save files here": "Сюда нельзя сохранить файлы",

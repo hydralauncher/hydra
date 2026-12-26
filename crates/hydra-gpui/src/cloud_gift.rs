@@ -1024,6 +1024,9 @@ impl Render for CloudGiftOverlay {
         if self.closing && !self.fade.running(now) {
             // the exit ended: unmount, drop the art
             self.closing = false;
+            // Big Picture drew its focus layer for the gift before this: draw
+            // again without it, or it takes the next press
+            window.on_next_frame(|window, _| window.refresh());
             if let Some(shown) = self.shown.take()
                 && !Arc::ptr_eq(&shown.logo, &shown.art.logo)
             {

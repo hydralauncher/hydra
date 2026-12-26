@@ -1,480 +1,545 @@
-//! The notifications dropdown: the API and local notifications next to the
-//! bell, in a navigation layer of their own. Its unread count is the bell's
-//! badge.
+//! The notifications list beside the bell, in a navigation layer of its own:
+//! the account's and this device's notifications, with the bell's unread
+//! count. The texts, links, order and paging are the desktop page's
+//! (`pages::notifications_data`), the reads and writes
+//! `services::notification_store`.
 //!
-//! Each notification has a context menu (Y, or its "more" button): mark
-//! read / unread, dismiss, the friend request answers, Update Now, Open
-//! Game. Not supported yet: the screenshot / souvenir query targets.
+//! A notification's page opens over the closed list, and going back from it
+//! opens the list again on the same row ([`Return`]).
 
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::*, px,
-};
-use hydra_bp_nav::screen_actions::{ScreenActionDefinition, ScreenActions};
-use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
-use hydra_core::api::Options;
+use gpui::{App, Context, ScrollHandle, SharedString, Window, px};
+use hydra_core::checkout;
 use serde_json::Value;
 
+use crate::app::tr;
 use crate::big_picture::app::BigPicture;
-use crate::big_picture::components::{css, icon};
-use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group, layout as ids};
-use crate::big_picture::theme;
-use crate::big_picture::theme::white;
-use crate::images::{ImageCache, Recipe};
-use crate::theme::hex;
+use crate::big_picture::components::modal::ModalMotion;
+use crate::big_picture::nav::{self, Handler, layout as ids};
+use crate::big_picture::pages::COMMENTS_PARAM;
+use crate::big_picture::pages::profile_souvenir_lightbox as souvenir_lightbox;
+use crate::big_picture::pages::screenshots::lightbox;
+use crate::big_picture::router::Route;
+use crate::images::ImageCache;
+use crate::pages::notifications_data::{
+    self as data, ApiRows, content, id_of, is_read, stays_until_answered, text, visible,
+};
+use crate::services::notification_store as store;
+use crate::ui_thread;
 
-const DROPDOWN_OFFSET: f32 = 16.;
-const DROPDOWN_REGION_ID: &str = "sidebar-notifications-dropdown-region";
+mod view;
+
 const LAYER_ID: &str = "navigation-layer-sidebar-notifications";
-const SCROLL_ID: &str = "sidebar-notifications-dropdown-scroll";
-/// The fetch's filter and page size.
-const FETCH_FILTER: &str = "all";
-const FETCH_TAKE: u32 = 20;
-const CLOUD_GIFT_RECEIVED_NOTIFICATION: &str = "CLOUD_GIFT_RECEIVED";
-/// The main and secondary text colours.
-const TEXT_MAIN: u32 = 0xcecece;
-const TEXT_SECONDARY: u32 = 0x838383;
+const ITEM_PREFIX: &str = "sidebar-notifications-dropdown-item:";
+const MARK_ALL_ID: &str = "sidebar-notifications-mark-all";
+const CLEAR_ALL_ID: &str = "sidebar-notifications-clear-all";
+/// The rows that are not notifications.
+const LOADING_ID: &str = "sidebar-notifications-loading";
+const RETRY_ID: &str = "sidebar-notifications-retry";
+const RETRY_OLDER_ID: &str = "sidebar-notifications-retry-older";
+const CLOSE_ID: &str = "sidebar-notifications-close";
+/// The next page loads when this few rows are left after the focused one.
+const ROWS_AHEAD: usize = 6;
+/// The same for the wheel, as a share of the list's height.
+const HEIGHT_AHEAD: f32 = 0.5;
+/// A row that moved less than this (px) is in its place.
+const SETTLED: f32 = 0.5;
+const STATUS_TIME: Duration = Duration::from_secs(6);
+/// Frames drawn after the list closed on a page, for the page's own focus.
+const LEAVE_FRAMES: u8 = 10;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Source {
-    Api,
-    Local,
+enum Load {
+    Loading,
+    Ready,
+    Failed,
 }
 
-/// An API or local notification, with its read state.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Older {
+    Idle,
+    Loading,
+    Failed,
+}
+
+/// One row: its key (`api:<id>` or `local:<id>`) and the notification.
 #[derive(Clone)]
-struct Merged {
-    source: Source,
+struct Row {
+    key: String,
     value: Value,
-    read: bool,
 }
 
-impl Merged {
+impl Row {
+    fn local(&self) -> bool {
+        self.key.starts_with("local:")
+    }
+
     fn id(&self) -> String {
-        match self.value.get("id") {
-            Some(Value::String(id)) => id.clone(),
-            Some(other) => other.to_string(),
-            None => String::new(),
-        }
+        id_of(&self.value)
     }
 
-    fn kind(&self) -> &str {
-        str_field(&self.value, "type")
+    fn kind(&self) -> String {
+        text(&self.value, "type")
     }
 
-    /// The notification's key: its source and its id.
-    fn focus_key(&self) -> String {
-        let source = match self.source {
-            Source::Api => "api",
-            Source::Local => "local",
-        };
-        format!("{source}:{}", self.id())
+    fn focus_id(&self) -> String {
+        format!("{ITEM_PREFIX}{}", self.key)
     }
 
-    fn item_focus_id(&self) -> String {
-        format!("sidebar-notifications-dropdown-item:{}", self.focus_key())
+    fn friend_request(&self) -> bool {
+        !self.local() && self.kind() == "FRIEND_REQUEST_RECEIVED"
     }
 
-    fn menu_focus_id(&self) -> String {
-        format!("sidebar-notifications-dropdown-menu:{}", self.focus_key())
+    /// Where it leads on the desktop.
+    fn destination(&self) -> Option<String> {
+        let me = user_id();
+        data::destination(&self.value, self.local(), me.as_deref())
     }
 
-    fn var(&self, key: &str) -> Option<String> {
-        self.value
-            .get("variables")
-            .and_then(|v| v.get(key))
-            .filter(|v| !v.is_null())
-            .map(|v| match v {
-                Value::String(s) => s.clone(),
-                other => other.to_string(),
-            })
+    fn target(&self) -> Target {
+        target(&self.value, self.local(), self.destination())
     }
 }
 
-fn str_field<'a>(value: &'a Value, key: &str) -> &'a str {
-    value.get(key).and_then(Value::as_str).unwrap_or_default()
+/// What A on a notification does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Target {
+    Page(String),
+    Gift,
+    Update,
+    /// No page in Big Picture: a dialog with the full text.
+    Details,
+    /// A type this version doesn't know.
+    Nothing,
 }
 
-fn is_screenshot_type(kind: &str) -> bool {
-    matches!(
-        kind,
-        "SCREENSHOT_LIKE" | "SCREENSHOT_COMMENT" | "SCREENSHOT_COMMENT_UPVOTE"
-    )
+fn target(n: &Value, local: bool, destination: Option<String>) -> Target {
+    let kind = text(n, "type");
+    if local && kind == "UPDATE_AVAILABLE" {
+        return Target::Update;
+    }
+    if !local && checkout::gift_id_of(n).is_some() {
+        return Target::Gift;
+    }
+    if !local && content(n, false, &[]).unknown() {
+        return Target::Nothing;
+    }
+    if kind.starts_with("LEADERBOARD_") {
+        return Target::Details;
+    }
+    let Some(path) = destination else {
+        return Target::Details;
+    };
+    let path = match path.strip_prefix("/big-picture") {
+        Some("") => "/".to_string(),
+        Some(rest) => rest.to_string(),
+        None => path,
+    };
+    // Big Picture's settings have none of the parts a notification is about
+    if matches!(Route::parse(&path), Route::NotFound | Route::Settings) {
+        return Target::Details;
+    }
+    if kind.starts_with("SCREENSHOT_COMMENT") && path.contains('?') {
+        return Target::Page(format!("{path}&{COMMENTS_PARAM}=true"));
+    }
+    Target::Page(path)
 }
 
-/// A feature flag (the stored `features` list).
-fn feature(name: &str) -> bool {
-    crate::app::storage_get("features")
-        .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
-        .is_some_and(|list| list.iter().any(|f| f == name))
+fn user_id() -> Option<String> {
+    crate::app::user_details()
+        .map(|u| text(&u, "id"))
+        .filter(|id| !id.is_empty())
 }
 
-/// The notification's content may show (screenshot ones need their
-/// features).
-fn content_enabled(n: &Merged) -> bool {
-    if n.source != Source::Api || !is_screenshot_type(n.kind()) {
-        return true;
-    }
-    if !feature("SCREENSHOTS") {
-        return false;
-    }
-    n.kind() == "SCREENSHOT_LIKE" || feature("SCREENSHOT_COMMENTS")
+enum Dialog {
+    Clear { requests: bool },
+    Update(Row),
+    Details(Row),
 }
 
-/// The notification's title and text.
-fn content(n: &Merged) -> (String, String) {
-    let generic = ("Notification".to_string(), String::new());
-    if !content_enabled(n) {
-        return generic;
-    }
-    if n.source == Source::Local {
-        return (
-            str_field(&n.value, "title").to_string(),
-            str_field(&n.value, "description").to_string(),
-        );
-    }
-    let var = |key: &str| n.var(key);
-    let or = |key: &str, default: &str| var(key).unwrap_or_else(|| default.to_string());
-    match n.kind() {
-        "FRIEND_REQUEST_RECEIVED" => (
-            "New friend request".into(),
-            format!(
-                "{} has sent you a friend request!",
-                or("senderDisplayName", "Someone")
-            ),
-        ),
-        "FRIEND_REQUEST_ACCEPTED" => (
-            "Friend request accepted".into(),
-            format!(
-                "{} accepted your friend request.",
-                or("accepterDisplayName", "Someone")
-            ),
-        ),
-        "BADGE_RECEIVED" => ("New badge received".into(), or("badgeName", "")),
-        "REVIEW_UPVOTE" => (
-            format!("{} got an upvote", or("gameTitle", "Your review")),
-            format!("{} upvotes on your review.", or("upvoteCount", "1")),
-        ),
-        "REVIEW_ANSWER" => (
-            format!(
-                "New reply to your review for {}",
-                or("gameTitle", "your review")
-            ),
-            format!(
-                "{} replied to your review.",
-                or("answerAuthorDisplayName", "Someone")
-            ),
-        ),
-        "REVIEW_ANSWER_UPVOTE" => (
-            format!(
-                "Your reply for {} got an upvote",
-                or("gameTitle", "a review")
-            ),
-            format!("{} upvotes on your reply.", or("upvoteCount", "1")),
-        ),
-        CLOUD_GIFT_RECEIVED_NOTIFICATION => {
-            let months = var("durationMonths").and_then(|m| m.parse::<f64>().ok());
-            let title = match months {
-                Some(months) => crate::app::tr_count(
-                    "notifications_page.cloud_gift_received_title",
-                    months,
-                    &[],
-                ),
-                None => crate::app::tr("notifications_page.cloud_gift_received_title"),
-            };
-            let description = crate::app::tr_with(
-                "notifications_page.cloud_gift_received_description",
-                &[("displayName", or("buyerDisplayName", "").as_str().into())],
-            );
-            (title.to_string(), description.to_string())
-        }
-        "SOUVENIR_LIKE" => {
-            let likes = var("likeCount")
-                .and_then(|c| c.parse::<f64>().ok())
-                .unwrap_or(1.);
-            (
-                format!(
-                    "Your souvenir from {} got a like!",
-                    or("gameTitle", "your game")
-                ),
-                format!(
-                    "Your souvenir received {likes} new {}",
-                    if likes == 1. { "like" } else { "likes" }
-                ),
-            )
-        }
-        kind if is_screenshot_type(kind) => {
-            let game = var("gameTitle")
-                .filter(|g| !g.is_empty())
-                .or_else(|| var("customGameTitle").filter(|g| !g.is_empty()))
-                .unwrap_or_else(|| {
-                    crate::app::tr("big_picture.screenshots_notification_fallback_game").to_string()
-                });
-            let (prefix, count_key) = match kind {
-                "SCREENSHOT_COMMENT" => ("screenshots_notification_comment", "commentCount"),
-                "SCREENSHOT_COMMENT_UPVOTE" => {
-                    ("screenshots_notification_comment_upvote", "upvoteCount")
-                }
-                _ => ("screenshots_notification_like", "likeCount"),
-            };
-            let count = var(count_key)
-                .and_then(|c| c.parse::<f64>().ok())
-                .filter(|c| c.is_finite())
-                .unwrap_or(1.);
-            let title = crate::app::tr_with(
-                &format!("big_picture.{prefix}_title"),
-                &[("game", game.as_str().into())],
-            );
-            let description = crate::app::tr_count(
-                &format!("big_picture.{prefix}_description"),
-                count,
-                &[("game", game.as_str().into())],
-            );
-            (title.to_string(), description.to_string())
-        }
-        _ => generic,
-    }
-}
-
-/// An API notification's link as a Big Picture path.
-fn parse_api_path(url: &str) -> String {
-    let (path, query) = url.split_once('?').unwrap_or((url, ""));
-    let query = format!("?{query}");
-    let param = |name: &str| super::super::router::search_param(&query, name);
-    if path == "/profile"
-        && let Some(user) = param("userId")
-    {
-        return format!("/profile/{user}");
-    }
-    if path.starts_with("/game/") {
-        let mut pairs = Vec::new();
-        let title = param("title");
-        let reviews = param("reviews");
-        if let Some(title) = &title {
-            pairs.push(("title", title.as_str()));
-        }
-        if let Some(reviews) = &reviews {
-            pairs.push(("reviews", reviews.as_str()));
-        }
-        let query = super::super::router::encode_search(&pairs);
-        return if query.is_empty() {
-            path.to_string()
-        } else {
-            format!("{path}?{query}")
-        };
-    }
-    url.to_string()
-}
-
-/// Where the notification leads (without the screenshot / souvenir query
-/// targets).
-fn notification_url(n: &Merged) -> Option<String> {
-    if n.source == Source::Api && is_screenshot_type(n.kind()) {
-        let url = str_field(&n.value, "url");
-        let base = if url.is_empty() {
-            n.var("ownerId").map(|owner| format!("/profile/{owner}"))?
-        } else {
-            url.to_string()
-        };
-        return Some(parse_api_path(&base));
-    }
-    let url = str_field(&n.value, "url");
-    if url.is_empty() {
-        return None;
-    }
-    Some(match n.source {
-        Source::Api => parse_api_path(url),
-        Source::Local => url.to_string(),
-    })
-}
-
-/// The notification's picture, else the icon of its game in the library.
-fn game_image_url(n: &Merged) -> Option<String> {
-    let picture = str_field(&n.value, "pictureUrl");
-    if !picture.is_empty() {
-        return Some(picture.to_string());
-    }
-    let url = notification_url(n)?;
-    let path = url.strip_prefix("/big-picture").unwrap_or(&url);
-    let route = ids::get_big_picture_game_route_match(path.split('?').next().unwrap_or(path))?;
-    super::super::library::games()
-        .iter()
-        .find(|g| g.shop() == route.shop && g.object_id() == route.object_id)
-        .and_then(|g| {
-            g.get("customIconUrl")
-                .or_else(|| g.get("iconUrl"))
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        })
+/// A page opened from the list: going back from it opens the list again.
+struct Return {
+    /// The page's place in the history.
+    index: usize,
+    row: Option<String>,
+    /// The page only shows a viewer over it, and closing that goes back too.
+    viewer: bool,
+    viewer_seen: bool,
 }
 
 /// The dropdown's state: it is mounted with the sidebar and fetches on
 /// mount and each time it opens.
 pub struct NotificationsState {
     pub(in crate::big_picture) open: bool,
-    api: Vec<Value>,
+    api: ApiRows,
     local: Vec<Value>,
+    badges: Vec<Value>,
+    badges_asked: bool,
     api_unread: u32,
-    unread_overrides: HashSet<String>,
+    /// The account the rows are of.
+    user: Option<String>,
+    load: Load,
+    older: Older,
+    /// The last request: the answers to those before it are dropped.
+    request: u64,
+    refreshing: bool,
+    /// Fetch again once the request or the writes on their way are done.
+    again: bool,
+    /// Writes on their way: a list asked for meanwhile may miss them.
+    writes: u32,
+    /// Friend requests being answered.
+    answering: HashSet<String>,
+    clearing: bool,
     pub(in crate::big_picture) images: ImageCache,
+    /// The leaderboard games' pictures by `shop:objectId`, None while asked.
+    game_pictures: HashMap<String, Option<String>>,
     scroll: ScrollHandle,
+    /// The list's row that has, or last had, the focus, and its place.
+    row: Option<(String, usize)>,
+    /// The layer's initial focus: fixed while the list is open, because a
+    /// layer that changes is registered again, over a dialog's.
+    initial_focus: Option<String>,
+    /// The focus goes to that row once the list can take it.
+    want_row: bool,
+    /// The focused row and its place on screen before the rows changed, and
+    /// whether the changed rows were drawn.
+    anchor: Option<(String, f32, bool)>,
+    status: Option<(SharedString, Instant)>,
     /// After a close: frames left before the bell takes the focus, then
     /// before `restoring` clears.
     restore_frames: u8,
     pub(in crate::big_picture) restoring: bool,
-    /// Items hovered (the date shows).
-    hovered: Option<String>,
+    leave_frames: u8,
     /// The sync count the last fetch answered (a change fetches again).
     pub(in crate::big_picture) seen_sync: Option<u32>,
-    /// The notification whose menu is open (its focus key) and where the
-    /// menu opened.
+    /// The notification whose menu is open and where the menu opened.
     menu: Option<(String, (f32, f32))>,
+    dialog: Option<Dialog>,
+    dialog_motion: ModalMotion,
+    returns: Vec<Return>,
+    dev_opened: bool,
 }
 
 impl NotificationsState {
     pub fn new(cx: &mut Context<BigPicture>) -> Self {
         NotificationsState {
             open: false,
-            api: Vec::new(),
+            api: ApiRows::default(),
             local: Vec::new(),
+            badges: Vec::new(),
+            badges_asked: false,
             api_unread: 0,
-            unread_overrides: HashSet::new(),
+            user: None,
+            load: Load::Loading,
+            older: Older::Idle,
+            request: 0,
+            refreshing: false,
+            again: false,
+            writes: 0,
+            answering: HashSet::new(),
+            clearing: false,
             images: super::super::images::cache(cx, |root| &mut root.sidebar.notifications.images),
+            game_pictures: HashMap::new(),
             scroll: ScrollHandle::new(),
+            row: None,
+            initial_focus: None,
+            want_row: false,
+            anchor: None,
+            status: None,
             restore_frames: 0,
             restoring: false,
-            hovered: None,
+            leave_frames: 0,
             seen_sync: None,
             menu: None,
+            dialog: None,
+            dialog_motion: ModalMotion::new(),
+            returns: Vec::new(),
+            dev_opened: false,
         }
     }
 
-    /// The unread count: API, local, and the ones marked unread here.
     pub fn unread_count(&self) -> u32 {
-        let local = self
-            .local
-            .iter()
-            .filter(|n| n.get("isRead").and_then(Value::as_bool) != Some(true))
-            .count() as u32;
-        self.api_unread + local + self.unread_overrides.len() as u32
+        self.api_unread + self.local.iter().filter(|n| !is_read(n)).count() as u32
     }
 
-    /// The API and local notifications: high-priority API ones first, then
-    /// the rest, newest first.
-    fn merged(&self) -> Vec<Merged> {
-        let api = self.api.iter().map(|value| {
-            let id = match value.get("id") {
-                Some(Value::String(id)) => id.clone(),
-                Some(other) => other.to_string(),
-                None => String::new(),
-            };
-            Merged {
-                source: Source::Api,
-                read: if self.unread_overrides.contains(&id) {
-                    false
-                } else {
-                    value
-                        .get("isRead")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false)
-                },
-                value: value.clone(),
-            }
-        });
-        let (high, mut low): (Vec<Merged>, Vec<Merged>) =
-            api.partition(|n| n.value.get("priority").and_then(Value::as_i64) == Some(1));
-        low.extend(self.local.iter().map(|value| {
-            Merged {
-                source: Source::Local,
-                read: value
-                    .get("isRead")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                value: value.clone(),
-            }
-        }));
-        let at = |n: &Merged| {
-            hydra_core::library::parse_iso_millis(str_field(&n.value, "createdAt")).unwrap_or(0)
+    fn rows(&self) -> Vec<Row> {
+        data::merge(
+            self.api.rows.iter().filter(|n| visible(n)),
+            self.local.iter().filter(|n| self.api.among_loaded(n)),
+        )
+        .into_iter()
+        .map(|(key, value)| Row { key, value })
+        .collect()
+    }
+
+    fn row_of(&self, key: &str) -> Option<Row> {
+        self.rows().into_iter().find(|row| row.key == key)
+    }
+
+    /// The list's focus ids, top to bottom. Never empty.
+    fn stops(&self, rows: &[Row]) -> Vec<String> {
+        let first = match self.load {
+            Load::Loading => Some(LOADING_ID),
+            Load::Failed => Some(RETRY_ID),
+            Load::Ready => None,
         };
-        // a stable sort: equal dates keep their order
-        low.sort_by_key(|n| std::cmp::Reverse(at(n)));
-        let mut all = high;
-        all.extend(low);
-        all
+        let mut stops: Vec<String> = first.map(str::to_string).into_iter().collect();
+        stops.extend(rows.iter().map(Row::focus_id));
+        if self.older == Older::Failed {
+            stops.push(RETRY_OLDER_ID.into());
+        }
+        if stops.is_empty() {
+            stops.push(
+                if self.api.has_more {
+                    LOADING_ID
+                } else {
+                    CLOSE_ID
+                }
+                .into(),
+            );
+        }
+        stops
+    }
+
+    fn can_mark_all(&self) -> bool {
+        self.load == Load::Ready && self.unread_count() > 0
+    }
+
+    fn can_clear(&self) -> bool {
+        self.load == Load::Ready
+            && !self.clearing
+            && (self.api.has_more
+                || !self.local.is_empty()
+                || self.api.rows.iter().any(|n| !stays_until_answered(n)))
+    }
+
+    fn unread_minus_one(&mut self) {
+        self.api_unread = self.api_unread.saturating_sub(1);
+    }
+
+    fn next_request(&mut self) -> u64 {
+        self.request += 1;
+        self.request
+    }
+
+    /// Another account, or none.
+    fn forget_account(&mut self) {
+        self.next_request();
+        self.api = ApiRows::default();
+        self.api_unread = 0;
+        self.load = Load::Loading;
+        self.older = Older::Idle;
+        self.refreshing = false;
+        self.again = false;
+        self.returns.clear();
+    }
+
+    /// The rows are about to change: the focused one keeps its place.
+    fn hold_place(&mut self) {
+        if !self.open || self.anchor.is_some() {
+            return;
+        }
+        self.anchor = self.row.as_ref().and_then(|(id, _)| {
+            let top = f32::from(nav::item_bounds(id)?.top());
+            id.starts_with(ITEM_PREFIX)
+                .then(|| (id.clone(), top, false))
+        });
     }
 }
 
+/// The row that takes the focus: `row` itself, or what is in its place now.
+fn landing(row: Option<&(String, usize)>, stops: &[String]) -> (String, usize) {
+    let at = row.map_or(0, |(id, at)| {
+        stops
+            .iter()
+            .position(|stop| stop == id)
+            .unwrap_or((*at).min(stops.len() - 1))
+    });
+    (stops[at].clone(), at)
+}
+
 impl BigPicture {
-    /// Fetches again: the local list now, the API list and count on a
-    /// worker (signed in only; an error empties them).
-    pub(in crate::big_picture) fn notifications_refresh(&mut self, cx: &mut Context<Self>) {
-        let mut local: Vec<Value> = crate::app::db()
-            .values(hydra_db::keys::LOCAL_NOTIFICATIONS)
-            .unwrap_or_default();
-        // the local notifications, newest first
-        local.sort_by_key(|n| std::cmp::Reverse(str_field(n, "createdAt").to_string()));
-        self.sidebar.notifications.local = local;
-        cx.notify();
-        if !crate::app::api().is_logged_in() {
+    fn notifications(&mut self) -> &mut NotificationsState {
+        &mut self.sidebar.notifications
+    }
+
+    pub fn notifications_reload_local(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        // the cleared ones are still stored until the server answers
+        if state.clearing {
             return;
         }
-        let api = crate::app::api();
+        let local = store::local();
+        if local != state.local {
+            state.hold_place();
+            state.local = local;
+            cx.notify();
+        }
+    }
+
+    /// Fetches again: as many of the account's as are loaded, and the count.
+    pub fn notifications_refresh(&mut self, cx: &mut Context<Self>) {
+        self.notifications_reload_local(cx);
+        let state = self.notifications();
+        let user = user_id();
+        if user != state.user {
+            if state.user.is_some() {
+                state.forget_account();
+            }
+            state.user = user;
+        }
+        cx.notify();
+        if !store::signed_in() {
+            state.forget_account();
+            state.load = Load::Ready;
+            return;
+        }
+        if state.refreshing || state.writes > 0 {
+            state.again = true;
+            return;
+        }
+        state.refreshing = true;
+        state.again = false;
+        if state.older == Older::Loading {
+            state.older = Older::Idle;
+        }
+        let request = state.next_request();
+        state.api.next_skip(false);
+        let take = state.api.rows.len().max(store::PAGE_SIZE);
         let this = cx.entity().downgrade();
-        crate::ui_thread::spawn(
+        ui_thread::spawn(
             "bp-notifications",
-            move || {
-                let list = api.get(
-                    "/profile/notifications",
-                    &[
-                        ("filter", FETCH_FILTER.into()),
-                        ("take", FETCH_TAKE.to_string()),
-                        ("skip", "0".into()),
-                    ],
-                    Options::default(),
-                );
-                let count = api.get("/profile/notifications/count", &[], Options::default());
-                match (list, count) {
-                    (Ok(list), Ok(count)) => Some((
-                        list.get("notifications")
-                            .and_then(Value::as_array)
-                            .cloned()
-                            .unwrap_or_default(),
-                        count.get("count").and_then(Value::as_u64).unwrap_or(0) as u32,
-                    )),
-                    _ => None,
-                }
-            },
-            move |result, cx| {
+            move || (store::fetch("all", take, 0), store::fetch_unread_count()),
+            move |(page, count), cx| {
                 let _ = this.update(cx, |root, cx| {
-                    let state = &mut root.sidebar.notifications;
-                    match result {
-                        Some((list, count)) => {
-                            state.api = list;
-                            state.api_unread = count;
-                        }
-                        None => {
-                            state.api.clear();
-                            state.api_unread = 0;
-                        }
+                    let state = root.notifications();
+                    if state.request != request {
+                        return;
                     }
+                    state.refreshing = false;
+                    cx.notify();
+                    if state.writes > 0 {
+                        state.again = true;
+                        return;
+                    }
+                    match page {
+                        Ok(page) => {
+                            state.hold_place();
+                            if !state.api.replace(page) {
+                                root.notifications_refresh(cx);
+                                return;
+                            }
+                            state.load = Load::Ready;
+                            state.older = Older::Idle;
+                            state.api_unread = count.unwrap_or(state.api_unread);
+                        }
+                        Err(_) if state.load != Load::Ready => state.load = Load::Failed,
+                        Err(_) => {}
+                    }
+                    if state.again {
+                        root.notifications_refresh(cx);
+                    }
+                });
+            },
+        );
+    }
+
+    fn notifications_load_older(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        // the refresh puts Retry away, and its answer must not be dropped
+        if state.refreshing {
+            return;
+        }
+        let request = state.next_request();
+        state.older = Older::Loading;
+        let skip = state.api.next_skip(false);
+        let this = cx.entity().downgrade();
+        ui_thread::spawn(
+            "bp-notifications-older",
+            move || store::fetch("all", store::PAGE_SIZE, skip),
+            move |page, cx| {
+                let _ = this.update(cx, |root, cx| {
+                    let state = root.notifications();
+                    if state.request != request {
+                        return;
+                    }
+                    // a page that missed a change is asked for again
+                    state.older = match page {
+                        Ok(page) => {
+                            state.api.append(page);
+                            Older::Idle
+                        }
+                        Err(_) => Older::Failed,
+                    };
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn notifications_fetch_badges(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        let needed = state
+            .api
+            .rows
+            .iter()
+            .any(|n| text(n, "type") == "BADGE_RECEIVED");
+        if state.badges_asked || !needed {
+            return;
+        }
+        state.badges_asked = true;
+        let language = crate::app::i18n().language().to_string();
+        let this = cx.entity().downgrade();
+        ui_thread::spawn(
+            "bp-notification-badges",
+            move || store::fetch_badges(&language),
+            move |badges, cx| {
+                let _ = this.update(cx, |root, cx| {
+                    root.notifications().badges = badges;
                     cx.notify();
                 });
             },
         );
     }
 
+    /// Sends a write on a worker, then runs `done` with whether it succeeded.
+    fn notifications_write(
+        &mut self,
+        write: impl FnOnce() -> Result<(), store::Failed> + Send + 'static,
+        done: impl FnOnce(&mut BigPicture, bool, &mut Context<BigPicture>) + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.notifications().writes += 1;
+        let this = cx.entity().downgrade();
+        ui_thread::spawn(
+            "bp-notification-write",
+            move || write().is_ok(),
+            move |ok, cx| {
+                let _ = this.update(cx, |root, cx| {
+                    let state = root.notifications();
+                    state.writes = state.writes.saturating_sub(1);
+                    done(root, ok, cx);
+                    let state = root.notifications();
+                    if state.again && state.writes == 0 {
+                        root.notifications_refresh(cx);
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
     /// Closes the dropdown: the bell takes the focus on the next frame, and
     /// the sidebar stops being held open one frame later.
-    fn notifications_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let state = &mut self.sidebar.notifications;
+    fn notifications_close(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
         state.restoring = true;
         state.open = false;
         state.restore_frames = 3;
-        // an event handler (request_animation_frame is render-only)
-        let _ = window;
         cx.notify();
     }
 
@@ -483,20 +548,111 @@ impl BigPicture {
         open: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.sidebar.notifications.open == open {
+        let state = self.notifications();
+        if state.open == open {
             return;
         }
-        self.sidebar.notifications.open = open;
+        state.open = open;
         if open {
-            // opening fetches again
+            state.row = None;
+            state.status = None;
+            state.anchor = None;
+            state.scroll.set_offset(gpui::point(px(0.), px(0.)));
             self.notifications_refresh(cx);
         }
         cx.notify();
     }
 
-    /// The frame steps after `notifications_close`.
-    pub(in crate::big_picture) fn notifications_effects(&mut self, window: &mut Window) {
-        let state = &mut self.sidebar.notifications;
+    /// A page opened while the list is open: the list closes, and going back
+    /// from the page opens it again.
+    pub(in crate::big_picture) fn notifications_page_opened(&mut self) -> bool {
+        let index = self.router.index();
+        let search = self.search();
+        let viewer = ["screenshot", "souvenir"]
+            .iter()
+            .any(|name| crate::big_picture::router::search_param(search, name).is_some());
+        let state = self.notifications();
+        state.returns.retain(|r| r.index < index);
+        if !state.open {
+            return false;
+        }
+        state.open = false;
+        state.leave_frames = LEAVE_FRAMES;
+        let row = state.row.as_ref().map(|(id, _)| id.clone());
+        state.returns.push(Return {
+            index,
+            row,
+            viewer,
+            viewer_seen: false,
+        });
+        true
+    }
+
+    /// Went back from the page at `from`. True when the list opened again.
+    pub(in crate::big_picture) fn notifications_went_back(
+        &mut self,
+        from: usize,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let index = self.router.index();
+        let state = self.notifications();
+        let left = state.returns.iter().position(|r| r.index > index);
+        let Some(left) = left.map(|at| state.returns.split_off(at)) else {
+            return false;
+        };
+        if index + 1 != from {
+            return false;
+        }
+        let Some(back) = left.into_iter().find(|r| r.index == from) else {
+            return false;
+        };
+        state.open = true;
+        state.leave_frames = 0;
+        state.status = None;
+        state.anchor = None;
+        // its old place, in case the row is gone
+        let at = state.row.as_ref().map_or(0, |(_, at)| *at);
+        state.row = back.row.map(|row| (row, at));
+        state.want_row = true;
+        self.notifications_refresh(cx);
+        true
+    }
+
+    /// Closing a viewer that a notification opened goes back to the list.
+    fn notifications_follow_viewer(&mut self, cx: &mut Context<Self>) {
+        let index = self.router.index();
+        let Some(back) = self
+            .notifications()
+            .returns
+            .last_mut()
+            .filter(|r| r.viewer && r.index == index)
+        else {
+            return;
+        };
+        if lightbox::is_showing() || souvenir_lightbox::is_open() {
+            back.viewer_seen = true;
+        } else if back.viewer_seen {
+            back.viewer = false;
+            let this = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |root, cx| root.go(-1, cx));
+            });
+        }
+    }
+
+    /// Before the frame is built: the focus after a close, in the open list
+    /// and on a page the list opened.
+    pub(in crate::big_picture) fn notifications_effects(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.notifications_follow_viewer(cx);
+        let state = self.notifications();
+        if state.leave_frames > 0 {
+            state.leave_frames -= 1;
+            window.request_animation_frame();
+        }
         match state.restore_frames {
             3 => {
                 // this frame's commit unmounts the dropdown's layer first
@@ -515,792 +671,422 @@ impl BigPicture {
             }
             _ => {}
         }
+        if self.notifications().open {
+            self.notifications_focus(window);
+            self.notifications_page_ahead(cx);
+            self.notifications_fetch_badges(cx);
+        }
     }
 
-    /// Opens a notification: a cloud gift opens the gift modal, the rest
-    /// navigate.
-    fn notifications_open_item(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(n) = self
-            .sidebar
-            .notifications
-            .merged()
-            .into_iter()
-            .find(|n| n.focus_key() == key)
-        else {
-            return;
+    fn notifications_focus(&mut self, window: &mut Window) {
+        let state = self.notifications();
+        let stops = state.stops(&state.rows());
+        let current = nav::current_focus_id();
+        let on_header = match current.as_deref() {
+            Some(MARK_ALL_ID) => state.can_mark_all(),
+            Some(CLEAR_ALL_ID) => state.can_clear(),
+            _ => false,
         };
-        if !n.read {
-            self.notifications_mark_read(&n, cx);
+        if !state.want_row {
+            if let Some(at) = current.and_then(|id| stops.iter().position(|stop| *stop == id)) {
+                state.row = Some((stops[at].clone(), at));
+            } else if !on_header
+                && (nav::active_layer_id().as_deref() == Some(LAYER_ID)
+                    || state
+                        .row
+                        .as_ref()
+                        .is_some_and(|(id, _)| !stops.contains(id)))
+            {
+                state.want_row = true;
+            }
         }
-        // a cloud gift: the gift modal (the main app's, drawn in this
-        // window), then close
-        if n.source == Source::Api
-            && n.kind() == hydra_core::checkout::GIFT_NOTIFICATION
-            && hydra_core::checkout::gift_id_of(&n.value).is_some()
+        if nav::pointer_events() {
+            // the mouse has no focus to place, and a focus would scroll back
+            state.want_row = false;
+        }
+        let row = landing(state.row.as_ref(), &stops);
+        if state.want_row {
+            if nav::set_focus(&row.0, window).is_some() {
+                state.want_row = false;
+            }
+            window.request_animation_frame();
+        }
+        state.row = Some(row);
+        // rows that arrived above the focused one moved it: scroll as far
+        if let Some((_, _, drawn @ false)) = &mut state.anchor {
+            *drawn = true;
+            window.request_animation_frame();
+        } else if let Some((id, top, _)) = state.anchor.take()
+            && let Some(bounds) = nav::item_bounds(&id)
         {
-            let value = n.value.clone();
-            cx.defer(move |cx| crate::cloud_gift::open_from_notification(&value, cx));
-            self.notifications_close(window, cx);
+            let moved = f32::from(bounds.top()) - top;
+            if moved.abs() > SETTLED {
+                let offset = state.scroll.offset();
+                let lowest = -f32::from(state.scroll.max_offset().y);
+                let y = (f32::from(offset.y) - moved).clamp(lowest.min(0.), 0.);
+                state.scroll.set_offset(gpui::point(offset.x, px(y)));
+            }
+        }
+    }
+
+    /// Loads the next page before the focus or the wheel reaches the end.
+    fn notifications_page_ahead(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        if state.load != Load::Ready
+            || !state.api.has_more
+            || state.older != Older::Idle
+            || state.refreshing
+            || state.writes > 0
+        {
             return;
         }
-        let url = if content_enabled(&n) {
-            notification_url(&n)
-        } else {
-            None
+        let left = state.stops(&state.rows()).len()
+            - state
+                .row
+                .as_ref()
+                .map_or(0, |(_, at)| *at)
+                .saturating_add(1);
+        let height = f32::from(state.scroll.bounds().size.height);
+        let below = f32::from(state.scroll.max_offset().y + state.scroll.offset().y);
+        let scrolled = f32::from(state.scroll.offset().y) < 0.;
+        if left <= ROWS_AHEAD || (scrolled && below < height * HEIGHT_AHEAD) {
+            self.notifications_load_older(cx);
+        }
+    }
+
+    fn notifications_status(&mut self, text: SharedString, cx: &mut Context<Self>) {
+        let at = Instant::now();
+        self.notifications().status = Some((text, at));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(STATUS_TIME).await;
+            let _ = this.update(cx, |root, cx| {
+                let status = &mut root.notifications().status;
+                if status.as_ref().is_some_and(|(_, shown)| *shown == at) {
+                    *status = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn notifications_open_item(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(row) = self.notifications().row_of(key) else {
+            return;
         };
-        if let Some(url) = url {
-            let path = url.strip_prefix("/big-picture").unwrap_or(&url).to_string();
-            let path = if path.is_empty() {
-                "/".to_string()
-            } else {
-                path
-            };
-            self.navigate(&path, false, cx);
-            self.notifications_close(window, cx);
+        self.notifications_mark_read(&row, cx);
+        match row.target() {
+            Target::Page(path) => self.navigate(&path, false, cx),
+            Target::Gift => {
+                cx.defer(move |cx| crate::cloud_gift::open_from_notification(&row.value, cx))
+            }
+            Target::Update => self.notifications_show(Dialog::Update(row), cx),
+            Target::Details => self.notifications_show(Dialog::Details(row), cx),
+            Target::Nothing => {}
         }
     }
 
-    /// Marks a notification read.
-    fn notifications_mark_read(&mut self, n: &Merged, cx: &mut Context<Self>) {
-        let id = n.id();
-        let state = &mut self.sidebar.notifications;
-        match n.source {
-            Source::Local => {
-                // in the database
-                let db = crate::app::db();
-                if let Some(mut stored) =
-                    db.get_in::<Value>(hydra_db::keys::LOCAL_NOTIFICATIONS, &id)
-                    && let Some(map) = stored.as_object_mut()
-                {
-                    map.insert("isRead".into(), Value::Bool(true));
-                    let _ = db.put_in(hydra_db::keys::LOCAL_NOTIFICATIONS, &id, &stored);
-                }
-                for item in &mut state.local {
-                    if str_field(item, "id") == id
-                        && let Some(map) = item.as_object_mut()
-                    {
-                        map.insert("isRead".into(), Value::Bool(true));
-                    }
-                }
-            }
-            Source::Api => {
-                let was_override = state.unread_overrides.remove(&id);
-                let server_read = state
-                    .api
-                    .iter()
-                    .find(|v| str_field(v, "id") == id)
-                    .and_then(|v| v.get("isRead").and_then(Value::as_bool))
-                    .unwrap_or(n.read);
-                for item in &mut state.api {
-                    if str_field(item, "id") == id
-                        && let Some(map) = item.as_object_mut()
-                    {
-                        map.insert("isRead".into(), Value::Bool(true));
-                    }
-                }
-                if !was_override && !server_read {
-                    state.api_unread = state.api_unread.saturating_sub(1);
-                }
-                let api = crate::app::api();
-                std::thread::spawn(move || {
-                    let _ = api.patch(
-                        &format!("/profile/notifications/{id}/read"),
-                        &serde_json::json!({ "id": id }),
-                        Options::default(),
-                    );
-                });
-            }
+    fn notifications_mark_read(&mut self, row: &Row, cx: &mut Context<Self>) {
+        if is_read(&row.value) {
+            return;
         }
-        cx.notify();
+        let id = row.id();
+        if row.local() {
+            store::read_local(&id);
+            self.notifications_reload_local(cx);
+            return;
+        }
+        let state = self.notifications();
+        if state.api.mark_read(&id) {
+            state.unread_minus_one();
+        }
+        self.notifications_write(move || store::read(&id), |_, _, _| {}, cx);
     }
 
-    /// Marks a notification unread: a local one in the database, an API one
-    /// only as an override (the server keeps it read).
-    fn notifications_mark_unread(&mut self, n: &Merged, cx: &mut Context<Self>) {
-        let id = n.id();
-        let state = &mut self.sidebar.notifications;
-        match n.source {
-            Source::Local => {
-                let _ = hydra_core::local_notifications::mark_as_unread(&crate::app::db(), &id);
-                for item in &mut state.local {
-                    if str_field(item, "id") == id
-                        && let Some(map) = item.as_object_mut()
-                    {
-                        map.insert("isRead".into(), Value::Bool(false));
-                    }
-                }
-            }
-            Source::Api => {
-                state.unread_overrides.insert(id);
-            }
+    fn notifications_dismiss(&mut self, row: &Row, cx: &mut Context<Self>) {
+        let id = row.id();
+        if row.local() {
+            store::dismiss_local(&id);
+            self.notifications_reload_local(cx);
+            return;
         }
-        cx.notify();
+        let state = self.notifications();
+        let Some((at, removed)) = state.api.remove(&id) else {
+            return;
+        };
+        let unread = !is_read(&removed);
+        if unread {
+            state.unread_minus_one();
+        }
+        self.notifications_write(
+            move || store::dismiss(&id),
+            move |root, ok, cx| {
+                if ok {
+                    return;
+                }
+                let state = root.notifications();
+                state.hold_place();
+                state.api.put_back(at, removed);
+                state.api_unread += u32::from(unread);
+                root.notifications_status(tr("notifications_page.failed_to_dismiss"), cx);
+            },
+            cx,
+        );
     }
 
-    /// Dismisses a notification.
-    fn notifications_dismiss(&mut self, n: &Merged, cx: &mut Context<Self>) {
-        let id = n.id();
-        let state = &mut self.sidebar.notifications;
-        match n.source {
-            Source::Local => {
-                let _ = hydra_core::local_notifications::delete(&crate::app::db(), &id);
-                state.local.retain(|item| str_field(item, "id") != id);
-            }
-            Source::Api => {
-                let was_override = state.unread_overrides.remove(&id);
-                let server_read = state
-                    .api
-                    .iter()
-                    .find(|v| str_field(v, "id") == id)
-                    .and_then(|v| v.get("isRead").and_then(Value::as_bool))
-                    .unwrap_or(n.read);
-                state.api.retain(|item| str_field(item, "id") != id);
-                if !was_override && !server_read {
-                    state.api_unread = state.api_unread.saturating_sub(1);
-                }
-                let api = crate::app::api();
-                std::thread::spawn(move || {
-                    let _ = api.delete(&format!("/profile/notifications/{id}"), Options::default());
-                });
-            }
-        }
-        cx.notify();
-    }
-
-    /// Accepts or refuses a friend request: the answer, then the
-    /// notification goes.
     fn notifications_answer_friend_request(
         &mut self,
-        n: &Merged,
-        accept: bool,
+        row: &Row,
+        state: &'static str,
         cx: &mut Context<Self>,
     ) {
-        if n.source != Source::Api || n.kind() != "FRIEND_REQUEST_RECEIVED" {
+        let (id, sender) = (row.id(), data::var(&row.value, "senderId"));
+        if sender.is_empty() || !self.notifications().answering.insert(id.clone()) {
             return;
         }
-        let Some(sender) = n.var("senderId").filter(|s| !s.is_empty()) else {
-            return;
-        };
-        let api = crate::app::api();
-        let state = if accept { "ACCEPTED" } else { "REFUSED" };
-        std::thread::spawn(move || {
-            let answered = api
-                .patch(
-                    &format!("/profile/friend-requests/{sender}"),
-                    &serde_json::json!({ "requestState": state }),
-                    Options::default(),
-                )
-                .is_ok();
-            if answered {
-                crate::ui_thread::invoke(move |cx| {
-                    crate::services::realtime::on_friend_action(state, cx)
-                });
-            }
-        });
-        self.notifications_dismiss(n, cx);
+        self.notifications_write(
+            move || store::answer_friend_request(&sender, state),
+            move |root, ok, cx| {
+                let notifications = root.notifications();
+                notifications.answering.remove(&id);
+                if !ok {
+                    root.notifications_status(tr("notifications_page.friend_request_failed"), cx);
+                    return;
+                }
+                // the server deletes it with the answer
+                if notifications
+                    .api
+                    .remove(&id)
+                    .is_some_and(|(_, n)| !is_read(&n))
+                {
+                    notifications.unread_minus_one();
+                }
+                if !store::sampled() {
+                    cx.defer(move |cx| crate::services::realtime::on_friend_action(state, cx));
+                }
+                root.notifications_status(
+                    tr(if state == "ACCEPTED" {
+                        "notifications_page.friend_request_accepted"
+                    } else {
+                        "notifications_page.friend_request_refused"
+                    }),
+                    cx,
+                );
+            },
+            cx,
+        );
     }
 
-    /// Opens a notification's context menu at `at`.
+    fn notifications_mark_all_read(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        state.want_row = true;
+        for n in &mut state.local {
+            data::set_read(n);
+        }
+        if !store::signed_in() {
+            store::read_all_local();
+            self.notifications_status(tr("notifications_page.marked_all_as_read"), cx);
+            return;
+        }
+        let unread: HashSet<String> = state
+            .api
+            .rows
+            .iter()
+            .filter(|n| !is_read(n))
+            .map(id_of)
+            .collect();
+        let count = std::mem::take(&mut state.api_unread);
+        state.api.mark_all_read();
+        self.notifications_write(
+            store::read_all,
+            move |root, ok, cx| {
+                if ok {
+                    store::read_all_local();
+                    root.notifications_reload_local(cx);
+                    root.notifications_status(tr("notifications_page.marked_all_as_read"), cx);
+                    return;
+                }
+                root.notifications_reload_local(cx);
+                let state = root.notifications();
+                state.api_unread += count;
+                state.api.mark_unread(&unread);
+                root.notifications_status(tr("notifications_page.failed_to_mark_as_read"), cx);
+            },
+            cx,
+        );
+    }
+
+    fn notifications_clear_all(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        if !state.can_clear() {
+            return;
+        }
+        state.clearing = true;
+        state.row = None;
+        state.want_row = true;
+        state.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        if state.older != Older::Idle {
+            // its answer would bring cleared rows back
+            state.next_request();
+            state.older = Older::Idle;
+        }
+        let local = std::mem::take(&mut state.local);
+        let (rows, has_more) = (state.api.rows.clone(), state.api.has_more);
+        let count = state.api_unread;
+        state.api.clear();
+        state.api_unread = state.api.rows.iter().filter(|n| !is_read(n)).count() as u32;
+        self.notifications_write(
+            || {
+                if store::signed_in() {
+                    store::clear()
+                } else {
+                    Ok(())
+                }
+            },
+            move |root, ok, cx| {
+                if ok {
+                    for n in &local {
+                        store::dismiss_local(&id_of(n));
+                    }
+                }
+                let state = root.notifications();
+                state.clearing = false;
+                if !ok {
+                    state.hold_place();
+                    state.api.rows = rows;
+                    state.api.has_more = has_more;
+                    state.api_unread = count;
+                }
+                root.notifications_reload_local(cx);
+                root.notifications_status(
+                    tr(if ok {
+                        "notifications_page.cleared_all"
+                    } else {
+                        "notifications_page.failed_to_clear"
+                    }),
+                    cx,
+                );
+            },
+            cx,
+        );
+    }
+
+    fn notifications_show(&mut self, dialog: Dialog, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        state.dialog = Some(dialog);
+        state.dialog_motion.set_visible(true, Instant::now());
+        cx.notify();
+    }
+
+    fn notifications_close_dialog(&mut self, cx: &mut Context<Self>) {
+        self.notifications()
+            .dialog_motion
+            .set_visible(false, Instant::now());
+        cx.notify();
+    }
+
     fn notifications_open_menu(&mut self, key: String, at: (f32, f32), cx: &mut Context<Self>) {
-        self.sidebar.notifications.menu = Some((key, at));
+        self.notifications().menu = Some((key, at));
         crate::big_picture::components::context_menu::opened();
         cx.notify();
     }
 
-    /// The context menu's items for `n`.
-    fn notifications_menu_items(
-        &self,
-        n: &Merged,
-        cx: &mut Context<Self>,
-    ) -> Vec<crate::big_picture::components::context_menu::ContextMenuItem> {
-        use crate::big_picture::components::context_menu::ContextMenuItem;
-        let this = cx.entity().downgrade();
-        let run = |f: fn(&mut BigPicture, &Merged, &mut Window, &mut Context<BigPicture>)| {
-            let this = this.clone();
-            let n = n.clone();
-            Handler::new(move |window, cx| {
-                let n = n.clone();
-                let _ = this.update(cx, |root, cx| f(root, &n, window, cx));
-            })
-        };
-        let mut items = Vec::new();
-        let url = notification_url(n);
-        if n.source == Source::Local && n.kind() == "UPDATE_AVAILABLE" {
-            items.push(
-                ContextMenuItem::new("update-now", "Update Now")
-                    .icon("check-circle", 18.)
-                    .on_select(Handler::new(|_, cx| {
-                        crate::services::app_update::restart(cx)
-                    })),
-            );
+    /// `HYDRA_BP_DEV_OPEN=notifications-<name>`: the list opens by itself.
+    pub(in crate::big_picture) fn notifications_dev_open(&mut self, cx: &mut Context<Self>) {
+        let state = self.notifications();
+        if store::sampled() && !std::mem::replace(&mut state.dev_opened, true) {
+            self.notifications_set_open(true, cx);
         }
-        if url.is_some()
-            && n.source == Source::Local
-            && matches!(
-                n.kind(),
-                "DOWNLOAD_COMPLETE"
-                    | "EXTRACTION_COMPLETE"
-                    | "EXTRACTION_FAILED"
-                    | "DOWNLOAD_HALTED"
-                    | "EXECUTABLE_NOT_FOUND"
+    }
+
+    /// What the test script's dump says about the list.
+    pub(in crate::big_picture) fn notifications_dump(&self) -> Value {
+        let state = &self.sidebar.notifications;
+        serde_json::json!({
+            "open": state.open,
+            "rows": state.rows().iter().map(|row| {
+                let content = content(&row.value, row.local(), &state.badges);
+                serde_json::json!([row.key, content.title, is_read(&row.value)])
+            }).collect::<Vec<_>>(),
+            "row": state.row.as_ref().map(|(id, _)| id),
+            "rowTop": state.row.as_ref().and_then(|(id, _)| nav::item_bounds(id)).map(|b| f32::from(b.top())),
+            "status": state.status.as_ref().map(|(text, _)| text.to_string()),
+            "unread": state.unread_count(),
+            "returns": state.returns.len(),
+        })
+    }
+}
+
+/// Runs a method of the root on a press.
+fn press(
+    cx: &mut Context<BigPicture>,
+    f: impl Fn(&mut BigPicture, &mut Window, &mut Context<BigPicture>) + 'static,
+) -> Handler {
+    let this = cx.entity().downgrade();
+    Handler::new(move |window, cx| {
+        let _ = this.update(cx, |root, cx| f(root, window, cx));
+    })
+}
+
+/// Leaves Big Picture for the desktop window, on `path`.
+fn open_on_desktop(path: String, cx: &mut App) {
+    cx.defer(move |cx| {
+        crate::big_picture::close(cx);
+        crate::shell::focus_main_and_navigate(path, cx);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn stops(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|id| id.to_string()).collect()
+    }
+
+    #[test]
+    fn the_focus_stays_on_its_row_when_others_arrive() {
+        let row = ("b".to_string(), 1);
+        let landed = landing(Some(&row), &stops(&["new", "a", "b"]));
+        assert_eq!(landed, ("b".to_string(), 2));
+    }
+
+    #[test]
+    fn after_a_dismissal_the_focus_takes_the_next_row_then_the_one_before() {
+        let middle = ("b".to_string(), 1);
+        assert_eq!(landing(Some(&middle), &stops(&["a", "c"])).0, "c");
+        let last = ("c".to_string(), 2);
+        assert_eq!(landing(Some(&last), &stops(&["a", "b"])).0, "b");
+        let only = ("a".to_string(), 0);
+        assert_eq!(landing(Some(&only), &stops(&[CLOSE_ID])).0, CLOSE_ID);
+        assert_eq!(landing(None, &stops(&["a", "b"])).0, "a");
+    }
+
+    #[test]
+    fn a_page_big_picture_has_opens_and_the_rest_is_a_dialog() {
+        let to = |kind: &str, local: bool, destination: Option<&str>| {
+            target(
+                &json!({ "type": kind }),
+                local,
+                destination.map(str::to_string),
             )
-        {
-            items.push(
-                ContextMenuItem::new("open-game", "Open Game")
-                    .icon("download-simple", 18.)
-                    .on_select(run(|root, n, window, cx| {
-                        if let Some(url) = notification_url(n) {
-                            let path = url.strip_prefix("/big-picture").unwrap_or(&url);
-                            let path = if path.is_empty() { "/" } else { path }.to_string();
-                            root.navigate(&path, false, cx);
-                            root.notifications_close(window, cx);
-                        }
-                    })),
-            );
-        }
-        if n.source == Source::Api && n.kind() == "FRIEND_REQUEST_RECEIVED" {
-            items.push(
-                ContextMenuItem::new("accept-friend-request", "Accept Request")
-                    .icon("user-check", 18.)
-                    .on_select(run(|root, n, _, cx| {
-                        root.notifications_answer_friend_request(n, true, cx)
-                    })),
-            );
-            items.push(
-                ContextMenuItem::new("refuse-friend-request", "Refuse Request")
-                    .icon("user-minus", 18.)
-                    .on_select(run(|root, n, _, cx| {
-                        root.notifications_answer_friend_request(n, false, cx)
-                    })),
-            );
-        }
-        if n.read {
-            items.push(
-                ContextMenuItem::new("mark-unread", "Mark as Unread")
-                    .icon("minus-circle", 18.)
-                    .on_select(run(|root, n, _, cx| root.notifications_mark_unread(n, cx))),
-            );
-        } else {
-            items.push(
-                ContextMenuItem::new("mark-read", "Mark as Read")
-                    .icon("check-circle", 18.)
-                    .on_select(run(|root, n, _, cx| root.notifications_mark_read(n, cx))),
-            );
-        }
-        items.push(
-            ContextMenuItem::new("dismiss", "Dismiss Notification")
-                .icon("trash", 18.)
-                .danger(true)
-                .on_select(run(|root, n, _, cx| root.notifications_dismiss(n, cx))),
+        };
+        assert_eq!(
+            to("SCAN_GAMES_COMPLETE", true, Some("/big-picture/library")),
+            Target::Page("/library".into())
         );
-        items
-    }
-
-    /// The open notification's context menu.
-    fn render_notifications_menu(
-        &mut self,
-        merged: &[Merged],
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let (key, at) = self.sidebar.notifications.menu.clone()?;
-        let Some(n) = merged.iter().find(|n| n.focus_key() == key) else {
-            self.sidebar.notifications.menu = None;
-            return None;
-        };
-        let items = self.notifications_menu_items(n, cx);
-        let this = cx.entity().downgrade();
-        Some(
-            crate::big_picture::components::context_menu::ContextMenu {
-                key: "notifications".into(),
-                items,
-                position: at,
-                on_close: Handler::new(move |_, cx| {
-                    let _ = this.update(cx, |root, cx| {
-                        root.sidebar.notifications.menu = None;
-                        cx.notify();
-                    });
-                }),
-                restore_focus_id: None,
-            }
-            .render(window),
-        )
-    }
-
-    /// The open dropdown: a portal.
-    pub(in crate::big_picture) fn render_notifications_dropdown(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        if !self.sidebar.notifications.open {
-            self.sidebar.notifications.menu = None;
-            return Vec::new();
-        }
-        let this = cx.entity().downgrade();
-        let pointer = nav::pointer_events();
-        let merged = self.sidebar.notifications.merged();
-        let unread = self.sidebar.notifications.unread_count();
-        let now_ms = crate::app::now_ms();
-        let language = crate::app::i18n().language().to_string();
-        let scale = window.scale_factor();
-        let image_px = (36. * scale).ceil() as u32;
-        let mut wanted = HashSet::new();
-        let mut pictures: HashMap<String, Option<String>> = HashMap::new();
-        for n in &merged {
-            let url = game_image_url(n);
-            if let Some(url) = &url {
-                wanted.insert(url.clone());
-            }
-            pictures.insert(n.focus_key(), url);
-        }
-        self.sidebar.notifications.images.set_wanted(wanted.clone());
-        for url in &wanted {
-            self.sidebar.notifications.images.request(
-                url,
-                Recipe::ChromiumSquare { px: image_px },
-                image_px,
-            );
-        }
-
-        // beside the bell: its right + 16, its top - 24
-        let anchor = nav::item_bounds(ids::BIG_PICTURE_SIDEBAR_NOTIFICATIONS_ID);
-        let left = anchor
-            .map(|b| f32::from(b.right()) + DROPDOWN_OFFSET)
-            .unwrap_or(316.);
-        let top = anchor.map(|b| f32::from(b.top()) - 24.).unwrap_or(24.);
-        let viewport = window.viewport_size();
-        let width = 640f32.min(f32::from(viewport.width) - 48.);
-        let max_height = 720f32.min(f32::from(viewport.height) - 48.);
-        let initial = merged.first().map(|n| n.item_focus_id());
-        let close = {
-            let this = this.clone();
-            Handler::new(move |window, cx| {
-                let _ = this.update(cx, |root, cx| root.notifications_close(window, cx));
-            })
-        };
-
-        let element = nav::elements::without_region(|| {
-            let mut layer = nav::elements::Layer::new(LAYER_ID)
-                .generated()
-                .root_region(DROPDOWN_REGION_ID);
-            if let Some(initial) = &initial {
-                layer = layer.initial_focus(initial.clone());
-            }
-            let dropdown = layer.scope(|| {
-                Group::vertical(DROPDOWN_REGION_ID).scope(|| {
-                    let items: Vec<AnyElement> = merged
-                        .iter()
-                        .enumerate()
-                        .map(|(index, n)| {
-                            let key = n.focus_key();
-                            let item_id = n.item_focus_id();
-                            let menu_id = n.menu_focus_id();
-                            let previous = index.checked_sub(1).and_then(|i| merged.get(i));
-                            let next = merged.get(index + 1);
-                            let item_target = |other: Option<&Merged>, menu: bool| match other {
-                                Some(other) => FocusOverrideTarget::item(if menu {
-                                    other.menu_focus_id()
-                                } else {
-                                    other.item_focus_id()
-                                }),
-                                None => FocusOverrideTarget::Block,
-                            };
-                            let (title, description) = content(n);
-                            let created = hydra_core::library::parse_iso_millis(str_field(
-                                &n.value,
-                                "createdAt",
-                            ))
-                            .unwrap_or(now_ms);
-                            let date =
-                                hydra_i18n::date::format_distance(&language, created, now_ms, true);
-                            let item_visible = nav::is_focus_visible(&item_id);
-                            let menu_visible = nav::is_focus_visible(&menu_id);
-                            let hovered = pointer
-                                && self.sidebar.notifications.hovered.as_deref() == Some(&key);
-                            let lit = item_visible || hovered;
-                            let open_item = {
-                                let this = this.clone();
-                                let key = key.clone();
-                                Handler::new(move |window, cx| {
-                                    let _ = this.update(cx, |root, cx| {
-                                        root.notifications_open_item(&key, window, cx)
-                                    });
-                                })
-                            };
-
-                            // the picture
-                            let picture = pictures.get(&key).cloned().flatten().and_then(|url| {
-                                self.sidebar
-                                    .notifications
-                                    .images
-                                    .get(&url)
-                                    .map(|a| a.image.clone())
-                            });
-                            let has_picture = pictures.get(&key).is_some_and(Option::is_some);
-                            let fallback = |child: AnyElement| {
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(px(36.))
-                                    .p(px(6.))
-                                    .rounded(px(6.))
-                                    .bg(theme::secondary())
-                                    .child(child)
-                                    .into_any_element()
-                            };
-                            let media_child: AnyElement = if has_picture {
-                                match picture {
-                                    Some(image) => {
-                                        img(image).size(px(36.)).rounded(px(6.)).into_any_element()
-                                    }
-                                    None => div().size(px(36.)).into_any_element(),
-                                }
-                            } else if n.source == Source::Local
-                                && n.kind() == "ACHIEVEMENT_UNLOCKED"
-                            {
-                                fallback(icon("trophy", 24., white(0.5)).into_any_element())
-                            } else if let Some(glyph) = (n.source == Source::Api
-                                && content_enabled(n))
-                            .then(|| match n.kind() {
-                                "SCREENSHOT_LIKE" => Some("heart-fill"),
-                                "SCREENSHOT_COMMENT" => Some("chat-circle-fill"),
-                                "SCREENSHOT_COMMENT_UPVOTE" => Some("thumbs-up-fill"),
-                                _ => None,
-                            })
-                            .flatten()
-                            {
-                                fallback(icon(glyph, 24., white(0.5)).into_any_element())
-                            } else {
-                                // the Hydra icon at opacity 0.5
-                                fallback(icon("hydra-icon", 24., white(0.5)).into_any_element())
-                            };
-                            let media = div()
-                                .relative()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .justify_center()
-                                .size(px(36.))
-                                .child(media_child)
-                                .when(!n.read, |d| {
-                                    d.child(
-                                        div()
-                                            .absolute()
-                                            .top(px(-4.))
-                                            .right(px(-4.))
-                                            .size(px(12.))
-                                            .rounded_full()
-                                            .bg(hex(0xe11d48)),
-                                    )
-                                });
-
-                            // Y: the menu at the item's right edge and
-                            // top
-                            let open_menu_at = |focus_id: String| {
-                                let this = this.clone();
-                                let key = key.clone();
-                                Handler::new(move |_, cx| {
-                                    let at = nav::item_bounds(&focus_id)
-                                        .map(|b| (f32::from(b.right()), f32::from(b.top())))
-                                        .unwrap_or_default();
-                                    let key = key.clone();
-                                    let _ = this.update(cx, |root, cx| {
-                                        root.notifications_open_menu(key, at, cx)
-                                    });
-                                })
-                            };
-                            // a click: the menu at the pointer in mouse
-                            // mode; from the navigation it opens at (0, 0)
-                            let menu_click = {
-                                let this = this.clone();
-                                let key = key.clone();
-                                Handler::new(move |window, cx| {
-                                    let at = if nav::input_mode()
-                                        == hydra_bp_nav::input_mode::InputMode::Mouse
-                                    {
-                                        let p = window.mouse_position();
-                                        (f32::from(p.x), f32::from(p.y))
-                                    } else {
-                                        (0., 0.)
-                                    };
-                                    let key = key.clone();
-                                    let _ = this.update(cx, |root, cx| {
-                                        root.notifications_open_menu(key, at, cx)
-                                    });
-                                })
-                            };
-                            let mut menu_actions = nav::ItemActions::default();
-                            menu_actions.press.y = Some(open_menu_at(menu_id.clone()));
-                            let mut item_actions = nav::ItemActions::default();
-                            item_actions.primary =
-                                hydra_bp_nav::item_actions::FocusItemPrimaryAction::Handler(
-                                    open_item.clone(),
-                                );
-                            item_actions.press.y = Some(open_menu_at(item_id.clone()));
-                            let menu = FocusItem::new(menu_id.clone())
-                                .actions(menu_actions)
-                                .on_click(menu_click)
-                                .navigation_overrides(
-                                    FocusOverrides::new()
-                                        .with(
-                                            FocusDirection::Left,
-                                            FocusOverrideTarget::item(item_id.clone()),
-                                        )
-                                        .with(FocusDirection::Up, item_target(previous, true))
-                                        .with(FocusDirection::Down, item_target(next, true))
-                                        .with(FocusDirection::Right, FocusOverrideTarget::Block),
-                                )
-                                .wrap(
-                                    div()
-                                        .id(SharedString::from(menu_id.clone()))
-                                        .flex()
-                                        .flex_none()
-                                        .items_center()
-                                        .justify_center()
-                                        .size(px(24.))
-                                        .text_color(hex(TEXT_SECONDARY))
-                                        .child(icon(
-                                            "dots-three-vertical",
-                                            24.,
-                                            hex(if menu_visible {
-                                                TEXT_MAIN
-                                            } else {
-                                                TEXT_SECONDARY
-                                            }),
-                                        )),
-                                );
-                            let meta = div()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .justify_end()
-                                .min_w(px(52.))
-                                .gap(px(theme::spacing(2.)))
-                                .text_color(hex(TEXT_SECONDARY))
-                                .text_size(px(14.))
-                                .line_height(theme::normal_line_height(14.))
-                                .child(
-                                    div()
-                                        .id(SharedString::from(format!("{key}-date")))
-                                        .whitespace_nowrap()
-                                        .opacity(if lit { 1. } else { 0. })
-                                        .transitions(|t| t.opacity(css(200, crate::theme::ease)))
-                                        .child(date),
-                                )
-                                .child(menu);
-
-                            let row = div()
-                                .id(SharedString::from(item_id.clone()))
-                                .relative()
-                                .w_full()
-                                .flex()
-                                .justify_between()
-                                .items_center()
-                                .gap(px(16.))
-                                .p(px(16.))
-                                .text_color(hex(TEXT_MAIN))
-                                .when(lit, |d| d.bg(white(0.08)))
-                                .transitions(|t| t.bg(css(200, crate::theme::ease)))
-                                .when(pointer, |d| {
-                                    let this = this.clone();
-                                    let key = key.clone();
-                                    d.on_hover(move |hovered, _, cx| {
-                                        let hovered = *hovered;
-                                        let key = key.clone();
-                                        let _ = this.update(cx, |root, cx| {
-                                            let state = &mut root.sidebar.notifications;
-                                            if hovered {
-                                                state.hovered = Some(key);
-                                            } else if state.hovered.as_deref() == Some(&key) {
-                                                state.hovered = None;
-                                            }
-                                            cx.notify();
-                                        });
-                                    })
-                                })
-                                .child(media)
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .text_size(px(14.))
-                                        .line_height(theme::normal_line_height(14.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .child(
-                                            div()
-                                                .truncate()
-                                                .text_color(hex(TEXT_MAIN))
-                                                .child(title),
-                                        )
-                                        .child(
-                                            div()
-                                                .truncate()
-                                                .text_color(hex(TEXT_SECONDARY))
-                                                .child(description),
-                                        ),
-                                )
-                                .child(meta);
-                            FocusItem::new(item_id.clone())
-                                .actions(item_actions)
-                                .on_click(open_item)
-                                .navigation_overrides(
-                                    FocusOverrides::new()
-                                        .with(FocusDirection::Up, item_target(previous, false))
-                                        .with(FocusDirection::Down, item_target(next, false))
-                                        .with(
-                                            FocusDirection::Right,
-                                            FocusOverrideTarget::item(menu_id),
-                                        ),
-                                )
-                                .wrap(row)
-                                .into_any_element()
-                        })
-                        .collect();
-
-                    let list = div().flex().flex_col().pt(px(16.)).map(|d| {
-                        if items.is_empty() {
-                            d.child(
-                                div()
-                                    .py(px(theme::spacing(8.)))
-                                    .px(px(theme::spacing(4.)))
-                                    .text_color(hex(TEXT_SECONDARY))
-                                    .text_size(px(18.))
-                                    .line_height(theme::normal_line_height(18.))
-                                    .text_center()
-                                    .child("No notifications"),
-                            )
-                        } else {
-                            d.children(items)
-                        }
-                    });
-                    let scroll = self.sidebar.notifications.scroll.clone();
-                    let list = nav::elements::in_scroll(SCROLL_ID, || list.into_any_element());
-
-                    let header = div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .p(px(16.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .min_w_0()
-                                .gap(px(12.))
-                                .pr(px(40.))
-                                .text_color(hex(TEXT_MAIN))
-                                .opacity(0.8)
-                                .text_size(px(16.))
-                                .line_height(theme::normal_line_height(16.))
-                                .font_weight(FontWeight::MEDIUM)
-                                // a 20px shadow of the background colour
-                                .text_shadow(crate::big_picture::components::modal::title_shadow())
-                                .child("Notifications")
-                                .when(unread > 0, |d| {
-                                    d.child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .px(px(8.))
-                                            .py(px(4.))
-                                            .rounded(px(999.))
-                                            .bg(theme::error())
-                                            .text_color(theme::primary())
-                                            .text_size(px(12.))
-                                            .line_height(px(12.))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(unread.to_string()),
-                                    )
-                                }),
-                        )
-                        .child({
-                            let close = close.clone();
-                            div()
-                                .id("sidebar-notifications-dropdown-close")
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .justify_center()
-                                .size(px(28.))
-                                .opacity(0.5)
-                                .transitions(|t| t.opacity(css(200, crate::theme::ease)))
-                                .child(icon("x", 28., hex(TEXT_SECONDARY)))
-                                .when(pointer, |d| {
-                                    d.cursor_pointer()
-                                        .hover(|s| s.opacity(1.))
-                                        .on_click(move |_, window, cx| (close.0)(window, cx))
-                                })
-                        });
-
-                    div()
-                        .id("sidebar-notifications-dropdown")
-                        .absolute()
-                        .left(px(left))
-                        .top(px(top))
-                        .w(px(width))
-                        .max_h(px(max_height))
-                        .flex()
-                        .flex_col()
-                        .overflow_hidden()
-                        .rounded(px(theme::spacing(3.)))
-                        .bg(theme::background())
-                        .border_1()
-                        .border_t_2()
-                        .border_color(theme::secondary())
-                        .shadow(vec![
-                            gpui::BoxShadow::new(
-                                px(0.),
-                                px(24.),
-                                crate::big_picture::theme::black(0.55),
-                            )
-                            .blur_radius(px(80. / 2.)),
-                        ])
-                        // a press inside reaches nothing under it
-                        .map(crate::overlay::block_presses)
-                        .on_mouse_down_out({
-                            let close = close.clone();
-                            move |_, window, cx| (close.0)(window, cx)
-                        })
-                        .child(nav::elements::region_probe(DROPDOWN_REGION_ID))
-                        .child(header)
-                        .child(div().h(px(1.)).mx(px(16.)).bg(white(0.1)))
-                        .child(
-                            div()
-                                .id("sidebar-notifications-dropdown-scroll-box")
-                                .relative()
-                                .flex_shrink_1()
-                                .min_h_0()
-                                .max_h(px(464.))
-                                .child(nav::elements::scroll_probe(SCROLL_ID, &scroll))
-                                .child(
-                                    div()
-                                        .id("sidebar-notifications-dropdown-scroll")
-                                        .max_h(px(464.))
-                                        .overflow_y_scroll()
-                                        .track_scroll(&scroll)
-                                        .child(list),
-                                ),
-                        )
-                        .into_any_element()
-                })
-            });
-
-            // B closes the dropdown (while no context menu is open)
-            let mut actions = ScreenActions::default();
-            if self.sidebar.notifications.menu.is_none() {
-                actions.press.b = Some(ScreenActionDefinition::Handler(close.clone()));
-            }
-            nav::screen_actions("sidebar-notifications-back", actions);
-            dropdown
-        });
-        let menu = self.render_notifications_menu(&merged, window, cx);
-        let mut portals = vec![element];
-        portals.extend(menu);
-        portals
+        assert_eq!(
+            to("DOWNLOAD_COMPLETE", true, Some("/game/steam/1")),
+            Target::Page("/game/steam/1".into())
+        );
+        assert_eq!(to("UPDATE_AVAILABLE", true, None), Target::Update);
+        assert_eq!(to("DOWNLOAD_COMPLETE", true, None), Target::Details);
+        assert_eq!(
+            to("DOWNLOAD_COMPLETE", true, Some("/leaderboards/playtime")),
+            Target::Details
+        );
     }
 }

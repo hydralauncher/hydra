@@ -174,8 +174,13 @@ impl BigPicture {
 
     /// Moves `delta` entries back or forward in the history.
     pub fn go(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let from = self.router.index();
         if self.router.go(delta) {
             self.location_changed(cx);
+            if self.notifications_went_back(from, cx) {
+                // the list has the focus, not the page under it
+                self.pending_route_focus = None;
+            }
         }
     }
 
@@ -208,7 +213,9 @@ impl BigPicture {
             crate::analytics_names::big_picture_route(&location.route()),
             &location.pathname,
         );
-        if pathname_changed {
+        let from_notifications =
+            navigation_type == HistoryNavigationType::Push && self.notifications_page_opened();
+        if pathname_changed || from_notifications {
             self.pending_route_focus = Some(location.pathname.clone());
         }
         self.pages.location_changed(&location, cx);
@@ -258,6 +265,7 @@ impl BigPicture {
             "libraryGames": super::library::games().len(),
             "pathname": self.pathname(),
             "search": self.search(),
+            "notifications": self.notifications_dump(),
         });
         serde_json::to_string_pretty(&json).unwrap_or_default()
     }
@@ -270,13 +278,19 @@ impl Render for BigPicture {
             window.focus(&self.root_focus, cx);
         }
         self.focus_route_entry(window);
+        if !self.route_focus_pending()
+            && let Route::Game { shop, object_id } = self.route()
+        {
+            self.pages.game.go_to_reviews(&shop, &object_id, window);
+        }
         // test samples, once the library is there
         if !self.prompts_dev && !super::library::games().is_empty() {
             self.prompts_dev = true;
             super::prompts::dev_samples(cx);
             super::modals::download_game::dev_samples(self, cx);
+            self.notifications_dev_open(cx);
         }
-        self.notifications_effects(window);
+        self.notifications_effects(window, cx);
         self.keyboard_effects(window, cx);
         self.header_effects(window, cx);
         self.sidebar_search_effects(window, cx);

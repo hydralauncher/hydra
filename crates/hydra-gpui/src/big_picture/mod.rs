@@ -361,6 +361,8 @@ fn closed(cx: &mut App) {
     };
     nav::gamepad::stop();
     prompts::closed(cx);
+    // what was read or dismissed here
+    crate::services::notifications::on_remote_change(cx);
     if open.restore_main {
         crate::services::deeplink::show_main_window(cx);
     }

@@ -104,6 +104,8 @@ pub(crate) fn running_games() -> RunningGamesStore {
 const SCROLL_ID: &str = "page";
 /// The sidebar's width.
 const SIDEBAR_W: f32 = 500.;
+/// The press that opened the page counts this long after it.
+const OPENING_PRESS: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// What one route's loads answered.
 struct Data {
@@ -131,6 +133,13 @@ struct Data {
     my_screenshots: my_screenshots::MyScreenshots,
 }
 
+/// Where a review's notification leads.
+struct GoToReviews {
+    review: Option<String>,
+    /// A press after this cancels the jump.
+    since: std::time::Instant,
+}
+
 pub struct GamePage {
     #[allow(dead_code)]
     this: WeakEntity<BigPicture>,
@@ -148,6 +157,8 @@ pub struct GamePage {
     epic_update: EpicUpdate,
     epic_hero: Option<EpicHero>,
     title: Option<String>,
+    /// The reviews get the focus once they are loaded.
+    go_to_reviews: Option<GoToReviews>,
     last_focus: Option<String>,
     /// The main column's last focused item.
     last_main_focus: Option<String>,
@@ -378,6 +389,7 @@ impl GamePage {
             epic_update: Default::default(),
             epic_hero: None,
             title: None,
+            go_to_reviews: None,
             last_focus: None,
             last_main_focus: None,
             carousel: media::Carousel::default(),
@@ -628,6 +640,45 @@ impl GamePage {
             game_data::Msg::Similar(list) => data.similar = Some(list),
             game_data::Msg::Achievements { list, .. } => data.achievements = Some(list),
             _ => {}
+        }
+    }
+
+    /// The focus goes to the reviews once they load: to `review`, else to the
+    /// user's own, else to the first.
+    pub fn show_reviews(&mut self, review: Option<String>) {
+        self.go_to_reviews = Some(GoToReviews {
+            review,
+            since: std::time::Instant::now(),
+        });
+    }
+
+    /// Runs once the page of `shop` and `object_id` took its first focus.
+    pub fn go_to_reviews(&mut self, shop: &str, object_id: &str, window: &mut Window) {
+        let Some(go) = &self.go_to_reviews else {
+            return;
+        };
+        let moved =
+            nav::input::idle_for().is_some_and(|idle| idle + OPENING_PRESS < go.since.elapsed());
+        if moved {
+            self.go_to_reviews = None;
+            return;
+        }
+        let route = Identity::new(shop, object_id);
+        let Some((list, _)) = self
+            .data
+            .as_ref()
+            .filter(|d| d.route == route)
+            .and_then(|d| d.reviews.as_ref())
+        else {
+            return;
+        };
+        let me = crate::app::user_details()
+            .and_then(|u| u.get("id").and_then(|v| v.as_str()).map(str::to_string));
+        let id = reviews::landing(list, go.review.as_deref(), me.as_deref())
+            .map(|review| reviews::vote_id(&review.id, true));
+        // none drawn yet, or none at all
+        if id.is_none_or(|id| nav::set_focus(&id, window).is_some()) {
+            self.go_to_reviews = None;
         }
     }
 
