@@ -108,10 +108,13 @@ pub fn mocked() -> bool {
         && hydra_core::test_mode::account_writes_blocked()
 }
 
+const CARDS_BUILT_AROUND: f32 = 2.;
+
 fn near_view(index: usize, card_w: f32, offset: f32, view: f32) -> bool {
     let step = card_w + theme::spacing(3.);
     let left = theme::spacing(2.) + index as f32 * step + offset;
-    left + card_w > -2. * step && left < view + 2. * step
+    let margin = CARDS_BUILT_AROUND * step;
+    left + card_w > -margin && left < view + margin
 }
 
 /// The souvenirs row: `up` / `down` for every card, the first card's left

@@ -42,6 +42,7 @@ const ERROR_STATE_ID: &str = "catalogue-error-state";
 const SENTINEL_KEY: &str = "catalogue-load-more-sentinel";
 /// How long a pointer scroll keeps the focus auto-scroll off.
 const POINTER_SUPPRESSION_MS: u64 = 500;
+const RESTORE_SCROLL_SUPPRESSION_FRAMES: u8 = 2;
 /// The grid's row gap, then its column gap.
 const ROW_GAP: f32 = 32.;
 const COLUMN_GAP: f32 = 16.;
@@ -230,7 +231,7 @@ impl CataloguePage {
         nav::scroll::cancel(SCROLL_ID);
         self.scroll.set_offset(point(px(0.), saved.scroll_top));
         self.restored_focus = saved.focus;
-        self.restoring_frames = 2;
+        self.restoring_frames = RESTORE_SCROLL_SUPPRESSION_FRAMES;
     }
 
     pub fn restored_focus(&self) -> Option<&str> {
