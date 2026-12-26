@@ -148,6 +148,12 @@ fn numbered(key: &str, index: usize) -> String {
     crate::app::tr_with_string(key, &[("number", (index + 1).to_string().into())])
 }
 
+pub type TrailerFrame = (
+    crate::game::media::VideoFrame,
+    Rc<Cell<(u32, u32)>>,
+    Rc<Cell<bool>>,
+);
+
 #[derive(Default)]
 pub struct Carousel {
     selected: usize,
@@ -161,6 +167,8 @@ pub struct Carousel {
     /// When the carousel was last drawn: a page that is not drawn any more
     /// pauses its trailers.
     drawn_at: Option<Instant>,
+    drawn_in: u64,
+    is_polling: bool,
     /// The pause watcher runs.
     watching: bool,
     /// The media viewer while open.
@@ -226,6 +234,55 @@ impl Carousel {
         if playing && !self.watching {
             self.watching = true;
             return true;
+        }
+        false
+    }
+
+    fn poll_next_frame(&mut self, window: &Window) {
+        if std::mem::replace(&mut self.is_polling, true) {
+            return;
+        }
+        window.on_next_frame(|window, cx| {
+            let Some(root) = crate::big_picture::root() else {
+                return;
+            };
+            root.update(cx, |root, cx| {
+                if root.pages.game.carousel.poll_trailers(window) {
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    fn poll_trailers(&mut self, window: &mut Window) -> bool {
+        self.is_polling = false;
+        if self.drawn_in != crate::big_picture::motion::draws() {
+            return false;
+        }
+        let now = Instant::now();
+        self.drawn_at = Some(now);
+        let still = self.viewer.is_none() || self.chrome.still_over_video(now);
+        let is_covered = crate::services::covered::is_covered(window);
+        let (mut is_playing, mut has_frame) = (false, false);
+        for player in self.players.values_mut().filter(|player| player.playing) {
+            let on_screen = player.on_screen() && !is_covered;
+            let had_frame = player.frame.is_some();
+            match player.poll_change() {
+                crate::game::media::Change::SlotFrame if on_screen && still => has_frame = true,
+                crate::game::media::Change::None => {}
+                _ if on_screen || !had_frame => return true,
+                _ => {}
+            }
+            if !on_screen {
+                player.drop_retired(window);
+            }
+            is_playing |= player.playing;
+        }
+        if has_frame {
+            window.request_present();
+        }
+        if is_playing {
+            self.poll_next_frame(window);
         }
         false
     }
@@ -304,6 +361,7 @@ pub fn render(
     // others pause; a trailer's player is made when it is first selected (or
     // shown in the viewer). Nothing is synced while the viewer is open.
     state.drawn_at = Some(now);
+    state.drawn_in = crate::big_picture::motion::draws();
     state.autoplay = autoplay;
     state.inline_height = (surface_h * scale).round() as u32;
     state.videos = items.iter().map(|i| i.video).collect();
@@ -346,7 +404,8 @@ pub fn render(
     if sync {
         state.synced = Some(selected);
     }
-    let mut frames: HashMap<usize, (crate::game::media::VideoFrame, _)> = HashMap::new();
+    let mut frames: HashMap<usize, TrailerFrame> = HashMap::new();
+    let mut is_playing = false;
     let mut failed = Vec::new();
     for (index, player) in state.players.iter_mut() {
         // the viewer asks for the view's height
@@ -364,15 +423,16 @@ pub fn render(
         }
         player.tick();
         player.drop_retired(window);
-        if player.playing {
-            window.request_animation_frame();
-        }
+        is_playing |= player.playing;
         if let Some(frame) = player.frame.clone() {
-            frames.insert(*index, (frame, player.fit.clone()));
+            frames.insert(*index, (frame, player.fit.clone(), player.seen.clone()));
         }
         if player.failed {
             failed.push(*index);
         }
+    }
+    if is_playing {
+        state.poll_next_frame(window);
     }
 
     let slides = Group::horizontal(ids::MEDIA_CAROUSEL_REGION_ID).scope(|| {
@@ -432,10 +492,11 @@ pub fn render(
                     None => d.bg(rgba8(17, 17, 17, 1.)),
                 })
                 // the trailer's frame over its poster (contained)
-                .children(frames.get(&index).cloned().map(|(frame, fit)| {
+                .children(frames.get(&index).cloned().map(|(frame, fit, seen)| {
                     gpui::canvas(
                         |_, _, _| (),
                         move |bounds, _, window, _| {
+                            crate::game::media::mark_seen(window, bounds, &seen);
                             let size = frame.size();
                             let aspect = size.width.0 as f32 / size.height.0.max(1) as f32;
                             let (bw, bh) =
@@ -843,7 +904,7 @@ pub fn render_viewer(
     let frames = state
         .players
         .iter()
-        .filter_map(|(i, p)| Some((*i, (p.frame.clone()?, p.fit.clone()))))
+        .filter_map(|(i, p)| Some((*i, (p.frame.clone()?, p.fit.clone(), p.seen.clone()))))
         .collect();
     let viewer_items = viewer_items(items);
     Some(media_viewer::render(

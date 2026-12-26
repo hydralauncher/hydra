@@ -5,6 +5,8 @@
 //! the downloads page and the download modal need the concealed games'
 //! downloads. The library it shows hides them.
 
+use std::cell::RefCell;
+
 use hydra_core::library::{Collection, LibraryGame, Presentation, group_library_games};
 use hydra_db::Db;
 
@@ -30,6 +32,15 @@ pub struct LibraryStore {
     /// Bumped on every update, for the pages that compare libraries (the game
     /// page's route game).
     generation: u64,
+    found: RefCell<Option<Found>>,
+}
+
+#[derive(Clone, Debug)]
+struct Found {
+    shop: String,
+    object_id: String,
+    running_ids: Vec<String>,
+    presentation: Option<Presentation>,
 }
 
 impl LibraryStore {
@@ -54,6 +65,32 @@ impl LibraryStore {
     pub fn set(&mut self, download_library: Vec<LibraryGame>) {
         self.download_library = download_library;
         self.generation += 1;
+        self.found.take();
+    }
+
+    pub fn presentation(
+        &self,
+        shop: &str,
+        object_id: &str,
+        running_ids: &[String],
+    ) -> Option<Presentation> {
+        let mut found = self.found.borrow_mut();
+        if let Some(found) = found.as_ref()
+            && found.shop == shop
+            && found.object_id == object_id
+            && found.running_ids == running_ids
+        {
+            return found.presentation.clone();
+        }
+        let presentation =
+            find_library_game_presentation(&self.download_library, shop, object_id, running_ids);
+        *found = Some(Found {
+            shop: shop.to_string(),
+            object_id: object_id.to_string(),
+            running_ids: running_ids.to_vec(),
+            presentation: presentation.clone(),
+        });
+        presentation
     }
 
     /// Reads the library again on a library batch, a downloads update and the

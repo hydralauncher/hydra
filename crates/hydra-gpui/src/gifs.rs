@@ -54,8 +54,10 @@ pub fn get(name: &str, css_px: f32) -> Option<Picture> {
 }
 
 /// The animation, at most `max` pixels wide.
-pub fn decode(bytes: &[u8], max: u32) -> Option<Picture> {
-    let anim = AnimatedImage::open(bytes, move |frame| crate::anim_image::fit_width(frame, max))?;
+pub fn decode(bytes: &'static [u8], max: u32) -> Option<Picture> {
+    let anim = AnimatedImage::open(&bytes.into(), move |frame| {
+        crate::anim_image::fit_width(frame, max)
+    })?;
     Some(Picture::Animated(anim))
 }
 
@@ -74,7 +76,7 @@ pub fn still(path: &str, css_px: f32) -> Option<Picture> {
     }
     let img = image::load_from_memory(crate::assets::bytes(path)?).ok()?;
     let img = if img.width() > device {
-        img.resize(device, device, FilterType::CatmullRom)
+        hydra_anim::resize::resize(&img, device, device, FilterType::CatmullRom)
     } else {
         img
     };

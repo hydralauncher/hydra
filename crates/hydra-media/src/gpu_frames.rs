@@ -19,8 +19,9 @@
 
 use ffmpeg_next as ff;
 use std::any::Any;
-use std::sync::Arc;
+use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock, mpsc};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, S_OK};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX,
@@ -79,10 +80,32 @@ impl GpuPicture {
 }
 
 struct SharedTexture {
-    texture: ID3D11Texture2D,
-    mutex: IDXGIKeyedMutex,
+    texture: ManuallyDrop<ID3D11Texture2D>,
+    mutex: ManuallyDrop<IDXGIKeyedMutex>,
     handle: HANDLE,
     id: u64,
+}
+
+struct Retired {
+    _texture: ID3D11Texture2D,
+    _mutex: IDXGIKeyedMutex,
+}
+
+unsafe impl Send for Retired {}
+
+fn retire(retired: Retired) {
+    static RELEASES: OnceLock<Option<mpsc::Sender<Retired>>> = OnceLock::new();
+    let releases = RELEASES.get_or_init(|| {
+        let (tx, rx) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("video-release".into())
+            .spawn(move || rx.into_iter().for_each(drop::<Retired>))
+            .ok()?;
+        Some(tx)
+    });
+    if let Some(releases) = releases {
+        let _ = releases.send(retired);
+    }
 }
 
 // SAFETY: D3D11 resources are free-threaded (only device contexts are not),
@@ -94,6 +117,10 @@ impl Drop for SharedTexture {
     fn drop(&mut self) {
         unsafe {
             let _ = CloseHandle(self.handle);
+            retire(Retired {
+                _texture: ManuallyDrop::take(&mut self.texture),
+                _mutex: ManuallyDrop::take(&mut self.mutex),
+            });
         }
     }
 }
@@ -199,8 +226,8 @@ impl Pool {
         };
         let mutex: IDXGIKeyedMutex = texture.cast()?;
         Ok(Arc::new(SharedTexture {
-            texture,
-            mutex,
+            texture: ManuallyDrop::new(texture),
+            mutex: ManuallyDrop::new(mutex),
             handle,
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         }))
@@ -257,8 +284,8 @@ pub(crate) fn share(pool: &mut Option<Pool>, frame: &ff::frame::Video) -> Option
         }
         let slot = pool.as_mut()?.free_slot()?;
 
-        let acquired = (Interface::vtable(&slot.mutex).AcquireSync)(
-            Interface::as_raw(&slot.mutex),
+        let acquired = (Interface::vtable(&*slot.mutex).AcquireSync)(
+            Interface::as_raw(&*slot.mutex),
             0,
             MUTEX_WAIT_MS,
         );
@@ -278,7 +305,7 @@ pub(crate) fn share(pool: &mut Option<Pool>, frame: &ff::frame::Video) -> Option
             back: 1,
         };
         context.CopySubresourceRegion(
-            &slot.texture,
+            &*slot.texture,
             0,
             0,
             0,
@@ -447,15 +474,15 @@ impl Uploader {
             }
             self.context.Unmap(&staging, 0);
 
-            let acquired = (Interface::vtable(&slot.mutex).AcquireSync)(
-                Interface::as_raw(&slot.mutex),
+            let acquired = (Interface::vtable(&*slot.mutex).AcquireSync)(
+                Interface::as_raw(&*slot.mutex),
                 0,
                 MUTEX_WAIT_MS,
             );
             if acquired != S_OK {
                 return None;
             }
-            self.context.CopyResource(&slot.texture, &staging);
+            self.context.CopyResource(&*slot.texture, &staging);
             self.context.Flush();
             let _ = slot.mutex.ReleaseSync(0);
         }

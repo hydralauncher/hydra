@@ -6,6 +6,9 @@
 //! that builds its children; a view of its own opens the scope it lives in
 //! with [`in_scope`] at the top of its render.
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, canvas, px,
@@ -15,7 +18,10 @@ use hydra_bp_nav::{
     ROOT_NAVIGATION_LAYER_ID,
 };
 
-use super::{Decl, Handler, ItemActions, LayerDecl, NodeDecl, RegionDecl, Scope, with};
+use super::{
+    Block, BlockDecl, BlockRects, Decl, Handler, ItemActions, LayerDecl, NodeDecl, RegionDecl,
+    Scope, with,
+};
 
 fn current_scope() -> Scope {
     with(|nav| nav.scopes.last().cloned().unwrap_or_default())
@@ -243,6 +249,38 @@ impl Group {
     }
 }
 
+pub fn block(id: impl Into<String>, f: impl FnOnce()) -> Rc<Block> {
+    let outer = with(|nav| std::mem::take(&mut nav.frame));
+    f();
+    let taken = with(|nav| std::mem::replace(&mut nav.frame, outer));
+    let mut nodes: Vec<NodeDecl> = Vec::with_capacity(taken.enter.len());
+    let mut index = HashMap::with_capacity(taken.enter.len());
+    for decl in taken.enter {
+        if let Decl::Node(node) = decl
+            && !index.contains_key(&node.id)
+        {
+            index.insert(node.id.clone(), nodes.len());
+            nodes.push(node);
+        }
+    }
+    Rc::new(Block {
+        id: id.into(),
+        nodes,
+        index,
+    })
+}
+
+pub fn declare_block(block: &Rc<Block>, rects: BlockRects) {
+    with(|nav| {
+        nav.frame.enter.push(Decl::Block(BlockDecl {
+            block: block.clone(),
+            rects,
+        }));
+        let index = nav.frame.enter.len() - 1;
+        nav.frame.exit.push(index);
+    });
+}
+
 /// Records a region's rectangle: a child of the group's element.
 pub fn region_probe(id: &str) -> AnyElement {
     let id = id.to_string();
@@ -395,6 +433,10 @@ impl FocusItem {
                 }
             });
         }
+    }
+
+    pub fn mount(self) {
+        self.push_decl();
     }
 
     /// The declaration; None outside a focus group.

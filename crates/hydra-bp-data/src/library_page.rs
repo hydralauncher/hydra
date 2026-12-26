@@ -310,6 +310,10 @@ impl PageData {
         self.filtered.iter().map(|&index| &self.grouped[index])
     }
 
+    pub fn filtered_row(&self, index: usize) -> &Presentation {
+        &self.grouped[self.filtered[index]]
+    }
+
     pub fn last_played_rows(&self) -> impl Iterator<Item = &Presentation> {
         self.last_played.iter().map(|&index| &self.grouped[index])
     }

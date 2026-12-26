@@ -98,3 +98,12 @@ published and still lists them.
 Remove this folder, the `exclude` entry and the `rusty-leveldb` line in
 `[patch.crates-io]` once a rusty-leveldb release fixes `SnapshotList` and
 `Version::get`.
+
+## The block cache is limited by bytes
+
+The cache held `block_cache_capacity_bytes / block_size` blocks whatever their
+size. A block holds at least one whole value, and Hydra stores values of
+hundreds of kilobytes, so 1024 blocks could keep far more than the 4 MB asked
+for. `Cache::insert_charged` counts each block's bytes against the capacity,
+and a block larger than a sixteenth of it isn't cached. The table cache still
+counts tables.

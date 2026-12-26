@@ -20,12 +20,14 @@ use std::time::Instant;
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{RenderImage, Window};
-use hydra_media::images::{self as media, Loader, Source};
+use hydra_anim::resize::{resize, resize_exact, resize_to_fill};
+use hydra_media::images::{self as media, Loader};
+use hydra_media::original::Original;
 use hydra_media::video;
 use image::{DynamicImage, Frame, RgbaImage, imageops::FilterType};
 
 use crate::anim_image::{AnimatedImage, Picture};
-use crate::images::render_image;
+use crate::images::render_restorable;
 
 /// A trailer frame on screen.
 #[derive(Clone)]
@@ -237,7 +239,9 @@ impl PageImages {
     pub fn forget(&mut self, key: &str) {
         if let Some(Slot::Ready(img)) = self.slots.remove(key) {
             self.atlas_bytes = self.atlas_bytes.saturating_sub(img_bytes(&img.image));
-            self.to_drop.push(img.image.still());
+            if let Picture::Still(image) = img.image {
+                self.to_drop.push(image);
+            }
         }
     }
 
@@ -258,8 +262,12 @@ impl PageImages {
     /// The page closed: every image leaves the GPU atlas.
     pub fn release(&mut self, window: &mut Window) {
         for (_, slot) in self.slots.drain() {
-            if let Slot::Ready(img) = slot {
-                let _ = window.drop_image(img.image.still());
+            if let Slot::Ready(Img {
+                image: Picture::Still(image),
+                ..
+            }) = slot
+            {
+                let _ = window.drop_image(image);
             }
         }
         self.drop_evicted(window);
@@ -276,54 +284,59 @@ fn img_bytes(image: &Picture) -> u64 {
 /// Fetch (disk cache, HTTP, `local:` and plain paths) and decode one image.
 /// Blocking: call from a worker.
 pub(super) fn load(http: &reqwest::blocking::Client, url: &str, recipe: Recipe) -> Option<Img> {
-    let source: Source = match url.strip_prefix("local:") {
-        Some(path) => std::path::PathBuf::from(path).into(),
-        None if url.starts_with("http") => url.to_string().into(),
-        None => std::path::PathBuf::from(url).into(),
-    };
-    media::fetch(http, &source).and_then(|bytes| decode(&bytes, recipe))
+    decode(&crate::images::fetch_from(http, url)?, recipe)
 }
 
-fn decode(bytes: &[u8], recipe: Recipe) -> Option<Img> {
+fn decode(original: &Original, recipe: Recipe) -> Option<Img> {
     // Animated GIFs, avatars and profile banners (GIF / WebP / APNG) play,
     // decoded while they play.
     if !matches!(recipe, Recipe::Blur { .. } | Recipe::CoverBlur { .. })
-        && let Some(img) = decode_animated(bytes, recipe)
+        && let Some(img) = decode_animated(original, recipe)
     {
         return Some(img);
     }
-    let img = media::open_bytes(bytes)?;
-    let img = match recipe {
-        Recipe::Full => img,
-        Recipe::MaxWidth(max) if img.width() > max => {
-            img.resize(max, u32::MAX, FilterType::CatmullRom)
-        }
-        Recipe::MaxWidth(_) => img,
-        Recipe::Fill(w, h) => img.resize_to_fill(w.max(1), h.max(1), FilterType::CatmullRom),
-        Recipe::CoverBlur { w, h, sigma } => img
-            .resize_to_fill(w.max(1), h.max(1), FilterType::Triangle)
-            .blur(sigma),
-        Recipe::Blur { sigma } => {
-            let small = img.resize_exact(
-                (img.width() / 4).max(1),
-                (img.height() / 4).max(1),
-                FilterType::Triangle,
-            );
-            small.blur(sigma)
-        }
+    let make = move |original: &Original| {
+        Some(picture(media::open_bytes(&original.bytes()?)?, recipe).into_rgba8())
     };
-    let (width, height) = (img.width(), img.height());
+    let pixels = make(original)?;
+    let (width, height) = pixels.dimensions();
     Some(Img {
-        image: render_image(img.to_rgba8()).into(),
+        image: render_restorable(pixels, original, make).into(),
         width,
         height,
     })
 }
 
+fn picture(img: DynamicImage, recipe: Recipe) -> DynamicImage {
+    match recipe {
+        Recipe::Full => img,
+        Recipe::MaxWidth(max) if img.width() > max => {
+            resize(&img, max, u32::MAX, FilterType::CatmullRom)
+        }
+        Recipe::MaxWidth(_) => img,
+        Recipe::Fill(w, h) => resize_to_fill(&img, w.max(1), h.max(1), FilterType::CatmullRom),
+        Recipe::CoverBlur { w, h, sigma } => {
+            let cover = resize_to_fill(&img, w.max(1), h.max(1), FilterType::Triangle);
+            drop(img);
+            cover.blur(sigma)
+        }
+        Recipe::Blur { sigma } => {
+            let small = resize_exact(
+                &img,
+                (img.width() / 4).max(1),
+                (img.height() / 4).max(1),
+                FilterType::Triangle,
+            );
+            drop(img);
+            small.blur(sigma)
+        }
+    }
+}
+
 /// An animated GIF, WebP or APNG, each frame resized by `recipe` as it is
 /// decoded. None for still images and other formats.
-fn decode_animated(bytes: &[u8], recipe: Recipe) -> Option<Img> {
-    let anim = AnimatedImage::open(bytes, move |frame: RgbaImage| match recipe {
+fn decode_animated(original: &Original, recipe: Recipe) -> Option<Img> {
+    let anim = AnimatedImage::open(original, move |frame: RgbaImage| match recipe {
         Recipe::Fill(w, h) => crate::anim_image::fill(frame, w, h),
         Recipe::MaxWidth(max) => crate::anim_image::fit_width(frame, max),
         _ => frame,
@@ -500,11 +513,12 @@ impl Player {
             .get(self.source_index)
             .map_or_else(|| self.url.clone(), |(_, url)| url.clone());
         let mut session =
-            video::Session::open(self.index as i32, url, height, height, self.level());
+            video::Session::open(self.index as i32, url, self.quality, height, self.level());
         if at > 0.0 {
             session.seek(at);
         }
         session.play();
+        crate::services::mem_stats::settle_soon();
         self.session = Some(session);
         self.sent_fit = (0, 0);
         self.failed = false;
@@ -561,8 +575,9 @@ impl Player {
     }
 
     fn volume_changed(&mut self) {
-        if let Some(session) = &self.session {
-            session.set_volume(self.level());
+        let level = self.level();
+        if let Some(session) = self.session.as_mut() {
+            session.set_volume(level);
         }
         store_volume(self.volume, self.muted);
     }
@@ -609,13 +624,11 @@ impl Player {
         if self.reopen_broken(self.time) {
             return;
         }
-        let height = if quality == 0 {
-            self.auto_height
-        } else {
-            quality
-        };
-        if let Some(session) = self.session.as_mut() {
-            session.set_quality(height);
+        let auto_height = self.auto_height;
+        match self.session.as_mut() {
+            Some(session) if quality == 0 => session.set_auto_quality(auto_height),
+            Some(session) => session.set_quality(quality),
+            None => {}
         }
     }
 
@@ -646,7 +659,7 @@ impl Player {
             if self.quality == 0
                 && let Some(session) = self.session.as_mut()
             {
-                session.set_quality(height);
+                session.set_auto_quality(height);
             }
         }
     }
@@ -794,6 +807,21 @@ impl Player {
         for image in self.previews.iter_mut().filter_map(Option::take) {
             let _ = window.drop_image(image);
         }
+    }
+
+    pub fn prepare_previews(&mut self) {
+        if self.started && !self.url.is_empty() {
+            self.storyboard
+                .get_or_insert_with(|| video::Storyboard::open(self.url.clone()));
+        }
+    }
+
+    pub fn preview_pending(&self, ratio: f64) -> bool {
+        let missing = self
+            .previews
+            .get(video::storyboard_index(ratio))
+            .is_some_and(Option::is_none);
+        missing && self.storyboard.as_ref().is_some_and(|s| !s.finished())
     }
 
     /// The seek preview's frame for `ratio` (0..1) of the video: the

@@ -81,8 +81,8 @@ const ROW_GAP: f32 = 64.;
 const SECTION_GAP: f32 = 16.;
 const FILTERS_HEIGHT: f32 = 176.;
 const PAGE_PADDING_BOTTOM: f32 = 32.;
-/// Rows built beyond the viewport, each side.
-const OVERSCAN_ROWS: usize = 1;
+const ROWS_AHEAD: usize = 2;
+const CARD_OUTSET: f32 = 16.;
 
 /// A CSS color string (`#rrggbb`, `rgb()`) as an Rgba.
 pub(super) fn string_color(value: &str) -> Option<Rgba> {
@@ -176,10 +176,12 @@ pub struct LibraryPage {
     rotation: Option<Task<()>>,
     hero: hero::HeroState,
     /// What the content area shows (its rows) and under which key.
-    shown: Rc<Vec<Presentation>>,
+    shown: Rc<PageData>,
     shown_view: ViewMode,
     shown_key: Option<String>,
     phase: Phase,
+    tabs: Option<(Rc<PageData>, String, Rc<Vec<filters::TabSpec>>)>,
+    grid_items: Option<(Rc<PageData>, usize, bool, Rc<nav::Block>)>,
     card_fx: cards::CardFx,
     context_menu: Option<context_menu::ContextMenu>,
     /// The remove confirmation.
@@ -219,10 +221,12 @@ impl LibraryPage {
             featured: 0,
             rotation: None,
             hero: hero::HeroState::default(),
-            shown: Rc::new(Vec::new()),
+            shown: Rc::new(PageData::default()),
             shown_view: ViewMode::Grid,
             shown_key: None,
             phase: Phase::Idle,
+            tabs: None,
+            grid_items: None,
             card_fx: cards::CardFx::default(),
             context_menu: None,
             pending: context_menu::PendingState::default(),
@@ -401,7 +405,7 @@ impl LibraryPage {
     fn content_motion(&mut self, window: &mut Window) -> (f32, f32) {
         let now = Instant::now();
         let key = format!("{}:{}", self.data_key, self.view_mode.as_str());
-        let current: Rc<Vec<Presentation>> = Rc::new(self.data.filtered_rows().cloned().collect());
+        let current = self.data.clone();
         match &self.shown_key {
             None => {
                 // the first render doesn't animate
@@ -450,7 +454,20 @@ impl LibraryPage {
         (opacity, y)
     }
 
-    fn tab_specs(&self) -> Vec<filters::TabSpec> {
+    fn tab_specs(&mut self) -> Rc<Vec<filters::TabSpec>> {
+        let language = crate::app::i18n().language().to_string();
+        if let Some((data, of, tabs)) = &self.tabs
+            && Rc::ptr_eq(data, &self.data)
+            && *of == language
+        {
+            return tabs.clone();
+        }
+        let tabs = Rc::new(self.make_tab_specs());
+        self.tabs = Some((self.data.clone(), language, tabs.clone()));
+        tabs
+    }
+
+    fn make_tab_specs(&self) -> Vec<filters::TabSpec> {
         let counts = self.data.counts;
         let tr = |key: &str, count: usize| {
             crate::app::tr_count(&format!("big_picture.{key}"), count as f64, &[])
@@ -539,10 +556,14 @@ impl LibraryPage {
                 })
             } else {
                 let (opacity, y) = self.content_motion(window);
-                let first_item = self.shown.first().map(|row| match self.shown_view {
-                    ViewMode::Grid => ids::grid_item_id(row.game.id()),
-                    ViewMode::List => ids::list_item_id(row.game.id()),
-                });
+                let first_item =
+                    self.shown
+                        .filtered_rows()
+                        .next()
+                        .map(|row| match self.shown_view {
+                            ViewMode::Grid => ids::grid_item_id(row.game.id()),
+                            ViewMode::List => ids::list_item_id(row.game.id()),
+                        });
                 let this = self.this.clone();
                 let featured = self
                     .data
@@ -597,7 +618,7 @@ impl LibraryPage {
                         )
                     };
                     let filters = self.render_filters(&tabs, first_item, window, cx);
-                    let body = if self.shown.is_empty() {
+                    let body = if self.shown.filtered.is_empty() {
                         self.render_empty(searching, window)
                     } else {
                         self.render_grid(page_w, scroll_y, page_h, window)
@@ -750,7 +771,8 @@ impl LibraryPage {
         } else {
             cards::CardGeom::new(card_w)
         };
-        let rows = self.shown.len().div_ceil(columns);
+        let count = self.shown.filtered.len();
+        let rows = count.div_ceil(columns);
         let pitch = geom.height + row_gap;
         let grid_h = rows as f32 * pitch - row_gap;
         // the grid's top in the page (hero, gap, filters, gap)
@@ -761,18 +783,18 @@ impl LibraryPage {
             FILTERS_HEIGHT
         };
         let grid_top = hero::HERO_HEIGHT + SECTION_GAP + filters_h + SECTION_GAP;
-        let first_visible = ((scroll_y - grid_top) / pitch).floor().max(0.) as usize;
-        let last_visible = (((scroll_y + viewport_h - grid_top) / pitch).floor().max(0.) as usize)
-            .min(rows.saturating_sub(1));
-        let from = first_visible.saturating_sub(OVERSCAN_ROWS);
-        let to = (last_visible + OVERSCAN_ROWS).min(rows.saturating_sub(1));
+        let row_at = |y: f32| ((y - grid_top) / pitch).floor().max(0.) as usize;
+        let first_visible = row_at(scroll_y - CARD_OUTSET);
+        let last_visible = row_at(scroll_y + viewport_h + CARD_OUTSET).min(rows.saturating_sub(1));
+        let from = first_visible.saturating_sub(ROWS_AHEAD);
+        let to = (last_visible + ROWS_AHEAD).min(rows.saturating_sub(1));
         let origin = self.origin.get();
         let shown = self.shown.clone();
 
         let overrides_for = |index: usize| -> FocusOverrides {
             // row navigation over the grid's measured rows
             let (row, col) = (index / columns, index % columns);
-            let id_at = |i: usize| item_id(shown[i].game.id());
+            let id_at = |i: usize| item_id(shown.filtered_row(i).game.id());
             let mut o = FocusOverrides::new();
             if col > 0 {
                 o = o.with(
@@ -782,7 +804,7 @@ impl LibraryPage {
             }
             o = o.with(
                 FocusDirection::Right,
-                if col + 1 < columns && index + 1 < shown.len() {
+                if col + 1 < columns && index + 1 < count {
                     FocusOverrideTarget::item(id_at(index + 1))
                 } else {
                     FocusOverrideTarget::Block
@@ -804,7 +826,7 @@ impl LibraryPage {
             o.with(
                 FocusDirection::Down,
                 if row + 1 < rows {
-                    let below = ((row + 1) * columns + col).min(shown.len() - 1);
+                    let below = ((row + 1) * columns + col).min(count - 1);
                     FocusOverrideTarget::item(id_at(below))
                 } else {
                     FocusOverrideTarget::Block
@@ -813,40 +835,77 @@ impl LibraryPage {
         };
 
         Group::grid(region).scope(|| {
-            let mut built: Vec<AnyElement> = Vec::new();
-            for (index, row) in shown.iter().enumerate() {
+            let items = match &self.grid_items {
+                Some((of, at, as_list, items))
+                    if Rc::ptr_eq(of, &shown) && *at == columns && *as_list == list =>
+                {
+                    items.clone()
+                }
+                _ => {
+                    let items = nav::elements::block(region, || {
+                        for (index, row) in shown.filtered_rows().enumerate() {
+                            FocusItem::new(item_id(row.game.id()))
+                                .navigation_overrides(overrides_for(index))
+                                .mount();
+                        }
+                    });
+                    self.grid_items = Some((shown.clone(), columns, list, items.clone()));
+                    items
+                }
+            };
+            let place = move |index: usize| {
                 let (r, c) = (index / columns, index % columns);
-                let x = padding + c as f32 * (card_w + gap);
-                let y = r as f32 * pitch;
-                if r >= from && r <= to {
-                    // the grid's origin is on a whole pixel, the cards'
-                    // aren't (fractional columns and rows). The scroll
-                    // offset is left out: it would make a new picture on
-                    // every frame of a scroll.
-                    let geom = cards::CardGeom {
-                        origin: Some((x, y)),
-                        img_dest: true,
-                        ..geom
-                    };
-                    let card = self.vertical_card(row, geom, overrides_for(index), window);
-                    built.push(
-                        div()
-                            .absolute()
-                            .left(px(x))
-                            .top(px(y))
-                            .child(card)
-                            .into_any_element(),
-                    );
-                } else {
-                    // mounted but not drawn: its rectangle for the navigation
-                    let bounds = Bounds::new(
+                (padding + c as f32 * (card_w + gap), r as f32 * pitch)
+            };
+            nav::elements::declare_block(
+                &items,
+                Rc::new(move |index| {
+                    let (x, y) = place(index);
+                    Some(Bounds::new(
                         point(origin.x + px(x), origin.y + px(grid_top + y - scroll_y)),
                         size(px(card_w), px(geom.height)),
-                    );
-                    FocusItem::new(item_id(row.game.id()))
-                        .navigation_overrides(overrides_for(index))
-                        .declare(Some(bounds));
+                    ))
+                }),
+            );
+            let focus = nav::current_focus_id().and_then(|id| items.position(&id));
+            let menu = self.context_menu.as_ref().map(|menu| menu.game_id.clone());
+            let now = Instant::now();
+            let scale = window.scale_factor();
+            let mut built: Vec<AnyElement> = Vec::new();
+            for index in from * columns..((to + 1) * columns).min(count) {
+                let (x, y) = place(index);
+                // the grid's origin is on a whole pixel, the cards'
+                // aren't (fractional columns and rows). The scroll
+                // offset is left out: it would make a new picture on
+                // every frame of a scroll.
+                let geom = cards::CardGeom {
+                    origin: Some((x, y)),
+                    img_dest: true,
+                    ..geom
+                };
+                let row = shown.filtered_row(index);
+                let visible = (first_visible..=last_visible).contains(&(index / columns));
+                let near_focus = focus.is_some_and(|focus| {
+                    index == focus
+                        || index.abs_diff(focus) == columns
+                        || (index.abs_diff(focus) == 1 && index / columns == focus / columns)
+                });
+                if !visible && !near_focus && menu.as_deref() != Some(row.game.id()) {
+                    self.card_fx.update(&item_id(row.game.id()), false, now);
+                    art::in_list(true, || cards::load_ahead(row, geom, scale));
+                    continue;
                 }
+                let card = art::in_list(!visible, || {
+                    self.vertical_card(row, geom, overrides_for(index), window)
+                });
+                built.push(
+                    div()
+                        .absolute()
+                        .left(px(x))
+                        .top(px(y))
+                        .child(card)
+                        .into_any_element(),
+                );
             }
             div()
                 .relative()
@@ -912,7 +971,7 @@ pub(in crate::big_picture::pages) fn favorite_handler(game: &LibraryGame) -> Han
         })
         .unwrap_or_else(|| vec![(game.shop().to_string(), game.object_id().to_string())]);
         let was_favorite = game.flag("favorite");
-        let obj = (*game.0).clone();
+        let obj = game.0.to_object();
         let (db, api) = (crate::app::db(), crate::app::api());
         crate::ui_thread::spawn(
             "bp-library-favorite",

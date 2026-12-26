@@ -51,7 +51,8 @@ pub struct NotificationsPage {
     loading: bool,
     first_load: bool,
     clearing: bool,
-    images: HashMap<String, Option<Arc<RenderImage>>>,
+    images: HashMap<String, (u64, Option<Arc<RenderImage>>)>,
+    visit: u64,
     /// The leaderboard notifications' pictures: each game's picture URL
     /// (iconUrl ?? coverImageUrl from its assets) by `shop:objectId`, None
     /// while it loads
@@ -101,6 +102,7 @@ impl NotificationsPage {
             first_load: true,
             clearing: false,
             images: HashMap::new(),
+            visit: 0,
             game_pictures: HashMap::new(),
             rows: HashMap::new(),
             hovered: None,
@@ -119,6 +121,9 @@ impl NotificationsPage {
     pub fn on_enter(&mut self, cx: &mut Context<Self>) {
         self.first_load = true;
         self.scroll.reset();
+        let last_visit = self.visit;
+        self.images.retain(|_, (drawn, _)| *drawn >= last_visit);
+        self.visit += 1;
         // the rows enter again
         self.rows.clear();
         self.load_all(cx);
@@ -611,10 +616,11 @@ impl NotificationsPage {
         if url.is_empty() {
             return None;
         }
-        if let Some(image) = self.images.get(url) {
+        if let Some((drawn, image)) = self.images.get_mut(url) {
+            *drawn = self.visit;
             return image.clone();
         }
-        self.images.insert(url.to_string(), None);
+        self.images.insert(url.to_string(), (self.visit, None));
         let weak = cx.entity().downgrade();
         let key = url.to_string();
         crate::images::load_max_width(
@@ -622,8 +628,10 @@ impl NotificationsPage {
             (48.0 * app::scale()).ceil() as u32,
             move |image, cx| {
                 let _ = weak.update(cx, |page, cx| {
-                    page.images.insert(key, Some(image));
-                    cx.notify();
+                    if let Some((_, slot)) = page.images.get_mut(&key) {
+                        *slot = Some(image);
+                        cx.notify();
+                    }
                 });
             },
         );

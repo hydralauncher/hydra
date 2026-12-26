@@ -8,6 +8,8 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use crate::file::{Node, Strings, Text};
+
 macro_rules! locales {
     ($($code:literal),* $(,)?) => {
         &[$(($code, include_str!(concat!("../../../assets/big-picture/locales/", $code, "/translation.json")))),*]
@@ -17,66 +19,37 @@ macro_rules! locales {
 /// The languages, in order (the reverse table's last writer wins).
 static SOURCES: &[(&str, &str)] = locales!("en", "ru", "pt-BR", "es", "fr", "el", "vi");
 
-struct Locale {
-    exact: HashMap<String, String>,
-    format: HashMap<String, String>,
-}
-
 struct Data {
-    locales: Vec<(&'static str, Locale)>,
+    exact: Vec<(&'static str, Strings)>,
     /// translated text -> source text, over every language
-    reverse: HashMap<String, String>,
+    reverse: Strings,
 }
 
-fn section(value: &serde_json::Value, name: &str) -> HashMap<String, String> {
-    value
-        .get(name)
-        .and_then(|v| v.as_object())
-        .map(|map| {
-            map.iter()
-                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
-                .collect()
-        })
+fn section(json: &'static str, name: &str) -> Vec<(Text, Text)> {
+    Node::parse(json)
+        .fields()
+        .into_iter()
+        .rfind(|(key, _)| key == name)
+        .map(|(_, node)| node.texts().collect())
         .unwrap_or_default()
-}
-
-/// The `exact` table's entries in the order the file writes them: each
-/// key's `"key":` position after the table's start.
-fn file_order<'a>(json: &str, table: &'a HashMap<String, String>) -> Vec<(&'a String, &'a String)> {
-    let start = json.find("\"exact\"").unwrap_or(0);
-    let tail = &json[start..];
-    let mut entries: Vec<(usize, &String, &String)> = table
-        .iter()
-        .map(|(key, value)| {
-            let needle = format!("{}:", serde_json::to_string(key).unwrap_or_default());
-            (tail.find(&needle).unwrap_or(usize::MAX), key, value)
-        })
-        .collect();
-    entries.sort();
-    entries.into_iter().map(|(_, k, v)| (k, v)).collect()
 }
 
 fn data() -> &'static Data {
     static DATA: OnceLock<Data> = OnceLock::new();
     DATA.get_or_init(|| {
-        let mut locales = Vec::new();
+        let mut exact = Vec::new();
         let mut reverse = HashMap::new();
         for (code, json) in SOURCES {
-            let value: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
-            let locale = Locale {
-                exact: section(&value, "exact"),
-                format: section(&value, "format"),
-            };
+            let entries = section(json, "exact");
             // When two sources share a translation the later entry wins, in
-            // the file's order (serde_json's map sorts, and pt-BR isn't
-            // sorted: "Downloads" at line 144, "Download": "Downloads" at
-            // 586).
-            for (source, translated) in file_order(json, &locale.exact) {
+            // the file's order (pt-BR isn't sorted: "Downloads" at line 144,
+            // "Download": "Downloads" at 586).
+            for (source, translated) in &entries {
                 reverse.insert(translated.clone(), source.clone());
             }
-            locales.push((*code, locale));
+            exact.push((*code, entries.into_iter().collect()));
         }
-        Data { locales, reverse }
+        Data { exact, reverse }
     })
 }
 
@@ -85,14 +58,13 @@ pub fn languages() -> impl Iterator<Item = &'static str> {
     SOURCES.iter().map(|(code, _)| *code)
 }
 
-/// The `format` table of `code` as `big_picture.<key>` strings.
-pub(crate) fn add_format_resources(code: &str, strings: &mut HashMap<String, String>) {
-    let Some((_, locale)) = data().locales.iter().find(|(c, _)| *c == code) else {
-        return;
-    };
-    for (key, text) in &locale.format {
-        strings.insert(format!("big_picture.{key}"), text.clone());
-    }
+/// The `format` table of `code`: the strings of the `big_picture` namespace.
+pub(crate) fn format_resources(code: &str) -> Vec<(Text, Text)> {
+    SOURCES
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map(|(_, json)| section(json, "format"))
+        .unwrap_or_default()
 }
 
 /// The Big Picture locale for the app's language.
@@ -126,15 +98,15 @@ pub fn translate_exact(language: &str, text: &str) -> String {
     let source = data
         .reverse
         .get(trimmed)
-        .map(String::as_str)
+        .map(|source| &**source)
         .unwrap_or(trimmed);
     let language = resolve_language(language);
     let translated = data
-        .locales
+        .exact
         .iter()
         .find(|(c, _)| *c == language)
-        .and_then(|(_, locale)| locale.exact.get(source))
-        .map(String::as_str)
+        .and_then(|(_, exact)| exact.get(source))
+        .map(|translated| &**translated)
         .unwrap_or(source);
     if translated == trimmed {
         return text.to_string();
@@ -142,4 +114,49 @@ pub fn translate_exact(language: &str, text: &str) -> String {
     let start = text.len() - text.trim_start().len();
     let end = text.trim_end().len();
     format!("{}{}{}", &text[..start], translated, &text[end..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file_table(json: &str, name: &str) -> HashMap<String, String> {
+        let file: serde_json::Value = serde_json::from_str(json).unwrap();
+        file[name]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(key, text)| Some((key.clone(), text.as_str()?.to_string())))
+            .collect()
+    }
+
+    fn owned(entries: impl IntoIterator<Item = (Text, Text)>) -> HashMap<String, String> {
+        entries
+            .into_iter()
+            .map(|(key, text)| (key.into_owned(), text.into_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn the_tables_are_the_files() {
+        let mut reverse = HashMap::new();
+        for ((code, json), (_, exact)) in SOURCES.iter().zip(&data().exact) {
+            assert_eq!(owned(format_resources(code)), file_table(json, "format"));
+            let table = file_table(json, "exact");
+            assert_eq!(owned(exact.clone()), table);
+            let tail = &json[json.find("\"exact\"").unwrap_or(0)..];
+            let mut entries: Vec<(usize, String, String)> = table
+                .into_iter()
+                .map(|(source, translated)| {
+                    let key = format!("{}:", serde_json::to_string(&source).unwrap());
+                    (tail.find(&key).unwrap_or(usize::MAX), source, translated)
+                })
+                .collect();
+            entries.sort();
+            for (_, source, translated) in entries {
+                reverse.insert(translated, source);
+            }
+        }
+        assert_eq!(owned(data().reverse.clone()), reverse);
+    }
 }

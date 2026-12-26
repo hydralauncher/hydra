@@ -124,6 +124,9 @@ impl Pages {
         if location.route() != Route::Home {
             self.home.unmount();
         }
+        if !matches!(location.route(), Route::Profile { .. }) {
+            self.profile.left();
+        }
         self.settings
             .location_changed(location.route() == Route::Settings, &location.search);
         // the catalogue sets its header title; the other pages keep the

@@ -7,16 +7,22 @@
 //! Also the CPU stand-ins for what GPUI CE can't draw: gradients with more
 //! than two stops (or a color hint), blur and saturation filters.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::cell::{Cell, RefCell};
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
 
 use gpui::{RenderImage, Window};
-use hydra_media::images::{self as media, Source};
+use hydra_anim::mipmap;
+use hydra_media::images as media;
+use hydra_media::original::Original;
 use image::{DynamicImage, RgbaImage};
 
 /// Pictures kept although no frame used them lately.
 const KEEP: usize = 200;
+
+const MAX_RUNNING: usize = 8;
+const KEEP_BLURRED: usize = 64;
 
 /// What a job made: the picture, and its dominant color when asked for.
 pub struct Made {
@@ -72,6 +78,16 @@ impl Art {
 struct Entry {
     art: Art,
     used: u64,
+    shown: bool,
+}
+
+type Job = Box<dyn FnOnce(&reqwest::blocking::Client) -> Option<Art> + Send>;
+
+struct Waiting {
+    key: String,
+    listed: bool,
+    url: Option<String>,
+    job: Job,
 }
 
 #[derive(Default)]
@@ -79,10 +95,120 @@ struct Store {
     entries: HashMap<String, Entry>,
     frame: u64,
     to_drop: Vec<Arc<RenderImage>>,
+    waiting: Vec<Waiting>,
+    downloading: HashSet<String>,
+    running: usize,
+    starting: bool,
+    blurred: HashMap<String, (Option<Arc<RenderImage>>, u64)>,
 }
+
+impl Store {
+    fn next_job(&mut self) -> Option<Waiting> {
+        let (entries, frame) = (&mut self.entries, self.frame);
+        self.waiting.retain(|waiting| {
+            let wanted = !waiting.listed
+                || entries
+                    .get(&waiting.key)
+                    .is_some_and(|entry| entry.used >= frame);
+            if !wanted {
+                entries.remove(&waiting.key);
+                IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            wanted
+        });
+        if self.running >= MAX_RUNNING {
+            return None;
+        }
+        let next = (0..self.waiting.len())
+            .filter(|&index| {
+                let url = self.waiting[index].url.as_ref();
+                url.is_none_or(|url| !self.downloading.contains(url))
+            })
+            .min_by_key(|&index| {
+                let entry = self.entries.get(&self.waiting[index].key);
+                (
+                    !entry.is_some_and(|entry| entry.shown),
+                    Reverse(entry.map_or(0, |entry| entry.used)),
+                )
+            })?;
+        self.running += 1;
+        let next = self.waiting.remove(next);
+        self.downloading.extend(next.url.clone());
+        Some(next)
+    }
+}
+
+type Ask = (bool, bool);
 
 thread_local! {
     static STORE: RefCell<Store> = RefCell::new(Store::default());
+    static ASK: Cell<Ask> = const { Cell::new((false, false)) };
+}
+
+pub fn in_list<R>(ahead: bool, f: impl FnOnce() -> R) -> R {
+    let before = ASK.replace((ahead, true));
+    let result = f();
+    ASK.set(before);
+    result
+}
+
+fn loader() -> &'static media::Loader {
+    static LOADER: OnceLock<media::Loader> = OnceLock::new();
+    LOADER.get_or_init(|| media::Loader::new(MAX_RUNNING))
+}
+
+fn start_waiting() {
+    while let Some(Waiting { key, job, .. }) = STORE.with(|store| store.borrow_mut().next_job()) {
+        loader().run(move |http| {
+            let made = job(http);
+            crate::ui_thread::invoke(move |cx| finished(&key, made, cx));
+        });
+    }
+}
+
+fn downloaded(url: &str) {
+    STORE.with(|store| store.borrow_mut().downloading.remove(url));
+    start_waiting();
+}
+
+fn finished(key: &str, made: Option<Art>, cx: &mut gpui::App) {
+    IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    let art = made.unwrap_or(Art::Failed);
+    if let Art::Ready { image, .. } = &art {
+        crate::images::upload_ahead(image, |_| crate::big_picture::window(), cx);
+    }
+    let shown = STORE.with(|store| {
+        let store = &mut *store.borrow_mut();
+        store.running -= 1;
+        let entry = store.entries.get_mut(key)?;
+        if let Art::Ready { image, .. } = std::mem::replace(&mut entry.art, art) {
+            store.to_drop.push(image);
+        }
+        entry.used = store.frame;
+        Some(entry.shown)
+    });
+    start_waiting();
+    if shown == Some(true)
+        && let Some(root) = crate::big_picture::root()
+    {
+        root.update(cx, |_, cx| cx.notify());
+    }
+}
+
+pub fn blurred(hash: &str) -> Option<Arc<RenderImage>> {
+    STORE.with(|store| {
+        let store = &mut *store.borrow_mut();
+        let frame = store.frame;
+        if let Some((image, used)) = store.blurred.get_mut(hash) {
+            *used = frame;
+            return image.clone();
+        }
+        let image = crate::images::thumbhash_image(hash);
+        store
+            .blurred
+            .insert(hash.to_string(), (image.clone(), frame));
+        image
+    })
 }
 
 /// Picture jobs started and not finished yet (the test script's
@@ -124,11 +250,38 @@ pub fn end_frame(window: &mut Window) {
                 }
             }
         }
+        if store.blurred.len() > KEEP_BLURRED {
+            let mut idle: Vec<(u64, String)> = store
+                .blurred
+                .iter()
+                .filter(|(_, (_, used))| *used < frame)
+                .map(|(hash, (_, used))| (*used, hash.clone()))
+                .collect();
+            idle.sort();
+            let excess = store.blurred.len() - KEEP_BLURRED;
+            for (_, hash) in idle.into_iter().take(excess) {
+                if let Some((Some(image), _)) = store.blurred.remove(&hash) {
+                    store.to_drop.push(image);
+                }
+            }
+        }
         std::mem::take(&mut store.to_drop)
     });
     for image in to_drop {
         let _ = window.drop_image(image);
     }
+}
+
+pub fn clear() {
+    STORE.with(|store| {
+        let mut store = store.borrow_mut();
+        store.entries.clear();
+        store.to_drop.clear();
+        store.blurred.clear();
+        IN_FLIGHT.fetch_sub(store.waiting.len(), std::sync::atomic::Ordering::Relaxed);
+        store.waiting.clear();
+    });
+    ANIMATED.with(|anims| anims.borrow_mut().clear());
 }
 
 /// The picture `key` if it was asked for and is still kept (marked used),
@@ -138,6 +291,7 @@ pub fn peek(key: &str) -> Option<Art> {
         let mut store = store.borrow_mut();
         let frame = store.frame;
         store.entries.get_mut(key).map(|entry| {
+            entry.shown = true;
             entry.used = frame;
             entry.art.clone()
         })
@@ -149,60 +303,57 @@ pub fn art(
     key: &str,
     job: impl FnOnce(&reqwest::blocking::Client) -> Option<Made> + Send + 'static,
 ) -> Art {
-    let known = STORE.with(|store| {
-        let mut store = store.borrow_mut();
-        let frame = store.frame;
-        match store.entries.get_mut(key) {
-            Some(entry) => {
-                entry.used = frame;
-                Some(entry.art.clone())
-            }
-            None => {
-                store.entries.insert(
-                    key.to_string(),
-                    Entry {
-                        art: Art::Loading,
-                        used: frame,
-                    },
-                );
-                None
-            }
-        }
-    });
-    if let Some(art) = known {
-        return art;
+    rendered(key, None, move |http| {
+        let made = job(http)?;
+        Some(ready(made, crate::images::render_image))
+    })
+}
+
+fn ready(made: Made, render: impl FnOnce(RgbaImage) -> Arc<RenderImage>) -> Art {
+    Art::Ready {
+        size: made.image.dimensions(),
+        image: render(made.image),
+        color: made.color,
     }
-    let key = key.to_string();
-    IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    crate::app::loader().run(move |http| {
-        let made = job(http);
-        crate::ui_thread::invoke(move |cx| {
-            IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-            let art = match made {
-                Some(made) => Art::Ready {
-                    size: made.image.dimensions(),
-                    image: crate::images::render_image(made.image),
-                    color: made.color,
-                },
-                None => Art::Failed,
-            };
-            STORE.with(|store| {
-                let mut store = store.borrow_mut();
-                let used = store.frame;
-                if let Some(Entry {
-                    art: Art::Ready { image, .. },
-                    ..
-                }) = store.entries.insert(key, Entry { art, used })
-                {
-                    store.to_drop.push(image);
-                }
-            });
-            if let Some(root) = crate::big_picture::root() {
-                root.update(cx, |_, cx| cx.notify());
-            }
+}
+
+fn rendered(
+    key: &str,
+    url: Option<&str>,
+    job: impl FnOnce(&reqwest::blocking::Client) -> Option<Art> + Send + 'static,
+) -> Art {
+    let (ahead, listed) = ASK.get();
+    STORE.with(|store| {
+        let store = &mut *store.borrow_mut();
+        let frame = store.frame;
+        if let Some(entry) = store.entries.get_mut(key) {
+            entry.shown = !ahead || (entry.shown && entry.used == frame);
+            entry.used = frame;
+            return entry.art.clone();
+        }
+        store.entries.insert(
+            key.to_string(),
+            Entry {
+                art: Art::Loading,
+                used: frame,
+                shown: !ahead,
+            },
+        );
+        IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        store.waiting.push(Waiting {
+            key: key.to_string(),
+            listed,
+            url: url.map(str::to_string),
+            job: Box::new(job),
         });
-    });
-    Art::Loading
+        if !std::mem::replace(&mut store.starting, true) {
+            crate::ui_thread::invoke(|_| {
+                STORE.with(|store| store.borrow_mut().starting = false);
+                start_waiting();
+            });
+        }
+        Art::Loading
+    })
 }
 
 /// The picture at `url` (an `http` address, a `local:` path or a file path)
@@ -210,20 +361,27 @@ pub fn art(
 pub fn picture(
     key: &str,
     url: &str,
-    process: impl FnOnce(DynamicImage) -> Made + Send + 'static,
+    process: impl Fn(DynamicImage) -> Made + Send + Sync + 'static,
 ) -> Art {
+    let shared = url.starts_with("http").then_some(url);
     let url = url.to_string();
-    art(key, move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-        };
-        let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
-        if image.is_none() {
-            log::warn!(target: "renderer", "big picture: failed to load {url}");
+    rendered(key, shared, move |http| {
+        let make = move |original: &Original| Some(process(media::open_bytes(&original.bytes()?)?));
+        let original = crate::images::fetch_from(http, &url);
+        if url.starts_with("http") {
+            let url = url.clone();
+            crate::ui_thread::invoke(move |_| downloaded(&url));
         }
-        image.map(process)
+        let made = original.and_then(|original| Some((make(&original)?, original)));
+        let Some((made, original)) = made else {
+            log::warn!(target: "renderer", "big picture: failed to load {url}");
+            return None;
+        };
+        Some(ready(made, |image| {
+            crate::images::render_restorable(image, &original, move |original| {
+                Some(make(original)?.image)
+            })
+        }))
     })
 }
 
@@ -281,13 +439,8 @@ pub fn animated(
     let (key, url) = (key.to_string(), url.to_string());
     IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-        };
-        let anim = media::fetch(http, &source)
-            .and_then(|bytes| crate::anim_image::AnimatedImage::open(&bytes, fit));
+        let anim = crate::images::fetch_from(http, &url)
+            .and_then(|original| crate::anim_image::AnimatedImage::open(&original, fit));
         crate::ui_thread::invoke(move |cx| {
             IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
             let result = match anim {
@@ -695,35 +848,25 @@ pub fn chromium_resample_trilinear(
     let lod = (rho.log2() + SHARPEN_TEXTURES_BIAS).max(0.);
     let lower = lod.floor() as u32;
     let t = lod - lod.floor();
-    let mut mip = Premultiplied::from_image(source);
-    for _ in 0..lower {
-        if mip.w == 1 && mip.h == 1 {
-            break;
-        }
-        mip = mip.downsample();
-    }
-    let next = (t > 0. && !(mip.w == 1 && mip.h == 1)).then(|| mip.downsample());
+    let mip = mipmap::halve(source, lower);
+    let next = (t > 0. && !mip.is_one_pixel()).then(|| mip.half());
     let (iw, ih) = (source.width().max(1) as f64, source.height().max(1) as f64);
-    let mut out = RgbaImage::new(w, h);
-    for y in 0..h {
-        let v = y0 + (y as f64 + 0.5) / sy;
-        for x in 0..w {
-            let u = x0 + (x as f64 + 0.5) / sx;
-            let sample = |m: &Premultiplied| {
-                m.bilinear(u * m.w as f64 / iw - 0.5, v * m.h as f64 / ih - 0.5)
-            };
-            let a = sample(&mip);
-            let p = match &next {
-                Some(n) => {
-                    let b = sample(n);
-                    std::array::from_fn(|c| a[c] * (1. - t) + b[c] * t)
-                }
-                None => a,
-            };
-            out.put_pixel(x, y, image::Rgba(unpremultiply_u8(p)));
+    let xs = |m: &mipmap::Level| -> Vec<f64> {
+        (0..w)
+            .map(|x| (x0 + (x as f64 + 0.5) / sx) * m.width() / iw - 0.5)
+            .collect()
+    };
+    let ys = |m: &mipmap::Level| -> Vec<f64> {
+        (0..h)
+            .map(|y| (y0 + (y as f64 + 0.5) / sy) * m.height() / ih - 0.5)
+            .collect()
+    };
+    match &next {
+        Some(next) => {
+            mipmap::sample_between((&mip, xs(&mip), ys(&mip)), (next, xs(next), ys(next)), t)
         }
+        None => mip.sample(xs(&mip).into_iter(), ys(&mip).into_iter()),
     }
-    out
 }
 
 /// The sampler: `level` halvings of the mip chain, then bilinear.
@@ -737,124 +880,15 @@ fn resample_at_level(
     y0: f64,
     level: u32,
 ) -> RgbaImage {
-    let mut mip = Premultiplied::from_image(source);
-    for _ in 0..level {
-        if mip.w == 1 && mip.h == 1 {
-            break;
-        }
-        mip = mip.downsample();
-    }
+    let mip = mipmap::halve(source, level);
     let (fx, fy) = (
-        mip.w as f64 / source.width().max(1) as f64,
-        mip.h as f64 / source.height().max(1) as f64,
+        mip.width() / source.width().max(1) as f64,
+        mip.height() / source.height().max(1) as f64,
     );
-    let mut out = RgbaImage::new(w, h);
-    for y in 0..h {
-        let v = (y0 + (y as f64 + 0.5) / sy) * fy - 0.5;
-        for x in 0..w {
-            let u = (x0 + (x as f64 + 0.5) / sx) * fx - 0.5;
-            out.put_pixel(x, y, image::Rgba(unpremultiply_u8(mip.bilinear(u, v))));
-        }
-    }
-    out
-}
-
-/// An image as premultiplied 8-bit channels (what the filters run on).
-struct Premultiplied {
-    w: u32,
-    h: u32,
-    px: Vec<[u16; 4]>,
-}
-
-impl Premultiplied {
-    fn from_image(image: &RgbaImage) -> Self {
-        let px = image
-            .pixels()
-            .map(|p| {
-                let a = p[3] as u32;
-                let pm = |c: u8| ((c as u32 * a + 127) / 255) as u16;
-                [pm(p[0]), pm(p[1]), pm(p[2]), a as u16]
-            })
-            .collect();
-        Premultiplied {
-            w: image.width().max(1),
-            h: image.height().max(1),
-            px,
-        }
-    }
-
-    fn at(&self, x: u32, y: u32) -> [u16; 4] {
-        self.px[(y.min(self.h - 1) * self.w + x.min(self.w - 1)) as usize]
-    }
-
-    /// One mip level: half the size (floored, at least 1); 2 taps per side,
-    /// or 3 taps weighted 1-2-1 along an odd side; the sum shifted right
-    /// (truncated).
-    fn downsample(&self) -> Self {
-        let (nw, nh) = ((self.w / 2).max(1), (self.h / 2).max(1));
-        let taps = |len: u32, size: u32| -> &'static [u32] {
-            if size == 1 && len == 1 {
-                &[1]
-            } else if len % 2 == 1 && len > 1 {
-                &[1, 2, 1]
-            } else {
-                &[1, 1]
-            }
-        };
-        let tx = taps(self.w, nw);
-        let ty = taps(self.h, nh);
-        let shift = (tx.iter().sum::<u32>() * ty.iter().sum::<u32>()).trailing_zeros();
-        let mut px = Vec::with_capacity((nw * nh) as usize);
-        for y in 0..nh {
-            for x in 0..nw {
-                let mut sum = [0u32; 4];
-                for (j, wy) in ty.iter().enumerate() {
-                    for (i, wx) in tx.iter().enumerate() {
-                        let p = self.at(x * 2 + i as u32, y * 2 + j as u32);
-                        for c in 0..4 {
-                            sum[c] += p[c] as u32 * wx * wy;
-                        }
-                    }
-                }
-                px.push(sum.map(|s| (s >> shift) as u16));
-            }
-        }
-        Premultiplied { w: nw, h: nh, px }
-    }
-
-    /// Bilinear at `(x, y)` in pixel space (centres at .5 already taken off),
-    /// edges clamped.
-    fn bilinear(&self, x: f64, y: f64) -> [f64; 4] {
-        let (x, y) = (
-            x.clamp(0., (self.w - 1) as f64),
-            y.clamp(0., (self.h - 1) as f64),
-        );
-        let (x0, y0) = (x.floor(), y.floor());
-        let (tx, ty) = (x - x0, y - y0);
-        let (x0, y0) = (x0 as u32, y0 as u32);
-        let (p00, p10, p01, p11) = (
-            self.at(x0, y0),
-            self.at(x0 + 1, y0),
-            self.at(x0, y0 + 1),
-            self.at(x0 + 1, y0 + 1),
-        );
-        let mut out = [0.; 4];
-        for c in 0..4 {
-            let top = p00[c] as f64 * (1. - tx) + p10[c] as f64 * tx;
-            let bottom = p01[c] as f64 * (1. - tx) + p11[c] as f64 * tx;
-            out[c] = top * (1. - ty) + bottom * ty;
-        }
-        out
-    }
-}
-
-fn unpremultiply_u8(p: [f64; 4]) -> [u8; 4] {
-    let a = p[3].round().clamp(0., 255.);
-    if a <= 0. {
-        return [0, 0, 0, 0];
-    }
-    let c = |v: f64| (v * 255. / a).round().clamp(0., 255.) as u8;
-    [c(p[0]), c(p[1]), c(p[2]), a as u8]
+    mip.sample(
+        (0..w).map(|x| (x0 + (x as f64 + 0.5) / sx) * fx - 0.5),
+        (0..h).map(|y| (y0 + (y as f64 + 0.5) / sy) * fy - 0.5),
+    )
 }
 
 // ---- Paint on the CPU ----------------------------------------------------------

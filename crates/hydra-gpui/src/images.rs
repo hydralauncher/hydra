@@ -8,13 +8,16 @@
 //! wants; entries that scroll far away are dropped from the CPU cache and
 //! queued for `drop_image`, so GPU memory follows the viewport.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::UnboundedSender;
-use gpui::{RenderImage, Window};
+use gpui::{AnyWindowHandle, App, AppContext, RenderImage, Window};
+use hydra_anim::resize::{resize, resize_exact, resize_to_fill};
 use hydra_media::images::{self as media, Loader, Source};
+use hydra_media::original::Original;
 use image::{DynamicImage, Frame, RgbaImage, imageops::FilterType};
 
 use crate::anim_image::{AnimatedImage, Picture};
@@ -22,6 +25,7 @@ use crate::data::ArtMode;
 
 const SVG_MIN_PX: u32 = 64;
 const SVG_MAX_PX: u32 = 512;
+const PIXELS_ALWAYS_KEPT: usize = 64 * 1024;
 
 /// What a job makes from the downloaded bytes.
 #[derive(Clone, Copy, Debug)]
@@ -75,14 +79,10 @@ pub fn is_animated_candidate(url: &str) -> bool {
 
 /// Recipe::Animated: the animation, its frames fitted as they are decoded
 /// (`anim_image`), or None for a still.
-fn animated_art(bytes: &[u8], w: u32, h: u32, fill: bool) -> Option<Art> {
-    let (sw, sh) = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?
-        .into_dimensions()
-        .ok()?;
+fn animated_art(original: &Original, w: u32, h: u32, fill: bool) -> Option<Art> {
+    let (sw, sh) = hydra_anim::animated_size(original.reader())?;
     let aspect = sw.max(1) as f32 / sh.max(1) as f32;
-    let anim = AnimatedImage::open(bytes, move |frame| {
+    let anim = AnimatedImage::open(original, move |frame| {
         if fill {
             crate::anim_image::fill(frame, w, h)
         } else {
@@ -126,13 +126,13 @@ impl Art {
 
     /// The decoded pixels it holds (BGRA), in bytes.
     fn bytes(&self) -> usize {
-        self.images()
-            .map(|image| {
-                let size = image.size(0);
-                size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4
-            })
-            .sum()
+        self.images().map(|image| decoded_bytes(image)).sum()
     }
+}
+
+pub fn decoded_bytes(image: &RenderImage) -> usize {
+    let size = image.size(0);
+    size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4
 }
 
 pub struct Done {
@@ -242,14 +242,14 @@ impl ImageCache {
                 None if path.starts_with("http") => path.to_string().into(),
                 None => std::path::PathBuf::from(path).into(),
             };
-            let art = media::fetch(http, &source).and_then(|bytes| match recipe {
-                Recipe::Animated { w, h, fill } => animated_art(&bytes, w, h, fill),
-                _ => media::open_bytes(&bytes)
-                    .or_else(|| {
-                        rasterize_svg_fit(&bytes, px_w.clamp(SVG_MIN_PX, SVG_MAX_PX))
-                            .map(DynamicImage::ImageRgba8)
-                    })
-                    .map(|img| make_art(img, recipe)),
+            let art = media::fetch_original(http, &source).and_then(|original| match recipe {
+                Recipe::Animated { w, h, fill } => animated_art(&original, w, h, fill),
+                _ => {
+                    let open = move |original: &Original| {
+                        open_or_rasterize(original, px_w.clamp(SVG_MIN_PX, SVG_MAX_PX))
+                    };
+                    open(&original).map(|img| make_art(img, recipe, &original, open))
+                }
             });
             let _ = tx.unbounded_send(Done {
                 key,
@@ -369,12 +369,112 @@ pub(crate) fn rasterize_svg(bytes: &[u8], size: u32) -> Option<RgbaImage> {
     Some(out)
 }
 
-/// RGBA -> GPUI's BGRA frame.
-pub fn render_image(mut rgba: RgbaImage) -> Arc<RenderImage> {
+fn open_or_rasterize(original: &Original, svg_px: u32) -> Option<DynamicImage> {
+    let bytes = original.bytes()?;
+    media::open_bytes(&bytes)
+        .or_else(|| rasterize_svg_fit(&bytes, svg_px).map(DynamicImage::ImageRgba8))
+}
+
+fn bgra_frame(mut rgba: RgbaImage) -> Frame {
     for px in rgba.pixels_mut() {
         px.0.swap(0, 2);
     }
-    Arc::new(RenderImage::new(vec![Frame::new(rgba)]))
+    Frame::new(rgba)
+}
+
+/// RGBA -> GPUI's BGRA frame.
+pub fn render_image(rgba: RgbaImage) -> Arc<RenderImage> {
+    Arc::new(RenderImage::new(vec![bgra_frame(rgba)]))
+}
+
+pub fn render_restorable(
+    rgba: RgbaImage,
+    original: &Original,
+    make: impl Fn(&Original) -> Option<RgbaImage> + Send + Sync + 'static,
+) -> Arc<RenderImage> {
+    if rgba.as_raw().len() < PIXELS_ALWAYS_KEPT || !original.is_rereadable() {
+        return render_image(rgba);
+    }
+    let original = original.clone();
+    let image = RenderImage::new(vec![bgra_frame(rgba)])
+        .restored_by(move || Some(vec![bgra_frame(make(&original)?)].into()));
+    Arc::new(image)
+}
+
+pub fn render_processed(
+    original: &Original,
+    process: impl Fn(DynamicImage) -> RgbaImage + Send + Sync + 'static,
+) -> Option<Arc<RenderImage>> {
+    let make = move |original: &Original| Some(process(media::open_bytes(&original.bytes()?)?));
+    Some(render_restorable(make(original)?, original, make))
+}
+
+pub fn render_embedded(bytes: &'static [u8]) -> image::ImageResult<Arc<RenderImage>> {
+    let rgba = image::load_from_memory(bytes)?.into_rgba8();
+    Ok(render_restorable(rgba, &bytes.into(), move |_| {
+        Some(image::load_from_memory(bytes).ok()?.into_rgba8())
+    }))
+}
+
+type WindowOf = fn(&App) -> Option<AnyWindowHandle>;
+
+const UPLOAD_AHEAD_AFTER: Duration = Duration::from_millis(500);
+const UPLOAD_AHEAD_EVERY: Duration = Duration::from_millis(40);
+const UPLOAD_AHEAD_BYTES: usize = 1024 * 1024;
+
+thread_local! {
+    static TO_UPLOAD: RefCell<VecDeque<(Weak<RenderImage>, WindowOf)>> =
+        const { RefCell::new(VecDeque::new()) };
+    static UPLOADING: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn upload_ahead(image: &Arc<RenderImage>, window: WindowOf, cx: &mut App) {
+    if crate::theme::software_rendering() {
+        return;
+    }
+    TO_UPLOAD.with_borrow_mut(|queue| queue.push_back((Arc::downgrade(image), window)));
+    if UPLOADING.replace(true) {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        let mut wait = UPLOAD_AHEAD_AFTER;
+        while TO_UPLOAD.with_borrow(|queue| !queue.is_empty()) {
+            cx.background_executor().timer(wait).await;
+            wait = UPLOAD_AHEAD_EVERY;
+            cx.update(upload_some);
+        }
+        UPLOADING.set(false);
+    })
+    .detach();
+}
+
+fn upload_some(cx: &mut App) {
+    let mut uploaded = 0;
+    while uploaded < UPLOAD_AHEAD_BYTES {
+        let Some((image, window)) = TO_UPLOAD.with_borrow_mut(VecDeque::pop_front) else {
+            return;
+        };
+        let Some(image) = image.upgrade() else {
+            continue;
+        };
+        if image.bytes_in_memory(0).is_none() {
+            continue;
+        }
+        let Some(window) = window(cx) else {
+            continue;
+        };
+        uploaded += decoded_bytes(&image);
+        let _ = cx.update_window(window, |_, window, _| window.upload_image(&image));
+    }
+}
+
+pub fn fetch_from(http: &reqwest::blocking::Client, url: &str) -> Option<Original> {
+    let source: Source = if url.starts_with("http") {
+        url.to_string().into()
+    } else {
+        std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(url)).into()
+    };
+    media::fetch_original(http, &source)
 }
 
 /// CSS `saturate(amount)` (the filter's color matrix), as library_page.rs does.
@@ -400,31 +500,20 @@ fn fit_inside(img: &DynamicImage, w: u32, h: u32) -> DynamicImage {
     if k >= 1.0 {
         return img.clone();
     }
-    img.resize_exact(
+    resize_exact(
+        img,
         ((iw * k).round() as u32).max(1),
         ((ih * k).round() as u32).max(1),
         FilterType::CatmullRom,
     )
 }
 
-fn make_art(img: DynamicImage, recipe: Recipe) -> Art {
-    let aspect = img.width().max(1) as f32 / img.height().max(1) as f32;
+fn main_picture(img: &DynamicImage, recipe: Recipe) -> DynamicImage {
     match recipe {
-        Recipe::Square { px } => {
-            let out = img.resize_to_fill(px.max(1), px.max(1), FilterType::CatmullRom);
-            Art {
-                image: render_image(out.to_rgba8()),
-                frost: None,
-                backdrop: None,
-                px_w: px,
-                aspect,
-                pad: 0.0,
-                anim: None,
-            }
-        }
+        Recipe::Square { px } => resize_to_fill(img, px.max(1), px.max(1), FilterType::CatmullRom),
         Recipe::SquareContain { px } => {
             let px = px.max(1);
-            let fitted = img.resize(px, px, FilterType::CatmullRom).to_rgba8();
+            let fitted = resize(img, px, px, FilterType::CatmullRom).into_rgba8();
             let mut out = RgbaImage::new(px, px);
             image::imageops::overlay(
                 &mut out,
@@ -432,192 +521,196 @@ fn make_art(img: DynamicImage, recipe: Recipe) -> Art {
                 i64::from((px - fitted.width()) / 2),
                 i64::from((px - fitted.height()) / 2),
             );
-            Art {
-                image: render_image(out),
-                frost: None,
-                backdrop: None,
-                px_w: px,
-                aspect,
-                pad: 0.0,
-                anim: None,
-            }
+            out.into()
         }
         Recipe::ChromiumSquare { px } => {
-            let px = px.max(1);
-            let out = crate::big_picture::images::chromium_square(&img, px);
-            Art {
-                image: render_image(out),
-                frost: None,
-                backdrop: None,
-                px_w: px,
-                aspect,
-                pad: 0.0,
-                anim: None,
-            }
+            crate::big_picture::images::chromium_square(img, px.max(1)).into()
         }
         Recipe::Width { px } => {
             let px = px.max(1);
-            let h = ((px as f32 / aspect).round() as u32).max(1);
-            let out = img.resize_exact(px, h, FilterType::CatmullRom);
-            Art {
-                image: render_image(out.to_rgba8()),
-                frost: None,
-                backdrop: None,
-                px_w: px,
-                aspect,
-                pad: 0.0,
-                anim: None,
-            }
+            let h = ((px as f32 / aspect_of(img)).round() as u32).max(1);
+            resize_exact(img, px, h, FilterType::CatmullRom)
         }
         Recipe::Hero {
-            classics,
+            classics: true,
             w,
             h,
-            scale,
+            ..
         } => {
-            if classics {
-                // max-width 60%, max-height 80%, contain
-                let art = fit_inside(&img, (w as f32 * 0.6) as u32, (h as f32 * 0.8) as u32);
-                // blur(18px) saturate(1.1), scale(1.2), opacity .6 over $background
-                let small =
-                    img.resize_to_fill((w / 4).max(1), (h / 4).max(1), FilterType::Triangle);
-                let mut backdrop = small.blur((18.0 * scale / 4.0).max(0.5)).to_rgba8();
-                saturate(&mut backdrop, 1.1);
-                for px in backdrop.pixels_mut() {
-                    for c in 0..3 {
-                        px.0[c] = (px.0[c] as f32 * 0.6 + 18.0 * 0.4).round() as u8;
-                    }
-                    px.0[3] = 255;
-                }
-                Art {
-                    image: render_image(art.to_rgba8()),
-                    frost: None,
-                    backdrop: Some(render_image(backdrop)),
-                    px_w: w,
-                    aspect,
-                    pad: 0.0,
-                    anim: None,
-                }
-            } else {
-                let cover = img.resize_to_fill(w.max(1), h.max(1), FilterType::CatmullRom);
-                let small =
-                    cover.resize_exact((w / 4).max(1), (h / 4).max(1), FilterType::Triangle);
-                let frost = small.blur((8.0 * scale / 4.0).max(0.5));
-                Art {
-                    image: render_image(cover.to_rgba8()),
-                    frost: Some(render_image(frost.to_rgba8())),
-                    backdrop: None,
-                    px_w: w,
-                    aspect,
-                    pad: 0.0,
-                    anim: None,
-                }
-            }
+            // max-width 60%, max-height 80%, contain
+            fit_inside(img, (w as f32 * 0.6) as u32, (h as f32 * 0.8) as u32)
         }
+        Recipe::Card {
+            mode: ArtMode::Classics,
+            w,
+            h,
+            ..
+        } => {
+            // max-width/height 80% (contain), plus the blurred backdrop
+            // (object-fit: cover, scale 1.25, blur 16px, saturate 1.1).
+            fit_inside(img, (w as f32 * 0.8) as u32, (h as f32 * 0.8) as u32)
+        }
+        // object-fit: cover at the hover size (1.02), center-cropped.
+        Recipe::Hero { w, h, .. }
+        | Recipe::Card {
+            mode: ArtMode::Cover | ArtMode::None,
+            w,
+            h,
+            ..
+        } => resize_to_fill(img, w.max(1), h.max(1), FilterType::CatmullRom),
         // a still sent as Animated (never asked for: request decodes frames)
-        Recipe::Animated { w, h, .. } => Art {
-            image: render_image(fit_inside(&img, w, h).to_rgba8()),
-            frost: None,
-            backdrop: None,
-            px_w: w,
-            aspect,
-            pad: 0.0,
-            anim: None,
-        },
-        Recipe::Logo { w, h, scale } => {
-            let logo = fit_inside(&img, w, h).to_rgba8();
-            // drop-shadow: the alpha, blurred (sigma = 12px / 2), black at .6
-            let sigma = 6.0 * scale;
-            let pad = (sigma * 3.0).ceil() as u32;
-            let mut alpha = image::RgbaImage::new(logo.width() + 2 * pad, logo.height() + 2 * pad);
-            for (x, y, p) in logo.enumerate_pixels() {
-                alpha.put_pixel(x + pad, y + pad, image::Rgba([0, 0, 0, p.0[3]]));
-            }
-            let shadow = image::imageops::blur(&alpha, sigma);
-            let mut shadow = shadow;
-            for p in shadow.pixels_mut() {
-                p.0[3] = (p.0[3] as f32 * 0.6).round() as u8;
-            }
-            Art {
-                image: render_image(logo),
-                frost: None,
-                backdrop: Some(render_image(shadow)),
-                px_w: w,
-                aspect,
-                pad: pad as f32,
-                anim: None,
-            }
-        }
-        Recipe::Card { mode, w, h, scale } => match mode {
-            ArtMode::Cover | ArtMode::None => {
-                // object-fit: cover at the hover size (1.02), center-cropped.
-                let cover = img.resize_to_fill(w.max(1), h.max(1), FilterType::CatmullRom);
-                // Frost: quarter size, gaussian sigma = 8 CSS px.
-                let small =
-                    cover.resize_exact((w / 4).max(1), (h / 4).max(1), FilterType::Triangle);
-                let frost = small.blur((8.0 * scale / 4.0).max(0.5));
-                Art {
-                    image: render_image(cover.to_rgba8()),
-                    frost: Some(render_image(frost.to_rgba8())),
-                    backdrop: None,
-                    px_w: w,
-                    aspect,
-                    pad: 0.0,
-                    anim: None,
-                }
-            }
-            ArtMode::Contain => {
-                let art = fit_inside(&img, w, h);
-                Art {
-                    image: render_image(art.to_rgba8()),
-                    frost: None,
-                    backdrop: None,
-                    px_w: w,
-                    aspect,
-                    pad: 0.0,
-                    anim: None,
-                }
-            }
-            ArtMode::Classics => {
-                // max-width/height 80% (contain), plus the blurred backdrop
-                // (object-fit: cover, scale 1.25, blur 16px, saturate 1.1).
-                let art = fit_inside(&img, (w as f32 * 0.8) as u32, (h as f32 * 0.8) as u32);
-                let small =
-                    img.resize_to_fill((w / 4).max(1), (h / 4).max(1), FilterType::Triangle);
-                let mut backdrop = small.blur((16.0 * scale / 4.0).max(0.5)).to_rgba8();
-                saturate(&mut backdrop, 1.1);
-                // opacity: 0.65 over the #0a0a0a frame, baked in (GPUI has no
-                // per-image opacity, and the frame under it is a flat color).
-                for px in backdrop.pixels_mut() {
-                    for c in 0..3 {
-                        px.0[c] = (px.0[c] as f32 * 0.65 + 10.0 * 0.35).round() as u8;
-                    }
-                    px.0[3] = 255;
-                }
-                Art {
-                    image: render_image(art.to_rgba8()),
-                    frost: None,
-                    backdrop: Some(render_image(backdrop)),
-                    px_w: w,
-                    aspect,
-                    pad: 0.0,
-                    anim: None,
-                }
-            }
-        },
+        Recipe::Animated { w, h, .. }
+        | Recipe::Logo { w, h, .. }
+        | Recipe::Card {
+            mode: ArtMode::Contain,
+            w,
+            h,
+            ..
+        } => fit_inside(img, w, h),
     }
 }
 
-/// A catalogue thumbhash: base64 -> ThumbHash -> a small image.
-pub fn thumbhash_image(hash: &str) -> Option<Arc<RenderImage>> {
+fn aspect_of(img: &DynamicImage) -> f32 {
+    img.width().max(1) as f32 / img.height().max(1) as f32
+}
+
+fn blurred_backdrop(
+    img: &DynamicImage,
+    (w, h): (u32, u32),
+    sigma: f32,
+    opacity: f32,
+    under: f32,
+) -> RgbaImage {
+    let small = resize_to_fill(img, (w / 4).max(1), (h / 4).max(1), FilterType::Triangle);
+    let mut backdrop = small.blur((sigma / 4.0).max(0.5)).into_rgba8();
+    saturate(&mut backdrop, 1.1);
+    for px in backdrop.pixels_mut() {
+        for c in 0..3 {
+            px.0[c] = (px.0[c] as f32 * opacity + under).round() as u8;
+        }
+        px.0[3] = 255;
+    }
+    backdrop
+}
+
+fn frosted(cover: &DynamicImage, w: u32, h: u32, scale: f32) -> RgbaImage {
+    // Frost: quarter size, gaussian sigma = 8 CSS px.
+    let small = resize_exact(cover, (w / 4).max(1), (h / 4).max(1), FilterType::Triangle);
+    small.blur((8.0 * scale / 4.0).max(0.5)).into_rgba8()
+}
+
+fn logo_shadow(logo: &RgbaImage, scale: f32) -> (RgbaImage, u32) {
+    // drop-shadow: the alpha, blurred (sigma = 12px / 2), black at .6
+    let sigma = 6.0 * scale;
+    let pad = (sigma * 3.0).ceil() as u32;
+    let mut alpha = image::RgbaImage::new(logo.width() + 2 * pad, logo.height() + 2 * pad);
+    for (x, y, p) in logo.enumerate_pixels() {
+        alpha.put_pixel(x + pad, y + pad, image::Rgba([0, 0, 0, p.0[3]]));
+    }
+    let mut shadow = image::imageops::blur(&alpha, sigma);
+    for p in shadow.pixels_mut() {
+        p.0[3] = (p.0[3] as f32 * 0.6).round() as u8;
+    }
+    (shadow, pad)
+}
+
+fn make_art(
+    img: DynamicImage,
+    recipe: Recipe,
+    original: &Original,
+    open: impl Fn(&Original) -> Option<DynamicImage> + Send + Sync + 'static,
+) -> Art {
+    let aspect = aspect_of(&img);
+    let picture = main_picture(&img, recipe);
+    let backdrop = match recipe {
+        // blur(18px) saturate(1.1), scale(1.2), opacity .6 over $background
+        Recipe::Hero {
+            classics: true,
+            w,
+            h,
+            scale,
+        } => Some(blurred_backdrop(
+            &img,
+            (w, h),
+            18.0 * scale,
+            0.6,
+            18.0 * 0.4,
+        )),
+        // opacity: 0.65 over the #0a0a0a frame, baked in (GPUI has no
+        // per-image opacity, and the frame under it is a flat color).
+        Recipe::Card {
+            mode: ArtMode::Classics,
+            w,
+            h,
+            scale,
+        } => Some(blurred_backdrop(
+            &img,
+            (w, h),
+            16.0 * scale,
+            0.65,
+            10.0 * 0.35,
+        )),
+        _ => None,
+    };
+    drop(img);
+    let frost = match recipe {
+        Recipe::Hero { w, h, scale, .. }
+        | Recipe::Card {
+            mode: ArtMode::Cover | ArtMode::None,
+            w,
+            h,
+            scale,
+        } if backdrop.is_none() => Some(frosted(&picture, w, h, scale)),
+        _ => None,
+    };
+    let picture = picture.into_rgba8();
+    let (backdrop, pad) = match recipe {
+        Recipe::Logo { scale, .. } => {
+            let (shadow, pad) = logo_shadow(&picture, scale);
+            (Some(shadow), pad as f32)
+        }
+        _ => (backdrop, 0.0),
+    };
+    let px_w = match recipe {
+        Recipe::Square { px } => px,
+        Recipe::SquareContain { px } | Recipe::ChromiumSquare { px } | Recipe::Width { px } => {
+            px.max(1)
+        }
+        Recipe::Hero { w, .. }
+        | Recipe::Animated { w, .. }
+        | Recipe::Logo { w, .. }
+        | Recipe::Card { w, .. } => w,
+    };
+    Art {
+        image: render_restorable(picture, original, move |original| {
+            Some(main_picture(&open(original)?, recipe).into_rgba8())
+        }),
+        frost: frost.map(render_image),
+        backdrop: backdrop.map(render_image),
+        px_w,
+        aspect,
+        pad,
+        anim: None,
+    }
+}
+
+fn thumbhash_bytes(hash: &str) -> Option<Vec<u8>> {
     use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD
+    base64::engine::general_purpose::STANDARD
         .decode(hash)
         .or_else(|_| {
             base64::engine::general_purpose::STANDARD_NO_PAD.decode(hash.trim_end_matches('='))
         })
-        .ok()?;
-    let (w, h, rgba) = thumbhash::thumb_hash_to_rgba(&bytes).ok()?;
+        .ok()
+}
+
+pub fn thumbhash_aspect(hash: &str) -> Option<f32> {
+    thumbhash::thumb_hash_to_approximate_aspect_ratio(&thumbhash_bytes(hash)?).ok()
+}
+
+/// A catalogue thumbhash: base64 -> ThumbHash -> a small image.
+pub fn thumbhash_image(hash: &str) -> Option<Arc<RenderImage>> {
+    let (w, h, rgba) = thumbhash::thumb_hash_to_rgba(&thumbhash_bytes(hash)?).ok()?;
     let img = RgbaImage::from_raw(w as u32, h as u32, rgba)?;
     Some(render_image(img))
 }
@@ -626,7 +719,7 @@ pub fn thumbhash_image(hash: &str) -> Option<Arc<RenderImage>> {
 pub fn embedded_png(bytes: &[u8], px: u32) -> Option<Arc<RenderImage>> {
     let img = image::load_from_memory(bytes).ok()?;
     let img = if img.width() > px {
-        img.resize(px, px, FilterType::CatmullRom)
+        resize(&img, px, px, FilterType::CatmullRom)
     } else {
         img
     };
@@ -643,18 +736,15 @@ pub fn load_square(
 ) {
     let device = ((px as f32) * crate::app::scale()).ceil() as u32;
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let square = move |img: DynamicImage| {
+            resize_to_fill(&img, device.max(1), device.max(1), FilterType::CatmullRom).into_rgba8()
         };
-        let Some(img) = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes))
+        let Some(image) =
+            fetch_from(http, &url).and_then(|original| render_processed(&original, square))
         else {
             log::warn!(target: "renderer", "image: failed to load {url}");
             return;
         };
-        let out = img.resize_to_fill(device.max(1), device.max(1), FilterType::CatmullRom);
-        let image = render_image(out.to_rgba8());
         crate::ui_thread::invoke(move |cx| done(image, cx));
     });
 }
@@ -673,20 +763,17 @@ pub fn load_square_grayscale(
 ) {
     let device = ((px as f32) * crate::app::scale()).ceil() as u32;
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let gray = move |img: DynamicImage| {
+            resize_to_fill(&img, device.max(1), device.max(1), FilterType::CatmullRom)
+                .grayscale()
+                .into_rgba8()
         };
-        let Some(img) = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes))
+        let Some(image) =
+            fetch_from(http, &url).and_then(|original| render_processed(&original, gray))
         else {
             log::warn!(target: "renderer", "image: failed to load {url}");
             return;
         };
-        let out = img
-            .resize_to_fill(device.max(1), device.max(1), FilterType::CatmullRom)
-            .grayscale();
-        let image = render_image(out.to_rgba8());
         crate::ui_thread::invoke(move |cx| done(image, cx));
     });
 }
@@ -699,22 +786,19 @@ pub fn load_max_width(
     done: impl FnOnce(Arc<RenderImage>, &mut gpui::App) + Send + 'static,
 ) {
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let fitted = move |img: DynamicImage| {
+            if img.width() > device_w.max(1) {
+                resize(&img, device_w.max(1), u32::MAX, FilterType::CatmullRom).into_rgba8()
+            } else {
+                img.into_rgba8()
+            }
         };
-        let Some(img) = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes))
+        let Some(image) =
+            fetch_from(http, &url).and_then(|original| render_processed(&original, fitted))
         else {
             log::warn!(target: "renderer", "image: failed to load {url}");
             return;
         };
-        let img = if img.width() > device_w.max(1) {
-            img.resize(device_w.max(1), u32::MAX, FilterType::CatmullRom)
-        } else {
-            img
-        };
-        let image = render_image(img.to_rgba8());
         crate::ui_thread::invoke(move |cx| done(image, cx));
     });
 }
@@ -723,7 +807,7 @@ pub fn load_max_width(
 /// worker), then hand the result to `done` on the UI thread.
 pub fn load_processed(
     url: String,
-    process: impl FnOnce(DynamicImage) -> RgbaImage + Send + 'static,
+    process: impl Fn(DynamicImage) -> RgbaImage + Send + Sync + 'static,
     done: impl FnOnce(Arc<RenderImage>, &mut gpui::App) + Send + 'static,
 ) {
     load_processed_result(url, process, move |image, cx| {
@@ -735,18 +819,12 @@ pub fn load_processed(
 
 pub fn load_processed_result(
     url: String,
-    process: impl FnOnce(DynamicImage) -> RgbaImage + Send + 'static,
+    process: impl Fn(DynamicImage) -> RgbaImage + Send + Sync + 'static,
     done: impl FnOnce(Option<Arc<RenderImage>>, &mut gpui::App) + Send + 'static,
 ) {
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-        };
-        let image = media::fetch(http, &source)
-            .and_then(|bytes| media::open_bytes(&bytes))
-            .map(|img| render_image(process(img)));
+        let image =
+            fetch_from(http, &url).and_then(|original| render_processed(&original, process));
         if image.is_none() {
             log::warn!(target: "renderer", "image: failed to load {url}");
         }
@@ -766,12 +844,8 @@ pub fn load_composed(
         let images = urls
             .into_iter()
             .filter_map(|url| {
-                let source: Source = if url.starts_with("http") {
-                    url.clone().into()
-                } else {
-                    std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-                };
-                let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
+                let image = fetch_from(http, &url)
+                    .and_then(|original| media::open_bytes(&original.bytes()?));
                 if image.is_none() {
                     log::warn!(target: "renderer", "image: failed to load {url}");
                 }
@@ -803,34 +877,92 @@ pub fn load_processed_animated_or(
     failed: impl FnOnce(&mut gpui::App) + Send + 'static,
 ) {
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-        };
-        let Some(bytes) = media::fetch(http, &source) else {
+        let Some(original) = fetch_from(http, &url) else {
             log::warn!(target: "renderer", "image: failed to load {url}");
             crate::ui_thread::invoke(failed);
             return;
         };
         let process = Arc::new(process);
-        let anim = AnimatedImage::open(&bytes, {
+        let anim = AnimatedImage::open(&original, {
             let process = process.clone();
             move |frame| process(DynamicImage::ImageRgba8(frame))
         });
         let picture = match anim {
             Some(anim) => Picture::Animated(anim),
             None => {
-                let Some(img) = media::open_bytes(&bytes).or_else(|| {
-                    rasterize_svg_fit(&bytes, SVG_MAX_PX).map(DynamicImage::ImageRgba8)
-                }) else {
+                let make = move |original: &Original| {
+                    Some(process(open_or_rasterize(original, SVG_MAX_PX)?))
+                };
+                let Some(rgba) = make(&original) else {
                     log::warn!(target: "renderer", "image: failed to load {url}");
                     crate::ui_thread::invoke(failed);
                     return;
                 };
-                Picture::Still(render_image(process(img)))
+                Picture::Still(render_restorable(rgba, &original, make))
             }
         };
         crate::ui_thread::invoke(move |cx| done(picture, cx));
     });
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+
+    fn photo(w: u32, h: u32) -> &'static [u8] {
+        let mut state = 0x2545_f491u32;
+        let img = RgbaImage::from_fn(w, h, |x, y| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            image::Rgba([
+                (x * 3) as u8,
+                (y * 5) as u8,
+                state as u8,
+                255 - (x as u8 / 4),
+            ])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        png.into_inner().leak()
+    }
+
+    #[test]
+    fn a_picture_is_made_again_to_the_byte() {
+        let original = Original::from(photo(613, 411));
+        let recipes = [
+            Recipe::Square { px: 200 },
+            Recipe::SquareContain { px: 200 },
+            Recipe::ChromiumSquare { px: 200 },
+            Recipe::Width { px: 300 },
+            Recipe::Hero {
+                classics: false,
+                w: 400,
+                h: 200,
+                scale: 1.25,
+            },
+            Recipe::Card {
+                mode: ArtMode::Classics,
+                w: 300,
+                h: 400,
+                scale: 1.0,
+            },
+            Recipe::Logo {
+                w: 300,
+                h: 200,
+                scale: 1.0,
+            },
+        ];
+        for recipe in recipes {
+            let open = |original: &Original| open_or_rasterize(original, 100);
+            let art = make_art(open(&original).unwrap(), recipe, &original, open);
+            let (size, first) = (art.image.size(0), art.image.as_bytes(0).unwrap());
+            assert!(art.image.bytes_in_memory(0).is_some());
+            let again = RenderImage::new(vec![bgra_frame(
+                main_picture(&open(&original).unwrap(), recipe).into_rgba8(),
+            )]);
+            assert_eq!(again.size(0), size);
+            assert!(again.as_bytes(0).unwrap() == first, "{recipe:?}");
+        }
+    }
 }

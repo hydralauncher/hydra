@@ -23,7 +23,7 @@ impl NavigationStoreSnapshot {
     pub fn from_service(source: &NavigationService) -> Self {
         Self {
             current_focus_id: source.current_focus_id().map(str::to_string),
-            nodes: source.nodes(),
+            nodes: source.nodes().cloned().collect(),
             regions: source.regions(),
             layers: source.layers(),
             debug_snapshot: source.get_debug_snapshot(),

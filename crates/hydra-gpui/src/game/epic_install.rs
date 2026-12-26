@@ -710,7 +710,12 @@ impl GamePage {
                     .and_then(|bytes| hydra_media::images::open_bytes(&bytes))?;
                 // 56px wide, 2x for HiDPI
                 let img = if img.width() > 112 {
-                    img.resize(112, u32::MAX, image::imageops::FilterType::CatmullRom)
+                    hydra_anim::resize::resize(
+                        &img,
+                        112,
+                        u32::MAX,
+                        image::imageops::FilterType::CatmullRom,
+                    )
                 } else {
                     img
                 };

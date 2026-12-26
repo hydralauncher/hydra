@@ -124,14 +124,20 @@ pub fn extract_genre_names(genres: &[Value]) -> Vec<String> {
 
 /// The page's derivations from its inputs.
 pub fn derive(input: &GameDetailsInput) -> GameDetailsView {
-    let route = Identity::new(input.shop, input.object_id);
-    let running_ids = input.running_games.running_game_ids();
     let presentation = find_library_game_presentation(
         input.download_library,
         input.shop,
         input.object_id,
-        &running_ids,
+        &input.running_games.running_game_ids(),
     );
+    derive_with(input, presentation)
+}
+
+pub fn derive_with(
+    input: &GameDetailsInput,
+    presentation: Option<Presentation>,
+) -> GameDetailsView {
+    let route = Identity::new(input.shop, input.object_id);
     let fresh_route_game = input
         .route_game
         .filter(|r| r.key == route.key() && r.library_generation == input.library_generation)

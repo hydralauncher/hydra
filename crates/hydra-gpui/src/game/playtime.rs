@@ -212,7 +212,7 @@ impl GamePage {
         // the library group (its playtimes summed over the members), else
         // the game itself
         let preview = app::find_library_game(&shop, &object_id)
-            .map(|group| (*group.game.0).clone())
+            .map(|group| group.game.0.to_object())
             .unwrap_or_else(|| game.clone());
         let group_hydra = millis(&preview, "playTimeInMilliseconds");
         self.playtime = Some(PlaytimeModal {

@@ -56,6 +56,8 @@ debug = 0
 # Image decoding, rendering, and text shaping are slow unoptimized; keep them at opt-level 3 in dev builds.
 [profile.dev.package.image]
 opt-level = 3
+[profile.dev.package.libwebp-sys]
+opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 [profile.dev.package.png]
@@ -119,12 +121,12 @@ debug = 0
 # folder here, so Cargo and CI's caches treat it like any other dependency;
 # to change a patch, commit there and bump `rev` here.
 [patch.crates-io]
-gpui-ce = { git = "https://github.com/hydralauncher/gpui-ce", rev = "7600477a345018c2d60398087b76601ca559a944" }
-gpui_ce_elements = { git = "https://github.com/hydralauncher/gpui-ce", rev = "7600477a345018c2d60398087b76601ca559a944" }
-gpui_ce_parley = { git = "https://github.com/hydralauncher/gpui-ce", rev = "7600477a345018c2d60398087b76601ca559a944" }
-gpui_ce_render = { git = "https://github.com/hydralauncher/gpui-ce", rev = "7600477a345018c2d60398087b76601ca559a944" }
-gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "7600477a345018c2d60398087b76601ca559a944" }
+gpui-ce = { git = "https://github.com/hydralauncher/gpui-ce", rev = "2336d99919b11fdbd69e974d39d915cb2c04945a" }
+gpui_ce_elements = { git = "https://github.com/hydralauncher/gpui-ce", rev = "2336d99919b11fdbd69e974d39d915cb2c04945a" }
+gpui_ce_parley = { git = "https://github.com/hydralauncher/gpui-ce", rev = "2336d99919b11fdbd69e974d39d915cb2c04945a" }
+gpui_ce_render = { git = "https://github.com/hydralauncher/gpui-ce", rev = "2336d99919b11fdbd69e974d39d915cb2c04945a" }
+gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "2336d99919b11fdbd69e974d39d915cb2c04945a" }
 # The Linux renderer, for the mask / transform groups and Chromium's grayscale text
 # (HYDRA-PATCHES.md, "gpui_ce_wgpu 0.3.0").
-gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "7600477a345018c2d60398087b76601ca559a944" }
+gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "2336d99919b11fdbd69e974d39d915cb2c04945a" }
 rusty-leveldb = { path = "third_party/rusty-leveldb" }

@@ -301,7 +301,7 @@ impl Render for GameBox {
         match state.status {
             Status::Loading => {
                 children.extend(self.skeleton(inner));
-                window.request_animation_frame();
+                crate::pace::request_frame(window, crate::pace::DECORATIVE);
             }
             Status::Failed => {
                 let mine_retry = (

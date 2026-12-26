@@ -284,6 +284,143 @@ fn process() -> String {
 }
 
 #[cfg(windows)]
+fn working_set() -> usize {
+    use windows_sys::Win32::System::ProcessStatus::{
+        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    unsafe {
+        let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb);
+        counters.WorkingSetSize
+    }
+}
+
+#[cfg(windows)]
+fn empty_working_set() -> usize {
+    use windows_sys::Win32::System::ProcessStatus::EmptyWorkingSet;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    hydra_media::images::release_free_memory();
+    unsafe { EmptyWorkingSet(GetCurrentProcess()) };
+    working_set()
+}
+
+#[cfg(windows)]
+fn since_last_input() -> Duration {
+    use windows_sys::Win32::System::SystemInformation::GetTickCount;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    let mut last = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    if unsafe { GetLastInputInfo(&mut last) } == 0 {
+        return Duration::MAX;
+    }
+    Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(last.dwTime).into())
+}
+
+#[cfg(windows)]
+fn is_memory_scarce() -> bool {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    const SCARCE_PERCENT: u32 = 90;
+    unsafe {
+        let mut status: MEMORYSTATUSEX = std::mem::zeroed();
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        GlobalMemoryStatusEx(&mut status) != 0 && status.dwMemoryLoad >= SCARCE_PERCENT
+    }
+}
+
+#[cfg(windows)]
+const SETTLED: usize = 80 * 1024 * 1024;
+
+#[cfg(windows)]
+fn settle() {
+    if working_set() > SETTLED && !is_memory_scarce() {
+        empty_working_set();
+    }
+}
+
+pub fn settle_soon() {
+    #[cfg(windows)]
+    {
+        const FIRST_LOOK: Duration = Duration::from_millis(1500);
+        const LOOK_AGAIN: Duration = Duration::from_millis(500);
+        const LOOKS: usize = 8;
+        const QUIET: Duration = Duration::from_millis(700);
+        static PENDING: AtomicBool = AtomicBool::new(false);
+        if !crate::ui_thread::ready() || PENDING.swap(true, Relaxed) {
+            return;
+        }
+        crate::ui_thread::invoke(|cx| {
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(FIRST_LOOK).await;
+                for _ in 0..LOOKS {
+                    let is_active = cx.update(|cx| cx.active_window().is_some());
+                    if !is_active || since_last_input() >= QUIET {
+                        break;
+                    }
+                    cx.background_executor().timer(LOOK_AGAIN).await;
+                }
+                PENDING.store(false, Relaxed);
+                cx.background_executor().spawn(async { settle() }).await;
+            })
+            .detach();
+        });
+    }
+}
+
+pub fn keep_settled(cx: &mut App) {
+    #[cfg(windows)]
+    cx.spawn(async move |cx| {
+        const LOOK_EVERY: Duration = Duration::from_secs(10);
+        loop {
+            cx.background_executor().timer(LOOK_EVERY).await;
+            if working_set() > SETTLED {
+                settle_soon();
+            }
+        }
+    })
+    .detach();
+    #[cfg(not(windows))]
+    let _ = cx;
+}
+
+pub fn rest_while_away(after: Duration, cx: &mut App) {
+    #[cfg(windows)]
+    {
+        const CHECK_EVERY: Duration = Duration::from_secs(60);
+        const GROWN: usize = 64 * 1024 * 1024;
+        static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let turn = TURN.fetch_add(1, Relaxed) + 1;
+        cx.spawn(async move |cx| {
+            let mut wait = after;
+            let mut rested = None;
+            loop {
+                cx.background_executor().timer(wait).await;
+                let away = cx.update(|cx| cx.active_window().is_none());
+                if !away || TURN.load(Relaxed) != turn {
+                    return;
+                }
+                wait = CHECK_EVERY;
+                rested = cx
+                    .background_executor()
+                    .spawn(async move {
+                        match rested {
+                            Some(size) if working_set() < size + GROWN => Some(size),
+                            _ => Some(empty_working_set()),
+                        }
+                    })
+                    .await;
+            }
+        })
+        .detach();
+    }
+    #[cfg(not(windows))]
+    let _ = (after, cx);
+}
+
+#[cfg(windows)]
 fn process() -> String {
     use windows_sys::Win32::System::ProcessStatus::{
         GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
@@ -327,7 +464,24 @@ fn heap() -> String {
     )
 }
 
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+#[cfg(windows)]
+fn heap() -> String {
+    use windows_sys::Win32::System::Memory::{GetProcessHeap, HEAP_SUMMARY, HeapSummary};
+    unsafe {
+        let mut summary: HEAP_SUMMARY = std::mem::zeroed();
+        summary.cb = std::mem::size_of::<HEAP_SUMMARY>() as u32;
+        if HeapSummary(GetProcessHeap(), 0, &mut summary) == 0 {
+            return String::new();
+        }
+        format!(
+            "| heap in use {:.0} MB, committed {:.0} MB |",
+            summary.cbAllocated as f64 / MB,
+            summary.cbCommitted as f64 / MB
+        )
+    }
+}
+
+#[cfg(not(any(windows, all(target_os = "linux", target_env = "gnu"))))]
 fn heap() -> String {
     String::new()
 }
@@ -354,7 +508,7 @@ pub fn tune_allocator() {
 /// trim when their queue drains, but a page's own data is freed on the UI
 /// thread after that).
 pub fn trim_soon(cx: &mut App) {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[cfg(any(windows, all(target_os = "linux", target_env = "gnu")))]
     cx.spawn(async move |cx| {
         cx.background_executor().timer(Duration::from_secs(3)).await;
         cx.background_executor()
@@ -362,6 +516,6 @@ pub fn trim_soon(cx: &mut App) {
             .await;
     })
     .detach();
-    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    #[cfg(not(any(windows, all(target_os = "linux", target_env = "gnu"))))]
     let _ = cx;
 }

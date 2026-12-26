@@ -3,7 +3,7 @@
 //! fetch from the API with their ETag, and how unlock lists merge.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use hydra_db::{Db, keys};
 use serde_json::{Value, json};
@@ -64,10 +64,78 @@ pub struct Entry {
     pub etag: Option<String>,
 }
 
+#[derive(Clone, Default)]
+struct Definitions {
+    json: Arc<[u8]>,
+    count: usize,
+}
+
+impl Definitions {
+    fn new(definitions: &[Value]) -> Self {
+        if definitions.is_empty() {
+            return Self::default();
+        }
+        match serde_json::to_vec(definitions) {
+            Ok(json) => Self {
+                json: json.into(),
+                count: definitions.len(),
+            },
+            Err(error) => {
+                log::error!("Failed to store achievement definitions: {error}");
+                Self::default()
+            }
+        }
+    }
+
+    fn to_values(&self) -> Vec<Value> {
+        if self.count == 0 {
+            return Vec::new();
+        }
+        serde_json::from_slice(&self.json).unwrap_or_else(|error| {
+            log::error!("Failed to read achievement definitions: {error}");
+            Vec::new()
+        })
+    }
+
+    fn keys(&self) -> HashSet<String> {
+        self.to_values().iter().map(definition_key).collect()
+    }
+}
+
+#[derive(Clone, Default)]
+struct Stored {
+    definitions: Definitions,
+    unlocked: Vec<StoredUnlock>,
+    language: Option<String>,
+    etag: Option<String>,
+}
+
+impl From<Entry> for Stored {
+    fn from(entry: Entry) -> Self {
+        Self {
+            definitions: Definitions::new(&entry.definitions),
+            unlocked: entry.unlocked,
+            language: entry.language,
+            etag: entry.etag,
+        }
+    }
+}
+
+impl From<Stored> for Entry {
+    fn from(stored: Stored) -> Self {
+        Self {
+            definitions: stored.definitions.to_values(),
+            unlocked: stored.unlocked,
+            language: stored.language,
+            etag: stored.etag,
+        }
+    }
+}
+
 /// The in-memory store, keyed `shop:objectId`.
 #[derive(Default)]
 pub struct Memory {
-    entries: Mutex<HashMap<String, Entry>>,
+    entries: Mutex<HashMap<String, Stored>>,
     resets: Mutex<HashMap<String, u64>>,
     revisions: Mutex<Revisions>,
 }
@@ -106,7 +174,7 @@ impl Memory {
             .unwrap_or_default()
     }
 
-    pub fn get(&self, shop: &str, object_id: &str) -> Option<Entry> {
+    fn stored(&self, shop: &str, object_id: &str) -> Option<Stored> {
         self.entries
             .lock()
             .ok()?
@@ -114,7 +182,12 @@ impl Memory {
             .cloned()
     }
 
+    pub fn get(&self, shop: &str, object_id: &str) -> Option<Entry> {
+        self.stored(shop, object_id).map(Entry::from)
+    }
+
     pub fn set(&self, shop: &str, object_id: &str, entry: Entry) {
+        let entry = Stored::from(entry);
         if let Ok(mut entries) = self.entries.lock() {
             entries.insert(key(shop, object_id), entry);
             self.touch(&key(shop, object_id));
@@ -188,7 +261,7 @@ impl Memory {
     }
 
     pub fn unlocked(&self, shop: &str, object_id: &str) -> Vec<StoredUnlock> {
-        self.get(shop, object_id)
+        self.stored(shop, object_id)
             .map(|e| e.unlocked)
             .unwrap_or_default()
     }
@@ -205,7 +278,8 @@ impl Memory {
 
     /// Every entry, keyed `shop:objectId`.
     pub fn all(&self) -> Vec<(String, Entry)> {
-        self.entries
+        let stored: Vec<(String, Stored)> = self
+            .entries
             .lock()
             .map(|entries| {
                 entries
@@ -213,7 +287,11 @@ impl Memory {
                     .map(|(k, e)| (k.clone(), e.clone()))
                     .collect()
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+        stored
+            .into_iter()
+            .map(|(key, stored)| (key, stored.into()))
+            .collect()
     }
 
     pub fn delete(&self, shop: &str, object_id: &str) {
@@ -253,15 +331,15 @@ pub fn with_steam_catalogue(
     catalogue: Vec<Value>,
     unlocked: Vec<StoredUnlock>,
 ) -> Entry {
-    if let Some(current) = current
-        .as_ref()
-        .filter(|c| c.language.is_some() && !c.definitions.is_empty())
-    {
-        return Entry {
-            unlocked,
-            ..current.clone()
-        };
-    }
+    let current = match current {
+        Some(current) if current.language.is_some() && !current.definitions.is_empty() => {
+            return Entry {
+                unlocked,
+                ..current
+            };
+        }
+        current => current,
+    };
     Entry {
         definitions: if catalogue.is_empty() {
             current.map(|c| c.definitions).unwrap_or_default()
@@ -313,19 +391,19 @@ pub fn game_achievement_data(
     if shop == "custom" {
         return Ok(Vec::new());
     }
-    let cached = memory.get(shop, object_id);
+    let cached = memory.stored(shop, object_id);
     let language = language(db);
     let cached_language = cached.as_ref().and_then(|c| c.language.clone());
     if use_cached
         && let Some(cached) = &cached
         && cached_language.as_deref() == Some(language.as_str())
     {
-        return Ok(cached.definitions.clone());
+        return Ok(cached.definitions.to_values());
     }
     let stored = || {
         cached
             .as_ref()
-            .map(|c| c.definitions.clone())
+            .map(|c| c.definitions.to_values())
             .unwrap_or_default()
     };
     let etag = cached
@@ -340,7 +418,10 @@ pub fn game_achievement_data(
     ) {
         Ok(Conditional::NotModified) => Ok(stored()),
         Ok(Conditional::Fresh { body, etag }) => {
-            let fetched = body.as_array().cloned().unwrap_or_default();
+            let fetched = match body {
+                Value::Array(fetched) => fetched,
+                _ => Vec::new(),
+            };
             let definitions = if !fetched.is_empty() || shop == "epic" {
                 fetched
             } else {
@@ -375,8 +456,8 @@ pub fn resolve_achievement_count(
     persisted: Option<f64>,
 ) -> f64 {
     let in_memory = memory
-        .get(shop, object_id)
-        .map_or(0, |entry| entry.definitions.len()) as f64;
+        .stored(shop, object_id)
+        .map_or(0, |entry| entry.definitions.count) as f64;
     in_memory.max(persisted.unwrap_or(0.0))
 }
 
@@ -389,8 +470,11 @@ pub fn resolve_unlocked_achievement_count(
     object_id: &str,
     remote: Option<f64>,
 ) -> f64 {
-    let local = memory.get(shop, object_id).map_or(0, |entry| {
-        let names: HashSet<String> = entry.definitions.iter().map(definition_key).collect();
+    let local = memory.stored(shop, object_id).map_or(0, |entry| {
+        if !entry.unlocked.iter().any(|unlock| unlock.unlock_time > 0) {
+            return 0;
+        }
+        let names = entry.definitions.keys();
         entry
             .unlocked
             .iter()
@@ -408,4 +492,50 @@ pub fn definition_key(definition: &Value) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_uppercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_reads_back_as_it_was_set() {
+        let memory = Memory::default();
+        let definitions = vec![
+            json!({ "name": "Ach_1", "points": 12.3, "hidden": false, "icon": null }),
+            json!({ "points": 5, "name": "ach_é", "tags": ["a", { "b": 1 }] }),
+        ];
+        let unlocked = vec![
+            StoredUnlock::new("ACH_1", 10),
+            StoredUnlock::new("ach_1", 0),
+            StoredUnlock::new("other", 10),
+        ];
+        memory.set(
+            "steam",
+            "1",
+            Entry {
+                definitions: definitions.clone(),
+                unlocked: unlocked.clone(),
+                language: Some("en".into()),
+                etag: Some("tag".into()),
+            },
+        );
+        let entry = memory.get("steam", "1").unwrap();
+        assert_eq!(entry.definitions, definitions);
+        assert_eq!(entry.unlocked, unlocked);
+        assert_eq!(entry.language.as_deref(), Some("en"));
+        assert_eq!(entry.etag.as_deref(), Some("tag"));
+        assert_eq!(memory.all()[0].1.definitions, definitions);
+        assert_eq!(resolve_achievement_count(&memory, "steam", "1", None), 2.0);
+        let count = resolve_unlocked_achievement_count(&memory, "steam", "1", None);
+        assert_eq!(count, 1.0);
+
+        memory.set_unlocked("steam", "1", Vec::new());
+        assert_eq!(memory.get("steam", "1").unwrap().definitions, definitions);
+        assert!(memory.unlocked("steam", "1").is_empty());
+        memory.set_unlocked("steam", "2", unlocked.clone());
+        assert!(memory.get("steam", "2").unwrap().definitions.is_empty());
+        let count = resolve_unlocked_achievement_count(&memory, "steam", "2", None);
+        assert_eq!(count, 2.0);
+    }
 }

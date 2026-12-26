@@ -36,6 +36,7 @@ use super::library::hero::{overlay_gradient, tight_line};
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
 use crate::big_picture::components::input::{Input, InputState};
 use crate::big_picture::components::{exact, icon, outline};
+use crate::big_picture::drift::drifting;
 use crate::big_picture::motion::Tween;
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
 use crate::big_picture::theme;
@@ -640,7 +641,9 @@ impl GameAchievementsPage {
         art::begin_frame();
         let view = crate::big_picture::library::with_store(|store| {
             let running = super::game::running_games();
-            details::derive(&GameDetailsInput {
+            let running_ids = running.running_game_ids();
+            let presentation = store.presentation(shop, object_id, &running_ids);
+            let input = GameDetailsInput {
                 object_id,
                 shop,
                 lock_achievement_identity: true,
@@ -649,7 +652,8 @@ impl GameAchievementsPage {
                 running_games: &running,
                 route_game: None,
                 has_retro_achievements_key: false,
-            })
+            };
+            details::derive_with(&input, presentation)
         });
         let data = self.data.as_ref().expect("loaded above");
         let game = view
@@ -1093,10 +1097,10 @@ fn hero(hero_src: &str, logo_src: &str, since: Instant, window: &mut Window) -> 
         )
     });
     // the drift: scale 1 -> 1.08, x / y 0 -> -8, 20s ease-in-out, mirrored
-    let drift = if crate::big_picture::dev::frozen() {
-        0.
-    } else {
-        window.request_animation_frame();
+    let progress = move || {
+        if crate::big_picture::dev::frozen() {
+            return 0.;
+        }
         let t = since.elapsed().as_secs_f32() * 1000. / DRIFT_MS;
         let cycle = t.floor();
         let frac = t - cycle;
@@ -1121,15 +1125,15 @@ fn hero(hero_src: &str, logo_src: &str, since: Instant, window: &mut Window) -> 
         .h(px(HERO_HEIGHT))
         .overflow_hidden()
         .children(bg.and_then(|a| a.image()).map(|image| {
-            let el = fill(image);
-            if drift > 0. {
-                el.transform(
-                    ElementTransform::translate(px(-8. * drift), px(-8. * drift))
-                        .then_scale(1. + 0.08 * drift),
-                )
-            } else {
-                el
-            }
+            let motion = move || {
+                let v = progress();
+                gpui::ImagePlacement {
+                    transform: ElementTransform::translate(px(-8. * v), px(-8. * v))
+                        .then_scale(1. + 0.08 * v),
+                    ..Default::default()
+                }
+            };
+            drifting(image, motion, window)
         }))
         .children(overlay_gradient(h).image().map(fill))
         .child(

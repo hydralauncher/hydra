@@ -228,7 +228,7 @@ impl GamePage {
             self.entry
                 .as_ref()
                 .and_then(|e| super::epic_install::epic_member(&e.members))
-                .map(|m| (*m.0).clone()),
+                .map(|m| m.0.to_object()),
         );
         // the group's title, else the record's: a grouped game's record can
         // sit under another key, and an empty title also made the title
@@ -300,6 +300,7 @@ impl GamePage {
             "general"
         };
         super::option_actions::opened(&shop, &object_id);
+        super::assets::decode_prefetched(&shop, &object_id);
         // the emulation saves, on their category
         crate::emulation_saves::category_shown(&shop, &object_id, category);
         if category == "general" {

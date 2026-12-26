@@ -95,6 +95,9 @@ struct SeekBadge {
     shown: Tween,
 }
 
+const CONTROLS_IDLE: Duration = Duration::from_millis(2500);
+const VOLUME_BADGE: Duration = Duration::from_millis(700);
+
 /// The chrome's own state (one trailer plays at a time).
 pub struct Chrome {
     pub quality_open: bool,
@@ -106,6 +109,7 @@ pub struct Chrome {
     pub scrubbing: bool,
     scrub_ratio: f32,
     hover_ratio: Option<f32>,
+    preview_pending: bool,
     expand: Tween,
     volume_hover: bool,
     volume_open: Tween,
@@ -127,6 +131,7 @@ pub struct Chrome {
     /// stays while the pointer rests on it.
     pub over_controls: bool,
     pub last_activity: Instant,
+    alarm: crate::pace::Alarm,
     progress: Rc<Cell<Option<Bounds<Pixels>>>>,
     slider: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
@@ -141,6 +146,7 @@ impl Default for Chrome {
             scrubbing: false,
             scrub_ratio: 0.0,
             hover_ratio: None,
+            preview_pending: false,
             expand: Tween::new(0.0, 150.0, ease),
             volume_hover: false,
             volume_open: Tween::new(0.0, 200.0, ease_out_quint),
@@ -156,6 +162,7 @@ impl Default for Chrome {
             spinner_since: None,
             over_controls: false,
             last_activity: Instant::now(),
+            alarm: Default::default(),
             progress: Default::default(),
             slider: Default::default(),
         }
@@ -299,6 +306,7 @@ impl Chrome {
             || self.big_play_hover.running(now)
             || self.controls.running(now)
             || self.spinner_since.is_some()
+            || self.preview_pending
             || self
                 .flash
                 .is_some_and(|(at, _)| now.duration_since(at) < Duration::from_millis(600))
@@ -308,11 +316,19 @@ impl Chrome {
             || self
                 .volume_pulse
                 .is_some_and(|at| now.duration_since(at) < Duration::from_millis(200))
-            // the idle timeout and the indicator lifetimes
-            || now.duration_since(self.last_activity) < Duration::from_millis(2600)
-            || self
-                .volume_badge_at
-                .is_some_and(|at| now.duration_since(at) < Duration::from_millis(1000))
+    }
+
+    fn next_expiry(&self, now: Instant) -> Option<Instant> {
+        let idle = (!self.over_controls)
+            .then(|| self.last_activity + CONTROLS_IDLE + Duration::from_millis(1));
+        let badge = self
+            .volume_badge_at
+            .map(|at| at + VOLUME_BADGE + Duration::from_millis(1));
+        [idle, badge]
+            .into_iter()
+            .flatten()
+            .filter(|at| *at > now)
+            .min()
     }
 
     pub fn flash(&mut self, shows_play: bool) {
@@ -365,7 +381,7 @@ impl Chrome {
             self.seek = None;
         }
         if let Some(at) = self.volume_badge_at
-            && now.duration_since(at) > Duration::from_millis(700)
+            && now.duration_since(at) > VOLUME_BADGE
             && self.volume_badge.target() > 0.5
         {
             self.volume_badge = Tween::new(self.volume_badge.value(now), 300.0, ease);
@@ -662,10 +678,17 @@ pub fn render_parts<H: Host>(
     };
     let preview =
         preview_ratio.and_then(|r| page.player.as_mut().and_then(|p| p.preview(f64::from(r))));
+    let preview_pending = preview_ratio.is_some_and(|r| {
+        page.player
+            .as_ref()
+            .is_some_and(|p| p.preview_pending(f64::from(r)))
+    });
     let chrome = &mut page.chrome;
+    chrome.preview_pending = preview_pending;
     // no idle timer while the pointer is over the bar
-    let idle = !chrome.over_controls
-        && now.duration_since(chrome.last_activity) > Duration::from_millis(2500);
+    let idle = !chrome.over_controls && now.duration_since(chrome.last_activity) > CONTROLS_IDLE;
+    let expiry = chrome.next_expiry(now);
+    chrome.alarm.set(expiry, now, cx);
     let hold = chrome.holds(playing, ended, started);
     let hidden = !hold && (!hovered || idle);
     chrome.controls.set(if hidden { 0.0 } else { 1.0 }, now);
@@ -1365,6 +1388,9 @@ pub fn render_parts<H: Host>(
                 let mut page = host.parts();
                 page.chrome.over_controls = *h;
                 page.chrome.wake();
+                if let Some(player) = page.player.as_mut().filter(|_| *h) {
+                    player.prepare_previews();
+                }
                 host.controls_hovered(*h, Instant::now());
                 cx.notify();
             }))

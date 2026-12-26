@@ -5,10 +5,12 @@
 //! 180) and the coins pill (counting up; the shop when it's on). Also the
 //! rail's level box data.
 
-use std::time::Instant;
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, MouseMoveEvent,
+    AnyElement, App, Bounds, Context, FontWeight, InteractiveElement, IntoElement, MouseMoveEvent,
     ParentElement, Pixels, Rgba, SharedString, StatefulInteractiveElement, Styled, Window, canvas,
     div, point, prelude::*, px, size,
 };
@@ -41,6 +43,8 @@ const MAX_HEAT: f32 = 36.0;
 /// The prototype's fire, played slower.
 const FIRE_FRAME_MS: f32 = 1000.0 / 12.0;
 const TONGUE_SPEED: f32 = 0.05;
+const FIRE_GLOW_REACH: f32 = 42.0;
+const SHAKE_STEP_S: f32 = 0.225;
 
 /// The level, the streak and (own profile) the coins.
 #[derive(Clone, Debug, PartialEq)]
@@ -269,6 +273,40 @@ impl Fire {
     }
 }
 
+struct StreakStep {
+    delay: Duration,
+    fire: Option<(f32, f32)>,
+    waits: Rc<Cell<bool>>,
+}
+
+impl StreakStep {
+    fn schedule(self, pill: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let mut shown = pill;
+        if let Some((width, height)) = self.fire {
+            if (width - f32::from(pill.size.width)).abs() > 0.5 {
+                window.request_animation_frame();
+                return;
+            }
+            shown.origin.y -= px(height);
+            shown.size.height += px(height);
+            shown = shown.dilate(px(FIRE_GLOW_REACH));
+        }
+        if !window.content_mask().bounds.intersects(&shown) || self.waits.replace(true) {
+            return;
+        }
+        let Self { delay, waits, .. } = self;
+        let view = window.current_view();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(delay).await;
+            cx.update(|cx| {
+                waits.set(false);
+                cx.notify(view);
+            });
+        })
+        .detach();
+    }
+}
+
 /// The pills' animation state.
 pub(crate) struct Pills {
     halo: f32,
@@ -281,6 +319,7 @@ pub(crate) struct Pills {
     coins: Option<(i64, i64, Instant)>,
     fire: Option<Fire>,
     epoch: Instant,
+    step_waits: Rc<Cell<bool>>,
 }
 
 impl Default for Pills {
@@ -295,11 +334,24 @@ impl Default for Pills {
             coins: None,
             fire: None,
             epoch: Instant::now(),
+            step_waits: Default::default(),
         }
     }
 }
 
 impl Pills {
+    fn next_step(&self, days: i64, now: Instant) -> Option<Duration> {
+        let fire = self.fire.as_ref().map(|fire| {
+            Duration::from_secs_f32(FIRE_FRAME_MS / 1000.0)
+                .saturating_sub(now.duration_since(fire.last_step))
+        });
+        let shake = (days >= STREAK_HOT_DAYS).then(|| {
+            let elapsed = now.duration_since(self.epoch).as_secs_f32();
+            Duration::from_secs_f32(SHAKE_STEP_S - elapsed % SHAKE_STEP_S)
+        });
+        fire.into_iter().chain(shake).min()
+    }
+
     /// The halo's easing: 14% of the way each frame (at once with
     /// reduced motion).
     pub(crate) fn step_halo(&mut self, now: Instant, reduced: bool) {
@@ -566,11 +618,7 @@ impl ProfilePage {
         } else {
             pills.fire = None;
         }
-        let animating = pills.halo_moving()
-            || shown_coins.is_some_and(|(_, running)| running)
-            || (pills.fire.is_some() && !reduced)
-            || (days >= STREAK_HOT_DAYS && !reduced);
-        if animating {
+        if pills.halo_moving() || shown_coins.is_some_and(|(_, running)| running) {
             window.request_animation_frame();
             crate::shell::animating();
         }
@@ -623,7 +671,8 @@ impl ProfilePage {
         // translate(0.5px, -0.5px) rotate(-1.5deg) at 50%, so a quarter of the
         // way (0.225s) at a time: none, half, all, half
         let combo = if hot {
-            let quarter = ((now.duration_since(self.pills.epoch).as_secs_f32() / 0.225) as u32) % 4;
+            let quarter =
+                ((now.duration_since(self.pills.epoch).as_secs_f32() / SHAKE_STEP_S) as u32) % 4;
             match quarter {
                 1 | 3 => 0.5,
                 2 => 1.0,
@@ -690,6 +739,18 @@ impl ProfilePage {
                 .child(paint(None))
         });
         let cell = self.pills.streak_bounds.clone();
+        let step = (!reduced)
+            .then(|| self.pills.next_step(days, now))
+            .flatten()
+            .map(|delay| StreakStep {
+                delay,
+                fire: self
+                    .pills
+                    .fire
+                    .as_ref()
+                    .map(|fire| (fire.width, fire.rows as f32 * FIRE_CELL)),
+                waits: self.pills.step_waits.clone(),
+            });
         let pill = div()
             .id("profile-streak-pill")
             .relative()
@@ -725,9 +786,16 @@ impl ProfilePage {
                     .child(ts_count("streak_days", days as f64, &[])),
             )
             .child(
-                canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
-                    .absolute()
-                    .inset_0(),
+                canvas(
+                    move |b, _, _| cell.set(Some(b)),
+                    move |bounds, _, window, cx| {
+                        if let Some(step) = step {
+                            step.schedule(bounds, window, cx);
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0(),
             );
         let title: SharedString = ts_count(
             "streak_tooltip",

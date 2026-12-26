@@ -10,16 +10,16 @@
 //! window is active, and holds still with reduced motion.
 
 use std::f32::consts::TAU;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Context, IntoElement, ObjectFit, ParentElement, Render, RenderImage, Styled, StyledImage,
-    Subscription, Task, Window, div, img, px, svg,
+    Context, IntoElement, ObjectFit, ParentElement, Render, Styled, StyledImage, Subscription,
+    Task, Window, div, img, px, svg,
 };
 use image::RgbaImage;
 
 use crate::assets::icon;
+use crate::shared_frame::SharedFrame;
 use crate::theme::white;
 
 /// The mark's box in the title bar (hydra-logo.svg is 55x49 units).
@@ -214,8 +214,10 @@ pub struct CloudMark {
     t: f32,
     last: Option<Instant>,
     raster: Option<Raster>,
-    /// The frame on screen, with the scale factor and time it was drawn at.
-    shown: Option<(f32, f32, Arc<RenderImage>)>,
+    /// The scale factor and time `frame` was drawn at.
+    drawn: Option<(f32, f32)>,
+    frame: SharedFrame,
+    missed: bool,
     tick: Option<Task<()>>,
     _activation: Subscription,
 }
@@ -226,38 +228,76 @@ impl CloudMark {
             t: 0.0,
             last: None,
             raster: None,
-            shown: None,
+            drawn: None,
+            frame: SharedFrame::default(),
+            missed: false,
             tick: None,
             _activation: cx.observe_window_activation(window, |_, _, cx| cx.notify()),
         }
     }
+
+    fn advance(&mut self, now: Instant) {
+        if let Some(last) = self.last {
+            self.t += now.duration_since(last).as_secs_f32().min(0.1);
+        }
+        self.last = Some(now);
+    }
+
+    fn draw(&mut self, scale: f32) {
+        if self.raster.as_ref().is_none_or(|r| r.scale != scale) {
+            self.raster = raster(scale);
+        }
+        let Some(raster) = self.raster.as_ref() else {
+            self.frame.clear();
+            return;
+        };
+        if self.drawn != Some((scale, self.t)) {
+            let mut image = paint(raster, self.t);
+            hydra_anim::to_bgra(&mut image);
+            self.frame.set(image);
+            self.drawn = Some((scale, self.t));
+        }
+    }
+
+    fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tick = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(FRAME).await;
+            let _ = this.update_in(cx, |mark, window, cx| mark.step(window, cx));
+        }));
+    }
+
+    fn step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !moving(window) {
+            cx.notify();
+            return;
+        }
+        self.advance(Instant::now());
+        self.draw(window.scale_factor());
+        if self.frame.show(window) {
+            self.missed = false;
+            self.schedule(window, cx);
+        } else if !std::mem::replace(&mut self.missed, true) || !window.is_visible() {
+            cx.notify();
+        }
+    }
+}
+
+fn moving(window: &Window) -> bool {
+    window.is_window_active() && !crate::components::gamification::reduced_motion()
 }
 
 impl Render for CloudMark {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = Instant::now();
-        let moving =
-            window.is_window_active() && !crate::components::gamification::reduced_motion();
-        if moving {
-            if let Some(last) = self.last {
-                self.t += now.duration_since(last).as_secs_f32().min(0.1);
-            }
-            self.last = Some(now);
-            // The next frame. Scheduled from render, so a window that isn't
-            // drawn (minimized) stops asking for frames.
-            self.tick = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(FRAME).await;
-                let _ = this.update(cx, |_, cx| cx.notify());
-            }));
+        if moving(window) {
+            self.advance(Instant::now());
+            self.schedule(window, cx);
         } else {
             self.last = None;
             self.tick = None;
         }
 
         let scale = window.scale_factor();
-        if self.raster.as_ref().is_none_or(|r| r.scale != scale) {
-            self.raster = raster(scale);
-        }
+        self.draw(scale);
         let Some(r) = self.raster.as_ref() else {
             // the logo didn't rasterize: the white mark everyone else gets
             return svg()
@@ -268,24 +308,12 @@ impl Render for CloudMark {
                 .text_color(white(1.0))
                 .into_any_element();
         };
-        let current = self
-            .shown
-            .as_ref()
-            .is_some_and(|(s, t, _)| *s == scale && *t == self.t);
-        if !current {
-            let image = crate::images::render_image(paint(r, self.t));
-            // the old frame leaves the atlas now, as anim_image's do
-            if let Some((_, _, old)) = self.shown.replace((scale, self.t, image)) {
-                let _ = window.drop_image(old);
-            }
-        }
-        let image = self.shown.as_ref().map(|(_, _, image)| image.clone());
         div()
             .relative()
             .flex_none()
             .w(px(MARK_W))
             .h(px(MARK_H))
-            .children(image.map(|image| {
+            .children(self.frame.image().map(|image| {
                 img(image)
                     .absolute()
                     .left(px(-PAD))

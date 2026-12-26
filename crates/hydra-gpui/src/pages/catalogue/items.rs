@@ -9,7 +9,9 @@ use gpui::{
     StyledText, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, svg,
 };
 use gpui_elements::editable_text::TextChanged;
-use image::imageops::FilterType;
+use hydra_anim::resize::{resize, resize_to_fill};
+use hydra_media::original::Original;
+use image::{DynamicImage, imageops::FilterType};
 
 use super::{CataloguePage, Mode, data, language};
 use crate::app::{self, tr};
@@ -37,22 +39,26 @@ pub(super) fn load_cover(
     let weak = cx.entity().downgrade();
     app::loader().run(move |http| {
         let source: hydra_media::images::Source = url.clone().into();
-        let Some(img) = hydra_media::images::fetch(http, &source)
-            .and_then(|bytes| hydra_media::images::open_bytes(&bytes))
-        else {
+        let open = |original: &Original| hydra_media::images::open_bytes(&original.bytes()?);
+        let Some(original) = hydra_media::images::fetch_original(http, &source) else {
+            return;
+        };
+        let Some(img) = open(&original) else {
             return;
         };
         let (cover, backdrop) = if classics {
             let height = (135.0 * scale).ceil() as u32;
-            let cover = if img.height() > height {
-                img.resize(u32::MAX, height, FilterType::CatmullRom)
-            } else {
-                img.clone()
+            let fit = move |img: &DynamicImage| {
+                if img.height() > height {
+                    resize(img, u32::MAX, height, FilterType::CatmullRom).into_rgba8()
+                } else {
+                    img.to_rgba8()
+                }
             };
             // blur(14px) saturate(1.1), opacity .65 over #0a0a0a (baked in)
-            let small = img.resize(64, 64, FilterType::Triangle);
+            let small = resize(&img, 64, 64, FilterType::Triangle);
             let sigma = 14.0 * small.width() as f32 / 260.0;
-            let mut blurred = small.blur(sigma.max(0.5)).to_rgba8();
+            let mut blurred = small.blur(sigma.max(0.5)).into_rgba8();
             for px in blurred.pixels_mut() {
                 let [r, g, b, _] = px.0.map(|c| c as f32);
                 let s = 1.1;
@@ -68,20 +74,28 @@ pub(super) fn load_cover(
                 px.0[3] = 255;
             }
             (
-                crate::images::render_image(cover.to_rgba8()),
+                crate::images::render_restorable(fit(&img), &original, move |original| {
+                    Some(fit(&open(original)?))
+                }),
                 Some(crate::images::render_image(blurred)),
             )
         } else {
             let w = (200.0 * scale).ceil() as u32;
             let h = (103.0 * scale).ceil() as u32;
-            let cover = img.resize_to_fill(w, h, FilterType::CatmullRom);
-            (crate::images::render_image(cover.to_rgba8()), None)
+            let fill = move |img: &DynamicImage| {
+                resize_to_fill(img, w, h, FilterType::CatmullRom).into_rgba8()
+            };
+            let cover = crate::images::render_restorable(fill(&img), &original, move |original| {
+                Some(fill(&open(original)?))
+            });
+            (cover, None)
         };
         crate::ui_thread::invoke(move |cx| {
             let _ = weak.update(cx, |page, cx| {
                 if page.request == request
                     && let Some(item) = page.results.get_mut(index)
                 {
+                    crate::images::upload_ahead(&cover, crate::shell::main_window, cx);
                     item.cover = Some(cover);
                     item.backdrop = backdrop;
                     cx.notify();

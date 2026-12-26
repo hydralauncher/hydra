@@ -6,7 +6,7 @@ use std::sync::{LazyLock, OnceLock};
 
 use regex::Regex;
 
-use super::catalogue::{Catalogue, ConsoleGame, EpicListing, GameId};
+use super::catalogue::{Catalogue, ConsoleGame, GameId, PcGames};
 use super::feed::Download;
 use super::segments::{
     SegmentOptions, has_official_tag, is_cheat_release, is_demo, is_pack, leading_article,
@@ -18,74 +18,132 @@ use super::titles::{
     is_source_metadata, match_score, pc_download_variants, suffix_after, title_variants,
     token_count, trim, without_download_word, without_trailing_metadata,
 };
+use crate::work_pace;
 
 /// A shorter title that several games share matches only its exact name.
-const SHARED_TITLE_MIN_TOKENS: usize = 3;
+const SHARED_TITLE_MIN_TOKENS: u32 = 3;
 const ALIAS_PENALTY: i32 = 1;
 
+#[derive(Default)]
 struct Entry {
     page: u32,
-    title: Box<str>,
-    tokens: usize,
+    start: u32,
+    length: u32,
+    key_length: u32,
+    tokens: u32,
     /// "Subtitle: Title" of a game called "Title: Subtitle".
     reordered: bool,
     punctuated: bool,
     epic: bool,
     demo: bool,
+    shared: bool,
 }
 
 #[derive(Default)]
 struct TitleIndex {
-    by_first_token: HashMap<Box<str>, Vec<Entry>>,
+    text: String,
+    entries: Vec<Entry>,
 }
 
 impl TitleIndex {
-    fn get(&self, key: &str) -> &[Entry] {
-        self.by_first_token.get(key).map_or(&[], Vec::as_slice)
+    fn title(&self, entry: &Entry) -> &str {
+        &self.text[entry.start as usize..][..entry.length as usize]
     }
 
-    fn insert(&mut self, entry: Entry) {
-        let key = if entry.title.starts_with(RAW_TITLE_PREFIX) {
-            &*entry.title
+    fn key<'a>(text: &'a str, entry: &Entry) -> &'a str {
+        &text[entry.start as usize..][..entry.key_length as usize]
+    }
+
+    fn key_length(title: &str) -> usize {
+        if title.starts_with(RAW_TITLE_PREFIX) {
+            title.len()
         } else {
-            first_token(&entry.title)
-        };
-        match self.by_first_token.get_mut(key) {
-            Some(entries) => entries.push(entry),
-            None => {
-                self.by_first_token.insert(key.into(), vec![entry]);
-            }
+            first_token(title).len()
         }
     }
 
+    fn get(&self, key: &str) -> &[Entry] {
+        let start = self
+            .entries
+            .partition_point(|entry| Self::key(&self.text, entry) < key);
+        let entries = &self.entries[start..];
+        let length = entries.partition_point(|entry| Self::key(&self.text, entry) == key);
+        &entries[..length]
+    }
+
+    fn insert(&mut self, title: &str, entry: Entry) {
+        let start = self.text.len() as u32;
+        self.text.push_str(title);
+        self.entries.push(Entry {
+            start,
+            length: title.len() as u32,
+            key_length: Self::key_length(title) as u32,
+            tokens: token_count(title) as u32,
+            ..entry
+        });
+    }
+
     fn contains(&self, title: &str) -> bool {
-        let key = if title.starts_with(RAW_TITLE_PREFIX) {
-            title
-        } else {
-            first_token(title)
-        };
-        self.get(key).iter().any(|entry| &*entry.title == title)
+        self.get(&title[..Self::key_length(title)])
+            .iter()
+            .any(|entry| self.title(entry) == title)
     }
 
     /// Longer titles first.
     fn sort(&mut self) {
-        for entries in self.by_first_token.values_mut() {
-            entries.sort_by_key(|entry| std::cmp::Reverse(entry.tokens));
-            entries.shrink_to_fit();
-        }
+        let text = &self.text;
+        self.entries.sort_by(|a, b| {
+            Self::key(text, a)
+                .cmp(Self::key(text, b))
+                .then(b.tokens.cmp(&a.tokens))
+        });
     }
 
-    fn shared_titles(&self) -> HashSet<Box<str>> {
-        let mut shared = HashSet::new();
-        for entries in self.by_first_token.values() {
-            let mut pages: HashMap<&str, u32> = HashMap::new();
+    fn finish(&mut self) {
+        self.sort();
+        self.text.shrink_to_fit();
+        self.entries.shrink_to_fit();
+    }
+
+    fn mark_shared(&mut self) {
+        let text = &self.text;
+        let title = |entry: &Entry| &text[entry.start as usize..][..entry.length as usize];
+        for entries in self
+            .entries
+            .chunk_by_mut(|a, b| Self::key(text, a) == Self::key(text, b))
+        {
+            let mut pages: HashMap<&str, (u32, bool)> = HashMap::new();
+            for entry in &*entries {
+                let (page, shared) = pages.entry(title(entry)).or_insert((entry.page, false));
+                *shared |= *page != entry.page;
+            }
             for entry in entries {
-                if *pages.entry(&entry.title).or_insert(entry.page) != entry.page {
-                    shared.insert(entry.title.clone());
-                }
+                entry.shared = pages[title(entry)].1;
             }
         }
-        shared
+    }
+}
+
+#[derive(Default)]
+struct Pages {
+    text: String,
+    ends: Vec<(u32, u32)>,
+}
+
+impl Pages {
+    fn push(&mut self, shop: &str, id: &str) {
+        self.text.push_str(shop);
+        let shop_end = self.text.len() as u32;
+        self.text.push_str(id);
+        self.ends.push((shop_end, self.text.len() as u32));
+    }
+
+    fn get(&self, page: u32) -> (&str, &str) {
+        let page = page as usize;
+        let start = page.checked_sub(1).map_or(0, |last| self.ends[last].1) as usize;
+        let (shop_end, end) = self.ends[page];
+        let (shop_end, end) = (shop_end as usize, end as usize);
+        (&self.text[start..shop_end], &self.text[shop_end..end])
     }
 }
 
@@ -137,26 +195,25 @@ impl PageTitles {
 
 struct PcIndex {
     titles: TitleIndex,
-    shared: HashSet<Box<str>>,
-    pages: Vec<GameId>,
+    pages: Pages,
     /// Pages of one game in several stores have the same group.
     groups: HashMap<u32, u32>,
     steam_page_of_group: HashMap<u32, Option<u32>>,
 }
 
 impl PcIndex {
-    fn new(catalogue: &Catalogue) -> Self {
+    fn new(catalogue: &PcGames) -> Self {
         let mut index = Self {
             titles: TitleIndex::default(),
-            shared: HashSet::new(),
-            pages: Vec::new(),
+            pages: Pages::default(),
             groups: HashMap::new(),
             steam_page_of_group: HashMap::new(),
         };
-        let mut page_ids: HashMap<GameId, u32> = HashMap::new();
+        let mut page_ids: HashMap<(&str, &str), u32> = HashMap::new();
         let mut aliases = Vec::new();
         for game in &catalogue.steam {
-            let page = index.page(&mut page_ids, GameId::steam(&game.id));
+            work_pace::rest();
+            let page = index.page(&mut page_ids, ("steam", &game.id));
             if game.group != 0 {
                 index.groups.insert(page, game.group);
                 index
@@ -175,51 +232,57 @@ impl PcIndex {
             }
         }
         for listing in &catalogue.epic {
-            let EpicListing { title, page, .. } = listing;
-            let page = index.page(&mut page_ids, page.clone());
+            work_pace::rest();
+            let title = &listing.title;
+            let page = index.page(&mut page_ids, (&listing.shop, &listing.page_id));
             if listing.group != 0 {
                 index.groups.insert(page, listing.group);
             }
             let demo = listing.kind.eq_ignore_ascii_case("demo") || is_demo(title);
             index.insert(page, PageTitles::of(title, true), true, demo);
         }
+        index.titles.sort();
         for (_, titles, _) in &mut aliases {
             titles.0.retain(|(title, ..)| !index.titles.contains(title));
         }
         for (page, titles, demo) in aliases {
             index.insert(page, titles, false, demo);
         }
-        index.titles.sort();
-        index.shared = index.titles.shared_titles();
+        index.titles.finish();
+        index.titles.mark_shared();
         index
     }
 
-    fn page(&mut self, ids: &mut HashMap<GameId, u32>, page: GameId) -> u32 {
-        if let Some(id) = ids.get(&page) {
-            return *id;
-        }
-        let id = self.pages.len() as u32;
-        self.pages.push(page.clone());
-        ids.insert(page, id);
-        id
+    fn page<'a>(
+        &mut self,
+        ids: &mut HashMap<(&'a str, &'a str), u32>,
+        (shop, object_id): (&'a str, &'a str),
+    ) -> u32 {
+        let next = ids.len() as u32;
+        *ids.entry((shop, object_id)).or_insert_with(|| {
+            self.pages.push(shop, object_id);
+            next
+        })
     }
 
     fn insert(&mut self, page: u32, titles: PageTitles, epic: bool, demo: bool) {
         for (title, reordered, punctuated) in titles.0 {
-            self.titles.insert(Entry {
-                page,
-                tokens: token_count(&title),
-                title: title.into(),
-                reordered,
-                punctuated,
-                epic,
-                demo,
-            });
+            self.titles.insert(
+                &title,
+                Entry {
+                    page,
+                    reordered,
+                    punctuated,
+                    epic,
+                    demo,
+                    ..Default::default()
+                },
+            );
         }
     }
 
     fn is_steam(&self, page: u32) -> bool {
-        self.pages[page as usize].shop == "steam"
+        self.pages.get(page).0 == "steam"
     }
 
     fn steam_page(&self, page: u32) -> Option<u32> {
@@ -233,7 +296,7 @@ impl PcIndex {
 #[derive(Clone)]
 struct Candidate {
     page: u32,
-    tokens: usize,
+    tokens: u32,
     edition: bool,
     punctuated: bool,
     direct: bool,
@@ -285,8 +348,9 @@ impl PcSearch<'_> {
             } else {
                 entry.page
             };
-            let mut exact = variant == &*entry.title || also_exact == &*entry.title;
-            let suffix = suffix_after(variant, &entry.title);
+            let title = index.titles.title(entry);
+            let mut exact = variant == title || also_exact == title;
+            let suffix = suffix_after(variant, title);
             if entry.reordered && suffix.is_some_and(is_source_metadata) {
                 exact = true;
             }
@@ -295,15 +359,15 @@ impl PcSearch<'_> {
             }
             if !exact
                 && entry.tokens < SHARED_TITLE_MIN_TOKENS
-                && index.shared.contains(&entry.title)
-                && !is_plain_release(variant, &entry.title)
+                && entry.shared
+                && !is_plain_release(variant, title)
             {
                 continue;
             }
             let mut score = if exact {
                 EXACT_SCORE
             } else {
-                match_score(variant, &entry.title)
+                match_score(variant, title)
             };
             if alias {
                 score -= ALIAS_PENALTY;
@@ -314,7 +378,7 @@ impl PcSearch<'_> {
             self.add(Candidate {
                 page,
                 tokens: entry.tokens,
-                edition: ends_with_official_suffix(&entry.title),
+                edition: ends_with_official_suffix(title),
                 punctuated: entry.punctuated,
                 direct: exact && !alias,
                 score: score.max(0),
@@ -486,7 +550,10 @@ fn match_pc(title: &str, index: &PcIndex) -> Vec<GameId> {
     }
     pages
         .into_iter()
-        .map(|page| index.pages[page as usize].clone())
+        .map(|page| {
+            let (shop, object_id) = index.pages.get(page);
+            GameId::new(shop, object_id)
+        })
         .collect()
 }
 
@@ -510,6 +577,7 @@ fn serial(text: &str) -> String {
 struct ConsoleIndex {
     titles: TitleIndex,
     serials: HashMap<String, Vec<u32>>,
+    ids: Vec<Box<str>>,
 }
 
 impl ConsoleIndex {
@@ -517,8 +585,10 @@ impl ConsoleIndex {
         let mut index = Self {
             titles: TitleIndex::default(),
             serials: HashMap::new(),
+            ids: games.iter().map(|game| Box::from(&*game.id)).collect(),
         };
         for (page, game) in games.iter().enumerate() {
+            work_pace::rest();
             let page = page as u32;
             for sku in game.skus.iter().map(|sku| serial(sku)) {
                 if sku.is_empty() {
@@ -538,18 +608,16 @@ impl ConsoleIndex {
                 }
             }
             for title in titles {
-                index.titles.insert(Entry {
-                    page,
-                    tokens: token_count(&title),
-                    title: title.into(),
-                    reordered: false,
-                    punctuated: false,
-                    epic: false,
-                    demo: false,
-                });
+                index.titles.insert(
+                    &title,
+                    Entry {
+                        page,
+                        ..Default::default()
+                    },
+                );
             }
         }
-        index.titles.sort();
+        index.titles.finish();
         index
     }
 
@@ -575,10 +643,10 @@ impl ConsoleIndex {
         if let Some(title) = leading_article(segment) {
             variants.extend(title_variants(&title, VariantOptions::default()));
         }
-        let mut found: Vec<(u32, i32, usize)> = Vec::new();
+        let mut found: Vec<(u32, i32, u32)> = Vec::new();
         for variant in &variants {
             for entry in self.titles.get(first_token(variant)) {
-                let score = match_score(variant, &entry.title);
+                let score = match_score(variant, self.titles.title(entry));
                 if score <= 0 {
                     continue;
                 }
@@ -603,7 +671,7 @@ impl ConsoleIndex {
             .collect()
     }
 
-    fn matches(&self, title: &str, platform: &str, games: &[ConsoleGame]) -> Vec<GameId> {
+    fn matches(&self, title: &str, platform: &str) -> Vec<GameId> {
         let mut pages = self.by_serial(title, platform);
         for segment in title_segments(title, SegmentOptions::default()) {
             pages.extend(self.by_title(&segment));
@@ -612,7 +680,7 @@ impl ConsoleIndex {
         pages.retain(|page| seen.insert(*page));
         pages
             .into_iter()
-            .map(|page| GameId::new("launchbox", &games[page as usize].id))
+            .map(|page| GameId::new("launchbox", &self.ids[page as usize]))
             .collect()
     }
 }
@@ -630,8 +698,8 @@ impl Matcher {
         Self {
             pc: OnceLock::new(),
             consoles: catalogue
-                .launchbox
-                .keys()
+                .platforms
+                .iter()
                 .map(|platform| (platform.clone(), OnceLock::new()))
                 .collect(),
             catalogue,
@@ -646,17 +714,16 @@ impl Matcher {
             return Vec::new();
         }
         let Some(platform) = download.platform.as_deref() else {
-            let index = self.pc.get_or_init(|| PcIndex::new(&self.catalogue));
+            let index = self
+                .pc
+                .get_or_init(|| PcIndex::new(&self.catalogue.pc_games()));
             return match_pc(&download.title, index);
         };
-        let (Some(index), Some(games)) = (
-            self.consoles.get(platform),
-            self.catalogue.launchbox.get(platform),
-        ) else {
+        let Some(index) = self.consoles.get(platform) else {
             return Vec::new();
         };
         index
-            .get_or_init(|| ConsoleIndex::new(games))
-            .matches(&download.title, platform, games)
+            .get_or_init(|| ConsoleIndex::new(&self.catalogue.console_games(platform)))
+            .matches(&download.title, platform)
     }
 }

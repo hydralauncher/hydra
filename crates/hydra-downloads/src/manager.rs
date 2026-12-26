@@ -32,7 +32,7 @@ use std::time::Duration;
 
 use hydra_core::api::{HydraApi, Options as ApiOptions};
 use hydra_core::repacks::{self, Downloader};
-use hydra_db::{Db, keys};
+use hydra_db::{Db, SublevelCache, keys};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -199,6 +199,7 @@ pub struct Manager {
     /// Real-Debrid preparations kept for the start that follows.
     prepared_real_debrid: Mutex<HashMap<String, resolve::PreparedRd>>,
     preparations: Mutex<orchestrate::Preparations>,
+    awaiting_debrid: Mutex<SublevelCache<Download>>,
     /// The Epic downloader the app installs.
     epic: Mutex<Option<Arc<dyn EpicTransfers>>>,
     /// The libtorrent engine the app installs.
@@ -266,6 +267,7 @@ impl Manager {
             prepared: Mutex::new(HashMap::new()),
             prepared_real_debrid: Mutex::new(HashMap::new()),
             preparations: Mutex::new(orchestrate::Preparations::default()),
+            awaiting_debrid: Mutex::new(SublevelCache::new(keys::DOWNLOADS)),
             epic: Mutex::new(None),
             torrent: Mutex::new(None),
             torrent_ready: AtomicBool::new(false),

@@ -357,7 +357,7 @@ impl HomePage {
         let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
         let favorite = !game.flag("favorite");
         let this = self.this.clone();
-        let obj = (*game.0).clone();
+        let obj = game.0.to_object();
         let _ = cx;
         crate::ui_thread::spawn(
             "bp-home-favorite",

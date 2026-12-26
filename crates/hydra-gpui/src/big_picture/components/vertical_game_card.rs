@@ -214,32 +214,10 @@ impl VerticalGameCard {
         let color = self.progress_color;
         let label_color = crate::theme::mix(color, white(1.), 0.3);
         let shine = completed.then(|| {
-            // the completed shine: 1.7s cubic-bezier(0.4, 0, 0.2, 1),
-            // looping; the timing function runs per keyframe interval
-            window.request_animation_frame();
-            let ease = |t: f32| crate::theme::cubic_bezier(0.4, 0., 0.2, 1., t);
-            let p = ((crate::big_picture::motion::clock_ms() % 1700.) / 1700.) as f32;
-            let opacity = if p < 0.14 {
-                0.5 * ease(p / 0.14)
-            } else if p < 0.82 {
-                0.5
-            } else {
-                0.5 * (1. - ease((p - 0.82) / 0.18))
-            };
             let w = 100. * 0.62;
             shine((w * scale).round() as u32, (4. * scale).round() as u32)
                 .image()
-                .map(|image| {
-                    img(ImageSource::Render(image))
-                        .absolute()
-                        .top_0()
-                        .left(px(-w + 2.62 * w * ease(p)))
-                        .w(px(w))
-                        .h(px(4.))
-                        .rounded_full()
-                        .opacity(opacity)
-                        .object_fit(ObjectFit::Fill)
-                })
+                .map(|image| crate::big_picture::drift::shine(image, 100., true, window))
         });
         let progress_label = self
             .progress

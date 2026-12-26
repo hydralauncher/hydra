@@ -25,28 +25,32 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use hydra_db::{Db, keys};
+use hydra_db::{Db, SublevelCache, keys};
 use serde_json::{Value, json};
 
 use crate::achievement_epic;
 use crate::achievement_files::{self, AchievementFile, AchievementSource, Folders};
 use crate::achievement_formats;
 use crate::achievement_game_files::{
-    self, GameFilesQuery, LocationsCache, SteamInstall, collect_game_files,
+    self, GameFilesQuery, LocationsCache, SteamInstall, SteamListing, collect_game_files,
 };
 use crate::achievement_store::{self, Memory, StoredUnlock, definition_key, merge_unlocked_lists};
 use crate::achievements::{self, Achievement};
 use crate::api::{ApiError, AuthContext, HydraApi, Options};
-use crate::wine;
+use crate::{file_notes, wine, work_pace};
+
+#[cfg(any(windows, target_os = "linux"))]
+mod tracked;
 
 /// How often the watcher looks at the files.
 pub const WATCH_INTERVAL: Duration = Duration::from_secs(2);
 /// The pre-search waits this long before the combined notification.
 const PRE_SEARCH_NOTIFICATION_DELAY: Duration = Duration::from_secs(4);
+const PRE_SEARCH_FETCHES: usize = 8;
 const FAILED_READ_RETRY: Duration = Duration::from_secs(5);
 const FAILED_READ_MAX_RETRY: Duration = Duration::from_secs(60);
 const FAILED_READ_MAX_DOUBLINGS: u32 = 4;
@@ -564,6 +568,13 @@ fn is_terminal(record: &Value) -> bool {
 type FilesById = HashMap<String, Vec<AchievementFile>>;
 
 #[derive(Default)]
+struct Scans {
+    static_files: Option<FilesById>,
+    nested_files: Option<FilesById>,
+    steam: Option<SteamListing>,
+}
+
+#[derive(Default)]
 struct FileState {
     /// the last mtime per file (None: it could not be read)
     stats: HashMap<PathBuf, Option<SystemTime>>,
@@ -581,6 +592,16 @@ impl FileState {
             .saturating_mul(1 << (*attempts - 1).min(FAILED_READ_MAX_DOUBLINGS))
             .min(FAILED_READ_MAX_RETRY);
         *due = now + delay;
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    fn due_retries(&self) -> Vec<PathBuf> {
+        let now = Instant::now();
+        self.retried
+            .iter()
+            .filter(|(_, (_, due))| now >= *due)
+            .map(|(path, _)| path.clone())
+            .collect()
     }
 
     fn retry_due(&self, path: &Path) -> bool {
@@ -653,6 +674,44 @@ struct SyncState {
     woken: bool,
 }
 
+type Live = (Arc<Game>, Vec<AchievementFile>);
+
+fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let mut done: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..PRE_SEARCH_FETCHES.min(items.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(index) else {
+                            return done;
+                        };
+                        done.push((index, work(item)));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    done.sort_unstable_by_key(|(index, _)| *index);
+    done.into_iter().map(|(_, result)| result).collect()
+}
+
+struct Found {
+    game: Arc<Game>,
+    unlocks: Vec<StoredUnlock>,
+    generation: u64,
+}
+
 pub struct Watcher {
     api: Arc<HydraApi>,
     db: Arc<Db>,
@@ -660,11 +719,17 @@ pub struct Watcher {
     config: Config,
     events: Arc<dyn Events>,
     state: Mutex<State>,
+    games: Mutex<SublevelCache<Arc<Game>>>,
     /// one merge at a time
     merge: Mutex<()>,
     pre_searched: AtomicBool,
     sync: Mutex<SyncState>,
     sync_wake: Condvar,
+    sync_seen: Mutex<(Option<AuthContext>, SublevelCache<()>)>,
+    #[cfg(any(windows, target_os = "linux"))]
+    tracked: Mutex<tracked::Slot>,
+    #[cfg(any(windows, target_os = "linux"))]
+    touched: Mutex<HashSet<String>>,
 }
 
 impl Watcher {
@@ -691,10 +756,16 @@ impl Watcher {
             config,
             events,
             state: Mutex::new(State::default()),
+            games: Mutex::new(SublevelCache::new(keys::GAMES)),
             merge: Mutex::new(()),
             pre_searched: AtomicBool::new(false),
             sync: Mutex::new(SyncState::default()),
             sync_wake: Condvar::new(),
+            sync_seen: Mutex::new((None, SublevelCache::new(PENDING_SYNC))),
+            #[cfg(any(windows, target_os = "linux"))]
+            tracked: Mutex::default(),
+            #[cfg(any(windows, target_os = "linux"))]
+            touched: Mutex::default(),
         })
     }
 
@@ -767,7 +838,7 @@ impl Watcher {
         let Some(game) = self.game(shop, object_id) else {
             return Vec::new();
         };
-        let prefs: Option<Value> = self.db.get(keys::USER_PREFERENCES);
+        let prefs = self.preferences();
         let prefix = self.prefix_of(&game, prefs.as_ref());
         let Some(folders) = self.folders_of(prefix.as_deref()) else {
             return Vec::new();
@@ -779,6 +850,7 @@ impl Watcher {
             executable: executable.as_deref(),
             folders: &folders,
             steam: None,
+            steam_listing: None,
             steam_install: Some(&self.config.steam),
             static_files: None,
             nested_files: None,
@@ -790,6 +862,9 @@ impl Watcher {
         let mut files = collect_game_files(&query, &mut state.locations);
         crate::achievement_games::mark_reset(&files);
         files.retain(|f| !crate::achievement_games::holds_game_progress(f.source));
+        drop(state);
+        #[cfg(any(windows, target_os = "linux"))]
+        self.touch(&game.key());
         files
     }
 
@@ -803,13 +878,15 @@ impl Watcher {
                 state.files.flt.remove(path);
             }
         }
+        #[cfg(any(windows, target_os = "linux"))]
+        self.touch(game_key);
     }
 
     pub fn forget_locations(&self, shop: &str, object_id: &str) {
         let Some(game) = self.game(shop, object_id) else {
             return;
         };
-        let prefs: Option<Value> = self.db.get(keys::USER_PREFERENCES);
+        let prefs = self.preferences();
         let prefix = self.prefix_of(&game, prefs.as_ref());
         let Some(executable) = Self::executable_of(&game, prefix.as_deref()) else {
             return;
@@ -817,16 +894,29 @@ impl Watcher {
         if let Ok(mut state) = self.state.lock() {
             state.locations.forget(&executable);
         }
+        #[cfg(any(windows, target_os = "linux"))]
+        self.touch(&game.key());
     }
 
-    fn games(&self) -> Vec<Game> {
-        self.db
-            .values::<Value>(keys::GAMES)
+    fn refreshed_games(&self) -> Option<MutexGuard<'_, SublevelCache<Arc<Game>>>> {
+        let mut games = self.games.lock().unwrap_or_else(|e| e.into_inner());
+        let refreshed = games.refresh(&self.db, |_, game: Value| {
+            if game.get("isDeleted").and_then(Value::as_bool) == Some(true) {
+                return None;
+            }
+            Game::from_json(&game).map(Arc::new)
+        });
+        refreshed.is_ok().then_some(games)
+    }
+
+    fn games(&self) -> Vec<Arc<Game>> {
+        self.refreshed_games()
+            .map(|games| games.entries().values().cloned().collect())
             .unwrap_or_default()
-            .iter()
-            .filter(|g| g.get("isDeleted").and_then(Value::as_bool) != Some(true))
-            .filter_map(Game::from_json)
-            .collect()
+    }
+
+    fn preferences(&self) -> Option<Value> {
+        self.db.get(keys::USER_PREFERENCES)
     }
 
     fn game(&self, shop: &str, object_id: &str) -> Option<Game> {
@@ -869,31 +959,27 @@ impl Watcher {
         let executable = game.executable.as_ref()?;
         if let Some(prefix) = prefix {
             let prefixed = prefix.join(executable.trim_start_matches(['/', '\\']));
-            if prefixed.exists() {
+            if file_notes::metadata(&prefixed).is_ok() {
                 return Some(prefixed);
             }
         }
         Some(PathBuf::from(executable))
     }
 
+    fn is_steam_enabled(prefs: Option<&Value>) -> bool {
+        prefs
+            .and_then(|p| p.get("enableSteamAchievements"))
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
     /// One game's achievement files.
-    fn files_of(
-        &self,
-        game: &Game,
-        static_files: Option<&HashMap<String, Vec<AchievementFile>>>,
-        nested_files: Option<&HashMap<String, Vec<AchievementFile>>>,
-    ) -> Vec<AchievementFile> {
-        let prefs: Option<Value> = self.db.get(keys::USER_PREFERENCES);
-        let prefix = self.prefix_of(game, prefs.as_ref());
+    fn files_of(&self, game: &Game, prefs: Option<&Value>, scans: &Scans) -> Vec<AchievementFile> {
+        let prefix = self.prefix_of(game, prefs);
         let Some(folders) = self.folders_of(prefix.as_deref()) else {
             return Vec::new();
         };
-        let steam_enabled = prefs
-            .as_ref()
-            .and_then(|p| p.get("enableSteamAchievements"))
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-        let steam = steam_enabled.then_some(&self.config.steam);
+        let steam = Self::is_steam_enabled(prefs).then_some(&self.config.steam);
         let executable = Self::executable_of(game, prefix.as_deref());
         let query = GameFilesQuery {
             shop: &game.shop,
@@ -901,9 +987,10 @@ impl Watcher {
             executable: executable.as_deref(),
             folders: &folders,
             steam,
+            steam_listing: scans.steam.as_ref(),
             steam_install: Some(&self.config.steam),
-            static_files,
-            nested_files,
+            static_files: scans.static_files.as_ref(),
+            nested_files: scans.nested_files.as_ref(),
             all_profiles: false,
         };
         let Ok(mut state) = self.state.lock() else {
@@ -912,14 +999,20 @@ impl Watcher {
         collect_game_files(&query, &mut state.locations)
     }
 
-    /// The shared-folder scans done once per pass on Windows.
-    fn shared_scans(&self) -> (Option<FilesById>, Option<FilesById>) {
+    /// The scans done once per pass: Steam's folders, and on Windows the
+    /// shared ones.
+    fn shared_scans(&self) -> Scans {
+        let steam = self.config.steam.listing();
         match &self.config.layout {
-            Layout::Windows(folders) => (
-                Some(achievement_files::find_all(folders)),
-                Some(achievement_game_files::find_nested(folders)),
-            ),
-            Layout::Wine { .. } => (None, None),
+            Layout::Windows(folders) => Scans {
+                static_files: Some(achievement_files::find_all(folders)),
+                nested_files: Some(achievement_game_files::find_nested(folders)),
+                steam,
+            },
+            Layout::Wine { .. } => Scans {
+                steam,
+                ..Scans::default()
+            },
         }
     }
 
@@ -928,7 +1021,7 @@ impl Watcher {
         self.watch_pass();
     }
 
-    fn watch_live(&self, live: &[(Game, Vec<AchievementFile>)]) {
+    fn watch_live(&self, live: &[Live]) {
         for (game, files) in live {
             if let Err(error) = self.process_changed(game, files) {
                 log::error!(target: "achievements", "{} {}: {error}", game.shop, game.object_id);
@@ -936,39 +1029,47 @@ impl Watcher {
         }
     }
 
-    fn watch_pass(&self) -> Vec<(Game, Vec<AchievementFile>)> {
-        self.trigger_sync();
+    fn watch_pass(&self) -> Vec<Live> {
+        self.trigger_changed_sync();
         if !self.has_finished_pre_search() {
             return Vec::new();
+        }
+        #[cfg(any(windows, target_os = "linux"))]
+        if let Some(live) = self.tracked_pass() {
+            return live;
         }
         let games = self.games();
         if games.is_empty() {
             return Vec::new();
         }
-        let (static_files, nested_files) = self.shared_scans();
-        let mut live = Vec::new();
-        for game in games {
-            let files = self.files_of(&game, static_files.as_ref(), nested_files.as_ref());
-            if files.is_empty() && game.shop != "epic" {
-                continue;
-            }
-            let running = crate::achievement_wake::is_running(&game.key());
-            let released = crate::achievement_games::release_on_launch(&files, running);
-            if !released.is_empty()
-                && let Ok(mut state) = self.state.lock()
-            {
-                for path in &released {
-                    state.files.stats.remove(path);
-                }
-            }
-            if let Err(error) = self.process_changed(&game, &files) {
-                log::error!(target: "achievements", "{} {}: {error}", game.shop, game.object_id);
-            }
-            if running {
-                live.push((game, files));
+        let prefs = self.preferences();
+        let scans = self.shared_scans();
+        games
+            .into_iter()
+            .filter_map(|game| {
+                let files = self.files_of(&game, prefs.as_ref(), &scans);
+                self.look(game, files)
+            })
+            .collect()
+    }
+
+    fn look(&self, game: Arc<Game>, files: Vec<AchievementFile>) -> Option<Live> {
+        if files.is_empty() && game.shop != "epic" {
+            return None;
+        }
+        let running = crate::achievement_wake::is_running(&game.key());
+        let released = crate::achievement_games::release_on_launch(&files, running);
+        if !released.is_empty()
+            && let Ok(mut state) = self.state.lock()
+        {
+            for path in &released {
+                state.files.stats.remove(path);
             }
         }
-        live
+        if let Err(error) = self.process_changed(&game, &files) {
+            log::error!(target: "achievements", "{} {}: {error}", game.shop, game.object_id);
+        }
+        running.then_some((game, files))
     }
 
     /// Merges the unlocks of the files that changed.
@@ -980,6 +1081,9 @@ impl Watcher {
                 return Ok(0);
             };
             if !state.processing.insert(key.clone()) {
+                drop(state);
+                #[cfg(any(windows, target_os = "linux"))]
+                self.touch(&key);
                 return Ok(0);
             }
             files
@@ -1246,10 +1350,10 @@ impl Watcher {
         if !linked.is_empty() && self.api.is_logged_in() {
             let mut synced = 0;
             for (shop, object_id) in linked {
-                let Some(game) = self.game(shop, object_id) else {
+                let Some(game) = self.game(shop, object_id).map(Arc::new) else {
                     continue;
                 };
-                let files = self.files_of(&game, None, None);
+                let files = self.files_of(&game, self.preferences().as_ref(), &Scans::default());
                 // any unlock the memory doesn't have
                 let merged: HashSet<String> = self
                     .memory
@@ -1266,7 +1370,7 @@ impl Watcher {
                     continue;
                 }
                 synced += 1;
-                let (new, behind) = self.pre_process(&game, &files);
+                let (new, behind) = self.pre_process(self.pre_read(game.clone(), &files));
                 // upload when the API is behind
                 if behind
                     && game.remote_id.is_some()
@@ -1332,7 +1436,7 @@ impl Watcher {
             return Ok(0);
         };
         let generation = self.memory.reset_generation(&game.shop, &game.object_id);
-        let files = self.files_of(&game, None, None);
+        let files = self.files_of(&game, self.preferences().as_ref(), &Scans::default());
         let mut unlocks = parse_all(&files);
         unlocks.extend(self.emulator_trophies(&game));
         let new = match self.merge(&game, unlocks, false, generation) {
@@ -1376,16 +1480,14 @@ impl Watcher {
         )
     }
 
-    /// Merges silently, then counts what is new against the remote and the
-    /// already reported counts.
-    fn pre_process(&self, game: &Game, files: &[AchievementFile]) -> (usize, bool) {
+    fn pre_read(&self, game: Arc<Game>, files: &[AchievementFile]) -> Found {
         let generation = self.memory.reset_generation(&game.shop, &game.object_id);
         let mut unlocks = Vec::new();
         for file in files {
-            let parsed = achievement_files::parse(&file.path, file.source);
             if let Ok(mut state) = self.state.lock() {
                 state.files.record(&file.path);
             }
+            let parsed = achievement_files::parse(&file.path, file.source);
             if !parsed.is_empty() {
                 log::info!(
                     target: "achievements",
@@ -1401,7 +1503,48 @@ impl Watcher {
                     .map(|u| StoredUnlock::new(u.name, u.unlock_time)),
             );
         }
-        unlocks.extend(self.emulator_trophies(game));
+        unlocks.extend(self.emulator_trophies(&game));
+        Found {
+            game,
+            unlocks,
+            generation,
+        }
+    }
+
+    fn fetch_definitions(&self, found: &[Found]) {
+        let missing: Vec<&Game> = found
+            .iter()
+            .filter(|found| !found.unlocks.is_empty())
+            .map(|found| &*found.game)
+            .filter(|game| self.memory.get(&game.shop, &game.object_id).is_none())
+            .collect();
+        in_parallel(&missing, |game| {
+            if let Err(error) = achievement_store::game_achievement_data(
+                &self.api,
+                &self.db,
+                self.memory,
+                &game.shop,
+                &game.object_id,
+                false,
+            ) {
+                log::warn!(
+                    target: "achievements",
+                    "pre-search definitions {}: {error}",
+                    game.object_id
+                );
+            }
+        });
+    }
+
+    /// Merges silently, then counts what is new against the remote and the
+    /// already reported counts.
+    fn pre_process(&self, found: Found) -> (usize, bool) {
+        let Found {
+            game,
+            unlocks,
+            generation,
+        } = found;
+        let game = &*game;
         if unlocks.is_empty() {
             return (0, false);
         }
@@ -1443,16 +1586,46 @@ impl Watcher {
         }
     }
 
+    fn files_of_every_game(&self) -> Vec<Live> {
+        #[cfg(any(windows, target_os = "linux"))]
+        if let Some(live) = self.tracked_start() {
+            return live;
+        }
+        let games = self.games();
+        let prefs = self.preferences();
+        let scans = self.shared_scans();
+        games
+            .into_iter()
+            .map(|game| {
+                let files = self.files_of(&game, prefs.as_ref(), &scans);
+                (game, files)
+            })
+            .collect()
+    }
+
     /// The pre-search: merges every game's files without notifications,
     /// uploads what the API is missing, then one combined notification.
     pub fn pre_search(&self) {
-        let games = self.games();
-        let (static_files, nested_files) = self.shared_scans();
-        let mut results = Vec::new();
-        for game in &games {
-            let files = self.files_of(game, static_files.as_ref(), nested_files.as_ref());
-            results.push(self.pre_process(game, &files));
-        }
+        work_pace::calmly(crate::achievement_wake::is_any_running, || {
+            self.search_every_game()
+        });
+    }
+
+    fn search_every_game(&self) {
+        let live = self.files_of_every_game();
+        let found: Vec<Found> = live
+            .iter()
+            .map(|(game, files)| {
+                work_pace::rest();
+                self.pre_read(game.clone(), files)
+            })
+            .collect();
+        let games: Vec<Arc<Game>> = live.iter().map(|(game, _)| game.clone()).collect();
+        self.fetch_definitions(&found);
+        let results: Vec<(usize, bool)> = found
+            .into_iter()
+            .map(|found| self.pre_process(found))
+            .collect();
         let games_with_new = results.iter().filter(|(new, _)| *new > 0).count();
         let total_new: usize = results.iter().map(|(new, _)| new).sum();
         self.pre_searched.store(true, Ordering::SeqCst);
@@ -1473,6 +1646,10 @@ impl Watcher {
                     game.object_id, game.title
                 );
             }
+        }
+        #[cfg(any(windows, target_os = "linux"))]
+        for (game, files) in live {
+            self.look(game, files);
         }
         log::info!(
             target: "achievements",
@@ -1532,6 +1709,24 @@ impl Watcher {
     }
 
     // ---- sync worker ----------------------------------------------------
+
+    fn trigger_changed_sync(&self) {
+        let context = self.api.auth_context();
+        let mut seen = self.sync_seen.lock().unwrap_or_else(|e| e.into_inner());
+        let generation = seen.1.generation();
+        let refreshed = seen
+            .1
+            .refresh(&self.db, |_, record| (!is_terminal(&record)).then_some(()));
+        let is_idle = refreshed.is_ok()
+            && seen.1.generation() == generation
+            && seen.1.entries().is_empty()
+            && seen.0 == context;
+        seen.0 = context;
+        drop(seen);
+        if !is_idle {
+            self.trigger_sync();
+        }
+    }
 
     /// Wakes the sync worker.
     pub fn trigger_sync(&self) {

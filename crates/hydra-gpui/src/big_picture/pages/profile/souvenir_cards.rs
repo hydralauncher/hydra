@@ -11,6 +11,8 @@
 //! like chip is display only. Near its right edge the row loads the next
 //! page.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, ElementTransform, FontWeight, ImageSource, IntoElement, ObjectFit, ParentElement,
     SharedString, Styled, Window, div, img, prelude::*, px,
@@ -109,7 +111,7 @@ pub fn mocked() -> bool {
 /// The souvenirs row: `up` / `down` for every card, the first card's left
 /// is the sidebar's profile item.
 pub fn row(
-    items: &[Value],
+    items: &Rc<Vec<Value>>,
     up: Option<&str>,
     down: Option<&str>,
     scroll: &gpui::ScrollHandle,
@@ -217,7 +219,7 @@ fn card(
     id: &str,
     w: f32,
     overrides: FocusOverrides,
-    (items, index): (&[Value], usize),
+    (items, index): (&Rc<Vec<Value>>, usize),
     window: &mut Window,
 ) -> AnyElement {
     let achievement = crate::pages::profile::souvenirs::primary(souvenir);
@@ -430,10 +432,10 @@ fn card(
                 ),
         );
     // A: the lightbox with the profile's souvenirs, at this one
-    let list = items.to_vec();
+    let list = items.clone();
     let activate = Handler::new(move |_, cx| {
         let owner = OWNER.with(|o| o.borrow().clone());
-        super::souvenir_lightbox::open(list.clone(), index, owner, cx);
+        super::souvenir_lightbox::open(list.to_vec(), index, owner, cx);
     });
     let body = div()
         .id(SharedString::from(id.to_string()))

@@ -76,6 +76,7 @@ impl BigPicture {
         let mut subs = vec![
             cx.observe_window_activation(window, |_, window, cx| {
                 nav::input::window_activation_changed(window);
+                crate::services::mem_stats::rest_while_away(std::time::Duration::from_secs(3), cx);
                 cx.notify();
             }),
             // the session (avatar, name, notification count) and the
@@ -247,6 +248,8 @@ impl BigPicture {
 
 impl Render for BigPicture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        super::motion::begin_draw();
+        super::drift::begin_draw();
         let navigation_revision = nav::revision();
         if window.focused(cx).is_none() {
             window.focus(&self.root_focus, cx);

@@ -110,7 +110,8 @@ impl Folders {
     /// The same folders inside a Wine prefix (`drive_c/users/<user>/…`).
     pub fn wine_user(prefix: &Path, user: &str) -> String {
         let users = prefix.join("drive_c").join("users");
-        if !user.is_empty() && users.join(user).is_dir() {
+        let is_dir = |path: &Path| crate::file_notes::metadata(path).is_ok_and(|m| m.is_dir());
+        if !user.is_empty() && is_dir(&users.join(user)) {
             user.to_string()
         } else {
             PROTON_USER.to_string()
@@ -282,13 +283,42 @@ pub fn find_for_game(object_id: &str, folders: &Folders) -> Vec<AchievementFile>
         for (folder, location) in locations(source, folders) {
             for id in alternative_object_ids(object_id) {
                 let path = resolve(&folder, location, &id);
-                if path.exists() {
+                if crate::file_notes::metadata(&path).is_ok() {
                     files.push(AchievementFile { source, path });
                 }
             }
         }
     }
     files
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+pub fn find_for_id(object_id: &str, folders: &Folders) -> Vec<AchievementFile> {
+    ACHIEVEMENT_SOURCES
+        .into_iter()
+        .flat_map(|source| {
+            locations(source, folders)
+                .into_iter()
+                .map(move |(folder, location)| AchievementFile {
+                    source,
+                    path: resolve(&folder, location, object_id),
+                })
+        })
+        .filter(|file| crate::file_notes::metadata(&file.path).is_ok())
+        .collect()
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+pub fn shared_folders(folders: &Folders) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    for source in ACHIEVEMENT_SOURCES {
+        for (folder, _) in locations(source, folders) {
+            if !found.contains(&folder) {
+                found.push(folder);
+            }
+        }
+    }
+    found
 }
 
 /// Every object id with files, by scanning the folders.

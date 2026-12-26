@@ -275,7 +275,7 @@ fn resolve_region_anchor(
 fn resolve_row_target(
     node: &FocusNode,
     region: &FocusRegion,
-    nodes: &[FocusNode],
+    nodes: &[&FocusNode],
     geometry: &dyn Geometry,
 ) -> Option<ResolvedScrollTarget> {
     geometry.node_rect(&node.id)?;
@@ -314,7 +314,7 @@ fn resolve_row_target(
 /// What should be scrolled into view for a node.
 pub fn resolve_scroll_target(
     node: &FocusNode,
-    nodes: &[FocusNode],
+    nodes: &[&FocusNode],
     regions: &[FocusRegion],
     geometry: &dyn Geometry,
 ) -> Option<ResolvedScrollTarget> {
@@ -428,7 +428,7 @@ fn to_request(target: &ResolvedScrollTarget, behavior_mode: ScrollBehaviorMode) 
 pub fn scroll_navigation_into_view(
     current_focus_id: Option<&str>,
     previous_focus_id: Option<&str>,
-    nodes: &[FocusNode],
+    nodes: &[&FocusNode],
     regions: &[FocusRegion],
     geometry: &dyn Geometry,
 ) -> Vec<ScrollRequest> {
@@ -508,7 +508,7 @@ impl NavigationAutoScrollBridge {
     pub fn update(
         &mut self,
         current_focus_id: Option<&str>,
-        nodes: &[FocusNode],
+        nodes: &[&FocusNode],
         regions: &[FocusRegion],
         geometry: &dyn Geometry,
     ) -> Vec<ScrollRequest> {

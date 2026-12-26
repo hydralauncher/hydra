@@ -66,7 +66,7 @@ pub struct Section {
     pub search: Entity<EditableTextState>,
     pub search_text: String,
     pub group: Option<String>,
-    pub list_offset: f32,
+    pub list_scroll: crate::scroll::SmoothScroll,
     pub inner_height: std::rc::Rc<std::cell::Cell<f32>>,
 }
 
@@ -93,8 +93,8 @@ pub struct CataloguePage {
     genres: Genres,
     tags: Tags,
     metadata_loading: HashSet<String>,
-    developers: Option<std::sync::Arc<Vec<String>>>,
-    publishers: Option<std::sync::Arc<Vec<String>>>,
+    developers: Option<std::sync::Arc<hydra_core::name_list::NameList>>,
+    publishers: Option<std::sync::Arc<hydra_core::name_list::NameList>>,
     sources: Vec<Value>,
     launchbox: Option<LaunchboxFilters>,
     /// Bumped whenever a filter list above changes (the rail's row cache).
@@ -177,7 +177,7 @@ impl CataloguePage {
                     let text = state.read(cx).as_str().to_string();
                     if let Some(s) = page.sections.get_mut(k) {
                         s.search_text = text;
-                        s.list_offset = 0.0;
+                        s.list_scroll.set(0.0);
                     }
                     cx.notify();
                 },
@@ -254,7 +254,7 @@ impl CataloguePage {
             search,
             search_text: String::new(),
             group: None,
-            list_offset: 0.0,
+            list_scroll: Default::default(),
             inner_height: Default::default(),
         }
     }
@@ -1141,7 +1141,11 @@ impl CataloguePage {
                 .sections
                 .values()
                 .chain(std::iter::once(&self.release))
-                .any(|s| s.open_tween.running(now) || s.chevron.running(now))
+                .any(|s| {
+                    s.open_tween.running(now)
+                        || s.chevron.running(now)
+                        || s.list_scroll.animating(now)
+                })
             || self.recomp_switch.running(now)
             || self.proton_dots.iter().any(|t| t.running(now))
     }

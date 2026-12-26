@@ -179,16 +179,20 @@ fn save(response: Response, path: &Path) -> Result<String, FetchError> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-/// The text of a file that can be gzipped.
-pub fn read_text(path: &Path) -> std::io::Result<String> {
+pub fn open(path: &Path) -> std::io::Result<Box<dyn Read>> {
     let mut file = BufReader::new(File::open(path)?);
     let gzipped = std::io::BufRead::fill_buf(&mut file)?.starts_with(&[0x1f, 0x8b]);
-    let mut bytes = Vec::new();
-    if gzipped {
-        GzDecoder::new(file).read_to_end(&mut bytes)?;
+    Ok(if gzipped {
+        Box::new(GzDecoder::new(file))
     } else {
-        file.read_to_end(&mut bytes)?;
-    }
+        Box::new(file)
+    })
+}
+
+/// The text of a file that can be gzipped.
+pub fn read_text(path: &Path) -> std::io::Result<String> {
+    let mut bytes = Vec::new();
+    open(path)?.read_to_end(&mut bytes)?;
     Ok(match String::from_utf8(bytes) {
         Ok(text) => text,
         Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),

@@ -26,6 +26,7 @@ use hydra_db::{Batch, Db, keys};
 use serde_json::{Map, Value, json};
 
 use crate::api::{ApiError, HydraApi, Options};
+use crate::api_rows::{Row, Rows};
 use crate::library::AuthContext;
 use crate::library_actions;
 
@@ -762,18 +763,18 @@ fn fetch_all_pages(
     api: &HydraApi,
     path: &str,
     params: &[(&'static str, String)],
-) -> Result<Vec<Value>, ApiError> {
-    let fetch_page = |page: usize| -> Result<Vec<Value>, ApiError> {
+) -> Result<Vec<Row>, ApiError> {
+    let fetch_page = |page: usize| -> Result<Vec<Row>, ApiError> {
         let mut query: Vec<(&str, String)> = params.to_vec();
         query.push(("take", PAGE_SIZE.to_string()));
         query.push(("skip", (page * PAGE_SIZE).to_string()));
-        match api.get(path, &query, Options::default())? {
-            Value::Array(games) => Ok(games),
+        match api.get_rows(path, &query, Options::default())? {
+            Rows::List(games) => Ok(games),
             other => Err(ApiError::Network(format!(
                 "Expected an array from {path}, received {}",
                 match other {
-                    Value::Null => "null",
-                    Value::Object(_) => "an object",
+                    Rows::Null => "null",
+                    Rows::Fields(_) => "an object",
                     _ => "a value",
                 }
             ))),
@@ -786,7 +787,7 @@ fn fetch_all_pages(
     let mut all = first;
     let mut next = 1;
     loop {
-        let pages: Vec<Result<Vec<Value>, ApiError>> = std::thread::scope(|scope| {
+        let pages: Vec<Result<Vec<Row>, ApiError>> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..PAGE_FETCH_CONCURRENCY)
                 .map(|offset| scope.spawn(move || fetch_page(next + offset)))
                 .collect();
@@ -816,10 +817,7 @@ fn fetch_all_pages(
 /// pages through `updatedSince` (the API's delta route, asked from the
 /// epoch, so every game), else `fetch_all_pages` (100 a page) when the API
 /// doesn't have the route or its answer doesn't add up.
-fn fetch_library(
-    api: &HydraApi,
-    params: &[(&'static str, String)],
-) -> Result<Vec<Value>, ApiError> {
+fn fetch_library(api: &HydraApi, params: &[(&'static str, String)]) -> Result<Vec<Row>, ApiError> {
     match fetch_library_since_epoch(api, params) {
         Ok(Some(games)) => Ok(games),
         Ok(None) => fetch_all_pages(api, "/profile/games", params),
@@ -838,12 +836,12 @@ fn fetch_library(
 fn fetch_library_since_epoch(
     api: &HydraApi,
     params: &[(&'static str, String)],
-) -> Result<Option<Vec<Value>>, ApiError> {
+) -> Result<Option<Vec<Row>>, ApiError> {
     const EPOCH: &str = "1970-01-01T00:00:00.000Z";
     const TAKE: usize = 1000;
     // far more than any library needs: a cursor that never ends stops here
     const MAX_PAGES: usize = 50;
-    let mut all: Vec<Value> = Vec::new();
+    let mut all: Vec<Row> = Vec::new();
     let mut cursor: Option<String> = None;
     let mut total: Option<u64> = None;
     for _ in 0..MAX_PAGES {
@@ -853,14 +851,21 @@ fn fetch_library_since_epoch(
         if let Some(cursor) = &cursor {
             query.push(("cursor", cursor.clone()));
         }
-        let answer = api.get("/profile/games", &query, Options::default())?;
-        let Some(games) = answer.get("games").and_then(Value::as_array) else {
+        let Rows::Fields(mut answer) =
+            api.get_rows("/profile/games", &query, Options::default())?
+        else {
             return Ok(None);
         };
-        all.extend(games.iter().cloned());
-        total = answer.get("total").and_then(Value::as_u64).or(total);
-        match answer.get("nextCursor").and_then(Value::as_str) {
-            Some(next) if !next.is_empty() => cursor = Some(next.to_string()),
+        let Some(Rows::List(games)) = answer.remove("games").map(|games| Rows::parse(games.get()))
+        else {
+            return Ok(None);
+        };
+        all.extend(games);
+        let field =
+            |key: &str| -> Option<Value> { serde_json::from_str(answer.get(key)?.get()).ok() };
+        total = field("total").and_then(|total| total.as_u64()).or(total);
+        match field("nextCursor") {
+            Some(Value::String(next)) if !next.is_empty() => cursor = Some(next),
             _ => {
                 return Ok((total == Some(all.len() as u64)).then_some(all));
             }
@@ -872,6 +877,10 @@ fn fetch_library_since_epoch(
 /// The account library, classics, and both hidden lists (older APIs answer
 /// 404 for the hidden ones).
 pub fn fetch_remote_profile_games(api: &HydraApi) -> Result<Vec<Value>, ApiError> {
+    fetch_remote_rows(api)?.iter().map(remote_value).collect()
+}
+
+fn fetch_remote_rows(api: &HydraApi) -> Result<Vec<Row>, ApiError> {
     let launchbox = || vec![("shop", "launchbox".to_string())];
     let hidden = |params: Vec<(&'static str, String)>| {
         fetch_all_pages(api, "/profile/games/hidden", &params).or_else(|error| match error {
@@ -884,7 +893,7 @@ pub fn fetch_remote_profile_games(api: &HydraApi) -> Result<Vec<Value>, ApiError
         let classics = scope.spawn(|| fetch_library(api, &launchbox()).unwrap_or_default());
         let hidden_games = scope.spawn(|| hidden(Vec::new()));
         let hidden_classics = scope.spawn(|| hidden(launchbox()));
-        let join = |h: std::thread::ScopedJoinHandle<'_, Result<Vec<Value>, ApiError>>| {
+        let join = |h: std::thread::ScopedJoinHandle<'_, Result<Vec<Row>, ApiError>>| {
             h.join()
                 .unwrap_or_else(|_| Err(ApiError::Network("fetch panicked".into())))
         };
@@ -974,6 +983,24 @@ pub struct MergeReport {
     pub artwork_selections_changed: usize,
 }
 
+fn parsed(record: Option<&[u8]>) -> Option<Obj> {
+    serde_json::from_slice(record?).ok()
+}
+
+fn put_changed(
+    batch: &mut Batch,
+    sublevel: &str,
+    key: &str,
+    record: &Obj,
+    stored: Option<&[u8]>,
+) -> Result<(), hydra_db::Error> {
+    let bytes = serde_json::to_vec(record)?;
+    if stored != Some(bytes.as_slice()) || batch.contains_in(sublevel, key) {
+        batch.put_raw_in(sublevel, key, &bytes);
+    }
+    Ok(())
+}
+
 /// Read the local rows, write the merged rows and their shop assets in one
 /// batch, under the library write lock.
 fn merge_chunk(
@@ -991,8 +1018,10 @@ fn merge_chunk(
         let now = now_ms();
         for remote in remote_games {
             let key = game_key_of(remote);
-            let local: Option<Obj> = db.get_in(keys::GAMES, &key);
-            let local_assets: Option<Obj> = db.get_in(keys::GAME_SHOP_ASSETS, &key);
+            let stored = db.get_raw_in(keys::GAMES, &key);
+            let stored_assets = db.get_raw_in(keys::GAME_SHOP_ASSETS, &key);
+            let local: Option<Obj> = parsed(stored.as_deref());
+            let local_assets: Option<Obj> = parsed(stored_assets.as_deref());
             let mut merged =
                 build_merged_game(remote, local.as_ref(), ctx.can_reconcile_custom_artwork);
             if let Some(local) = &local
@@ -1030,17 +1059,30 @@ fn merge_chunk(
             } else {
                 report.created += 1;
             }
-            batch.put_in(keys::GAMES, &key, &merged)?;
+            put_changed(&mut batch, keys::GAMES, &key, &merged, stored.as_deref())?;
             let assets =
                 build_remote_shop_assets(remote, local.as_ref(), local_assets.as_ref(), now);
-            batch.put_in(keys::GAME_SHOP_ASSETS, &key, &assets)?;
+            put_changed(
+                &mut batch,
+                keys::GAME_SHOP_ASSETS,
+                &key,
+                &assets,
+                stored_assets.as_deref(),
+            )?;
             if let Some(catalogue) = nn(remote, "catalogueGame").and_then(Value::as_object) {
                 let catalogue_key = game_key_of(catalogue);
                 if catalogue_key != key {
-                    batch.put_in(
+                    let stored = db.get_raw_in(keys::GAME_SHOP_ASSETS, &catalogue_key);
+                    let cached: Option<Obj> = parsed(stored.as_deref());
+                    put_changed(
+                        &mut batch,
                         keys::GAME_SHOP_ASSETS,
                         &catalogue_key,
-                        &catalogue_assets(catalogue, &assets),
+                        &preserve_epic_default_artwork(
+                            catalogue_assets(catalogue, &assets),
+                            cached.as_ref(),
+                        ),
+                        stored.as_deref(),
                     )?;
                 }
             }
@@ -1105,9 +1147,10 @@ fn hide_games_removed_from_steam_import(
     remote_keys: &HashSet<String>,
 ) -> Result<usize, hydra_db::Error> {
     let updates: Vec<(String, Obj)> = db
-        .entries::<Obj>(keys::GAMES)?
+        .entries_where::<Obj>(keys::GAMES, |key, game| {
+            resolve_missing_steam_import(game, remote_keys.contains(key))
+        })?
         .into_iter()
-        .filter(|(key, game)| resolve_missing_steam_import(game, remote_keys.contains(key)))
         .map(|(key, mut game)| {
             game.insert("hasActiveSteamImport".into(), Value::Bool(false));
             game.insert("isDeleted".into(), Value::Bool(true));
@@ -1193,7 +1236,7 @@ pub fn merge_with_remote_games(
     }
     let hydra_revision = library_actions::hydra_playtime_revision(None);
     let collection_order_revision = library_actions::collection_order_revision(None);
-    let remote_games = fetch_remote_profile_games(api).map_err(MergeStop::Api)?;
+    let remote_games = fetch_remote_rows(api).map_err(MergeStop::Api)?;
     if !(ctx.current)() {
         return Err(MergeStop::Stale);
     }
@@ -1207,18 +1250,39 @@ pub fn merge_with_remote_games(
     )
 }
 
+fn remote_value(row: &Row) -> Result<Value, ApiError> {
+    serde_json::from_str(row.get())
+        .map_err(|error| ApiError::Network(format!("Unreadable game: {error}")))
+}
+
+fn remote_game(row: &Row) -> Result<Option<Obj>, ApiError> {
+    Ok(match remote_value(row)? {
+        Value::Object(game) => Some(game),
+        _ => None,
+    })
+}
+
 /// The merge over rows already fetched (tests and dry runs reuse it).
 pub fn merge_fetched_games(
     db: &Db,
     api: &HydraApi,
-    remote_games: &[Value],
+    remote_games: &[Row],
     ctx: &MergeContext<'_>,
     hydra_revision: u64,
     collection_order_revision: u64,
 ) -> Result<MergeReport, MergeStop> {
-    let remote: Vec<&Obj> = remote_games.iter().filter_map(Value::as_object).collect();
+    let mut remote: Vec<&Row> = Vec::with_capacity(remote_games.len());
+    let mut remote_keys: HashSet<String> = HashSet::with_capacity(remote_games.len());
+    let mut has_epic_import = false;
+    for row in remote_games {
+        if let Some(game) = remote_game(row).map_err(MergeStop::Api)? {
+            has_epic_import |= truthy(game.get("hasActiveEpicImport"));
+            remote_keys.insert(game_key_of(&game));
+            remote.push(row);
+        }
+    }
     let mut epic_connection_id: Option<String> = ctx.epic_connection_id.map(str::to_string);
-    if epic_connection_id.is_none() && remote.iter().any(|g| truthy(g.get("hasActiveEpicImport"))) {
+    if epic_connection_id.is_none() && has_epic_import {
         let connection = api
             .get("/profile/integrations/epic", &[], Options::default())
             .map_err(MergeStop::Api)?;
@@ -1233,12 +1297,9 @@ pub fn merge_fetched_games(
     if !(ctx.current)() {
         return Err(MergeStop::Stale);
     }
-    let remote_keys: HashSet<String> = remote.iter().map(|g| game_key_of(g)).collect();
-    let candidates: Vec<(String, Obj)> = db
-        .entries::<Obj>(keys::GAMES)?
-        .into_iter()
-        .filter(|(key, game)| needs_epic_owner_probe(key, game, &remote_keys))
-        .collect();
+    let candidates: Vec<(String, Obj)> = db.entries_where(keys::GAMES, |key, game| {
+        needs_epic_owner_probe(key, game, &remote_keys)
+    })?;
     if !(ctx.current)() {
         return Err(MergeStop::Stale);
     }
@@ -1255,9 +1316,13 @@ pub fn merge_fetched_games(
         if !(ctx.current)() {
             return Err(MergeStop::Stale);
         }
+        let games: Vec<Obj> = chunk
+            .iter()
+            .filter_map(|row| remote_game(row).ok().flatten())
+            .collect();
         merge_chunk(
             db,
-            chunk,
+            &games.iter().collect::<Vec<_>>(),
             ctx,
             epic_connection_id.as_deref(),
             hydra_revision,
@@ -1354,14 +1419,16 @@ pub fn encode_component(value: &str) -> String {
 pub fn upload_candidates(games: &[(String, Obj)]) -> Vec<(String, Obj)> {
     games
         .iter()
-        .filter(|(_, game)| {
-            !truthy(game.get("isDeleted"))
-                && game.get("remoteId") == Some(&Value::Null)
-                && str_of(game, "shop") != Some("custom")
-                && str_of(game, "source") != Some("epic")
-        })
+        .filter(|(_, game)| is_upload_candidate(game))
         .cloned()
         .collect()
+}
+
+fn is_upload_candidate(game: &Obj) -> bool {
+    !truthy(game.get("isDeleted"))
+        && game.get("remoteId") == Some(&Value::Null)
+        && str_of(game, "shop") != Some("custom")
+        && str_of(game, "source") != Some("epic")
 }
 
 /// One `/profile/games/batch` item.
@@ -1411,8 +1478,8 @@ pub fn upload_local_games(
     if !current() {
         return Ok(0);
     }
-    let games: Vec<(String, Obj)> = db.entries(keys::GAMES)?;
-    let candidates = upload_candidates(&games);
+    let candidates: Vec<(String, Obj)> =
+        db.entries_where(keys::GAMES, |_, game| is_upload_candidate(game))?;
     let dry = dry_run();
     let mut sent = 0;
     for chunk in candidates.chunks(UPLOAD_CHUNK_SIZE) {

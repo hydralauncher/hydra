@@ -16,6 +16,7 @@ pub mod app;
 pub mod classics_launch;
 pub mod components;
 pub mod dev;
+pub mod drift;
 pub mod images;
 pub mod layout;
 pub mod library;
@@ -341,6 +342,7 @@ fn closed(cx: &mut App) {
         return;
     };
     nav::gamepad::stop();
+    pages::library::art::clear();
     if open.restore_main {
         crate::services::deeplink::show_main_window(cx);
     }

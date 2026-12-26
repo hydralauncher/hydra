@@ -18,6 +18,23 @@ pub fn is_running(key: &str) -> bool {
         .is_some_and(|keys| keys.contains(key))
 }
 
+pub fn is_any_running() -> bool {
+    RUNNING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|keys| !keys.is_empty())
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+pub fn running_keys() -> HashSet<String> {
+    RUNNING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_default()
+}
+
 pub enum Wake {
     Timeout,
     Signaled,

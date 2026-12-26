@@ -32,9 +32,8 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -42,10 +41,11 @@ use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, DevicePixels, EntityId, ImageId, ImageSource, Pixels,
     RenderImage, Size, Window,
 };
+use hydra_media::original::Original;
 use image::{Frames, RgbaImage};
 
-pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_width, scale};
-use hydra_anim::{maybe_animated, open_frames};
+use hydra_anim::{animated_size, open_frames_from};
+pub use hydra_anim::{chromium_delay, fill, fit_inside, fit_width};
 
 /// Frames decoded past the one on screen.
 pub const AHEAD: usize = 2;
@@ -57,6 +57,10 @@ const MAX_THREADS: usize = 4;
 const PAUSED_AFTER: Duration = Duration::from_secs(1);
 /// Further behind than this (the decoder starved): restart the clock.
 const RESYNC_AFTER: Duration = Duration::from_secs(1);
+const REST_AFTER: [(Duration, Duration); 2] = [
+    (Duration::from_secs(10), Duration::from_millis(250)),
+    (Duration::from_secs(60), Duration::from_millis(600)),
+];
 
 type Process = Box<dyn Fn(RgbaImage) -> RgbaImage + Send>;
 
@@ -110,6 +114,7 @@ pub fn stats() -> Stats {
 struct Decoded {
     image: Arc<RenderImage>,
     delay: Duration,
+    index: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -120,6 +125,7 @@ enum Mode {
     Streaming,
     /// Every frame decoded and kept; the decoder let go of the file.
     Complete,
+    Resting,
     /// The file broke after the first frames: the current frame stays.
     Ended,
 }
@@ -130,6 +136,8 @@ struct State {
     /// Collecting: the frames already shown, in order.
     shown: Vec<Decoded>,
     mode: Mode,
+    resume: Mode,
+    just_woken: bool,
     /// When the current frame's time is up (None until first drawn).
     until: Option<Instant>,
     last_seen: Option<Instant>,
@@ -142,8 +150,73 @@ struct State {
 }
 
 impl State {
+    fn new(current: Decoded, ahead: Decoded) -> Self {
+        State {
+            current,
+            ahead: VecDeque::from([ahead]),
+            shown: Vec::new(),
+            mode: Mode::Collecting,
+            resume: Mode::Collecting,
+            just_woken: false,
+            until: None,
+            last_seen: None,
+            starved: Vec::new(),
+            late: false,
+            still: None,
+        }
+    }
+
+    fn held(&self) -> usize {
+        self.shown.len() + 1 + self.ahead.len()
+    }
+
     fn held_bytes(&self, frame_bytes: usize) -> usize {
-        (self.shown.len() + 1 + self.ahead.len()) * frame_bytes
+        self.held() * frame_bytes
+    }
+
+    fn set_mode(&mut self, mode: Mode) {
+        let old = std::mem::replace(&mut self.mode, mode);
+        match (old == Mode::Streaming, mode == Mode::Streaming) {
+            (false, true) => STREAMING.fetch_add(1, Ordering::Relaxed),
+            (true, false) => STREAMING.fetch_sub(1, Ordering::Relaxed),
+            _ => return,
+        };
+    }
+
+    fn complete(&mut self) {
+        self.set_mode(Mode::Complete);
+        let shown = std::mem::take(&mut self.shown);
+        self.ahead.extend(shown);
+    }
+
+    fn rest(&mut self) {
+        self.resume = match self.mode {
+            Mode::Complete => Mode::Collecting,
+            mode => mode,
+        };
+        self.set_mode(Mode::Resting);
+        self.ahead = VecDeque::new();
+        self.shown = Vec::new();
+        self.still = None;
+    }
+
+    fn next_until(&mut self, until: Instant, now: Instant) -> Instant {
+        let next = until + self.current.delay;
+        let woken = std::mem::take(&mut self.just_woken) && until < now;
+        if woken || now.saturating_duration_since(next) > RESYNC_AFTER {
+            now + self.current.delay
+        } else {
+            next
+        }
+    }
+
+    fn wake(&mut self) -> bool {
+        if self.mode != Mode::Resting {
+            return false;
+        }
+        self.set_mode(self.resume);
+        self.just_woken = true;
+        true
     }
 }
 
@@ -167,9 +240,8 @@ struct Shared {
 impl Drop for Shared {
     fn drop(&mut self) {
         LIVE.fetch_sub(1, Ordering::Relaxed);
-        let mode = self.state.get_mut().map(|s| s.mode).unwrap_or(Mode::Ended);
-        if mode == Mode::Streaming {
-            STREAMING.fetch_sub(1, Ordering::Relaxed);
+        if let Ok(state) = self.state.get_mut() {
+            state.set_mode(Mode::Ended);
         }
         let _ = self.tx.send(Msg::Close(self.id));
         gpui::release_shared_tile(self.tile);
@@ -194,25 +266,19 @@ impl AnimatedImage {
     /// file. Blocks until a decoder thread has the first two frames: call it
     /// from a worker, never the UI thread.
     pub fn open(
-        bytes: &[u8],
+        original: &Original,
         process: impl Fn(RgbaImage) -> RgbaImage + Send + 'static,
     ) -> Option<Self> {
-        if !maybe_animated(bytes) {
-            return None;
-        }
+        let (w, h) = animated_size(original.reader())?;
         // the least busy decoder thread, by the source pixels it decodes
-        let load = image::ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .ok()
-            .and_then(|r| r.into_dimensions().ok())
-            .map_or(1, |(w, h)| u64::from(w) * u64::from(h));
+        let load = u64::from(w) * u64::from(h);
         let thread = (0..threads())
             .min_by_key(|&t| LOAD[t].load(Ordering::Relaxed))
             .unwrap_or(0);
         LOAD[thread].fetch_add(load, Ordering::Relaxed);
         let (reply, answer) = mpsc::sync_channel(1);
         let sent = pool()[thread].send(Msg::Open(Open {
-            bytes: Arc::from(bytes),
+            original: original.clone(),
             process: Box::new(process),
             load,
             reply,
@@ -302,6 +368,7 @@ impl AnimatedImage {
                 // nothing drew it for a while: go on from where it stopped
                 s.until = Some(now + until.saturating_duration_since(seen));
             }
+            let woken = s.wake() || s.last_seen.is_none();
             s.last_seen = Some(now);
             let delay = s.current.delay;
             let mut until = *s.until.get_or_insert(now + delay);
@@ -314,12 +381,9 @@ impl AnimatedImage {
                 match s.mode {
                     Mode::Complete => s.ahead.push_back(old),
                     Mode::Collecting => s.shown.push(old),
-                    Mode::Streaming | Mode::Ended => retired.push(old.image),
+                    Mode::Streaming | Mode::Ended | Mode::Resting => retired.push(old.image),
                 }
-                until += s.current.delay;
-                if now.saturating_duration_since(until) > RESYNC_AFTER {
-                    until = now + s.current.delay;
-                }
+                until = s.next_until(until, now);
                 advanced = true;
             }
             s.until = Some(until);
@@ -339,9 +403,8 @@ impl AnimatedImage {
                 }
                 None
             };
-            let refill = advanced
-                && matches!(s.mode, Mode::Collecting | Mode::Streaming)
-                && s.ahead.len() < AHEAD;
+            let refill = (woken || advanced && s.ahead.len() < AHEAD)
+                && matches!(s.mode, Mode::Collecting | Mode::Streaming);
             (
                 Step {
                     image: s.current.image.clone(),
@@ -520,7 +583,7 @@ enum Msg {
 }
 
 struct Open {
-    bytes: Arc<[u8]>,
+    original: Original,
     process: Process,
     /// Its source pixels, counted in LOAD while it decodes.
     load: u64,
@@ -532,18 +595,24 @@ struct Open {
 struct Entry {
     id: u64,
     shared: Weak<Shared>,
-    bytes: Arc<[u8]>,
-    frames: Frames<'static>,
+    original: Original,
+    frames: Option<Frames<'static>>,
     process: Process,
     /// Frames this pass through the file produced.
     pass_frames: usize,
+    skip: usize,
+    total: Option<usize>,
+    decoded: u32,
+    decode_time: Duration,
+    opened: Instant,
     thread: usize,
     load: u64,
+    counted: bool,
 }
 
 impl Drop for Entry {
     fn drop(&mut self) {
-        LOAD[self.thread].fetch_sub(self.load, Ordering::Relaxed);
+        self.close();
     }
 }
 
@@ -556,12 +625,81 @@ impl Entry {
         match s.mode {
             Mode::Collecting => {
                 s.ahead.len() < AHEAD
-                    || s.held_bytes(shared.frame_bytes) + shared.frame_bytes <= KEEP_ALL_BYTES
+                    || s.last_seen.is_some()
+                        && s.held_bytes(shared.frame_bytes) + shared.frame_bytes <= KEEP_ALL_BYTES
             }
             Mode::Streaming => s.ahead.len() < AHEAD,
-            Mode::Complete | Mode::Ended => false,
+            Mode::Complete | Mode::Ended | Mode::Resting => false,
         }
     }
+
+    fn next_frame(&mut self, shared: &Shared) -> Option<image::Frame> {
+        if self.frames.is_none() {
+            self.skip = shared.state.lock().unwrap().current.index + 1;
+            self.reopen();
+        }
+        self.frames.as_mut()?.next()?.ok()
+    }
+
+    fn reopen(&mut self) {
+        self.pass_frames = 0;
+        self.frames = open_frames_from(self.original.reader());
+        if !std::mem::replace(&mut self.counted, true) {
+            LOAD[self.thread].fetch_add(self.load, Ordering::Relaxed);
+        }
+    }
+
+    fn close(&mut self) {
+        self.frames = None;
+        if std::mem::replace(&mut self.counted, false) {
+            LOAD[self.thread].fetch_sub(self.load, Ordering::Relaxed);
+        }
+    }
+
+    fn rests_at(&self) -> Option<Instant> {
+        let shared = self.shared.upgrade()?;
+        let s = shared.state.lock().unwrap();
+        if matches!(s.mode, Mode::Resting | Mode::Ended) {
+            return None;
+        }
+        let resume = self.decode_time / self.decoded.max(1) * (s.current.index as u32 + 2);
+        let seen = s.last_seen.max(s.until).unwrap_or(self.opened);
+        rest_after(resume).map(|after| seen + after)
+    }
+
+    fn rest(&mut self) {
+        self.close();
+        if let Some(shared) = self.shared.upgrade() {
+            shared.state.lock().unwrap().rest();
+        }
+    }
+}
+
+fn rest_after(resume: Duration) -> Option<Duration> {
+    REST_AFTER
+        .iter()
+        .find(|(_, at_most)| resume <= *at_most)
+        .map(|(after, _)| *after)
+}
+
+fn rest_unseen(entries: &mut [Entry]) -> Option<Duration> {
+    let now = Instant::now();
+    let mut next: Option<Instant> = None;
+    let mut rested = false;
+    for entry in entries {
+        match entry.rests_at() {
+            Some(at) if at <= now => {
+                entry.rest();
+                rested = true;
+            }
+            Some(at) => next = Some(next.map_or(at, |next| next.min(at))),
+            None => {}
+        }
+    }
+    if rested {
+        hydra_media::images::release_free_memory();
+    }
+    next.map(|at| at - now)
 }
 
 fn pool() -> &'static [Sender<Msg>] {
@@ -594,9 +732,16 @@ fn run(thread: usize, rx: Receiver<Msg>, tx: Sender<Msg>) {
                     Err(TryRecvError::Disconnected) => return,
                 }
             } else {
-                match rx.recv() {
-                    Ok(msg) => msg,
-                    Err(_) => return,
+                match rest_unseen(&mut entries) {
+                    Some(wait) => match rx.recv_timeout(wait) {
+                        Ok(msg) => msg,
+                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    },
+                    None => match rx.recv() {
+                        Ok(msg) => msg,
+                        Err(_) => return,
+                    },
                 }
             };
             match msg {
@@ -631,59 +776,58 @@ fn run(thread: usize, rx: Receiver<Msg>, tx: Sender<Msg>) {
     }
 }
 
-/// Decode one frame. False when the entry is done (whole, broken or gone).
+/// Decode one frame. False when the entry is gone.
 fn step(entry: &mut Entry) -> bool {
     let Some(shared) = entry.shared.upgrade() else {
         return false;
     };
     let started = Instant::now();
-    let next_frame = entry.frames.next();
-    match next_frame {
-        Some(Ok(frame)) => {
-            let decoded = decode(frame, &entry.process, shared.tile);
-            DECODED.fetch_add(1, Ordering::Relaxed);
-            DECODE_NANOS.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
-            entry.pass_frames += 1;
-            let mut s = shared.state.lock().unwrap();
-            s.ahead.push_back(decoded);
-            if s.mode == Mode::Collecting && s.held_bytes(shared.frame_bytes) > KEEP_ALL_BYTES {
-                s.mode = Mode::Streaming;
-                STREAMING.fetch_add(1, Ordering::Relaxed);
+    if let Some(frame) = entry.next_frame(&shared) {
+        let index = entry.pass_frames;
+        entry.pass_frames += 1;
+        entry.decoded += 1;
+        entry.decode_time += started.elapsed();
+        if entry.skip > 0 {
+            entry.skip -= 1;
+            return true;
+        }
+        let decoded = decode(frame, &entry.process, shared.tile, index);
+        DECODED.fetch_add(1, Ordering::Relaxed);
+        DECODE_NANOS.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        let mut s = shared.state.lock().unwrap();
+        s.ahead.push_back(decoded);
+        if s.mode == Mode::Collecting {
+            if s.held_bytes(shared.frame_bytes) > KEEP_ALL_BYTES {
+                s.set_mode(Mode::Streaming);
                 s.shown.clear();
-            }
-            wake_starved(&shared, std::mem::take(&mut s.starved));
-            true
-        }
-        // the end of a pass (or a broken frame, which ends it too)
-        _ => {
-            let mut s = shared.state.lock().unwrap();
-            match s.mode {
-                Mode::Collecting => {
-                    // small enough: every frame stays, in playing order
-                    s.mode = Mode::Complete;
-                    let shown = std::mem::take(&mut s.shown);
-                    s.ahead.extend(shown);
-                    wake_starved(&shared, std::mem::take(&mut s.starved));
-                    false
-                }
-                Mode::Streaming if entry.pass_frames > 0 => match open_frames(&entry.bytes) {
-                    Some(frames) => {
-                        entry.frames = frames;
-                        entry.pass_frames = 0;
-                        true
-                    }
-                    None => {
-                        s.mode = Mode::Ended;
-                        false
-                    }
-                },
-                _ => {
-                    s.mode = Mode::Ended;
-                    false
-                }
+            } else if entry.total == Some(s.held()) {
+                s.complete();
+                entry.close();
             }
         }
+        wake_starved(&shared, std::mem::take(&mut s.starved));
+        return true;
     }
+    // the end of a pass (or a broken frame, which ends it too)
+    let mut s = shared.state.lock().unwrap();
+    entry.total = Some(entry.pass_frames);
+    if s.mode == Mode::Collecting && s.held() == entry.pass_frames {
+        // small enough: every frame stays, in playing order
+        s.complete();
+        entry.close();
+        wake_starved(&shared, std::mem::take(&mut s.starved));
+        return true;
+    }
+    let again = entry.pass_frames > 0 && {
+        entry.skip = 0;
+        entry.reopen();
+        entry.frames.is_some()
+    };
+    if !again {
+        s.set_mode(Mode::Ended);
+        entry.close();
+    }
+    true
 }
 
 /// Show the frame where it was wanted before it was decoded ([`tick`]).
@@ -707,16 +851,20 @@ fn wake_starved(shared: &Arc<Shared>, showers: Vec<Shower>) {
 
 fn start(open: Open, thread: usize, tx: &Sender<Msg>) -> Option<(Entry, AnimatedImage)> {
     let Open {
-        bytes,
+        original,
         process,
         load,
         ..
     } = open;
-    let mut frames = open_frames(&bytes)?;
+    let started = Instant::now();
+    let mut frames = open_frames_from(original.reader())?;
     let tile = RenderImage::new_shared_tile();
-    let first = decode(frames.next()?.ok()?, &process, tile);
+    let first = frames.next()?.ok()?;
     // a still has one frame
-    let second = decode(frames.next()?.ok()?, &process, tile);
+    let second = frames.next()?.ok()?;
+    let decode_time = started.elapsed();
+    let first = decode(first, &process, tile, 0);
+    let second = decode(second, &process, tile, 1);
     let size = first.image.size(0);
     let frame_bytes = size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -726,28 +874,24 @@ fn start(open: Open, thread: usize, tx: &Sender<Msg>) -> Option<(Entry, Animated
         size,
         frame_bytes,
         tx: tx.clone(),
-        state: Mutex::new(State {
-            current: first,
-            ahead: VecDeque::from([second]),
-            shown: Vec::new(),
-            mode: Mode::Collecting,
-            until: None,
-            last_seen: None,
-            starved: Vec::new(),
-            late: false,
-            still: None,
-        }),
+        state: Mutex::new(State::new(first, second)),
     });
     LIVE.fetch_add(1, Ordering::Relaxed);
     let entry = Entry {
         id,
         shared: Arc::downgrade(&shared),
-        bytes,
-        frames,
+        original,
+        frames: Some(frames),
         process,
         pass_frames: 2,
+        skip: 0,
+        total: None,
+        decoded: 2,
+        decode_time,
+        opened: Instant::now(),
         thread,
         load,
+        counted: true,
     };
     Some((entry, AnimatedImage(shared)))
 }
@@ -756,25 +900,150 @@ fn start(open: Open, thread: usize, tx: &Sender<Msg>) -> Option<(Entry, Animated
 /// pixels, which a decoded frame always has).
 fn still_of(frame: &Arc<RenderImage>) -> Arc<RenderImage> {
     let size = frame.size(0);
-    let pixels = frame.as_bytes(0).map(<[u8]>::to_vec).and_then(|bytes| {
-        RgbaImage::from_raw(
-            size.width.0.max(0) as u32,
-            size.height.0.max(0) as u32,
-            bytes,
-        )
-    });
+    let pixels = frame
+        .as_bytes(0)
+        .map(|bytes| bytes.to_vec())
+        .and_then(|bytes| {
+            RgbaImage::from_raw(
+                size.width.0.max(0) as u32,
+                size.height.0.max(0) as u32,
+                bytes,
+            )
+        });
     match pixels {
         Some(pixels) => Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])),
         None => frame.clone(),
     }
 }
 
-fn decode(frame: image::Frame, process: &Process, tile: ImageId) -> Decoded {
+fn decode(frame: image::Frame, process: &Process, tile: ImageId, index: usize) -> Decoded {
     let delay = chromium_delay(frame.delay());
     let mut rgba = process(frame.into_buffer());
     hydra_anim::to_bgra(&mut rgba);
     Decoded {
         image: Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]).sharing_tile(tile)),
         delay,
+        index,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::FrameBytes;
+
+    const FRAMES: u8 = 9;
+
+    fn gif(side: u32) -> &'static [u8] {
+        let mut out = Vec::new();
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new(&mut out);
+            encoder
+                .set_repeat(image::codecs::gif::Repeat::Infinite)
+                .unwrap();
+            for i in 0..FRAMES {
+                let color = image::Rgba([i * 20, 255 - i * 20, 40, 255]);
+                encoder
+                    .encode_frame(image::Frame::from_parts(
+                        RgbaImage::from_pixel(side, side, color),
+                        0,
+                        0,
+                        image::Delay::from_numer_denom_ms(50, 1),
+                    ))
+                    .unwrap();
+            }
+        }
+        out.leak()
+    }
+
+    fn open(side: u32) -> (Entry, AnimatedImage, Receiver<Msg>) {
+        let (tx, rx) = mpsc::channel();
+        let (reply, _) = mpsc::sync_channel(1);
+        let open = Open {
+            original: Original::from(gif(side)),
+            process: Box::new(|frame| frame),
+            load: 1,
+            reply,
+        };
+        LOAD[0].fetch_add(1, Ordering::Relaxed);
+        let (entry, anim) = start(open, 0, &tx).unwrap();
+        (entry, anim, rx)
+    }
+
+    fn fill_up(entry: &mut Entry) {
+        while entry.wants_frame() {
+            assert!(step(entry));
+        }
+    }
+
+    fn next(anim: &AnimatedImage) -> (usize, FrameBytes) {
+        let mut s = anim.0.state.lock().unwrap();
+        s.last_seen = Some(Instant::now());
+        s.wake();
+        let next = s.ahead.pop_front().unwrap();
+        let old = std::mem::replace(&mut s.current, next);
+        match s.mode {
+            Mode::Complete => s.ahead.push_back(old),
+            Mode::Collecting => s.shown.push(old),
+            _ => {}
+        }
+        (s.current.index, s.current.image.as_bytes(0).unwrap())
+    }
+
+    fn plays_on_after_resting(side: u32, expected: Mode) {
+        let (mut entry, anim, _rx) = open(side);
+        let mut pictures: Vec<Option<FrameBytes>> = vec![None; FRAMES as usize];
+        let mut at = 0;
+        for round in 0..60 {
+            anim.0.state.lock().unwrap().wake();
+            fill_up(&mut entry);
+            if round > 30 {
+                assert!(anim.0.state.lock().unwrap().mode == expected);
+            }
+            let (index, bytes) = next(&anim);
+            at = (at + 1) % FRAMES as usize;
+            assert_eq!(index, at);
+            match &pictures[index] {
+                Some(known) => assert!(*known == bytes),
+                None => pictures[index] = Some(bytes),
+            }
+            if [3, 7, 8, 21].contains(&round) {
+                entry.rest();
+                let s = anim.0.state.lock().unwrap();
+                assert!(s.mode == Mode::Resting && s.held() == 1);
+                assert_eq!(s.current.index, at);
+                assert!(entry.frames.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn a_kept_animation_goes_on_at_its_frame() {
+        plays_on_after_resting(16, Mode::Complete);
+    }
+
+    #[test]
+    fn a_streamed_animation_goes_on_at_its_frame() {
+        let side = ((KEEP_ALL_BYTES / 4 / 4) as f64).sqrt() as u32;
+        plays_on_after_resting(side, Mode::Streaming);
+    }
+
+    #[test]
+    fn the_first_frame_after_a_rest_plays_its_whole_delay() {
+        let (_entry, anim, _rx) = open(16);
+        let mut s = anim.0.state.lock().unwrap();
+        let (now, late) = (Instant::now(), Duration::from_millis(300));
+        let delay = s.current.delay;
+        s.rest();
+        assert!(s.wake());
+        assert_eq!(s.next_until(now, now + late), now + late + delay);
+        assert_eq!(s.next_until(now, now + late), now + delay);
+    }
+
+    #[test]
+    fn a_long_way_back_keeps_the_decoder() {
+        let ms = Duration::from_millis;
+        assert!(rest_after(ms(100)) < rest_after(ms(500)));
+        assert_eq!(rest_after(ms(5000)), None);
     }
 }

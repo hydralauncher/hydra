@@ -586,6 +586,7 @@ pub struct NavigationService {
     revision: u64,
     acknowledged_revision: u64,
     warnings: Vec<NavWarning>,
+    deferred_sorts: Option<Vec<String>>,
 }
 
 impl Default for NavigationService {
@@ -630,7 +631,29 @@ impl NavigationService {
             revision: 0,
             acknowledged_revision: 0,
             warnings: Vec::new(),
+            deferred_sorts: None,
         }
+    }
+
+    pub fn begin_updates(&mut self) {
+        self.deferred_sorts.get_or_insert_default();
+    }
+
+    pub fn finish_updates(&mut self) {
+        for region_id in self.deferred_sorts.take().unwrap_or_default() {
+            self.sort_region_children(&region_id);
+        }
+    }
+
+    fn settle_deferred_sorts(&mut self) {
+        if self.deferred_sorts.as_ref().is_none_or(Vec::is_empty)
+            || (self.pending_initial_focus_by_layer_id.is_empty() && self.has_valid_current_focus())
+        {
+            return;
+        }
+
+        self.finish_updates();
+        self.begin_updates();
     }
 
     // ---------------------------------------------------------------------
@@ -1016,7 +1039,8 @@ impl NavigationService {
             },
         );
         self.ensure_region_children(&region_id);
-        self.append_child_target(&region_id, FocusTarget::node(&node_id));
+        self.append_new_child_target(&region_id, FocusTarget::node(&node_id));
+        self.settle_deferred_sorts();
 
         let resolved_pending_initial_focus = self.try_resolve_pending_initial_focus(&layer_id);
         let resolved_pending_requested_focus = self.try_resolve_pending_requested_focus();
@@ -1053,6 +1077,7 @@ impl NavigationService {
         };
 
         self.nodes.remove(node_id);
+        self.settle_deferred_sorts();
         self.remove_child_target(&registered_node.region_id, &FocusTarget::node(node_id));
 
         if self.current_focus_id.as_deref() == Some(node_id) {
@@ -1108,6 +1133,8 @@ impl NavigationService {
         if order_changed {
             self.sort_region_children(&registered_node.region_id);
         }
+
+        self.settle_deferred_sorts();
 
         let resolved_pending_initial_focus =
             self.try_resolve_pending_initial_focus(&registered_node.layer_id);
@@ -1173,8 +1200,8 @@ impl NavigationService {
     }
 
     /// The registered nodes, in registration order.
-    pub fn nodes(&self) -> Vec<FocusNode> {
-        self.nodes.values().cloned().collect()
+    pub fn nodes(&self) -> impl Iterator<Item = &FocusNode> {
+        self.nodes.values()
     }
 
     /// The registered regions, in registration order.
@@ -1528,6 +1555,10 @@ impl NavigationService {
             return;
         }
 
+        self.append_new_child_target(region_id, target);
+    }
+
+    fn append_new_child_target(&mut self, region_id: &str, target: FocusTarget) {
         let target_key = target.key();
         let has_order = self
             .region_child_order
@@ -1549,11 +1580,31 @@ impl NavigationService {
                 .insert(region_id.to_string(), next_order + 1);
         }
 
+        let already_sorted = self
+            .children_of(region_id)
+            .last()
+            .is_none_or(|last| self.compare_children(region_id, &target, last) >= 0.0);
+
         if let Some(children) = self.region_children.get_mut(region_id) {
             children.push(target);
         }
 
-        self.sort_region_children(region_id);
+        if !already_sorted {
+            self.sort_region_children(region_id);
+        }
+    }
+
+    fn compare_children(&self, region_id: &str, left: &FocusTarget, right: &FocusTarget) -> f64 {
+        compare_child_orders(
+            (
+                self.get_navigation_order_for_target(left),
+                self.get_historical_order_for_target(region_id, left),
+            ),
+            (
+                self.get_navigation_order_for_target(right),
+                self.get_historical_order_for_target(region_id, right),
+            ),
+        )
     }
 
     /// Removes a child from the region and forgets its order.
@@ -1562,7 +1613,9 @@ impl NavigationService {
             return;
         };
 
-        children.retain(|child| child != target);
+        if let Some(index) = children.iter().position(|child| child == target) {
+            children.remove(index);
+        }
 
         if let Some(child_order) = self.region_child_order.get_mut(region_id) {
             child_order.remove(&target.key());
@@ -1589,6 +1642,13 @@ impl NavigationService {
     /// Sorts the region's children: explicit `navigation_order` first
     /// (ascending), then registration order.
     fn sort_region_children(&mut self, region_id: &str) {
+        if let Some(deferred) = &mut self.deferred_sorts {
+            if !deferred.iter().any(|deferred_id| deferred_id == region_id) {
+                deferred.push(region_id.to_string());
+            }
+            return;
+        }
+
         let Some(children) = self.region_children.get(region_id) else {
             return;
         };
@@ -1605,16 +1665,7 @@ impl NavigationService {
             .collect();
 
         js_sort_by(&mut keyed, |left, right| {
-            match (left.1, right.1) {
-                (Some(left_order), Some(right_order)) if left_order != right_order => {
-                    return left_order - right_order;
-                }
-                (Some(_), None) => return -1.0,
-                (None, Some(_)) => return 1.0,
-                _ => {}
-            }
-
-            left.2 as f64 - right.2 as f64
+            compare_child_orders((left.1, left.2), (right.1, right.2))
         });
 
         let sorted = keyed.into_iter().map(|(child, _, _)| child).collect();
@@ -2308,6 +2359,19 @@ impl NavigationService {
             }
         }
     }
+}
+
+fn compare_child_orders(left: (Option<f64>, u64), right: (Option<f64>, u64)) -> f64 {
+    match (left.0, right.0) {
+        (Some(left_order), Some(right_order)) if left_order != right_order => {
+            return left_order - right_order;
+        }
+        (Some(_), None) => return -1.0,
+        (None, Some(_)) => return 1.0,
+        _ => {}
+    }
+
+    left.1 as f64 - right.1 as f64
 }
 
 /// `None` when the candidate does not lie fully past the current rect in the

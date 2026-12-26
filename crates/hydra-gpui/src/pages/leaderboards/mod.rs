@@ -45,6 +45,7 @@ const WEEK_END_RETRY_BASE_MS: i64 = 30_000;
 const WEEK_END_RETRY_MAX_MS: i64 = 5 * 60_000;
 /// .leaderboards-rival__rail
 const RAIL_WIDTH: f32 = 336.0;
+const KEEP_CLOSED_BYTES: usize = 16 * 1024 * 1024;
 /// Games whose art fills the header of a board that is not about one game.
 const ART_GAMES: usize = 5;
 
@@ -167,6 +168,21 @@ struct Art {
     stale: Vec<Arc<RenderImage>>,
 }
 
+struct HeldPicture {
+    picture: Option<Picture>,
+    drawn: u64,
+    landing: Option<u64>,
+}
+
+impl HeldPicture {
+    fn bytes(&self) -> usize {
+        self.picture.as_ref().map_or(0, |picture| {
+            let size = picture.size();
+            size.width.0.max(0) as usize * size.height.0.max(0) as usize * 4
+        })
+    }
+}
+
 pub struct LeaderboardsPage {
     open: bool,
     last_link: String,
@@ -211,7 +227,9 @@ pub struct LeaderboardsPage {
     countdown_end: i64,
     next_attempt: i64,
     attempts: u32,
-    images: HashMap<String, Option<Picture>>,
+    images: HashMap<String, HeldPicture>,
+    frame: u64,
+    landing_frame: Option<u64>,
     art: Art,
     /// The face-off on screen and when it entered (the entry motion).
     enter: Option<(String, Instant)>,
@@ -448,6 +466,8 @@ impl LeaderboardsPage {
             next_attempt: 0,
             attempts: 0,
             images: HashMap::new(),
+            frame: 0,
+            landing_frame: None,
             art: Art::default(),
             enter: None,
             playable: None,
@@ -578,6 +598,35 @@ impl LeaderboardsPage {
     pub fn close(&mut self) {
         self.open = false;
         self.countdown = None;
+        self.trim_images();
+    }
+
+    fn trim_images(&mut self) {
+        let (frame, landing) = (self.frame, self.landing_frame);
+        let on_screen = |held: &HeldPicture| {
+            held.drawn == frame || (held.landing.is_some() && held.landing == landing)
+        };
+        let mut others: Vec<(u64, usize)> = self
+            .images
+            .values()
+            .filter(|held| held.picture.is_some() && !on_screen(held))
+            .map(|held| (held.drawn, held.bytes()))
+            .collect();
+        others.sort_unstable_by_key(|(drawn, _)| std::cmp::Reverse(*drawn));
+        let mut bytes = 0;
+        let oldest = others
+            .iter()
+            .take_while(|(_, size)| {
+                bytes += size;
+                bytes <= KEEP_CLOSED_BYTES
+            })
+            .last()
+            .map(|(drawn, _)| *drawn);
+        self.images.retain(|_, held| {
+            held.picture.is_none()
+                || on_screen(held)
+                || oldest.is_some_and(|oldest| held.drawn >= oldest)
+        });
     }
 
     fn reset_view(&mut self) {
@@ -1446,16 +1495,31 @@ impl LeaderboardsPage {
     ) -> Option<Picture> {
         let url = url.filter(|u| !u.is_empty())?;
         let key = format!("{pic:?}|{url}");
-        if let Some(image) = self.images.get(&key) {
-            return image.clone();
+        let (drawn, landing) = (
+            self.frame,
+            self.landing_frame.filter(|frame| *frame == self.frame),
+        );
+        if let Some(held) = self.images.get_mut(&key) {
+            held.drawn = drawn;
+            held.landing = landing.or(held.landing);
+            return held.picture.clone();
         }
-        self.images.insert(key.clone(), None);
+        self.images.insert(
+            key.clone(),
+            HeldPicture {
+                picture: None,
+                drawn,
+                landing,
+            },
+        );
         let scale = app::scale();
         let weak = cx.entity().downgrade();
         let done = move |image: Picture, cx: &mut gpui::App| {
             let _ = weak.update(cx, |page, cx| {
-                page.images.insert(key, Some(image));
-                cx.notify();
+                if let Some(held) = page.images.get_mut(&key) {
+                    held.picture = Some(image);
+                    cx.notify();
+                }
             });
         };
         let px = move |v: f32| (v * scale).ceil().max(1.0) as u32;
@@ -1642,6 +1706,10 @@ impl Render for LeaderboardsPage {
             return page.child(self.render_sign_in());
         }
         let tab = self.effective_tab();
+        self.frame += 1;
+        if !self.picked && self.linked.is_none() && self.expanded.is_none() && tab == "ranking" {
+            self.landing_frame = Some(self.frame);
+        }
         let page_w = self.scroll.viewport_width();
         if page_w <= 0.0 {
             // the first frame measures the page; with the boards already in

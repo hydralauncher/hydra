@@ -8,7 +8,7 @@
 //! supported here yet.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -146,6 +146,7 @@ thread_local! {
 static GRID_REQUEST: AtomicU64 = AtomicU64::new(0);
 static PREVIEW_REQUEST: AtomicU64 = AtomicU64::new(0);
 static PREFETCH_GENERATION: AtomicU64 = AtomicU64::new(0);
+static DECODED_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with(|s| f(&mut s.borrow_mut()))
@@ -452,6 +453,7 @@ fn load_tile_images(request: u64) {
         }
         jobs
     });
+    let jobs = without_decoding(jobs, &shop, &object_id, tab);
     fetch_thumbnails(
         jobs,
         ThumbnailBatch::Grid(request),
@@ -491,14 +493,17 @@ fn load_tile_images(request: u64) {
 #[derive(Clone, Copy)]
 enum ThumbnailBatch {
     Grid(u64),
-    Prefetch(u64),
+    Download(u64),
+    Decode(u64),
 }
 
 impl ThumbnailBatch {
     fn is_current(self) -> bool {
         match self {
             Self::Grid(request) => GRID_REQUEST.load(Ordering::Relaxed) == request,
-            Self::Prefetch(generation) => PREFETCH_GENERATION.load(Ordering::Relaxed) == generation,
+            Self::Download(generation) | Self::Decode(generation) => {
+                PREFETCH_GENERATION.load(Ordering::Relaxed) == generation
+            }
         }
     }
 }
@@ -535,20 +540,29 @@ fn fetch_thumbnails(
             if !batch.is_current() {
                 return;
             }
-            let image = images::fetch(http, &Source::Url(url))
-                .filter(|_| batch.is_current())
-                .and_then(|bytes| images::open_bytes(&bytes))
-                .map(|image| {
-                    let image = if image.width() > width {
-                        image.resize(width, u32::MAX, ::image::imageops::FilterType::CatmullRom)
-                    } else {
-                        image
-                    };
-                    crate::images::render_image(image.into_rgba8())
+            let image = images::fetch_original(http, &Source::Url(url))
+                .filter(|_| batch.is_current() && !matches!(batch, ThumbnailBatch::Download(_)))
+                .and_then(|original| {
+                    crate::images::render_processed(&original, move |image| {
+                        let image = if image.width() > width {
+                            hydra_anim::resize::resize(
+                                &image,
+                                width,
+                                u32::MAX,
+                                ::image::imageops::FilterType::CatmullRom,
+                            )
+                        } else {
+                            image
+                        };
+                        image.into_rgba8()
+                    })
                 });
             ui_thread::invoke(move |cx| {
                 if !batch.is_current() {
                     return;
+                }
+                if let Some(image) = &image {
+                    crate::images::upload_ahead(image, crate::shell::main_window, cx);
                 }
                 each(id, image, cx);
                 if remaining.fetch_sub(1, Ordering::Relaxed) == 1
@@ -560,7 +574,7 @@ fn fetch_thumbnails(
         };
         match batch {
             ThumbnailBatch::Grid(_) => loader.run_first(job),
-            ThumbnailBatch::Prefetch(_) => loader.run(job),
+            ThumbnailBatch::Download(_) | ThumbnailBatch::Decode(_) => loader.run(job),
         }
     }
 }
@@ -585,6 +599,8 @@ struct Section {
     has_more: bool,
     stale: bool,
     images: HashMap<i64, Arc<RenderImage>>,
+    downloaded: HashSet<i64>,
+    decoding: HashSet<i64>,
 }
 
 /// The tabs, in their order.
@@ -689,6 +705,8 @@ fn prefetch_tab(index: usize, generation: u64) {
                             has_more: page.has_more,
                             stale: page.stale,
                             images: HashMap::new(),
+                            downloaded: HashSet::new(),
+                            decoding: HashSet::new(),
                         },
                     );
                     true
@@ -697,52 +715,130 @@ fn prefetch_tab(index: usize, generation: u64) {
                     return;
                 }
                 let started = Instant::now();
-                let wanted = jobs.len();
+                let count = jobs.len();
                 fetch_thumbnails(
                     jobs,
-                    ThumbnailBatch::Prefetch(generation),
-                    move |id, image, cx| {
-                        let Some(image) = image else { return };
-                        let game = PREFETCH.with(|p| {
-                            let mut p = p.borrow_mut();
-                            p.sections.get_mut(tab)?.images.insert(id, image.clone());
-                            Some((p.shop.clone(), p.object_id.clone()))
+                    ThumbnailBatch::Download(generation),
+                    move |id, _, _| {
+                        PREFETCH.with(|p| {
+                            if let Some(section) = p.borrow_mut().sections.get_mut(tab) {
+                                section.downloaded.insert(id);
+                            }
                         });
-                        // the tab is open on it already: the tile fills in
-                        let shown = game.is_some_and(|(shop, object_id)| {
-                            with(|s| {
-                                let open =
-                                    s.shop == shop && s.object_id == object_id && s.tab == tab;
-                                let waiting =
-                                    matches!(s.images.get(&id), Some(TileImage::Loading) | None);
-                                open && waiting && {
-                                    s.images.insert(id, TileImage::Ready(image, Instant::now()));
-                                    true
-                                }
-                            })
-                        });
-                        if shown {
-                            refresh(cx);
+                        if DECODED_GENERATION.load(Ordering::Relaxed) == generation {
+                            decode_downloaded(tab, generation);
                         }
                     },
                     move |_| {
-                        let ready = PREFETCH.with(|p| {
-                            let p = p.borrow();
-                            (PREFETCH_GENERATION.load(Ordering::Relaxed) == generation)
-                                .then(|| p.sections.get(tab).map_or(0, |s| s.images.len()))
-                        });
-                        if let Some(ready) = ready {
-                            log::info!(
-                                "artwork prefetch: {tab}, {ready}/{wanted} thumbnails in {} ms",
-                                started.elapsed().as_millis()
-                            );
-                        }
+                        log::info!(
+                            "artwork prefetch: {tab}, {count} thumbnails in {} ms",
+                            started.elapsed().as_millis()
+                        );
                         prefetch_tab(index + 1, generation)
                     },
                 );
             },
         )
     });
+}
+
+pub(super) fn decode_prefetched(shop: &str, object_id: &str) {
+    let is_prefetched = PREFETCH.with(|p| {
+        let p = p.borrow();
+        p.shop == shop && p.object_id == object_id
+    });
+    if !is_prefetched {
+        return;
+    }
+    let generation = PREFETCH_GENERATION.load(Ordering::Relaxed);
+    if DECODED_GENERATION.swap(generation, Ordering::Relaxed) == generation {
+        return;
+    }
+    for tab in TABS {
+        decode_downloaded(tab, generation);
+    }
+}
+
+fn decode_downloaded(tab: &'static str, generation: u64) {
+    let jobs = PREFETCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let p = &mut *p;
+        let section = p.sections.get_mut(tab)?;
+        let downloaded = std::mem::take(&mut section.downloaded);
+        let mut jobs = Vec::new();
+        for item in &section.items {
+            if !downloaded.contains(&item.id)
+                || section.images.contains_key(&item.id)
+                || has_tile(&p.shop, &p.object_id, tab, item.id)
+            {
+                continue;
+            }
+            section.decoding.insert(item.id);
+            jobs.push((item.id, item.display_source().to_string()));
+        }
+        Some(jobs)
+    });
+    let Some(jobs) = jobs.filter(|jobs| !jobs.is_empty()) else {
+        return;
+    };
+    fetch_thumbnails(
+        jobs,
+        ThumbnailBatch::Decode(generation),
+        move |id, image, cx| {
+            let game = PREFETCH.with(|p| {
+                let mut p = p.borrow_mut();
+                let section = p.sections.get_mut(tab)?;
+                section.decoding.remove(&id);
+                if let Some(image) = &image {
+                    section.images.insert(id, image.clone());
+                }
+                Some((p.shop.clone(), p.object_id.clone()))
+            });
+            // the tab is open on it already: the tile fills in
+            let shown = game.is_some_and(|(shop, object_id)| {
+                with(|s| {
+                    let open = s.shop == shop && s.object_id == object_id && s.tab == tab;
+                    let waiting = matches!(s.images.get(&id), Some(TileImage::Loading));
+                    open && waiting && {
+                        let tile = match image {
+                            Some(image) => TileImage::Ready(image, Instant::now()),
+                            None => TileImage::Failed,
+                        };
+                        s.images.insert(id, tile);
+                        true
+                    }
+                })
+            });
+            if shown {
+                refresh(cx);
+            }
+        },
+        |_| {},
+    );
+}
+
+fn has_tile(shop: &str, object_id: &str, tab: &str, id: i64) -> bool {
+    with(|s| {
+        s.shop == shop && s.object_id == object_id && s.tab == tab && s.images.contains_key(&id)
+    })
+}
+
+fn without_decoding(
+    jobs: Vec<(i64, String)>,
+    shop: &str,
+    object_id: &str,
+    tab: &str,
+) -> Vec<(i64, String)> {
+    PREFETCH.with(|p| {
+        let p = p.borrow();
+        let section = p
+            .sections
+            .get(tab)
+            .filter(|_| p.shop == shop && p.object_id == object_id);
+        jobs.into_iter()
+            .filter(|(id, _)| section.is_none_or(|section| !section.decoding.contains(id)))
+            .collect()
+    })
 }
 
 /// The open tab's prefetched page 0, if it is there.
@@ -757,6 +853,8 @@ fn prefetched_section(shop: &str, object_id: &str, tab: &str) -> Option<Section>
             has_more: s.has_more,
             stale: s.stale,
             images: s.images.clone(),
+            downloaded: HashSet::new(),
+            decoding: HashSet::new(),
         })
     })
 }

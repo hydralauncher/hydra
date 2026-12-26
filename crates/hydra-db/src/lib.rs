@@ -15,6 +15,8 @@ pub mod keys;
 pub mod local_storage;
 pub mod paths;
 
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -54,6 +56,187 @@ pub fn sublevel_key(sublevel: &str, key: &str) -> String {
 
 fn sublevel_prefix(sublevel: &str) -> String {
     format!("!{sublevel}!")
+}
+
+const BLOCK_CACHE_BYTES: usize = 2 * 1024 * 1024;
+const SCAN_CHUNK_BYTES: usize = 2 * 1024 * 1024;
+const REMEMBERED_CHANGES: usize = 64;
+
+#[derive(Default)]
+struct Changes {
+    generation: u64,
+    recent: VecDeque<String>,
+}
+
+impl Changes {
+    fn record(&mut self, key: &str) {
+        self.generation += 1;
+        if self.recent.len() == REMEMBERED_CHANGES {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(key.to_string());
+    }
+
+    fn since(&self, generation: u64) -> Option<Vec<String>> {
+        let count = usize::try_from(self.generation.checked_sub(generation)?).ok()?;
+        let skipped = self.recent.len().checked_sub(count)?;
+        let mut keys: Vec<String> = self.recent.iter().skip(skipped).cloned().collect();
+        keys.sort_unstable();
+        keys.dedup();
+        Some(keys)
+    }
+}
+
+pub struct SublevelCache<T> {
+    sublevel: &'static str,
+    generation: Option<u64>,
+    entries: BTreeMap<String, T>,
+}
+
+impl<T> SublevelCache<T> {
+    pub fn new(sublevel: &'static str) -> Self {
+        Self {
+            sublevel,
+            generation: None,
+            entries: BTreeMap::new(),
+        }
+    }
+
+    pub fn entries(&self) -> &BTreeMap<String, T> {
+        &self.entries
+    }
+
+    pub fn generation(&self) -> Option<u64> {
+        self.generation
+    }
+
+    pub fn refresh<V: DeserializeOwned>(
+        &mut self,
+        db: &Db,
+        parse: impl Fn(&str, V) -> Option<T>,
+    ) -> Result<()> {
+        let (generation, changed) = db.changes_since(self.sublevel, self.generation);
+        if self.generation == Some(generation) {
+            return Ok(());
+        }
+        match changed {
+            Some(keys) => {
+                for key in keys {
+                    let entry = db
+                        .get_in::<V>(self.sublevel, &key)
+                        .and_then(|value| parse(&key, value));
+                    match entry {
+                        Some(entry) => {
+                            self.entries.insert(key, entry);
+                        }
+                        None => {
+                            self.entries.remove(&key);
+                        }
+                    }
+                }
+            }
+            None => {
+                let mut entries = BTreeMap::new();
+                db.for_each::<V>(self.sublevel, |key, value| {
+                    if let Some(entry) = parse(key, value) {
+                        entries.insert(key.to_string(), entry);
+                    }
+                })?;
+                self.entries = entries;
+            }
+        }
+        self.generation = Some(generation);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct RawChunk {
+    bytes: Vec<u8>,
+    ends: Vec<(usize, usize)>,
+}
+
+impl RawChunk {
+    fn entry(&self, index: usize) -> (&[u8], &[u8]) {
+        let start = index
+            .checked_sub(1)
+            .map_or(0, |previous| self.ends[previous].1);
+        let (key_end, value_end) = self.ends[index];
+        (&self.bytes[start..key_end], &self.bytes[key_end..value_end])
+    }
+}
+
+#[derive(Default)]
+pub struct RawEntries {
+    chunks: Vec<RawChunk>,
+}
+
+impl RawEntries {
+    fn push(&mut self, key: &[u8], value: &[u8]) {
+        let size = key.len() + value.len();
+        let full = self
+            .chunks
+            .last()
+            .is_none_or(|chunk| chunk.bytes.len() + size > SCAN_CHUNK_BYTES);
+        if full {
+            let capacity = if self.chunks.is_empty() {
+                size
+            } else {
+                size.max(SCAN_CHUNK_BYTES)
+            };
+            self.chunks.push(RawChunk {
+                bytes: Vec::with_capacity(capacity),
+                ends: Vec::new(),
+            });
+        }
+        let Some(chunk) = self.chunks.last_mut() else {
+            return;
+        };
+        chunk.bytes.extend_from_slice(key);
+        let key_end = chunk.bytes.len();
+        chunk.bytes.extend_from_slice(value);
+        chunk.ends.push((key_end, chunk.bytes.len()));
+    }
+
+    pub fn len(&self) -> usize {
+        self.chunks.iter().map(|chunk| chunk.ends.len()).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.chunks.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&[u8], &[u8])> {
+        self.chunks
+            .iter()
+            .flat_map(|chunk| (0..chunk.ends.len()).map(|index| chunk.entry(index)))
+    }
+
+    pub fn get(&self, key: &str) -> Option<&[u8]> {
+        let key = key.as_bytes();
+        let after = self.chunks.partition_point(|chunk| chunk.entry(0).0 <= key);
+        let chunk = &self.chunks[after.checked_sub(1)?];
+        let (mut low, mut high) = (0, chunk.ends.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let (found, value) = chunk.entry(middle);
+            match found.cmp(key) {
+                Ordering::Equal => return Some(value),
+                Ordering::Less => low = middle + 1,
+                Ordering::Greater => high = middle,
+            }
+        }
+        None
+    }
+
+    fn drain(self, mut entry: impl FnMut(&[u8], &[u8])) {
+        for chunk in self.chunks {
+            for index in 0..chunk.ends.len() {
+                let (key, value) = chunk.entry(index);
+                entry(key, value);
+            }
+        }
+    }
 }
 
 const BACKUP_PREFIX: &str = "damaged-";
@@ -103,6 +286,7 @@ fn compact_if_bloated(db: &mut DB, path: &Path) {
 fn options() -> Options {
     Options {
         create_if_missing: true,
+        block_cache_capacity_bytes: BLOCK_CACHE_BYTES,
         ..Options::default()
     }
 }
@@ -181,6 +365,7 @@ fn repair(path: &Path) -> Result<()> {
 /// calls are serialized; each is a few microseconds.
 pub struct Db {
     inner: Mutex<DB>,
+    changes: Mutex<HashMap<String, Changes>>,
     path: PathBuf,
 }
 
@@ -200,6 +385,7 @@ impl Db {
         compact_if_bloated(&mut db, &path);
         Ok(Db {
             inner: Mutex::new(db),
+            changes: Mutex::default(),
             path,
         })
     }
@@ -212,6 +398,28 @@ impl Db {
         remove_backups(&self.path, |_| true)
     }
 
+    fn record_change(&self, key: &str) {
+        let Some((sublevel, key)) = key.strip_prefix('!').and_then(|k| k.split_once('!')) else {
+            return;
+        };
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        match changes.get_mut(sublevel) {
+            Some(changes) => changes.record(key),
+            None => changes.entry(sublevel.to_string()).or_default().record(key),
+        }
+    }
+
+    fn changes_since(&self, sublevel: &str, known: Option<u64>) -> (u64, Option<Vec<String>>) {
+        let changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(changes) = changes.get(sublevel) else {
+            return (0, None);
+        };
+        (
+            changes.generation,
+            known.and_then(|known| changes.since(known)),
+        )
+    }
+
     fn get_raw(&self, key: &str) -> Option<Vec<u8>> {
         let mut db = self.inner.lock().ok()?;
         db.get(key.as_bytes()).map(|bytes| bytes.to_vec())
@@ -219,6 +427,7 @@ impl Db {
 
     fn put_raw(&self, key: &str, value: &[u8]) -> Result<()> {
         let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
+        self.record_change(key);
         db.put(key.as_bytes(), value)?;
         db.flush()?;
         Ok(())
@@ -251,6 +460,7 @@ impl Db {
 
     pub fn delete(&self, key: &str) -> Result<()> {
         let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
+        self.record_change(key);
         db.delete(key.as_bytes())?;
         db.flush()?;
         Ok(())
@@ -285,6 +495,7 @@ impl Db {
         };
         let mut value: Value = serde_json::from_slice(&bytes)?;
         update(&mut value);
+        self.record_change(&key);
         db.put(key.as_bytes(), &serde_json::to_vec(&value)?)?;
         db.flush()?;
         Ok(true)
@@ -293,17 +504,57 @@ impl Db {
     /// Every `(key, value)` of a sublevel in key order. Values that aren't
     /// valid JSON for `T` are skipped (logged).
     pub fn entries<T: DeserializeOwned>(&self, sublevel: &str) -> Result<Vec<(String, T)>> {
-        let prefix = sublevel_prefix(sublevel);
-        let raw = self.scan_prefix(prefix.as_bytes())?;
-        let mut out = Vec::with_capacity(raw.len());
-        for (key, value) in raw {
-            let key = String::from_utf8_lossy(&key[prefix.len()..]).into_owned();
-            match serde_json::from_slice::<T>(&value) {
-                Ok(value) => out.push((key, value)),
+        let mut out = Vec::new();
+        self.for_each(sublevel, |key, value| out.push((key.to_string(), value)))?;
+        Ok(out)
+    }
+
+    pub fn for_each<T: DeserializeOwned>(
+        &self,
+        sublevel: &str,
+        mut entry: impl FnMut(&str, T),
+    ) -> Result<()> {
+        self.raw_entries(sublevel, |_| true)?.drain(|key, value| {
+            let key = String::from_utf8_lossy(key);
+            match serde_json::from_slice::<T>(value) {
+                Ok(value) => entry(&key, value),
                 Err(err) => log::info!("hydra-db: skipping {sublevel}/{key}: {err}"),
             }
-        }
+        });
+        Ok(())
+    }
+
+    pub fn entries_where<T: DeserializeOwned>(
+        &self,
+        sublevel: &str,
+        keep: impl Fn(&str, &T) -> bool,
+    ) -> Result<Vec<(String, T)>> {
+        let mut out = Vec::new();
+        self.for_each(sublevel, |key, value| {
+            if keep(key, &value) {
+                out.push((key.to_string(), value));
+            }
+        })?;
         Ok(out)
+    }
+
+    pub fn raw_entries(&self, sublevel: &str, keep: impl Fn(&[u8]) -> bool) -> Result<RawEntries> {
+        let prefix = sublevel_prefix(sublevel);
+        self.scan_prefix(prefix.as_bytes(), prefix.len(), keep)
+    }
+
+    pub fn raw_entries_of(&self, sublevel: &str, sorted_keys: &[&str]) -> RawEntries {
+        let mut out = RawEntries::default();
+        for key in sorted_keys {
+            if let Some(value) = self.get_raw_in(sublevel, key) {
+                out.push(key.as_bytes(), &value);
+            }
+        }
+        out
+    }
+
+    pub fn get_raw_in(&self, sublevel: &str, key: &str) -> Option<Vec<u8>> {
+        self.get_raw(&sublevel_key(sublevel, key))
     }
 
     /// The sublevel's entries whose key starts with `key_prefix`.
@@ -313,30 +564,37 @@ impl Db {
         key_prefix: &str,
     ) -> Result<Vec<(String, T)>> {
         let prefix = sublevel_prefix(sublevel);
-        let raw = self.scan_prefix(format!("{prefix}{key_prefix}").as_bytes())?;
-        Ok(raw
-            .into_iter()
-            .filter_map(|(key, value)| {
-                let key = String::from_utf8_lossy(&key[prefix.len()..]).into_owned();
-                serde_json::from_slice::<T>(&value).ok().map(|v| (key, v))
-            })
-            .collect())
+        let mut out = Vec::new();
+        self.scan_prefix(
+            format!("{prefix}{key_prefix}").as_bytes(),
+            prefix.len(),
+            |_| true,
+        )?
+        .drain(|key, value| {
+            if let Ok(value) = serde_json::from_slice::<T>(value) {
+                out.push((String::from_utf8_lossy(key).into_owned(), value));
+            }
+        });
+        Ok(out)
     }
 
     /// Every value of a sublevel, in key order.
     pub fn values<T: DeserializeOwned>(&self, sublevel: &str) -> Result<Vec<T>> {
-        Ok(self
-            .entries(sublevel)?
-            .into_iter()
-            .map(|(_, v)| v)
-            .collect())
+        let mut out = Vec::new();
+        self.for_each(sublevel, |_, value| out.push(value))?;
+        Ok(out)
     }
 
-    fn scan_prefix(&self, prefix: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+    fn scan_prefix(
+        &self,
+        prefix: &[u8],
+        skipped: usize,
+        keep: impl Fn(&[u8]) -> bool,
+    ) -> Result<RawEntries> {
         let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
         let mut iter = db.new_iter()?;
         iter.seek(prefix);
-        let mut out = Vec::new();
+        let mut out = RawEntries::default();
         while iter.valid() {
             let Some((key, value)) = iter.current() else {
                 break;
@@ -344,7 +602,10 @@ impl Db {
             if !key.starts_with(prefix) {
                 break;
             }
-            out.push((key.to_vec(), value.to_vec()));
+            let key = &key[skipped..];
+            if keep(key) {
+                out.push(key, &value);
+            }
             if !iter.advance() {
                 break;
             }
@@ -355,18 +616,21 @@ impl Db {
     /// Every top-level and sublevel key, for diagnostics.
     pub fn all_keys(&self) -> Result<Vec<String>> {
         Ok(self
-            .scan_prefix(b"")?
-            .into_iter()
-            .map(|(k, _)| String::from_utf8_lossy(&k).into_owned())
+            .scan_prefix(b"", 0, |_| true)?
+            .iter()
+            .map(|(k, _)| String::from_utf8_lossy(k).into_owned())
             .collect())
     }
 
     /// Writes a batch: every operation lands at once, or none does.
     pub fn write(&self, batch: Batch) -> Result<()> {
-        if batch.len == 0 {
+        if batch.keys.is_empty() {
             return Ok(());
         }
         let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
+        for key in &batch.keys {
+            self.record_change(key);
+        }
         db.write(batch.inner, false)?;
         db.flush()?;
         Ok(())
@@ -377,35 +641,43 @@ impl Db {
 #[derive(Default)]
 pub struct Batch {
     inner: rusty_leveldb::WriteBatch,
-    len: usize,
+    keys: Vec<String>,
 }
 
 impl Batch {
     pub fn put_in<T: Serialize>(&mut self, sublevel: &str, key: &str, value: &T) -> Result<()> {
-        let bytes = serde_json::to_vec(value)?;
-        self.inner
-            .put(sublevel_key(sublevel, key).as_bytes(), &bytes);
-        self.len += 1;
+        self.put_raw_in(sublevel, key, &serde_json::to_vec(value)?);
         Ok(())
     }
 
+    pub fn put_raw_in(&mut self, sublevel: &str, key: &str, json: &[u8]) {
+        let key = sublevel_key(sublevel, key);
+        self.inner.put(key.as_bytes(), json);
+        self.keys.push(key);
+    }
+
     pub fn delete_in(&mut self, sublevel: &str, key: &str) {
-        self.inner.delete(sublevel_key(sublevel, key).as_bytes());
-        self.len += 1;
+        let key = sublevel_key(sublevel, key);
+        self.inner.delete(key.as_bytes());
+        self.keys.push(key);
+    }
+
+    pub fn contains_in(&self, sublevel: &str, key: &str) -> bool {
+        self.keys.contains(&sublevel_key(sublevel, key))
     }
 
     pub fn len(&self) -> usize {
-        self.len
+        self.keys.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.len == 0
+        self.keys.is_empty()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Db;
+    use super::{Batch, Db, SublevelCache, sublevel_key};
     use std::path::{Path, PathBuf};
 
     fn database(name: &str) -> PathBuf {
@@ -439,6 +711,63 @@ mod tests {
 
     fn games(db: &Db) -> usize {
         db.entries::<String>("games").unwrap().len()
+    }
+
+    #[test]
+    fn every_read_of_a_sublevel_gives_the_same_entries() {
+        let dir = std::env::temp_dir().join(format!("hydra-db-reads-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir).unwrap();
+        let mut expected = Vec::new();
+        for index in 0..900_usize {
+            let key = format!("{:03}", index * 7 % 900);
+            let length = if index % 300 == 0 { 3 << 20 } else { index * 9 };
+            let value = format!("{index}{}", "x".repeat(length));
+            db.put_in("games", &key, &value).unwrap();
+            expected.push((key, value));
+        }
+        db.put_in("gamesOther", "000", &"other").unwrap();
+        db.put_in("game", "000", &"other").unwrap();
+        db.put_utf8(&sublevel_key("games", "broken"), "{").unwrap();
+        expected.sort();
+
+        assert_eq!(db.entries::<String>("games").unwrap(), expected);
+        let mut each = Vec::new();
+        db.for_each::<String>("games", |key, value| each.push((key.to_string(), value)))
+            .unwrap();
+        assert_eq!(each, expected);
+        let starts = |key: &str| key.starts_with("12");
+        let some: Vec<_> = expected
+            .iter()
+            .filter(|(key, _)| starts(key))
+            .cloned()
+            .collect();
+        assert_eq!(
+            db.entries_with_prefix::<String>("games", "12").unwrap(),
+            some
+        );
+        assert_eq!(
+            db.entries_where::<String>("games", |key, _| starts(key))
+                .unwrap(),
+            some
+        );
+
+        let raw = db.raw_entries("games", |_| true).unwrap();
+        assert_eq!(raw.len(), expected.len() + 1);
+        let keys: Vec<&str> = expected.iter().map(|(key, _)| key.as_str()).collect();
+        let picked = db.raw_entries_of("games", &keys);
+        for (key, value) in &expected {
+            let json = serde_json::to_vec(value).unwrap();
+            assert_eq!(raw.get(key), Some(json.as_slice()));
+            assert_eq!(picked.get(key), Some(json.as_slice()));
+            assert_eq!(db.get_raw_in("games", key).as_ref(), Some(&json));
+        }
+        assert_eq!(raw.get("broken"), Some(b"{".as_slice()));
+        for missing in ["", "0000", "900", "zz"] {
+            assert_eq!(raw.get(missing), None);
+        }
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn assert_usable_after_reopen(dir: &Path, repaired: bool) -> usize {
@@ -565,5 +894,46 @@ mod tests {
         }
         drop(db);
         assert_eq!(assert_usable_after_reopen(&dir, true), 2_399);
+    }
+
+    #[test]
+    fn a_cache_follows_every_kind_of_write() {
+        let dir = std::env::temp_dir().join(format!("hydra-db-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir).unwrap();
+        db.put_in("games", "a", &1).unwrap();
+        let mut cache = SublevelCache::<i32>::new("games");
+        let read = |cache: &mut SublevelCache<i32>| {
+            cache
+                .refresh(&db, |_, value: i32| (value >= 0).then_some(value))
+                .unwrap();
+            cache
+                .entries()
+                .iter()
+                .map(|(key, value)| (key.clone(), *value))
+                .collect::<Vec<_>>()
+        };
+        let entry = |key: &str, value: i32| (key.to_string(), value);
+        assert_eq!(read(&mut cache), [entry("a", 1)]);
+        db.put_in("games", "b", &2).unwrap();
+        db.put_in("other", "c", &3).unwrap();
+        assert_eq!(read(&mut cache), [entry("a", 1), entry("b", 2)]);
+        db.update_in("games", "a", |value| *value = (-1).into())
+            .unwrap();
+        assert_eq!(read(&mut cache), [entry("b", 2)]);
+        let mut batch = Batch::default();
+        batch.delete_in("games", "b");
+        batch.put_in("games", "d", &4).unwrap();
+        db.write(batch).unwrap();
+        assert_eq!(read(&mut cache), [entry("d", 4)]);
+        for value in 0..200 {
+            db.put_in("games", &format!("{value:03}"), &value).unwrap();
+        }
+        db.delete_in("games", "d").unwrap();
+        let entries = read(&mut cache);
+        assert_eq!(entries.len(), 200);
+        assert_eq!(entries[199], entry("199", 199));
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

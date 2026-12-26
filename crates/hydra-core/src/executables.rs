@@ -7,15 +7,19 @@
 //! game added since the last sync. Only the installed-games scan reads a whole
 //! catalogue (`load_catalogue`).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use hydra_db::{Db, keys};
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Value, json};
 
 use crate::api::{HydraApi, Options};
+use crate::api_rows::Row;
 use crate::library_actions;
 
 /// An executable the API knows for a game: `name` is the lowercased path
@@ -184,13 +188,18 @@ struct Store {
 }
 
 static STORE: Mutex<Option<Store>> = Mutex::new(None);
+static REVISION: AtomicU64 = AtomicU64::new(0);
+
+pub fn revision() -> u64 {
+    REVISION.load(Ordering::Acquire)
+}
 
 fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     let mut store = STORE.lock().unwrap_or_else(|e| e.into_inner());
     f(store.get_or_insert_default())
 }
 
-fn remember(store: &mut Store, games: &[Value]) {
+fn remember<'a>(store: &mut Store, games: impl IntoIterator<Item = &'a Value>) {
     for game in games {
         let text = |field: &str| game.get(field).and_then(Value::as_str);
         // an API before this field: the games stay unknown
@@ -203,14 +212,50 @@ fn remember(store: &mut Store, games: &[Value]) {
                 .insert(keys::game(shop, object_id), known_from_api(executables));
         }
     }
+    REVISION.fetch_add(1, Ordering::AcqRel);
 }
 
 /// The names that came with the account's library.
-pub fn remember_library(games: &[Value]) {
+pub fn remember_library(games: &[Row]) {
+    let known: Vec<Value> = games
+        .iter()
+        .filter_map(|game| serde_json::from_str::<Named>(game.get()).ok())
+        .map(|Named(game)| game)
+        .collect();
     with_store(|store| {
-        remember(store, games);
+        remember(store, &known);
         store.has_library = true;
     });
+}
+
+struct Named(Value);
+
+impl<'de> Deserialize<'de> for Named {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields;
+
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Named;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a game")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Named, A::Error> {
+                let mut game = serde_json::Map::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    if matches!(key.as_str(), "shop" | "objectId" | "executables") {
+                        game.insert(key, map.next_value()?);
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(Named(Value::Object(game)))
+            }
+        }
+
+        deserializer.deserialize_map(Fields)
+    }
 }
 
 /// Signed in, the names come with the library: don't ask for them while the
@@ -354,17 +399,27 @@ const SHARED_RUNTIME_FILES: &[&str] = &[
     "setup.exe",
 ];
 
-fn segments(value: &str) -> Vec<String> {
-    value
-        .to_lowercase()
-        .split(['\\', '/'])
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect()
+fn parts(value: &str) -> impl DoubleEndedIterator<Item = &str> {
+    value.split(['\\', '/']).filter(|s| !s.is_empty())
 }
 
-fn basename(path: &str) -> Option<String> {
-    segments(path).pop()
+fn lowercase(value: &str) -> Cow<'_, str> {
+    if value
+        .bytes()
+        .all(|b| b.is_ascii() && !b.is_ascii_uppercase())
+    {
+        Cow::Borrowed(value)
+    } else {
+        Cow::Owned(value.to_lowercase())
+    }
+}
+
+fn segments(value: &str) -> Vec<String> {
+    parts(&value.to_lowercase()).map(str::to_string).collect()
+}
+
+fn basename(path: &str) -> Option<Cow<'_, str>> {
+    parts(path).next_back().map(lowercase)
 }
 
 /// A redistributable installer's file name, including `ue[345]prereqsetup`.
@@ -379,28 +434,33 @@ fn is_redist_file(name: &str) -> bool {
 /// A redistributable or third-party installer (anti-cheat, launchers), or a
 /// file in a redistributables folder.
 pub fn is_third_party_installer_path(path: &str) -> bool {
-    let mut segs = segments(path);
-    let name = segs.pop().unwrap_or_default();
-    is_redist_file(&name)
+    let path = lowercase(path);
+    let mut segs = parts(&path);
+    let name = segs.next_back().unwrap_or_default();
+    is_redist_file(name)
         || SHARED_INSTALLER_PREFIXES
             .iter()
             .any(|p| name.starts_with(p))
-        || segs
-            .iter()
-            .any(|s| REDIST_DIRECTORIES.contains(&s.as_str()))
+        || segs.any(|s| REDIST_DIRECTORIES.contains(&s))
 }
 
 /// [`is_third_party_installer_path`], or a shared runtime file (crash
 /// handlers, Java, `setup.exe`, ...).
 pub fn is_redistributable_path(path: &str) -> bool {
     is_third_party_installer_path(path)
-        || basename(path).is_some_and(|b| SHARED_RUNTIME_FILES.contains(&b.as_str()))
+        || basename(path).is_some_and(|b| SHARED_RUNTIME_FILES.contains(&b.as_ref()))
 }
 
-fn directory_of(path: &str) -> String {
+fn directory_of(path: &str) -> Vec<String> {
     let mut segs = segments(path);
     segs.pop();
-    segs.join("/")
+    segs
+}
+
+fn is_directly_in(path: &str, directory: &[String]) -> bool {
+    let mut segs = parts(path);
+    segs.next_back();
+    segs.map(lowercase).eq(directory.iter().map(String::as_str))
 }
 
 fn ends_with_segments(path: &str, suffix: &str) -> bool {
@@ -426,7 +486,7 @@ pub enum Scope {
 
 /// The relative path of the game's executable among `files`, or None when
 /// nothing (or a tie) matches.
-pub fn rank(files: &[String], executables: &[Known], scope: Scope) -> Option<String> {
+pub fn rank<F: AsRef<str>>(files: &[F], executables: &[Known], scope: Scope) -> Option<String> {
     if scope == Scope::Library {
         return rank_across_installations(files, executables);
     }
@@ -434,10 +494,12 @@ pub fn rank(files: &[String], executables: &[Known], scope: Scope) -> Option<Str
     for (i, e) in executables.iter().enumerate() {
         indexes.entry(e.exe.to_lowercase()).or_insert(i);
     }
-    let candidates: Vec<&String> = files
+    let candidates: Vec<&str> = files
         .iter()
+        .map(AsRef::as_ref)
         .filter(|f| {
-            basename(f).is_some_and(|b| indexes.contains_key(&b)) && !is_redistributable_path(f)
+            basename(f).is_some_and(|b| indexes.contains_key(b.as_ref()))
+                && !is_redistributable_path(f)
         })
         .collect();
     if candidates.len() <= 1 {
@@ -448,7 +510,7 @@ pub fn rank(files: &[String], executables: &[Known], scope: Scope) -> Option<Str
         .map(|e| e.name.as_str())
         .filter(|n| segments(n).len() > 1)
         .collect();
-    let preferred: Vec<&String> = candidates
+    let preferred: Vec<&str> = candidates
         .iter()
         .copied()
         .filter(|c| suffixes.iter().any(|s| ends_with_segments(c, s)))
@@ -459,9 +521,9 @@ pub fn rank(files: &[String], executables: &[Known], scope: Scope) -> Option<Str
         preferred
     };
     if pool.len() == 1 {
-        return Some(pool[0].clone());
+        return Some(pool[0].to_string());
     }
-    let originals: Vec<&String> = pool
+    let originals: Vec<&str> = pool
         .iter()
         .copied()
         .filter(|c| !pool.iter().any(|o| is_nested_copy_of(c, o)))
@@ -472,11 +534,11 @@ pub fn rank(files: &[String], executables: &[Known], scope: Scope) -> Option<Str
         originals
     };
     if remaining.len() == 1 {
-        return Some(remaining[0].clone());
+        return Some(remaining[0].to_string());
     }
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: HashMap<Cow<str>, usize> = HashMap::new();
     for f in files {
-        if let Some(b) = basename(f) {
+        if let Some(b) = basename(f.as_ref()) {
             *counts.entry(b).or_default() += 1;
         }
     }
@@ -484,8 +546,9 @@ pub fn rank(files: &[String], executables: &[Known], scope: Scope) -> Option<Str
         let dir = directory_of(path);
         files
             .iter()
+            .map(AsRef::as_ref)
             .filter(|f| {
-                directory_of(f) == dir && basename(f).is_some_and(|b| counts.get(&b) == Some(&1))
+                is_directly_in(f, &dir) && basename(f).is_some_and(|b| counts.get(&b) == Some(&1))
             })
             .count() as i64
     };
@@ -494,42 +557,44 @@ pub fn rank(files: &[String], executables: &[Known], scope: Scope) -> Option<Str
             -unshared_siblings(path),
             segments(path).len() as i64,
             basename(path)
-                .and_then(|b| indexes.get(&b).copied())
+                .and_then(|b| indexes.get(b.as_ref()).copied())
                 .map_or(i64::MAX, |i| i as i64),
         ]
     };
-    let mut ranked: Vec<(&String, [i64; 3])> = remaining.iter().map(|p| (*p, score(p))).collect();
+    let mut ranked: Vec<(&str, [i64; 3])> = remaining.iter().map(|p| (*p, score(p))).collect();
     ranked.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(b.0)));
     if ranked[0].1 == ranked[1].1 {
         return None;
     }
-    Some(ranked[0].0.clone())
+    Some(ranked[0].0.to_string())
 }
 
-fn installation_of(path: &str) -> String {
-    let segs = segments(path);
-    if segs.len() > 1 {
-        segs[0].clone()
-    } else {
-        String::new()
+fn installation_of(path: &str) -> Cow<'_, str> {
+    let mut segs = parts(path);
+    match (segs.next(), segs.next()) {
+        (Some(first), Some(_)) => lowercase(first),
+        _ => Cow::Borrowed(""),
     }
 }
 
-fn strip_installation(path: &str, installation: &str) -> String {
+fn strip_installation<'a>(path: &'a str, installation: &str) -> &'a str {
     if installation.is_empty() {
-        return path.to_string();
+        return path;
     }
     match path.find(['\\', '/']) {
-        Some(i) => path[i + 1..].to_string(),
-        None => path.to_string(),
+        Some(i) => &path[i + 1..],
+        None => path,
     }
 }
 
-fn rank_across_installations(files: &[String], executables: &[Known]) -> Option<String> {
+fn rank_across_installations<F: AsRef<str>>(files: &[F], executables: &[Known]) -> Option<String> {
     let names: HashSet<String> = executables.iter().map(|e| e.exe.to_lowercase()).collect();
-    let candidates: Vec<&String> = files
+    let candidates: Vec<&str> = files
         .iter()
-        .filter(|f| basename(f).is_some_and(|b| names.contains(&b)) && !is_redistributable_path(f))
+        .map(AsRef::as_ref)
+        .filter(|f| {
+            basename(f).is_some_and(|b| names.contains(b.as_ref())) && !is_redistributable_path(f)
+        })
         .collect();
     if candidates.is_empty() {
         return None;
@@ -539,12 +604,12 @@ fn rank_across_installations(files: &[String], executables: &[Known]) -> Option<
         .map(|e| e.name.as_str())
         .filter(|n| segments(n).len() > 1)
         .collect();
-    let named: HashSet<String> = candidates
+    let named: HashSet<Cow<str>> = candidates
         .iter()
         .filter(|c| suffixes.iter().any(|s| ends_with_segments(c, s)))
         .map(|c| installation_of(c))
         .collect();
-    let installations: HashSet<String> = if named.len() == 1 {
+    let installations: HashSet<Cow<str>> = if named.len() == 1 {
         named
     } else {
         candidates.iter().map(|c| installation_of(c)).collect()
@@ -553,17 +618,19 @@ fn rank_across_installations(files: &[String], executables: &[Known]) -> Option<
         return None;
     }
     let installation = installations.into_iter().next().unwrap_or_default();
-    let within: Vec<(String, String)> = files
-        .iter()
-        .filter(|f| installation_of(f) == installation)
-        .map(|f| (f.clone(), strip_installation(f, &installation)))
+    let within = || {
+        files
+            .iter()
+            .map(AsRef::as_ref)
+            .filter(|f| installation_of(f) == installation)
+    };
+    let scoped: Vec<&str> = within()
+        .map(|f| strip_installation(f, &installation))
         .collect();
-    let scoped: Vec<String> = within.iter().map(|(_, s)| s.clone()).collect();
     let matched = rank(&scoped, executables, Scope::Installation)?;
-    within
-        .into_iter()
-        .find(|(_, s)| *s == matched)
-        .map(|(o, _)| o)
+    within()
+        .find(|f| strip_installation(f, &installation) == matched)
+        .map(str::to_string)
 }
 
 // ---- Searching a folder

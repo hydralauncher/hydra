@@ -462,9 +462,9 @@ fn compose(cover: Option<&RgbaImage>, accent: Option<[f32; 3]>) -> RgbaImage {
                 (cover.width() as f32 * s / 8.0).max(1.0) as u32,
                 (cover.height() as f32 * s / 8.0).max(1.0) as u32,
             );
-            let small = image::imageops::resize(cover, cw, ch, FilterType::Triangle);
+            let small = hydra_anim::resize::resize_rgba(cover, cw, ch, FilterType::Triangle);
             let blurred = image::imageops::blur(&small, 20.0 * SCALE as f32 / 8.0);
-            let full = image::imageops::resize(
+            let full = hydra_anim::resize::resize_rgba(
                 &blurred,
                 (cw * 8).max(w),
                 (ch * 8).max(h),
