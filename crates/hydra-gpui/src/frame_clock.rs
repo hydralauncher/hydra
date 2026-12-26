@@ -5,6 +5,10 @@ use std::time::{Duration, Instant};
 const HISTORY: usize = 15;
 const PAUSE_MS: f64 = 50.0;
 const PULL: f64 = 0.08;
+const MIN_SAMPLES: usize = 5;
+const SAMPLE_TOLERANCE: f64 = 0.25;
+const MAX_DRIFT_PERIODS: f64 = 1.5;
+const MIN_GAP_MS: f64 = 1.0;
 
 #[derive(Default)]
 struct Clock {
@@ -18,7 +22,7 @@ fn millis(ms: f64) -> Duration {
 
 impl Clock {
     fn period(&self) -> Option<f64> {
-        if self.gaps.len() < 5 {
+        if self.gaps.len() < MIN_SAMPLES {
             return None;
         }
         let mut sorted: Vec<f64> = self.gaps.iter().copied().collect();
@@ -27,7 +31,7 @@ impl Clock {
         let near = || {
             sorted
                 .iter()
-                .filter(|gap| (**gap - median).abs() < median * 0.25)
+                .filter(|gap| (**gap - median).abs() < median * SAMPLE_TOLERANCE)
         };
         Some(near().sum::<f64>() / near().count() as f64)
     }
@@ -47,7 +51,7 @@ impl Clock {
                 let expected = shown + millis((gap / period).round() * period);
                 let late = now.saturating_duration_since(expected).as_secs_f64() * 1000.0;
                 let early = expected.saturating_duration_since(now).as_secs_f64() * 1000.0;
-                if late.max(early) > period * 1.5 {
+                if late.max(early) > period * MAX_DRIFT_PERIODS {
                     now.max(shown)
                 } else {
                     (expected + millis(late * PULL) - millis(early * PULL)).max(shown)
@@ -55,7 +59,7 @@ impl Clock {
             }
             None => now.max(shown),
         };
-        if gap > 1.0 {
+        if gap > MIN_GAP_MS {
             if self.gaps.len() == HISTORY {
                 self.gaps.pop_front();
             }

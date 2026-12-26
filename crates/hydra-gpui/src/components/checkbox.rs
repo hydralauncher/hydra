@@ -38,6 +38,10 @@ pub fn checkbox_in(
     checkbox_field(slots, id, checked, label, disabled, hex(theme::BODY))
 }
 
+const BOX_SIZE: f32 = 20.0;
+const CHECK_SIZE: f32 = 14.0;
+const LABEL_X: f32 = BOX_SIZE + 8.0;
+
 pub fn checkbox_in_list(
     slots: BoxSlots,
     id: impl Into<ElementId>,
@@ -61,7 +65,7 @@ pub fn checkbox_in_list(
     }
     let label: SharedString = label.into();
     field(id.into(), false)
-        .h(px(20.))
+        .h(px(BOX_SIZE))
         .child(painted(checked, label).size_full())
 }
 
@@ -69,7 +73,7 @@ fn painted(checked: bool, label: SharedString) -> gpui::Canvas<()> {
     gpui::canvas(
         |_, _, _| (),
         move |bounds, _, window, cx| {
-            let square = gpui::Bounds::new(bounds.origin, gpui::size(px(20.), px(20.)));
+            let square = gpui::Bounds::new(bounds.origin, gpui::size(px(BOX_SIZE), px(BOX_SIZE)));
             let (fill, edge) = if checked {
                 (hex(0xffffff), hex(0xffffff))
             } else {
@@ -90,9 +94,10 @@ fn painted(checked: bool, label: SharedString) -> gpui::Canvas<()> {
                     .corner_radii(corners),
             );
             if checked {
+                let inset = px((BOX_SIZE - CHECK_SIZE) / 2.0);
                 let check = gpui::Bounds::new(
-                    square.origin + gpui::point(px(3.), px(3.)),
-                    gpui::size(px(14.), px(14.)),
+                    square.origin + gpui::point(inset, inset),
+                    gpui::size(px(CHECK_SIZE), px(CHECK_SIZE)),
                 );
                 let _ = window.paint_svg(
                     check,
@@ -110,8 +115,8 @@ fn painted(checked: bool, label: SharedString) -> gpui::Canvas<()> {
                 .text_system()
                 .shape_line(label, px(theme::BODY_SIZE), &[run]);
             let _ = line.paint(
-                square.origin + gpui::point(px(28.), px(0.)),
-                px(20.),
+                square.origin + gpui::point(px(LABEL_X), px(0.)),
+                px(BOX_SIZE),
                 gpui::TextAlign::Left,
                 None,
                 window,

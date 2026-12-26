@@ -10,7 +10,11 @@ use gpui::{
 use crate::geom::{cover_fit, image_aspect, radii};
 use crate::theme::{self, hex, white};
 
+const LINE_HEIGHT: f32 = 1.362;
 const ONE_LINE: f32 = 1.5;
+const CUT_TOLERANCE: f32 = 0.5;
+const HOVER_ALPHA: f32 = 0.05;
+const DIVIDER: f32 = 1.0;
 
 type Slot = Rc<Cell<Option<Bounds<Pixels>>>>;
 
@@ -73,7 +77,7 @@ impl Places {
         canvas(
             move |bounds, window, _| {
                 let (line, _) = shape(title, theme::BODY_SIZE, hex(theme::MUTED), window);
-                cut.set(line.width() > bounds.size.width + px(0.5));
+                cut.set(line.width() > bounds.size.width + px(CUT_TOLERANCE));
                 slot.set(Some(bounds));
                 stamp.set(key);
             },
@@ -95,7 +99,7 @@ impl Places {
             badges: self.badges.get()?,
         };
         let one_line = |bounds: Bounds<Pixels>, font: f32| {
-            f32::from(bounds.size.height) < font * 1.362 * ONE_LINE
+            f32::from(bounds.size.height) < font * LINE_HEIGHT * ONE_LINE
         };
         one_line(measured.genres, theme::SMALL_SIZE).then_some(measured)
     }
@@ -122,7 +126,7 @@ pub fn flat(places: &Places, key: u64, row: Row) -> Option<(f32, Canvas<()>)> {
                 )
             };
             if row.lit > 0.0 {
-                window.paint_quad(PaintQuad::new(bounds).background(white(0.05 * row.lit)));
+                window.paint_quad(PaintQuad::new(bounds).background(white(HOVER_ALPHA * row.lit)));
             }
             let cover = at(measured.cover);
             if let Some(image) = row.cover {
@@ -131,7 +135,7 @@ pub fn flat(places: &Places, key: u64, row: Row) -> Option<(f32, Canvas<()>)> {
             }
             let edge = Bounds::new(
                 point(cover.origin.x + cover.size.width, cover.origin.y),
-                size(px(1.), cover.size.height),
+                size(px(DIVIDER), cover.size.height),
             );
             window.paint_quad(PaintQuad::new(edge).background(theme::border()));
             line(

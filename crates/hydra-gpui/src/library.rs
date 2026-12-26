@@ -49,6 +49,7 @@ const ELEMENT_OVERSCAN: i64 = 1;
 /// Rows of decoded covers beyond the viewport (each side).
 const IMAGE_OVERSCAN: i64 = 3;
 const CARD_BLEED: f32 = 24.0;
+const GRID_TOP: f32 = 4.0;
 /// Decoded covers kept after they scroll out of the overscan, on software
 /// rendering only (48 MB: about 180 covers at 100% scale).
 const RETAINED_COVER_BYTES: usize = 48 << 20;
@@ -100,7 +101,7 @@ struct Grid {
 }
 
 fn rows_in_view(offset: f32, viewport: f32, row_step: f32, rows: usize) -> (usize, usize) {
-    let top = offset - 4.0;
+    let top = offset - GRID_TOP;
     let lo = ((top - CARD_BLEED + GAP) / row_step).floor().max(0.0) as usize;
     let hi = ((top + viewport + CARD_BLEED) / row_step).ceil().max(0.0) as usize;
     let hi = hi.min(rows);

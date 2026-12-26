@@ -818,6 +818,36 @@ fn toggle_value(page: &mut CataloguePage, key: &str, value: &str, cx: &mut Conte
     page.refresh(cx);
 }
 
+fn platform_groups(key: &str, rows: &Rows) -> Vec<(&'static str, &'static str)> {
+    // classics platforms: Sony / Nintendo / Other tabs (only those with items)
+    if key != "platforms" {
+        return Vec::new();
+    }
+    [
+        ("Sony", "sony"),
+        ("Nintendo", "nintendo"),
+        ("Other", "other"),
+    ]
+    .into_iter()
+    .filter(|(_, g)| (0..rows.len()).any(|i| rows.group(i) == Some(*g)))
+    .collect()
+}
+
+fn section_title(key: &str) -> SharedString {
+    match key {
+        "genres" => tr("catalogue.genres"),
+        "tags" => tr("catalogue.tags"),
+        "downloadSourceIds" => tr("catalogue.download_sources"),
+        "developers" => tr("catalogue.developers"),
+        "publishers" => tr("catalogue.publishers"),
+        _ => tr("catalogue.platforms"),
+    }
+}
+
+fn row_in_view(y: f32, view: View) -> bool {
+    y + 2.0 * ROW >= view.offset && y <= view.offset + view.height + ROW
+}
+
 fn filter_section(
     page: &CataloguePage,
     index: usize,
@@ -833,19 +863,7 @@ fn filter_section(
     let section = &page.sections[key];
     let i18n = app::i18n();
     let available = rows.len();
-    // classics platforms: Sony / Nintendo / Other tabs (only those with items)
-    let groups: Vec<(&'static str, &'static str)> = if key == "platforms" {
-        [
-            ("Sony", "sony"),
-            ("Nintendo", "nintendo"),
-            ("Other", "other"),
-        ]
-        .into_iter()
-        .filter(|(_, g)| (0..rows.len()).any(|i| rows.group(i) == Some(*g)))
-        .collect()
-    } else {
-        Vec::new()
-    };
+    let groups = platform_groups(key, rows);
     let active_group = section
         .group
         .clone()
@@ -886,8 +904,7 @@ fn filter_section(
         .take(last.saturating_sub(first) + 1)
         .filter(move |(i, _)| {
             on_screen.is_none_or(|((view, inset), top)| {
-                let y = top + inset + *i as f32 * ROW - offset;
-                y + 2.0 * ROW >= view.offset && y <= view.offset + view.height + ROW
+                row_in_view(top + inset + *i as f32 * ROW - offset, view)
             })
         })
         .map(|(i, index)| {
@@ -1103,14 +1120,7 @@ fn filter_section(
         )
         .child(list)
         .into_any_element();
-    let title = match key {
-        "genres" => tr("catalogue.genres"),
-        "tags" => tr("catalogue.tags"),
-        "downloadSourceIds" => tr("catalogue.download_sources"),
-        "developers" => tr("catalogue.developers"),
-        "publishers" => tr("catalogue.publishers"),
-        _ => tr("catalogue.platforms"),
-    };
+    let title = section_title(key);
     let count = (!(loading && rows.is_empty())).then(|| {
         SharedString::from(
             i18n.format_number(if selected > 0 { selected } else { available } as f64),

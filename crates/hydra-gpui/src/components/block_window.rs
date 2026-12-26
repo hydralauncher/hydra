@@ -1,9 +1,10 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, DispatchPhase, IntoElement, MouseDownEvent, ParentElement, Styled, canvas, div, px,
+    AnyElement, DispatchPhase, FocusHandle, IntoElement, MouseDownEvent, MouseUpEvent,
+    ParentElement, Styled, canvas, div, px,
 };
 
 pub const AT_REST: f32 = 160.0;
@@ -15,10 +16,15 @@ struct Place {
     height: f32,
 }
 
+enum Pin {
+    Pressed,
+    Focused(FocusHandle),
+}
+
 #[derive(Default)]
 struct Measured {
     places: RefCell<Vec<Option<Place>>>,
-    pressed: Cell<Option<usize>>,
+    pinned: RefCell<Option<(usize, Pin)>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -47,7 +53,20 @@ fn is_near(place: Place, view: View) -> bool {
         && place.top <= view.offset + view.height + view.around
 }
 
+impl Measured {
+    fn is_pinned(&self, index: usize) -> bool {
+        matches!(&*self.pinned.borrow(), Some((pinned, _)) if *pinned == index)
+    }
+}
+
 impl BlockWindow {
+    pub fn release_unfocused(&self, focused: Option<&FocusHandle>) {
+        self.measured
+            .pinned
+            .borrow_mut()
+            .take_if(|(_, pin)| matches!(pin, Pin::Focused(handle) if Some(&*handle) != focused));
+    }
+
     pub fn begin(&mut self, key: u64, count: usize, view: Option<View>) {
         if self.key != key {
             self.key = key;
@@ -71,7 +90,7 @@ impl BlockWindow {
 
     pub fn skipped_height(&self, index: usize) -> Option<f32> {
         let view = self.view?;
-        if self.measured.pressed.get() == Some(index) {
+        if self.measured.is_pinned(index) {
             return None;
         }
         let place = (*self.measured.places.borrow().get(index)?)?;
@@ -102,9 +121,17 @@ impl BlockWindow {
                 if !built {
                     return;
                 }
+                let released = measured.clone();
                 window.on_mouse_event(move |event: &MouseDownEvent, phase, _, _| {
                     if phase == DispatchPhase::Capture && bounds.contains(&event.position) {
-                        measured.pressed.set(Some(index));
+                        *measured.pinned.borrow_mut() = Some((index, Pin::Pressed));
+                    }
+                });
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture && released.is_pinned(index) {
+                        *released.pinned.borrow_mut() = window
+                            .focused(cx)
+                            .map(|handle| (index, Pin::Focused(handle)));
                     }
                 });
             },
@@ -178,7 +205,8 @@ mod tests {
     #[test]
     fn a_pressed_block_stays_built() {
         let blocks = window_of(&rows(30), 2000.0);
-        blocks.measured.pressed.set(Some(2));
+        *blocks.measured.pinned.borrow_mut() = Some((2, Pin::Pressed));
+        blocks.release_unfocused(None);
         assert!(blocks.skipped_height(2).is_none());
         assert!(blocks.skipped_height(3).is_some());
     }

@@ -1029,6 +1029,9 @@ impl Render for CataloguePage {
         };
         let offset = self.scroll.settle(now);
         crate::frames::FRAMES.with(|f| f.borrow_mut().offset = offset);
+        let focused = window.focused(cx);
+        self.result_rows.release_unfocused(focused.as_ref());
+        self.rail_blocks.release_unfocused(focused.as_ref());
         let keyboard = window.last_input_was_keyboard() && !self.scroll.animating(now);
         let view = (!keyboard).then(|| block_window::View {
             origin: self.scroll.viewport_top(),
@@ -1162,7 +1165,7 @@ impl CataloguePage {
             self.mode == Mode::Classics,
             self.lists_version,
             language(),
-            crate::custom_theme::generation(),
+            crate::custom_theme::styles_revision(),
             app::scale().to_bits(),
             self.scroll.viewport_width().to_bits(),
             extra,

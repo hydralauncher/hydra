@@ -133,8 +133,10 @@ thread_local! {
 /// is dropped.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-pub fn generation() -> u64 {
-    GENERATION.load(Ordering::Acquire)
+static STYLES_REVISION: AtomicU64 = AtomicU64::new(0);
+
+pub fn styles_revision() -> u64 {
+    STYLES_REVISION.load(Ordering::Acquire)
 }
 
 /// The active theme (UI thread).
@@ -319,6 +321,7 @@ pub fn apply_theme(theme: Option<Theme>, cx: &mut App) {
 }
 
 fn set_active(mut active: Option<Active>, cx: &mut App) {
+    STYLES_REVISION.fetch_add(1, Ordering::AcqRel);
     if crate::theme::software_rendering()
         && let Some(a) = active.as_mut()
     {
