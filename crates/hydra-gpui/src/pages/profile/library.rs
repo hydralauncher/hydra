@@ -190,6 +190,10 @@ fn resolve_source(url: &str) -> String {
     normalized
 }
 
+const STATS_CYCLE_MS: u64 = 7000;
+const STATS_UP_MS: u64 = 3500;
+const STATS_DOWN_MS: u64 = 6501;
+
 /// user-library-game-stats-cycle: the column is up from 50% to 92.86% of
 /// each 7s period, on the wall clock (every card shares the phase).
 pub(super) fn stats_up() -> bool {
@@ -198,9 +202,12 @@ pub(super) fn stats_up() -> bool {
 }
 
 pub(super) fn next_stats_flip() -> std::time::Duration {
-    let at = app::now_ms().rem_euclid(7000) as u64;
-    let flip = [3500, 6501].into_iter().find(|flip| *flip > at);
-    std::time::Duration::from_millis(flip.unwrap_or(7000 + 3500) - at)
+    let at = app::now_ms().rem_euclid(STATS_CYCLE_MS as i64) as u64;
+    let flip = [STATS_UP_MS, STATS_DOWN_MS]
+        .into_iter()
+        .find(|flip| *flip > at)
+        .unwrap_or(STATS_CYCLE_MS + STATS_UP_MS);
+    std::time::Duration::from_millis(flip - at)
 }
 
 fn tracks(width: f32) -> usize {

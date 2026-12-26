@@ -1262,6 +1262,28 @@ fn remote_game(row: &Row) -> Result<Option<Obj>, ApiError> {
     })
 }
 
+struct RemoteGames<'a> {
+    rows: Vec<&'a Row>,
+    keys: HashSet<String>,
+    has_epic_import: bool,
+}
+
+fn remote_games_in(rows: &[Row]) -> Result<RemoteGames<'_>, ApiError> {
+    let mut remote = RemoteGames {
+        rows: Vec::with_capacity(rows.len()),
+        keys: HashSet::with_capacity(rows.len()),
+        has_epic_import: false,
+    };
+    for row in rows {
+        if let Some(game) = remote_game(row)? {
+            remote.has_epic_import |= truthy(game.get("hasActiveEpicImport"));
+            remote.keys.insert(game_key_of(&game));
+            remote.rows.push(row);
+        }
+    }
+    Ok(remote)
+}
+
 /// The merge over rows already fetched (tests and dry runs reuse it).
 pub fn merge_fetched_games(
     db: &Db,
@@ -1271,16 +1293,11 @@ pub fn merge_fetched_games(
     hydra_revision: u64,
     collection_order_revision: u64,
 ) -> Result<MergeReport, MergeStop> {
-    let mut remote: Vec<&Row> = Vec::with_capacity(remote_games.len());
-    let mut remote_keys: HashSet<String> = HashSet::with_capacity(remote_games.len());
-    let mut has_epic_import = false;
-    for row in remote_games {
-        if let Some(game) = remote_game(row).map_err(MergeStop::Api)? {
-            has_epic_import |= truthy(game.get("hasActiveEpicImport"));
-            remote_keys.insert(game_key_of(&game));
-            remote.push(row);
-        }
-    }
+    let RemoteGames {
+        rows: remote,
+        keys: remote_keys,
+        has_epic_import,
+    } = remote_games_in(remote_games).map_err(MergeStop::Api)?;
     let mut epic_connection_id: Option<String> = ctx.epic_connection_id.map(str::to_string);
     if epic_connection_id.is_none() && has_epic_import {
         let connection = api

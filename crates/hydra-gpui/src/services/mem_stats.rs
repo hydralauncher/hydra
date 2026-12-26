@@ -386,6 +386,9 @@ pub fn keep_settled(cx: &mut App) {
     let _ = cx;
 }
 
+pub const REST_AFTER_START: Duration = Duration::from_secs(5);
+pub const REST_AFTER_LEAVING: Duration = Duration::from_secs(3);
+
 pub fn rest_while_away(after: Duration, cx: &mut App) {
     #[cfg(windows)]
     {

@@ -718,31 +718,43 @@ fn pool() -> &'static [Sender<Msg>] {
     })
 }
 
+enum Received {
+    Message(Msg),
+    Nothing,
+    Closed,
+}
+
+fn receive(rx: &Receiver<Msg>, entries: &mut [Entry]) -> Received {
+    if entries.iter().any(Entry::wants_frame) {
+        return match rx.try_recv() {
+            Ok(msg) => Received::Message(msg),
+            Err(TryRecvError::Empty) => Received::Nothing,
+            Err(TryRecvError::Disconnected) => Received::Closed,
+        };
+    }
+    loop {
+        let received = match rest_unseen(entries) {
+            Some(wait) => rx.recv_timeout(wait),
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match received {
+            Ok(msg) => return Received::Message(msg),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Received::Closed,
+        }
+    }
+}
+
 fn run(thread: usize, rx: Receiver<Msg>, tx: Sender<Msg>) {
     let mut entries: Vec<Entry> = Vec::new();
     let mut turn = 0usize;
     loop {
         // messages first; block only when no animation needs a frame
         loop {
-            let busy = entries.iter().any(Entry::wants_frame);
-            let msg = if busy {
-                match rx.try_recv() {
-                    Ok(msg) => msg,
-                    Err(TryRecvError::Empty) => break,
-                    Err(TryRecvError::Disconnected) => return,
-                }
-            } else {
-                match rest_unseen(&mut entries) {
-                    Some(wait) => match rx.recv_timeout(wait) {
-                        Ok(msg) => msg,
-                        Err(RecvTimeoutError::Timeout) => continue,
-                        Err(RecvTimeoutError::Disconnected) => return,
-                    },
-                    None => match rx.recv() {
-                        Ok(msg) => msg,
-                        Err(_) => return,
-                    },
-                }
+            let msg = match receive(&rx, &mut entries) {
+                Received::Message(msg) => msg,
+                Received::Nothing => break,
+                Received::Closed => return,
             };
             match msg {
                 Msg::Open(open) => {

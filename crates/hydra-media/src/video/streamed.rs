@@ -1,6 +1,12 @@
-use super::*;
+use super::{
+    Command, END_MARGIN_SECONDS, Item, JUST_AFTER_SECONDS, STORYBOARD_FRAMES, STORYBOARD_HEIGHT,
+    Shared, Thumbnails, TrackParams, seconds, video_decoder,
+};
 use crate::hls::{self, Key, Priority, Stream, Track, Want};
-use std::sync::atomic::AtomicUsize;
+use ffmpeg_next as ff;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 const AHEAD_SECONDS: f64 = 30.0;
 const PACKETS_LOW_SECONDS: f64 = 2.0;
@@ -13,6 +19,17 @@ const INSTANT_AHEAD: f64 = 1.0;
 const QUICK_SEGMENTS: f64 = 5.0;
 const RETRIES: u32 = 3;
 const UNPLANNED: usize = usize::MAX;
+const MIN_READ_WAIT_SECONDS: f64 = 0.02;
+const UNSETTLED_WAIT_SECONDS: f64 = 0.2;
+const SETTLED_WAIT_SECONDS: f64 = 1.0;
+const SEEK_TOLERANCE_SECONDS: f64 = 0.02;
+const SLOW_SEGMENT_SECONDS: f64 = 1.0;
+const SLOW_SEGMENT_MARGIN_SECONDS: f64 = 0.2;
+const EVERY_NTH_PREVIEW: usize = 4;
+const PLAN_EVERY: Duration = Duration::from_millis(200);
+const PREVIEW_WAIT: Duration = Duration::from_millis(100);
+const REOPEN_WAIT: Duration = Duration::from_millis(20);
+const FRAME_TOLERANCE_SECONDS: f64 = 0.05;
 
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
@@ -284,9 +301,10 @@ impl Demux<'_> {
                 self.scheduled = None;
             }
             let at = [self.lanes[0].at(), self.lanes.last().map_or(0, Lane::at)];
-            if self.scheduled.is_none_or(|(when, segments)| {
-                segments != at || when.elapsed() > Duration::from_millis(200)
-            }) {
+            if self
+                .scheduled
+                .is_none_or(|(when, segments)| segments != at || when.elapsed() > PLAN_EVERY)
+            {
                 self.schedule();
                 self.finish_switch();
                 self.scheduled = Some((Instant::now(), at));
@@ -313,15 +331,19 @@ impl Demux<'_> {
                 }
                 let buffered = *self.shared.buffered_to.lock().unwrap();
                 let settled = self.switching.is_none()
-                    && buffered >= (now + AHEAD_SECONDS).min(self.duration() - 0.1);
-                let most = if settled { 1.0 } else { 0.2 };
+                    && buffered >= (now + AHEAD_SECONDS).min(self.duration() - END_MARGIN_SECONDS);
+                let most = if settled {
+                    SETTLED_WAIT_SECONDS
+                } else {
+                    UNSETTLED_WAIT_SECONDS
+                };
                 let read_to = self
                     .lanes
                     .iter()
                     .filter(|lane| !lane.eof)
                     .map(Lane::read_to)
                     .fold(f64::MAX, f64::min);
-                let wait = (read_to - now - PACKETS_LOW_SECONDS).clamp(0.02, most);
+                let wait = (read_to - now - PACKETS_LOW_SECONDS).clamp(MIN_READ_WAIT_SECONDS, most);
                 self.shared.demux.wait(seen, Duration::from_secs_f64(wait));
                 continue;
             };
@@ -365,7 +387,7 @@ impl Demux<'_> {
             self.level = level;
         }
         self.generation = generation;
-        self.skip_until = target - 0.02;
+        self.skip_until = target - SEEK_TOLERANCE_SECONDS;
         self.ended = false;
         self.failures = 0;
         self.rescue.store(false, Ordering::Relaxed);
@@ -566,7 +588,7 @@ impl Demux<'_> {
             .unwrap()
             .retain(|item| match item {
                 Item::Video { starts, .. } => *starts < start,
-                Item::Packet { video, at, .. } => !video || *at < start - 1e-3,
+                Item::Packet { video, at, .. } => !video || *at < start - JUST_AFTER_SECONDS,
                 _ => true,
             });
         self.lanes[0].move_to(segment);
@@ -606,9 +628,9 @@ impl Demux<'_> {
             let key = (index, segment.load(Ordering::Relaxed) + 1);
             let ahead = f64::from_bits(read_to.load(Ordering::Relaxed))
                 - shared.clock.lock().unwrap().now();
-            let late = stream
-                .time_left(key)
-                .is_some_and(|(left, _)| left > 1.0 && left > ahead + 0.2);
+            let late = stream.time_left(key).is_some_and(|(left, _)| {
+                left > SLOW_SEGMENT_SECONDS && left > ahead + SLOW_SEGMENT_MARGIN_SECONDS
+            });
             if late {
                 rescue.store(true, Ordering::Relaxed);
             }
@@ -777,11 +799,64 @@ impl Demux<'_> {
     }
 }
 
+type Targets = [f64; STORYBOARD_FRAMES];
+
 fn preview_order(requested: Option<usize>, done: &[bool; STORYBOARD_FRAMES]) -> Vec<usize> {
     let around = requested.unwrap_or(0);
     let mut order: Vec<usize> = (0..STORYBOARD_FRAMES).filter(|i| !done[*i]).collect();
-    order.sort_by_key(|i| (Some(*i) != requested, i % 4 != 0, i.abs_diff(around)));
+    order.sort_by_key(|i| {
+        (
+            Some(*i) != requested,
+            i % EVERY_NTH_PREVIEW != 0,
+            i.abs_diff(around),
+        )
+    });
     order
+}
+
+fn segments_of(track: &Track, targets: &Targets, order: &[usize]) -> Vec<usize> {
+    let mut segments = Vec::new();
+    for i in order {
+        let segment = track.segment_at(targets[*i]);
+        if !segments.contains(&segment) {
+            segments.push(segment);
+        }
+    }
+    segments
+}
+
+fn preview_wants(level: usize, track: &Track, segments: &[usize], is_urgent: bool) -> Vec<Want> {
+    let init = (track.first_piece() == 0).then_some(Want {
+        key: (level, 0),
+        priority: Priority::Pointed,
+    });
+    let media = segments.iter().enumerate().map(|(n, segment)| Want {
+        key: (level, segment + 1),
+        priority: if n == 0 && is_urgent {
+            Priority::Pointed
+        } else {
+            Priority::Preview
+        },
+    });
+    init.into_iter().chain(media).collect()
+}
+
+fn give_up_failed(
+    stream: &Stream,
+    level: usize,
+    track: &Track,
+    targets: &Targets,
+    segments: &[usize],
+    done: &mut [bool; STORYBOARD_FRAMES],
+) {
+    for segment in segments {
+        if stream.failure((level, segment + 1)).is_none() {
+            continue;
+        }
+        for (done, target) in done.iter_mut().zip(targets) {
+            *done |= track.segment_at(*target) == *segment;
+        }
+    }
 }
 
 pub(super) fn storyboard(
@@ -793,7 +868,7 @@ pub(super) fn storyboard(
     let _ = shared.stream.set(stream.clone());
     let level = stream.pick(STORYBOARD_HEIGHT);
     let track = stream.track(level)?;
-    let targets: [f64; STORYBOARD_FRAMES] =
+    let targets: Targets =
         std::array::from_fn(|i| (i as f64 + 0.5) / STORYBOARD_FRAMES as f64 * track.duration());
     let interest = Interest::new(stream);
     let stream = &interest.stream;
@@ -810,35 +885,15 @@ pub(super) fn storyboard(
             return Ok(());
         }
         let urgent = wanted.filter(|i| !done[*i]);
-        let mut segments: Vec<usize> = Vec::new();
-        for i in &order {
-            let segment = track.segment_at(targets[*i]);
-            if !segments.contains(&segment) {
-                segments.push(segment);
-            }
-        }
-        let mut wants = vec![Want {
-            key: (level, 0),
-            priority: Priority::Pointed,
-        }];
-        wants.retain(|_| track.first_piece() == 0);
-        wants.extend(segments.iter().enumerate().map(|(n, segment)| Want {
-            key: (level, segment + 1),
-            priority: if n == 0 && urgent.is_some() {
-                Priority::Pointed
-            } else {
-                Priority::Preview
-            },
-        }));
+        let segments = segments_of(&track, &targets, &order);
+        let wants = preview_wants(level, &track, &segments, urgent.is_some());
         stream.want(interest.id, wants);
-        for segment in &segments {
-            if stream.failure((level, segment + 1)).is_some() {
-                for (i, target) in targets.iter().enumerate() {
-                    done[i] |= track.segment_at(*target) == *segment;
-                }
-            }
+        give_up_failed(stream, level, &track, &targets, &segments, &mut done);
+        let needs_init = track.first_piece() == 0;
+        if needs_init && let Some(failure) = stream.failure((level, 0)) {
+            return Err(failure);
         }
-        let init = track.first_piece() != 0 || stream.is_whole((level, 0));
+        let init = !needs_init || stream.is_whole((level, 0));
         let pointed = segments
             .first()
             .filter(|segment| urgent.is_some() && stream.is_started((level, **segment + 1)));
@@ -848,7 +903,7 @@ pub(super) fn storyboard(
                 .find(|segment| stream.is_whole((level, **segment + 1)))
         });
         let Some(segment) = usable.copied().filter(|_| init) else {
-            stream.wait(Duration::from_millis(100));
+            stream.wait(PREVIEW_WAIT);
             continue;
         };
         let pointed = pointed.is_some();
@@ -871,7 +926,7 @@ pub(super) fn storyboard(
             for (i, _) in &slices {
                 done[*i] = false;
             }
-            stream.wait(Duration::from_millis(20));
+            stream.wait(REOPEN_WAIT);
             continue;
         };
         if decoder.is_none() {
@@ -924,11 +979,13 @@ fn capture(
             }
             let next = slices.peek().map_or(f64::MAX, |(_, target)| *target);
             let at = seconds(packet.pts().or(packet.dts()), time_base);
-            decoder.skip_frame(if at.is_some_and(|at| at + 0.05 < next) {
-                ff::Discard::NonReference
-            } else {
-                ff::Discard::Default
-            });
+            decoder.skip_frame(
+                if at.is_some_and(|at| at + FRAME_TOLERANCE_SECONDS < next) {
+                    ff::Discard::NonReference
+                } else {
+                    ff::Discard::Default
+                },
+            );
             if decoder.send_packet(&packet).is_err() {
                 continue;
             }
@@ -937,8 +994,8 @@ fn capture(
         }
         while decoder.receive_frame(&mut decoded).is_ok() {
             let at = seconds(decoded.timestamp().or(decoded.pts()), time_base);
-            while let Some((slice, _)) =
-                slices.next_if(|(_, target)| at.is_none_or(|at| at + 0.05 >= *target))
+            while let Some((slice, _)) = slices
+                .next_if(|(_, target)| at.is_none_or(|at| at + FRAME_TOLERANCE_SECONDS >= *target))
             {
                 found(slice, &decoded);
             }

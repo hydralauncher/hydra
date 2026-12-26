@@ -10,6 +10,16 @@ use reqwest::blocking::Client;
 const WORKERS: usize = 4;
 const TAIL: usize = 256 * 1024;
 const WORKER_IDLE: Duration = Duration::from_secs(20);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const RATE_SAMPLE: Duration = Duration::from_millis(400);
+const GIVE_UP_CHECK: Duration = Duration::from_millis(100);
+const HEADER_CHUNK_BYTES: usize = 8 * 1024;
+const CHUNK_BYTES: usize = 64 * 1024;
+const MAX_RESERVED_BYTES: usize = 16 * 1024 * 1024;
+const START_TOLERANCE_SECONDS: f64 = 1e-3;
+const BITS_PER_BYTE: f64 = 8.0;
+const NEWEST_RATE_WEIGHT: f64 = 0.4;
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_millis(1000)];
 const FINISH_ANYWAY: usize = 192 * 1024;
 const SPOOL_LIMIT: u64 = 512 * 1024 * 1024;
@@ -23,8 +33,8 @@ fn http() -> &'static Client {
     CLIENT.get_or_init(|| {
         let _ = rustls::crypto::ring::default_provider().install_default();
         Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(60))
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT)
             .build()
             .expect("HTTP client")
     })
@@ -42,7 +52,9 @@ pub(crate) fn set_bits_per_second(rate: f64) {
 }
 
 fn measured(sample: f64) {
-    set_bits_per_second(bits_per_second().map_or(sample, |rate| rate * 0.6 + sample * 0.4));
+    set_bits_per_second(bits_per_second().map_or(sample, |rate| {
+        rate * (1.0 - NEWEST_RATE_WEIGHT) + sample * NEWEST_RATE_WEIGHT
+    }));
 }
 
 pub(crate) struct Variant {
@@ -71,7 +83,7 @@ impl Track {
 
     pub(crate) fn segment_at(&self, time: f64) -> usize {
         self.segments
-            .partition_point(|s| s.start <= time + 1e-3)
+            .partition_point(|s| s.start <= time + START_TOLERANCE_SECONDS)
             .saturating_sub(1)
     }
 
@@ -210,7 +222,7 @@ fn fetch_text(url: &str) -> Result<Option<(String, String)>, String> {
     let mut response = get(url).map_err(|e| e.to_string())?;
     let from = response.url().to_string();
     let mut bytes = Vec::new();
-    let mut chunk = [0; 8 * 1024];
+    let mut chunk = [0; HEADER_CHUNK_BYTES];
     loop {
         let n = response.read(&mut chunk).map_err(|e| e.to_string())?;
         bytes.extend_from_slice(&chunk[..n]);
@@ -412,7 +424,9 @@ struct Inner {
 
 impl Inner {
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn track_url(&self, track: usize) -> Option<&str> {
@@ -446,7 +460,7 @@ impl Inner {
                     .wait_timeout_while(state, WORKER_IDLE, |state| {
                         !state.closed && state.next_task().is_none()
                     })
-                    .unwrap_or_else(|e| e.into_inner());
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 state = next;
                 state.idle -= 1;
                 if waited.timed_out() {
@@ -527,11 +541,11 @@ impl Inner {
         }) = self.lock().pieces.get_mut(&key)
         {
             bytes.clear();
-            bytes.reserve_exact(expected.unwrap_or(0).min(16 * 1024 * 1024));
+            bytes.reserve_exact(expected.unwrap_or(0).min(MAX_RESERVED_BYTES));
             *total = expected;
             *since = started;
         }
-        let mut chunk = vec![0; 64 * 1024];
+        let mut chunk = vec![0; CHUNK_BYTES];
         loop {
             let n = response.read(&mut chunk).map_err(|e| e.to_string())?;
             RECEIVED.fetch_add(n as u64, Ordering::Relaxed);
@@ -559,7 +573,7 @@ impl Inner {
             let seconds = started.elapsed().as_secs_f64();
             if bytes.len() >= METERED_BYTES && seconds > 0.0 {
                 let received = RECEIVED.load(Ordering::Relaxed) - before;
-                measured(received as f64 * 8.0 / seconds);
+                measured(received as f64 * BITS_PER_BYTE / seconds);
             }
             return Ok(Some(bytes));
         }
@@ -571,7 +585,9 @@ static RECENT: Mutex<Vec<Arc<Stream>>> = Mutex::new(Vec::new());
 
 fn forget_unused() {
     let unused: Vec<_> = {
-        let mut recent = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        let mut recent = RECENT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         recent
             .extract_if(.., |stream| Arc::strong_count(stream) == 1)
             .collect()
@@ -629,11 +645,15 @@ impl Stream {
                 changed: Condvar::new(),
             }),
         });
-        let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut open = OPEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         open.retain(|(_, stream)| stream.strong_count() > 0);
         open.push((url.to_string(), Arc::downgrade(&stream)));
         drop(open);
-        let mut recent = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        let mut recent = RECENT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         recent.push(stream.clone());
         let oldest = (recent.len() > RETAINED).then(|| recent.remove(0));
         drop(recent);
@@ -642,7 +662,9 @@ impl Stream {
     }
 
     fn opened(url: &str) -> Option<Arc<Stream>> {
-        let open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+        let open = OPEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         open.iter()
             .rev()
             .find(|(opened, _)| opened == url)
@@ -773,11 +795,11 @@ impl Stream {
                 bytes,
                 total: Some(total),
                 since,
-            }) if since.elapsed() >= Duration::from_millis(400) && !bytes.is_empty() => {
+            }) if since.elapsed() >= RATE_SAMPLE && !bytes.is_empty() => {
                 let rate = bytes.len() as f64 / since.elapsed().as_secs_f64();
                 Some((
                     (total.saturating_sub(bytes.len())) as f64 / rate,
-                    rate * 8.0,
+                    rate * BITS_PER_BYTE,
                 ))
             }
             _ => None,
@@ -923,8 +945,8 @@ impl Read for Reader {
                     if matches!(self.look(&state, buffer)?, Found::Wait) {
                         state = inner
                             .changed
-                            .wait_timeout(state, Duration::from_millis(100))
-                            .unwrap_or_else(|e| e.into_inner())
+                            .wait_timeout(state, GIVE_UP_CHECK)
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .0;
                     }
                 }
@@ -1126,6 +1148,17 @@ pub(crate) mod tests {
         stream.retry((1, 2));
         stream.want(1, want(1, 0..3));
         assert_eq!(read(&stream, 2, 2).unwrap().len(), 100_004);
+    }
+
+    #[test]
+    fn previews_end_when_their_start_keeps_failing() {
+        let server = Server::start("/d/init.m4s", usize::MAX);
+        let storyboard = crate::video::Storyboard::open(format!("{}/master.m3u8", server.url));
+        let started = Instant::now();
+        while !storyboard.finished() {
+            assert!(started.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]

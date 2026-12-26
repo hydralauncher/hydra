@@ -505,10 +505,10 @@ impl Watcher {
         };
         let unit = Unit::Locations(key.clone());
         for (executable, notes) in state.locations.take_recorded() {
-            if tracked.tracker.watch(&unit, &notes) {
-                state.locations.keep_watched(&executable);
-            } else {
+            if !tracked.tracker.watch(&unit, &notes) {
                 tracked.tracker.forget(&unit);
+            } else if Tracker::<Unit>::SEES_TREES || !notes.iter().any(Note::is_tree) {
+                state.locations.keep_watched(&executable);
             }
         }
     }

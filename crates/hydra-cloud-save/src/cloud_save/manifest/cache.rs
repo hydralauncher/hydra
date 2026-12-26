@@ -232,9 +232,9 @@ async fn write_atomically(path: &Path, content: &[u8]) -> Result<()> {
 
 async fn write_index(path: &Path, content: &[u8]) -> Result<FileStamp> {
     write_atomically(path, content).await?;
-    std::fs::File::open(path)
-        .and_then(|file| FileStamp::of(&file))
-        .with_context(|| format!("Failed to read cache file {}", path.display()))
+    let failed = || format!("Failed to read cache file {}", path.display());
+    let file = fs::File::open(path).await.with_context(failed)?;
+    FileStamp::of(&file.into_std().await).with_context(failed)
 }
 
 async fn build_index(

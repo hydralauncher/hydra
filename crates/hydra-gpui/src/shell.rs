@@ -17,6 +17,7 @@ use crate::data::{Loaded, Shared};
 use crate::game::GamePage;
 use crate::library::LibraryPage;
 use crate::nav::{GameRoute, Location, NavEvent, RouteName};
+use crate::services::mem_stats;
 use crate::sidebar::Sidebar;
 use crate::theme;
 use crate::titlebar::TitleBar;
@@ -507,9 +508,9 @@ impl Shell {
         ] {
             sub.detach();
         }
-        crate::services::mem_stats::rest_while_away(std::time::Duration::from_secs(5), cx);
+        mem_stats::rest_while_away(mem_stats::REST_AFTER_START, cx);
         cx.observe_window_activation(window, |_, _, cx| {
-            crate::services::mem_stats::rest_while_away(std::time::Duration::from_secs(3), cx)
+            mem_stats::rest_while_away(mem_stats::REST_AFTER_LEAVING, cx)
         })
         .detach();
         if crate::autoscroll::Autoscroll::enabled() {

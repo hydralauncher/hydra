@@ -20,6 +20,7 @@ use super::nav::{self, elements::Group, elements::Layer, layout as ids};
 use super::pages;
 use super::router::{NavigationType, Route, Router};
 use super::theme;
+use crate::services::mem_stats;
 
 pub struct BigPicture {
     pub(super) router: Router,
@@ -76,7 +77,7 @@ impl BigPicture {
         let mut subs = vec![
             cx.observe_window_activation(window, |_, window, cx| {
                 nav::input::window_activation_changed(window);
-                crate::services::mem_stats::rest_while_away(std::time::Duration::from_secs(3), cx);
+                mem_stats::rest_while_away(mem_stats::REST_AFTER_LEAVING, cx);
                 cx.notify();
             }),
             // the session (avatar, name, notification count) and the

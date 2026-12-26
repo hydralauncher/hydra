@@ -21,7 +21,7 @@ pub fn is_running(key: &str) -> bool {
 pub fn is_any_running() -> bool {
     RUNNING
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()
         .is_some_and(|keys| !keys.is_empty())
 }
@@ -30,7 +30,7 @@ pub fn is_any_running() -> bool {
 pub fn running_keys() -> HashSet<String> {
     RUNNING
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
         .unwrap_or_default()
 }

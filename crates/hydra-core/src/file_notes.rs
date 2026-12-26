@@ -12,6 +12,12 @@ mod platform {
         Tree { root: PathBuf, name: &'static str },
     }
 
+    impl Note {
+        pub fn is_tree(&self) -> bool {
+            matches!(self, Note::Tree { .. })
+        }
+    }
+
     thread_local! {
         static NOTES: RefCell<Option<Vec<Note>>> = const { RefCell::new(None) };
     }

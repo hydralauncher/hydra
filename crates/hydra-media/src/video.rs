@@ -41,6 +41,11 @@ const REFILL_SECONDS: f64 = 1.5;
 const REFILL_LIMIT: Duration = Duration::from_secs(4);
 const DRY_GRACE: Duration = Duration::from_millis(120);
 const LATE_SECONDS: f64 = 0.25;
+const END_MARGIN_SECONDS: f64 = 0.1;
+const JUST_AFTER_SECONDS: f64 = 1e-3;
+const QUEUE_WAIT: Duration = Duration::from_millis(100);
+const MIN_FULL_WAIT_SECONDS: f64 = 0.01;
+const MAX_FULL_WAIT_SECONDS: f64 = 1.0;
 /// Audio this far from the clock is dropped (late) or held back (early).
 const AUDIO_SYNC_TOLERANCE: f64 = 0.06;
 
@@ -107,6 +112,9 @@ impl Clock {
     }
     fn running(&self) -> bool {
         self.since.is_some()
+    }
+    fn playing_at(&self) -> Option<f64> {
+        self.running().then(|| self.now())
     }
     fn set(&mut self, pts: f64) {
         self.pts = pts;
@@ -550,7 +558,7 @@ impl Session {
         let refilled = self.dry_since.is_none_or(|since| {
             let duration = *self.shared.duration.lock().unwrap();
             let wanted = self.shared.clock.lock().unwrap().now() + REFILL_SECONDS;
-            *self.shared.buffered_to.lock().unwrap() >= wanted.min(duration - 0.1)
+            *self.shared.buffered_to.lock().unwrap() >= wanted.min(duration - END_MARGIN_SECONDS)
                 || since.elapsed() > REFILL_LIMIT
         });
         let mut frames = self.shared.frames.lock().unwrap();
@@ -1128,7 +1136,7 @@ fn demux_loop(
                     .push_back(Item::End { generation });
                 shared.decode.notify();
             }
-            shared.demux.wait(seen, Duration::from_millis(100));
+            shared.demux.wait(seen, QUEUE_WAIT);
             continue;
         }
 
@@ -1425,6 +1433,27 @@ fn audio_ahead(shared: &Shared, generation: u64) -> f64 {
     queue.front_pts + queue.samples.len() as f64 / per_second - now
 }
 
+fn fills_audio(ahead: f64, was_filling: bool) -> bool {
+    ahead < AUDIO_LOW_SECONDS || was_filling && ahead < AUDIO_AHEAD_SECONDS
+}
+
+fn full_wait(playing_at: Option<f64>, ahead: f64) -> Duration {
+    let wait = match playing_at {
+        Some(_) => (ahead - AUDIO_LOW_SECONDS).clamp(MIN_FULL_WAIT_SECONDS, MAX_FULL_WAIT_SECONDS),
+        None => MAX_FULL_WAIT_SECONDS,
+    };
+    Duration::from_secs_f64(wait)
+}
+
+fn flush(video: &mut Option<VideoTrack>, audio: &mut Option<AudioTrack>) {
+    if let Some(track) = video {
+        track.decoder.flush();
+    }
+    if let Some(track) = audio {
+        track.decoder.flush();
+    }
+}
+
 /// Decode thread: turns queued packets into RGB frames and audio samples.
 fn decode_thread(shared: &Arc<Shared>) {
     let _raised = Raised::new();
@@ -1448,16 +1477,9 @@ fn decode_thread(shared: &Arc<Shared>) {
         let ahead = audio
             .as_ref()
             .map_or(f64::MAX, |_| audio_ahead(shared, generation));
-        if ahead >= AUDIO_AHEAD_SECONDS {
-            audio_filling = false;
-        } else if ahead < AUDIO_LOW_SECONDS {
-            audio_filling = true;
-        }
+        audio_filling = fills_audio(ahead, audio_filling);
         let audio_full = !audio_filling;
-        let playing_at = {
-            let clock = shared.clock.lock().unwrap();
-            clock.running().then(|| clock.now())
-        };
+        let playing_at = shared.clock.lock().unwrap().playing_at();
         let jumped = playing_at.is_some_and(|now| {
             skip_late(
                 &mut shared.packets.lock().unwrap(),
@@ -1469,17 +1491,13 @@ fn decode_thread(shared: &Arc<Shared>) {
             track.decoder.flush();
         }
         if video_full && audio_full {
-            let wait = match playing_at {
-                Some(_) => (ahead - AUDIO_LOW_SECONDS).clamp(0.01, 1.0),
-                None => 1.0,
-            };
-            shared.decode.wait(seen, Duration::from_secs_f64(wait));
+            shared.decode.wait(seen, full_wait(playing_at, ahead));
             continue;
         }
 
         let next = next_item(&mut shared.packets.lock().unwrap(), video_full, audio_full);
         let Some(item) = next else {
-            shared.decode.wait(seen, Duration::from_millis(100));
+            shared.decode.wait(seen, QUEUE_WAIT);
             continue;
         };
         match item {
@@ -1497,12 +1515,7 @@ fn decode_thread(shared: &Arc<Shared>) {
                 generation: g,
                 skip_until: s,
             } => {
-                if let Some(track) = video.as_mut() {
-                    track.decoder.flush();
-                }
-                if let Some(track) = audio.as_mut() {
-                    track.decoder.flush();
-                }
+                flush(&mut video, &mut audio);
                 (generation, skip_until, shown_to) = (g, s, f64::MIN);
                 reset_outputs(shared, generation);
             }
@@ -1525,7 +1538,7 @@ fn decode_thread(shared: &Arc<Shared>) {
                         &mut stats,
                     );
                 }
-                skip_until = skip_until.max(shown_to + 1e-3);
+                skip_until = skip_until.max(shown_to + JUST_AFTER_SECONDS);
                 shared.active_height.store(height, Ordering::Relaxed);
                 video = build_video(&params, shared, &mut device);
             }

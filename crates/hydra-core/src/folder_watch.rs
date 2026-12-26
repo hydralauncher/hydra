@@ -101,6 +101,8 @@ struct Event {
 }
 
 impl<U: Clone + Eq + Hash> Tracker<U> {
+    pub const SEES_TREES: bool = false;
+
     pub fn new() -> Self {
         Tracker {
             inotify: Inotify::init().ok(),

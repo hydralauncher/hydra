@@ -41,7 +41,9 @@ impl Budget {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn take(&self, bytes: usize) {
@@ -53,7 +55,10 @@ impl Budget {
         let turn = state.next;
         state.next += 1;
         while state.serving != turn || (state.used > 0 && state.used + bytes > self.limit) {
-            state = self.freed.wait(state).unwrap_or_else(|e| e.into_inner());
+            state = self
+                .freed
+                .wait(state)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
         }
         state.serving += 1;
         state.used += bytes;

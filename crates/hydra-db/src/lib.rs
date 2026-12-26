@@ -402,7 +402,10 @@ impl Db {
         let Some((sublevel, key)) = key.strip_prefix('!').and_then(|k| k.split_once('!')) else {
             return;
         };
-        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        let mut changes = self
+            .changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         match changes.get_mut(sublevel) {
             Some(changes) => changes.record(key),
             None => changes.entry(sublevel.to_string()).or_default().record(key),
@@ -410,7 +413,10 @@ impl Db {
     }
 
     fn changes_since(&self, sublevel: &str, known: Option<u64>) -> (u64, Option<Vec<String>>) {
-        let changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        let changes = self
+            .changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(changes) = changes.get(sublevel) else {
             return (0, None);
         };

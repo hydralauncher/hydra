@@ -377,7 +377,10 @@ impl Watcher {
 
     /// One tick: matches the games against the running processes.
     pub fn watch(&self) {
-        let mut library = self.games.lock().unwrap_or_else(|e| e.into_inner());
+        let mut library = self
+            .games
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let refreshed = library.refresh(&self.db, |_, game| Some(matched_fields(game)));
         if refreshed.is_err() {
             return;
@@ -398,7 +401,10 @@ impl Watcher {
             return;
         }
         let generation = library.generation();
-        let mut named_games = self.named_games.lock().unwrap_or_else(|e| e.into_inner());
+        let mut named_games = self
+            .named_games
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(api) = &self.api
             && (generation.is_none() || *named_games != generation)
             && !executables::is_waiting_for_library(api)
@@ -416,7 +422,10 @@ impl Watcher {
         drop(named_games);
         let list = processes::shared_list();
         let revision = executables::revision();
-        let mut last_search = self.last_search.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last_search = self
+            .last_search
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut found_nothing = true;
         let (search, searched) = match last_search.take() {
             Some(last)

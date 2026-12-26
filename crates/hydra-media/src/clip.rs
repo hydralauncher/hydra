@@ -19,6 +19,8 @@ use crate::video::Picture;
 const SEEN_FOR: Duration = Duration::from_millis(400);
 const CLOSE_AFTER: Duration = Duration::from_secs(10);
 const SEEK_MARGIN_SECS: f64 = 1.0;
+const MICROS_PER_SECOND: f64 = 1e6;
+const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// An AVIF image sequence: the `ftyp` box's major brand is `avis`, which is
 /// when libavif (Chromium's AVIF decoder, `AVIF_DECODER_SOURCE_AUTO`) plays
@@ -217,7 +219,12 @@ fn level(luma: u8, chroma: i16) -> u32 {
 
 #[cfg(target_arch = "x86_64")]
 fn yuv422_block_to_bgra(luma: &[u8; 16], us: &[u8; 8], vs: &[u8; 8], out: &mut [u8; 64]) {
-    use std::arch::x86_64::*;
+    use std::arch::x86_64::{
+        __m128i, _mm_add_epi16, _mm_cmpgt_epi16, _mm_loadl_epi64, _mm_loadu_si128, _mm_mulhi_epi16,
+        _mm_mullo_epi16, _mm_packus_epi16, _mm_set1_epi8, _mm_set1_epi16, _mm_setzero_si128,
+        _mm_storeu_si128, _mm_sub_epi16, _mm_unpackhi_epi8, _mm_unpackhi_epi16, _mm_unpacklo_epi8,
+        _mm_unpacklo_epi16, _mm_xor_si128,
+    };
 
     const CARRIES_FROM: i32 = 0x1_0000 - (LUMA_BASE & 0xffff);
 
@@ -458,6 +465,275 @@ enum Next {
     InSoftware,
 }
 
+struct Shown {
+    pts: Option<i64>,
+    index: u64,
+    secs: f64,
+}
+
+struct Frames {
+    decoded: ff::frame::Video,
+    scaler: Scaler,
+    size: (u32, u32),
+    on_gpu: bool,
+    time_base: f64,
+    frame_secs: f64,
+    first_pts: Option<i64>,
+    count: u64,
+    last_secs: f64,
+}
+
+impl Frames {
+    fn next(&mut self, decoder: &mut ff::decoder::Video) -> Option<Shown> {
+        decoder.receive_frame(&mut self.decoded).ok()?;
+        let pts = self.decoded.timestamp().or(self.decoded.pts());
+        let index = self.count;
+        let secs = match pts {
+            Some(pts) if self.time_base > 0.0 => {
+                let first = *self.first_pts.get_or_insert(pts);
+                (pts - first).max(0) as f64 * self.time_base
+            }
+            _ => index as f64 * self.frame_secs,
+        };
+        self.count += 1;
+        self.last_secs = secs;
+        Some(Shown { pts, index, secs })
+    }
+
+    fn picture(&mut self, gpu: &mut Gpu, shared: &Shared) -> Result<Option<Picture>, Next> {
+        if self.on_gpu {
+            return gpu.share(&self.decoded).map(Some).ok_or(Next::InSoftware);
+        }
+        let (w, h) = self.size;
+        Ok(self
+            .scaler
+            .bgra(&self.decoded, shared.take_spare())
+            .and_then(|pixels| image::RgbaImage::from_raw(w, h, pixels))
+            .map(Picture::Pixels))
+    }
+}
+
+struct Pass {
+    input: ff::format::context::Input,
+    index: usize,
+    decoder: ff::decoder::Video,
+    frames: Frames,
+}
+
+impl Pass {
+    fn open(
+        path: &PathBuf,
+        max_width: u32,
+        gpu: &mut Gpu,
+        paused: Option<&Paused>,
+    ) -> Result<Option<Pass>, String> {
+        let mut input = ff::format::input(path).map_err(|e| e.to_string())?;
+        let stream = input
+            .streams()
+            .best(ff::media::Type::Video)
+            .ok_or("no video stream")?;
+        let index = stream.index();
+        let (time_base, frame_secs) = timing(&stream);
+        let mut context = ff::codec::context::Context::from_parameters(stream.parameters())
+            .map_err(|e| e.to_string())?;
+        let on_gpu = gpu.attach(&mut context);
+        let decoder = match context.decoder().video() {
+            Ok(decoder) => decoder,
+            Err(_) if on_gpu => return Ok(None),
+            Err(error) => return Err(error.to_string()),
+        };
+        let from = (decoder.width().max(1), decoder.height().max(1));
+        let size = fitted(from, max_width);
+        let scaler = Scaler::new(decoder.format(), from, size).map_err(|e| e.to_string())?;
+        if let Some(pts) = paused.and_then(|paused| paused.pts) {
+            let to = ((pts as f64 * time_base - SEEK_MARGIN_SECS) * MICROS_PER_SECOND) as i64;
+            if to > 0 && input.seek(to, ..to).is_err() {
+                input = ff::format::input(path).map_err(|e| e.to_string())?;
+            }
+        }
+        let frames = Frames {
+            decoded: ff::frame::Video::empty(),
+            scaler,
+            size,
+            on_gpu,
+            time_base,
+            frame_secs,
+            first_pts: paused.and_then(|paused| paused.first_pts),
+            count: 0,
+            last_secs: 0.0,
+        };
+        Ok(Some(Pass {
+            input,
+            index,
+            decoder,
+            frames,
+        }))
+    }
+}
+
+fn timing(stream: &ff::format::stream::Stream) -> (f64, f64) {
+    let time_base = stream.time_base();
+    let time_base = if time_base.denominator() != 0 {
+        time_base.numerator() as f64 / time_base.denominator() as f64
+    } else {
+        0.0
+    };
+    let rate = stream.avg_frame_rate();
+    let frame_secs = if rate.numerator() > 0 && rate.denominator() > 0 {
+        rate.denominator() as f64 / rate.numerator() as f64
+    } else {
+        1.0 / 30.0
+    };
+    (time_base, frame_secs)
+}
+
+fn fitted((w, h): (u32, u32), max_width: u32) -> (u32, u32) {
+    if w <= max_width {
+        return (w, h);
+    }
+    let height = (h as u64 * max_width as u64 / w as u64) as u32;
+    (max_width, height.max(1))
+}
+
+struct Player<'a> {
+    shared: &'a Shared,
+    wake: &'a dyn Fn(),
+    close_after: Duration,
+    // where the current pass started (pts 0), moved on by pauses and loops
+    origin: Option<Instant>,
+    paused: Option<Paused>,
+}
+
+impl Player<'_> {
+    fn is_stopped(&self) -> bool {
+        self.shared.stop.load(Ordering::Acquire)
+    }
+
+    fn move_on(&mut self, by: Duration) {
+        if let Some(origin) = self.origin.as_mut() {
+            *origin += by;
+        }
+    }
+
+    fn rest_while_closed(&self) {
+        while self.paused.is_some() && !self.shared.visible() && !self.is_stopped() {
+            std::thread::sleep(LOOK_EVERY);
+        }
+    }
+
+    fn play(&mut self, pass: &mut Pass, gpu: &mut Gpu) -> Next {
+        let Pass {
+            input,
+            index,
+            decoder,
+            frames,
+        } = pass;
+        for (stream, packet) in input.packets() {
+            if stream.index() == *index && decoder.send_packet(&packet).is_ok() {
+                match self.show(decoder, frames, gpu) {
+                    Next::Decode => {}
+                    next => return next,
+                }
+            }
+            if self.is_stopped() {
+                return Next::Stop;
+            }
+        }
+        let _ = decoder.send_eof();
+        self.show(decoder, frames, gpu)
+    }
+
+    fn show(
+        &mut self,
+        decoder: &mut ff::decoder::Video,
+        frames: &mut Frames,
+        gpu: &mut Gpu,
+    ) -> Next {
+        while let Some(shown) = frames.next(decoder) {
+            if let Some(paused) = &self.paused {
+                if self.is_stopped() {
+                    return Next::Stop;
+                }
+                if !paused.reached(shown.pts, shown.index) {
+                    continue;
+                }
+                let since = paused.since;
+                self.move_on(since.elapsed());
+                self.paused = None;
+            }
+            if let Err(next) = self.wait_for(&shown, frames) {
+                return next;
+            }
+            match frames.picture(gpu, self.shared) {
+                Ok(Some(picture)) => self.hand_over(picture),
+                Ok(None) => {}
+                Err(next) => return next,
+            }
+        }
+        Next::Decode
+    }
+
+    // wait for its time, holding still while off screen; the
+    // first frame shows right away, as a video's does without a
+    // poster (the UI only says it's on screen once it draws one)
+    fn wait_for(&mut self, shown: &Shown, frames: &Frames) -> Result<(), Next> {
+        loop {
+            if self.is_stopped() {
+                return Err(Next::Stop);
+            }
+            if self.origin.is_some() && !self.shared.visible() {
+                self.hold(shown, frames)?;
+                continue;
+            }
+            let start = *self.origin.get_or_insert_with(Instant::now);
+            let due = start + Duration::from_secs_f64(shown.secs);
+            let now = Instant::now();
+            if due <= now {
+                return Ok(());
+            }
+            std::thread::sleep((due - now).min(LOOK_EVERY));
+        }
+    }
+
+    fn hold(&mut self, shown: &Shown, frames: &Frames) -> Result<(), Next> {
+        let since = Instant::now();
+        // the UI only says so while it draws: ask for a
+        // frame once, so a clip still on screen whose last
+        // draw is older than SEEN_FOR (a slow first frame,
+        // an animated image's long frame) goes on
+        (self.wake)();
+        while !self.shared.visible() {
+            if self.is_stopped() {
+                return Err(Next::Stop);
+            }
+            if since.elapsed() >= self.close_after {
+                self.shared.take_spare();
+                return Err(Next::Close(Paused {
+                    since,
+                    pts: shown.pts.filter(|_| frames.time_base > 0.0),
+                    first_pts: frames.first_pts,
+                    index: shown.index,
+                }));
+            }
+            std::thread::sleep(LOOK_EVERY);
+        }
+        self.move_on(since.elapsed());
+        Ok(())
+    }
+
+    fn hand_over(&self, picture: Picture) {
+        let Ok(mut slot) = self.shared.frame.lock() else {
+            return;
+        };
+        let missed = slot.replace(picture);
+        drop(slot);
+        if let Some(Picture::Pixels(missed)) = missed {
+            self.shared.keep_spare(missed);
+        }
+        (self.wake)();
+    }
+}
+
 /// Decodes and shows the clip, from the start again at the end, until it stops.
 fn run(
     path: &PathBuf,
@@ -478,211 +754,52 @@ fn run_closing(
     close_after: Duration,
 ) -> Result<(), String> {
     ff::init().map_err(|e| e.to_string())?;
-    // where the current pass started (pts 0), moved on by pauses and loops
-    let mut origin: Option<Instant> = None;
-    let mut paused: Option<Paused> = None;
-    'pass: loop {
-        while paused.is_some() && !shared.visible() {
-            if shared.stop.load(Ordering::Acquire) {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(50));
+    let mut player = Player {
+        shared,
+        wake,
+        close_after,
+        origin: None,
+        paused: None,
+    };
+    loop {
+        player.rest_while_closed();
+        if player.is_stopped() {
+            return Ok(());
         }
-        let mut input = ff::format::input(path).map_err(|e| e.to_string())?;
-        let stream = input
-            .streams()
-            .best(ff::media::Type::Video)
-            .ok_or("no video stream")?;
-        let index = stream.index();
-        let tb = stream.time_base();
-        let tb = if tb.denominator() != 0 {
-            tb.numerator() as f64 / tb.denominator() as f64
-        } else {
-            0.0
+        let Some(mut pass) = Pass::open(path, max_width, &mut gpu, player.paused.as_ref())? else {
+            gpu.give_up();
+            continue;
         };
-        let rate = stream.avg_frame_rate();
-        let frame_secs = if rate.numerator() > 0 && rate.denominator() > 0 {
-            rate.denominator() as f64 / rate.numerator() as f64
-        } else {
-            1.0 / 30.0
-        };
-        let mut context = ff::codec::context::Context::from_parameters(stream.parameters())
-            .map_err(|e| e.to_string())?;
-        let on_gpu = gpu.attach(&mut context);
-        let mut decoder = match context.decoder().video() {
-            Ok(decoder) => decoder,
-            Err(_) if on_gpu => {
-                gpu.give_up();
-                continue 'pass;
-            }
-            Err(error) => return Err(error.to_string()),
-        };
-        let (w, h) = (decoder.width().max(1), decoder.height().max(1));
-        let (ow, oh) = if w > max_width {
-            (
-                max_width,
-                ((h as u64 * max_width as u64 / w as u64) as u32).max(1),
-            )
-        } else {
-            (w, h)
-        };
-        let mut scaler =
-            Scaler::new(decoder.format(), (w, h), (ow, oh)).map_err(|e| e.to_string())?;
-        if let Some(pts) = paused.as_ref().and_then(|paused| paused.pts) {
-            let to = ((pts as f64 * tb - SEEK_MARGIN_SECS) * 1e6) as i64;
-            if to > 0 && input.seek(to, ..to).is_err() {
-                input = ff::format::input(path).map_err(|e| e.to_string())?;
-            }
-        }
-        let mut decoded = ff::frame::Video::empty();
-        let mut first_pts: Option<i64> = paused.as_ref().and_then(|paused| paused.first_pts);
-        let mut count = 0u64;
-        let mut last_secs = 0.0f64;
-        let mut show = |decoder: &mut ff::decoder::Video,
-                        origin: &mut Option<Instant>,
-                        resuming: &mut Option<Paused>|
-         -> Next {
-            while decoder.receive_frame(&mut decoded).is_ok() {
-                let pts = decoded.timestamp().or(decoded.pts());
-                let index = count;
-                let secs = match pts {
-                    Some(pts) if tb > 0.0 => {
-                        let first = *first_pts.get_or_insert(pts);
-                        (pts - first).max(0) as f64 * tb
-                    }
-                    _ => count as f64 * frame_secs,
-                };
-                count += 1;
-                last_secs = secs;
-                if let Some(paused) = resuming.as_ref() {
-                    if shared.stop.load(Ordering::Acquire) {
-                        return Next::Stop;
-                    }
-                    if !paused.reached(pts, index) {
-                        continue;
-                    }
-                    if let Some(o) = origin.as_mut() {
-                        *o += paused.since.elapsed();
-                    }
-                    *resuming = None;
-                }
-                // wait for its time, holding still while off screen; the
-                // first frame shows right away, as a video's does without a
-                // poster (the UI only says it's on screen once it draws one)
-                loop {
-                    if shared.stop.load(Ordering::Acquire) {
-                        return Next::Stop;
-                    }
-                    if origin.is_some() && !shared.visible() {
-                        let paused = Instant::now();
-                        // the UI only says so while it draws: ask for a
-                        // frame once, so a clip still on screen whose last
-                        // draw is older than SEEN_FOR (a slow first frame,
-                        // an animated image's long frame) goes on
-                        wake();
-                        while !shared.visible() {
-                            if shared.stop.load(Ordering::Acquire) {
-                                return Next::Stop;
-                            }
-                            if paused.elapsed() >= close_after {
-                                shared.take_spare();
-                                return Next::Close(Paused {
-                                    since: paused,
-                                    pts: pts.filter(|_| tb > 0.0),
-                                    first_pts,
-                                    index,
-                                });
-                            }
-                            std::thread::sleep(Duration::from_millis(50));
-                        }
-                        if let Some(o) = origin.as_mut() {
-                            *o += paused.elapsed();
-                        }
-                        continue;
-                    }
-                    let start = *origin.get_or_insert_with(Instant::now);
-                    let due = start + Duration::from_secs_f64(secs);
-                    let now = Instant::now();
-                    if due <= now {
-                        break;
-                    }
-                    std::thread::sleep((due - now).min(Duration::from_millis(50)));
-                }
-                let picture = if on_gpu {
-                    let Some(picture) = gpu.share(&decoded) else {
-                        return Next::InSoftware;
-                    };
-                    Some(picture)
-                } else {
-                    scaler
-                        .bgra(&decoded, shared.take_spare())
-                        .and_then(|pixels| image::RgbaImage::from_raw(ow, oh, pixels))
-                        .map(Picture::Pixels)
-                };
-                if let Some(picture) = picture
-                    && let Ok(mut slot) = shared.frame.lock()
-                {
-                    let missed = slot.replace(picture);
-                    drop(slot);
-                    if let Some(Picture::Pixels(missed)) = missed {
-                        shared.keep_spare(missed);
-                    }
-                    wake();
-                }
-            }
-            Next::Decode
-        };
-        for (s, packet) in input.packets() {
-            if s.index() == index && decoder.send_packet(&packet).is_ok() {
-                match show(&mut decoder, &mut origin, &mut paused) {
-                    Next::Decode => {}
-                    Next::Stop => return Ok(()),
-                    Next::Close(at) => {
-                        paused = Some(at);
-                        gpu.close();
-                        continue 'pass;
-                    }
-                    Next::InSoftware => {
-                        gpu.give_up();
-                        (origin, paused) = (None, None);
-                        continue 'pass;
-                    }
-                }
-            }
-            if shared.stop.load(Ordering::Acquire) {
-                return Ok(());
-            }
-        }
-        let _ = decoder.send_eof();
-        match show(&mut decoder, &mut origin, &mut paused) {
+        match player.play(&mut pass, &mut gpu) {
             Next::Decode => {}
             Next::Stop => return Ok(()),
             Next::Close(at) => {
-                paused = Some(at);
+                player.paused = Some(at);
                 gpu.close();
-                continue 'pass;
+                continue;
             }
             Next::InSoftware => {
                 gpu.give_up();
-                (origin, paused) = (None, None);
-                continue 'pass;
+                (player.origin, player.paused) = (None, None);
+                continue;
             }
         }
-        if paused.take().is_some() {
-            origin = None;
-            continue 'pass;
+        if player.paused.take().is_some() {
+            player.origin = None;
+            continue;
         }
-        if count == 0 && on_gpu {
+        let frames = &pass.frames;
+        if frames.count == 0 && frames.on_gpu {
             gpu.give_up();
-            continue 'pass;
+            continue;
         }
-        if count == 0 {
+        if frames.count == 0 {
             return Err("no frames decoded".into());
         }
         // loop: the next pass starts one frame after this one's last frame
-        if let Some(o) = origin.as_mut() {
-            *o += Duration::from_secs_f64(last_secs + frame_secs);
-        }
+        player.move_on(Duration::from_secs_f64(
+            frames.last_secs + frames.frame_secs,
+        ));
     }
 }
 

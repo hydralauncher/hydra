@@ -166,7 +166,10 @@ impl Level for u8 {
     #[inline]
     #[target_feature(enable = "avx2")]
     unsafe fn pack(levels: std::arch::x86_64::__m256i) -> [u8; PAIR * LANES] {
-        use std::arch::x86_64::*;
+        use std::arch::x86_64::{
+            _mm_packs_epi32, _mm_packus_epi16, _mm_storel_epi64, _mm256_castsi256_si128,
+            _mm256_extracti128_si256,
+        };
         let mut bytes = [0; PAIR * LANES];
         let right = _mm256_extracti128_si256::<1>(levels);
         let levels = _mm_packs_epi32(_mm256_castsi256_si128(levels), right);
@@ -188,7 +191,9 @@ impl Level for u16 {
     #[inline]
     #[target_feature(enable = "avx2")]
     unsafe fn pack(levels: std::arch::x86_64::__m256i) -> [u16; PAIR * LANES] {
-        use std::arch::x86_64::*;
+        use std::arch::x86_64::{
+            _mm_packus_epi32, _mm_storeu_si128, _mm256_castsi256_si128, _mm256_extracti128_si256,
+        };
         let mut words = [0; PAIR * LANES];
         let right = _mm256_extracti128_si256::<1>(levels);
         let levels = _mm_packus_epi32(_mm256_castsi256_si128(levels), right);
@@ -445,7 +450,11 @@ unsafe fn across_avx2<L: Level, const CHANNELS: usize>(
     pairs: &[[f32; PAIR * LANES]],
     out: &mut [[L; CHANNELS]],
 ) {
-    use std::arch::x86_64::*;
+    use std::arch::x86_64::{
+        _CMP_GE_OQ, _mm256_add_ps, _mm256_castps_si256, _mm256_cmp_ps, _mm256_cvtepi32_ps,
+        _mm256_cvttps_epi32, _mm256_loadu_ps, _mm256_loadu2_m128, _mm256_max_ps, _mm256_min_ps,
+        _mm256_mul_ps, _mm256_set1_ps, _mm256_setzero_ps, _mm256_sub_epi32, _mm256_sub_ps,
+    };
     let span = columns.span;
     let end = columns
         .firsts

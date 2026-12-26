@@ -132,6 +132,8 @@ pub struct Tracker<U> {
 }
 
 impl<U: Clone + Eq + Hash> Tracker<U> {
+    pub const SEES_TREES: bool = true;
+
     pub fn new() -> Self {
         Tracker {
             volumes: HashMap::new(),
@@ -516,7 +518,7 @@ fn parse(mut records: &[u8], volume: u64, events: &mut Vec<Event>) -> io::Result
     fn field<const N: usize>(record: &[u8], at: usize) -> io::Result<[u8; N]> {
         record
             .get(at..)
-            .and_then(|bytes| bytes.first_chunk())
+            .and_then(<[u8]>::first_chunk)
             .copied()
             .ok_or_else(|| io::ErrorKind::InvalidData.into())
     }

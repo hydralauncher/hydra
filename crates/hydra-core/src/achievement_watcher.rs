@@ -899,7 +899,10 @@ impl Watcher {
     }
 
     fn refreshed_games(&self) -> Option<MutexGuard<'_, SublevelCache<Arc<Game>>>> {
-        let mut games = self.games.lock().unwrap_or_else(|e| e.into_inner());
+        let mut games = self
+            .games
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let refreshed = games.refresh(&self.db, |_, game: Value| {
             if game.get("isDeleted").and_then(Value::as_bool) == Some(true) {
                 return None;
@@ -1712,7 +1715,10 @@ impl Watcher {
 
     fn trigger_changed_sync(&self) {
         let context = self.api.auth_context();
-        let mut seen = self.sync_seen.lock().unwrap_or_else(|e| e.into_inner());
+        let mut seen = self
+            .sync_seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let generation = seen.1.generation();
         let refreshed = seen
             .1

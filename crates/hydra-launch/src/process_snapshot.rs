@@ -230,7 +230,9 @@ impl State {
 }
 
 pub fn shared_list() -> Arc<[ProcessInfo]> {
-    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut state = STATE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let state = state.get_or_insert_default();
     if !state.refresh() {
         return Arc::default();
@@ -242,11 +244,13 @@ pub fn shared_list() -> Arc<[ProcessInfo]> {
 
 pub fn next_shared_list(timeout: Duration) -> Arc<[ProcessInfo]> {
     let taken = |state: &Option<State>| state.as_ref().map(|state| state.taken);
-    let state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let state = STATE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let before = taken(&state);
     let (state, wait) = TAKEN
         .wait_timeout_while(state, timeout, |state| taken(state) == before)
-        .unwrap_or_else(|e| e.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     match &*state {
         Some(state) if !wait.timed_out() => state.list.clone(),
         _ => {

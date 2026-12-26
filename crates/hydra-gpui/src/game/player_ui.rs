@@ -96,6 +96,7 @@ struct SeekBadge {
 }
 
 const CONTROLS_IDLE: Duration = Duration::from_millis(2500);
+const JUST_AFTER: Duration = Duration::from_millis(1);
 const VOLUME_BADGE: Duration = Duration::from_millis(700);
 
 /// The chrome's own state (one trailer plays at a time).
@@ -319,11 +320,10 @@ impl Chrome {
     }
 
     fn next_expiry(&self, now: Instant) -> Option<Instant> {
-        let idle = (!self.over_controls)
-            .then(|| self.last_activity + CONTROLS_IDLE + Duration::from_millis(1));
+        let idle = (!self.over_controls).then(|| self.last_activity + CONTROLS_IDLE + JUST_AFTER);
         let badge = self
             .volume_badge_at
-            .map(|at| at + VOLUME_BADGE + Duration::from_millis(1));
+            .map(|at| at + VOLUME_BADGE + JUST_AFTER);
         [idle, badge]
             .into_iter()
             .flatten()
