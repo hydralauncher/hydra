@@ -27,6 +27,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div, millis, prelude::*, px, svg,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged, text_area};
+use hydra_core::big_picture::{BigPicturePreferences, OnControllerConnect, preference_keys};
 use hydra_core::download_directories::{self, Prepared};
 use serde_json::{Map, Value, json};
 
@@ -123,6 +124,8 @@ pub struct SettingsPage {
     network: Select,
     /// Windows: where the windows draw (`renderingMode`).
     rendering: Select,
+    /// `bigPictureOnControllerConnect`
+    on_controller_connect: Select,
     position: Select,
     max_speed: Entity<EditableTextState>,
     manual_trackers: Entity<EditableTextState>,
@@ -223,6 +226,7 @@ impl SettingsPage {
             language: Select::default(),
             network: Select::default(),
             rendering: Select::default(),
+            on_controller_connect: Select::default(),
             position: Select::default(),
             max_speed,
             manual_trackers,
@@ -1126,6 +1130,7 @@ impl SettingsPage {
                         ))
                     }),
             )
+            .child(self.big_picture(&p, window, cx))
             .when(cfg!(target_os = "linux"), |d| {
                 d.child(
                     // no enableAutoInstall: the AppImage always installs
@@ -1166,6 +1171,76 @@ impl SettingsPage {
                     )),
             )
             .into_any_element()
+    }
+
+    /// How Big Picture opens: at startup, and from a controller.
+    fn big_picture(
+        &mut self,
+        p: &Map<String, Value>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Group {
+        let settings = crate::controllers::settings();
+        let options = OnControllerConnect::ALL.map(|choice| {
+            SelectOption::new(
+                choice.as_str(),
+                tr(&format!(
+                    "settings.on_controller_connect_{}",
+                    choice.as_str()
+                )),
+            )
+        });
+        let select = self.on_controller_connect.render_with(
+            "settings-on-controller-connect",
+            &options,
+            settings.on_connect.as_str(),
+            false,
+            crate::components::select::SelectLook {
+                fit_content: true,
+                ..Default::default()
+            },
+            window,
+            cx,
+            |page: &mut SettingsPage| &mut page.on_controller_connect,
+            |page: &mut SettingsPage, value, _, cx| {
+                page.set_pref(
+                    preference_keys::ON_CONTROLLER_CONNECT,
+                    json!(value.to_string()),
+                    cx,
+                )
+            },
+        );
+        let preferences = BigPicturePreferences::from_preferences(Some(p));
+        group(tr("settings.big_picture"))
+            .child(self.check(
+                preference_keys::LAUNCH_IN_BIG_PICTURE,
+                tr("settings.launch_hydra_in_big_picture"),
+                preferences.launch_in_big_picture,
+                true,
+                cx,
+            ))
+            .child(self.check(
+                preference_keys::LAUNCH_TO_LIBRARY_PAGE,
+                tr("settings.launch_big_picture_in_library_page"),
+                preferences.launch_to_library_page,
+                true,
+                cx,
+            ))
+            .child(self.hinted(
+                preference_keys::GUIDE_BUTTON,
+                tr("settings.guide_button_opens_big_picture"),
+                tr(&format!(
+                    "settings.guide_button_opens_big_picture_hint_{}",
+                    crate::controllers::guide_hint()
+                )),
+                settings.guide,
+                true,
+                cx,
+            ))
+            .child(labeled(
+                tr("settings.on_controller_connect"),
+                div().flex().child(select),
+            ))
     }
 
     /// Windows: where the windows draw. Automatic is the GPU, except an AMD

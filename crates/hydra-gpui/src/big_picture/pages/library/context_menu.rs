@@ -11,7 +11,7 @@ use super::{LibraryPage, page_handler};
 use crate::big_picture::app::BigPicture;
 use crate::big_picture::components::context_menu::ContextMenu as SharedContextMenu;
 use crate::big_picture::components::game_context_menu_items::{
-    LibraryMenuHandlers, library_game_items,
+    ConcealItem, LibraryMenuHandlers, library_game_items,
 };
 use crate::big_picture::components::modal::ModalMotion;
 use crate::big_picture::nav::{self, Handler};
@@ -29,6 +29,9 @@ pub struct Pending {
     remove_files: bool,
     game: LibraryGame,
     restore_focus_id: Option<String>,
+    /// The archive the files came from is still there, and whether it goes
+    /// too.
+    archive: Option<bool>,
 }
 
 /// The pending action's state on the page.
@@ -43,13 +46,7 @@ impl LibraryPage {
     /// The library game's context menu, over the window.
     pub(super) fn render_context_menu(&mut self, window: &mut Window) -> Option<AnyElement> {
         let menu = self.context_menu.as_ref()?;
-        let game: LibraryGame = self
-            .data
-            .grouped
-            .iter()
-            .find(|row| row.game.id() == menu.game_id)?
-            .game
-            .clone();
+        let game: LibraryGame = self.data.row(&menu.game_id)?.game.clone();
         let this = self.this.clone();
         // the menu gives the focus back itself (restore_focus_id)
         let close = page_handler(&this, |page, window, _| {
@@ -79,6 +76,14 @@ impl LibraryPage {
                     page.settings_modal.open(game, cx);
                     page.settings_modal.set_unmount_on_close(true);
                 })),
+                collection: Some(with_game(|page, game, window, cx| {
+                    page.open_picker(game.id(), window, cx)
+                })),
+                conceal: Some(ConcealItem {
+                    concealed: self.is_concealed(game.id()),
+                    disabled: !crate::app::api().is_logged_in(),
+                    toggle: with_game(|page, game, _, _| page.toggle_concealed(game)),
+                }),
                 uninstall: Some(with_game(|page, game, _, _| {
                     page.request_pending(game, true)
                 })),
@@ -109,6 +114,9 @@ impl LibraryPage {
                 .context_menu
                 .as_ref()
                 .map(|m| m.restore_focus_id.clone()),
+            archive: (remove_files
+                && crate::big_picture::layout::sidebar::keeps_source_archive(game))
+            .then_some(false),
         });
         self.pending.submitting = false;
         self.pending.motion = ModalMotion::new();
@@ -143,6 +151,7 @@ impl LibraryPage {
         crate::big_picture::layout::sidebar::execute_pending_action(
             &action.game,
             remove_files,
+            action.archive == Some(true),
             move |result, cx| {
                 let _ = this.update(cx, |root, cx| {
                     match result {
@@ -228,7 +237,24 @@ impl LibraryPage {
             style: confirmation::style(window),
             power_buttons: false,
         }
-        .render(&self.pending.motion, window);
+        .render_with_source_archive(
+            &self.pending.motion,
+            action.archive.map(|checked| {
+                let this = this.clone();
+                confirmation::SourceArchiveOption {
+                    checked,
+                    on_change: std::rc::Rc::new(move |checked, _, cx| {
+                        let _ = this.update(cx, |root, cx| {
+                            if let Some(action) = &mut root.pages.library.pending.pending {
+                                action.archive = Some(checked);
+                            }
+                            cx.notify();
+                        });
+                    }),
+                }
+            }),
+            window,
+        );
         if let Some(modal) = modal {
             crate::big_picture::components::modal::layer_portal(modal);
         }

@@ -153,7 +153,7 @@ pub enum Event {
     /// The drive filled up.
     Halted { title: String, game_id: String },
     /// Archives left after an extraction that the user may delete.
-    ArchiveDeletionPrompt(Vec<String>),
+    ArchiveDeletionPrompt { game_id: String, paths: Vec<String> },
     /// A classics (LaunchBox) download's files are in place (downloaded or
     /// extracted); the app links its ROMs or discs.
     ClassicsFilesReady {

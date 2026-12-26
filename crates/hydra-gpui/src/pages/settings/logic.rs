@@ -22,7 +22,9 @@ pub fn pref_bool(p: &Map<String, Value>, key: &str) -> bool {
             | "usageAnalytics"
             | "enableGogAchievements"
             | "enableSteamAchievements"
-    ) || (key == "enableAchievementSouvenirs" && !cfg!(target_os = "linux"));
+            | "bigPictureGuideButtonEnabled"
+    ) || (key == "enableAchievementSouvenirs" && !cfg!(target_os = "linux"))
+        || (key == "bigPictureLaunchToLibraryPage" && pref_bool(p, "launchToLibraryPage"));
     p.get(key).and_then(Value::as_bool).unwrap_or(default)
 }
 

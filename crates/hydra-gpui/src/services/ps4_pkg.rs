@@ -19,11 +19,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use gpui::App;
+use gpui::{App, SharedString};
+use hydra_bp_data::toast::ToastType;
 use hydra_emulators::ps4_pkg::actions::{self, Accept};
 use hydra_emulators::ps4_pkg::job::{self, Failure, JobEvent, Mode, Phase};
 
 use crate::app::{self, tr, tr_with};
+use crate::big_picture::prompts;
 use crate::components::modal::{self, Confirm};
 use crate::components::toast;
 use crate::{shell, ui_thread};
@@ -179,6 +181,20 @@ fn dev_job(spec: &str, db: &hydra_db::Db) {
     );
 }
 
+/// What became of a job, in Big Picture or the main window.
+fn tell(kind: ToastType, title: SharedString, game: String, cx: &mut App) {
+    prompts::tell(
+        prompts::Message {
+            subject: prompts::Subject::Ps4Package,
+            kind,
+            title,
+            text: None,
+            game: Some(game),
+        },
+        cx,
+    );
+}
+
 /// A PKG job event.
 fn on_job_event(event: JobEvent, cx: &mut App) {
     let running = matches!(event.phase, Phase::Start | Phase::Progress);
@@ -200,21 +216,30 @@ fn on_job_event(event: JobEvent, cx: &mut App) {
         Phase::Done => {
             shell::reload_library(cx);
             match event.mode {
-                Mode::Update => toast::success(
+                Mode::Update => tell(
+                    ToastType::Success,
                     tr_with(
                         "game_details.ps4_update_done",
                         &[("version", event.version.clone().unwrap_or_default().into())],
                     ),
+                    event.game_id(),
                     cx,
                 ),
-                Mode::Dlc => toast::success(tr("game_details.ps4_dlc_done"), cx),
+                Mode::Dlc => tell(
+                    ToastType::Success,
+                    tr("game_details.ps4_dlc_done"),
+                    event.game_id(),
+                    cx,
+                ),
                 Mode::Extract => {}
             }
         }
         Phase::Error => {
             shell::reload_library(cx);
-            toast::error(
+            tell(
+                ToastType::Error,
                 tr(event.reason.unwrap_or(Failure::Failed).message_key()),
+                event.game_id(),
                 cx,
             );
         }
@@ -254,6 +279,11 @@ pub fn request_extraction(shop: &str, object_id: &str, cx: &mut App) {
     );
 }
 
+/// Extracts a classics game's package.
+pub fn extract_game(object_id: &str) {
+    extract("launchbox".into(), object_id.into(), None);
+}
+
 fn extract(shop: String, object_id: String, pkg: Option<PathBuf>) {
     run_job(Mode::Extract, shop, object_id, pkg, |_| {});
 }
@@ -281,6 +311,7 @@ fn run_job(
     on_finish: impl FnOnce(&mut App) + Send + 'static,
 ) {
     let db = app::db();
+    let game_id = hydra_db::keys::game(&shop, &object_id);
     ui_thread::spawn(
         "ps4-pkg-job",
         move || {
@@ -291,7 +322,10 @@ fn run_job(
                 (_, pkg) => {
                     let notify_id = hydra_db::keys::game(&shop, &object_id);
                     actions::extract_game_pkg(&db, &shop, &object_id, pkg, || {
-                        ui_thread::invoke(move |_| super::notify::extraction_complete(&notify_id))
+                        ui_thread::invoke(move |cx| {
+                            super::notify::extraction_complete(&notify_id);
+                            prompts::tell_extraction_complete(&notify_id, cx);
+                        })
                     })
                 }
             };
@@ -300,11 +334,12 @@ fn run_job(
         move |(result, source), cx| {
             match result {
                 Err(reason) if is_refused_before_job(reason) => {
-                    toast::error(tr(reason.message_key()), cx)
+                    tell(ToastType::Error, tr(reason.message_key()), game_id, cx)
                 }
                 Ok(_) => {
                     if let Some(source) = source.filter(|p| p.exists()) {
                         super::downloads::archive_deletion_prompt(
+                            &game_id,
                             vec![source.to_string_lossy().into_owned()],
                             cx,
                         );

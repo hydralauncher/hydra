@@ -1621,6 +1621,13 @@ impl Render for Shell {
                     callout,
                 )
             }))
+            .children(crate::controllers::offer::entity(cx).map(|offer| {
+                crate::overlay::window_layer(
+                    window,
+                    crate::overlay::priority::UPDATE_CALLOUT,
+                    offer,
+                )
+            }))
             .children(crate::components::dropdown::entity(cx).map(|menus| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MENU, menus)
             }))

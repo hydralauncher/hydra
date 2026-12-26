@@ -277,6 +277,9 @@ pub fn init(cx: &mut App) {
             // that far): the tray can restart into it
             if has_update() {
                 watch_idle();
+            } else {
+                // the update they announce is installed, or gone
+                drop_notices();
             }
             check(cx);
             send_reports(reports_enabled());
@@ -374,7 +377,11 @@ fn recheck_pending() {
                 *pending = None;
                 drop(pending);
                 hydra_update::stage::clear(&dir);
-                ui_thread::invoke(|cx| set_phase(Phase::Hidden, cx));
+                ui_thread::invoke(|cx| {
+                    drop_notices();
+                    super::notifications::on_local_changed();
+                    set_phase(Phase::Hidden, cx)
+                });
             }
         })
         .ok();
@@ -605,7 +612,17 @@ fn ready(version: String, cx: &mut App) {
     super::notify::show_clickable_async(title.clone(), body.clone(), None, || {
         ui_thread::invoke(restart)
     });
-    super::notify::create_local("UPDATE_AVAILABLE", &title, &body, None, None);
+    drop_notices();
+    super::notify::create_local(NOTICE, &title, &body, None, None);
+}
+
+/// The type of the notice that an update is ready.
+const NOTICE: &str = "UPDATE_AVAILABLE";
+
+fn drop_notices() {
+    if let Err(error) = hydra_core::local_notifications::delete_type(&app::db(), NOTICE) {
+        log::error!("Failed to delete the update notices: {error}");
+    }
 }
 
 /// The indicator's retry: check and download again (a finished download in
@@ -631,11 +648,17 @@ fn has_update() -> bool {
 /// Restarts into the update: quit; the install and the new start happen on
 /// the way out ([`on_exit`]).
 pub fn restart(cx: &mut App) {
+    restart_or(cx, |_| {});
+}
+
+/// [`restart`], and `refused` when Hydra has to stay open. False when it
+/// didn't start.
+pub fn restart_or(cx: &mut App, refused: impl FnOnce(&mut App) + Send + 'static) -> bool {
     if !has_update() {
         log::warn!("Auto-update: restart asked with nothing staged");
-        return;
+        return false;
     }
-    restart_app(cx, |_| {});
+    restart_app(cx, refused)
 }
 
 pub fn restart_app(cx: &mut App, refused: impl FnOnce(&mut App) + Send + 'static) -> bool {

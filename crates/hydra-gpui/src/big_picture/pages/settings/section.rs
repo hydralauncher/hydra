@@ -2,13 +2,14 @@
 //! made of.
 
 use gpui::{
-    AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*,
-    px, relative,
+    AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    prelude::*, px, relative,
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::{Map, Value};
 
 use crate::big_picture::components::checkbox::Checkbox;
+use crate::big_picture::components::copy_size;
 use crate::big_picture::nav::{self, elements::Group, layout as nav_ids};
 use crate::big_picture::theme;
 
@@ -18,6 +19,8 @@ pub fn settings_section(
     description: AnyElement,
     content: Option<AnyElement>,
 ) -> AnyElement {
+    let title_size = copy_size::label(16.);
+    let note_size = copy_size::note(14.);
     div()
         .flex()
         .flex_col()
@@ -38,20 +41,21 @@ pub fn settings_section(
                     div()
                         .text_color(theme::text())
                         .opacity(0.8)
-                        .text_size(px(16.))
+                        .text_size(px(title_size))
                         .font_weight(FontWeight::BOLD)
-                        .line_height(px(16.))
+                        .line_height(px(title_size))
                         .child(crate::big_picture::components::exact(title)),
                 )
                 .child(
                     // .settings-section__description: 14px, line-height 1.4,
                     // max-width 72ch
                     div()
+                        .w_full()
                         // 1ch: Space Grotesk's "0", 641 / 1000 em
-                        .max_w(px(72. * 0.641 * 14.))
+                        .max_w(px(72. * 0.641 * note_size))
                         .text_color(theme::text())
                         .opacity(0.5)
-                        .text_size(px(14.))
+                        .text_size(px(note_size))
                         .line_height(relative(1.4))
                         .child(description),
                 ),
@@ -175,4 +179,38 @@ pub fn checkbox_list_with(
             .children(extra(()))
             .into_any_element()
     })
+}
+
+/// Picks a folder for the preference `key`, starting in `current`.
+pub fn pick_preference_folder(
+    key: &'static str,
+    title: SharedString,
+    current: String,
+    cx: &mut App,
+) {
+    use crate::big_picture::modals::file_explorer::{self, FileExplorerOptions};
+    file_explorer::pick(
+        FileExplorerOptions {
+            title,
+            initial_path: Some(current),
+            select_directory: true,
+            on_select: std::rc::Rc::new(move |path, cx| {
+                file_explorer::close(&path, cx);
+                update_preference(key, Value::String(path), cx);
+            }),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+/// Whether a button that opens a folder on the desktop shows: a controller
+/// can't use the desktop's window. `beside` gets the focus the button
+/// leaves behind when the player goes from the mouse to the controller.
+pub fn shows_open_folder(id: &str, beside: &str, window: &mut Window) -> bool {
+    let shown = nav::pointer_events();
+    if !shown && nav::is_focused(id) {
+        nav::request_focus_when_available(beside, window);
+    }
+    shown
 }

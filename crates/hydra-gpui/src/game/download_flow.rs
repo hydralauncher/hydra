@@ -461,10 +461,7 @@ impl GamePage {
             move || {
                 let folder = PathBuf::from(&path);
                 let free = existing_ancestor(&folder).and_then(|p| fs2::available_space(p).ok());
-                let writable = !check_write || {
-                    let test = folder.join(".hydra-write-test");
-                    std::fs::write(&test, b"").is_ok() && std::fs::remove_file(&test).is_ok()
-                };
+                let writable = !check_write || { can_write(&folder) };
                 (free, writable)
             },
             move |(free, writable), cx| {
@@ -491,40 +488,14 @@ impl GamePage {
         cx.notify();
     }
 
-    /// The selected option's magnet (torrent, TorBox or Real-Debrid file
-    /// selection).
+    /// The selected option's magnet, when its files can be chosen (a
+    /// torrent, or TorBox and Real-Debrid with a token).
     fn selected_magnet(&self) -> Option<(Downloader, String)> {
         let s = self.download.settings.as_ref()?;
         let downloader = s.selected?;
-        if !matches!(
-            downloader,
-            Downloader::Torrent | Downloader::TorBox | Downloader::RealDebrid
-        ) {
-            return None;
-        }
         let uri = repacks::uri_for(s.repack.as_object()?, downloader)?;
-        uri.starts_with("magnet:").then_some((downloader, uri))
-    }
-
-    /// The torrent step opens for a torrent, or TorBox and Real-Debrid with
-    /// a token.
-    fn can_open_torrent_step(&self) -> bool {
-        let Some((downloader, _)) = self.selected_magnet() else {
-            return false;
-        };
-        let prefs = app::preferences();
-        let token = |key: &str| {
-            prefs
-                .get(key)
-                .and_then(Value::as_str)
-                .is_some_and(|t| !t.is_empty())
-        };
-        match downloader {
-            Downloader::Torrent => true,
-            Downloader::TorBox => token("torBoxApiToken"),
-            Downloader::RealDebrid => token("realDebridApiToken"),
-            _ => false,
-        }
+        super::torrent_files::can_choose(downloader, &uri, &app::preferences())
+            .then_some((downloader, uri))
     }
 
     /// Starts the download (or adds it to the queue while one runs) with
@@ -1291,11 +1262,10 @@ impl GamePage {
             .repack
             .get("fileSize")
             .and_then(Value::as_str)
-            .and_then(repacks::parse_bytes);
+            .and_then(repacks::parse_bytes)
+            .map(repacks::required_free_space);
         let enough_space = match (s.free_space, required) {
-            (Some(free), Some(required)) => {
-                free >= required + repacks::MINIMUM_FREE_DISK_SPACE_BYTES
-            }
+            (Some(free), Some(required)) => free >= required,
             _ => true,
         };
         let option_ok = s
@@ -1336,11 +1306,9 @@ impl GamePage {
         // "Select files to download" (torrent, TorBox and Real-Debrid
         // magnets), or the notice that the service serves the torrent as
         // one archive
-        let files_link: Option<AnyElement> = self.can_open_torrent_step().then(|| {
-            let key = self
-                .selected_magnet()
-                .map(|(d, m)| format!("{}:{m}", d as i64));
-            let single = key.is_some() && s.single_archive_key == key;
+        let files_link: Option<AnyElement> = self.selected_magnet().map(|(downloader, magnet)| {
+            let key = super::torrent_files::key(downloader, &magnet);
+            let single = s.single_archive_key == Some(key);
             let files_loading = self.download.torrent.as_ref().is_some_and(|t| t.loading);
             if single {
                 div()
@@ -1771,36 +1739,80 @@ pub fn default_downloads_path() -> String {
 /// Where a download goes by default: classics into the first ROM folder of
 /// their platform's emulator, the rest into the downloads folder.
 pub fn download_directory(db: &hydra_db::Db, prefs: &Value, platform: Option<&str>) -> String {
-    rom_folder(db, platform).unwrap_or_else(|| {
-        prefs
-            .get("downloadsPath")
-            .and_then(Value::as_str)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(default_downloads_path)
-    })
+    rom_folders(db, platform)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| {
+            prefs
+                .get("downloadsPath")
+                .and_then(Value::as_str)
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(default_downloads_path)
+        })
 }
 
-/// The first ROM folder of the emulator (or RetroArch) a classics platform uses.
-fn rom_folder(db: &hydra_db::Db, platform: Option<&str>) -> Option<String> {
-    let first = |config: Option<Value>| {
-        config?
-            .get("romFolders")?
-            .as_array()?
-            .first()?
-            .get("path")?
-            .as_str()
+/// The ROM folders of the emulator (or RetroArch) a classics platform uses,
+/// the preferred one first.
+pub fn rom_folders(db: &hydra_db::Db, platform: Option<&str>) -> Vec<String> {
+    let paths = |config: Option<Value>| -> Vec<String> {
+        config
+            .as_ref()
+            .and_then(|c| c.get("romFolders"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|folder| folder.get("path")?.as_str())
             .map(str::to_string)
+            .collect()
     };
     if let Some(system) = hydra_core::emulation::platform_to_system(platform) {
-        return first(db.get_in(keys::EMULATORS, system));
+        return paths(db.get_in(keys::EMULATORS, system));
     }
-    hydra_core::emulation::platform_to_retroarch_platform(platform)?;
-    first(db.get_in(keys::RETROARCH, "config"))
+    if hydra_core::emulation::platform_to_retroarch_platform(platform).is_none() {
+        return Vec::new();
+    }
+    paths(db.get_in(keys::RETROARCH, "config"))
+}
+
+/// Whether files can be made in `folder`: makes a file of its own and
+/// deletes it. A file that is already there is never touched.
+pub fn can_write(folder: &Path) -> bool {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    make_and_delete(&folder.join(format!(".hydra-write-test-{}-{unique}", std::process::id())))
+}
+
+fn make_and_delete(file: &Path) -> bool {
+    std::fs::File::create_new(file).is_ok() && std::fs::remove_file(file).is_ok()
+}
+
+#[cfg(test)]
+mod write_check_tests {
+    use super::{can_write, make_and_delete};
+
+    #[test]
+    fn the_write_check_leaves_existing_files_alone() {
+        let folder = std::env::temp_dir().join(format!("hydra-can-write-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mine = folder.join("mine");
+        std::fs::write(&mine, "keep").unwrap();
+        assert!(!make_and_delete(&mine));
+        assert!(can_write(&folder));
+        let left: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        let text = std::fs::read_to_string(&mine).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!((left, text.as_str()), (vec![mine], "keep"));
+        assert!(!can_write(&folder));
+    }
 }
 
 /// The last existing folder of `path`.
-fn existing_ancestor(path: &Path) -> Option<PathBuf> {
+pub fn existing_ancestor(path: &Path) -> Option<PathBuf> {
     path.ancestors()
         .find(|p| !p.as_os_str().is_empty() && p.exists())
         .map(Path::to_path_buf)

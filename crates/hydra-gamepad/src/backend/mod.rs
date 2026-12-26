@@ -38,6 +38,10 @@ pub trait Backend {
     /// Starts or changes a dual-rumble effect (both magnitudes 0 stops it).
     /// False when the device cannot rumble or is gone.
     fn rumble(&mut self, key: DeviceKey, weak: f64, strong: f64) -> bool;
+
+    /// The hub only watches for a controller or its Guide button: the
+    /// backend lets go of what makes the computer wake up more often.
+    fn set_background(&mut self, _background: bool) {}
 }
 
 /// Which backend a device belongs to, and its id there.

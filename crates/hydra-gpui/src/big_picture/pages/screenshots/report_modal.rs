@@ -485,6 +485,7 @@ pub fn render(window: &mut Window) -> Option<AnyElement> {
                     trigger_size: None,
                     min_width: None,
                     content_width: false,
+                    text_size: 14.,
                 }
                 .render(window);
                 let details = InputField {

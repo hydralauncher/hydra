@@ -1,9 +1,11 @@
 //! The Big Picture settings tab: Startup (launch in Big Picture, open it on
-//! the library), Audio (navigation sounds), Input (the virtual keyboard)
-//! and Diagnostics (the overlay and its position). Local preferences only.
+//! the library), Controller (what it does while Big Picture is closed),
+//! Audio (navigation sounds), Input (the virtual keyboard) and Diagnostics
+//! (the overlay and its position). Local preferences only.
 
 use gpui::{AnyElement, IntoElement, ParentElement, Styled, Window, div, px};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
+use hydra_core::big_picture::{OnControllerConnect, preference_keys};
 use serde_json::{Map, Value};
 
 use super::section::{settings_section, text};
@@ -15,8 +17,10 @@ use crate::big_picture::theme;
 /// The checkboxes' focus ids.
 pub const LAUNCH_IN_BIG_PICTURE: &str = "launch-in-big-picture";
 const LAUNCH_TO_LIBRARY_PAGE: &str = "launch-to-library-page";
+const GUIDE_BUTTON: &str = "big-picture-guide-button";
+const ON_CONNECT_SELECT_ID: &str = "big-picture-on-controller-connect-select";
 const ENABLE_SOUNDS: &str = "enable-big-picture-sounds";
-pub const ENABLE_VIRTUAL_KEYBOARD: &str = "enable-virtual-keyboard";
+const ENABLE_VIRTUAL_KEYBOARD: &str = "enable-virtual-keyboard";
 const ENABLE_DIAGNOSTICS: &str = "enable-diagnostics";
 const POSITION_SELECT_ID: &str = "big-picture-diagnostics-position-select";
 
@@ -42,6 +46,17 @@ fn checkbox(
     down: FocusOverrideTarget,
     key: &'static str,
 ) -> AnyElement {
+    checkbox_box(id, label, checked, up, down, key).render()
+}
+
+fn checkbox_box(
+    id: &'static str,
+    label: &str,
+    checked: bool,
+    up: FocusOverrideTarget,
+    down: FocusOverrideTarget,
+    key: &'static str,
+) -> Checkbox {
     Checkbox::new(id, checked)
         .label(crate::app::tr(&format!("big_picture.{label}")))
         .block(true)
@@ -51,7 +66,6 @@ fn checkbox(
                 .with(FocusDirection::Down, down),
         )
         .on_change(move |checked, _, cx| set(key, Value::Bool(checked), cx))
-        .render()
 }
 
 fn group(region: &'static str, items: Vec<AnyElement>) -> AnyElement {
@@ -108,9 +122,60 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                 "settings_launch_big_picture_in_library_page",
                 to_library,
                 item(LAUNCH_IN_BIG_PICTURE),
-                item(ENABLE_SOUNDS),
+                item(GUIDE_BUTTON),
                 "bigPictureLaunchToLibraryPage",
             ),
+        ],
+    );
+    let controllers = crate::controllers::settings();
+    let choices = OnControllerConnect::ALL
+        .iter()
+        .map(|choice| {
+            DropdownOption::new(
+                choice.as_str(),
+                crate::app::tr(&format!(
+                    "big_picture.settings_on_controller_connect_{}",
+                    choice.as_str()
+                )),
+            )
+        })
+        .collect();
+    let controller = group(
+        "big-picture-controller-section-region",
+        vec![
+            checkbox_box(
+                GUIDE_BUTTON,
+                "settings_guide_button",
+                controllers.guide,
+                item(LAUNCH_TO_LIBRARY_PAGE),
+                item(ON_CONNECT_SELECT_ID),
+                preference_keys::GUIDE_BUTTON,
+            )
+            .secondary_text(crate::app::tr(&format!(
+                "big_picture.settings_guide_button_hint_{}",
+                crate::controllers::guide_hint()
+            )))
+            .render(),
+            DropdownSelect::new(
+                ON_CONNECT_SELECT_ID,
+                controllers.on_connect.as_str(),
+                choices,
+                |value, _, cx| {
+                    set(
+                        preference_keys::ON_CONTROLLER_CONNECT,
+                        Value::String(value.to_string()),
+                        cx,
+                    )
+                },
+            )
+            .label(crate::app::tr("big_picture.settings_on_controller_connect"))
+            .width(width)
+            .navigation_overrides(
+                FocusOverrides::new()
+                    .with(FocusDirection::Up, item(GUIDE_BUTTON))
+                    .with(FocusDirection::Down, item(ENABLE_SOUNDS)),
+            )
+            .render(window),
         ],
     );
     let audio = group(
@@ -119,7 +184,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             ENABLE_SOUNDS,
             "settings_enable_big_picture_sounds",
             sounds,
-            item(LAUNCH_TO_LIBRARY_PAGE),
+            item(ON_CONNECT_SELECT_ID),
             item(ENABLE_VIRTUAL_KEYBOARD),
             "bigPictureSoundsEnabled",
         )],
@@ -206,6 +271,11 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             "settings_startup_section_title",
             "settings_startup_section_description",
             startup,
+        ))
+        .child(section(
+            "settings_controller_section_title",
+            "settings_controller_section_description",
+            controller,
         ))
         .child(section(
             "settings_audio_section_title",

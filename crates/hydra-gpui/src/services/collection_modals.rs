@@ -5,11 +5,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{App, SharedString, Window};
-use hydra_core::api::{ApiError, Options};
-use hydra_core::library_actions;
-use serde_json::{Value, json};
+use hydra_core::api::ApiError;
 
-use super::collections::{entity, load};
+use super::collections::{self, Refusal, entity, load};
 use crate::app::{self, tr, tr_with};
 use crate::components::context_menu::{self, Item};
 use crate::components::modal::{self, Confirm};
@@ -45,43 +43,21 @@ fn names(cx: &App) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// The API's `message` code, when it sent one.
-fn api_message(error: &ApiError) -> Option<String> {
-    match error {
-        ApiError::Status {
-            body: Some(body), ..
-        } => body
-            .get("message")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        _ => None,
-    }
-}
-
 /// The server's name errors in words, else `fallback`.
 fn error_message(error: &ApiError, fallback: &str) -> SharedString {
-    let text = error.to_string() + &api_message(error).unwrap_or_default();
-    if text.contains("game/collection-name-already-in-use") {
-        return tr("sidebar.collection_name_already_in_use");
+    match collections::refusal(error) {
+        Some(Refusal::NameTaken) => tr("sidebar.collection_name_already_in_use"),
+        Some(Refusal::NameRequired) => tr("sidebar.collection_name_required"),
+        _ => tr(fallback),
     }
-    if text.contains("game/collection-name-required") {
-        return tr("sidebar.collection_name_required");
-    }
-    tr(fallback)
 }
 
 /// The server refused the name (taken or empty): the user picks another.
 fn name_refused(error: &ApiError) -> bool {
-    let text = error.to_string() + &api_message(error).unwrap_or_default();
-    text.contains("game/collection-name-already-in-use")
-        || text.contains("game/collection-name-required")
-}
-
-fn auth() -> Options {
-    Options {
-        needs_auth: true,
-        ..Default::default()
-    }
+    matches!(
+        collections::refusal(error),
+        Some(Refusal::NameTaken | Refusal::NameRequired)
+    )
 }
 
 /// The create-collection modal; `on_created` gets the new collection's id.
@@ -131,37 +107,26 @@ fn create(name: String, on_created: Option<Rc<dyn Fn(String, &mut App)>>, cx: &m
     // on_created isn't Send: the reply comes back through spawn_local
     ui_thread::spawn_local(
         cx,
-        move || {
-            api.post(
-                "/profile/games/collections",
-                &json!({ "name": name }),
-                auth(),
-            )
-        },
+        move || collections::create(&api, &name),
         move |result, cx| {
             prompt::set_busy(false, tr("sidebar.create"), cx);
             match result {
-                Ok(collection) => {
+                Ok(id) => {
                     toast::success(tr("sidebar.collection_created"), cx);
-                    let id = collection
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
                     load(cx);
                     if let Some(created) = on_created {
                         created(id, cx);
                     }
                     prompt::close(cx);
                 }
-                Err(error) => match api_message(&error).as_deref() {
-                    Some("game/collection-name-already-in-use") => {
+                Err(error) => match collections::refusal(&error) {
+                    Some(Refusal::NameTaken) => {
                         prompt::set_error(tr("sidebar.collection_name_already_in_use"), cx)
                     }
-                    Some("game/collection-name-required") => {
+                    Some(Refusal::NameRequired) => {
                         prompt::set_error(tr("sidebar.collection_name_required"), cx)
                     }
-                    Some("game/collection-limit-reached") => {
+                    Some(Refusal::LimitReached) => {
                         toast::error(tr("sidebar.collection_limit_reached"), cx)
                     }
                     _ => {
@@ -289,13 +254,7 @@ fn rename(id: &str, original: &str, text: &str, cx: &mut App) {
     let id = id.to_string();
     ui_thread::spawn(
         "rename-collection",
-        move || {
-            api.put(
-                &format!("/profile/games/collections/{id}"),
-                &json!({ "name": next }),
-                auth(),
-            )
-        },
+        move || collections::rename(&api, &id, &next),
         |result, cx| {
             set_busy(false, cx);
             prompt::set_busy(false, tr("library.rename_collection"), cx);
@@ -358,35 +317,15 @@ fn delete(id: &str, cx: &mut App) {
     }
     set_busy(true, cx);
     // the custom games in it, each with its other collections
-    let custom: Vec<(String, Vec<String>)> = app::library()
-        .iter()
-        .flat_map(|g| g.members.iter())
-        .filter(|m| m.shop() == "custom" && m.collection_ids().iter().any(|c| c == id))
-        .map(|m| {
-            (
-                m.object_id().to_string(),
-                m.collection_ids().into_iter().filter(|c| c != id).collect(),
-            )
-        })
-        .collect();
+    let library = app::library();
+    let custom = collections::custom_games_in(id, library.iter().flat_map(|g| g.members.iter()));
     let (api, db) = (app::api(), app::db());
     let id = id.to_string();
     ui_thread::spawn(
         "delete-collection",
         {
             let id = id.clone();
-            move || {
-                api.delete(&format!("/profile/games/collections/{id}"), auth())
-                    .and_then(|_| {
-                        for (object_id, ids) in &custom {
-                            library_actions::assign_collections(
-                                &db, &api, "custom", object_id, ids,
-                            )
-                            .map_err(|error| ApiError::Network(error.to_string()))?;
-                        }
-                        Ok(())
-                    })
-            }
+            move || collections::delete(&api, &db, &id, &custom)
         },
         move |result, cx| {
             set_busy(false, cx);

@@ -9,12 +9,14 @@ use std::sync::{Arc, OnceLock};
 
 use gpui::{App, AppContext, Context, Entity, Global, SharedString};
 use hydra_analytics::{DownloadStage, Protocol};
+use hydra_bp_data::toast::ToastType;
 use hydra_core::repacks::Downloader;
 use hydra_downloads::layout;
 use hydra_downloads::manager::{Event, Manager, Progress, StartPayload};
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
+use crate::big_picture::prompts;
 use crate::components::toast;
 use crate::{shell, ui_thread};
 
@@ -315,9 +317,10 @@ fn on_event(event: Event, cx: &mut App) {
             shell::reload_library(cx);
             if notify {
                 crate::services::notify::extraction_complete(&game_id);
+                prompts::tell_extraction_complete(&game_id, cx);
             }
         }
-        Event::ExtractionFailed { failure, .. } => {
+        Event::ExtractionFailed { game_id, failure } => {
             update(cx, |d, _| {
                 d.extraction = None;
                 d.revision += 1;
@@ -345,7 +348,17 @@ fn on_event(event: Event, cx: &mut App) {
                     tr("downloads.extraction_failed_description"),
                 ),
             };
-            toast::error_with(title, description, toast::DEFAULT_MS, cx);
+            crate::services::notify::extraction_failed(&game_id, &title, &description);
+            prompts::tell(
+                prompts::Message {
+                    subject: prompts::Subject::ExtractionFailed,
+                    kind: ToastType::Error,
+                    title,
+                    text: Some(description),
+                    game: Some(game_id),
+                },
+                cx,
+            );
         }
         Event::SeedingStatus(seeds) => {
             let seeding: Vec<String> = seeds
@@ -366,13 +379,17 @@ fn on_event(event: Event, cx: &mut App) {
             );
             // the library reloads, then a toast and the OS notification
             shell::reload_library(cx);
-            toast::error_with(
-                tr("downloads.download_halted_title"),
-                tr_with(
-                    "downloads.download_halted_description",
-                    &[("title", title.into())],
-                ),
-                toast::DEFAULT_MS,
+            prompts::tell(
+                prompts::Message {
+                    subject: prompts::Subject::DiskFull,
+                    kind: ToastType::Error,
+                    title: tr("downloads.download_halted_title"),
+                    text: Some(tr_with(
+                        "downloads.download_halted_description",
+                        &[("title", title.into())],
+                    )),
+                    game: Some(game_id.clone()),
+                },
                 cx,
             );
             crate::services::notify::download_halted(&game_id);
@@ -381,8 +398,11 @@ fn on_event(event: Event, cx: &mut App) {
             track(&game_id, DownloadStage::Completed, None);
             log::info!("[Downloads] {game_id} complete: {title}");
             crate::services::notify::download_complete(&game_id);
+            prompts::tell_download_complete(&game_id, cx);
         }
-        Event::ArchiveDeletionPrompt(paths) => archive_deletion_prompt(paths, cx),
+        Event::ArchiveDeletionPrompt { game_id, paths } => {
+            archive_deletion_prompt(&game_id, paths, cx)
+        }
         Event::ClassicsFilesReady { game_id, folder } => {
             // the downloaded discs link to their classics games, then the
             // library reloads
@@ -434,7 +454,7 @@ fn show_next_prompt(cx: &mut App) {
     crate::components::modal::when_idle(show_next_prompt, cx);
 }
 
-fn short_file_name(paths: &[String]) -> String {
+pub fn short_file_name(paths: &[String]) -> String {
     let full = paths
         .first()
         .and_then(|p| p.rsplit(['/', '\\']).next())
@@ -448,10 +468,27 @@ fn short_file_name(paths: &[String]) -> String {
     }
 }
 
+/// Deletes the archives of a finished extraction, off the UI thread.
+pub fn delete_archives(paths: Vec<String>) {
+    let db = app::db();
+    std::thread::Builder::new()
+        .name("delete-archive".into())
+        .spawn(move || {
+            for path in paths {
+                hydra_downloads::extraction::delete_archive_file(&db, std::path::Path::new(&path));
+            }
+        })
+        .ok();
+}
+
 /// The archive deletion modal: "Would you like to delete <first archive, 40
 /// characters>?"; Yes deletes every archive. Each call is its own prompt,
 /// shown after the one before it closes.
-pub fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
+/// Big Picture asks in its own dialog while it is open.
+pub fn archive_deletion_prompt(game_id: &str, paths: Vec<String>, cx: &mut App) {
+    if prompts::ask_archives(game_id, &paths, cx) {
+        return;
+    }
     let file_name = short_file_name(&paths);
     let title = tr_with(
         "downloads.delete_archive_title",
@@ -466,20 +503,7 @@ pub fn archive_deletion_prompt(paths: Vec<String>, cx: &mut App) {
                 tr("downloads.yes"),
                 tr("downloads.no"),
                 false,
-                move |_, _| {
-                    let db = app::db();
-                    std::thread::Builder::new()
-                        .name("delete-archive".into())
-                        .spawn(move || {
-                            for path in paths {
-                                hydra_downloads::extraction::delete_archive_file(
-                                    &db,
-                                    std::path::Path::new(&path),
-                                );
-                            }
-                        })
-                        .ok();
-                },
+                move |_, _| delete_archives(paths),
             );
             crate::components::modal::confirm(confirm, cx);
         }),
@@ -655,6 +679,21 @@ pub fn cancel_and_remove(shop: &str, object_id: &str) {
     );
 }
 
+/// [`cancel_and_remove`] for a caller that waits for it on a worker.
+pub fn cancel_and_remove_blocking(
+    shop: &str,
+    object_id: &str,
+) -> impl FnOnce() -> Result<(), String> + Send + use<> {
+    let (shop, object_id) = (shop.to_string(), object_id.to_string());
+    let key = hydra_db::keys::game(&shop, &object_id);
+    let remove = super::epic::removal_with(&key, false, true);
+    move || {
+        let manager = manager().ok_or("Downloads are not ready")?;
+        cancel_counted(&manager, &shop, &object_id);
+        remove(&app::db())
+    }
+}
+
 /// Moves the download up or down the queue.
 pub fn move_in_queue(shop: &str, object_id: &str, up: bool) {
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
@@ -747,14 +786,40 @@ pub fn has_active_download(cx: &App) -> bool {
     state(cx).is_some_and(|s| s.read(cx).last_packet.is_some())
 }
 
-/// Something a restart would cut short: a download (or one resuming), an
-/// extraction, a PS4 package job.
+/// Work on a game's files that a restart would cut short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Running {
+    /// Downloading, or resuming.
+    Download,
+    Extraction,
+    Ps4Package,
+}
+
+/// What runs now, each with its game (`shop:objectId`).
+pub fn running(cx: &App) -> Vec<(String, Running)> {
+    let Some(state) = state(cx) else {
+        return Vec::new();
+    };
+    let state = state.read(cx);
+    let packet = state.last_packet.as_ref().map(|p| &p.game_id);
+    let extraction = state.extraction.as_ref().map(|(id, _)| id);
+    let mut running: Vec<(String, Running)> = packet
+        .into_iter()
+        .chain(state.resuming.keys().filter(|id| Some(*id) != packet))
+        // the extraction follows the game's download
+        .filter(|id| Some(*id) != extraction)
+        .map(|id| (id.clone(), Running::Download))
+        .chain(extraction.map(|id| (id.clone(), Running::Extraction)))
+        .collect();
+    running.extend(
+        state
+            .ps4_pkg_job
+            .iter()
+            .map(|job| (job.game_id(), Running::Ps4Package)),
+    );
+    running
+}
+
 pub fn busy(cx: &App) -> bool {
-    state(cx).is_some_and(|s| {
-        let s = s.read(cx);
-        s.last_packet.is_some()
-            || s.extraction.is_some()
-            || s.ps4_pkg_job.is_some()
-            || !s.resuming.is_empty()
-    })
+    !running(cx).is_empty()
 }

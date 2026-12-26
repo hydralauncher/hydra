@@ -117,11 +117,11 @@ pub fn social_write_blocked(method: &str, path: &str) -> bool {
 
 /// The account writes only a press sends (none runs on its own): favorite /
 /// unfavorite, add to library (`POST /profile/games`, and the ROM import's
-/// `POST /profile/games/batch`), a collection's game order (`PUT
-/// /profile/games/collections/<id>/order`), remove from library, reset
-/// achievements, the emulation saves' uploads and
-/// deletions, and any screenshot write (likes, comments, settings,
-/// removal). The legacy backups (`/profile/games/artifacts`), which Hydra
+/// `POST /profile/games/batch`), every collection write (create, rename,
+/// delete, a collection's game order), the collections a game is in, hide and
+/// conceal, remove from library, reset achievements, the emulation saves' uploads and
+/// deletions, any screenshot write (likes, comments, settings,
+/// removal), and reading or deleting the account's notifications. The legacy backups (`/profile/games/artifacts`), which Hydra
 /// doesn't send, stay on the list.
 pub fn is_pressed_account_write(method: &str, path: &str) -> bool {
     if method.eq_ignore_ascii_case("get") {
@@ -136,24 +136,26 @@ pub fn is_pressed_account_write(method: &str, path: &str) -> bool {
     // POST /profile/games, and the ROM import's `sync_profile_batch`
     let add = (path == "/profile/games" || path == "/profile/games/batch")
         && method.eq_ignore_ascii_case("post");
-    // A collection's game order
-    let order = method.eq_ignore_ascii_case("put")
-        && matches!(
-            parts.as_slice(),
-            ["profile", "games", "collections", _, "order"]
-        );
+    // create, rename, delete and order
+    let collection = matches!(parts.as_slice(), ["profile", "games", "collections", ..]);
+    let organize = matches!(
+        parts.as_slice(),
+        ["profile", "games", _, _, "collection" | "conceal" | "hide"]
+    );
     let remove = method.eq_ignore_ascii_case("delete")
         && matches!(parts.as_slice(), ["profile", "games", shop, _] if *shop != "achievements");
     let reset =
         method.eq_ignore_ascii_case("delete") && path.starts_with("/profile/games/achievements/");
     favorite
         || add
-        || order
+        || collection
+        || organize
         || remove
         || reset
         || path.starts_with("/profile/games/artifacts")
         || path.starts_with("/profile/emulation-saves")
         || path.starts_with("/screenshots")
+        || path.starts_with("/profile/notifications")
 }
 
 /// The API client's check for [`is_pressed_account_write`]: true (logged
@@ -161,4 +163,54 @@ pub fn is_pressed_account_write(method: &str, path: &str) -> bool {
 /// an error instead. Tests never press these; this is the second line.
 pub fn pressed_write_blocked(method: &str, path: &str) -> bool {
     is_pressed_account_write(method, path) && block(&format!("account write {method} {path}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notification_writes_are_pressed_account_writes() {
+        for (method, path) in [
+            ("PATCH", "/profile/notifications/abc/read"),
+            ("PATCH", "/profile/notifications/all/read"),
+            ("DELETE", "/profile/notifications/abc"),
+            ("DELETE", "/profile/notifications/all"),
+        ] {
+            assert!(is_pressed_account_write(method, path), "{method} {path}");
+        }
+        assert!(!is_pressed_account_write(
+            "GET",
+            "/profile/notifications?filter=all"
+        ));
+    }
+
+    #[test]
+    fn collection_and_visibility_writes_are_pressed_account_writes() {
+        for (method, path) in [
+            ("POST", "/profile/games/collections"),
+            ("PUT", "/profile/games/collections/abc"),
+            ("DELETE", "/profile/games/collections/abc"),
+            ("PUT", "/profile/games/collections/abc/order"),
+            ("PUT", "/profile/games/steam/620/collection"),
+            ("PUT", "/profile/games/steam/620/conceal"),
+            ("DELETE", "/profile/games/steam/620/conceal"),
+            ("PUT", "/profile/games/steam/620/hide"),
+            ("DELETE", "/profile/games/steam/620/hide"),
+        ] {
+            assert!(is_pressed_account_write(method, path), "{method} {path}");
+        }
+        assert!(!is_pressed_account_write(
+            "GET",
+            "/profile/games/collections"
+        ));
+    }
+
+    #[test]
+    fn answering_a_friend_request_reaches_other_people() {
+        assert!(reaches_other_people(
+            "PATCH",
+            "/profile/friend-requests/abc"
+        ));
+    }
 }

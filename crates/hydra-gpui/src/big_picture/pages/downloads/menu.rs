@@ -19,6 +19,9 @@ pub(super) struct DownloadMenu {
     pub restore_focus_id: String,
 }
 
+const MENU_KEY: &str = "downloads";
+const OPEN_FOLDER: &str = "open-folder";
+
 /// A handler that runs on the downloads page (and repaints it).
 pub(super) fn page_handler(
     this: &WeakEntity<BigPicture>,
@@ -76,15 +79,22 @@ impl DownloadsPage {
         if items.is_empty() {
             return None;
         }
+        // the entry that opens a folder went with the mouse
+        if !nav::pointer_events()
+            && nav::is_focused(&context_menu::item_focus_id(MENU_KEY, OPEN_FOLDER))
+        {
+            let first = context_menu::item_focus_id(MENU_KEY, &items[0].id);
+            nav::request_focus_when_available(&first, window);
+        }
         Some(
             ContextMenu {
-                key: "downloads".into(),
+                key: MENU_KEY.into(),
                 items,
                 position: menu.at,
                 on_close: page_handler(&self.this, |page, _, _| page.close_menu()),
                 restore_focus_id: Some(menu.restore_focus_id.clone()),
             }
-            .render(window),
+            .render_large(window),
         )
     }
 
@@ -122,7 +132,7 @@ impl DownloadsPage {
                     .disabled(locked)
                     .restore_focus_on_close(false)
                     .on_select(with_game(|page, game, _, cx| {
-                        page.cancel_and_refocus(game, Variant2::Queued, cx)
+                        page.ask_cancel(game, Some(Variant2::Queued), cx)
                     })),
             ],
             Variant2::Paused => {
@@ -145,7 +155,7 @@ impl DownloadsPage {
                         .disabled(locked)
                         .restore_focus_on_close(false)
                         .on_select(with_game(|page, game, _, cx| {
-                            page.cancel_and_refocus(game, Variant2::Paused, cx)
+                            page.ask_cancel(game, Some(Variant2::Paused), cx)
                         })),
                 );
                 items
@@ -186,10 +196,11 @@ impl DownloadsPage {
                         })),
                     );
                 }
-                if !is_epic {
+                // a controller can't use the desktop's window
+                if !is_epic && nav::pointer_events() {
                     let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
                     items.push(
-                        ContextMenuItem::new("open-folder", tr("game_details.open_folder"))
+                        ContextMenuItem::new(OPEN_FOLDER, tr("game_details.open_folder"))
                             .disabled(locked)
                             .on_select(Handler::new(move |_, _| {
                                 crate::services::installer::open_installer_path(&shop, &object_id)
@@ -219,15 +230,13 @@ impl DownloadsPage {
                         })),
                     );
                 }
-                // Remove: always for a completed download
+                // Remove files: always for a completed download
                 items.push(
-                    ContextMenuItem::new("remove", "Remove")
+                    ContextMenuItem::new("remove", tr("downloads.delete"))
                         .danger(true)
                         .disabled(locked)
                         .restore_focus_on_close(false)
-                        .on_select(with_game(|page, game, _, cx| {
-                            page.remove_completed(game, cx)
-                        })),
+                        .on_select(with_game(|page, game, _, _| page.ask_remove(game))),
                 );
                 items
             }
@@ -278,41 +287,5 @@ impl DownloadsPage {
                 .or_else(|| first(&paused))
                 .or_else(|| first(&completed)),
         }
-    }
-
-    /// Cancels the download (and deletes its folder), then focuses the
-    /// fallback once it shows.
-    fn cancel_and_refocus(&mut self, game: &LibraryGame, section: Variant2, cx: &mut App) {
-        let next = self.removal_fallback_focus_id(Some(section), game.id());
-        crate::services::downloads::cancel_and_remove(game.shop(), game.object_id());
-        crate::big_picture::library::reload(cx);
-        self.pending_focus = next;
-    }
-
-    /// Removes a completed download: stops seeding, deletes the folder,
-    /// updates the library.
-    fn remove_completed(&mut self, game: &LibraryGame, _cx: &mut App) {
-        let next = self.removal_fallback_focus_id(Some(Variant2::Completed), game.id());
-        let seeding = game
-            .download()
-            .and_then(|d| d.get("status"))
-            .and_then(|v| v.as_str())
-            == Some("seeding");
-        if seeding {
-            crate::services::downloads::pause_seed(game.shop(), game.object_id());
-        }
-        let db = crate::app::db();
-        let remove = crate::services::epic::removal(game.id(), false);
-        crate::ui_thread::spawn(
-            "bp-downloads-remove",
-            move || remove(&db),
-            |result, cx| {
-                if let Err(error) = result {
-                    log::error!("Failed to remove the download: {error}");
-                }
-                crate::big_picture::library::reload(cx);
-            },
-        );
-        self.pending_focus = next;
     }
 }

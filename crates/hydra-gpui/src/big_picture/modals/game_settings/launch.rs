@@ -625,7 +625,7 @@ fn executable_section(
     let row = Group::horizontal("game-launch-settings-exec-path-group")
         .generated()
         .scope(|| {
-            let open = handler(access, move |m, _, cx| m.open_exec_picker(cx));
+            let open = handler(access, move |m, _, _| m.open_exec_picker());
             let focus_visible = nav::is_focus_visible(PRIMARY_CONTROL_ID);
             // the executable path button
             let field = FocusItem::new(PRIMARY_CONTROL_ID)
@@ -692,7 +692,7 @@ fn executable_section(
                 )
                 .variant(Variant::Secondary)
                 .icon("folder-open-lucide-16", 16.)
-                .on_click(handler(access, move |m, _, cx| m.open_exec_picker(cx)))
+                .on_click(handler(access, move |m, _, _| m.open_exec_picker()))
                 .navigation_overrides(to_field)
             };
             div()
@@ -799,41 +799,13 @@ fn set_hydra_playtime_enabled(
     }
 }
 
-/// A picked executable: refuse a path another game uses, else write it
-/// and reload the library.
+/// A picked executable: written, then the library reloads.
 pub(super) fn process_exec_path(
     shop: &str,
     object_id: &str,
     path: String,
     cx: &mut Context<BigPicture>,
 ) {
-    let key = hydra_db::keys::game(shop, object_id);
-    // a path another game uses
-    let in_use = crate::app::db()
-        .entries::<Value>(hydra_db::keys::GAMES)
-        .unwrap_or_default()
-        .into_iter()
-        .find(|(other, game)| {
-            *other != key
-                && game.get("isDeleted").and_then(Value::as_bool) != Some(true)
-                && game.get("executablePath").and_then(Value::as_str) == Some(path.as_str())
-        });
-    if let Some((_, other)) = in_use {
-        let title = other
-            .get("title")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        toast::show_error(
-            tr_with(
-                "game_details.executable_path_in_use",
-                &[("game", title.as_str().into())],
-            ),
-            ToastOptions::default(),
-            cx,
-        );
-        return;
-    }
     let (shop, object_id) = (shop.to_string(), object_id.to_string());
     cx.defer(move |cx| {
         crate::services::installer::update_executable_path(
@@ -1147,8 +1119,8 @@ impl LaunchState {
                 .children(buttons)
                 .into_any_element()
         };
-        let add_disc = handler(access, |m, _, cx| m.open_disc_picker(false, cx));
-        let add_executable = handler(access, |m, _, cx| m.open_disc_picker(true, cx));
+        let add_disc = handler(access, |m, _, _| m.open_disc_picker(false));
+        let add_executable = handler(access, |m, _, _| m.open_disc_picker(true));
         let (content, content_h) = Group::vertical("game-launch-settings-discs")
             .generated()
             .scope(|| {

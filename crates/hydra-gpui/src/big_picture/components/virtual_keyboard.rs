@@ -284,6 +284,12 @@ fn metrics(window: &Window, side_inset: Option<f32>) -> Metrics {
     }
 }
 
+/// How much of the window's bottom the open keyboard takes.
+pub fn open_height(window: &Window) -> f32 {
+    let m = metrics(window, None);
+    m.pad_top + m.aside_h + m.pad_bottom
+}
+
 /// `color-mix(in srgb, var(--primary) <p>%, var(--secondary))`
 fn primary_mix(p: f32) -> Rgba {
     crate::theme::mix(theme::secondary(), theme::primary(), p)

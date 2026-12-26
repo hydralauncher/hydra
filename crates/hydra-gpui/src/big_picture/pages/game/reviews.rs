@@ -83,6 +83,19 @@ fn vote_overrides(review_id: &str, up: bool, around: &Around) -> FocusOverrides 
         )
 }
 
+/// The review a notification leads to: the one it names, else the user's
+/// own, else the first.
+pub fn landing<'a>(
+    list: &'a [Review],
+    named: Option<&str>,
+    me: Option<&str>,
+) -> Option<&'a Review> {
+    list.iter()
+        .find(|r| Some(r.id.as_str()) == named)
+        .or_else(|| list.iter().find(|r| Some(r.user.id.as_str()) == me))
+        .or(list.first())
+}
+
 pub fn vote_id(review_id: &str, up: bool) -> String {
     format!(
         "game-comment-{review_id}-{}",
@@ -709,4 +722,27 @@ fn top_level_paragraphs(html: &str) -> Vec<bool> {
         rest = after[close + 4..].trim_start();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notification_leads_to_the_named_review_then_the_own_then_the_first() {
+        let review = |id: &str, author: &str| Review {
+            id: id.into(),
+            user: hydra_core::reviews::Author {
+                id: author.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let list = [review("a", "ana"), review("b", "ben"), review("c", "me")];
+        let landed = |named, me| landing(&list, named, me).map(|r| r.id.as_str());
+        assert_eq!(landed(Some("b"), Some("me")), Some("b"));
+        assert_eq!(landed(Some("not loaded"), Some("me")), Some("c"));
+        assert_eq!(landed(None, Some("eve")), Some("a"));
+        assert!(landing(&[], None, None).is_none());
+    }
 }

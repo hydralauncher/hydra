@@ -90,6 +90,9 @@ struct Pending {
     remove_files: bool,
     game: LibraryGame,
     restore_focus_id: Option<String>,
+    /// The archive the files came from is still there, and whether it goes
+    /// too.
+    archive: Option<bool>,
 }
 
 pub struct HomePage {
@@ -191,10 +194,16 @@ fn download_props(obj: &hydra_bp_data::Obj) -> DownloadGame {
         shop: text("shop").unwrap_or_default(),
         title: text("title").unwrap_or_default(),
         library_hero_image_url: text("libraryHeroImageUrl"),
+        platform: text("platform"),
     }
 }
 
 impl HomePage {
+    /// The download modal of the page's cards (tests open it on samples).
+    pub(in crate::big_picture) fn download_modal(&mut self) -> &mut DownloadGameModal {
+        &mut self.download_modal
+    }
+
     pub fn new(this: WeakEntity<BigPicture>) -> Self {
         HomePage {
             this,
@@ -495,6 +504,9 @@ impl HomePage {
             remove_files,
             game: game.clone(),
             restore_focus_id: self.menu.as_ref().map(|m| m.restore_focus_id.clone()),
+            archive: (remove_files
+                && crate::big_picture::layout::sidebar::keeps_source_archive(game))
+            .then_some(false),
         });
         self.pending_submitting = false;
         self.pending_motion = ModalMotion::new();
@@ -528,6 +540,7 @@ impl HomePage {
         crate::big_picture::layout::sidebar::execute_pending_action(
             &action.game,
             remove_files,
+            action.archive == Some(true),
             move |result, cx| {
                 let _ = this.update(cx, |root, cx| {
                     match result {
@@ -1075,6 +1088,8 @@ impl HomePage {
                         }),
                         view_achievements: Some(view_achievements),
                         share: None,
+                        collection: None,
+                        conceal: None,
                         // Options: the game settings modal
                         options: Some(with_game(|page, game, _, cx| {
                             page.open_settings_from_menu(game, cx)
@@ -1180,7 +1195,24 @@ impl HomePage {
             style: confirmation::style(window),
             power_buttons: false,
         }
-        .render(&self.pending_motion, window)?;
+        .render_with_source_archive(
+            &self.pending_motion,
+            action.archive.map(|checked| {
+                let this = this.clone();
+                confirmation::SourceArchiveOption {
+                    checked,
+                    on_change: std::rc::Rc::new(move |checked, _, cx| {
+                        let _ = this.update(cx, |root, cx| {
+                            if let Some(action) = &mut root.pages.home.pending {
+                                action.archive = Some(checked);
+                            }
+                            cx.notify();
+                        });
+                    }),
+                }
+            }),
+            window,
+        )?;
         crate::big_picture::components::modal::layer_portal(modal);
         None
     }
